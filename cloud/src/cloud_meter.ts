@@ -7,20 +7,35 @@
 //   stopped_all     the operator stopped every cloud machine (KV `cloud_stopped`)
 //   held            the operator stopped this account's (`cloud_holds`)
 //   allowance_used  the account used its plan's hours for this UTC month
-//   task_cap        one task ran its plan's hours: a task is one stretch
+//   task_cap        one task ran its run limit: a task is one stretch
 //                   awake, from a wake to the sleep
 //
 // The first three keep the machine asleep until they lift. After the task cap a
 // device that knocks does not wake it, or a phone left open would start the
 // next task at once; the owner wakes it with POST /cloud/machines/<label>/wake.
 //
-// The allowance and the cap come from the account's plan (relay/limits.ts),
-// so KV moves them without a deploy.
+// The allowance comes from the account's plan (relay/limits.ts), so KV moves
+// it without a deploy. The run limit is the owner's choice for each machine
+// (RUN_LIMITS, or none), kept on the machine's object; until they choose, it is
+// the plan's `cloudTaskMinutes`. With none, only the allowance ends a task.
 
 import { planFor } from "./relay/limits";
 import { hex, now as nowSeconds, type Env } from "./util";
 
 export type Limit = "stopped_all" | "held" | "allowance_used" | "task_cap";
+
+/// The run limits an owner may choose for a machine, in minutes. Null, also
+/// allowed, is no limit.
+export const RUN_LIMITS: readonly number[] = [60, 120, 240, 480];
+
+/// A machine's run limit: minutes, null for none, or undefined while the owner
+/// has not chosen and the plan's applies.
+export type RunLimit = number | null | undefined;
+
+/// Whether `v` is a run limit an owner may choose.
+export function isRunLimit(v: unknown): v is number | null {
+  return v === null || (typeof v === "number" && RUN_LIMITS.includes(v));
+}
 
 /// The KV key of the switch for everyone: any text stops every cloud machine
 /// and is the reason shown; `true` stops them with none.
@@ -40,7 +55,10 @@ export interface Budget {
   month: string;
   allowanceMs: number;
   usedMs: number;
-  taskCapMs: number;
+  /// How long one task may run, or null for no limit.
+  taskCapMs: number | null;
+  /// Whether the owner chose the run limit, rather than the plan setting it.
+  taskCapChosen: boolean;
 }
 
 /// The UTC month of a time in Unix milliseconds, such as `2026-11`.
@@ -88,8 +106,9 @@ export async function stoppedAll(kv: KVNamespace): Promise<string | null> {
   return text === "true" ? "" : text;
 }
 
-/// The account's budget at `now` (Unix milliseconds) under its plan.
-export async function budgetOf(env: Env, accountId: number, plan: string, now: number): Promise<Budget> {
+/// The account's budget at `now` (Unix milliseconds) under its plan, with a
+/// machine's run limit when it has one.
+export async function budgetOf(env: Env, accountId: number, plan: string, now: number, runLimit?: RunLimit): Promise<Budget> {
   const month = monthOf(now);
   const [all, limits, rows] = await Promise.all([
     stoppedAll(env.CONFIG),
@@ -107,7 +126,8 @@ export async function budgetOf(env: Env, accountId: number, plan: string, now: n
     month,
     allowanceMs: limits.cloudMinutes * MINUTE_MS,
     usedMs: used,
-    taskCapMs: limits.cloudTaskMinutes * MINUTE_MS,
+    taskCapMs: runLimit === undefined ? limits.cloudTaskMinutes * MINUTE_MS : runLimit === null ? null : runLimit * MINUTE_MS,
+    taskCapChosen: runLimit !== undefined,
   };
 }
 
@@ -116,13 +136,14 @@ export function limitOf(b: Budget, taskMs: number): Limit | null {
   if (b.stoppedAll !== null) return "stopped_all";
   if (b.held) return "held";
   if (b.usedMs >= b.allowanceMs) return "allowance_used";
-  if (taskMs >= b.taskCapMs) return "task_cap";
+  if (b.taskCapMs !== null && taskMs >= b.taskCapMs) return "task_cap";
   return null;
 }
 
 /// How long the machine may still run before it meets a limit.
 export function msLeft(b: Budget, taskMs: number): number {
-  return Math.max(0, Math.min(b.allowanceMs - b.usedMs, b.taskCapMs - taskMs));
+  const allowance = b.allowanceMs - b.usedMs;
+  return Math.max(0, b.taskCapMs === null ? allowance : Math.min(allowance, b.taskCapMs - taskMs));
 }
 
 /// What the owner reads about a stop: on a refused wake, and in a notice.
@@ -135,6 +156,9 @@ export function limitText(limit: Limit, b: Budget): string {
     case "allowance_used":
       return `This account used its ${hours(b.allowanceMs)} of cloud time for this month. Cloud environments can run again on ${new Date(nextMonthStart(Date.parse(`${b.month}-01T00:00:00Z`))).toISOString().slice(0, 10)}.`;
     case "task_cap":
+      // No limit now, but it stopped at one chosen before.
+      if (b.taskCapMs === null) return "The cloud environment stopped at its run limit. Wake it to go on.";
+      if (b.taskCapChosen) return `The cloud environment stopped after ${hours(b.taskCapMs)}, the run limit chosen for it. Wake it to go on.`;
       return `The cloud environment stopped after ${hours(b.taskCapMs)}, the most one task may run. Wake it to go on.`;
   }
 }

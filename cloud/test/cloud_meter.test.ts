@@ -3,14 +3,28 @@
 // reads. The lifecycle that uses it is in cloud_machine.test.ts.
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { addAwake, budgetOf, byMonth, limitOf, limitText, monthOf, msLeft, nextMonthStart, STOP_ALL_KEY, stoppedAll, type Budget } from "../src/cloud_meter";
+import {
+  addAwake,
+  budgetOf,
+  byMonth,
+  isRunLimit,
+  limitOf,
+  limitText,
+  monthOf,
+  msLeft,
+  nextMonthStart,
+  RUN_LIMITS,
+  STOP_ALL_KEY,
+  stoppedAll,
+  type Budget,
+} from "../src/cloud_meter";
 import { CHECK_MS, nextCheck } from "../src/cloud_machine";
 import { signIn } from "./helpers";
 
 const HOUR = 3_600_000;
 
 function budget(over: Partial<Budget> = {}): Budget {
-  return { stoppedAll: null, held: null, month: "2026-11", allowanceMs: 20 * HOUR, usedMs: 0, taskCapMs: 2 * HOUR, ...over };
+  return { stoppedAll: null, held: null, month: "2026-11", allowanceMs: 20 * HOUR, usedMs: 0, taskCapMs: 2 * HOUR, taskCapChosen: false, ...over };
 }
 
 describe("months", () => {
@@ -65,6 +79,39 @@ describe("limits", () => {
   });
 });
 
+describe("a machine's run limit", () => {
+  it("allows the listed minutes and null, nothing else", () => {
+    expect(RUN_LIMITS).toEqual([60, 120, 240, 480]);
+    for (const m of [...RUN_LIMITS, null]) expect(isRunLimit(m)).toBe(true);
+    for (const m of [undefined, 0, 30, 90, 600, -60, 60.5, "60", Number.NaN, Infinity, {}, []]) expect(isRunLimit(m)).toBe(false);
+  });
+
+  it("caps a task at the chosen minutes", () => {
+    for (const minutes of RUN_LIMITS) {
+      const b = budget({ allowanceMs: 100 * HOUR, taskCapMs: minutes * 60_000, taskCapChosen: true });
+      expect(limitOf(b, minutes * 60_000 - 1)).toBeNull();
+      expect(limitOf(b, minutes * 60_000)).toBe("task_cap");
+      expect(msLeft(b, 0)).toBe(minutes * 60_000);
+    }
+  });
+
+  it("with none, never caps a task, but the allowance still stops it", () => {
+    const b = budget({ taskCapMs: null, taskCapChosen: true });
+    expect(limitOf(b, 19 * HOUR)).toBeNull();
+    expect(msLeft(b, 19 * HOUR)).toBe(20 * HOUR);
+    expect(limitOf({ ...b, usedMs: 20 * HOUR }, 0)).toBe("allowance_used");
+    expect(msLeft({ ...b, usedMs: 19 * HOUR }, 10 * HOUR)).toBe(HOUR);
+  });
+
+  it("names the chosen hours when it stops a task", () => {
+    expect(limitText("task_cap", budget({ taskCapMs: 4 * HOUR, taskCapChosen: true }))).toBe(
+      "The cloud environment stopped after 4 hours, the run limit chosen for it. Wake it to go on.",
+    );
+    expect(limitText("task_cap", budget({ taskCapMs: HOUR, taskCapChosen: true }))).toMatch(/after 1 hour, the run limit chosen/);
+    expect(limitText("task_cap", budget({ taskCapMs: null, taskCapChosen: true }))).toBe("The cloud environment stopped at its run limit. Wake it to go on.");
+  });
+});
+
 describe("the switch for everyone", () => {
   it("reads KV: any text but false stops them", async () => {
     expect(await stoppedAll(env.CONFIG)).toBeNull();
@@ -84,10 +131,18 @@ describe("an account's budget", () => {
     await addAwake(env, me.account_id, t, t + 30 * 60_000);
     await addAwake(env, me.account_id, t + 30 * 60_000, t + 90 * 60_000);
     const nov = await budgetOf(env, me.account_id, "free", t);
-    expect(nov).toMatchObject({ month: "2026-11", usedMs: HOUR, allowanceMs: 20 * HOUR, taskCapMs: 2 * HOUR, held: null, stoppedAll: null });
+    expect(nov).toMatchObject({ month: "2026-11", usedMs: HOUR, allowanceMs: 20 * HOUR, taskCapMs: 2 * HOUR, taskCapChosen: false, held: null, stoppedAll: null });
     expect((await budgetOf(env, me.account_id, "free", t + 2 * HOUR)).usedMs).toBe(HOUR / 2);
 
     await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 90, cloudTaskMinutes: 30 } }));
     expect(await budgetOf(env, me.account_id, "free", t)).toMatchObject({ allowanceMs: 90 * 60_000, taskCapMs: 30 * 60_000 });
+  });
+
+  it("takes a machine's run limit over the plan's, and none as no cap", async () => {
+    const me = await signIn(71_001, "meter71001");
+    const t = Date.UTC(2026, 10, 15);
+    expect(await budgetOf(env, me.account_id, "free", t, undefined)).toMatchObject({ taskCapMs: 2 * HOUR, taskCapChosen: false });
+    expect(await budgetOf(env, me.account_id, "free", t, 240)).toMatchObject({ allowanceMs: 20 * HOUR, taskCapMs: 4 * HOUR, taskCapChosen: true });
+    expect(await budgetOf(env, me.account_id, "free", t, null)).toMatchObject({ allowanceMs: 20 * HOUR, taskCapMs: null, taskCapChosen: true });
   });
 });

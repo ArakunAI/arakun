@@ -46,14 +46,16 @@
 // stops after the snapshot. Each check adds what ran to the account's month
 // and sleeps the machine at a limit; the alarm comes early enough to stop it
 // on time. A container that stopped by itself is counted to its last check.
+// The owner's run limit for one task is kept here, under `run_limit`.
 
 import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./cloud_access";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
-import { addAwake, budgetOf, limitOf, msLeft, noticeStop, type Budget, type Limit } from "./cloud_meter";
+import { addAwake, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
 import { labelOf } from "./relay/label";
+import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
 
 /// Asleep after this long with no agent turn and no device connected.
@@ -133,6 +135,11 @@ export interface MachineState {
   task_ms: number;
   /// Why it sleeps and will not wake by itself, or null.
   stopped: Limit | null;
+  /// Minutes one task may run before the machine sleeps, or null for no
+  /// limit (the month's allowance still applies).
+  run_limit_minutes: number | null;
+  /// Whether that is the plan's, because the owner has not chosen one.
+  run_limit_default: boolean;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -152,7 +159,13 @@ export type Box = Pick<
 export type GitHandler = (label: string) => Fetcher;
 
 /// The part of the object's storage the lifecycle uses.
-export type Store = Pick<DurableObjectStorage, "get" | "put" | "delete" | "deleteAll" | "setAlarm" | "deleteAlarm">;
+export type Store = Pick<DurableObjectStorage, "get" | "put" | "delete" | "deleteAll" | "getAlarm" | "setAlarm" | "deleteAlarm">;
+
+/// The owner's run limit as stored: in an object, so no limit (null) is told
+/// apart from never chosen (no entry).
+interface StoredRunLimit {
+  minutes: number | null;
+}
 
 /// Why a start was refused.
 /// `no_github`: the owner has no GitHub account linked (see
@@ -294,12 +307,15 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, last, task] = await Promise.all([
+    const [snap, last, task, chosen, owner] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("last_active"),
       this.storage.get<number>("task_ms"),
+      this.runLimit(),
+      allowedOwner(this.env, m.githubId),
     ]);
     const running = this.box?.running ?? false;
+    const runLimit = chosen !== undefined ? chosen : (await planFor(this.env.CONFIG, owner?.plan ?? "free")).cloudTaskMinutes;
     return {
       label: m.label,
       name: m.name,
@@ -307,18 +323,57 @@ export class MachineLife {
       snapshot: snap !== undefined,
       last_active: last ?? null,
       task_ms: task ?? 0,
-      stopped: running ? null : await this.stoppedBy(m),
+      stopped: running ? null : await this.stoppedBy(m, owner),
+      run_limit_minutes: runLimit,
+      run_limit_default: chosen === undefined,
     };
   }
 
   /// Why a sleeping machine will not wake by itself: a limit of the account,
   /// read now so a lifted one shows at once, or the task cap it stopped at.
-  private async stoppedBy(m: MachineRecord): Promise<Limit | null> {
-    const owner = await allowedOwner(this.env, m.githubId);
+  private async stoppedBy(m: MachineRecord, owner: Owner | null): Promise<Limit | null> {
     if (!owner) return null;
-    const limit = limitOf(await budgetOf(this.env, m.githubId, owner.plan, Date.now()), 0);
+    const limit = limitOf(await this.budget(m, owner.plan, Date.now()), 0);
     if (limit) return limit;
     return (await this.storage.get<number>("task_capped")) !== undefined ? "task_cap" : null;
+  }
+
+  /// The owner's run limit, or undefined while they have not chosen one.
+  private async runLimit(): Promise<RunLimit> {
+    return (await this.storage.get<StoredRunLimit>("run_limit"))?.minutes;
+  }
+
+  /// The account's budget with this machine's run limit.
+  private async budget(m: MachineRecord, plan: string, now: number): Promise<Budget> {
+    return budgetOf(this.env, m.githubId, plan, now, await this.runLimit());
+  }
+
+  /// Keeps the owner's run limit, in minutes or null for none, and returns
+  /// the state. On a running machine it counts for the task that runs: the
+  /// alarm comes sooner if the new limit is nearer, and stops it at the next
+  /// check if the task already ran that long. Null without a machine.
+  async setRunLimit(minutes: number | null): Promise<MachineState | null> {
+    const m = await this.record();
+    if (!m) return null;
+    await this.storage.put("run_limit", { minutes } satisfies StoredRunLimit);
+    const owner = this.box?.running ? await allowedOwner(this.env, m.githubId) : null;
+    const at = await this.storage.get<number>("metered_at");
+    if (owner && at !== undefined) {
+      const now = Date.now();
+      const task = ((await this.storage.get<number>("task_ms")) ?? 0) + Math.max(0, now - at);
+      const next = nextCheck(now, msLeft(await this.budget(m, owner.plan, now), task));
+      const alarm = await this.storage.getAlarm();
+      if (alarm === null || next < alarm) await this.storage.setAlarm(next);
+    }
+    return this.state();
+  }
+
+  /// The sentence for a wake refused at a limit, with this machine's run limit.
+  async limitText(limit: Limit): Promise<string> {
+    const m = await this.record();
+    const owner = m ? await allowedOwner(this.env, m.githubId) : null;
+    const b = m ? await this.budget(m, owner?.plan ?? "free", Date.now()) : await budgetOf(this.env, 0, "free", Date.now());
+    return limitText(limit, b);
   }
 
   /// Starts the machine if it sleeps, and counts as activity either way.
@@ -338,7 +393,7 @@ export class MachineLife {
     if (!(await hasGitHub(this.env, m.githubId))) return "no_github";
     if (origin === "door" && (await this.storage.get<number>("task_capped")) !== undefined) return "task_cap";
     // A new task: its clock starts at zero.
-    const budget = await budgetOf(this.env, m.githubId, owner.plan, Date.now());
+    const budget = await this.budget(m, owner.plan, Date.now());
     const limit = limitOf(budget, 0);
     if (limit) return limit;
     const box = this.box;
@@ -461,7 +516,7 @@ export class MachineLife {
     }
     const now = Date.now();
     const task = await this.meter(m, now);
-    const budget = await budgetOf(this.env, m.githubId, owner.plan, now);
+    const budget = await this.budget(m, owner.plan, now);
     const limit = limitOf(budget, task);
     if (limit) {
       await this.stop(limit, budget);
@@ -490,7 +545,7 @@ export class MachineLife {
     if (!wasRunning) return;
     try {
       const owner = await allowedOwner(this.env, m.githubId);
-      const b = budget ?? (owner ? await budgetOf(this.env, m.githubId, owner.plan, Date.now()) : null);
+      const b = budget ?? (owner ? await this.budget(m, owner.plan, Date.now()) : null);
       if (b) await noticeStop(this.env, m.githubId, limit, b);
     } catch (e) {
       console.error(`cloud machine ${m.label}: could not tell the owner it stopped (${limit}):`, e);
@@ -649,6 +704,14 @@ export class CloudMachine extends DurableObject<Env> {
 
   stop(limit: Limit): Promise<void> {
     return this.life.stop(limit);
+  }
+
+  setRunLimit(minutes: number | null): Promise<MachineState | null> {
+    return this.life.setRunLimit(minutes);
+  }
+
+  limitText(limit: Limit): Promise<string> {
+    return this.life.limitText(limit);
   }
 
   remove(): Promise<void> {
