@@ -311,10 +311,24 @@ impl ArtifactsView {
     fn sync_page(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
         let page = self.page.get_or_insert_with(|| {
             let view = cx.new(|cx| BrowserView::bare(String::new(), window, cx));
-            let events = cx.subscribe(&view, |_, _, ev: &BrowserEvent, cx| {
-                if let BrowserEvent::OpenInNewTab(url) = ev {
-                    cx.emit(ArtifactsEvent::Browse(url.clone()));
+            let events = cx.subscribe(&view, |_, view, ev: &BrowserEvent, cx| match ev {
+                BrowserEvent::OpenInNewTab(url) => cx.emit(ArtifactsEvent::Browse(url.clone())),
+                // A page that follows `prefers-color-scheme` gets Arakun's, not
+                // the desktop's: it sits inside the app. Said again on every
+                // load, at its start so the page does not flash the other one.
+                BrowserEvent::LoadingChanged(_) => {
+                    let scheme = if theme::is_light() { "light" } else { "dark" };
+                    view.update(cx, |p, _| {
+                        // Nothing waits for the answer.
+                        drop(p.devtools(
+                            "Emulation.setEmulatedMedia",
+                            serde_json::json!({
+                                "features": [{ "name": "prefers-color-scheme", "value": scheme }]
+                            }),
+                        ));
+                    });
                 }
+                _ => {}
             });
             Page {
                 view,
@@ -668,10 +682,11 @@ impl Render for ArtifactsView {
         let ask_error = self.ask_error.clone();
 
         // ---- the page ------------------------------------------------------------
+        // Square corners: the page is painted as one picture, which a rounded
+        // frame would not clip.
         let stage = div()
             .flex_1()
             .min_h(px(240.))
-            .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
             .border_color(theme::border_subtle())
             .overflow_hidden();
