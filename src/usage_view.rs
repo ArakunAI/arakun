@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -102,18 +103,23 @@ pub struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, r: &Record) {
-        match r.cost() {
-            Some(c) => self.cost += c,
-            None => self.unpriced += r.tokens(),
+    /// What one record used, at its model's `price`.
+    fn of(r: &Record, price: Option<usage_history::Price>) -> Self {
+        let mut t = Tally {
+            tokens: r.tokens(),
+            input: r.input,
+            output: r.output,
+            cache_read: r.cache_read,
+            cache_write: r.cache_write(),
+            credits: r.credits,
+            savings: r.cache_savings_at(price),
+            ..Default::default()
+        };
+        match r.cost_at(price) {
+            Some(c) => t.cost = c,
+            None => t.unpriced = t.tokens,
         }
-        self.tokens += r.tokens();
-        self.input += r.input;
-        self.output += r.output;
-        self.cache_read += r.cache_read;
-        self.cache_write += r.cache_write();
-        self.credits += r.credits;
-        self.savings += r.cache_savings();
+        t
     }
 
     fn value(&self, m: Measure) -> f64 {
@@ -133,9 +139,6 @@ pub struct Summary {
     pub total: Tally,
     /// The cost of the same number of days just before the range.
     pub prev_cost: f64,
-    /// First and last day of the range, as local midnights.
-    pub first: u64,
-    pub last: u64,
     /// Largest first.
     pub agents: Vec<(AgentKind, Tally)>,
     /// One per day of the range, oldest first, split by agent.
@@ -157,8 +160,33 @@ fn day_start(at: u64) -> u64 {
     at.saturating_sub((t.hour as u64) * 3600 + (t.minute as u64) * 60 + at % 60)
 }
 
-fn sorted<K>(map: HashMap<K, Tally>) -> Vec<(K, Tally)> {
-    let mut v: Vec<(K, Tally)> = map.into_iter().collect();
+/// Clocks change only on a quarter hour, and every zone's offset is a whole
+/// number of quarter hours, so a local midnight never falls inside one.
+const QUARTER: u64 = 15 * 60;
+
+/// `day_start` for many records: `local_time` asks libc about the zone,
+/// which adds up over hundreds of thousands of records. It is asked once per
+/// quarter hour instead, and the seconds since midnight within the quarter
+/// are counted from its start.
+#[derive(Default)]
+struct Midnights(HashMap<u64, Option<u64>>);
+
+impl Midnights {
+    fn day_start(&mut self, at: u64) -> u64 {
+        let quarter = at - at % QUARTER;
+        let into = *self.0.entry(quarter).or_insert_with(|| {
+            crate::platform::local_time(quarter)
+                .map(|t| (t.hour as u64) * 3600 + (t.minute as u64) * 60)
+        });
+        match into {
+            Some(secs) => at.saturating_sub(secs + (at - quarter)),
+            None => at - at % DAY,
+        }
+    }
+}
+
+fn sorted<K>(tallies: impl IntoIterator<Item = (K, Tally)>) -> Vec<(K, Tally)> {
+    let mut v: Vec<(K, Tally)> = tallies.into_iter().collect();
     v.sort_by(|a, b| {
         b.1.cost
             .total_cmp(&a.1.cost)
@@ -168,52 +196,74 @@ fn sorted<K>(map: HashMap<K, Tally>) -> Vec<(K, Tally)> {
 }
 
 impl Summary {
-    /// `project_of` names the project a working directory belongs to.
+    /// Adds up `agent`'s records (every agent's when `None`). `project_of`
+    /// names the project a working directory belongs to; it is asked once
+    /// per directory.
     pub fn of(
         records: &[Record],
         range: Range,
         now: u64,
+        agent: Option<AgentKind>,
         project_of: impl Fn(&Path) -> String,
     ) -> Self {
-        let today = day_start(now);
+        let mut midnights = Midnights::default();
+        let today = midnights.day_start(now);
         let since = today.saturating_sub((range.days() - 1) * DAY);
         let prev_since = since.saturating_sub(range.days() * DAY);
-        let mut s = Summary {
-            first: since,
-            last: today,
-            ..Default::default()
-        };
+        let mut s = Summary::default();
+        // Keyed by borrowed strings: a history repeats the same few models,
+        // directories and sessions, and cloning them per record added up.
+        let mut prices: HashMap<&str, Option<usage_history::Price>> = HashMap::new();
         let mut days: HashMap<u64, HashMap<AgentKind, Tally>> = HashMap::new();
         let mut agents: HashMap<AgentKind, Tally> = HashMap::new();
-        let mut models: HashMap<(AgentKind, String), Tally> = HashMap::new();
-        let mut projects: HashMap<String, Tally> = HashMap::new();
-        let mut sessions: HashMap<(AgentKind, String), ((PathBuf, String), Tally)> = HashMap::new();
+        let mut models: HashMap<(AgentKind, &str), Tally> = HashMap::new();
+        // A directory's project, as an index into `projects`.
+        let mut project_at: HashMap<&Path, usize> = HashMap::new();
+        let mut project_index: HashMap<String, usize> = HashMap::new();
+        let mut projects: Vec<(String, Tally)> = Vec::new();
+        let mut sessions: HashMap<(AgentKind, &str), (&Record, Tally)> = HashMap::new();
         for r in records {
+            let kind = r.agent();
+            if agent.is_some_and(|a| a != kind) {
+                continue;
+            }
+            let price = *prices
+                .entry(r.model.as_str())
+                .or_insert_with(|| usage_history::price(&r.model));
             if r.at < since {
                 if r.at >= prev_since {
-                    s.prev_cost += r.cost().unwrap_or(0.);
+                    s.prev_cost += r.cost_at(price).unwrap_or(0.);
                 }
                 continue;
             }
-            s.total.add(r);
-            days.entry(day_start(r.at))
-                .or_default()
-                .entry(r.agent())
-                .or_default()
-                .add(r);
-            agents.entry(r.agent()).or_default().add(r);
-            models
-                .entry((r.agent(), r.model.clone()))
-                .or_default()
-                .add(r);
+            let t = Tally::of(r, price);
+            merge(&mut s.total, &t);
+            merge(
+                days.entry(midnights.day_start(r.at))
+                    .or_default()
+                    .entry(kind)
+                    .or_default(),
+                &t,
+            );
+            merge(agents.entry(kind).or_default(), &t);
+            merge(models.entry((kind, r.model.as_str())).or_default(), &t);
             if !r.cwd.as_os_str().is_empty() {
-                projects.entry(project_of(&r.cwd)).or_default().add(r);
+                let i = *project_at.entry(r.cwd.as_path()).or_insert_with(|| {
+                    let name = project_of(&r.cwd);
+                    *project_index.entry(name).or_insert_with_key(|name| {
+                        projects.push((name.clone(), Tally::default()));
+                        projects.len() - 1
+                    })
+                });
+                merge(&mut projects[i].1, &t);
             }
-            sessions
-                .entry((r.agent(), r.session.clone()))
-                .or_insert_with(|| ((r.cwd.clone(), r.title.clone()), Tally::default()))
-                .1
-                .add(r);
+            merge(
+                &mut sessions
+                    .entry((kind, r.session.as_str()))
+                    .or_insert_with(|| (r, Tally::default()))
+                    .1,
+                &t,
+            );
         }
         s.sessions = sessions.len();
         s.active_days = days.len();
@@ -221,17 +271,27 @@ impl Summary {
         // stepped by their midnights, which DST can move by an hour.
         let mut d = since;
         while d <= today {
-            let start = day_start(d + 2 * 3600);
+            let start = midnights.day_start(d + 2 * 3600);
             s.days
                 .push((start, days.remove(&start).unwrap_or_default()));
             d = start + DAY;
         }
         s.agents = sorted(agents);
-        s.models = sorted(models);
+        s.models = sorted(
+            models
+                .into_iter()
+                .map(|((a, m), t)| ((a, m.to_string()), t)),
+        );
         s.projects = sorted(projects);
-        let mut top: Vec<_> = sessions
+        let mut top: Vec<SessionTally> = sessions
             .into_iter()
-            .map(|(k, (cwd, t))| (k, cwd, t))
+            .map(|((a, id), (first, t))| {
+                (
+                    (a, id.to_string()),
+                    (first.cwd.clone(), first.title.clone()),
+                    t,
+                )
+            })
             .collect();
         top.sort_by(|a, b| {
             b.2.cost
@@ -240,6 +300,57 @@ impl Summary {
         });
         s.sessions_top = top;
         s
+    }
+}
+
+/// What a `Summary` was added up from: when none of it changed, the page
+/// shows the one it has. Rendering happens on every hover and every frame
+/// of the refresh spinner; adding up a long history each time froze the tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SummaryKey {
+    /// Counts the record lists the scans handed over.
+    records: u64,
+    /// Counts the changes to the shell's project list.
+    projects: u64,
+    range: Range,
+    agent: Option<AgentKind>,
+    /// Today's local midnight: the range moves on at midnight.
+    today: u64,
+}
+
+/// The last `Summary` and what it was added up from. A new one is added up
+/// off the main thread; the page shows the last one meanwhile.
+#[derive(Default)]
+struct SummaryCache {
+    shown: Option<(SummaryKey, Rc<Summary>)>,
+    /// What is being added up now. Kept after a panic, so the same inputs
+    /// are not tried again on every render.
+    pending: Option<SummaryKey>,
+}
+
+impl SummaryCache {
+    /// Whether `key` needs adding up: it is not the one shown, nor the one
+    /// being added up. A `true` marks it as being added up.
+    fn wants(&mut self, key: SummaryKey) -> bool {
+        let stale = self.shown.as_ref().is_none_or(|(k, _)| *k != key);
+        let wants = stale && self.pending != Some(key);
+        if wants {
+            self.pending = Some(key);
+        }
+        wants
+    }
+
+    /// Keeps the summary added up for `key`, unless other inputs were asked
+    /// for meanwhile.
+    fn put(&mut self, key: SummaryKey, summary: Summary) {
+        if self.pending == Some(key) {
+            self.pending = None;
+            self.shown = Some((key, Rc::new(summary)));
+        }
+    }
+
+    fn shown(&self) -> Option<Rc<Summary>> {
+        self.shown.as_ref().map(|(_, s)| s.clone())
     }
 }
 
@@ -295,7 +406,13 @@ pub struct UsageView {
     account: Option<Entity<Account>>,
     _account_sub: Option<Subscription>,
     /// The agents' logs. No data until the first scan is done.
-    records: Loadable<Vec<Record>, Infallible>,
+    records: Loadable<Arc<Vec<Record>>, Infallible>,
+    /// Counts the record lists `records` was given, for `summary`.
+    records_rev: u64,
+    /// What the page shows, added up again only when its inputs change.
+    summary: SummaryCache,
+    /// Adds up the summary `summary` waits for.
+    summary_task: Option<Task<()>>,
     /// Where Claude Code's tokens went, and the range it was read for.
     where_report: Loadable<(Range, usage_where::Report), Infallible>,
     /// Every finding shows, not only the first few.
@@ -318,6 +435,8 @@ pub struct UsageView {
     titles: HashMap<String, String>,
     /// Environment paths and the name of their project, longest path first.
     projects: Vec<(PathBuf, String)>,
+    /// Counts the changes to `projects`, for `summary`.
+    projects_rev: u64,
     focus: FocusHandle,
     scroll: ScrollHandle,
     /// Whether the tab is on screen in a window in front, as the shell says.
@@ -493,6 +612,9 @@ impl UsageView {
             account: None,
             _account_sub: None,
             records: Loadable::default(),
+            records_rev: 0,
+            summary: SummaryCache::default(),
+            summary_task: None,
             where_report: Loadable::default(),
             where_all: false,
             generation: None,
@@ -506,6 +628,7 @@ impl UsageView {
             chart: cx.new(|_| ui::AreaChart::new(230.)),
             titles: HashMap::new(),
             projects: Vec::new(),
+            projects_rev: 0,
             focus: cx.focus_handle(),
             shown,
             scroll: ScrollHandle::new(),
@@ -536,14 +659,16 @@ impl UsageView {
                 match found {
                     Some((generation, Some(records))) => {
                         v.generation = Some(generation);
-                        v.records.settle(Ok(records));
+                        v.records.settle(Ok(Arc::new(records)));
+                        v.records_rev += 1;
                         changed = true;
                     }
                     Some((_, None)) => {}
                     // The scan panicked: show what there is rather than wait.
                     None => {
                         if v.records.data.is_none() {
-                            v.records.settle(Ok(Vec::new()));
+                            v.records.settle(Ok(Arc::default()));
+                            v.records_rev += 1;
                             changed = true;
                         }
                     }
@@ -589,6 +714,9 @@ impl UsageView {
     ) {
         projects.sort_by_key(|p| std::cmp::Reverse(p.0.as_os_str().len()));
         if titles != self.titles || projects != self.projects {
+            if projects != self.projects {
+                self.projects_rev += 1;
+            }
             self.titles = titles;
             self.projects = projects;
             cx.notify();
@@ -627,16 +755,44 @@ impl UsageView {
     }
 
     fn project_of(&self, cwd: &Path) -> String {
-        self.projects
-            .iter()
-            .find(|(p, _)| cwd.starts_with(p))
-            .map(|(_, n)| n.clone())
-            .unwrap_or_else(|| {
-                cwd.file_name().map_or_else(
-                    || cwd.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                )
-            })
+        project_name(&self.projects, cwd)
+    }
+
+    /// The summary the page shows. When the records, the range, the agent
+    /// filter, the projects or the day changed, a new one is added up off
+    /// the main thread and the page shows the last one until it is done.
+    /// `None` until the first one is done.
+    fn summary(&mut self, cx: &mut Context<Self>) -> Option<Rc<Summary>> {
+        let records = self.records.data.clone()?;
+        let now = now();
+        let key = SummaryKey {
+            records: self.records_rev,
+            projects: self.projects_rev,
+            range: self.range,
+            agent: self.agent_filter,
+            today: day_start(now),
+        };
+        if self.summary.wants(key) {
+            let projects = self.projects.clone();
+            // Replacing the task drops the one for inputs that are gone.
+            self.summary_task = Some(cx.spawn(async move |this, cx| {
+                let summary = cx
+                    .background_spawn(crate::guard::task(async move {
+                        Some(Summary::of(&records, key.range, now, key.agent, |p| {
+                            project_name(&projects, p)
+                        }))
+                    }))
+                    .await;
+                if let Some(summary) = summary {
+                    this.update(cx, |v, cx| {
+                        v.summary.put(key, summary);
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            }));
+        }
+        self.summary.shown()
     }
 
     // ---- plan limits -----------------------------------------------------------
@@ -1503,6 +1659,21 @@ fn merge(into: &mut Tally, t: &Tally) {
     into.savings += t.savings;
 }
 
+/// The project `cwd` belongs to: the first of `projects` (longest path
+/// first) that holds it, or else its folder's name.
+fn project_name(projects: &[(PathBuf, String)], cwd: &Path) -> String {
+    projects
+        .iter()
+        .find(|(p, _)| cwd.starts_with(p))
+        .map(|(_, n)| n.clone())
+        .unwrap_or_else(|| {
+            cwd.file_name().map_or_else(
+                || cwd.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            )
+        })
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -2014,17 +2185,12 @@ impl gpui::Focusable for UsageView {
 
 impl Render for UsageView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let all: &[Record] = self.records.data.as_deref().unwrap_or_default();
-        let filtered: Vec<Record>;
-        let records = match self.agent_filter {
-            Some(agent) => {
-                filtered = all.iter().filter(|r| r.agent() == agent).cloned().collect();
-                &filtered[..]
-            }
-            None => all,
-        };
-        let s = Summary::of(records, self.range, now(), |p| self.project_of(p));
-        let dates = format!("{} to {}", short_date(s.first), short_date(s.last));
+        let summary = self.summary(cx);
+        // The days `Summary::of` takes, so the header follows the range just
+        // picked while its summary is still being added up.
+        let today = day_start(now());
+        let since = today.saturating_sub((self.range.days() - 1) * DAY);
+        let dates = format!("{} to {}", short_date(since), short_date(today));
 
         let mut ranges = ui::segmented();
         for r in [Range::Week, Range::Month, Range::Quarter] {
@@ -2067,9 +2233,9 @@ impl Render for UsageView {
                     .child(refresh),
             );
 
-        let body: AnyElement = match &self.records.data {
+        let body: AnyElement = match &summary {
             None => ui::loading("Reading agent usage history…").into_any_element(),
-            Some(_) => self.render_body(&s, cx),
+            Some(s) => self.render_body(s, cx),
         };
         div()
             .track_focus(&self.focus)
@@ -2732,7 +2898,7 @@ mod tests {
             record(now, AgentKind::Claude, "/b", "claude-sonnet-5-5", 10),
         ];
         let name = |p: &Path| p.display().to_string();
-        let s = Summary::of(&records, Range::Week, now, name);
+        let s = Summary::of(&records, Range::Week, now, None, name);
         assert_eq!(s.days.len(), 7);
         assert_eq!(s.active_days, 2);
         assert_eq!(s.sessions, 3);
@@ -2743,6 +2909,309 @@ mod tests {
         assert_eq!(s.projects[0].0, "/a");
         assert_eq!(s.total.unpriced, 1050);
         assert!(s.total.cost > 4.);
+    }
+
+    /// A made-up history of `n` records over 120 days: three Claude records
+    /// for each Droid one, six models, 60 directories in 40 projects, and up
+    /// to 50k sessions.
+    fn history(n: u64, now: u64) -> (Vec<Record>, Vec<(PathBuf, String)>) {
+        let models = [
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-haiku-4-5",
+            "kimi-k3",
+            "gpt-6.1-sol",
+            "glm-5",
+        ];
+        let mut projects: Vec<(PathBuf, String)> = (0..40)
+            .map(|i| (PathBuf::from(format!("/home/u/src/p{i}")), format!("p{i}")))
+            .collect();
+        projects.sort_by_key(|p| std::cmp::Reverse(p.0.as_os_str().len()));
+        let records = (0..n)
+            .map(|i| {
+                let agent = if i % 3 == 0 {
+                    AgentKind::Droid
+                } else {
+                    AgentKind::Claude
+                };
+                let cwd = if i % 17 == 0 {
+                    String::new()
+                } else {
+                    format!("/home/u/src/p{}/sub{}", i % 60, i % 13)
+                };
+                let mut r = record(
+                    now - (i * 7919) % (120 * DAY),
+                    agent,
+                    &cwd,
+                    models[(i % 6) as usize],
+                    1000 + i % 500,
+                );
+                r.session = format!("session-{}", i % 50_000);
+                r.title = format!("title {}", i % 50_000);
+                r.fast = i % 11 == 0;
+                r.cache_write_5m = i % 7;
+                r.cache_write_1h = i % 5;
+                r.output = i % 300;
+                r.credits = if agent == AgentKind::Droid { i % 9 } else { 0 };
+                r
+            })
+            .collect();
+        (records, projects)
+    }
+
+    /// How `Summary::of` added up before it was made fast: one `local_time`
+    /// and one price lookup per record per table, and a project name per
+    /// record.
+    fn summary_reference(
+        records: &[Record],
+        range: Range,
+        now: u64,
+        agent: Option<AgentKind>,
+        project_of: impl Fn(&Path) -> String,
+    ) -> Summary {
+        fn add(t: &mut Tally, r: &Record) {
+            match r.cost() {
+                Some(c) => t.cost += c,
+                None => t.unpriced += r.tokens(),
+            }
+            t.tokens += r.tokens();
+            t.input += r.input;
+            t.output += r.output;
+            t.cache_read += r.cache_read;
+            t.cache_write += r.cache_write();
+            t.credits += r.credits;
+            t.savings += r.cache_savings();
+        }
+        let today = day_start(now);
+        let since = today.saturating_sub((range.days() - 1) * DAY);
+        let prev_since = since.saturating_sub(range.days() * DAY);
+        let mut s = Summary::default();
+        let mut days: HashMap<u64, HashMap<AgentKind, Tally>> = HashMap::new();
+        let mut agents: HashMap<AgentKind, Tally> = HashMap::new();
+        let mut models: HashMap<(AgentKind, String), Tally> = HashMap::new();
+        let mut projects: HashMap<String, Tally> = HashMap::new();
+        let mut sessions: HashMap<(AgentKind, String), ((PathBuf, String), Tally)> = HashMap::new();
+        for r in records
+            .iter()
+            .filter(|r| agent.is_none_or(|a| r.agent() == a))
+        {
+            if r.at < since {
+                if r.at >= prev_since {
+                    s.prev_cost += r.cost().unwrap_or(0.);
+                }
+                continue;
+            }
+            add(&mut s.total, r);
+            add(
+                days.entry(day_start(r.at))
+                    .or_default()
+                    .entry(r.agent())
+                    .or_default(),
+                r,
+            );
+            add(agents.entry(r.agent()).or_default(), r);
+            add(models.entry((r.agent(), r.model.clone())).or_default(), r);
+            if !r.cwd.as_os_str().is_empty() {
+                add(projects.entry(project_of(&r.cwd)).or_default(), r);
+            }
+            add(
+                &mut sessions
+                    .entry((r.agent(), r.session.clone()))
+                    .or_insert_with(|| ((r.cwd.clone(), r.title.clone()), Tally::default()))
+                    .1,
+                r,
+            );
+        }
+        s.sessions = sessions.len();
+        s.active_days = days.len();
+        let mut d = since;
+        while d <= today {
+            let start = day_start(d + 2 * 3600);
+            s.days
+                .push((start, days.remove(&start).unwrap_or_default()));
+            d = start + DAY;
+        }
+        s.agents = sorted(agents);
+        s.models = sorted(models);
+        s.projects = sorted(projects);
+        s.sessions_top = sessions
+            .into_iter()
+            .map(|(k, (cwd, t))| (k, cwd, t))
+            .collect();
+        s
+    }
+
+    /// Two summaries hold the same numbers. Tables are compared as maps:
+    /// rows that tie come out in any order.
+    fn assert_same(a: &Summary, b: &Summary) {
+        fn map<K: Clone + Eq + std::hash::Hash>(v: &[(K, Tally)]) -> HashMap<K, Tally> {
+            v.iter().cloned().collect()
+        }
+        assert_eq!(a.total, b.total);
+        assert_eq!(a.prev_cost, b.prev_cost);
+        assert_eq!(a.days, b.days);
+        assert_eq!(map(&a.agents), map(&b.agents));
+        assert_eq!(map(&a.models), map(&b.models));
+        assert_eq!(map(&a.projects), map(&b.projects));
+        let sessions = |s: &Summary| -> HashMap<_, _> {
+            s.sessions_top
+                .iter()
+                .map(|(k, first, t)| (k.clone(), (first.clone(), t.clone())))
+                .collect()
+        };
+        assert_eq!(sessions(a), sessions(b));
+        assert_eq!(a.sessions, b.sessions);
+        assert_eq!(a.active_days, b.active_days);
+        let costs = |v: Vec<f64>| v.windows(2).all(|w| w[0] >= w[1]);
+        assert!(costs(a.agents.iter().map(|t| t.1.cost).collect()));
+        assert!(costs(a.models.iter().map(|t| t.1.cost).collect()));
+        assert!(costs(a.projects.iter().map(|t| t.1.cost).collect()));
+        assert!(
+            a.sessions_top
+                .windows(2)
+                .all(|w| w[0].2.cost >= w[1].2.cost)
+        );
+    }
+
+    #[test]
+    fn summary_matches_the_record_by_record_sum() {
+        let now = 1_800_000_000;
+        let (records, projects) = history(20_000, now);
+        let name = |p: &Path| project_name(&projects, p);
+        for range in [Range::Week, Range::Month, Range::Quarter] {
+            for agent in [None, Some(AgentKind::Claude), Some(AgentKind::Droid)] {
+                let fast = Summary::of(&records, range, now, agent, name);
+                let slow = summary_reference(&records, range, now, agent, name);
+                assert_same(&fast, &slow);
+            }
+        }
+    }
+
+    #[test]
+    fn midnights_agree_with_day_start() {
+        let mut m = Midnights::default();
+        let start = 1_790_000_000;
+        // Every 7 minutes and 13 seconds for 400 days: across both DST
+        // changes wherever the tests run.
+        for at in (start..start + 400 * DAY).step_by(433) {
+            assert_eq!(m.day_start(at), day_start(at), "at {at}");
+        }
+    }
+
+    #[test]
+    fn summary_is_added_up_again_only_when_its_inputs_change() {
+        let now = 1_800_000_000;
+        let key = SummaryKey {
+            records: 1,
+            projects: 1,
+            range: Range::Month,
+            agent: None,
+            today: day_start(now),
+        };
+        let mut cache = SummaryCache::default();
+        assert!(cache.shown().is_none());
+        assert!(cache.wants(key));
+        // Renders while it is added up don't start another one.
+        assert!(!cache.wants(key));
+        cache.put(key, Summary::default());
+        let first = cache.shown().unwrap();
+        // Renders with nothing changed (hover, the spinner, a plan poll).
+        for _ in 0..3 {
+            assert!(!cache.wants(key));
+            assert!(Rc::ptr_eq(&first, &cache.shown().unwrap()));
+        }
+        // An hour later the same day: still the same.
+        let later = SummaryKey {
+            today: day_start(now + 3600),
+            ..key
+        };
+        if later.today == key.today {
+            assert!(!cache.wants(later));
+        }
+        let changes = [
+            SummaryKey { records: 2, ..key },
+            SummaryKey { projects: 2, ..key },
+            SummaryKey {
+                range: Range::Week,
+                ..key
+            },
+            SummaryKey {
+                agent: Some(AgentKind::Droid),
+                ..key
+            },
+            SummaryKey {
+                today: day_start(now + DAY),
+                ..key
+            },
+        ];
+        for changed in changes {
+            let last = cache.shown().unwrap();
+            assert!(cache.wants(changed), "{changed:?}");
+            // The last summary shows until the new one is done.
+            assert!(Rc::ptr_eq(&last, &cache.shown().unwrap()));
+            cache.put(changed, Summary::default());
+            assert!(!Rc::ptr_eq(&last, &cache.shown().unwrap()));
+            assert!(!cache.wants(changed));
+            // Back to the first inputs: added up again.
+            assert!(cache.wants(key));
+            cache.put(key, Summary::default());
+            assert!(!cache.wants(key));
+        }
+    }
+
+    #[test]
+    fn a_summary_for_inputs_that_changed_meanwhile_is_dropped() {
+        let key = SummaryKey {
+            records: 1,
+            projects: 1,
+            range: Range::Month,
+            agent: None,
+            today: 0,
+        };
+        let week = SummaryKey {
+            range: Range::Week,
+            ..key
+        };
+        let mut cache = SummaryCache::default();
+        assert!(cache.wants(key));
+        // The range changed before the month was added up.
+        assert!(cache.wants(week));
+        cache.put(key, Summary::default());
+        assert!(cache.shown().is_none());
+        cache.put(week, Summary::default());
+        assert!(cache.shown().is_some());
+        assert!(!cache.wants(week));
+    }
+
+    /// Times `Summary::of` over a history about the size of a heavy user's
+    /// (4.5 GB of Claude transcripts, 51k Droid sessions):
+    /// `cargo test --no-default-features summary_bench -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn summary_bench() {
+        let now = 1_800_000_000;
+        let (records, projects) = history(500_000, now);
+        let name = |p: &Path| project_name(&projects, p);
+        let time = |label: &str, f: &dyn Fn() -> Summary| {
+            let start = Instant::now();
+            let s = f();
+            eprintln!(
+                "{label:>8}: {:>7.1} ms ({} sessions)",
+                start.elapsed().as_secs_f64() * 1000.,
+                s.sessions
+            );
+        };
+        for range in [Range::Week, Range::Month, Range::Quarter] {
+            time(range.label(), &|| {
+                Summary::of(&records, range, now, None, name)
+            });
+        }
+        time("filter", &|| {
+            Summary::of(&records, Range::Month, now, Some(AgentKind::Droid), name)
+        });
+        time("old 30d", &|| {
+            summary_reference(&records, Range::Month, now, None, name)
+        });
     }
 
     #[test]
