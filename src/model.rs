@@ -1313,6 +1313,8 @@ pub enum GitOp {
     Push,
     Pull,
     PullRequest,
+    /// Staging, unstaging or discarding a whole section of the Changes list.
+    Stage,
 }
 
 impl Environment {
