@@ -24,6 +24,7 @@ use crate::account::{Account, UsageMode};
 use crate::account_view;
 use crate::agent::claude_auth;
 use crate::agent::cliproxy;
+use crate::agent::context_fix::{self, FixRecord, Reach};
 use crate::agent::plan::{self, PlanUsage, Seats};
 use crate::agent::seats;
 use crate::agent::{AgentKind, fmt_cost};
@@ -33,7 +34,7 @@ use crate::loadable::Loadable;
 use crate::theme;
 use crate::ui::{self, ButtonKind};
 use crate::usage_history::{self, Record};
-use crate::usage_where;
+use crate::usage_where::{self, Fix};
 
 /// The logs are stat-ed this often while the tab is on screen; only changed
 /// files are read again.
@@ -423,6 +424,17 @@ pub struct UsageView {
     where_report: Loadable<(Range, usage_where::Report), Infallible>,
     /// Every finding shows, not only the first few.
     where_all: bool,
+    /// The fixes "Where tokens go" applied and not undone, newest first.
+    fixes: Vec<FixRecord>,
+    /// Counts the changes to `fixes`, so a read that overlapped a fix or an
+    /// undo does not put back the list from before it.
+    fixes_rev: u64,
+    /// The fix that asks to be confirmed, and where it would apply.
+    fix_ask: Option<(Fix, Reach)>,
+    /// The fix or undo running off the main thread.
+    fix_job: Option<FixJob>,
+    /// Why the last fix or undo failed, shown next to its row.
+    fix_error: Option<(FixJob, String)>,
     /// The scan generation `records` came from (see `usage_history`).
     generation: Option<u64>,
     /// When the last scan started.
@@ -624,6 +636,11 @@ impl UsageView {
             summary_task: None,
             where_report: Loadable::default(),
             where_all: false,
+            fixes: Vec::new(),
+            fixes_rev: 0,
+            fix_ask: None,
+            fix_job: None,
+            fix_error: None,
             generation: None,
             scanned: None,
             scanning: false,
@@ -693,6 +710,7 @@ impl UsageView {
         if self.where_report.loading() {
             return;
         }
+        self.load_fixes(cx);
         let range = self.range;
         let since = now().saturating_sub(range.days() * 24 * 3600);
         self.where_report.start(
@@ -710,6 +728,96 @@ impl UsageView {
                 }
             },
         );
+    }
+
+    /// Reads the fixes applied and not undone, off the main thread: they
+    /// survive restarts, so Undo does too.
+    fn load_fixes(&mut self, cx: &mut Context<Self>) {
+        if self.fix_job.is_some() {
+            return;
+        }
+        let rev = self.fixes_rev;
+        cx.spawn(async move |this, cx| {
+            let fixes = cx
+                .background_spawn(crate::guard::task_or_default(async {
+                    Some(context_fix::applied())
+                }))
+                .await;
+            // None: the read panicked; keep what shows.
+            let Some(fixes) = fixes else { return };
+            let _ = this.update(cx, |v, cx| {
+                if v.fixes_rev == rev && v.fixes != fixes {
+                    v.fixes = fixes;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Applies a fix or undoes one off the main thread (both change files,
+    /// and a plugin runs `claude plugin`), then reads the fixes again.
+    fn run_fix(
+        &mut self,
+        job: FixJob,
+        run: impl FnOnce() -> anyhow::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.fix_job.is_some() {
+            return;
+        }
+        self.fix_job = Some(job.clone());
+        self.fix_ask = None;
+        self.fix_error = None;
+        self.fixes_rev += 1;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let got = cx
+                .background_spawn(crate::guard::task_or_default(async move {
+                    let got = run();
+                    Some((got, context_fix::applied()))
+                }))
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                v.fix_job = None;
+                v.fixes_rev += 1;
+                match got {
+                    Some((got, fixes)) => {
+                        v.fixes = fixes;
+                        if let Err(e) = got {
+                            v.fix_error = Some((job, format!("{e:#}")));
+                        }
+                    }
+                    None => {
+                        v.fix_error = Some((
+                            job,
+                            "It stopped before it finished. Applied fixes below shows what \
+                             changed."
+                                .into(),
+                        ));
+                        v.load_fixes(cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Applies `fix` in `cwd` for `reach`.
+    fn apply_fix(&mut self, fix: Fix, cwd: PathBuf, reach: Reach, cx: &mut Context<Self>) {
+        let job = FixJob::Apply(fix.clone());
+        self.run_fix(
+            job,
+            move || context_fix::apply(&fix, &cwd, reach).map(drop),
+            cx,
+        );
+    }
+
+    /// Undoes the applied fix `id`.
+    fn undo_fix(&mut self, id: String, cx: &mut Context<Self>) {
+        let job = FixJob::Undo(id.clone());
+        self.run_fix(job, move || context_fix::undo(&id), cx);
     }
 
     /// What the shell knows: session titles and where its projects live.
@@ -2656,8 +2764,10 @@ impl UsageView {
     }
 
     /// "Where tokens go": what Claude Code loads with every message that no
-    /// session used, and the rest of `usage_where`'s findings, largest first,
-    /// each with a button that opens where to change it.
+    /// session used, and the rest of `usage_where`'s findings, largest first.
+    /// A finding Arakun can fix has a button that does it, after one confirm;
+    /// the others open where to change it. The fixes applied follow, each
+    /// with Undo.
     fn where_section(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.agent_filter.is_some_and(|a| a != AgentKind::Claude) {
             return None;
@@ -2673,7 +2783,16 @@ impl UsageView {
                     .text_color(theme::text_faint())
                     .child("Claude Code · estimates from the transcripts on this computer"),
             );
-        let mut out = div().flex().flex_col().gap(crate::ui::sp(12.)).child(head);
+        let out = div().flex().flex_col().gap(crate::ui::sp(12.)).child(head);
+        Some(
+            self.where_findings(out, cx)
+                .when_some(self.applied_fixes(cx), |d, a| d.child(a))
+                .into_any_element(),
+        )
+    }
+
+    /// The facts and findings of "Where tokens go", added to `out`.
+    fn where_findings(&self, mut out: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         let note = |text: String| {
             div()
                 .text_size(px(ui::TEXT_SM))
@@ -2681,21 +2800,16 @@ impl UsageView {
                 .child(text)
         };
         let Some((_, r)) = &self.where_report.data else {
-            return Some(
-                out.child(note("Reading Claude Code transcripts…".into()))
-                    .into_any_element(),
-            );
+            return out.child(note("Reading Claude Code transcripts…".into()));
         };
         if r.sessions == 0 {
-            return Some(
-                out.child(note("No Claude Code sessions in this range.".into()))
-                    .into_any_element(),
-            );
+            return out.child(note("No Claude Code sessions in this range.".into()));
         }
 
         // What the findings rest on, in one line.
+        let busiest = r.projects.iter().max_by_key(|p| p.sessions);
         let mut facts = Vec::new();
-        if let Some(p) = r.projects.iter().max_by_key(|p| p.sessions) {
+        if let Some(p) = busiest {
             facts.push(format!(
                 "First message ~{} in {}",
                 usage_where::count(p.first),
@@ -2717,11 +2831,12 @@ impl UsageView {
         out = out.child(note(facts.join(" · ")));
 
         if r.findings.is_empty() {
-            return Some(
-                out.child(note("Nothing stands out to fix.".into()))
-                    .into_any_element(),
-            );
+            return out.child(note("Nothing stands out to fix.".into()));
         }
+        // Fixes apply in the project most sessions ran in: findings add up
+        // every session, and "In this project" names that one.
+        let cwd = busiest.map_or_else(crate::platform::home, |p| p.cwd.clone());
+        let project = self.project_of(&cwd);
         let hidden = r.findings.len().saturating_sub(WHERE_ROWS);
         let shown = if self.where_all {
             r.findings.len()
@@ -2734,74 +2849,9 @@ impl UsageView {
             .border_t_1()
             .border_color(theme::border_subtle());
         for (i, f) in r.findings.iter().take(shown).enumerate() {
-            let open = match &f.place {
-                usage_where::Place::File(_) => Some("Open file"),
-                usage_where::Place::Plugins => Some("Plugins"),
-                usage_where::Place::Servers => Some("MCP servers"),
-                usage_where::Place::Skills => Some("Skills"),
-                usage_where::Place::Nothing => None,
-            };
-            let place = f.place.clone();
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(crate::ui::sp(16.))
-                    .py(crate::ui::sp(10.))
-                    .border_b_1()
-                    .border_color(theme::border_subtle())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(crate::ui::sp(2.))
-                            .child(
-                                div()
-                                    .text_size(px(ui::TEXT_SM))
-                                    .text_color(theme::text())
-                                    .child(f.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(ui::TEXT_XS))
-                                    .text_color(theme::text_subtle())
-                                    .child(f.suggestion.clone()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(ui::TEXT_SM))
-                            .text_color(theme::text_muted())
-                            .child(format!("~{} tokens", usage_where::count(f.tokens))),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(110.))
-                            .flex()
-                            .justify_end()
-                            .when_some(open, |d, label| {
-                                d.child(
-                                    ui::button(
-                                        ("usage-where-open", i),
-                                        label,
-                                        ButtonKind::Outline,
-                                        true,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |_, _, _, cx| {
-                                            cx.emit(UsageEvent::Open(place.clone()));
-                                        },
-                                    )),
-                                )
-                            }),
-                    ),
-            );
+            list = list.child(self.finding_row(i, f, &cwd, &project, cx));
         }
-        out = out.child(list).when(hidden > 0, |d| {
+        out.child(list).when(hidden > 0, |d| {
             let label = if self.where_all {
                 "Show less".to_string()
             } else {
@@ -2820,8 +2870,483 @@ impl UsageView {
                         cx.notify();
                     })),
             )
+        })
+    }
+
+    /// One finding: what it costs, and its fix (or where to change it), with
+    /// the confirm, the progress, the result or the error under it.
+    fn finding_row(
+        &self,
+        i: usize,
+        f: &usage_where::Finding,
+        cwd: &Path,
+        project: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = fix_label(&f.fix);
+        let applied = self.fixes.iter().find(|r| r.fix == f.fix);
+        let job = FixJob::Apply(f.fix.clone());
+        let undo_job = applied.map(|r| FixJob::Undo(r.id.clone()));
+        let busy = self
+            .fix_job
+            .as_ref()
+            .is_some_and(|j| *j == job || Some(j) == undo_job.as_ref());
+        let error = self
+            .fix_error
+            .as_ref()
+            .filter(|(j, _)| *j == job || Some(j) == undo_job.as_ref())
+            .map(|(_, e)| e.clone());
+        let asking = self
+            .fix_ask
+            .as_ref()
+            .filter(|(fix, _)| applied.is_none() && *fix == f.fix)
+            .map(|(_, reach)| *reach);
+        let idle = self.fix_job.is_none();
+
+        let subtitle = if applied.is_some() {
+            AFTER_FIX.to_string()
+        } else {
+            f.suggestion.clone()
+        };
+        let action: AnyElement = if busy {
+            div()
+                .flex()
+                .items_center()
+                .gap(crate::ui::sp(6.))
+                .text_size(px(ui::TEXT_SM))
+                .text_color(theme::text_subtle())
+                .child(ui::spinner(12., theme::text_subtle()))
+                .child(if applied.is_some() {
+                    "Turning on…"
+                } else {
+                    "Turning off…"
+                })
+                .into_any_element()
+        } else if let Some(r) = applied {
+            let id = r.id.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap(crate::ui::sp(8.))
+                .child(
+                    div()
+                        .text_size(px(ui::TEXT_SM))
+                        .text_color(theme::success())
+                        .child("Turned off"),
+                )
+                .child(
+                    div()
+                        .text_size(px(ui::TEXT_SM))
+                        .text_color(theme::text_faint())
+                        .child("·"),
+                )
+                .child(
+                    ui::button(("usage-fix-undo", i), "Undo", ButtonKind::Ghost, idle)
+                        .on_click(cx.listener(move |this, _, _, cx| this.undo_fix(id.clone(), cx))),
+                )
+                .into_any_element()
+        } else if let Some(label) = label {
+            let fix = f.fix.clone();
+            ui::button(
+                ("usage-fix", i),
+                label,
+                if asking.is_some() {
+                    ButtonKind::Outline
+                } else {
+                    ButtonKind::Primary
+                },
+                idle,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.fix_error = None;
+                this.fix_ask = match &this.fix_ask {
+                    Some((open, _)) if *open == fix => None,
+                    _ => Some((fix.clone(), Reach::Folder)),
+                };
+                cx.notify();
+            }))
+            .into_any_element()
+        } else {
+            let open = match &f.place {
+                usage_where::Place::File(_) => Some("Open file"),
+                usage_where::Place::Plugins => Some("Plugins"),
+                usage_where::Place::Servers => Some("MCP servers"),
+                usage_where::Place::Skills => Some("Skills"),
+                usage_where::Place::Nothing => None,
+            };
+            let place = f.place.clone();
+            div()
+                .when_some(open, |d, label| {
+                    d.child(
+                        ui::button(("usage-where-open", i), label, ButtonKind::Outline, true)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(UsageEvent::Open(place.clone()));
+                            })),
+                    )
+                })
+                .into_any_element()
+        };
+
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(16.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(2.))
+                    .child(
+                        div()
+                            .text_size(px(ui::TEXT_SM))
+                            .text_color(theme::text())
+                            .child(f.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(ui::TEXT_XS))
+                            .text_color(theme::text_subtle())
+                            .child(subtitle),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(ui::TEXT_SM))
+                    .text_color(theme::text_muted())
+                    .child(format!("~{} tokens", usage_where::count(f.tokens))),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .min_w(px(150.))
+                    .flex()
+                    .justify_end()
+                    .child(action),
+            );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .py(crate::ui::sp(10.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .child(row)
+            .when_some(asking, |d, reach| {
+                d.child(self.fix_confirm(i, &f.fix, reach, cwd, project, cx))
+            })
+            .when_some(error, |d, e| {
+                d.child(
+                    div()
+                        .text_size(px(ui::TEXT_XS))
+                        .text_color(theme::error())
+                        .child(e),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// The one confirm before a fix: what happens, exactly, and that Undo
+    /// brings it back. A server's also picks where it goes off.
+    fn fix_confirm(
+        &self,
+        i: usize,
+        fix: &Fix,
+        reach: Reach,
+        cwd: &Path,
+        project: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let reaches = matches!(fix, Fix::ServerOff { .. }).then(|| {
+            let mut seg = ui::segmented();
+            for (n, (r, label)) in [
+                (Reach::Folder, "In this project"),
+                (Reach::Everywhere, "Everywhere"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                seg = seg.child(
+                    ui::segment(("usage-fix-reach", n), None, label, reach == r).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            if let Some((_, at)) = &mut this.fix_ask {
+                                *at = r;
+                            }
+                            cx.notify();
+                        }),
+                    ),
+                );
+            }
+            seg
         });
-        Some(out.into_any_element())
+        let (go, cwd) = (fix.clone(), cwd.to_path_buf());
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(10.))
+            .p(crate::ui::sp(12.))
+            .rounded(crate::ui::rad(ui::RADIUS))
+            .bg(theme::fill_raised())
+            .border_1()
+            .border_color(theme::border_subtle())
+            .when_some(reaches, |d, seg| d.child(seg))
+            .child(
+                div()
+                    .text_size(px(ui::TEXT_SM))
+                    .text_color(theme::text())
+                    .child(confirm_text(fix, reach, project)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(crate::ui::sp(8.))
+                    .child(
+                        ui::button(
+                            ("usage-fix-confirm", i),
+                            fix_label(fix).unwrap_or_default(),
+                            ButtonKind::Primary,
+                            self.fix_job.is_none(),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.apply_fix(go.clone(), cwd.clone(), reach, cx);
+                        })),
+                    )
+                    .child(
+                        ui::button(("usage-fix-cancel", i), "Cancel", ButtonKind::Ghost, true)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.fix_ask = None;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// "Applied fixes": what "Where tokens go" turned off, newest first,
+    /// each with Undo. Kept across restarts.
+    fn applied_fixes(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.fixes.is_empty() {
+            return None;
+        }
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(theme::border_subtle());
+        for (i, r) in self.fixes.iter().enumerate() {
+            let job = FixJob::Undo(r.id.clone());
+            let busy = self.fix_job.as_ref() == Some(&job);
+            let error = self
+                .fix_error
+                .as_ref()
+                .filter(|(j, _)| *j == job)
+                .map(|(_, e)| e.clone());
+            let mut detail = format!("Turned off {}", short_date(r.at));
+            for (name, why) in &r.skipped {
+                detail.push_str(&format!(" · {name} left on: {why}"));
+            }
+            let id = r.id.clone();
+            let action: AnyElement = if busy {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(6.))
+                    .text_size(px(ui::TEXT_SM))
+                    .text_color(theme::text_subtle())
+                    .child(ui::spinner(12., theme::text_subtle()))
+                    .child("Turning on…")
+                    .into_any_element()
+            } else {
+                ui::button(
+                    ("usage-fix-applied-undo", i),
+                    "Undo",
+                    ButtonKind::Outline,
+                    self.fix_job.is_none(),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.undo_fix(id.clone(), cx)))
+                .into_any_element()
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(6.))
+                    .py(crate::ui::sp(10.))
+                    .border_b_1()
+                    .border_color(theme::border_subtle())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(16.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(crate::ui::sp(2.))
+                                    .child(
+                                        div()
+                                            .text_size(px(ui::TEXT_SM))
+                                            .text_color(theme::text())
+                                            .child(self.record_text(r)),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(ui::TEXT_XS))
+                                            .text_color(theme::text_subtle())
+                                            .child(detail),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .min_w(px(150.))
+                                    .flex()
+                                    .justify_end()
+                                    .child(action),
+                            ),
+                    )
+                    .when_some(error, |d, e| {
+                        d.child(
+                            div()
+                                .text_size(px(ui::TEXT_XS))
+                                .text_color(theme::error())
+                                .child(e),
+                        )
+                    }),
+            );
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(8.))
+                .pt(crate::ui::sp(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(crate::ui::sp(10.))
+                        .child(
+                            div()
+                                .text_size(px(ui::TEXT_SM))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme::text())
+                                .child("Applied fixes"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(ui::TEXT_XS))
+                                .text_color(theme::text_faint())
+                                .child(AFTER_FIX),
+                        ),
+                )
+                .child(list)
+                .into_any_element(),
+        )
+    }
+
+    /// What an applied fix turned off, and where.
+    fn record_text(&self, r: &FixRecord) -> String {
+        match &r.fix {
+            Fix::PluginOff { id } => format!("The {} plugin, everywhere", plugin_name(id)),
+            Fix::ServerOff { name, plugin } => match (r.reach, plugin) {
+                (Reach::Folder, _) => {
+                    format!("The {name} server, in {}", self.project_of(&r.cwd))
+                }
+                (Reach::Everywhere, Some(p)) => format!(
+                    "The {} plugin, everywhere, for its {name} server",
+                    plugin_name(p)
+                ),
+                (Reach::Everywhere, None) => format!("The {name} server, everywhere"),
+            },
+            Fix::SkillsOff { names } => {
+                let moved: Vec<&str> = names
+                    .iter()
+                    .filter(|n| !r.skipped.iter().any(|(s, _)| s == *n))
+                    .map(String::as_str)
+                    .collect();
+                format!(
+                    "{}: {}",
+                    if moved.len() == 1 { "Skill" } else { "Skills" },
+                    moved.join(", ")
+                )
+            }
+            Fix::None => "Nothing".into(),
+        }
+    }
+}
+
+/// A fix or undo of "Where tokens go", running or failed.
+#[derive(Clone, Debug, PartialEq)]
+enum FixJob {
+    Apply(Fix),
+    /// The id of the applied fix.
+    Undo(String),
+}
+
+/// Said once a fix is applied: Claude Code reads its setup when a session
+/// starts.
+const AFTER_FIX: &str = "Running sessions keep what they loaded; new ones start lighter.";
+
+/// The button that applies `fix`, or `None` when Arakun can't change it.
+fn fix_label(fix: &Fix) -> Option<String> {
+    match fix {
+        Fix::PluginOff { .. } => Some("Turn off plugin".into()),
+        Fix::ServerOff { .. } => Some("Turn off server".into()),
+        Fix::SkillsOff { names } if names.len() == 1 => Some("Turn off 1 skill".into()),
+        Fix::SkillsOff { names } => Some(format!("Turn off {} skills", names.len())),
+        Fix::None => None,
+    }
+}
+
+/// A plugin's short name: `posthog` for `posthog@claude-plugins-official`.
+fn plugin_name(id: &str) -> &str {
+    id.split('@').next().unwrap_or(id)
+}
+
+/// What applying `fix` for `reach` does, said before it happens.
+fn confirm_text(fix: &Fix, reach: Reach, project: &str) -> String {
+    const BACK: &str = "New sessions start without it; Undo brings it back.";
+    match fix {
+        Fix::PluginOff { id } => format!(
+            "Claude Code stops loading the {} plugin, with its skills and servers, in every \
+             project. {BACK}",
+            plugin_name(id)
+        ),
+        Fix::ServerOff { name, plugin } => match (reach, plugin) {
+            (Reach::Folder, _) => {
+                format!("Claude Code stops loading the {name} server in {project}. {BACK}")
+            }
+            (Reach::Everywhere, Some(p)) => format!(
+                "The {name} server comes with the {} plugin, and Claude Code can't turn off one \
+                 server of a plugin everywhere: the whole plugin goes off, in every project. \
+                 {BACK}",
+                plugin_name(p)
+            ),
+            (Reach::Everywhere, None) => format!(
+                "Claude Code stops loading the {name} server in every project, and Arakun keeps \
+                 its settings. {BACK}",
+            ),
+        },
+        Fix::SkillsOff { names } => {
+            let (it, folders) = if names.len() == 1 {
+                ("it", "Its folder moves")
+            } else {
+                ("them", "Their folders move")
+            };
+            format!(
+                "Claude Code stops loading {}. {folders} to skills-off, next to skills. New \
+                 sessions start without {it}; Undo brings {it} back.",
+                names.join(", ")
+            )
+        }
+        Fix::None => String::new(),
     }
 }
 
@@ -2837,6 +3362,53 @@ fn proxy_switched(old: Option<&cliproxy::Proxy>, new: Option<&cliproxy::Proxy>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_fix_has_its_button_and_says_what_it_does() {
+        let server = Fix::ServerOff {
+            name: "runpod".into(),
+            plugin: None,
+        };
+        assert_eq!(fix_label(&server).as_deref(), Some("Turn off server"));
+        assert_eq!(
+            confirm_text(&server, Reach::Folder, "arakunhq"),
+            "Claude Code stops loading the runpod server in arakunhq. New sessions start \
+             without it; Undo brings it back."
+        );
+        assert!(confirm_text(&server, Reach::Everywhere, "arakunhq").contains("every project"));
+        // A plugin's server everywhere turns its plugin off: the confirm says so.
+        let of_plugin = Fix::ServerOff {
+            name: "plugin:linear:linear".into(),
+            plugin: Some("linear@claude-plugins-official".into()),
+        };
+        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunhq");
+        assert!(text.contains("the linear plugin"), "{text}");
+        assert!(text.contains("whole plugin"), "{text}");
+
+        let plugin = Fix::PluginOff {
+            id: "posthog@claude-plugins-official".into(),
+        };
+        assert_eq!(fix_label(&plugin).as_deref(), Some("Turn off plugin"));
+        assert!(confirm_text(&plugin, Reach::Folder, "x").contains("the posthog plugin"));
+
+        let skills = |names: &[&str]| Fix::SkillsOff {
+            names: names.iter().map(|n| n.to_string()).collect(),
+        };
+        assert_eq!(
+            fix_label(&skills(&["loop"])).as_deref(),
+            Some("Turn off 1 skill")
+        );
+        assert_eq!(
+            fix_label(&skills(&["loop", "triage-ci"])).as_deref(),
+            Some("Turn off 2 skills")
+        );
+        assert!(
+            confirm_text(&skills(&["loop", "triage-ci"]), Reach::Folder, "x")
+                .contains("loop, triage-ci")
+        );
+        // Nothing Arakun can change keeps the button that opens where to look.
+        assert_eq!(fix_label(&Fix::None), None);
+    }
 
     #[test]
     fn a_typed_key_is_dropped_when_the_proxy_changes() {
