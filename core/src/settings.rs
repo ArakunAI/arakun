@@ -97,6 +97,9 @@ pub struct Branches {
     pub archive_after_merge: bool,
     /// Remove old environments by themselves (`cleanup`).
     pub remove_old_environments: Cleanup,
+    /// When that cleanup removes an environment whose pull request was
+    /// merged, delete its local branch too (`cleanup`).
+    pub delete_merged_branches: bool,
     /// Days an archived session is kept before it and its files go; `None`
     /// keeps it until removed by hand. The app counts from when it was
     /// archived or last used; `arakun server` from when a session it lists
@@ -114,6 +117,7 @@ impl Default for Branches {
             namer: Namer::default(),
             archive_after_merge: true,
             remove_old_environments: Cleanup::Unset,
+            delete_merged_branches: true,
             remove_archived_sessions: None,
         }
     }
@@ -601,6 +605,7 @@ mod tests {
         assert!(s.privacy.hide_secrets);
         assert!(s.general.automatic_updates);
         assert!(s.branches.archive_after_merge);
+        assert!(s.branches.delete_merged_branches);
         assert!(!s.privacy.redacted);
     }
 

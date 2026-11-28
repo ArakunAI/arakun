@@ -383,6 +383,21 @@ pub fn remove_clean_worktree(repo: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Deletes the local `branch` only while its tip is still `tip`: git checks
+/// and deletes in one step, so a commit made since keeps the branch. Its
+/// settings (the upstream it tracks) go with it, as `git branch -D` does.
+/// The caller checks that no worktree has it checked out.
+pub fn delete_branch_at(repo: &Path, branch: &str, tip: &str) -> Result<()> {
+    anyhow::ensure!(!tip.is_empty(), "no commit to check the branch against");
+    let name = format!("refs/heads/{branch}");
+    run(git(repo).args(["update-ref", "-d", &name, tip]), GIT_LOCAL)?;
+    let _ = run(
+        git(repo).args(["config", "--remove-section", &format!("branch.{branch}")]),
+        GIT_LOCAL,
+    );
+    Ok(())
+}
+
 /// Where a new environment starts by default: `branch` (the project's base branch),
 /// else origin's default branch, as it is on origin and fetched first, so it begins
 /// from what was pushed and merged rather than a local branch that may be behind.

@@ -162,8 +162,16 @@ copy of it, rename it back, and start a version that can read it.
   asking `git` and `gh`. An environment stays when it has uncommitted or untracked files,
   git-ignored files other than build output (`target/`, `node_modules/` and the like),
   a commit that isn't in the pull request, an agent working or waiting for you, an
-  automation that is on and runs in it, or is the one on screen. The branch is kept. Off by default; the first time an environment
+  automation that is on and runs in it, or is the one on screen. Off by default; the first time an environment
   would have gone, a notice suggests it once.
+- **Merged branches deleted.** While old environments are removed, Settings › Branches ›
+  Delete merged branches (on by default) deletes an environment's local branch along
+  with its worktree when its pull request was merged. Squash merges are fine: the branch
+  goes only while its last commit is still in the pull request's last commit, checked
+  again right before it is deleted. A branch with commits that aren't in the pull
+  request stays, and so do the default branch, a branch checked out in another worktree
+  and the branch of a pull request that was closed without a merge. Its remote branch
+  on GitHub is left alone. `arakun server` removes no worktrees, so it deletes no branches.
 - **Archived sessions removed.** Settings › Branches › Remove archived sessions after
   (Off, 30 days, 90 days or 1 year) removes an archived session once that long has passed
   since it was archived or last used, whichever is later. Its transcript, its linked note

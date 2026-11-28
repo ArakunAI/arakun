@@ -1638,6 +1638,15 @@ impl SettingsDialog {
                     },
                 )
                 .into_any_element();
+                let mut after_merge = vec![
+                    (Id::ArchiveAfterMerge, self.switch_row(Id::ArchiveAfterMerge, cx)),
+                    (Id::RemoveOldEnvironments, reg_stacked(Id::RemoveOldEnvironments, days)),
+                ];
+                // Only the environment cleanup deletes branches.
+                if current_days > 0 {
+                    after_merge.push((Id::DeleteMergedBranches, self.switch_row(Id::DeleteMergedBranches, cx)));
+                }
+                after_merge.push((Id::RemoveArchivedSessions, reg_stacked(Id::RemoveArchivedSessions, session_days)));
                 stack_cards(vec![
                     Self::card(
                         &q,
@@ -1646,14 +1655,7 @@ impl SettingsDialog {
                             (Id::NamingModel, naming_model),
                         ],
                     ),
-                    Self::card(
-                        &q,
-                        vec![
-                            (Id::ArchiveAfterMerge, self.switch_row(Id::ArchiveAfterMerge, cx)),
-                            (Id::RemoveOldEnvironments, reg_stacked(Id::RemoveOldEnvironments, days)),
-                            (Id::RemoveArchivedSessions, reg_stacked(Id::RemoveArchivedSessions, session_days)),
-                        ],
-                    ),
+                    Self::card(&q, after_merge),
                 ])
             }
             Section::Privacy => {
