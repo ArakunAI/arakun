@@ -589,11 +589,15 @@ async function remind(c: Ctx, teamId: string): Promise<Response> {
   );
 }
 
+const ADMIN_ROLE = "'owner', 'admin'";
+/// Any member, for the one write a member may make: a rotation's key.
+const ANY_ROLE = "'owner', 'admin', 'member'";
+
 /// SQL that holds while the session `session` is live at time `t`, its user
 /// has the flag, and is an owner or admin of team `team` (only an owner, with
-/// `roles` "'owner'"). For a write that must not commit after the caller lost
+/// `roles` "'owner'"; any member with `ANY_ROLE`). For a write that must not commit after the caller lost
 /// any of them while it ran.
-function stillAdmin(team: string, session: string, t: string, roles = "'owner', 'admin'"): string {
+function stillAdmin(team: string, session: string, t: string, roles = ADMIN_ROLE): string {
   return `EXISTS (SELECT 1 FROM sessions s
     JOIN members a ON a.account_id = s.account_id AND a.team_id = ${team} AND a.role IN (${roles})
     JOIN user_flags f ON f.account_id = s.account_id AND f.flag = '${FLAG}'
@@ -785,18 +789,23 @@ function storeEnvelope(db: D1Database, e: Envelope, t: number, roster: number, s
   return db.prepare(insertEnvelope(guard)).bind(e.team_id, e.device_id, e.epoch, JSON.stringify(e), t, roster, session);
 }
 
-function insertEnvelope(extra: string): string {
-  return `INSERT INTO envelopes (team_id, device_id, epoch, body, created_at)
-    SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (
+/// `rotation`: 1 for the envelopes that make their epoch's key, which a
+/// recipient takes from any member's device.
+function insertEnvelope(extra: string, rotation: 0 | 1 = 0): string {
+  return `INSERT INTO envelopes (team_id, device_id, epoch, body, created_at, rotation)
+    SELECT ?1, ?2, ?3, ?4, ?5, ${rotation} WHERE EXISTS (
       SELECT 1 FROM devices d JOIN members m ON m.account_id = d.account_id AND m.team_id = ?1 WHERE d.device_id = ?2) ${extra}
-    ON CONFLICT DO UPDATE SET body = excluded.body
+    ON CONFLICT DO UPDATE SET body = excluded.body, rotation = excluded.rotation
     WHERE json_extract(envelopes.body, '$.from') = json_extract(excluded.body, '$.from') OR NOT ${senderIsAdmin("envelopes")}`;
 }
 
 /// SQL that holds while the stored envelope `row` was sent by a device of an
-/// owner or admin of its team now. Recipients refuse one that fails it, so an
-/// upload may replace it and `GET .../envelopes/stale` lists it. Both use this
-/// one test, so every envelope listed there can be replaced.
+/// owner or admin of its team now. An upload may replace one that fails it and
+/// `GET .../envelopes/stale` lists it. Both use this one test, so every
+/// envelope listed there can be replaced. Recipients refuse one that fails it,
+/// unless it made its epoch's key and its sender is still a member's device:
+/// those are listed too, so an admin seals them again for clients from before
+/// members could rotate.
 function senderIsAdmin(row: string): string {
   return `EXISTS (SELECT 1 FROM devices d JOIN members m ON m.account_id = d.account_id AND m.team_id = ${row}.team_id
     WHERE d.device_id = json_extract(${row}.body, '$.from') AND m.role IN ('owner', 'admin'))`;
@@ -813,7 +822,7 @@ const KEY_WON = "AND (SELECT key_upload FROM teams WHERE team_id = ?1) = ?6";
 /// removal skipped, a second rotation cannot replace the key that won, and an
 /// upload answered 409 writes nothing, its envelopes of older epochs included.
 function storeWithNewKey(db: D1Database, e: Envelope, upload: string, t: number): D1PreparedStatement {
-  return db.prepare(insertEnvelope(KEY_WON)).bind(e.team_id, e.device_id, e.epoch, JSON.stringify(e), t, upload);
+  return db.prepare(insertEnvelope(KEY_WON, 1)).bind(e.team_id, e.device_id, e.epoch, JSON.stringify(e), t, upload);
 }
 
 /// The epochs from `lo` to `hi` that have a key: the ones with envelopes. A
@@ -829,12 +838,16 @@ async function keyedEpochs(db: D1Database, teamId: string, lo: number, hi: numbe
 async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
   const team = await teamOf(c, teamId);
   if (!team) return notFound();
-  if (!isAdmin(team.role)) return notAdmin();
+  // Any member's device may make the key of a pending rotation, so one person
+  // leaving does not stop the team until an admin opens Arakun. The rest
+  // (rewraps, keys for new devices, older epochs) stays with admins.
+  const admin = isAdmin(team.role);
   const device = await callerDevice(c);
   if (device instanceof Response) return device;
   const body = await jsonBody(c.request, MAX_BODY);
   const envelopes = await signedEnvelopes(body, teamId, device);
   if (envelopes instanceof Response) return envelopes;
+  if (!admin && !envelopes.every((e) => e.epoch === team.epoch)) return notAdmin();
 
   const db = c.env.DB;
   const { results } = await db
@@ -866,6 +879,7 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
   // A new key is all or nothing: once it exists the old epoch is refused, so a
   // device left out would be locked out of the team.
   const keying = covered.size > 0;
+  if (!admin && !keying) return notAdmin();
   if (keying && covered.size !== memberDevices.size) {
     return error(400, `the first envelopes of epoch ${team.epoch} must cover every device of every member`);
   }
@@ -881,7 +895,7 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
       ? [
           db
             .prepare(
-              `UPDATE teams SET keyed_epoch = ?1, key_upload = ?4 WHERE team_id = ?2 AND epoch = ?1 AND keyed_epoch < ?1 AND ${stillAdmin("?2", "?5", "unixepoch()")} AND NOT EXISTS (
+              `UPDATE teams SET keyed_epoch = ?1, key_upload = ?4 WHERE team_id = ?2 AND epoch = ?1 AND keyed_epoch < ?1 AND ${stillAdmin("?2", "?5", "unixepoch()", ANY_ROLE)} AND NOT EXISTS (
                  SELECT 1 FROM devices d JOIN members m ON m.account_id = d.account_id AND m.team_id = ?2
                  WHERE d.device_id NOT IN (SELECT value FROM json_each(?3)))`,
             )
@@ -889,7 +903,9 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
         ]
       : []),
     ...envelopes.map((e) => (keying ? storeWithNewKey(db, e, upload, t) : storeEnvelope(db, e, t, team.epoch, c.me.hash))),
-    db.prepare(`SELECT epoch, keyed_epoch, ${stillAdmin("?1", "?2", "unixepoch()")} AS admin FROM teams WHERE team_id = ?1`).bind(teamId, c.me.hash),
+    db
+      .prepare(`SELECT epoch, keyed_epoch, ${stillAdmin("?1", "?2", "unixepoch()", keying ? ANY_ROLE : undefined)} AS admin FROM teams WHERE team_id = ?1`)
+      .bind(teamId, c.me.hash),
   ]);
   const after = done[done.length - 1]!.results[0] as { epoch: number; keyed_epoch: number; admin: number } | undefined;
   if (!after || !after.admin) return notAdmin();
@@ -911,15 +927,17 @@ async function getEnvelopes(c: Ctx, teamId: string): Promise<Response> {
   const device = await callerDevice(c);
   if (device instanceof Response) return device;
   // made_at is when the epoch's key first reached the team, not when this
-  // device got it: a device added later still sees how old the key is. It sits
-  // next to the signed fields and is not covered by the signature.
+  // device got it: a device added later still sees how old the key is.
+  // rotation says the envelope made its epoch's key, so the recipient takes it
+  // from a member's device too. Both sit next to the signed fields and are not
+  // covered by the signature.
   const { results } = await c.env.DB.prepare(
-    `SELECT e.body, (SELECT MIN(x.created_at) FROM envelopes x WHERE x.team_id = e.team_id AND x.epoch = e.epoch) AS made_at
+    `SELECT e.body, e.rotation, (SELECT MIN(x.created_at) FROM envelopes x WHERE x.team_id = e.team_id AND x.epoch = e.epoch) AS made_at
      FROM envelopes e WHERE e.team_id = ? AND e.device_id = ? ORDER BY e.epoch`,
   )
     .bind(teamId, device.device_id)
-    .all<{ body: string; made_at: number }>();
-  return Response.json(results.map((r) => ({ ...JSON.parse(r.body), made_at: r.made_at })));
+    .all<{ body: string; rotation: number; made_at: number }>();
+  return Response.json(results.map((r) => ({ ...JSON.parse(r.body), made_at: r.made_at, rotation: r.rotation === 1 })));
 }
 
 /// Where the envelopes of current members' devices sit whose sender is no

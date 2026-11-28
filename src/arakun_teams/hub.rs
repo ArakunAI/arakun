@@ -1520,13 +1520,14 @@ impl Hub {
                 self.finish_setup(team_id, epoch, key, cx);
             }
         }
-        if role.is_admin() {
-            if rotation {
-                self.rotate(team_id, cx);
-            } else {
-                self.seal_for_new_devices(team_id, cx);
-                self.reseal_names(team_id, cx);
-            }
+        // Any member's device makes a pending rotation's key, so one person
+        // leaving does not stop the team until an admin opens it. The first
+        // upload wins; the others are answered 409 and read the team again.
+        if rotation {
+            self.rotate(team_id, cx);
+        } else if role.is_admin() {
+            self.seal_for_new_devices(team_id, cx);
+            self.reseal_names(team_id, cx);
         }
     }
 
@@ -1730,6 +1731,7 @@ impl Hub {
         }
         let epoch = t.detail.epoch;
         let keyed_epoch = t.detail.keyed_epoch.unwrap_or(epoch.saturating_sub(1));
+        let admin = t.role.is_admin();
         let team_id = team_id.to_string();
         let key = crypto::new_team_key();
         let batch: Vec<_> = recipients(t)
@@ -1761,6 +1763,12 @@ impl Hub {
                         hub.save(cx);
                         hub.load_team(&team_id, cx);
                     }
+                    // Another device made the key first, or the team changed:
+                    // the next read has the key, or a rotation to make again.
+                    Err(ApiError::Status(409, _)) => hub.load_team(&team_id, cx),
+                    // A server from before members could rotate: an admin's
+                    // Arakun makes the key, so wait for it.
+                    Err(ApiError::Status(403, _)) if !admin => {}
                     Err(e) => {
                         if let Some(t) = hub.team.get_mut(&team_id) {
                             t.problem = Some(format!("Could not make the team's new key: {e}"));
@@ -3795,7 +3803,7 @@ fn take_rekeyed(rekey: &mut Vec<(String, u64)>, epoch: u64) -> Vec<String> {
 /// it too.
 fn no_key_reason(detail: &TeamDetail) -> &'static str {
     if detail.rotation_pending && detail.keyed_epoch.is_some_and(|k| k > 0) {
-        "Someone left this team, so it needs a new key before anyone can send. An admin's Arakun makes it the next time it opens the team."
+        "Someone left this team, so it needs a new key before anyone can send. Arakun makes it as soon as a member opens the team."
     } else {
         NO_KEY
     }
@@ -4366,6 +4374,18 @@ fn member_devices(
     Ok(found)
 }
 
+/// The device that sealed an envelope, if this device takes a key from it:
+/// an admin's device, or a member's for the key it made in a rotation.
+fn sender_of<'a>(
+    senders: &HashMap<&str, (&'a DeviceRow, bool)>,
+    from: &str,
+    rotation: bool,
+) -> Option<&'a DeviceRow> {
+    senders
+        .get(from)
+        .and_then(|&(d, admin)| (admin || rotation).then_some(d))
+}
+
 /// `unknown`: devices of messages waiting for their sender, each with a
 /// channel that holds one of its messages.
 fn read_team(
@@ -4398,14 +4418,13 @@ fn read_team(
     let (former, looked_up) = find_former(&devices, unknown, |channel, device| {
         call.sender(team_id, channel, device)
     })?;
-    // Only an admin's device may hand out a team key.
-    let admins: HashMap<&str, &DeviceRow> = detail
+    // An admin's device may hand out any team key, any member's device the
+    // one it made for a rotation.
+    let senders: HashMap<&str, (&DeviceRow, bool)> = detail
         .members
         .iter()
-        .filter(|m| m.role.is_admin())
-        .filter_map(|m| devices.get(&m.github_id))
-        .flatten()
-        .map(|d| (d.device_id.as_str(), d))
+        .filter_map(|m| Some((devices.get(&m.github_id)?, m.role.is_admin())))
+        .flat_map(|(ds, admin)| ds.iter().map(move |d| (d.device_id.as_str(), (d, admin))))
         .collect();
     let mut keys = Vec::new();
     let mut bad = 0;
@@ -4428,14 +4447,15 @@ fn read_team(
         })
         .and_then(|(gid, _)| detail.members.iter().find(|m| m.github_id == *gid))
         .map(|m| m.login.clone());
-    for e in dated.into_iter().map(|d| d.envelope) {
+    for d in dated {
+        let e = d.envelope;
         if held.contains(&e.epoch) {
             continue;
         }
         // Refused, not trusted on the server's word that it was an admin's
         // when it was made. The server lists it as stale to the admins, and
         // one of their devices seals this epoch again.
-        let Some(sender) = admins.get(e.from.as_str()) else {
+        let Some(sender) = sender_of(&senders, &e.from, d.rotation) else {
             from_non_admins += 1;
             continue;
         };
@@ -5163,6 +5183,29 @@ mod tests {
         assert!(read_device_code("arakun-device.x.y.z").is_none());
         assert!(read_device_code(&code.replace("arakun-device", "other")).is_none());
         assert!(read_device_code(&format!("{code}.more")).is_none());
+    }
+
+    #[test]
+    fn a_member_may_hand_out_only_the_key_it_made_in_a_rotation() {
+        let (admin, member) = (
+            row(&Device::generate(), 1, None),
+            row(&Device::generate(), 1, None),
+        );
+        let senders: HashMap<&str, (&DeviceRow, bool)> = HashMap::from([
+            (admin.device_id.as_str(), (&admin, true)),
+            (member.device_id.as_str(), (&member, false)),
+        ]);
+        for rotation in [false, true] {
+            assert_eq!(
+                sender_of(&senders, &admin.device_id, rotation),
+                Some(&admin)
+            );
+            assert_eq!(sender_of(&senders, "gone", rotation), None);
+        }
+        assert_eq!(sender_of(&senders, &member.device_id, true), Some(&member));
+        // A rewrap or a grant from a member: the server takes none, and nor
+        // does a recipient.
+        assert_eq!(sender_of(&senders, &member.device_id, false), None);
     }
 
     #[test]
