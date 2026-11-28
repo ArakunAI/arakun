@@ -141,6 +141,16 @@ pub fn unread_pr_line(task: Task, reason: &str) -> String {
     )
 }
 
+/// What Linear hears when the pull request's branch is in a fork: the
+/// session would push to a branch this repository doesn't have.
+pub fn fork_line(task: Task, number: u64) -> String {
+    format!(
+        "Pull request #{number} comes from a fork, so `{}` did not start: Arakun only pushes to \
+         a branch in the issue's repository.",
+        task.words()
+    )
+}
+
 /// What Linear hears before the usual line once a reply's task went to its
 /// session.
 pub fn asked_line(task: Task, number: u64) -> String {
@@ -160,6 +170,7 @@ pub fn prepare(text: &str, target: Option<&Target>) -> Option<Result<Prepared, S
     let read = read(&target.dir, &target.pr).map_err(|e| unread_pr_line(task, &e));
     Some(read.and_then(|read| match read {
         None => Err(no_pr_line(task)),
+        Some(read) if read.is_cross_repository => Err(fork_line(task, read.number)),
         Some(read) => {
             let (number, prompt) = prompt(task, words, &target.identifier, &read, &target.dir);
             Ok(Prepared {
@@ -305,7 +316,7 @@ fn pull_request(v: &View) -> PullRequest {
         head: v.head_ref_name.clone(),
         head_sha: v.head_ref_oid.clone(),
         base: v.base_ref_name.clone(),
-        // A delegated session never works on a fork's branch.
+        // `prepare` turns a fork's pull request away, so the branch is ours.
         local_branch: v.head_ref_name.clone(),
     }
 }
@@ -548,6 +559,15 @@ mod tests {
             no_pr_line(Task::FixChecks),
             "This issue has no open pull request to work on, so `fix checks` did not start. \
              Mention Arakun without it to work on the issue."
+        );
+    }
+
+    #[test]
+    fn a_fork_s_pull_request_is_named() {
+        assert_eq!(
+            fork_line(Task::FixComments, 7),
+            "Pull request #7 comes from a fork, so `fix comments` did not start: Arakun only \
+             pushes to a branch in the issue's repository."
         );
     }
 

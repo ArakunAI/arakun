@@ -726,9 +726,9 @@ again after a week) in its [data folder](storage-and-env.md).
   pull request's environment, and the issue hears ``Started `fix checks` in
   {project} on {computer}, …``. A reply goes to the session as its next message, or
   continues it once it ended, and the issue hears ``Starting `fix checks` on pull
-  request #{number}.`` before the usual line. Without an open pull request, or when
-  `gh` can't read it, nothing starts and the issue hears why. `arakun server` does
-  the same.
+  request #{number}.`` before the usual line. Without an open pull request, with one
+  from a fork, or when `gh` can't read it, nothing starts and the issue hears why.
+  `arakun server` does the same.
 
   *Talking to the session.* A reply in Linear from the person who delegated goes to
   the session as a new message, and the issue hears at once that it was passed on
