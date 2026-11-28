@@ -25,6 +25,7 @@
           "src/iso_view.rs",
           "tools/iso-*",
           "artifacts/**",
+          "artifacts-kit/**",
           "src/artifacts/**",
           "src/artifacts_view.rs",
         ]

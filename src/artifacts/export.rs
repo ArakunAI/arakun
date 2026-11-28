@@ -190,6 +190,21 @@ pub fn standalone(html: &str, dir: &Path) -> Standalone {
         }
         let file = match place(&url) {
             Place::Inline => continue,
+            // The kit goes in whole: it is what makes the file stand alone.
+            Place::Kit if tag.name != "script" => {
+                left.push(url);
+                continue;
+            }
+            Place::Kit => {
+                let span = &tag.attrs.iter().find(|a| a.name == attr).unwrap().span;
+                out.push_str(&html[copied..tag.start]);
+                out.push_str(&html[tag.start..span.start]);
+                out.push_str(&html[span.end..tag.end]);
+                out.push_str(super::kit::SOURCE);
+                out.push_str("</script>");
+                copied = tag.element_end;
+                continue;
+            }
             Place::Elsewhere => {
                 left.push(url);
                 continue;
@@ -244,6 +259,8 @@ enum Place {
     Elsewhere,
     /// A file of the artifact's folder, by its path from there.
     Beside(String),
+    /// The artifact kit, which the app serves and export writes in.
+    Kit,
 }
 
 fn place(url: &str) -> Place {
@@ -255,6 +272,9 @@ fn place(url: &str) -> Place {
     let scheme = url
         .split_once(':')
         .is_some_and(|(s, _)| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric()));
+    if url == super::kit::PATH {
+        return Place::Kit;
+    }
     if scheme || url.starts_with('/') {
         return Place::Elsewhere;
     }
@@ -366,6 +386,25 @@ mod tests {
         assert_eq!(
             done.left,
             ["https://cdn.example/x.js", "/abs.js", "../up.js (missing)"]
+        );
+    }
+
+    #[test]
+    fn writes_the_kit_in() {
+        let tmp = dir();
+        let html = "<script src=\"/_kit/kit.js\"></script><script type=\"module\">go()</script>";
+        let done = standalone(html, tmp.path());
+        assert!(done.left.is_empty());
+        assert!(done.html.starts_with("<script>"));
+        assert!(
+            done.html
+                .ends_with("</script><script type=\"module\">go()</script>")
+        );
+        assert!(done.html.len() > crate::artifacts::kit::SOURCE.len());
+        // Only a `<script>` can load it.
+        assert_eq!(
+            standalone("<img src=/_kit/kit.js>", tmp.path()).left.len(),
+            1
         );
     }
 

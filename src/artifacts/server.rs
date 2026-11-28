@@ -3,7 +3,8 @@
 //! cannot fetch its own data or load a module.
 //!
 //! Every `artifacts/` folder gets a port of its own, and so do the artifacts
-//! that ship with Arakun: `http://127.0.0.1:<port>/<file>`. A browser keeps
+//! that ship with Arakun: `http://127.0.0.1:<port>/<file>`. Each also has the
+//! kit at `/_kit/kit.js`. A browser keeps
 //! pages of different ports apart, so a page of one project cannot read the
 //! artifacts, or the saved state, of another.
 
@@ -13,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::starters;
+use super::{kit, starters};
 
 /// Pages of a few tabs, each with a handful of files.
 const CONNECTIONS: crate::accept::Limits = crate::accept::Limits {
@@ -161,6 +162,14 @@ fn respond_to(req: &Request, port: u16, source: &Source) -> Reply {
     let Some(path) = decode(req.path) else {
         return Reply::text(400, "bad request");
     };
+    // The kit is the same for every page, so every port has it.
+    if path == kit::PATH {
+        return Reply {
+            status: 200,
+            content_type: content_type(kit::PATH),
+            body: kit::SOURCE.as_bytes().to_vec(),
+        };
+    }
     let file = path.strip_prefix('/').unwrap_or(&path);
     match source {
         Source::Folder(root) => file_reply(root, file),
@@ -372,6 +381,17 @@ mod tests {
             get("/nope.html", "127.0.0.1:4000", &Source::Starters).status,
             404
         );
+    }
+
+    #[test]
+    fn every_port_has_the_kit() {
+        let (_tmp, root) = folder();
+        for source in [Source::Folder(root), Source::Starters] {
+            let reply = get("/_kit/kit.js", "127.0.0.1:4000", &source);
+            assert_eq!(reply.status, 200);
+            assert_eq!(reply.content_type, "text/javascript; charset=utf-8");
+            assert_eq!(reply.body.len(), kit::SOURCE.len());
+        }
     }
 
     #[test]

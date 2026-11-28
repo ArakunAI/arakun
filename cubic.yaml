@@ -142,6 +142,8 @@ reviews:
       - "docs/screenshots/**"
       - "phone/public/*.png"
       - "phone/dist/**"
+      - "artifacts-kit/dist/**"
+      - "artifacts-kit/package-lock.json"
       - "phone/package-lock.json"
       # Written by `WRITE_VECTORS=1 cargo test phone::e2e::vectors`; the phone
       # tests and the plain Rust run check them.

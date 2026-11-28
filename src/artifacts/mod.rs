@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 pub mod ask;
 pub mod cli;
 pub mod export;
+pub mod kit;
 pub mod list;
 pub mod server;
 pub mod starters;

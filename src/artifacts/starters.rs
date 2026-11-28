@@ -7,10 +7,21 @@ pub struct Starter {
     pub source: &'static str,
 }
 
-pub const ALL: &[Starter] = &[Starter {
-    file: "hello.html",
-    source: include_str!("../../artifacts/hello.html"),
-}];
+pub const ALL: &[Starter] = &[
+    Starter {
+        file: "hello.html",
+        source: include_str!("../../artifacts/hello.html"),
+    },
+    // Scenes drawn with the kit: one to turn around, one that tells a story.
+    Starter {
+        file: "orrery.html",
+        source: include_str!("../../artifacts-kit/examples/orrery.html"),
+    },
+    Starter {
+        file: "billing.html",
+        source: include_str!("../../artifacts-kit/examples/billing.html"),
+    },
+];
 
 /// A starter by its file name, with or without `.html`.
 pub fn find(file: &str) -> Option<&'static Starter> {
