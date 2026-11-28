@@ -349,8 +349,14 @@ impl SummaryCache {
         }
     }
 
-    fn shown(&self) -> Option<Rc<Summary>> {
-        self.shown.as_ref().map(|(_, s)| s.clone())
+    /// The last summary, if it can stand in for `key`'s: for the same range
+    /// and agent filter, so the page never labels one range's numbers as
+    /// another's. New records, projects or a new day leave the old one up.
+    fn shown(&self, key: SummaryKey) -> Option<Rc<Summary>> {
+        self.shown
+            .as_ref()
+            .filter(|(k, _)| k.range == key.range && k.agent == key.agent)
+            .map(|(_, s)| s.clone())
     }
 }
 
@@ -760,8 +766,9 @@ impl UsageView {
 
     /// The summary the page shows. When the records, the range, the agent
     /// filter, the projects or the day changed, a new one is added up off
-    /// the main thread and the page shows the last one until it is done.
-    /// `None` until the first one is done.
+    /// the main thread. Until it is done the page shows the last one if it
+    /// was for the same range and agent filter; `None` (the loading notice)
+    /// otherwise.
     fn summary(&mut self, cx: &mut Context<Self>) -> Option<Rc<Summary>> {
         let records = self.records.data.clone()?;
         let now = now();
@@ -792,7 +799,7 @@ impl UsageView {
                 }
             }));
         }
-        self.summary.shown()
+        self.summary.shown(key)
     }
 
     // ---- plan limits -----------------------------------------------------------
@@ -3109,16 +3116,16 @@ mod tests {
             today: day_start(now),
         };
         let mut cache = SummaryCache::default();
-        assert!(cache.shown().is_none());
+        assert!(cache.shown(key).is_none());
         assert!(cache.wants(key));
         // Renders while it is added up don't start another one.
         assert!(!cache.wants(key));
         cache.put(key, Summary::default());
-        let first = cache.shown().unwrap();
+        let first = cache.shown(key).unwrap();
         // Renders with nothing changed (hover, the spinner, a plan poll).
         for _ in 0..3 {
             assert!(!cache.wants(key));
-            assert!(Rc::ptr_eq(&first, &cache.shown().unwrap()));
+            assert!(Rc::ptr_eq(&first, &cache.shown(key).unwrap()));
         }
         // An hour later the same day: still the same.
         let later = SummaryKey {
@@ -3145,12 +3152,17 @@ mod tests {
             },
         ];
         for changed in changes {
-            let last = cache.shown().unwrap();
+            let last = cache.shown(key).unwrap();
             assert!(cache.wants(changed), "{changed:?}");
-            // The last summary shows until the new one is done.
-            assert!(Rc::ptr_eq(&last, &cache.shown().unwrap()));
+            // Until the new one is done, the last one stands in only for the
+            // same range and filter: never one range's numbers under another's.
+            let same_view = changed.range == key.range && changed.agent == key.agent;
+            match cache.shown(changed) {
+                Some(s) => assert!(same_view && Rc::ptr_eq(&last, &s), "{changed:?}"),
+                None => assert!(!same_view, "{changed:?}"),
+            }
             cache.put(changed, Summary::default());
-            assert!(!Rc::ptr_eq(&last, &cache.shown().unwrap()));
+            assert!(!Rc::ptr_eq(&last, &cache.shown(changed).unwrap()));
             assert!(!cache.wants(changed));
             // Back to the first inputs: added up again.
             assert!(cache.wants(key));
@@ -3177,9 +3189,9 @@ mod tests {
         // The range changed before the month was added up.
         assert!(cache.wants(week));
         cache.put(key, Summary::default());
-        assert!(cache.shown().is_none());
+        assert!(cache.shown(week).is_none());
         cache.put(week, Summary::default());
-        assert!(cache.shown().is_some());
+        assert!(cache.shown(week).is_some());
         assert!(!cache.wants(week));
     }
 
