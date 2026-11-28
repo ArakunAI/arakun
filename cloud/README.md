@@ -1028,12 +1028,12 @@ access there.
   The allowance and the paid rate past it are not decided yet; the defaults are
   the #561 rehearsal's.
 
-Only the test Worker (the top level of `wrangler.toml`) has the container and the
-`CLOUD_MACHINE` binding; production answers 503 on these routes until both are
-added under `[env.production]`, with the migration tag `v3`, and the deploy token
-may push container images. `wrangler deploy` of the test Worker builds the image
-with Docker, from the repository (`/.dockerignore` lets in what it needs); the
-tests and `wrangler dev` run without it.
+The test Worker (the top level of `wrangler.toml`) and production both have the
+container and the `CLOUD_MACHINE` binding. Production needs `CLOUD_MODEL_KEY` and
+`GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy pushes the container
+image, so the deploy token must be able to edit containers. `wrangler deploy`
+builds the image with Docker, from the repository (`/.dockerignore` lets in what
+it needs); the tests and `wrangler dev` run without it.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write) and Metadata (read), no webhook, installable by any account. Put
