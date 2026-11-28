@@ -1467,6 +1467,7 @@ impl Shell {
             rail_w: self.rail.width,
             panel_w: self.panel.width,
             arcade: self.arcade,
+            changes_tree: self.panel.changes_tree,
             diff_palette: theme::diff_palette(),
             glass: theme::glass_chosen(),
             contrast: theme::contrast_setting(),

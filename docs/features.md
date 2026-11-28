@@ -109,7 +109,9 @@ copy of it, rename it back, and start a version that can read it.
   The Changes tab lists what is staged for the next commit apart from what is not
   yet; a file with both shows in both. Click a section's title to fold it. Its
   buttons stage all, unstage all, or discard all (after asking) of its files, and a
-  file's own buttons, on hover or a right click, do the same to that file.
+  file's own buttons, on hover or a right click, do the same to that file. The
+  button beside the line counts shows the files as a tree of folders, or as a list
+  again, and Arakun remembers which; a folder's buttons act on every file under it.
   In the Commit changes dialog, "Write with <agent>" writes the message from what
   the commit takes (the staged changes, or every change, new files too, when nothing
   is staged; up to 60,000 characters of diff and the first 300 files) in the style of
