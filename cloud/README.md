@@ -1015,6 +1015,10 @@ access there.
   server, when memory runs out.
 - **Size.** 1 vCPU, 6 GiB and 20 GB of disk (`INSTANCE`), the most disk an
   account gets and a snapshot holds.
+- **Tools.** Besides git and ripgrep, the image has a C toolchain
+  (`build-essential`, `pkg-config`), Python 3 with `pip` and `venv`, `jq`, `zip`,
+  `unzip`, `xz`, `file` and `ssh-keygen`. `agent` cannot install packages, so a
+  Python package goes into a venv and other tools into its home folder.
 - **Metering** (`src/cloud_meter.ts`). The clock runs from a container's start
   to the stop after its snapshot, and not while it sleeps. Each check adds the
   time to the account's row in `cloud_usage` for the UTC month; a container that
