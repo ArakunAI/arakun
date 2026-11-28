@@ -34,6 +34,7 @@ use crate::ui::Typography as _;
 use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
+mod cost;
 mod market;
 mod remote;
 mod widget_index;
@@ -203,6 +204,8 @@ pub struct ExtensionsView {
     kind: Kind,
     market: Market,
     ms: MarketState,
+    /// What each installed item costs in tokens, and its Turn off.
+    cs: cost::CostState,
     /// Community widgets in Discover.
     ws: widgets::WidgetState,
     query: Entity<TextInput>,
@@ -282,6 +285,7 @@ impl ExtensionsView {
             kind: Kind::Marketplace,
             market: Market::Plugins,
             ms: MarketState::default(),
+            cs: Default::default(),
             ws: Default::default(),
             query,
             scroll: ScrollHandle::new(),
@@ -387,6 +391,7 @@ impl ExtensionsView {
         if self.kind == Kind::Marketplace {
             self.open_market(cx);
         }
+        self.load_costs(false, cx);
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -402,6 +407,7 @@ impl ExtensionsView {
         }
         self.load_claude(cx);
         self.load_droid(cx);
+        self.load_costs(true, cx);
     }
 
     fn load_claude(&mut self, cx: &mut Context<Self>) {
@@ -839,6 +845,10 @@ impl ExtensionsView {
                 shown(&hay)
             })
             .collect();
+            let mut merged = merged;
+            self.arrange_rows(&mut merged, |costs, (c, _)| costs.server(&c.as_ref()?.name));
+            // Unused narrows to what the report has: connectors not connected never loaded.
+            let offered: Vec<&Server> = if self.cs.unused { Vec::new() } else { offered };
             let offered: Vec<&Server> = offered
                 .into_iter()
                 .filter(|s| shown(&format!("{} {}", s.name, s.target)))
@@ -877,12 +887,10 @@ impl ExtensionsView {
                     }
                 }
                 if rows.is_empty() {
-                    rows.push(
-                        empty_row(
-                            "No MCP servers. Add one with `claude mcp add` or `droid mcp add`.",
-                        )
-                        .into_any_element(),
-                    );
+                    let empty = self.unused_empty().unwrap_or_else(|| {
+                        "No MCP servers. Add one with `claude mcp add` or `droid mcp add`.".into()
+                    });
+                    rows.push(empty_row(&empty).into_any_element());
                 }
                 let healthy = x
                     .servers
@@ -967,7 +975,8 @@ impl ExtensionsView {
                 }
                 shown(&hay)
             });
-            let seo = seo && shown(SEO_WORDS);
+            self.arrange_rows(&mut merged, |costs, (c, _)| costs.plugin(&c.as_ref()?.id));
+            let seo = seo && shown(SEO_WORDS) && !self.cs.unused;
             if !merged.is_empty() || seo || !filtering {
                 let mut rows: Vec<AnyElement> = merged
                     .iter()
@@ -977,10 +986,10 @@ impl ExtensionsView {
                     rows.push(self.seo_row(cx).into_any_element());
                 }
                 if rows.is_empty() {
-                    rows.push(
-                        empty_row("No plugins installed. Find them under Browse.")
-                            .into_any_element(),
-                    );
+                    let empty = self
+                        .unused_empty()
+                        .unwrap_or_else(|| "No plugins installed. Find them under Browse.".into());
+                    rows.push(empty_row(&empty).into_any_element());
                 }
                 let aside = match asking_aside().filter(|_| self.plugins.is_none()) {
                     Some(a) => a.into_any_element(),
@@ -1031,9 +1040,14 @@ impl ExtensionsView {
                 shown(&hay)
             })
             .collect();
+            let mut merged = merged;
+            self.arrange_rows(&mut merged, |costs, (c, _)| costs.skill(&c.as_ref()?.name));
+            let by_cost = self.cs.by_cost;
             if !merged.is_empty() || !filtering {
+                // Sorted by cost, one list: the largest first, whatever their source.
                 let source =
                     |c: Option<&claude_ext::Skill>, d: Option<&extensions::Skill>| match (c, d) {
+                        _ if by_cost => "by cost".to_string(),
                         (Some(s), _) => s.source.clone(),
                         (None, Some(s)) if !s.location.is_empty() => s.location.clone(),
                         _ => "other".to_string(),
@@ -1067,11 +1081,20 @@ impl ExtensionsView {
                     );
                     for (c, d) in group.iter().take(if all { usize::MAX } else { fold }) {
                         rows.push(self.skill_row(n, &src, *c, *d, cx).into_any_element());
+                        let cost = c.and_then(|s| self.cs.get()?.skill(&s.name));
+                        if self.cost_open(cost) {
+                            rows.push(
+                                detail_panel()
+                                    .children(self.render_cost(cost, false, cx))
+                                    .into_any_element(),
+                            );
+                        }
                         n += 1;
                     }
                 }
                 if rows.is_empty() {
-                    rows.push(empty_row("No skills. Personal ones live in ~/.claude/skills, project ones in .claude/skills.").into_any_element());
+                    let empty = self.unused_empty().unwrap_or_else(|| "No skills. Personal ones live in ~/.claude/skills, project ones in .claude/skills.".into());
+                    rows.push(empty_row(&empty).into_any_element());
                 }
                 let aside = match asking_aside() {
                     Some(a) => a.into_any_element(),
@@ -1322,14 +1345,16 @@ impl ExtensionsView {
             }))
         });
         let dim = matches!(s.health, Health::Off) || s.unused_connector();
+        let cost = self.cost_text(self.cs.get().and_then(|c| c.server(&s.name)));
         let header = row_base(SharedString::from(format!("ext-{key}")), ROW_H)
             .when(open, |d| d.bg(theme::fill_hover()))
-            .child(name_cell(
+            .child(name_cell_with(
                 logos::mark(&s.name, &s.target),
                 32.,
                 display_name(&s.name),
                 s.target.clone(),
                 dim,
+                cost,
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(&uses, (word, tone))))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
@@ -1418,8 +1443,10 @@ impl ExtensionsView {
                 .gap(crate::ui::sp(6.))
                 .children(s.rules.iter().map(rule_chip))
         };
+        let cost = self.cs.get().and_then(|c| c.server(&s.name));
         detail_panel()
             .children(self.fix_box(s, cx))
+            .children(self.render_cost(cost, matches!(s.health, Health::Off), cx))
             .child(agents::card(&format!("mcp-{}", s.name), lines))
             .child(facts_grid(facts))
             .child(
@@ -1740,15 +1767,17 @@ impl ExtensionsView {
             ),
             _ => String::new(),
         };
+        let cost = c.and_then(|p| self.cs.get()?.plugin(&p.id));
         let header = row_base(SharedString::from(format!("ext-{key}")), ROW_H)
             .map(|d| ui::labelled(d, gpui::Role::Button, short.clone()))
             .when(open, |d| d.bg(theme::fill_hover()))
-            .child(name_cell(
+            .child(name_cell_with(
                 logos::mark(&short, ""),
                 32.,
                 short.clone(),
                 subtitle,
                 !on,
+                self.cost_text(cost),
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(
                 &uses,
@@ -1811,6 +1840,7 @@ impl ExtensionsView {
                 facts.push(("Claude SEO", seo_state(p).0, false));
             }
             detail_panel()
+                .children(self.render_cost(cost, c.is_none_or(|p| !p.enabled), cx))
                 .child(agents::card(&key, lines))
                 .child(facts_grid(facts))
         });
@@ -1929,14 +1959,30 @@ impl ExtensionsView {
                     cx,
                 )
             });
-        let row = row_base(SharedString::from(format!("skill-{source}-{i}")), 52.)
-            .child(name_cell(mark, 28., short.clone(), description, dim))
+        let cost = c.and_then(|s| self.cs.get()?.skill(&s.name));
+        let off_button = self.skill_off_button(
+            cost,
+            SharedString::from(format!("skill-off-{source}-{i}")),
+            cx,
+        );
+        let cost_line = self.cost_text(cost);
+        let height = if cost_line.is_some() { ROW_H } else { 52. };
+        let row = row_base(SharedString::from(format!("skill-{source}-{i}")), height)
+            .child(name_cell_with(
+                mark,
+                28.,
+                short.clone(),
+                description,
+                dim,
+                cost_line,
+            ))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
             .child(cell(Some(SOURCE_W)).child(ui::badge(source.to_string(), Tone::Neutral)))
             .child(
                 cell(Some(ACTIONS_W))
                     .justify_end()
                     .gap(crate::ui::sp(8.))
+                    .children(off_button)
                     .children(switch)
                     .children(open_button),
             );
@@ -2383,6 +2429,18 @@ fn row_base(id: SharedString, height: f32) -> Stateful<Div> {
 }
 
 fn name_cell(mark: logos::Mark, size: f32, title: String, subtitle: String, dim: bool) -> Div {
+    name_cell_with(mark, size, title, subtitle, dim, None)
+}
+
+/// [`name_cell`] with a quiet third line: what the item costs in tokens.
+fn name_cell_with(
+    mark: logos::Mark,
+    size: f32,
+    title: String,
+    subtitle: String,
+    dim: bool,
+    cost: Option<String>,
+) -> Div {
     cell(None)
         .gap(crate::ui::sp(12.))
         .child(logos::tile(mark, size).when(dim, |d| d.opacity(0.55)))
@@ -2411,6 +2469,15 @@ fn name_cell(mark: logos::Mark, size: f32, title: String, subtitle: String, dim:
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(subtitle),
+                    )
+                })
+                .when_some(cost, |d, cost| {
+                    d.child(
+                        div()
+                            .truncate()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_faint())
+                            .child(cost),
                     )
                 }),
         )
@@ -3109,6 +3176,8 @@ impl Render for ExtensionsView {
                 .pb(crate::ui::sp(32.))
                 .gap(crate::ui::sp(16.))
                 .children(notes)
+                .children(self.render_undo(cx))
+                .children(self.render_cost_bar(cx))
                 .child(body)
                 .into_any_element()
         };

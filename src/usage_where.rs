@@ -645,7 +645,32 @@ pub fn scan(since: u64) -> Report {
     let all = sessions(&root());
     let recent: Vec<&Session> = all.iter().filter(|s| s.at >= since).collect();
     let installed = installed_for(recent.iter().copied());
-    report(recent, installed, WORTH)
+    let r = report(recent, installed, WORTH);
+    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Last {
+        since,
+        at: std::time::Instant::now(),
+        report: std::sync::Arc::new(r.clone()),
+    });
+    r
+}
+
+/// The last report [`scan`] made, so a second view (the Usage tab and the
+/// Marketplace) shows it instead of scanning again.
+struct Last {
+    since: u64,
+    at: std::time::Instant,
+    report: std::sync::Arc<Report>,
+}
+
+static LAST: Mutex<Option<Last>> = Mutex::new(None);
+
+/// The last report [`scan`] made, with the `since` it was made for, if it is
+/// younger than `max_age`.
+pub fn recent(max_age: std::time::Duration) -> Option<(u64, std::sync::Arc<Report>)> {
+    let last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    last.as_ref()
+        .filter(|l| l.at.elapsed() < max_age)
+        .map(|l| (l.since, l.report.clone()))
 }
 
 fn median(mut v: Vec<u64>) -> u64 {
@@ -1008,7 +1033,6 @@ fn skills_fix<'a>(r: &Report, names: impl IntoIterator<Item = &'a str>) -> Fix {
 }
 
 /// What kind of thing an [`ItemCost`] is.
-#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
@@ -1020,7 +1044,6 @@ pub enum ItemKind {
 
 /// What one skill, server, plugin or instructions file cost across the
 /// scanned sessions, for the Marketplace to show next to it.
-#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ItemCost {
     pub kind: ItemKind,
@@ -1047,7 +1070,6 @@ pub struct ItemCost {
 /// What each skill, server, plugin and instructions file of `report` costs,
 /// most tokens a message first. Hooks are left out: the transcript does not
 /// say whose they are.
-#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
 pub fn item_costs(report: &Report) -> Vec<ItemCost> {
     let mut out: Vec<ItemCost> = Vec::new();
     let mut plugins: BTreeMap<String, ItemCost> = BTreeMap::new();
