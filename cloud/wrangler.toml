@@ -193,9 +193,7 @@ class_name = "Relay"
 
 # One SQLite-backed object per cloud machine, named by its label: the
 # container that runs `arakun-server` for an account with the `cloud` flag
-# (src/cloud_machine.ts). Only this test Worker has it so far; production gets
-# it, with its container, once it has been tried here (cloud/README.md, "Cloud
-# machines").
+# (src/cloud_machine.ts). Production has it too, under [env.production].
 [[durable_objects.bindings]]
 name = "CLOUD_MACHINE"
 class_name = "CloudMachine"
@@ -216,8 +214,6 @@ scheduling_policy = "durable_object"
 # The relay's history comes first: a Worker deployed from the old relay/ is at
 # `v1` with `Relay`, so deploying this one over it only adds `Channel`. Never
 # reorder or rename a tag; add a new one, here and under [env.production].
-# `v3` is here only until production gets cloud machines; it then goes there
-# too, with the same tag.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Relay"]
@@ -341,8 +337,23 @@ class_name = "Channel"
 name = "RELAY"
 class_name = "Relay"
 
-# The same tags in the same order as the top-level list, up to `v2`: `v3`
-# (CloudMachine) comes here when production gets cloud machines.
+# Cloud machines, as on the test Worker above. Who may make one is the account's
+# `cloud` flag, and the operator's switches stop them all (cloud/README.md,
+# "Cloud machines").
+[[env.production.durable_objects.bindings]]
+name = "CLOUD_MACHINE"
+class_name = "CloudMachine"
+
+[[env.production.containers]]
+name = "arakun-cloud-machine"
+class_name = "CloudMachine"
+scheduling_policy = "durable_object"
+
+  [env.production.containers.images.server]
+  dockerfile = "./machine/Dockerfile"
+  build_context = ".."
+
+# The same tags in the same order as the top-level list.
 [[env.production.migrations]]
 tag = "v1"
 new_sqlite_classes = ["Relay"]
@@ -350,6 +361,10 @@ new_sqlite_classes = ["Relay"]
 [[env.production.migrations]]
 tag = "v2"
 new_sqlite_classes = ["Channel"]
+
+[[env.production.migrations]]
+tag = "v3"
+new_sqlite_classes = ["CloudMachine"]
 
 [[env.production.kv_namespaces]]
 binding = "CONFIG"
@@ -374,3 +389,7 @@ EMAIL_FROM = "sign-in@arakun.dev"
 # The Arakun team in Linear, where feedback becomes customer requests
 # (src/feedback.ts). The key is `wrangler secret put LINEAR_API_KEY`.
 LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
+# The Arakun Cloud GitHub App (src/cloud_github.ts). Its private key is
+# `wrangler secret put GITHUB_APP_PRIVATE_KEY --env production`.
+GITHUB_APP_ID = "5915702"
+GITHUB_APP_SLUG = "arakun-cloud"
