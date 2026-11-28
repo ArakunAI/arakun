@@ -953,9 +953,10 @@ describe("envelopes", () => {
     // An admin seals the member's keys again, for clients from before members
     // could rotate; that copy is an ordinary one.
     const stale = await expectJson<{ device_id: string; epoch: number }[]>(api(t.owner.user, "GET", `${path}/stale`), 200);
-    expect(stale.sort((a, b) => a.device_id.localeCompare(b.device_id))).toEqual(
-      [t.owner.device.id, m.device.id].sort().map((device_id) => ({ device_id, epoch: 2 })),
-    );
+    // Both sides sort the same way: localeCompare and the default sort order
+    // IDs with mixed case differently, and the IDs are random.
+    expect(stale.map((e) => e.device_id).sort()).toEqual([t.owner.device.id, m.device.id].sort());
+    expect(stale.every((e) => e.epoch === 2)).toBe(true);
     const again = await envelope(t.teamId, 2, key2, m.device, t.owner.device);
     expect(await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: [again] } }), 200)).toMatchObject({ stored: 1 });
     const mine = await expectJson<{ epoch: number; from: string; rotation: boolean }[]>(api(m.user, "GET", path, { device: m.device }), 200);
