@@ -18,11 +18,7 @@ targets = [
 [advisories]
 unmaintained = "workspace"
 yanked = "deny"
-ignore = [
-    # gpui (fontdb, rustybuzz) needs ttf-parser too, so moving src/iso/text.rs
-    # to skrifa alone would not drop it.
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained; gpui uses it as well" },
-]
+ignore = []
 
 # Arakun is AGPL-3.0-only and is also offered under commercial licenses (see
 # the CLA), so every dependency's license must allow both. That rules out GPL,
@@ -55,7 +51,7 @@ exceptions = [
     { allow = ["MPL-2.0"], crate = "dwrote" },
     # Through dirs.
     { allow = ["MPL-2.0"], crate = "option-ext" },
-    # Through rhai (src/iso/script.rs).
+    # Through rhai (core/src/widget).
     { allow = ["MPL-2.0"], crate = "smartstring" },
 ]
 

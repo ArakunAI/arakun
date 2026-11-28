@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The camera of a scene: orthographic, resting at the classic isometric
-// view, where a world point lands exactly where the Isometric tab drew it.
+// view, where a world point lands exactly where the engine before it drew it.
 // Three things stack: the orbit (which way we look), the scene's own
 // `camera(focus, zoom)` lens, and the viewer's zoom and pan.
 

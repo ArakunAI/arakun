@@ -108,7 +108,7 @@ export function vectorParts({ items, view, toPx, palette: soft }) {
         line: (pts, closed, side) => {
           const c = ink(side);
           const q = px(pts);
-          if (c && q.length > 1) p.paints.push({ stroke: c, pts: q, closed, dashed: s._dashed, flow: s._flow });
+          if (c && q.length > 1) p.paints.push({ stroke: c, pts: q, closed: !!closed, dashed: s._dashed, flow: s._flow });
         },
       };
     };

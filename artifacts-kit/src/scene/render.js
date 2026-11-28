@@ -58,7 +58,7 @@ import { bodyTones, custom, fill, mix, solidTones, stroke } from "../palette.js"
 import { inkFor } from "./prepare.js";
 import { plane } from "./resolve.js";
 
-/** The line width in CSS pixels, as the Isometric tab drew it. */
+/** The line width in CSS pixels, as the engine before the kit drew it. */
 export const LINE_WIDTH = 1.25;
 
 const SOLID = 0;

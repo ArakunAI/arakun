@@ -227,8 +227,6 @@ Usage:
   arakun artifact …            artifacts (HTML pages in artifacts/): list,
                                check, url, export, docs, example (arakun
                                artifact help)
-  arakun iso …                 isometric scenes (.rhai): render, svg, anim,
-                               check, docs, example (arakun iso help)
   arakun peer-review <goal>    use one review paired in Teams for this
                                environment and print the team's recommendation
   arakun github draft <owner/repo>#<n> --verdict <v> --body-file <file|->

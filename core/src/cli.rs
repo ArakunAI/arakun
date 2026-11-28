@@ -333,11 +333,6 @@ pub const COMMANDS: &[Command] = &[
          (arakun artifact help)",
     ),
     user(
-        "iso",
-        "iso …",
-        "isometric scenes (.rhai): render, svg, anim, check, docs, example (arakun iso help)",
-    ),
-    user(
         "peer-review",
         "peer-review <goal>",
         "use one review paired in Teams for this environment and print the team's \

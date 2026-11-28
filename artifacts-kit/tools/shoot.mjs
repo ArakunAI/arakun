@@ -50,6 +50,10 @@ async function open(job) {
   const [w, h] = job.viewport ?? [1280, 800];
   const key = JSON.stringify([job.url ?? job.page, job.query ?? "", w, h, job.scale ?? 1, job.media ?? ""]);
   if (pages.has(key)) return pages.get(key);
+  // One page at a time: a dozen scenes playing at once in software WebGL
+  // leave no time for the one being looked at.
+  for (const old of pages.values()) await old.context().close();
+  pages.clear();
   const context = await browser.newContext({
     viewport: { width: w, height: h },
     deviceScaleFactor: job.scale ?? 1,

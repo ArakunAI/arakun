@@ -308,14 +308,19 @@ reviews:
       description: |
         Flag a pull request that adds, removes or renames a CLI command or subcommand, a command-line flag, a keyboard shortcut or a storage path (a file or directory the app reads or writes under the user's home, config or data directories), when the docs do not change to match: README.md for the main commands, or the page in docs/ that covers it (docs/cli.md, docs/shortcuts.md and the storage tables are generated, so a test catches those). If the change is Windows-specific or behaves differently on Windows, docs/windows.md must change too.
         In Markdown files, check that commands, flags, paths and shortcuts named in the text match the code. Do not comment on wording, style, line length or Markdown formatting.
-    - name: Isometric scenes
+    - name: Artifacts and the kit
       include:
-        - "iso/**"
-        - "src/iso/**"
+        - "artifacts/**"
+        - "artifacts-kit/**"
+        - "src/artifacts/**"
       file_paths:
-        - ".claude/skills/arakun-iso/SKILL.md"
+        - ".claude/skills/arakun-artifacts/SKILL.md"
+        - ".claude/skills/arakun-artifacts/scenes.md"
+        - "artifacts-kit/README.md"
       description: |
-        Isometric scene scripts in the line-iso style: thin ink outlines, three-tone faces, one accent color.
+        An artifact is one self-contained HTML page: it may load `/_kit/kit.js` and files beside it by relative URL, and nothing from the network (no CDN script, web font or remote image). It has a `<title>` and a `<meta name="description">`. Flag a page in `artifacts/` that breaks this.
+        `artifacts-kit/dist/kit.js` is built from `artifacts-kit/src` and committed. Flag a change under `artifacts-kit/src` or `artifacts-kit/package.json` without a rebuilt `dist/kit.js` in the same pull request (`npm run check` fails on it in CI).
+        A scene (a page that calls `arakun.scene`) follows the line-iso style of scenes.md: thin ink outlines, three-tone faces, one accent color. Its frame function must be pure: no `Math.random()`, `Date` or state kept between frames, so captures repeat. A new or changed scene, or a change to how the kit draws, needs the author to say how they looked at the result (which pages, at which moments); flag a pull request that does not.
 
 pr_descriptions:
   # cubic adds its summary and a link to its review to the description the

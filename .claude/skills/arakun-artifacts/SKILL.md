@@ -1,6 +1,6 @@
 ---
 name: arakun-artifacts
-description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab. Use when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), or to fix or polish a page in artifacts/*.html.
+description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab - including scenes, animated isometric illustrations in Arakun's line-iso style drawn in real 3D with the artifact kit. Use when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), an isometric illustration, an animated product diagram, a hero or feature illustration "like illos", or to fix or polish a page in artifacts/*.html.
 ---
 
 # Artifacts in Arakun
@@ -17,9 +17,9 @@ selects it as soon as it appears. A prompt that says the page is a copy of
 one that ships with Arakun means the file already holds it; edit it in place.
 
 `arakun artifact example hello` prints a complete plain page that ships with
-Arakun; `example orrery` and `example billing` print scenes drawn with the
-kit, and `example dashboard`, `example report` and `example deck` a
-dashboard, a document and slides. Copy their structure.
+Arakun; `example orrery`, `billing`, `cpu`, `ec2` and `raccoon` print scenes
+drawn with the kit, and `example dashboard`, `example report` and `example
+deck` a dashboard, a document and slides. Copy their structure.
 
 ## The kit
 
@@ -94,12 +94,13 @@ switch in the bar, so do not add `prefers-color-scheme` styles to them, and
 give a chart real labels and a `unit`: the kit does the ticks, the legend,
 the tooltip and the table for screen readers.
 
-`arakun artifact docs` prints the kit's guide after this one: every option,
-the differences from the old Rhai scenes, the options of charts, stats,
-documents and slides, and the hooks (`arakun.ready`, `arakun.capture`,
-`arakun.errors`). The shapes and motion helpers have the
-names and arguments of `arakun iso docs`. Export writes the kit into the
-page, so a scene still opens anywhere as one file.
+Before you write a scene, read `scenes.md` (how to work, the style, motion,
+the review checklist) and `reference.md` (every shape, modifier and helper),
+both next to this file. `arakun artifact docs` prints them after this guide,
+and then the kit's own README: the bar, the looks, the options of charts,
+stats, documents and slides, and the hooks (`arakun.ready`,
+`arakun.capture`, `arakun.errors`). Export writes the kit into the page, so a
+scene still opens anywhere as one file.
 
 ## The page
 
@@ -161,6 +162,6 @@ arakun artifact list                     the artifacts of this project
 arakun artifact check <file>             what is wrong with a page as an artifact
 arakun artifact url <file>               its address in the running Arakun
 arakun artifact export <file> [--out F]  the page as one self-contained file
-arakun artifact docs                     this guide
+arakun artifact docs                     this guide, scenes.md, reference.md and the kit's README
 arakun artifact example [name]           a page that ships with Arakun
 ```

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Realistic isometric renderer: soft-shaded objects in true 30° isometric, as plain SVG.
 
-Unlike arakun iso (ink outlines, three flat tones), form here comes only from value:
+Unlike the scenes of the artifact kit (ink outlines, three flat tones), form here comes only from value:
 every side face is cut into thin quads around its outline and each quad is lit from
 its own normal (Lambert + a little specular), so rounded corners and bevels get a
 smooth gradient the way a product render does. No scripts in the output: Doop morphs

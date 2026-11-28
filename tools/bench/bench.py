@@ -11,7 +11,7 @@ perf starts a test Arakun (`arakun dev start`) on a fixed scratch project with
 ZED_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
 scenarios through `arakun dev` (palette, sidebar, zoom, dialogs, the Workspace
 panel and tabs coming and going, a terminal flood, a long file scrolled,
-untracked files, the Isometric tab, a fake agent's long transcript)
+untracked files, the Artifacts tab, a fake agent's long transcript)
 and reads, per scenario, the frames from the log and the CPU time and memory of
 the process. `large` starts it again from a large saved state. --all adds the
 long scenarios (the mascot asleep, a soak). Linux runs it on Xvfb; macOS in an
@@ -378,10 +378,12 @@ def remove_untracked(dev):
     shutil.rmtree(Path(dev.cwd) / "untracked", ignore_errors=True)
 
 
-def scenario_iso(dev):
-    # The Isometric tab with its first scene playing (#609).
+def scenario_artifacts(dev):
+    # The Artifacts tab showing its first page. Named for the tab, not `iso`
+    # as the Isometric tab's scenario was: that one measured the app drawing
+    # scenes itself, so the two must not be compared across versions.
     dev.run("key", "ctrl-k")
-    dev.run("type", "Isometric")
+    dev.run("type", "Artifacts")
     time.sleep(0.3)
     dev.run("key", "enter")
     time.sleep(1.0)
@@ -454,7 +456,7 @@ SCENARIOS = {
     "scroll": scenario_scroll,
     "terminal": scenario_terminal,
     "changes": scenario_changes,
-    "iso": scenario_iso,
+    "artifacts": scenario_artifacts,
     # Only Linux can give the test window the focus (focus_window); on macOS the
     # session would still its loops and the numbers would mean nothing.
     **({
@@ -469,7 +471,7 @@ SCENARIOS = {
 }
 # Run before and after a scenario, outside the time it is measured.
 SETUP = {"transitions": open_tabs, "changes": make_untracked, "asleep": wait_for_sleep}
-TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "iso": close_tab}
+TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "artifacts": close_tab}
 # Minutes each: they run only when --only names them, or with --all.
 LONG = {"asleep", "soak"}
 

@@ -31,7 +31,6 @@ src/github_view/queue.rs 1
 src/github_view/sheet.rs 6
 src/github_view/threads.rs 4
 src/github_view/timeline.rs 2
-src/iso_view.rs 3
 src/memory_view.rs 1
 src/palette/view.rs 1
 src/picker.rs 1
