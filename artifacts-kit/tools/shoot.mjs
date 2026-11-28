@@ -13,8 +13,13 @@
 // first), `drag: [[x0, y0], [x1, y1]]`, `wheel: [x, y, delta]`, `print` (an
 // expression whose value is logged) and `wait` (milliseconds). `svg: true`
 // saves `arakun.current.svg()` and a PNG of it; `twice: true` captures two
-// times and fails when the pictures differ. Console errors and
-// `arakun.errors` are printed; any of them makes the exit code 1.
+// times and fails when the pictures differ. For the kinds that are pages:
+// `full: true` (the whole page, not only the window), `keys: ["ArrowRight"]`
+// (pressed in order), `hover: [x, y]`, `click: [x, y]`, `pdf: true` (the
+// print, written to `out`, with its page count printed) and `chart: "svg"`
+// or `"png"` (the first chart's own export; the SVG also as a PNG of how a
+// browser draws it). Console errors and `arakun.errors` are printed; any of
+// them makes the exit code 1.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -73,6 +78,9 @@ for (const job of jobs) {
     await page.mouse.move(job.wheel[0], job.wheel[1]);
     await page.mouse.wheel(0, job.wheel[2]);
   }
+  for (const key of job.keys ?? []) await page.keyboard.press(key);
+  if (job.hover) await page.mouse.move(job.hover[0], job.hover[1]);
+  if (job.click) await page.mouse.click(job.click[0], job.click[1]);
   if (job.wait) await page.waitForTimeout(job.wait);
   if (job.print) console.log(`${job.page}: ${job.print} = ${JSON.stringify(await page.evaluate(job.print))}`);
   if (!job.out) continue;
@@ -85,6 +93,21 @@ for (const job of jobs) {
     await viewer.setContent(`<body style="margin:0">${svg}</body>`);
     await viewer.locator("svg").screenshot({ path: `${job.out}.png` });
     await viewer.close();
+  } else if (job.pdf) {
+    // The browser's own print, as Save as PDF gives it.
+    const pdf = await page.pdf({ path: job.out, preferCSSPageSize: true, printBackground: true });
+    console.log(`${job.page}: ${(pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length} pages`);
+  } else if (job.chart === "svg") {
+    const svg = await page.evaluate(() => document.querySelector(".ak-chart").svg());
+    await writeFile(job.out, svg);
+    // Drawn again with nothing of the page around it: no style sheet, no variables.
+    const viewer = await page.context().newPage();
+    await viewer.setContent(`<body style="margin:0">${svg}</body>`);
+    await viewer.locator("svg").screenshot({ path: `${job.out}.png` });
+    await viewer.close();
+  } else if (job.chart === "png") {
+    const url = await page.evaluate(() => document.querySelector(".ak-chart").png({ width: 1600 }));
+    await writeFile(job.out, Buffer.from(url.split(",")[1], "base64"));
   } else if (job.capture) {
     const url = await page.evaluate((o) => arakun.capture(o), job.capture);
     if (job.twice && url !== (await page.evaluate((o) => arakun.capture(o), job.capture))) {
@@ -93,7 +116,7 @@ for (const job of jobs) {
     }
     await writeFile(job.out, Buffer.from(url.split(",")[1], "base64"));
   } else {
-    await page.screenshot({ path: job.out });
+    await page.screenshot({ path: job.out, fullPage: Boolean(job.full) });
   }
   const errors = await page.evaluate(() => arakun.errors);
   if (errors.length && !job.expectErrors) {

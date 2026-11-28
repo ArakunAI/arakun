@@ -6,11 +6,15 @@
 // Shared parts (looks, fonts, the bar, host hooks) come first and know
 // nothing of scenes. Each artifact kind is one more module added below.
 
+import { chart } from "./chart/index.js";
+import { dashboard, stat } from "./chart/tiles.js";
+import { doc } from "./doc/index.js";
 import * as host from "./host.js";
 import { LOOKS, look, onLook, setLook } from "./looks.js";
 import { along, centered, clamp, ease, keyed, lerp, progress } from "./motion.js";
 import { scene, theScene } from "./scene/index.js";
 import * as shapes from "./scene/shapes.js";
+import { slides } from "./slides/index.js";
 
 const arakun = {
   /** The kit's version: `package.json`'s, set by the build. */
@@ -23,7 +27,7 @@ const arakun = {
   capture: host.capture,
   /** Messages of what failed, oldest first. */
   errors: host.errors,
-  /** `"scene"` once the page has made one; `null` before. */
+  /** `"scene"`, `"chart"`, `"dashboard"`, `"doc"` or `"slides"` once the page has made one; `null` before. */
   get kind() {
     return host.kind();
   },
@@ -63,6 +67,18 @@ const arakun = {
   camera: shapes.camera,
   at_screen: shapes.at_screen,
   text_width: shapes.text_width,
+
+  // ---- charts, documents and slides ----
+  /** `chart({ type, title, unit, labels, series })`: a bar, line, area or pie chart. */
+  chart,
+  /** `stat({ label, value, unit, delta, spark })`: one number that matters. */
+  stat,
+  /** `dashboard({ title, columns }, items)`: stats and charts in a grid. */
+  dashboard,
+  /** `doc(markdown, { toc })`: a document from Markdown. */
+  doc,
+  /** `slides(markdown)`: a deck from Markdown, split on lines of `---`. */
+  slides,
 
   // ---- motion ----
   keyed,

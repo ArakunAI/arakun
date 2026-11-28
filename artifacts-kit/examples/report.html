@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cold start report</title>
+<meta name="description" content="Why the app took 2.4 seconds to open, what we changed, and what is left.">
+<script src="/_kit/kit.js"></script>
+<!-- The document is Markdown, in a script the browser does not run. -->
+<script type="text/markdown" id="report">
+# Cold start report
+
+The app took 2.4 seconds to show its first window on a cold start. After three changes it takes 0.9. This report says where the time went, what we changed and what is left.
+
+## Summary
+
+- Cold start fell from **2,410 ms** to **890 ms** on the reference laptop.
+- Two thirds of the gain came from *not* loading the browser until a tab needs it.
+- Warm start did not change: it was already 310 ms.
+
+> A start is "cold" when nothing of the app is in the file cache: the first launch after a boot.
+
+## Where the time went
+
+We measured five phases with the built-in tracer, ten runs each, and took the median.
+
+```chart
+{
+  "type": "bar",
+  "title": "Cold start by phase",
+  "subtitle": "Median of ten runs, before and after",
+  "unit": "ms",
+  "labels": ["Load binary", "Read settings", "Start browser", "Restore sessions", "First frame"],
+  "series": [
+    { "name": "Before", "data": [380, 140, 1240, 470, 180] },
+    { "name": "After", "data": [350, 45, 0, 330, 165] }
+  ]
+}
+```
+
+The browser was the largest part by far, and most launches never open a page.
+
+| Phase | Before | After | Change |
+|:--|--:|--:|--:|
+| Load binary | 380 ms | 350 ms | −8% |
+| Read settings | 140 ms | 45 ms | −68% |
+| Start browser | 1,240 ms | 0 ms | −100% |
+| Restore sessions | 470 ms | 330 ms | −30% |
+| First frame | 180 ms | 165 ms | −8% |
+| **Total** | **2,410 ms** | **890 ms** | **−63%** |
+
+## What we changed
+
+### 1. The browser starts on first use
+
+The embedded browser is now created when the first page opens. The setting that brings the old behavior back:
+
+```toml
+[browser]
+# Start the browser with the app, as before 0.42.
+preload = true
+```
+
+### 2. Settings are read once
+
+Three modules each parsed `settings.toml`. They now share one parsed copy:
+
+```rust
+pub fn settings() -> &'static Settings {
+    static CELL: OnceLock<Settings> = OnceLock::new();
+    CELL.get_or_init(|| Settings::load(&paths::settings_file()))
+}
+```
+
+### 3. Sessions restore in the background
+
+Only the session on screen is restored before the first frame. The others follow, most recent first.
+
+## What is left
+
+- [x] Start the browser on first use
+- [x] Parse the settings once
+- [x] Restore sessions in the background
+- [ ] Link the binary with fewer relocations (about 60 ms)
+- [ ] Draw the first frame before fonts finish loading
+
+How the gain splits between the changes:
+
+```chart
+title: Where the 1,520 ms went
+unit: ms
+horizontal: true
+Browser on first use: 1240
+Sessions in background: 140
+Settings read once: 95
+Everything else: 45
+```
+
+---
+
+Measured on a 2023 laptop with 16 GB of memory. The trace files are in `bench/cold-start/`; the method is under [Where the time went](#where-the-time-went).
+</script>
+<script type="module">
+arakun.doc("#report", { toc: true });
+</script>
