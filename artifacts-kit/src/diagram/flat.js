@@ -40,7 +40,7 @@ function tones(lookName) {
       line: "var(--line)",
       edge: "color-mix(in srgb, var(--ink) 72%, var(--ground))",
       tint: tint(16),
-      frame: "color-mix(in srgb, var(--ink) 2.5%, transparent)",
+      frame: (depth) => `color-mix(in srgb, var(--ink) ${frameShare(depth)}%, var(--ground))`,
     };
   }
   const v = variables(lookName);
@@ -55,13 +55,18 @@ function tones(lookName) {
     line: v["--line"],
     edge: toHex(mix(ink, ground, 0.72)),
     tint: toHex(mix(accent, ground, 0.16)),
-    frame: toHex(mix(ink, ground, 0.025)),
+    frame: (depth) => toHex(mix(ink, ground, frameShare(depth) / 100)),
   };
 }
 
 // `geometricPrecision`: without it the browser rounds each glyph's advance
 // at the zoomed size, and a label drawn small can outgrow the node that
 // was measured for it.
+/** How much ink a frame's fill has: a frame inside a frame is a shade deeper. */
+function frameShare(depth) {
+  return Math.round((1 - 0.972 ** (depth + 1)) * 1000) / 10;
+}
+
 function css(t, { animate }) {
   const s = ".arakun-diagram";
   return `
@@ -79,8 +84,9 @@ ${s} .ad-head{fill:${t.edge};stroke:${t.edge};stroke-width:1.25;stroke-linejoin:
 ${s} .ad-head.open{fill:${t.ground}}
 ${s} .ad-edge text{font-size:${EDGE_FONT.size}px;fill:${t.ink}}
 ${s} .ad-back{fill:${t.ground};stroke:none}
-${s} .ad-frame{fill:${t.frame};stroke:${t.faint};stroke-width:1}
-${s} .ad-group text{font-family:${MONO};font-size:${GROUP_FONT.size}px;letter-spacing:${GROUP_FONT.spacing}px;fill:${t.mute};text-anchor:start}
+${s} .ad-frame{stroke:${t.faint};stroke-width:1}
+${s} .ad-title{font-family:${MONO};font-size:${GROUP_FONT.size}px;letter-spacing:${GROUP_FONT.spacing}px;fill:${t.mute};text-anchor:start;
+  paint-order:stroke;stroke:${t.ground};stroke-width:5px;stroke-linejoin:round}
 ${s} .ad-caption{font-size:13px;fill:${t.ink};text-anchor:start}
 ${s} .ad-caption.n{font-family:${MONO};font-size:10px;letter-spacing:.8px;fill:${t.mute}}
 ${s} .is-dim{opacity:.32}
@@ -190,7 +196,8 @@ export function buildSvg(graph, laid, { look = null, title = "", description = "
     svg.append(d);
   }
   const style = el("style");
-  style.textContent = css(tones(look), { animate: !look });
+  const tone = tones(look);
+  style.textContent = css(tone, { animate: !look });
   svg.append(style);
   const view = el("g", { class: "ad-view" });
   svg.append(view);
@@ -200,18 +207,31 @@ export function buildSvg(graph, laid, { look = null, title = "", description = "
   const groupOf = new Map(graph.groups.map((v) => [v.id, v]));
 
   const frames = el("g", { class: "ad-groups" });
+  // Titles go over the edges, each with a rim in the page's color: an
+  // edge that enters a frame by its corner passes behind the words.
+  const titles = el("g", { class: "ad-titles", "aria-hidden": "true" });
   for (const g of laid.groups) {
     const src = groupOf.get(g.id);
     const frame = el("g", { class: "ad-group", role: "img", "aria-label": `Group: ${plain(src.label) || g.id}` });
-    frame.append(el("rect", { class: "ad-frame", x: n(g.x), y: n(g.y), width: n(g.w), height: n(g.h), rx: 10 }));
+    const fill = tone.frame(g.depth);
+    frame.append(el("rect", { class: "ad-frame", x: n(g.x), y: n(g.y), width: n(g.w), height: n(g.h), rx: 10, style: `fill:${fill}` }));
     if (src.title) {
-      const text = el("text", { x: n(g.x + 14), y: n(g.y + 19), "aria-hidden": "true" });
+      // The rim is the frame's own shade, so only a crossing edge shows it.
+      const text = el("text", { class: "ad-title", x: n(g.x + 14), y: n(g.y + 19), style: `stroke:${fill}` });
       text.textContent = src.title;
-      frame.append(text);
+      titles.append(text);
     }
     frames.append(frame);
   }
 
+  /** The fill behind a label: the shade of the innermost frame it sits in. */
+  const under = (p) => {
+    let depth = -1;
+    for (const g of laid.groups) {
+      if (g.depth > depth && p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h) depth = g.depth;
+    }
+    return depth < 0 ? null : `fill:${tone.frame(depth)}`;
+  };
   const edges = new Map();
   const lines = el("g", { class: "ad-edges" });
   const labels = el("g", { class: "ad-labels" });
@@ -240,7 +260,7 @@ export function buildSvg(graph, laid, { look = null, title = "", description = "
       // drawn after every line, so no other edge runs over the words.
       const lg = el("g", { class: `ad-edge ad-label`, "aria-hidden": "true" });
       lg.append(
-        el("rect", { class: "ad-back", x: n(e.label.x - e.label.w / 2), y: n(e.label.y - e.label.h / 2), width: n(e.label.w), height: n(e.label.h), rx: 3 }),
+        el("rect", { class: "ad-back", x: n(e.label.x - e.label.w / 2), y: n(e.label.y - e.label.h / 2), width: n(e.label.w), height: n(e.label.h), rx: 3, style: under(e.label) }),
         textBlock(src.text, EDGE_FONT, e.label.x, e.label.y),
       );
       labels.append(lg);
@@ -273,7 +293,7 @@ export function buildSvg(graph, laid, { look = null, title = "", description = "
     boxes.append(g);
     nodes.set(p.id, g);
   }
-  view.append(frames, lines, labels, boxes);
+  view.append(frames, lines, titles, labels, boxes);
   return { svg, view, nodes, edges, style };
 }
 
