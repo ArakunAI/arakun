@@ -15,24 +15,24 @@ pub const ALL: &[Starter] = &[
     // Scenes drawn with the kit: one to turn around, one that tells a story.
     Starter {
         file: "orrery.html",
-        source: include_str!("../../artifacts-kit/examples/orrery.html"),
+        source: include_str!("../../artifacts/orrery.html"),
     },
     Starter {
         file: "billing.html",
-        source: include_str!("../../artifacts-kit/examples/billing.html"),
+        source: include_str!("../../artifacts/billing.html"),
     },
     // Pages made of numbers and words: stats and charts, a report, a deck.
     Starter {
         file: "dashboard.html",
-        source: include_str!("../../artifacts-kit/examples/dashboard.html"),
+        source: include_str!("../../artifacts/dashboard.html"),
     },
     Starter {
         file: "report.html",
-        source: include_str!("../../artifacts-kit/examples/report.html"),
+        source: include_str!("../../artifacts/report.html"),
     },
     Starter {
         file: "deck.html",
-        source: include_str!("../../artifacts-kit/examples/deck.html"),
+        source: include_str!("../../artifacts/deck.html"),
     },
 ];
 

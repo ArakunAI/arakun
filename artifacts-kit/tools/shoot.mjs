@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Looks at the examples in a real browser, headless: runs a list of jobs and
-// writes PNGs. Playwright is not a dependency of the kit; point PLAYWRIGHT at
+// Looks at the repository's artifacts in a real browser, headless: runs a
+// list of jobs and writes PNGs. Playwright is not a dependency of the kit; point PLAYWRIGHT at
 // a folder that has it (`npm i playwright` anywhere):
 //
 //   node tools/serve.mjs &
@@ -9,17 +9,20 @@
 // A job is `{ page, out, capture }` (a PNG from `arakun.capture(capture)`) or
 // `{ page, out, screenshot: true }` (the page as shown, bar and all), with
 // optional `query`, `viewport: [w, h]`, `scale`, `media: "reduce"`, `url` (a
-// full address instead of an example), `before` (JavaScript run in the page
+// full address instead of an artifact's name), `before` (JavaScript run in the page
 // first), `drag: [[x0, y0], [x1, y1]]`, `wheel: [x, y, delta]`, `print` (an
 // expression whose value is logged) and `wait` (milliseconds). `svg: true`
-// saves `arakun.current.svg()` and a PNG of it; `twice: true` captures two
-// times and fails when the pictures differ. For the kinds that are pages:
-// `full: true` (the whole page, not only the window), `keys: ["ArrowRight"]`
-// (pressed in order), `hover: [x, y]`, `click: [x, y]`, `pdf: true` (the
-// print, written to `out`, with its page count printed) and `chart: "svg"`
-// or `"png"` (the first chart's own export; the SVG also as a PNG of how a
-// browser draws it). Console errors and `arakun.errors` are printed; any of
-// them makes the exit code 1.
+// saves `arakun.current.svg()` and a PNG of it; `animated: { fps, at: [..] }`
+// saves `arakun.current.animatedSvg()` and a PNG of it at each of those
+// seconds; `twice: true` captures two times and fails when the pictures
+// differ. For the kinds that are pages: `full: true` (the whole page, not
+// only the window), `keys: ["ArrowRight"]` (pressed in order), `hover: [x, y]`,
+// `click: [x, y]`, `pdf: true` (the print, written to `out`, with its page
+// count printed) and `chart: "svg"` or `"png"` (the first chart's own export;
+// the SVG also as a PNG of how a browser draws it). Console errors and
+// `arakun.errors` are printed; any of them makes the exit code 1.
+// `SHOOT_WEBGL=0` starts the browser without WebGL, to see what a machine with
+// no GPU shows.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -35,7 +38,10 @@ const jobs = JSON.parse(input);
 
 // SwiftShader: WebGL without a GPU, as on a build machine.
 const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  args:
+    process.env.SHOOT_WEBGL === "0"
+      ? ["--disable-gpu", "--disable-3d-apis"]
+      : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 let failed = false;
 const pages = new Map();
@@ -57,7 +63,7 @@ async function open(job) {
   };
   page.on("console", (m) => m.type() === "error" && complain(m.text()));
   page.on("pageerror", (e) => complain(e.message));
-  await page.goto(job.url ?? `${base}/examples/${job.page}.html${job.query ? `?${job.query}` : ""}`);
+  await page.goto(job.url ?? `${base}/${job.page}.html${job.query ? `?${job.query}` : ""}`);
   await page.evaluate(() => arakun.ready);
   pages.set(key, page);
   return page;
@@ -108,6 +114,21 @@ for (const job of jobs) {
   } else if (job.chart === "png") {
     const url = await page.evaluate(() => document.querySelector(".ak-chart").png({ width: 1600 }));
     await writeFile(job.out, Buffer.from(url.split(",")[1], "base64"));
+  } else if (job.animated) {
+    // The animated export, and how a browser draws it at a few moments.
+    const svg = await page.evaluate((o) => arakun.current.animatedSvg(o), job.animated);
+    await writeFile(job.out, svg);
+    const viewer = await page.context().newPage();
+    await viewer.setContent(`<body style="margin:0">${svg}</body>`);
+    for (const at of job.animated.at ?? [0]) {
+      await viewer.evaluate((s) => {
+        const el = document.querySelector("svg");
+        el.pauseAnimations();
+        el.setCurrentTime(s);
+      }, at);
+      await viewer.locator("svg").screenshot({ path: `${job.out}.${at}.png` });
+    }
+    await viewer.close();
   } else if (job.capture) {
     const url = await page.evaluate((o) => arakun.capture(o), job.capture);
     if (job.twice && url !== (await page.evaluate((o) => arakun.capture(o), job.capture))) {
