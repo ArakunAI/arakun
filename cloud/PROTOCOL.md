@@ -41,8 +41,13 @@ Names (devices, teams) are 1 to 100 characters.
 ## Server-side checks
 
 Every endpoint below needs a valid session, an account the operator has not
-blocked, and the user's `teams` flag; otherwise `401` (no session),
+blocked, and Teams access; otherwise `401` (no session),
 `403 {"error":"blocked"}` or `403 {"error":"teams is not enabled for this account"}`.
+An account has Teams access when the operator gave it the `teams` flag, when it
+is a member of a team or waits for approval in one, or when it has an open
+invite whose team it has not muted. So an invite is all a new member needs; only
+starting a team needs the flag. `GET /me` and sign-in list `teams` in `flags`
+whenever the account has access, by the flag or otherwise.
 Team endpoints also need membership (`404` if not a member, so a team's existence
 does not leak), and admin endpoints need `owner` or `admin` (`403`). The one
 exception is `POST /teams/<team_id>/remind`, which only a pending user may call.
@@ -115,7 +120,9 @@ without it, `403` if it is not one of the caller's devices.
   becomes `owner`. The name is plaintext (it shows in invites before anyone holds
   a key). The creating device then makes the epoch-1 key and uploads an envelope
   for each of its user's devices (below). `409` if the caller is in 50 teams
-  already.
+  already. `403 {"error":"starting a team is not enabled for this account"}`
+  without the `teams` flag itself: access through a team or an invite is not
+  enough to start one.
 - `GET /teams` → the caller's teams: `[{ team_id, name, role, epoch,
   rotation_pending }]`.
 - `GET /teams/<team_id>` → `{ team_id, name, epoch, keyed_epoch, roster_epoch,
@@ -148,8 +155,9 @@ without it, `403` if it is not one of the caller's devices.
    `[{ invite_id, login, invited_by_login, created_at, expires_at,
    invitee_state }]`, newest first, without expired ones (`login` is lower
    case). `invitee_state` says whether the invitee can see the invite yet:
-   `no_account` (they never signed in), `not_enabled` (signed in, but Teams is
-   not on for their account) or `ready`. Only `ready` sees it in `GET /invites`. An admin withdraws one
+   `no_account` (they never signed in; they see it once they do),
+   `not_enabled` (Teams is not on for their account: only said of a blocked
+   one, since the invite itself gives access) or `ready`. An admin withdraws one
    with `DELETE /teams/<team_id>/invites/<invite_id>` → `204`; `404` if the team
    has no such open invite.
 2. The invitee sees it in `GET /invites` → `[{ invite_id, team_id, team_name,
@@ -204,7 +212,7 @@ without it, `403` if it is not one of the caller's devices.
    pending, the rotation then covers the new member too. `409` if the team has no
    key yet, has 25 members already, or its newest key or the new member's devices
    changed since the admin read them (fetch them again and retry). `403` if the
-   caller stopped being an owner or admin, lost the session or the flag, or was
+   caller stopped being an owner or admin, lost the session, or was
    blocked while the approval ran; nobody is added then. `.../reject` `{ "request_id": "..." }`
    drops that request: `204`, or `409` if the request is no longer that one.
 
@@ -313,8 +321,8 @@ when they see `rotation_pending`, so against such a server that window remains.
 An owner changes a member's role, their own included:
 `PUT /teams/<team_id>/members/<github_id>` `{ "role": "owner" | "admin" | "member" }`
 → `200 { github_id, role }`. Setting the role a member has answers `200` too. `403` if
-the caller is not an owner, or stopped being one, lost the session or the flag
-while the change ran; nothing changes then. `404` if the person is not a member,
+the caller is not an owner, or stopped being one, lost the session or was
+blocked while the change ran; nothing changes then. `404` if the person is not a member,
 `400` for another role. A team always keeps an owner: a change that would leave it
 without one answers `409`, checked as it is written, so two owners who step down at
 once cannot both pass. To hand a team over, an owner makes the other person an
@@ -459,15 +467,14 @@ parameter, and every socket counts. Frames are JSON text:
     the GitHub IDs with a counted socket open on this channel, sorted, each once.
     A new counted socket gets one right away. A quiet socket is not listed, gets
     no presence frames, and its opening and closing send none. A socket whose
-    session ended, or whose user is no longer a member, lost the `teams` flag or
-    was blocked, gets none and is not listed. Clients ignore a `type` they don't know.
+    session ended, or whose user is no longer a member or was blocked, gets none and is not listed. Clients ignore a `type` they don't know.
 - A frame is at most 96 KiB. Each device may send about 60 messages every 10
   seconds; more are refused. The count is kept in each Cloudflare location on its
   own and catches up with a delay, so a few more can get through.
 - The server closes a socket with `4403` when its user is removed. On every
   message it also checks each socket on the channel, sender and recipients: one
-  whose session ended (logout or expiry), whose user is no longer a member, lost
-  the `teams` flag or was blocked is closed with `4403` and gets nothing more. A socket that
+  whose session ended (logout or expiry), whose user is no longer a member or
+  was blocked is closed with `4403` and gets nothing more. A socket that
   opened while a message was being checked, too late for that check, gets `4503`
   instead of the message: the client opens a new socket and reads the history.
 

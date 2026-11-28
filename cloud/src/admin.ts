@@ -161,7 +161,8 @@ async function setFlag(method: "PUT" | "DELETE", env: Env, op: Operator, idText:
 }
 
 /// Ends every session of the user, as when a session token may have leaked.
-/// The user can sign in again; take their flags away to keep them out.
+/// The user can sign in again; block the account to keep them out. Taking a
+/// flag away is not enough for Teams, which a team or an invite also gives.
 async function closeSessions(env: Env, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
@@ -173,8 +174,8 @@ async function closeSessions(env: Env, op: Operator, idText: string): Promise<Re
 
 /// Keeps the account off the relay and out of Teams: its relay sockets close
 /// now and new ones are refused, the teams API answers it 403, and a channel
-/// closes its socket at the next message or presence check, as for a lost
-/// flag. It can still sign in; `GET /machines` answers it 403 with
+/// closes its socket at the next message or presence check, as for a removed
+/// member. It can still sign in; `GET /machines` answers it 403 with
 /// `{ error: "blocked", reason }`, which is how it learns why.
 async function setBlock(request: Request, env: Env, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);

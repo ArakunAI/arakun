@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Devices, teams, invites, envelopes, members and channels: the endpoints of
-// PROTOCOL.md. Every one needs a session and the user's `teams` flag. Team
+// PROTOCOL.md. Every one needs a session and Teams access: the `teams` flag,
+// or a team or invite that gives it (TEAMS_ACCESS). Starting a team needs the
+// flag itself, so the operator decides who starts teams, and a team decides
+// who joins it. Team
 // endpoints answer 404 to non-members, so a team's existence does not leak,
 // and 403 to members who are not an owner or admin where one is needed. The
 // one exception is remind, which only pending users may call.
@@ -133,6 +136,9 @@ async function overLimit(env: Env, me: Session): Promise<boolean> {
 }
 
 const notFound = () => error(404, "not found");
+/// The `error` of a refused `POST /teams`: the account may use Teams through
+/// a team or an invite, but only the flag lets it start one.
+export const NOT_STARTER = "starting a team is not enabled for this account";
 const notAdmin = () => error(403, "only an owner or admin can do this");
 const notOwner = () => error(403, "only an owner can change roles");
 const ROLES: readonly string[] = ["owner", "admin", "member"];
@@ -294,9 +300,11 @@ async function createTeam(c: Ctx): Promise<Response> {
   const body = await jsonBody(c.request, 4096);
   const name = isObject(body) ? cleanName(body["name"]) : null;
   if (name === null) return error(400, `expected {"name": "..."} of 1 to ${MAX_NAME} characters`);
+  const db = c.env.DB;
+  const flagged = await db.prepare("SELECT 1 FROM user_flags WHERE account_id = ? AND flag = ?").bind(c.me.accountId, FLAG).first();
+  if (!flagged) return error(403, NOT_STARTER);
   const teamId = ulid();
   const t = now();
-  const db = c.env.DB;
   // The count is checked in the insert, so requests at once cannot all pass.
   const [made] = await db.batch([
     db
@@ -362,21 +370,20 @@ async function getTeam(c: Ctx, teamId: string): Promise<Response> {
 // ---- invites and approval ----------------------------------------------------
 
 /// Whether the invitee of an invite can see it yet, for the admin who sent it.
-/// `GET /invites` answers only a signed-in account with the flag, so an invite
-/// to anyone else waits unseen until it expires.
-///   no_account:  never signed in to Arakun. An operator can make the account
-///                first, with last_seen_at 0 until sign-in.
-///   not_enabled: signed in, but without the flag, or blocked. A block reads
-///                as not_enabled so the team does not learn of it.
+/// The invite itself gives Teams access (TEAMS_ACCESS), so anyone who has
+/// signed in sees it, unless blocked.
+///   no_account:  never signed in to Arakun. It shows in their Team tab once
+///                they do, if it has not expired by then.
+///   not_enabled: blocked. It reads as not_enabled so the team does not learn
+///                of the block.
 ///   ready:       it shows in their Team tab.
 /// `id` is the SQL for the invitee's GitHub ID: a column or a parameter.
 function inviteeState(id: string): string {
   const account = ACCOUNT_OF_GITHUB(id);
   return `CASE
     WHEN NOT EXISTS (SELECT 1 FROM accounts v WHERE v.id = ${account} AND v.last_seen_at > 0) THEN 'no_account'
-    WHEN EXISTS (SELECT 1 FROM accounts v JOIN user_flags f ON f.account_id = v.id AND f.flag = '${FLAG}'
-                 WHERE v.id = ${account} AND v.blocked_at IS NULL) THEN 'ready'
-    ELSE 'not_enabled' END`;
+    WHEN EXISTS (SELECT 1 FROM accounts v WHERE v.id = ${account} AND v.blocked_at IS NOT NULL) THEN 'not_enabled'
+    ELSE 'ready' END`;
 }
 
 async function invite(c: Ctx, teamId: string): Promise<Response> {
@@ -674,13 +681,13 @@ const ADMIN_ROLE = "'owner', 'admin'";
 const ANY_ROLE = "'owner', 'admin', 'member'";
 
 /// SQL that holds while the session `session` is live at time `t`, its user
-/// has the flag, and is an owner or admin of team `team` (only an owner, with
-/// `roles` "'owner'"; any member with `ANY_ROLE`). For a write that must not commit after the caller lost
-/// any of them while it ran.
+/// is not blocked, and is an owner or admin of team `team` (only an owner, with
+/// `roles` "'owner'"; any member with `ANY_ROLE`). For a write that must not
+/// commit after the caller lost any of them while it ran. Membership gives
+/// Teams access by itself (TEAMS_ACCESS), so the flag is not read.
 function stillAdmin(team: string, session: string, t: string, roles = ADMIN_ROLE): string {
   return `EXISTS (SELECT 1 FROM sessions s
     JOIN members a ON a.account_id = s.account_id AND a.team_id = ${team} AND a.role IN (${roles})
-    JOIN user_flags f ON f.account_id = s.account_id AND f.flag = '${FLAG}'
     JOIN accounts u ON u.id = s.account_id AND u.blocked_at IS NULL
     WHERE s.token_hash = ${session} AND s.expires_at > ${t})`;
 }
@@ -1246,10 +1253,9 @@ async function history(c: Ctx, teamId: string, channelId: string): Promise<Respo
     `SELECT s.expires_at FROM sessions s
      JOIN members m ON m.account_id = s.account_id AND m.team_id = ?2
      JOIN devices d ON d.account_id = s.account_id AND d.device_id = ?3
-     JOIN user_flags f ON f.account_id = s.account_id AND f.flag = ?4
      JOIN accounts u ON u.id = s.account_id AND u.blocked_at IS NULL
      WHERE s.token_hash = ?1`,
-  ).bind(c.me.hash, teamId, access.device.device_id, FLAG).first<{ expires_at: number }>();
+  ).bind(c.me.hash, teamId, access.device.device_id).first<{ expires_at: number }>();
   if (!grant || grant.expires_at <= now()) return notFound();
   return Response.json(rows);
 }

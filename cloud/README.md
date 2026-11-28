@@ -235,9 +235,12 @@ their own IDs kept their GitHub ID as their account ID; a new account gets a ran
 from 2^32 to 2^53, so it is never also a GitHub ID. The app, the phone and the teams
 API still call the account ID `github_id`, the name it had before; `/auth/github` and
 `/me` answer it as `account_id` too.
-Flags are set per user on the server, and every team endpoint checks the `teams`
-flag there. Anyone can sign in. If the `flags` that `/me` answers do not include
-`teams` (there may be other flags), every team endpoint answers `403`.
+Flags are set per user on the server. Anyone can sign in. Every team endpoint checks
+for Teams access: the `teams` flag, or a team the account is in, waits for approval
+in, or has an open invite from. Only starting a team needs the flag itself, so the
+operator flags the people who start teams and the teams invite the rest. `/me` lists
+`teams` in `flags` whenever the account has access (there may be other flags); without
+it, every team endpoint answers `403`.
 
 ## Development
 
@@ -674,8 +677,9 @@ cookie.
 
 ## Granting flags
 
-Flags are granted to an account, by its account ID. Keep the list of pilot users out
-of this repository: type the IDs on the command line when you grant them. To grant
+Flags are granted to an account, by its account ID. For Teams, grant `teams` only to
+the people who start a team: whoever they invite has access through the invite. Keep
+the list of pilot users out of this repository: type the IDs on the command line when you grant them. To grant
 one to a person by GitHub user, look up their GitHub ID, which is public, and ask for
 their account: `PUT /admin/github/<github_id>` answers `{account_id, github_id,
 created}`, and makes the account first if they never signed in. Its login is then
@@ -1496,8 +1500,8 @@ Anything else answers `404`. There is no CORS: only the desktop app calls this.
 
 ### Teams
 
-Every request below needs the session and the `teams` flag: `401` without a session,
-`403` without the flag. Team requests answer `404` to anyone who is not a member
+Every request below needs the session and Teams access (the `teams` flag, a team, a
+pending approval or an open invite): `401` without a session, `403` without access. Team requests answer `404` to anyone who is not a member
 (pending members included, except on `remind`), and "admin" ones `403` to members who are not an owner or
 admin. "Device" means the request carries `X-Arakun-Device` with one of the caller's
 devices: `400` without it, `403` if it is someone else's. `github_id`, in paths and
@@ -1507,7 +1511,7 @@ answers, is the account ID (see PROTOCOL.md), except in the answer to an invite.
 | --- | --- | --- |
 | `POST /devices` `{sig_pub, enc_pub, name, endorsement}` | anyone | `201 {device_id}`, `200` if registered already. `400` for a bad key, name or endorsement; `409` if another account has the key, or past 20 devices. |
 | `GET /users/<github_id>/devices` | the user, or someone in a team with them | `200 [{device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig}]` |
-| `POST /teams` `{name}` | anyone | `201 {team_id, epoch: 1}`; the caller is the owner. `409` if the caller is in 50 teams already. |
+| `POST /teams` `{name}` | the `teams` flag | `201 {team_id, epoch: 1}`; the caller is the owner. `403` without the flag itself, `409` if the caller is in 50 teams already. |
 | `GET /teams` | anyone | `200 [{team_id, name, role, epoch, rotation_pending}]` |
 | `GET /teams/<team_id>` | member | `200 {team_id, name, epoch, keyed_epoch, rotation_pending, members, channels}` |
 | `POST /teams/<team_id>/invites` `{github_login}` | admin | `201 {invite_id, expires_at, github_id, login, invitee_state}`, 7 days, for the GitHub user who has the login now. `404` if none has it, `502` if GitHub could not be asked, `409` if a member or pending already. |
@@ -1519,12 +1523,12 @@ answers, is the account ID (see PROTOCOL.md), except in the answer to an invite.
 | `GET /pending` | anyone | `200 [{team_id, team_name, requested_at, invited_by_login, invited_by_id, reminded_at}]`, the caller's own requests. |
 | `POST /teams/<team_id>/remind` | pending in that team | `204`, sets `reminded_at`. `429 {error, retry_at}` within an hour of the last one; `404` for anyone not pending there, members included. |
 | `GET /teams/<team_id>/pending` | admin | `200 [{github_id, login, invited_login, request_id, requested_at, reminded_at, devices}]` |
-| `POST /teams/<team_id>/pending/<github_id>/approve` `{request_id, envelopes, devices?, keyed_epoch?}` | admin, device | `200 {github_id, role: "member"}`. `400` unless there is one envelope per device of theirs and epoch with a key; `409` before the team's first key, at 25 members, or if the request, the team's key or their devices changed meanwhile. `403` if the caller lost admin, the session or the flag meanwhile. |
+| `POST /teams/<team_id>/pending/<github_id>/approve` `{request_id, envelopes, devices?, keyed_epoch?}` | admin, device | `200 {github_id, role: "member"}`. `400` unless there is one envelope per device of theirs and epoch with a key; `409` before the team's first key, at 25 members, or if the request, the team's key or their devices changed meanwhile. `403` if the caller lost admin or the session, or was blocked, meanwhile. |
 | `POST /teams/<team_id>/pending/<github_id>/reject` `{request_id}` | admin | `204`; `409` if the request changed. |
 | `PUT /teams/<team_id>/envelopes` `{envelopes}` | admin, device | `200 {stored, epoch, rotation_pending}`; `stored` counts what was written. At most 500. `409` when a new key lost to a removal, another device's key or a new member or device. |
 | `GET /teams/<team_id>/envelopes` | member, device | `200 [Envelope + made_at]`, the device's own; `made_at` is when the epoch's key first reached the team. |
 | `GET /teams/<team_id>/envelopes/stale` | admin | `200 [{device_id, epoch}]`: members' envelopes whose sender is no longer an owner's or admin's device, newest epoch first, at most 500. |
-| `PUT /teams/<team_id>/members/<github_id>` `{role}` | owner | `200 {github_id, role}`; `role` is `owner`, `admin` or `member`, the caller's own included. `404` if not a member, `409` if the team would have no owner. `403` if the caller lost the owner role, the session or the flag meanwhile. |
+| `PUT /teams/<team_id>/members/<github_id>` `{role}` | owner | `200 {github_id, role}`; `role` is `owner`, `admin` or `member`, the caller's own included. `404` if not a member, `409` if the team would have no owner. `403` if the caller lost the owner role or the session, or was blocked, meanwhile. |
 | `DELETE /teams/<team_id>/members/<github_id>` | admin, or the member themselves | `200 {epoch, rotation_pending: true}`. Their sockets close. `409` for the last owner. |
 | `POST /teams/<team_id>/channels` `{channel_id, name_ct}` | admin | `201 {channel_id}`. `409` for an ID in use or past 500 channels. |
 | `PUT /teams/<team_id>/channels/<channel_id>` `{name_ct}` | admin | `200 {channel_id}`: the name sealed again with the newest key, or a new name. `409` if that key changed meanwhile. |

@@ -156,7 +156,7 @@ describe("the gate", () => {
     await expectJson(api(again, "GET", "/teams"), 200);
   }, 60_000);
 
-  it("answers 401 without a session and 403 without the teams flag or to a blocked account", async () => {
+  it("answers 401 without a session and 403 without Teams access or to a blocked account", async () => {
     const t = await team();
     const noFlag = await user(1009, "no-flag", false);
     const d = await makeDevice();
@@ -196,9 +196,11 @@ describe("the gate", () => {
     }
     expect((await call("DELETE", `/admin/users/${flagged.id}/block`, ADMIN)).status).toBe(204);
     await expectJson(api(flagged, "GET", "/teams"), 200);
-    // The owner loses the flag: the team is closed to them too.
+    // The owner loses the flag: their team stays open to them, but they may
+    // not start another.
     await env.DB.prepare("DELETE FROM user_flags WHERE account_id = ?").bind(t.owner.user.id).run();
-    await expectJson(api(t.owner.user, "GET", `/teams/${t.teamId}`), 403);
+    await expectJson(api(t.owner.user, "GET", `/teams/${t.teamId}`), 200);
+    expect(await expectJson(api(t.owner.user, "POST", "/teams", { body: { name: "Another" } }), 403)).toEqual({ error: "starting a team is not enabled for this account" });
   });
 
   it("answers 404 to non-members and 403 to members who are not admins", async () => {
@@ -399,7 +401,7 @@ describe("teams", () => {
     await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/pending/${u.id}/approve`, { device: t.owner.device, body: { envelopes: [] } }), 404);
   });
 
-  it("keeps the pending request when the admin's flag ends before rejection commits", async () => {
+  it("keeps the pending request when the admin is blocked before rejection commits", async () => {
     const t = await team();
     const u = await user(2001, "asker");
     const d = await makeDevice();
@@ -408,7 +410,7 @@ describe("teams", () => {
     await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
     const batch = env.DB.batch.bind(env.DB);
     vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
-      await env.DB.prepare("DELETE FROM user_flags WHERE account_id = ? AND flag = 'teams'").bind(t.owner.user.id).run();
+      await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
       return batch(statements);
     });
     await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/pending/${u.id}/reject`, { body: { request_id: invite_id } }), 403);
@@ -490,7 +492,7 @@ describe("teams", () => {
     await expectJson(api(u, "GET", `/teams/${t.teamId}`), 404);
   });
 
-  it("adds nobody when the approving admin loses the flag while the approval runs", async () => {
+  it("adds nobody when the approving admin is blocked while the approval runs", async () => {
     const t = await team();
     const u = await user(2005, "late");
     const d = await makeDevice();
@@ -499,13 +501,13 @@ describe("teams", () => {
     await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
     const path = `/teams/${t.teamId}/pending/${u.id}/approve`;
     const envelopes = [await envelope(t.teamId, 1, t.keys.get(1)!, d, t.owner.device)];
-    // The flag goes after the handler checked it, before its batch commits.
+    // The block lands after the handler checked it, before its batch commits.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
     vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
-        await env.DB.prepare("DELETE FROM user_flags WHERE account_id = ? AND flag = 'teams'").bind(t.owner.user.id).run();
+        await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
       }
       return batch(statements);
     });
@@ -558,28 +560,70 @@ describe("teams", () => {
     const states = async () =>
       Object.fromEntries((await expectJson<{ login: string; invitee_state: string }[]>(api(t.owner.user, "GET", path), 200)).map((i) => [i.login, i.invitee_state]));
 
-    // Never signed in, even with the flag an operator gave ahead of sign-in.
+    // Never signed in, even with an account an operator made ahead of sign-in.
     onGitHub(2001, "stranger");
     onGitHub(2002, "early");
-    const { account_id: early } = await expectJson<{ account_id: number }>(call("PUT", "/admin/github/2002", ADMIN), 200);
-    expect((await call("PUT", `/admin/users/${early}/flags/teams`, ADMIN)).status).toBe(200);
-    // Signed in without the flag, and signed in with it but blocked.
+    expect((await call("PUT", "/admin/github/2002", ADMIN)).status).toBe(200);
+    // Signed in without the flag, signed in but blocked, and with the flag.
     const plain = await user(2003, "plain", false);
     const blocked = await user(2004, "blocked");
     expect((await call("PUT", `/admin/users/${blocked.id}/block`, ADMIN)).status).toBe(204);
     await user(2005, "ready");
 
-    const expected = { stranger: "no_account", early: "no_account", plain: "not_enabled", blocked: "not_enabled", ready: "ready" };
+    const expected = { stranger: "no_account", early: "no_account", plain: "ready", blocked: "not_enabled", ready: "ready" };
     for (const [login, state] of Object.entries(expected)) expect((await send(login)).invitee_state, login).toBe(state);
     expect(await states()).toEqual(expected);
 
-    // What `ready` promises: the invitee sees it. Before that they cannot.
-    await expectJson(api(plain, "GET", "/invites"), 403);
-    // The list reads the state now, not when the invite went out.
-    await user(2001, "stranger", false);
-    expect((await call("PUT", `/admin/users/${plain.id}/flags/teams`, ADMIN)).status).toBe(200);
-    expect(await states()).toMatchObject({ stranger: "not_enabled", plain: "ready" });
+    // What `ready` promises: the invitee sees it, without the flag.
     expect((await expectJson<{ team_id: string }[]>(api(plain, "GET", "/invites"), 200)).map((i) => i.team_id)).toEqual([t.teamId]);
+    // The list reads the state now, not when the invite went out: the
+    // stranger signs in and sees it.
+    const stranger = await user(2001, "stranger", false);
+    expect(await states()).toMatchObject({ stranger: "ready" });
+    expect((await expectJson<{ team_id: string }[]>(api(stranger, "GET", "/invites"), 200)).map((i) => i.team_id)).toEqual([t.teamId]);
+  });
+
+  it("gives Teams to whoever a team invites, for as long as they are invited, waiting or a member", async () => {
+    const t = await team();
+    const flags = async (u: User) => (await expectJson<{ flags: string[] }>(api(u, "GET", "/me"), 200)).flags;
+    const u = await user(2010, "newcomer", false);
+    const d = await makeDevice();
+    // Nothing yet: no Teams, and /me does not list it.
+    expect(await expectJson(api(u, "GET", "/teams"), 403)).toEqual({ error: "teams is not enabled for this account" });
+    expect(await flags(u)).toEqual([]);
+
+    // Invited: they can register a device and see and accept the invite.
+    const { invite_id } = await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "newcomer" } }), 201);
+    expect(await flags(u)).toEqual(["teams"]);
+    await expectJson(register(u, d), 201);
+    await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
+    // Waiting for approval, with the invite gone.
+    expect(await expectJson(api(u, "GET", "/pending"), 200)).toHaveLength(1);
+    // Approved: a member, who may use the team but not start one of their own.
+    const envelopes = [await envelope(t.teamId, 1, t.keys.get(1)!, d, t.owner.device)];
+    await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/pending/${u.id}/approve`, { device: t.owner.device, body: { request_id: invite_id, envelopes } }), 200);
+    await expectJson(api(u, "GET", `/teams/${t.teamId}`), 200);
+    expect(await expectJson(api(u, "POST", "/teams", { body: { name: "Mine" } }), 403)).toEqual({ error: "starting a team is not enabled for this account" });
+    expect(await flags(u)).toEqual(["teams"]);
+    // Removed from their only team: Teams is off again.
+    await expectJson(api(t.owner.user, "DELETE", `/teams/${t.teamId}/members/${u.id}`), 200);
+    await expectJson(api(u, "GET", "/teams"), 403);
+    expect(await flags(u)).toEqual([]);
+  });
+
+  it("gives no Teams for an expired invite or one whose team the invitee muted", async () => {
+    const t = await team();
+    const u = await user(2011, "muter", false);
+    const { invite_id } = await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "muter" } }), 201);
+    expect((await api(u, "POST", `/invites/${invite_id}/decline`, { body: { mute: true } })).status).toBe(204);
+    await expectJson(api(u, "GET", "/teams"), 403);
+
+    const other = await team();
+    const v = await user(2012, "late-comer", false);
+    const late = await expectJson(api(other.owner.user, "POST", `/teams/${other.teamId}/invites`, { body: { github_login: "late-comer" } }), 201);
+    await expectJson(api(v, "GET", "/teams"), 200);
+    await env.DB.prepare("UPDATE invites SET expires_at = ? WHERE invite_id = ?").bind(nowSeconds() - 1, late.invite_id).run();
+    await expectJson(api(v, "GET", "/teams"), 403);
   });
 
   it("invites the account that has the login on GitHub now, not whoever had it when they signed in", async () => {
