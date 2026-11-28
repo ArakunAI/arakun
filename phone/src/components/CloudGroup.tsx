@@ -1,6 +1,6 @@
 // The cloud environment on the Computers screen. An account with the `cloud`
 // flag sees its environment, the hours left this month and why it stopped, and
-// makes, wakes, stops or removes it here. Any other account sees the request
+// makes, wakes, stops or removes it here, and chooses how long one task may run. Any other account sees the request
 // for access instead, and where its request stands; without a linked GitHub
 // account, why it can't ask.
 
@@ -11,8 +11,11 @@ import {
   type CloudMachine,
   cloudRemoveQuestion,
   GITHUB_TEXT,
+  limitLabel,
   machineLine,
   MAX_REASON,
+  NO_LIMIT_TEXT,
+  RUN_LIMITS,
   type Usage,
   usageLine,
   useAskAccess,
@@ -21,6 +24,7 @@ import {
   useCloudUsage,
   useMachineAction,
   useMakeMachine,
+  useSetRunLimit,
 } from "../lib/cloud";
 import { Icon } from "../lib/icons";
 import { toast } from "../lib/toast";
@@ -57,6 +61,42 @@ function AskForm() {
   );
 }
 
+/** How long one task may run before the environment sleeps; the plan's default is marked until the owner chooses. */
+function RunLimit({ m }: { m: CloudMachine }) {
+  const set = useSetRunLimit();
+  const value = m.run_limit_minutes;
+  if (value === undefined) return null;
+  // A plan's default can be a length the owner cannot choose: it gets its own chip while it holds.
+  const choices = m.run_limit_default && !RUN_LIMITS.includes(value) ? [value, ...RUN_LIMITS] : RUN_LIMITS;
+  return (
+    <span className="cloud-limit">
+      <span className="cloud-limit-title">Sleep after</span>
+      <span className="chips" role="group" aria-label="Sleep after">
+        {choices.map((n) => {
+          const on = n === value;
+          return (
+            <button
+              key={String(n)}
+              type="button"
+              className={`chip${on ? " on" : ""}`}
+              aria-pressed={on}
+              disabled={set.isPending}
+              onClick={() => {
+                if (!on) set.mutate({ m, minutes: n });
+              }}
+            >
+              {limitLabel(n)}
+              {on && m.run_limit_default ? " (plan default)" : ""}
+            </button>
+          );
+        })}
+      </span>
+      {value === null ? <span className="rs">{NO_LIMIT_TEXT}</span> : null}
+      {set.isError ? <span className="cloud-err">{set.error.message}</span> : null}
+    </span>
+  );
+}
+
 function MachineRow({ m, usage }: { m: CloudMachine; usage: Usage | null }) {
   const act = useMachineAction();
   const busy = act.isPending;
@@ -88,6 +128,7 @@ function MachineRow({ m, usage }: { m: CloudMachine; usage: Usage | null }) {
             Remove
           </button>
         </span>
+        <RunLimit m={m} />
       </span>
     </div>
   );
