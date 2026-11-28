@@ -1,6 +1,7 @@
 //! Keeps views on the design system: a test that reads the sources and fails
 //! on a gray, text size or font written by hand where the system has a name
-//! for it. The system itself (`theme`, `ui`) and the gallery are exempt.
+//! for it, and on an animation timed by hand where `ui::motion` has one. The
+//! system itself (`theme`, `ui`) and the gallery are exempt.
 //!
 //! What it allows on purpose: strong fills (`bg(theme::mix(0.8))` for a
 //! pressed white button) and borders above the strong role. Text sizes that
@@ -312,6 +313,42 @@ fn faint_placeholder(line: &str, next: &str) -> Option<String> {
         .then(|| "placeholder in a faint gray: use theme::text_subtle".into())
 }
 
+/// The motion system, which names the durations everything else uses.
+const MOTION: &str = "core/src/ui/motion.rs";
+
+/// Motion timed by hand: an animation with a literal duration, which no
+/// Reduce motion or shared timing reaches when it changes, or a repeating
+/// one, which redraws the window at the display's rate for as long as it is
+/// on screen instead of on the loop clock. `next` is the next line with code
+/// on it, for a duration that rustfmt put there.
+fn hand_timed(line: &str, next: &str) -> Vec<String> {
+    let line = &code_only(line);
+    let next = &code_only(next);
+    let mut found = Vec::new();
+    for (i, m) in line.match_indices("Animation::new(") {
+        let mut arg = line[i + m.len()..].trim_start();
+        if arg.is_empty() {
+            arg = next.trim_start();
+        }
+        let arg = arg.strip_prefix("std::time::").unwrap_or(arg);
+        let literal = arg
+            .strip_prefix("Duration::from_")
+            .and_then(|rest| rest.split_once('('))
+            .is_some_and(|(_, n)| n.trim_start().starts_with(|c: char| c.is_ascii_digit()));
+        if literal {
+            found.push("animation timed by hand: use ui::motion::FAST / BASE / SLOW".into());
+        }
+    }
+    for call in [".repeat()", ".repeat_synced()"] {
+        if line.contains(call) {
+            found.push(format!(
+                "{call} redraws every display frame: use ui::motion::looping"
+            ));
+        }
+    }
+    found
+}
+
 /// What is wrong with a line, if anything.
 fn problems(line: &str) -> Vec<String> {
     let mut found = Vec::new();
@@ -390,6 +427,11 @@ fn views_use_the_design_system() {
             for p in problems(line) {
                 report.push(format!("{rel}:{}: {p}", n + 1));
             }
+            if rel != MOTION {
+                for p in hand_timed(line, next_code(&lines[n + 1..])) {
+                    report.push(format!("{rel}:{}: {p}", n + 1));
+                }
+            }
             if let Some(p) = faint_placeholder(line, next_code(&lines[n + 1..])) {
                 report.push(format!("{rel}:{}: {p}", n + 1));
             }
@@ -441,6 +483,45 @@ fn the_lint_catches_a_faint_placeholder() {
         )
         .is_none()
     );
+}
+
+#[test]
+fn the_lint_catches_motion_timed_by_hand() {
+    assert_eq!(
+        hand_timed("Animation::new(Duration::from_millis(200))", "").len(),
+        1
+    );
+    assert_eq!(
+        hand_timed(
+            "gpui::Animation::new(std::time::Duration::from_secs_f32(0.3))",
+            ""
+        )
+        .len(),
+        1
+    );
+    // rustfmt puts a long argument on the next line.
+    assert_eq!(
+        hand_timed(
+            "gpui::Animation::new(",
+            next_code(&["", "    Duration::from_millis(180),"])
+        )
+        .len(),
+        1
+    );
+    // The named durations, and one worked out from them, pass.
+    assert!(hand_timed("Animation::new(ui::motion::BASE)", "").is_empty());
+    assert!(hand_timed("Animation::new(Duration::from_secs_f32(total))", "").is_empty());
+    assert!(hand_timed("Animation::new(SLIDE).with_easing(ease_out)", "").is_empty());
+    // A loop at the display's rate, whatever its duration.
+    assert_eq!(
+        hand_timed("Animation::new(ui::motion::SLOW).repeat()", "").len(),
+        1
+    );
+    assert_eq!(hand_timed("    .repeat_synced()", "").len(), 1);
+    // Text and comments are not code; a string's own repeat takes a count.
+    assert!(hand_timed("// Animation::new(Duration::from_millis(200))", "").is_empty());
+    assert!(hand_timed(r#"let s = ".repeat()";"#, "").is_empty());
+    assert!(hand_timed("let bar = \"-\".repeat(width);", "").is_empty());
 }
 
 #[test]

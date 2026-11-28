@@ -21,6 +21,7 @@ They run in this order, in one test Arakun per run, except `large`.
 | --- | --- | --- |
 | `idle` | Nothing, 10 s, on the home page | Anything that draws or polls with nothing happening |
 | `palette`, `sidebar`, `zoom` | Opens and closes them | Slow frames in common actions |
+| `transitions` | Opens and closes the New environment dialog, slides the Workspace panel shut and open, switches between two file tabs; five rounds, each given time to finish | Dropped frames (`frames_over_budget`) in `ui::motion` animations |
 | `scroll` | Scrolls a 6,000-line file tab | File view frame time |
 | `terminal` | About 4 MB of output in a dock terminal | Terminal throughput |
 | `changes` | 3,000 untracked files and one of 64 MB in the project, idle for two of the Changes poll's 15 s rounds | The Changes poll (#603); its git runs show as `child_cpu_pct` |
@@ -72,6 +73,22 @@ Preparation that must not count goes in `SETUP`, cleanup in `TEARDOWN`. A scenar
 may return a dict of extra metrics; name them so `compare` knows which way is worse
 (`WORSE_UP`). To have the fake agent do something new, add a word for the prompt
 to `fake_acp.py`.
+
+## Perf: a change to motion
+
+A pull request that adds or changes an animation shows what it costs. Run only
+`transitions` (and `idle`, if it adds a loop) on main and on the branch, as above:
+
+```sh
+tools/bench/bench.py perf --only transitions,idle --runs 5 --bin /tmp/arakun-main/target/release/arakun --out target/bench/main.json
+tools/bench/bench.py perf --only transitions,idle --runs 5 --out target/bench/branch.json
+tools/bench/bench.py compare target/bench/main.json target/bench/branch.json --markdown
+```
+
+Read `frames_over_budget` (dropped frames) and `frame_p95_ms` for `transitions`, and
+`frames` for `idle`, which should not grow. A new transition the scenario doesn't
+reach yet gets added to `scenario_transitions`, with a pause after it long enough
+for the animation to end.
 
 ## Perf: compare two releases
 
