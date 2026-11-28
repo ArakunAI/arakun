@@ -244,6 +244,14 @@ struct LeavingSurfaces {
     env_menu: ui::motion::Leaving<Option<gpui::Point<Pixels>>>,
 }
 
+/// A section of the Changes panel: what is staged for the next commit, or
+/// what is not yet. A file with both shows in both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum ChangeSide {
+    Staged,
+    Unstaged,
+}
+
 #[derive(Clone, Copy)]
 enum MenuTarget {
     Project(usize),
@@ -259,8 +267,9 @@ enum MenuTarget {
     Inbox,
     /// A session of the visible environment, by index, from its row or tab.
     Session(usize),
-    /// A file of the Changes panel, by index into the visible environment's list.
-    Change(usize),
+    /// A file of the Changes panel, by index into the visible environment's list,
+    /// and the section its row is in.
+    Change(usize, ChangeSide),
     /// The active project's automations, from the rail.
     Automations,
     /// A tab of the visible environment, by index.

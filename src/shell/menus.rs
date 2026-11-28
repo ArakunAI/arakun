@@ -1471,7 +1471,7 @@ impl Shell {
             MenuTarget::Sessions => return self.render_sessions_menu(cx),
             MenuTarget::Help => return self.render_help_menu(cx),
             MenuTarget::MoreViews => return self.render_more_views_menu(cx),
-            MenuTarget::Change(i) => {
+            MenuTarget::Change(i, side) => {
                 let change = self
                     .has_projects()
                     .then(|| self.env().changes.get(i).cloned())
@@ -1479,8 +1479,8 @@ impl Shell {
                 let Some(change) = change else {
                     return panel.into_any_element();
                 };
-                let (open, toggle, discard) = (change.clone(), change.clone(), change.clone());
-                let staged = change.fully_staged();
+                let (open, file, discard) = (change.clone(), change.path.clone(), change.clone());
+                let staged = side == ChangeSide::Staged;
                 panel = panel
                     .child(
                         ui::menu_item("cm-open-diff", "file-diff", "Open diff", false, true)
@@ -1506,7 +1506,7 @@ impl Shell {
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.menu = None;
-                            this.toggle_stage(toggle.clone(), cx);
+                            this.set_staged(vec![file.clone()], !staged, cx);
                         })),
                     )
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))

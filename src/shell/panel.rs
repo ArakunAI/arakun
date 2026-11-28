@@ -11,6 +11,8 @@ pub(super) struct Panel {
     pub width: f32,
     pub tab: PanelTab,
     pub explorer_scroll: UniformListScrollHandle,
+    /// The Changes sections folded shut.
+    pub changes_folded: std::collections::HashSet<ChangeSide>,
     /// The Customize panel, while it is open in the Workspace panel's place.
     pub customize: Option<(Entity<CustomizeView>, Subscription)>,
     /// The tab Customize shows: on Sidebar, the rail is being arranged.
@@ -29,6 +31,7 @@ impl Panel {
             width: layout.panel_w,
             tab: PanelTab::Sessions,
             explorer_scroll: UniformListScrollHandle::new(),
+            changes_folded: Default::default(),
             customize: None,
             customize_tab: CustomizeTab::Colors,
             slide: Default::default(),

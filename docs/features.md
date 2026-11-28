@@ -106,6 +106,10 @@ copy of it, rename it back, and start a version that can read it.
   at a commit, or move to it with the arrow keys, to see its author and agent, what it
   changed and its pull request. A click or Enter on a commit of a branch opens that
   branch.
+  The Changes tab lists what is staged for the next commit apart from what is not
+  yet; a file with both shows in both. Click a section's title to fold it. Its
+  buttons stage all, unstage all, or discard all (after asking) of its files, and a
+  file's own buttons, on hover or a right click, do the same to that file.
   In the Commit changes dialog, "Write with <agent>" writes the message from what
   the commit takes (the staged changes, or every change, new files too, when nothing
   is staged; up to 60,000 characters of diff and the first 300 files) in the style of

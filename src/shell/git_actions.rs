@@ -12,7 +12,7 @@ use gpui::{
     Window, div, px,
 };
 
-use super::{ContextMenu, MenuTarget, Modal, PanelTab, Shell, panel_empty, plural};
+use super::{ChangeSide, ContextMenu, MenuTarget, Modal, PanelTab, Shell, panel_empty, plural};
 use crate::agent::AgentKind;
 use crate::git::{self, ChangeKind};
 use crate::git_dialogs::{
@@ -168,7 +168,11 @@ impl Shell {
             let _ = this.update(cx, |this, cx| {
                 if let Some(env) = this.find_env_mut(&path) {
                     env.git_busy = None;
-                    env.pr_checked = None;
+                    // The index is not on the server: no need to ask about the
+                    // pull request again.
+                    if op != GitOp::Stage {
+                        env.pr_checked = None;
+                    }
                     if let Err(e) = result {
                         env.git_error = Some(e.to_string().into());
                     }
@@ -310,28 +314,21 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn toggle_stage(&mut self, change: git::Change, cx: &mut Context<Self>) {
+    /// Stages or unstages `files` of the visible environment, one after the
+    /// other as a git job, so nothing else starts until it ends. One call per
+    /// file keeps this working on servers that only know the one-file calls.
+    pub(super) fn set_staged(&mut self, files: Vec<String>, stage: bool, cx: &mut Context<Self>) {
         let path = self.env().path.clone();
         let at = self.git_at(&path);
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(crate::guard::task(async move {
-                    if change.fully_staged() {
-                        at.unstage(&change.path)
-                    } else {
-                        at.stage(&change.path)
-                    }
-                }))
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(env) = this.find_env_mut(&path) {
-                    env.git_error = result.err().map(|e| e.to_string().into());
-                }
-                this.refresh_status(&path, cx);
-                cx.notify();
-            });
-        })
-        .detach();
+        let job = move || {
+            files
+                .iter()
+                .try_for_each(|f| if stage { at.stage(f) } else { at.unstage(f) })
+        };
+        if self.env().git_busy.is_some() {
+            return;
+        }
+        self.run_git_op(path, GitOp::Stage, job, cx);
     }
 
     fn open_commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -398,6 +395,50 @@ impl Shell {
                 cx,
             )
             .detail("file01", theme::mix(0.45), file)
+        });
+        let sub = cx.subscribe_in(
+            &dialog,
+            window,
+            move |this, _, _: &GitDialogEvent, window, cx| {
+                this.refresh_status(&path, cx);
+                this.close_modal(window, cx);
+            },
+        );
+        self.menu = None;
+        self.modal = Some((Modal::GitConfirm(dialog), sub));
+        cx.notify();
+    }
+
+    /// Asks before throwing away every change to `changes`, the files of the
+    /// Changes section, staged or not, as the one-file discard does.
+    fn confirm_discard_all(
+        &mut self,
+        changes: Vec<git::Change>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if changes.is_empty() || self.env().git_busy.is_some() {
+            return;
+        }
+        let path = self.env().path.clone();
+        let new = changes
+            .iter()
+            .filter(|c| matches!(c.kind, ChangeKind::Untracked | ChangeKind::Added))
+            .count();
+        let body = discard_all_body(changes.len(), new);
+        let at = self.git_at(&path);
+        let files = plural(changes.len(), "file");
+        let dialog = cx.new(|cx| {
+            ConfirmDialog::new(
+                "Discard all changes?",
+                body,
+                "Discard all",
+                true,
+                move || changes.iter().try_for_each(|c| at.discard(c)),
+                window,
+                cx,
+            )
+            .detail("file01", theme::mix(0.45), files)
         });
         let sub = cx.subscribe_in(
             &dialog,
@@ -729,7 +770,6 @@ impl Shell {
     fn render_change_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let env = self.env();
         let (added, removed) = env.diff_totals();
-        let staged = env.changes.iter().filter(|c| c.staged).count();
         let summary = div()
             .flex()
             .items_center()
@@ -739,11 +779,7 @@ impl Shell {
             .pb(crate::ui::sp(4.))
             .text_size(px(ui::TEXT_XS))
             .text_color(theme::text_subtle())
-            .child(div().flex_1().child(if staged > 0 {
-                format!("{} · {staged} staged", plural(env.changes.len(), "file"))
-            } else {
-                plural(env.changes.len(), "file")
-            }))
+            .child(div().flex_1().child(plural(env.changes.len(), "file")))
             .child(
                 div()
                     .text_color(theme::diff_add())
@@ -754,193 +790,401 @@ impl Shell {
                     .text_color(theme::diff_del())
                     .child(format!("-{removed}")),
             );
-        div()
+        let mut list = div()
             .id("changes")
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .child(summary)
-            .child(div().flex().flex_col().p(crate::ui::sp(6.)).children(
-                env.changes.iter().enumerate().map(|(i, c)| {
-                    let (dir, file) = c.path.rsplit_once('/').unwrap_or(("", &c.path));
-                    let (letter, color): (&str, Hsla) = match c.kind {
-                        ChangeKind::Modified => ("M", theme::warn().into()),
-                        ChangeKind::Added => ("A", theme::diff_add().into()),
-                        ChangeKind::Untracked => ("U", theme::diff_add().into()),
-                        ChangeKind::Deleted => ("D", theme::diff_del().into()),
-                        ChangeKind::Renamed => ("R", theme::accent()),
-                    };
-                    let (stage_icon, stage_color): (&str, Hsla) = if c.fully_staged() {
-                        ("checkmark-circle02", theme::diff_add().into())
-                    } else if c.staged {
-                        ("circle-dot", theme::accent())
+            .child(summary);
+        for side in [ChangeSide::Staged, ChangeSide::Unstaged] {
+            let rows = section(&env.changes, side);
+            // An empty section has nothing to show or act on.
+            if rows.is_empty() {
+                continue;
+            }
+            let open = !self.panel.changes_folded.contains(&side);
+            list = list.child(self.render_change_section_header(side, &rows, open, cx));
+            if open {
+                let mut files = div()
+                    .flex()
+                    .flex_col()
+                    .px(crate::ui::sp(6.))
+                    .pb(crate::ui::sp(6.));
+                for &i in &rows {
+                    files = files.child(self.render_change_row(i, &env.changes[i], side, cx));
+                }
+                list = list.child(files);
+            }
+        }
+        list
+    }
+
+    /// A section's title, which folds it, and what it can do to all its files.
+    fn render_change_section_header(
+        &self,
+        side: ChangeSide,
+        rows: &[usize],
+        open: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let idle = self.env().git_busy.is_none();
+        let n = rows.len();
+        let files: Vec<String> = rows
+            .iter()
+            .map(|&i| self.env().changes[i].path.clone())
+            .collect();
+        let title = match side {
+            ChangeSide::Staged => "Staged",
+            ChangeSide::Unstaged => "Changes",
+        };
+        let (fold_id, actions_id) = match side {
+            ChangeSide::Staged => ("changes-fold-staged", "changes-actions-staged"),
+            ChangeSide::Unstaged => ("changes-fold-unstaged", "changes-actions-unstaged"),
+        };
+        let fold = div()
+            .id(fold_id)
+            .map(|d| ui::labelled(d, gpui::Role::Button, format!("{title}, {n}")))
+            .aria_expanded(open)
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .h_full()
+            .cursor_pointer()
+            .child(
+                icon(
+                    if open {
+                        "arrow-down01"
                     } else {
-                        // Unstaged files show what they are, as in the Explorer.
-                        super::documents::file_icon(file)
-                    };
-                    let group: SharedString = format!("change-row-{i}").into();
-                    let path = c.path.clone();
-                    let untracked = c.kind == ChangeKind::Untracked;
-                    let (toggle, toggle2, discard) = (c.clone(), c.clone(), c.clone());
-                    let action = |id: (&'static str, usize), name: &'static str| {
-                        div()
-                            .id(id)
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .size(px(20.))
-                            .rounded(crate::ui::rad(4.))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::fill_selected()))
-                            .child(icon(name, 13.).text_color(theme::text_subtle()))
-                    };
-                    div()
-                        .id(("change", i))
-                        .group(group.clone())
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(6.))
-                        .h(px(26.))
-                        .px(crate::ui::sp(8.))
-                        .rounded(crate::ui::rad(4.))
-                        .text_size(px(ui::TEXT_MD))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
-                        .child(
-                            div()
-                                .id(("change-stage", i))
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .justify_center()
-                                .size(px(18.))
-                                .ml(px(-2.))
-                                .rounded(crate::ui::rad(4.))
-                                .hover(|s| s.bg(theme::fill_selected()))
-                                .child(icon(stage_icon, 14.).text_color(stage_color))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.toggle_stage(toggle.clone(), cx);
-                                })),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .max_w(px(150.))
-                                .truncate()
-                                .when(c.kind == ChangeKind::Deleted, |d| d.line_through())
-                                .child(file.to_string()),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(ui::TEXT_XS))
-                                .text_color(theme::text_faint())
-                                .child(dir.to_string()),
-                        )
-                        .child(
-                            // Hover swaps counts for actions by visibility only: changing
-                            // `display` on hover shifts layout between prepaint and paint.
-                            div()
-                                .relative()
-                                .flex()
-                                .flex_none()
-                                .justify_end()
-                                .items_center()
-                                .h(px(20.))
-                                .min_w(px(44.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .gap(crate::ui::sp(4.))
-                                        .text_size(px(ui::TEXT_XS))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .group_hover(group.clone(), |s| s.invisible())
-                                        .when(c.added > 0, |d| {
-                                            d.child(
-                                                div()
-                                                    .text_color(theme::diff_add())
-                                                    .child(format!("+{}", c.added)),
-                                            )
-                                        })
-                                        .when(c.removed > 0, |d| {
-                                            d.child(
-                                                div()
-                                                    .text_color(theme::diff_del())
-                                                    .child(format!("-{}", c.removed)),
-                                            )
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .top_0()
-                                        .right_0()
-                                        .flex()
-                                        .invisible()
-                                        .group_hover(group, |s| s.visible())
-                                        .items_center()
-                                        .gap(crate::ui::sp(2.))
-                                        .child(
-                                            action(
-                                                ("change-toggle", i),
-                                                if c.fully_staged() {
-                                                    "minus-sign"
-                                                } else {
-                                                    "add01"
-                                                },
-                                            )
-                                            .on_click(
-                                                cx.listener(move |this, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    this.toggle_stage(toggle2.clone(), cx);
-                                                }),
-                                            ),
-                                        )
-                                        .child(action(("change-discard", i), "undo").on_click(
-                                            cx.listener(move |this, _, window, cx| {
-                                                cx.stop_propagation();
-                                                this.confirm_discard(discard.clone(), window, cx);
-                                            }),
-                                        )),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .w(px(12.))
-                                .text_size(px(ui::TEXT_XS))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(color)
-                                .child(letter),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                                cx.stop_propagation();
-                                this.menu = Some(ContextMenu {
-                                    target: MenuTarget::Change(i),
-                                    at: ev.position,
-                                });
-                                cx.notify();
+                        "arrow-right01"
+                    },
+                    12.,
+                )
+                .text_color(theme::text_subtle()),
+            )
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::text_muted())
+                    .child(title),
+            )
+            .child(
+                div()
+                    .px(crate::ui::sp(6.))
+                    .rounded(crate::ui::rad(ui::RADIUS))
+                    .bg(theme::fill_selected())
+                    .child(n.to_string()),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let folded = &mut this.panel.changes_folded;
+                if !folded.remove(&side) {
+                    folded.insert(side);
+                }
+                cx.notify();
+            }));
+        let mut actions = div()
+            .id(actions_id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(crate::ui::sp(2.))
+            .when(!idle, |d| d.opacity(0.4));
+        match side {
+            ChangeSide::Staged => {
+                actions = actions.child(
+                    ui::icon_button("changes-unstage-all", "minus-sign", 13., "Unstage all")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.set_staged(files.clone(), false, cx)
+                        })),
+                );
+            }
+            ChangeSide::Unstaged => {
+                let changes: Vec<git::Change> = rows
+                    .iter()
+                    .map(|&i| self.env().changes[i].clone())
+                    .collect();
+                actions = actions
+                    .child(
+                        ui::icon_button("changes-discard-all", "undo", 13., "Discard all…")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.confirm_discard_all(changes.clone(), window, cx)
+                            })),
+                    )
+                    .child(
+                        ui::icon_button("changes-stage-all", "add01", 13., "Stage all").on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.set_staged(files.clone(), true, cx)
                             }),
+                        ),
+                    );
+            }
+        }
+        div()
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .h(px(30.))
+            .mt(crate::ui::sp(4.))
+            .pl(crate::ui::sp(14.))
+            .pr(crate::ui::sp(8.))
+            .text_size(px(ui::TEXT_XS))
+            .text_color(theme::text_subtle())
+            .child(fold)
+            .child(actions)
+            .into_any_element()
+    }
+
+    /// One file of a section: opens its diff, with the section's actions on hover.
+    fn render_change_row(
+        &self,
+        i: usize,
+        c: &git::Change,
+        side: ChangeSide,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (dir, file) = c.path.rsplit_once('/').unwrap_or(("", &c.path));
+        let (letter, color, kind): (&str, Hsla, &str) = match c.kind {
+            ChangeKind::Modified => ("M", theme::warn().into(), "modified"),
+            ChangeKind::Added => ("A", theme::diff_add().into(), "added"),
+            ChangeKind::Untracked => ("U", theme::diff_add().into(), "untracked"),
+            ChangeKind::Deleted => ("D", theme::diff_del().into(), "deleted"),
+            ChangeKind::Renamed => ("R", theme::accent(), "renamed"),
+        };
+        let (file_icon, file_color) = super::documents::file_icon(file);
+        let ids = RowIds::of(side);
+        let group: SharedString = format!("{}-{i}", ids.row).into();
+        let path = c.path.clone();
+        let untracked = c.kind == ChangeKind::Untracked;
+        let action = |id: (&'static str, usize), name: &'static str, label: String| {
+            div()
+                .id(id)
+                .map(|d| ui::labelled(d, gpui::Role::Button, label))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(20.))
+                .rounded(crate::ui::rad(4.))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::fill_selected()))
+                .child(icon(name, 13.).text_color(theme::text_subtle()))
+        };
+        let mut actions = div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .flex()
+            .invisible()
+            .group_hover(group.clone(), |s| s.visible())
+            .items_center()
+            .gap(crate::ui::sp(2.));
+        match side {
+            ChangeSide::Staged => {
+                let f = c.path.clone();
+                actions = actions.child(
+                    action((ids.stage, i), "minus-sign", format!("Unstage {file}")).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.set_staged(vec![f.clone()], false, cx);
+                        }),
+                    ),
+                );
+            }
+            ChangeSide::Unstaged => {
+                let (f, discard) = (c.path.clone(), c.clone());
+                actions = actions
+                    .child(
+                        action(
+                            ("change-discard", i),
+                            "undo",
+                            format!("Discard changes to {file}…"),
                         )
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_doc_tab(
-                                TabKind::Diff {
-                                    path: path.clone(),
-                                    untracked,
-                                },
-                                window,
-                                cx,
-                            )
-                        }))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.confirm_discard(discard.clone(), window, cx);
+                            },
+                        )),
+                    )
+                    .child(
+                        action((ids.stage, i), "add01", format!("Stage {file}")).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.set_staged(vec![f.clone()], true, cx);
+                            }),
+                        ),
+                    );
+            }
+        }
+        div()
+            .id((ids.row, i))
+            .map(|d| ui::labelled(d, gpui::Role::Button, format!("{}, {kind}", c.path)))
+            .group(group.clone())
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .h(px(26.))
+            .px(crate::ui::sp(8.))
+            .rounded(crate::ui::rad(4.))
+            .text_size(px(ui::TEXT_MD))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(18.))
+                    .ml(px(-2.))
+                    .child(icon(file_icon, 14.).text_color(file_color)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .max_w(px(150.))
+                    .truncate()
+                    .when(c.kind == ChangeKind::Deleted, |d| d.line_through())
+                    .child(file.to_string()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(ui::TEXT_XS))
+                    .text_color(theme::text_faint())
+                    .child(dir.to_string()),
+            )
+            .child(
+                // Hover swaps counts for actions by visibility only: changing
+                // `display` on hover shifts layout between prepaint and paint.
+                div()
+                    .relative()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .items_center()
+                    .h(px(20.))
+                    .min_w(px(44.))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(crate::ui::sp(4.))
+                            .text_size(px(ui::TEXT_XS))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .group_hover(group, |s| s.invisible())
+                            .when(c.added > 0, |d| {
+                                d.child(
+                                    div()
+                                        .text_color(theme::diff_add())
+                                        .child(format!("+{}", c.added)),
+                                )
+                            })
+                            .when(c.removed > 0, |d| {
+                                d.child(
+                                    div()
+                                        .text_color(theme::diff_del())
+                                        .child(format!("-{}", c.removed)),
+                                )
+                            }),
+                    )
+                    .child(actions),
+            )
+            .child(
+                div()
+                    .w(px(12.))
+                    .text_size(px(ui::TEXT_XS))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color)
+                    .child(letter),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.menu = Some(ContextMenu {
+                        target: MenuTarget::Change(i, side),
+                        at: ev.position,
+                    });
+                    cx.notify();
                 }),
-            ))
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_doc_tab(
+                    TabKind::Diff {
+                        path: path.clone(),
+                        untracked,
+                    },
+                    window,
+                    cx,
+                )
+            }))
+            .into_any_element()
+    }
+}
+
+/// The element ids of a row and its stage button, apart for each section,
+/// since a file can show in both.
+struct RowIds {
+    row: &'static str,
+    stage: &'static str,
+}
+
+impl RowIds {
+    fn of(side: ChangeSide) -> Self {
+        match side {
+            ChangeSide::Staged => Self {
+                row: "change-staged",
+                stage: "change-unstage",
+            },
+            ChangeSide::Unstaged => Self {
+                row: "change",
+                stage: "change-stage",
+            },
+        }
+    }
+}
+
+/// The indexes of the `changes` that show in `side`'s section.
+fn section(changes: &[git::Change], side: ChangeSide) -> Vec<usize> {
+    changes
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| match side {
+            ChangeSide::Staged => c.staged,
+            ChangeSide::Unstaged => c.unstaged,
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// What "Discard all" says it does to `files` files, `new` of them never committed.
+fn discard_all_body(files: usize, new: usize) -> String {
+    let what = if files == 1 {
+        "This throws away every uncommitted change to the file, staged or not."
+    } else {
+        "This throws away every uncommitted change to these files, staged or not."
+    };
+    match new {
+        0 => format!("{what} It can't be undone."),
+        n if n == files => format!(
+            "{what} {} never committed, so {} deleted for good.",
+            if n == 1 { "It was" } else { "They were" },
+            if n == 1 { "it is" } else { "they are" },
+        ),
+        n => format!(
+            "{what} {} never committed and {} deleted for good.",
+            if n == 1 {
+                "1 of them was".to_string()
+            } else {
+                format!("{n} of them were")
+            },
+            if n == 1 { "is" } else { "are" },
+        ),
     }
 }
 
@@ -982,6 +1226,58 @@ fn sync_chip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn change(path: &str, kind: ChangeKind, staged: bool, unstaged: bool) -> git::Change {
+        git::Change {
+            path: path.into(),
+            kind,
+            added: 1,
+            removed: 0,
+            staged,
+            unstaged,
+        }
+    }
+
+    #[test]
+    fn a_file_shows_in_each_section_it_has_changes_in() {
+        let changes = [
+            change("staged.rs", ChangeKind::Modified, true, false),
+            change("both.rs", ChangeKind::Modified, true, true),
+            change("worktree.rs", ChangeKind::Modified, false, true),
+            change("new.rs", ChangeKind::Untracked, false, true),
+        ];
+        assert_eq!(section(&changes, ChangeSide::Staged), [0, 1]);
+        assert_eq!(section(&changes, ChangeSide::Unstaged), [1, 2, 3]);
+    }
+
+    #[test]
+    fn discard_all_says_which_files_are_gone_for_good() {
+        assert_eq!(
+            discard_all_body(1, 0),
+            "This throws away every uncommitted change to the file, staged or not. \
+             It can't be undone."
+        );
+        assert_eq!(
+            discard_all_body(1, 1),
+            "This throws away every uncommitted change to the file, staged or not. \
+             It was never committed, so it is deleted for good."
+        );
+        assert_eq!(
+            discard_all_body(3, 3),
+            "This throws away every uncommitted change to these files, staged or not. \
+             They were never committed, so they are deleted for good."
+        );
+        assert_eq!(
+            discard_all_body(3, 1),
+            "This throws away every uncommitted change to these files, staged or not. \
+             1 of them was never committed and is deleted for good."
+        );
+        assert_eq!(
+            discard_all_body(3, 2),
+            "This throws away every uncommitted change to these files, staged or not. \
+             2 of them were never committed and are deleted for good."
+        );
+    }
 
     #[test]
     fn a_git_read_does_not_start_while_it_runs() {
