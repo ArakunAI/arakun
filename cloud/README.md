@@ -1010,6 +1010,9 @@ access there.
   root's capabilities whatever its user, as Cloudflare says of the
   `durable_object` policy; the object runs `arakun-server status`, `rm` and
   `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  Agents run at a lower CPU priority (`nice` 10) and with an OOM score of 500,
+  so a build cannot stall the server and the kernel kills an agent, not the
+  server, when memory runs out.
 - **Size.** 1 vCPU, 6 GiB and 20 GB of disk (`INSTANCE`), the most disk an
   account gets and a snapshot holds.
 - **Metering** (`src/cloud_meter.ts`). The clock runs from a container's start

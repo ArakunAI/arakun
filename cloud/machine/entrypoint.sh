@@ -102,6 +102,11 @@ as_arakun() {
     sh -c 'umask 002 && exec "$@"' sh "$@"
 }
 
+# The server goes last when memory runs out (as-agent puts the agents first).
+# Lowering the score takes a capability the container may not give; without it
+# the server keeps the default, still below the agents.
+echo -500 >/proc/self/oom_score_adj 2>/dev/null || true
+
 as_arakun arakun-server serve --reach relay --relay "$base" --service &
 server=$!
 trap 'kill -TERM "$server" 2>/dev/null || true' TERM INT
