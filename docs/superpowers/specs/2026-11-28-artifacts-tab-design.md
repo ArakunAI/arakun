@@ -97,11 +97,23 @@ stops at each step, `tau` keeps running.
 
 ### Diagrams: `arakun.diagram(source | graph, options)`
 
-Nodes and labeled edges, laid out by the kit (layered, top-down or left-right).
-Input is Mermaid's `flowchart` subset (nodes, shapes, edge labels, subgraphs)
-or the same as data. Two looks: flat, and isometric (the nodes become slabs in
-a scene). Edges can animate: flow along the arrow, or one step lit at a time
-through the Guide steps. Exports SVG.
+Nodes and labeled edges, laid out by the kit (layered, in any of Mermaid's
+four directions). Input is Mermaid's `flowchart` subset (nodes, shapes, edge
+labels, subgraphs), as text or as `"#id"` of the `<script type="text/plain">`
+that holds it, or the same as data. The kit has its own reader and layout:
+no Mermaid, no dagre. A line it cannot read is reported and skipped.
+
+Two renderings, with a switch in the chrome: flat (SVG in the look's
+variables, with zoom and pan) and isometric (the same layout handed to the
+scene module: nodes become slabs). Edges can animate: `flow` runs dashes
+along every arrow, and steps light one part at a time through the Guide. A
+step is written in the text as `%% step N: ids` with `%% caption N: text`,
+or given in `options.steps`. A diagram with steps starts in Guide, not in
+Video: a drawing that changes by itself is hard to read.
+
+Exports SVG (colors written out) and PNG. `{ mount }` draws a diagram
+inside an element instead of filling the page, without a bar; documents use
+this for fenced `mermaid` blocks.
 
 ### Charts: `arakun.chart({ type, title, unit, labels, series })`
 

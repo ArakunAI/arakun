@@ -201,6 +201,12 @@ mod tests {
         assert!(docs().contains("# Artifacts in Arakun"));
         assert!(docs().contains("# The artifact kit"));
         assert!(example(None).unwrap().contains("orrery"));
+        assert!(example(None).unwrap().contains("pipeline"));
+        assert!(
+            example(Some("architecture"))
+                .unwrap()
+                .contains("flowchart TD")
+        );
         assert!(example(None).unwrap().contains("hello"));
         assert!(example(Some("hello")).unwrap().contains("<title>"));
         assert!(example(Some("nope")).is_err());

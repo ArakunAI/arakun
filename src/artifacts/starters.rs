@@ -21,6 +21,15 @@ pub const ALL: &[Starter] = &[
         file: "billing.html",
         source: include_str!("../../artifacts-kit/examples/billing.html"),
     },
+    // Diagrams laid out by the kit: one told in steps, one map with frames.
+    Starter {
+        file: "pipeline.html",
+        source: include_str!("../../artifacts-kit/examples/pipeline.html"),
+    },
+    Starter {
+        file: "architecture.html",
+        source: include_str!("../../artifacts-kit/examples/architecture.html"),
+    },
     // Pages made of numbers and words: stats and charts, a report, a deck.
     Starter {
         file: "dashboard.html",
@@ -64,5 +73,19 @@ mod tests {
         assert!(find("hello").is_some());
         assert!(find("hello.html").is_some());
         assert!(find("nope").is_none());
+    }
+
+    #[test]
+    fn diagrams_keep_their_text_out_of_the_markup() {
+        // The Mermaid text sits in a script the browser does not run, where
+        // "-->" and "<br/>" are plain text; the page then asks the kit for it.
+        for name in ["pipeline", "architecture"] {
+            let source = find(name).unwrap().source;
+            assert!(
+                source.contains(r#"<script type="text/plain" id="graph">"#),
+                "{name}"
+            );
+            assert!(source.contains(r##"arakun.diagram("#graph""##), "{name}");
+        }
     }
 }

@@ -18,8 +18,9 @@ one that ships with Arakun means the file already holds it; edit it in place.
 
 `arakun artifact example hello` prints a complete plain page that ships with
 Arakun; `example orrery` and `example billing` print scenes drawn with the
-kit, and `example dashboard`, `example report` and `example deck` a
-dashboard, a document and slides. Copy their structure.
+kit, `example pipeline` and `example architecture` diagrams, and `example
+dashboard`, `example report` and `example deck` a dashboard, a document and
+slides. Copy their structure.
 
 ## The kit
 
@@ -38,13 +39,65 @@ scene({ seconds: 4 }, ({ t, tau }) => [
 ```
 
 The kit gives the page Arakun's two looks (CSS variables `--ink`, `--ground`,
-`--accent`, `--mute` and the Geist fonts), and `arakun.scene`: an animated
+`--accent`, `--mute` and the Geist fonts), `arakun.diagram` (below), and
+`arakun.scene`: an animated
 scene in real 3D that the reader can turn, in the line-iso style or lit, with
 its own play, timeline, Guide steps and export controls. Use a scene when the
 user asks for an illustration, an isometric drawing or something to look at
 from all sides. Write the page's own script as `<script type="module">`: in a
 classic script `const { top } = arakun` is a syntax error, because
 `window.top` exists.
+
+### Diagrams
+
+Use `arakun.diagram` when the user asks for a flowchart, a pipeline, an
+architecture or service map, a state machine or "how X talks to Y": boxes
+and arrows whose places do not matter, only what connects to what. The kit
+lays it out; never place nodes by hand in SVG or CSS. Use a scene instead
+when the picture itself is the point.
+
+```html
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart LR
+  user([User]) --> api[API]
+  subgraph core [Core]
+    api --> auth{Signed in?}
+    auth -->|yes| orders[Orders]:::accent
+    orders --> db[(Database)]
+  end
+  auth -->|no| login[Sign-in page]
+  %% step 1: user, user-->api, api
+  %% caption 1: Every request enters through the API.
+  %% step 2: api-->auth, auth, auth-->orders, orders, orders-->db, db
+  %% caption 2: A signed-in user reaches the orders.
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>
+```
+
+- Write the graph as Mermaid `flowchart` text in a
+  `<script type="text/plain" id="graph">` and pass `"#graph"`. In that
+  element `-->` and `<br/>` are plain text; in a JavaScript string they
+  need escaping, and in the page's markup they break it.
+- `flowchart TD` for hierarchies and service maps, `LR` for pipelines and
+  sequences of steps. Give every node a short label; put detail in a second
+  line with `<br/>`. Label only the edges that need it.
+- `subgraph id [Title]` frames what belongs together. `:::accent` marks
+  the few nodes on the path that matters; leave the rest plain.
+- Steps tell a diagram as a story: `%% step N: ids` lists the nodes and
+  edges (`a-->b`) step N lights, `%% caption N: text` says what happens.
+  Three to seven steps, each caption one sentence.
+- `arakun.diagram("#graph", { flow: true })` runs dashes along the edges of
+  a diagram without steps; `{ look3d: true }` starts in the isometric
+  rendering. The reader can switch both ways in the bar.
+- A line the kit cannot read shows in an error panel with its number and
+  the rest still draws. Look at the screenshot, and `arakun page eval
+  'arakun.errors'` must print an empty list.
+
+`arakun artifact docs` lists the Mermaid that is read, every option and the
+graph-as-data form.
 
 ### Charts, dashboards, documents and slides
 
