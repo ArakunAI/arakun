@@ -7,10 +7,13 @@
 //   constant width that the depth buffer hides behind what is in front.
 // lit: shaded materials under one light that casts soft shadows.
 //
-// One draw call renders it all; `renderOrder` gives the passes:
-//   opaque:      faces · flat fills in push order · lines
+// `renderOrder` gives the passes:
+//   opaque:      faces · flat things in push order · the solids' lines
 //   transparent: the ground's shadow · depth of fading solids · their faces ·
-//                fading flat fills · fading lines
+//                fading flat things · the fading solids' lines
+// Flat things (plates, discs, lines, decals) never write depth: a fill and
+// the lines pushed after it layer as they were pushed, so a filled plate
+// covers the drawing under it on the same face, as paint would.
 // A fading solid writes its depth first and its color after, so it fades as
 // one picture and never shows its own far side.
 
@@ -187,7 +190,7 @@ const STRIDE = 14;
 
 /** All the lines of one pass in one instanced draw. */
 class LineBatch {
-  constructor(material, order) {
+  constructor(material, order, capacity = 2048) {
     this.material = material;
     this.order = order;
     this.capacity = 0;
@@ -197,7 +200,7 @@ class LineBatch {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = order;
     this.mesh.matrixAutoUpdate = false;
-    this._grow(2048);
+    this._grow(capacity);
   }
 
   _grow(capacity) {
@@ -375,6 +378,9 @@ export class SceneRenderer {
     this.lineUniforms = lineUniforms;
     this.lines = [new LineBatch(lineMaterial(false), 1e6), new LineBatch(lineMaterial(true), 1e6)];
     for (const batch of this.lines) this.root.add(batch.mesh);
+    // The lines of flat things, in runs between one fill and the next.
+    this.runs = [];
+    this.runsUsed = 0;
 
     // The lit rendering's light and the ground its shadows fall on.
     this.sun = new DirectionalLight(0xffffff, 2.4);
@@ -418,6 +424,22 @@ export class SceneRenderer {
     return slot;
   }
 
+  /** A batch for the flat lines pushed from `order` on, until the next fill. */
+  _run(order, fading) {
+    let batch = this.runs[this.runsUsed];
+    if (!batch) {
+      batch = new LineBatch(this.lines[0].material, 0, 64);
+      this.root.add(batch.mesh);
+      this.runs[this.runsUsed] = batch;
+    }
+    this.runsUsed++;
+    batch.mesh.material = this.lines[fading ? 1 : 0].material;
+    // After the fill pushed at `order`, before the next one.
+    batch.mesh.renderOrder = 10 + order + 0.5;
+    batch.begin();
+    return batch;
+  }
+
   /**
    * Puts a mesh in the frame.
    * @param {BufferGeometry} geometry
@@ -433,6 +455,7 @@ export class SceneRenderer {
     mesh.visible = true;
     const flat = paint.kind === FLAT || paint.kind === SHADOW || paint.flat === true;
     const fading = paint.alpha < 0.999 || paint.kind === SHADOW;
+    if (flat) this.filled = true;
     let material;
     if (mode === "lit" && paint.kind !== SHADOW) {
       material = slot.lit ??= new MeshStandardMaterial({ roughness: 0.85, metalness: 0, polygonOffset: true });
@@ -508,10 +531,17 @@ export class SceneRenderer {
     const dash = lineWidth / LINE_WIDTH;
     const screen = { right: view.right, up: view.up, k: SU * map.a * scale, dash };
     this.lineUniforms.uDash.value = dash;
+    this.runsUsed = 0;
+    const open = [null, null];
     for (const item of items) {
+      this.filled = false;
       this._shape(item, palette, mode);
+      // A fill ends the runs: lines pushed before it lie under it.
+      if (this.filled) open[0] = open[1] = null;
       const fading = item.s._alpha < 0.999;
-      const batch = this.lines[fading ? 1 : 0];
+      const k = item.d.kind;
+      const flat = k === "plate" || k === "disc" || k === "line" || k === "decal" || item.d.flat === true;
+      const batch = flat ? (open[fading ? 1 : 0] ??= this._run(item.order, fading)) : this.lines[fading ? 1 : 0];
       // Lit: the shading carries a solid's form, so its edges settle back.
       const quiet = lit && (item.d.kind === "slab" || item.d.kind === "cylinder" || item.d.kind === "tube" || item.d.kind === "ellipsoid");
       outline(
@@ -530,6 +560,7 @@ export class SceneRenderer {
       if (this.slots[i].pre) this.slots[i].pre.visible = false;
     }
     for (const batch of this.lines) batch.end();
+    this.runs.forEach((batch, i) => (i < this.runsUsed ? batch.end() : (batch.mesh.visible = false)));
 
     // The camera: the view's axes, far enough back to hold the scene, and a
     // frustum that lands every world point on its pixel.
