@@ -49,17 +49,11 @@ import {
 
 import { SU, projRest } from "./camera.js";
 import { GeometryCache } from "./geometry.js";
+import { LIGHT } from "./light.js";
 import { outline } from "./outline.js";
 import { bodyTones, custom, fill, mix, solidTones, stroke } from "../palette.js";
 import { inkFor } from "./prepare.js";
 import { plane } from "./resolve.js";
-
-/** Where the light comes from, in world axes: high, from the screen's upper left. */
-export const LIGHT = (() => {
-  const v = [-0.35, 0.45, 1];
-  const l = Math.hypot(...v);
-  return v.map((x) => x / l);
-})();
 
 /** The line width in CSS pixels, as the Isometric tab drew it. */
 export const LINE_WIDTH = 1.25;
@@ -124,7 +118,8 @@ void main() {
     }
   } else if (uKind == ${SHADOW}) {
     float r = length(vLocal.xy);
-    a *= 1.0 - smoothstep(0.0, 1.0, r);
+    // Dense at the middle, 55% of it at 0.55 of the radius, gone at the rim.
+    a *= r < 0.55 ? mix(1.0, 0.55, r / 0.55) : 0.55 * max(1.0 - (r - 0.55) / 0.45, 0.0);
   }
   gl_FragColor = vec4(c, a);
 }`;

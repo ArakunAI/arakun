@@ -26,6 +26,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ground);color:va
 `;
 
 let active = null;
+let current = null;
+
+/** The page's scene, once made: what `scene()` returned. */
+export const theScene = () => current;
 
 /**
  * Starts the page's scene.
@@ -45,7 +49,7 @@ export function scene(options, frame) {
   host.register({ kind: "scene", capture: (o) => stage.capture(o) });
   if (document.body) stage.start();
   else addEventListener("DOMContentLoaded", () => stage.start(), { once: true });
-  return stage.handle();
+  return (current = stage.handle());
 }
 
 class Stage {
@@ -132,6 +136,8 @@ class Stage {
         stage.dirty = true;
       },
       resetCamera: () => stage.orbit.reset(false),
+      /** The frame on screen as an SVG document (the line rendering). */
+      svg: () => stage.svg(),
     };
   }
 
@@ -509,11 +515,16 @@ class Stage {
     this.chrome.toast("Saved the frame as PNG");
   }
 
-  exportSvg() {
+  svg() {
     const live = this.metrics();
     const p = this.picture({ width: live.width, height: live.height - this.chrome.height, view: "current", render: "line" });
     const svg = toSvg({ title: document.title || "Scene", items: p.c.prepared.items, marks: p.marks, view: p.c.view, toPx: p.c.toPx, width: p.width, height: p.height, palette: p.palette, lineWidth: LINE_WIDTH });
     this.draw();
+    return svg;
+  }
+
+  exportSvg() {
+    const svg = this.svg();
     download(URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), `${this.name()}.svg`);
     this.chrome.toast("Saved the frame as SVG");
   }

@@ -8,8 +8,12 @@
 //
 // A job is `{ page, out, capture }` (a PNG from `arakun.capture(capture)`) or
 // `{ page, out, screenshot: true }` (the page as shown, bar and all), with
-// optional `query`, `viewport: [w, h]`, `scale`, `before` (JavaScript run in
-// the page first) and `wait` (milliseconds). Console errors and
+// optional `query`, `viewport: [w, h]`, `scale`, `media: "reduce"`, `url` (a
+// full address instead of an example), `before` (JavaScript run in the page
+// first), `drag: [[x0, y0], [x1, y1]]`, `wheel: [x, y, delta]`, `print` (an
+// expression whose value is logged) and `wait` (milliseconds). `svg: true`
+// saves `arakun.current.svg()` and a PNG of it; `twice: true` captures two
+// times and fails when the pictures differ. Console errors and
 // `arakun.errors` are printed; any of them makes the exit code 1.
 
 import { mkdir, writeFile } from "node:fs/promises";
@@ -33,7 +37,7 @@ const pages = new Map();
 
 async function open(job) {
   const [w, h] = job.viewport ?? [1280, 800];
-  const key = JSON.stringify([job.page, job.query ?? "", w, h, job.scale ?? 1, job.media ?? ""]);
+  const key = JSON.stringify([job.url ?? job.page, job.query ?? "", w, h, job.scale ?? 1, job.media ?? ""]);
   if (pages.has(key)) return pages.get(key);
   const context = await browser.newContext({
     viewport: { width: w, height: h },
@@ -48,7 +52,7 @@ async function open(job) {
   };
   page.on("console", (m) => m.type() === "error" && complain(m.text()));
   page.on("pageerror", (e) => complain(e.message));
-  await page.goto(`${base}/examples/${job.page}.html${job.query ? `?${job.query}` : ""}`);
+  await page.goto(job.url ?? `${base}/examples/${job.page}.html${job.query ? `?${job.query}` : ""}`);
   await page.evaluate(() => arakun.ready);
   pages.set(key, page);
   return page;
@@ -57,10 +61,36 @@ async function open(job) {
 for (const job of jobs) {
   const page = await open(job);
   if (job.before) await page.evaluate(job.before);
+  if (job.drag) {
+    const [[x0, y0], [x1, y1]] = job.drag;
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 });
+    await page.mouse.move(x1, y1, { steps: 4 });
+    await page.mouse.up();
+  }
+  if (job.wheel) {
+    await page.mouse.move(job.wheel[0], job.wheel[1]);
+    await page.mouse.wheel(0, job.wheel[2]);
+  }
   if (job.wait) await page.waitForTimeout(job.wait);
+  if (job.print) console.log(`${job.page}: ${job.print} = ${JSON.stringify(await page.evaluate(job.print))}`);
+  if (!job.out) continue;
   await mkdir(dirname(job.out), { recursive: true });
-  if (job.capture) {
+  if (job.svg) {
+    // The vector export, and how a browser draws it.
+    const svg = await page.evaluate(() => arakun.current.svg());
+    await writeFile(job.out, svg);
+    const viewer = await page.context().newPage();
+    await viewer.setContent(`<body style="margin:0">${svg}</body>`);
+    await viewer.locator("svg").screenshot({ path: `${job.out}.png` });
+    await viewer.close();
+  } else if (job.capture) {
     const url = await page.evaluate((o) => arakun.capture(o), job.capture);
+    if (job.twice && url !== (await page.evaluate((o) => arakun.capture(o), job.capture))) {
+      failed = true;
+      console.error(`${job.page}: two captures with the same arguments differ`);
+    }
     await writeFile(job.out, Buffer.from(url.split(",")[1], "base64"));
   } else {
     await page.screenshot({ path: job.out });

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Orrery</title>
+<meta name="description" content="A desk orrery: three planets on tilted rings around a sun. Drag to look at it from any side.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+// A desk orrery. Its rings are tilted, so each planet passes in front of
+// the sun and then behind it: a picture that needs a depth buffer, and one
+// you want to turn. Everything rides on `tau`, with periods that divide the
+// loop, so the video closes on itself.
+const { scene, slab, cylinder, tube, disc, line, sphere, label, top } = arakun;
+const { PI, sin, cos } = Math;
+
+const C = [0, 0, 78];          // the sun
+const SECONDS = 12;
+// [ring radius, tilt in degrees, the tilt's direction, period in seconds, planet radius]
+const PLANETS = [
+  [34, 16, 0.4, 3, 4.5],
+  [54, -22, 2.1, 6, 7],
+  [78, 10, 4.0, 12, 5.5],
+];
+
+// A point on a ring: a circle of radius `r` tilted `tilt` about the
+// horizontal axis that points along `dir`.
+function onRing(r, tilt, dir, a) {
+  const [x, y] = [r * cos(a), r * sin(a)];
+  const [ct, st] = [cos(tilt * PI / 180), sin(tilt * PI / 180)];
+  // Along the axis stays level; across it tips up.
+  const [ux, uy] = [cos(dir), sin(dir)];
+  const [vx, vy] = [-sin(dir), cos(dir)];
+  return [C[0] + x * ux + y * ct * vx, C[1] + x * uy + y * ct * vy, C[2] + y * st];
+}
+
+scene({ seconds: SECONDS }, ({ tau }) => {
+  const n = [];
+  // The stand: a foot, a stem, a collar.
+  n.push(cylinder([0, 0, 0], 44, 5));
+  n.push(disc(top(5), [0, 0], 36));
+  n.push(tube([0, 0, 5], 12, 7, 6));
+  n.push(cylinder([0, 0, 5], 3, C[2] - 5 - 13));
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * 2 * PI;
+    n.push(line([[30 * cos(a), 30 * sin(a), 5], [34 * cos(a), 34 * sin(a), 5]]));
+  }
+
+  n.push(sphere(C, 14).accent());
+
+  PLANETS.forEach(([r, tilt, dir, period, size], k) => {
+    const ring = [];
+    for (let i = 0; i <= 96; i++) ring.push(onRing(r, tilt, dir, i / 96 * 2 * PI));
+    n.push(line(ring).ink("mute"));
+    const a = tau / period * 2 * PI + k * 2;
+    const p = onRing(r, tilt, dir, a);
+    n.push(sphere(p, size));
+    // The arm that carries it, from the sun's surface.
+    const from = [0, 1, 2].map((i) => C[i] + (p[i] - C[i]) * 14 / r);
+    n.push(line([from, p]).dashed());
+    if (k === 1) {
+      // The middle planet has a moon on a small ring of its own.
+      const m = tau / 1.5 * 2 * PI;
+      n.push(sphere([p[0] + 13 * cos(m), p[1] + 13 * sin(m), p[2] + 3 * sin(m)], 2.2).dark());
+    }
+  });
+
+  n.push(label([C[0] + 10, C[1] - 10, C[2]], 150, "DRAG TO ORBIT", 8));
+  return n;
+});
+</script>

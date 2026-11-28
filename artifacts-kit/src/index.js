@@ -9,7 +9,7 @@
 import * as host from "./host.js";
 import { LOOKS, look, onLook, setLook } from "./looks.js";
 import { along, centered, clamp, ease, keyed, lerp, progress } from "./motion.js";
-import { scene } from "./scene/index.js";
+import { scene, theScene } from "./scene/index.js";
 import * as shapes from "./scene/shapes.js";
 
 const arakun = {
@@ -39,6 +39,10 @@ const arakun = {
 
   // ---- scenes ----
   scene,
+  /** The page's scene once made: `play`, `pause`, `seek`, `setRender`, `orbit`, `resetCamera`, `svg`. */
+  get current() {
+    return theScene();
+  },
   top: shapes.top,
   left: shapes.left,
   right: shapes.right,
