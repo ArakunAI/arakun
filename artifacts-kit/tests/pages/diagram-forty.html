@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forty nodes</title>
+<meta name="description" content="A stress page: a build graph of forty nodes.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  n0[parse 1]
+  n1[lex 1]
+  n2[ast 1]
+  n3[types 1]
+  n4[infer 1]
+  n5[lower 1]
+  n6[opt 1]
+  n7[inline 1]
+  n8[dce 1]
+  n9[cse 1]
+  n10[licm 1]
+  n11[regalloc 1]
+  n12[emit 1]
+  n13[link 1]
+  n14[pack 1]
+  n15[sign 1]
+  n16[cache 1]
+  n17[fetch 1]
+  n18[hash 1]
+  n19[store 1]
+  n20[parse 2]
+  n21[lex 2]
+  n22[ast 2]
+  n23[types 2]
+  n24[infer 2]
+  n25[lower 2]
+  n26[opt 2]
+  n27[inline 2]
+  n28[dce 2]
+  n29[cse 2]
+  n30[licm 2]
+  n31[regalloc 2]
+  n32[emit 2]
+  n33[link 2]
+  n34[pack 2]
+  n35[sign 2]
+  n36[cache 2]
+  n37[fetch 2]
+  n38[hash 2]
+  n39[store 2]
+  n0 --> n3
+  n0 --> n4
+  n1 --> n4
+  n1 --> n5
+  n1 --> n6
+  n2 --> n7
+  n3 --> n8
+  n3 --> n9
+  n7 --> n9
+  n4 --> n10
+  n7 --> n10
+  n1 --> n10
+  n5 --> n11
+  n3 --> n11
+  n5 --> n12
+  n6 --> n13
+  n1 --> n13
+  n7 --> n14
+  n8 --> n15
+  n7 --> n15
+  n8 --> n16
+  n8 --> n16
+  n9 --> n17
+  n10 --> n18
+  n11 --> n19
+  n4 --> n19
+  n12 --> n20
+  n12 --> n20
+  n13 --> n21
+  n13 --> n21
+  n14 --> n22
+  n15 --> n23
+  n18 --> n23
+  n16 --> n24
+  n17 --> n24
+  n17 --> n25
+  n18 --> n26
+  n19 --> n27
+  n19 --> n27
+  n20 --> n28
+  n19 --> n28
+  n21 --> n29
+  n23 --> n30
+  n21 --> n30
+  n24 --> n31
+  n23 --> n31
+  n25 --> n32
+  n26 --> n33
+  n27 --> n34
+  n28 --> n35
+  n30 --> n36
+  n31 --> n36
+  n31 --> n37
+  n31 --> n37
+  n33 --> n38
+  n34 --> n39
+  n33 --> n39
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

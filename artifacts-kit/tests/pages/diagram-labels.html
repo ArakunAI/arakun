@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long labels</title>
+<meta name="description" content="A stress page: long, wrapped, quoted and unicode labels.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart LR
+  a["A label that is long enough to wrap onto more than one line"] -->|"an edge label that also has to wrap somewhere"| b["Quotes: (parens) [brackets] {braces} | pipe; semi"]
+  b --> c["Unicode: naïve café — 日本語 — ✓"]
+  c --> d["Line one<br/>line two<br>line three"]
+  d --> e["**Bold title**<br/>plain detail under it"]
+  e --> f[Short]
+  a --> g{"Is a diamond with a long question readable?"}
+  g -->|yes| h(("Round"))
+  g -->|"no, never"| i[/"Input with #quot;entities#quot; &amp; more"/]
+  subgraph s1 ["A group title that is longer than what it holds"]
+    f
+  end
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A linear pipeline</title>
+<meta name="description" content="A stress page: one straight line of steps.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart LR
+  a[Fetch] --> b[Parse] --> c[Validate] --> d[Transform] --> e[Load] --> f[Report]
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>
