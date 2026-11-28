@@ -95,7 +95,9 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
   const v = useRef({
     anchorAbs: -1,
     anchorY: 0,
-    // Measured heights, valid while the entry is the same object.
+    // Measured heights, and the entry object each was measured for. A new
+    // object at the same index (the next words of a message) keeps the old
+    // height as its guess until it is measured again.
     heights: new Map<number, { e: Entry; h: number }>(),
     open: new Map<number, boolean[]>(),
     atEnd: true,
@@ -119,8 +121,7 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
   const heightOf = (abs: number) => {
     const { s } = now.current;
     const e = s.entries[abs - s.from];
-    const got = v.heights.get(abs);
-    return got && got.e === e ? got.h : estimate(e);
+    return v.heights.get(abs)?.h ?? estimate(e);
   };
   const total = () => {
     const { s } = now.current;
@@ -197,13 +198,7 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
   }
   if (s.entries !== v.prevEntries) {
     v.grew = true;
-    // Opened again after a reconnect, the computer sends entries this list
-    // has already: equal ones keep their measured height.
-    for (const [abs, got] of v.heights) {
-      const e = s.entries[abs - s.from];
-      if (!e) v.heights.delete(abs);
-      else if (got.e !== e && JSON.stringify(got.e) === JSON.stringify(e)) got.e = e;
-    }
+    for (const abs of v.heights.keys()) if (!s.entries[abs - s.from]) v.heights.delete(abs);
   }
   if (pending !== v.prevPending) v.grew = true;
 
@@ -236,6 +231,30 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
   useLayoutEffect(() => {
     const el = log.current;
     if (!el) return;
+    // A drawn entry that came as a new object is measured again now: the
+    // observer stays quiet when its size did not change, and reports a change
+    // only after it is painted, a frame with the rows below in the wrong place.
+    const ref = v.firstShown;
+    const before = ref >= 0 ? yOf(ref) : 0;
+    let moved = false;
+    spacer.current?.querySelectorAll<HTMLElement>(":scope > [data-abs]").forEach((n) => {
+      const abs = Number(n.dataset.abs);
+      const e = s.entries[abs - s.from];
+      const got = v.heights.get(abs);
+      if (!e || !got || got.e === e) return;
+      const h = n.offsetHeight;
+      if (!h) return;
+      if (h !== got.h) moved = true;
+      v.heights.set(abs, { e, h });
+    });
+    if (moved) {
+      // As in the observer: what is on screen stays put. Drawn again before
+      // this frame is painted.
+      if (!v.atEnd && ref >= 0) v.anchorY += before - yOf(ref);
+      v.grew = true;
+      redraw();
+      return;
+    }
     if (v.adjust) {
       // Grown or shrunk above: the scroll moves with it, in this same frame.
       el.scrollTop = v.top + v.adjust;
