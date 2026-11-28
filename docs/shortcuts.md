@@ -84,6 +84,14 @@ forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 | `Up` | Earlier prompts, on an empty composer |
 | `Ctrl+S` | Save the draft as a ! prompt |
 
+**In the Changes tab**
+
+| Keys | What they do |
+| -- | -- |
+| `Down` / `Up` | Open the diff of the next / previous file |
+| `Home` / `End` | Open the diff of the first / last file |
+| `Enter` | Keep the diff open when the next file's opens |
+
 **In the GitHub tab**
 
 | Keys | What they do |

@@ -790,35 +790,144 @@ impl Shell {
                     .text_color(theme::diff_del())
                     .child(format!("-{removed}")),
             );
+        let current = self.current_change();
         let mut list = div()
             .id("changes")
+            .track_focus(&self.panel.changes_focus)
+            .on_key_down(cx.listener(Self::on_changes_key))
+            .track_scroll(&self.panel.changes_scroll)
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
+            .pb(crate::ui::sp(6.))
             .overflow_y_scroll()
             .child(summary);
-        for side in [ChangeSide::Staged, ChangeSide::Unstaged] {
-            let rows = section(&env.changes, side);
-            // An empty section has nothing to show or act on.
-            if rows.is_empty() {
-                continue;
-            }
-            let open = !self.panel.changes_folded.contains(&side);
-            list = list.child(self.render_change_section_header(side, &rows, open, cx));
-            if open {
-                let mut files = div()
-                    .flex()
-                    .flex_col()
-                    .px(crate::ui::sp(6.))
-                    .pb(crate::ui::sp(6.));
-                for &i in &rows {
-                    files = files.child(self.render_change_row(i, &env.changes[i], side, cx));
+        // Rows are children of the list itself, so the arrow keys can scroll to
+        // one by its place in `list_items`.
+        for item in list_items(&env.changes, &self.panel.changes_folded) {
+            list = list.child(match item {
+                ListItem::Header { side, rows, open } => {
+                    self.render_change_section_header(side, &rows, open, cx)
                 }
-                list = list.child(files);
-            }
+                ListItem::Row { side, i } => {
+                    self.render_change_row(i, &env.changes[i], side, current == Some((side, i)), cx)
+                }
+            });
         }
         list
+    }
+
+    /// The row of the Changes list whose diff is the active tab. A file in both
+    /// sections marks the row it was opened from, else its first one.
+    fn current_change(&self) -> Option<(ChangeSide, usize)> {
+        let env = self.env();
+        let open = match &self.strip.active()?.kind {
+            TabKind::Diff { path, .. } if self.strip.active()?.is_in(&env.path) => path,
+            _ => return None,
+        };
+        let matching: Vec<(ChangeSide, usize)> =
+            list_items(&env.changes, &self.panel.changes_folded)
+                .into_iter()
+                .filter_map(|item| match item {
+                    ListItem::Row { side, i } if env.changes[i].path == *open => Some((side, i)),
+                    _ => None,
+                })
+                .collect();
+        let cursor = self
+            .panel
+            .changes_cursor
+            .as_ref()
+            .filter(|(_, path)| path == open)
+            .map(|(side, _)| *side);
+        matching
+            .iter()
+            .find(|(side, _)| Some(*side) == cursor)
+            .or(matching.first())
+            .copied()
+    }
+
+    /// Opens the diff of row `i` of `side` and remembers it as the row the
+    /// arrow keys move from. A `preview` diff takes the place of the preview
+    /// diff on screen, so stepping through files leaves one tab, not one per
+    /// file; a click inside it, or a double click on its title, keeps it.
+    fn open_change(
+        &mut self,
+        side: ChangeSide,
+        i: usize,
+        preview: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let env = self.env();
+        let Some(c) = env.changes.get(i) else {
+            return;
+        };
+        let path = c.path.clone();
+        let kind = TabKind::Diff {
+            path: path.clone(),
+            untracked: c.kind == ChangeKind::Untracked,
+        };
+        let here = env.path.clone();
+        let is_diff =
+            |t: &crate::model::Tab| matches!(&t.kind, TabKind::Diff { path: p, .. } if *p == path);
+        let had_tab = self.strip.find_in(&here, is_diff).is_some();
+        let old_preview = self
+            .strip
+            .active()
+            .filter(|t| t.preview && t.is_in(&here) && matches!(t.kind, TabKind::Diff { .. }))
+            .map(|t| t.id);
+        self.panel.changes_cursor = Some((side, path));
+        self.open_doc_tab(kind, window, cx);
+        let Some(new) = self.strip.active().map(|t| t.id) else {
+            return;
+        };
+        if !preview {
+            return;
+        }
+        if !had_tab && let Some(tab) = self.strip.tabs.iter_mut().find(|t| t.id == new) {
+            tab.preview = true;
+        }
+        if let Some(old) = old_preview.filter(|&old| old != new) {
+            self.strip.remove_where(|t| t.id == old);
+        }
+    }
+
+    /// Up and Down open the diff of the file above or below the current one,
+    /// Home and End the first and last; Enter keeps the current one open.
+    fn on_changes_key(
+        &mut self,
+        ev: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let k = &ev.keystroke;
+        if k.modifiers.modified() || !self.panel.changes_focus.is_focused(window) {
+            return;
+        }
+        let items = list_items(&self.env().changes, &self.panel.changes_folded);
+        let rows: Vec<(usize, ChangeSide, usize)> = items
+            .iter()
+            .enumerate()
+            .filter_map(|(at, item)| match item {
+                ListItem::Row { side, i } => Some((at, *side, *i)),
+                _ => None,
+            })
+            .collect();
+        let current = self
+            .current_change()
+            .and_then(|c| rows.iter().position(|&(_, s, i)| (s, i) == c));
+        let Some(to) = step(rows.len(), current, &k.key) else {
+            return;
+        };
+        cx.stop_propagation();
+        let (at, side, i) = rows[to];
+        // The summary line comes before the items.
+        self.panel.changes_scroll.scroll_to_item(at + 1);
+        self.open_change(side, i, true, window, cx);
+        if k.key == "enter" {
+            self.pin_preview(cx);
+        }
     }
 
     /// A section's title, which folds it, and what it can do to all its files.
@@ -943,6 +1052,7 @@ impl Shell {
         i: usize,
         c: &git::Change,
         side: ChangeSide,
+        current: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (dir, file) = c.path.rsplit_once('/').unwrap_or(("", &c.path));
@@ -956,8 +1066,6 @@ impl Shell {
         let (file_icon, file_color) = super::documents::file_icon(file);
         let ids = RowIds::of(side);
         let group: SharedString = format!("{}-{i}", ids.row).into();
-        let path = c.path.clone();
-        let untracked = c.kind == ChangeKind::Untracked;
         let action = |id: (&'static str, usize), name: &'static str, label: String| {
             div()
                 .id(id)
@@ -1022,15 +1130,19 @@ impl Shell {
         div()
             .id((ids.row, i))
             .map(|d| ui::labelled(d, gpui::Role::Button, format!("{}, {kind}", c.path)))
+            .aria_selected(current)
             .group(group.clone())
             .flex()
             .items_center()
             .gap(crate::ui::sp(6.))
             .h(px(26.))
+            .flex_none()
+            .mx(crate::ui::sp(6.))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
             .text_size(px(ui::TEXT_MD))
             .cursor_pointer()
+            .when(current, |d| d.bg(theme::fill_selected()))
             .hover(|s| s.bg(theme::hover()))
             .child(
                 div()
@@ -1114,14 +1226,8 @@ impl Shell {
                 }),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_doc_tab(
-                    TabKind::Diff {
-                        path: path.clone(),
-                        untracked,
-                    },
-                    window,
-                    cx,
-                )
+                window.focus(&this.panel.changes_focus, cx);
+                this.open_change(side, i, false, window, cx);
             }))
             .into_any_element()
     }
@@ -1146,6 +1252,55 @@ impl RowIds {
                 stage: "change-stage",
             },
         }
+    }
+}
+
+/// One line of the Changes list under its summary, top to bottom.
+#[derive(Debug, PartialEq)]
+enum ListItem {
+    /// A section's title, with the indexes of its files.
+    Header {
+        side: ChangeSide,
+        rows: Vec<usize>,
+        open: bool,
+    },
+    /// File `i` of the changes, in `side`'s section.
+    Row { side: ChangeSide, i: usize },
+}
+
+/// The lines of the Changes list: each section with files, its title, then
+/// its files unless it is folded.
+fn list_items(changes: &[git::Change], folded: &HashSet<ChangeSide>) -> Vec<ListItem> {
+    let mut items = Vec::new();
+    for side in [ChangeSide::Staged, ChangeSide::Unstaged] {
+        let rows = section(changes, side);
+        // An empty section has nothing to show or act on.
+        if rows.is_empty() {
+            continue;
+        }
+        let open = !folded.contains(&side);
+        let files: Vec<ListItem> = if open {
+            rows.iter().map(|&i| ListItem::Row { side, i }).collect()
+        } else {
+            Vec::new()
+        };
+        items.push(ListItem::Header { side, rows, open });
+        items.extend(files);
+    }
+    items
+}
+
+/// Where `key` moves in a list of `len` rows from row `at`, if it moves.
+/// With no row yet, Down starts at the top and Up at the bottom.
+fn step(len: usize, at: Option<usize>, key: &str) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    match (key, at) {
+        ("down", Some(r)) => Some((r + 1).min(last)),
+        ("up", Some(r)) => Some(r.saturating_sub(1)),
+        ("down" | "home", _) => Some(0),
+        ("up" | "end", _) => Some(last),
+        ("enter", r) => r,
+        _ => None,
     }
 }
 
@@ -1248,6 +1403,69 @@ mod tests {
         ];
         assert_eq!(section(&changes, ChangeSide::Staged), [0, 1]);
         assert_eq!(section(&changes, ChangeSide::Unstaged), [1, 2, 3]);
+    }
+
+    #[test]
+    fn a_folded_section_keeps_its_title_and_hides_its_files() {
+        let changes = [
+            change("a.rs", ChangeKind::Modified, true, true),
+            change("b.rs", ChangeKind::Modified, false, true),
+        ];
+        let open = list_items(&changes, &HashSet::new());
+        assert_eq!(
+            open,
+            [
+                ListItem::Header {
+                    side: ChangeSide::Staged,
+                    rows: vec![0],
+                    open: true
+                },
+                ListItem::Row {
+                    side: ChangeSide::Staged,
+                    i: 0
+                },
+                ListItem::Header {
+                    side: ChangeSide::Unstaged,
+                    rows: vec![0, 1],
+                    open: true
+                },
+                ListItem::Row {
+                    side: ChangeSide::Unstaged,
+                    i: 0
+                },
+                ListItem::Row {
+                    side: ChangeSide::Unstaged,
+                    i: 1
+                },
+            ]
+        );
+        let folded = list_items(&changes, &HashSet::from([ChangeSide::Staged]));
+        assert_eq!(folded.len(), 4);
+        assert_eq!(
+            folded[0],
+            ListItem::Header {
+                side: ChangeSide::Staged,
+                rows: vec![0],
+                open: false
+            }
+        );
+        assert!(list_items(&[], &HashSet::new()).is_empty());
+    }
+
+    #[test]
+    fn arrow_keys_stop_at_the_ends_and_start_from_either_end() {
+        assert_eq!(step(3, Some(0), "down"), Some(1));
+        assert_eq!(step(3, Some(2), "down"), Some(2));
+        assert_eq!(step(3, Some(1), "up"), Some(0));
+        assert_eq!(step(3, Some(0), "up"), Some(0));
+        assert_eq!(step(3, None, "down"), Some(0));
+        assert_eq!(step(3, None, "up"), Some(2));
+        assert_eq!(step(3, Some(1), "home"), Some(0));
+        assert_eq!(step(3, Some(1), "end"), Some(2));
+        assert_eq!(step(3, Some(1), "enter"), Some(1));
+        assert_eq!(step(3, None, "enter"), None);
+        assert_eq!(step(3, Some(1), "x"), None);
+        assert_eq!(step(0, None, "down"), None);
     }
 
     #[test]

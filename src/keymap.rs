@@ -78,6 +78,7 @@ const SCREEN: &str = "Zoom and screen";
 const PALETTE: &str = "In the palette";
 const COMPOSER: &str = "In the composer";
 const GITHUB: &str = "In the GitHub tab";
+const CHANGES: &str = "In the Changes tab";
 
 /// Keys a shell needs (ctrl-w, ctrl-t, alt-arrows...) stay with the terminal
 /// (`!Terminal`); on macOS `bind` makes most of them Cmd chords, which a shell
@@ -394,6 +395,21 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shown(COMPOSER, "Stop the running agent turn", &["escape"]),
     shown(COMPOSER, "Earlier prompts, on an empty composer", &["up"]),
     shown(COMPOSER, "Save the draft as a ! prompt", &["ctrl-s"]),
+    shown(
+        CHANGES,
+        "Open the diff of the next / previous file",
+        &["down", "up"],
+    ),
+    shown(
+        CHANGES,
+        "Open the diff of the first / last file",
+        &["home", "end"],
+    ),
+    shown(
+        CHANGES,
+        "Keep the diff open when the next file's opens",
+        &["enter"],
+    ),
     shown(GITHUB, "Next / previous item", &["j", "k", "down", "up"]),
     shown(
         GITHUB,

@@ -13,6 +13,12 @@ pub(super) struct Panel {
     pub explorer_scroll: UniformListScrollHandle,
     /// The Changes sections folded shut.
     pub changes_folded: std::collections::HashSet<ChangeSide>,
+    /// The Changes list, which takes the arrow keys while it has the focus.
+    pub changes_focus: FocusHandle,
+    pub changes_scroll: ScrollHandle,
+    /// The row of the Changes list opened last: a file shows in both sections,
+    /// so its path alone can't say which row the arrow keys move from.
+    pub changes_cursor: Option<(ChangeSide, String)>,
     /// The Customize panel, while it is open in the Workspace panel's place.
     pub customize: Option<(Entity<CustomizeView>, Subscription)>,
     /// The tab Customize shows: on Sidebar, the rail is being arranged.
@@ -25,13 +31,16 @@ pub(super) struct Panel {
 }
 
 impl Panel {
-    pub fn new(layout: &state::Layout) -> Self {
+    pub fn new(layout: &state::Layout, changes_focus: FocusHandle) -> Self {
         Self {
             open: layout.panel_open,
             width: layout.panel_w,
             tab: PanelTab::Sessions,
             explorer_scroll: UniformListScrollHandle::new(),
             changes_folded: Default::default(),
+            changes_focus,
+            changes_scroll: ScrollHandle::new(),
+            changes_cursor: None,
             customize: None,
             customize_tab: CustomizeTab::Colors,
             slide: Default::default(),
