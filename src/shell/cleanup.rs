@@ -1,6 +1,6 @@
 //! Removes old environments by themselves (`crate::cleanup`): a pull request
 //! merged or closed, nothing to lose, and unused for the days picked in
-//! Settings > Branches. Before the user picked, it suggests the setting once,
+//! Settings > Branches. A merged one's branch goes with it when that is on. Before the user picked, it suggests the setting once,
 //! the first time an environment would have gone.
 
 use std::path::PathBuf;
@@ -61,7 +61,7 @@ impl Shell {
                 .background_spawn(async move {
                     found
                         .into_iter()
-                        .filter(|(_, path)| cleanup::removable(path))
+                        .filter(|(_, path)| cleanup::removable(path).is_some())
                         .collect()
                 })
                 .await;
@@ -70,15 +70,16 @@ impl Shell {
             };
             // One at a time, so each is asked about right before it goes.
             let mut removed: Vec<PathBuf> = Vec::new();
+            let mut branches_deleted = 0;
             for (repo, path) in go {
                 // A commit or an edit may have come since the first check.
                 let dir = path.clone();
-                if !cx
+                let Some(pr) = cx
                     .background_spawn(async move { cleanup::removable(&dir) })
                     .await
-                {
+                else {
                     continue;
-                }
+                };
                 // That took a while too: it may be on screen by now, have an
                 // agent at work or an automation set to it, or the setting
                 // was turned off. Git itself refuses when a file changed, and
@@ -97,8 +98,11 @@ impl Shell {
                     continue;
                 }
                 let dir = path.clone();
+                let branch_in = (pr.merged() && cleanup::delete_branches()).then_some(pr.head);
                 let gone = cx
-                    .background_spawn(async move { cleanup::remove_clean_worktree(&repo, &dir) })
+                    .background_spawn(async move {
+                        cleanup::remove_clean_worktree(&repo, &dir, branch_in.as_deref())
+                    })
                     .await;
                 if let Err(e) = &gone {
                     eprintln!(
@@ -114,8 +118,9 @@ impl Shell {
                         this.forget_envs(std::slice::from_ref(&path), window, cx);
                     }
                 });
-                if gone.is_ok() {
+                if let Ok(deleted) = gone {
                     removed.push(path);
+                    branches_deleted += usize::from(deleted);
                 }
             }
             let _ = this.update_in(cx, |this, _, cx| {
@@ -130,8 +135,9 @@ impl Shell {
                     n => format!("Removed {n} old environments"),
                 };
                 let body = format!(
-                    "{}. Their pull requests are done and their branches are kept.",
-                    names.join(", ")
+                    "{}. {}",
+                    names.join(", "),
+                    branches_note(removed.len(), branches_deleted)
                 );
                 this.notify(
                     AlertKind::Info,
@@ -312,5 +318,38 @@ impl Shell {
         };
         let still = self.old_envs(days);
         found.into_iter().filter(|f| still.contains(f)).collect()
+    }
+}
+
+/// What happened to the branches of `removed` environments, `deleted` of
+/// them deleted.
+fn branches_note(removed: usize, deleted: usize) -> String {
+    match (removed, deleted) {
+        (1, 0) => "Its pull request is done and its branch is kept.".into(),
+        (1, _) => "Its pull request was merged and its branch is deleted.".into(),
+        (_, 0) => "Their pull requests are done and their branches are kept.".into(),
+        (n, d) if d >= n => {
+            "Their pull requests were merged and their branches are deleted.".into()
+        }
+        (_, 1) => {
+            "Their pull requests are done. 1 merged branch is deleted, the others are kept.".into()
+        }
+        (_, d) => format!(
+            "Their pull requests are done. {d} merged branches are deleted, the others are kept."
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::branches_note;
+
+    #[test]
+    fn the_notice_says_which_branches_went() {
+        assert!(branches_note(1, 0).ends_with("its branch is kept."));
+        assert!(branches_note(1, 1).ends_with("its branch is deleted."));
+        assert!(branches_note(3, 0).ends_with("their branches are kept."));
+        assert!(branches_note(2, 2).ends_with("their branches are deleted."));
+        assert!(branches_note(3, 2).contains("2 merged branches are deleted"));
     }
 }
