@@ -1529,7 +1529,10 @@ impl Shell {
                 self.server_set_sign_ins(server, *on, cx);
                 return;
             }
-            ServersEvent::CloudAsk(_) | ServersEvent::CloudMake | ServersEvent::Cloud { .. } => {
+            ServersEvent::CloudAsk(_)
+            | ServersEvent::CloudMake
+            | ServersEvent::Cloud { .. }
+            | ServersEvent::CloudRunLimit { .. } => {
                 self.servers_cloud_event(ev, window, cx);
                 return;
             }
@@ -1618,6 +1621,7 @@ impl Shell {
             | ServersEvent::CloudAsk(_)
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
+            | ServersEvent::CloudRunLimit { .. }
             | ServersEvent::OpenHere { .. }
             | ServersEvent::SignIn
             | ServersEvent::LinkGitHub
