@@ -71,14 +71,15 @@ pub struct FixRecord {
     /// plugin's, built into Claude Code, or not found.
     #[serde(default)]
     pub skipped: Vec<(String, String)>,
-    pub undo: Undo,
+    /// Private: it can hold a removed server's config, keys and all.
+    undo: Undo,
 }
 
 /// How to undo a fix. It can hold a server's config, secrets and all: it is
-/// only kept in a private file, never shown.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// only kept in a private file, never shown: its `Debug` leaves the config out.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
-pub enum Undo {
+enum Undo {
     /// Turn the plugin back on.
     PluginOn { id: String },
     /// Take `name` out of the list `key` (`disabledMcpServers`) of the
@@ -88,6 +89,7 @@ pub enum Undo {
     Unlist {
         file: PathBuf,
         project: String,
+        // Not a secret: the name of a list in `~/.claude.json`.
         key: String,
         name: String,
         new_key: bool,
@@ -105,6 +107,29 @@ pub enum Undo {
     },
     /// Move each folder back: `(where it is now, where it was)`.
     MoveBack { moves: Vec<(PathBuf, PathBuf)> },
+}
+
+impl std::fmt::Debug for Undo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Undo::PluginOn { id } => f.debug_struct("PluginOn").field("id", id).finish(),
+            Undo::Unlist {
+                project, key, name, ..
+            } => f
+                .debug_struct("Unlist")
+                .field("project", project)
+                .field("key", key)
+                .field("name", name)
+                .finish_non_exhaustive(),
+            Undo::Restore { project, name, .. } => f
+                .debug_struct("Restore")
+                .field("project", project)
+                .field("name", name)
+                .field("config", &"[redacted]")
+                .finish_non_exhaustive(),
+            Undo::MoveBack { moves } => f.debug_struct("MoveBack").field("moves", moves).finish(),
+        }
+    }
 }
 
 /// What is installed, so a report suggests only fixes that can work.
@@ -592,7 +617,10 @@ fn unlist_remove(
             return Ok(());
         };
         if let Some(list) = entry.get_mut(key).and_then(Value::as_array_mut) {
-            list.retain(|n| n.as_str() != Some(name));
+            // Only the one entry the fix added.
+            if let Some(i) = list.iter().rposition(|n| n.as_str() == Some(name)) {
+                list.remove(i);
+            }
             if new_key && list.is_empty() {
                 take(entry, key);
             }
@@ -951,6 +979,22 @@ mod tests {
         assert_eq!(
             i.skills.iter().map(String::as_str).collect::<Vec<_>>(),
             ["loop", "ship-pr"]
+        );
+    }
+
+    #[test]
+    fn a_kept_config_never_shows_in_debug() {
+        let undo = Undo::Restore {
+            file: PathBuf::from("/h/.claude.json"),
+            project: None,
+            name: "srv".into(),
+            index: 0,
+            config: json!({"headers": {"Authorization": "Bearer lin_api_secret"}}),
+        };
+        let shown = format!("{undo:?}");
+        assert!(
+            !shown.contains("lin_api_secret") && shown.contains("srv"),
+            "{shown}"
         );
     }
 

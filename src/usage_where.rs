@@ -531,6 +531,9 @@ pub struct Report {
     /// What was installed when it was made, so fixes name what can change.
     #[serde(skip)]
     pub installed: Installed,
+    /// Sessions each plugin (short name) loaded something in.
+    #[serde(skip)]
+    plugin_sessions: BTreeMap<String, u64>,
 }
 
 struct Cached {
@@ -699,6 +702,14 @@ fn report<'a>(
         r.context += s.context;
         let project = repos.root(&s.cwd).unwrap_or_else(|| s.cwd.clone());
         firsts.entry(project).or_default().push(s.first);
+        let plugins: BTreeSet<String> = s
+            .loaded
+            .keys()
+            .filter_map(|(kind, name)| plugin_of(kind, name))
+            .collect();
+        for p in plugins {
+            *r.plugin_sessions.entry(p).or_default() += 1;
+        }
         for ((kind, name), bytes) in &s.loaded {
             let name = &match kind {
                 Kind::File => repos.main(Path::new(name)).to_string_lossy().into_owned(),
@@ -994,6 +1005,12 @@ pub fn item_costs(report: &Report) -> Vec<ItemCost> {
     let mut plugins: BTreeMap<String, ItemCost> = BTreeMap::new();
     for s in &report.setup {
         let plugin = s.plugin.as_deref().map(|p| report.installed.plugin_id(p));
+        let plugin_sessions = s
+            .plugin
+            .as_ref()
+            .and_then(|p| report.plugin_sessions.get(p))
+            .copied()
+            .unwrap_or(0);
         let (kind, fix) = match s.kind {
             Kind::Skill => (
                 ItemKind::Skill,
@@ -1009,12 +1026,11 @@ pub fn item_costs(report: &Report) -> Vec<ItemCost> {
                 name: id.clone(),
                 plugin: None,
                 tokens_a_message: 0,
-                sessions_loaded: 0,
+                sessions_loaded: plugin_sessions,
                 last_used: None,
                 fix: Fix::PluginOff { id: id.clone() },
             });
             p.tokens_a_message += s.tokens;
-            p.sessions_loaded = p.sessions_loaded.max(s.sessions);
             p.last_used = p.last_used.max(s.last_used);
         }
         out.push(ItemCost {
@@ -1561,6 +1577,21 @@ mod tests {
             items
                 .windows(2)
                 .all(|w| w[0].tokens_a_message >= w[1].tokens_a_message)
+        );
+    }
+
+    #[test]
+    fn a_plugin_counts_each_session_any_of_its_parts_loaded_in() {
+        let mut a = Session::default();
+        a.load(Kind::Skill, "posthog:a", 400);
+        let mut b = Session::default();
+        b.load(Kind::Server, "plugin:posthog:posthog", 400);
+        let r = report([&a, &b], installed(), WORTH);
+        let items = item_costs(&r);
+        let plugin = items.iter().find(|i| i.kind == ItemKind::Plugin).unwrap();
+        assert_eq!(
+            (plugin.name.as_str(), plugin.sessions_loaded),
+            ("posthog@official", 2)
         );
     }
 
