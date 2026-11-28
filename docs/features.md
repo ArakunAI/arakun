@@ -918,7 +918,8 @@ again after a week) in its [data folder](storage-and-env.md).
   with its scripts, style sheets and pictures written into it; Export PNG saves a
   picture of the page as it shows. Open in your browser shows it outside Arakun, which
   is also the way to see it in a build without browser tabs. Pages are served from this
-  computer only, and only the files of `artifacts/`. Agents in any project read the
+  computer only, and only the files of `artifacts/`; each project has an address of its
+  own, so a page of one cannot read another's. Agents in any project read the
   guide with `arakun artifact docs` and check a page with `arakun artifact check`.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the

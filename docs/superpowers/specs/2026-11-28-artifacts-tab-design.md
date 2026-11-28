@@ -30,13 +30,14 @@ when the page is opened somewhere else.
    still a valid artifact. The kit is built from `artifacts-kit/` with esbuild;
    its `dist/` is committed and embedded, like `phone/dist`, so `cargo build`
    needs no Node.
-4. **A loopback server** in the app serves `artifacts/` and the kit:
-   `http://127.0.0.1:<port>/p/<n>/<file>`, `/s/<file>` for the artifacts that
-   ship with Arakun, and `/_kit/kit.js`. `file://` would
-   block modules, `fetch` and relative data. The server answers only `GET` and
-   `HEAD`, only for a `Host` of `127.0.0.1:<port>` (so a rebound DNS name is
-   refused), only files inside a registered `artifacts/` folder, and sends no
-   CORS headers.
+4. **Loopback servers** in the app serve the pages. Each `artifacts/` folder
+   gets a port of its own (`http://127.0.0.1:<port>/<file>`), and so do the
+   artifacts that ship with Arakun, so the browser keeps the pages of two
+   projects apart: one cannot read the other's files or saved state. Every
+   port also serves the kit at `/_kit/kit.js`. `file://` would block modules,
+   `fetch` and relative data. A server answers only `GET` and `HEAD`, only for
+   a `Host` of `127.0.0.1:<port>` (so a rebound DNS name is refused), only
+   files inside its folder, and sends no CORS headers.
 5. **The tab shows the page in Arakun's browser** (CEF) through a bare page
    host: `BrowserView` without its toolbar. In a build without the browser the
    tab still lists, creates and exports, and "Open in browser" shows the page in
