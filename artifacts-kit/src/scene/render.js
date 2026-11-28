@@ -31,7 +31,6 @@ import {
   LessEqualDepth,
   Matrix3,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -131,7 +130,7 @@ void main() {
 }`;
 
 // A segment as a screen-space ribbon: constant width in pixels, round ends
-// where a line ends or turns sharply, dashes measured in world units.
+// where a line ends or turns sharply, dashes measured in pixels along it.
 const LINE_VERTEX = /* glsl */ `
 attribute vec3 iA;
 attribute vec3 iB;
@@ -168,19 +167,22 @@ void main() {
 
 const LINE_FRAGMENT = /* glsl */ `
 uniform float uWidth;
+uniform float uDash;
 varying vec4 vColor;
 varying vec2 vPos;
 varying float vLen;
 varying vec2 vDash;
 void main() {
   float dx = vPos.x - clamp(vPos.x, 0.0, vLen);
-  float alpha = clamp(uWidth * 0.5 + 0.5 - length(vec2(dx, vPos.y)), 0.0, 1.0);
   if (vDash.y > 0.5) {
-    // 2 on, 3 off, as the old stroke-dasharray.
-    float m = mod(vDash.x, 5.0);
-    float w = max(fwidth(vDash.x), 1e-4);
-    alpha *= clamp(min(m, 2.0 - m) / w + 0.5, 0.0, 1.0);
+    // 2 on, 3 off, with round ends: the old stroke-dasharray. The distance
+    // along the line to the nearest dash stands in for the distance to the
+    // segment.
+    float q = mod(vDash.x, 5.0 * uDash);
+    if (q > 3.5 * uDash) q -= 5.0 * uDash;
+    dx = max(max(-q, q - 2.0 * uDash), 0.0);
   }
+  float alpha = clamp(uWidth * 0.5 + 0.5 - length(vec2(dx, vPos.y)), 0.0, 1.0);
   alpha *= vColor.a;
   if (alpha < 0.004) discard;
   gl_FragColor = vec4(vColor.rgb, alpha);
@@ -234,8 +236,9 @@ class LineBatch {
    * @param {number} alpha
    * @param {boolean} dashed
    * @param {number} flow dash periods the pattern has travelled
+   * @param {{ right: number[], up: number[], k: number, dash: number }} screen the view's axes, pixels per world unit and pixels per dash unit: dashes are measured on screen
    */
-  add(pts, closed, color, alpha, dashed, flow) {
+  add(pts, closed, color, alpha, dashed, flow, screen) {
     const n = pts.length / 3;
     const segs = closed ? n : n - 1;
     if (segs < 1) return;
@@ -254,10 +257,14 @@ class LineBatch {
       dirs[k * 3] = dx * inv;
       dirs[k * 3 + 1] = dy * inv;
       dirs[k * 3 + 2] = dz * inv;
+      if (dashed) {
+        const { right: r, up: u } = screen;
+        lens[k] = Math.hypot(dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2]) * screen.k;
+      }
     }
     const sharp = (a, b) =>
       dirs[a * 3] * dirs[b * 3] + dirs[a * 3 + 1] * dirs[b * 3 + 1] + dirs[a * 3 + 2] * dirs[b * 3 + 2] < 0.9;
-    let travelled = -flow * 5;
+    let travelled = -flow * 5 * screen.dash;
     for (let k = 0; k < segs; k++) {
       const [i, j] = [k * 3, ((k + 1) % n) * 3];
       const o = (this.count + k) * STRIDE;
@@ -337,13 +344,23 @@ export class SceneRenderer {
         ...this.shared,
       },
     });
-    // The depth of a fading solid, drawn before its color.
-    this.depthOnly = new MeshBasicMaterial({ colorWrite: false, transparent: true });
-    this.depthOnly.polygonOffset = true;
-    this.depthOnly.polygonOffsetFactor = 1.5;
-    this.depthOnly.polygonOffsetUnits = 2;
+    // The depth of a fading solid, drawn before its color. Each rendering
+    // uses its own shader here too, so both passes compute the same depth;
+    // one more unit back, so the color pass never loses a tie.
+    const depthOnly = (material) =>
+      Object.assign(material, {
+        colorWrite: false,
+        transparent: true,
+        polygonOffset: true,
+        polygonOffsetFactor: 1.5,
+        polygonOffsetUnits: 3,
+      });
+    this.depthOnly = {
+      line: depthOnly(this.faceMaterial.clone()),
+      lit: depthOnly(new MeshStandardMaterial()),
+    };
 
-    const lineUniforms = { uRes: { value: this.size }, uWidth: { value: LINE_WIDTH }, uBias: { value: 0 } };
+    const lineUniforms = { uRes: { value: this.size }, uWidth: { value: LINE_WIDTH }, uDash: { value: 1 }, uBias: { value: 0 } };
     const lineMaterial = (transparent) =>
       new ShaderMaterial({
         vertexShader: LINE_VERTEX,
@@ -452,6 +469,7 @@ export class SceneRenderer {
     mesh.receiveShadow = true;
     if (fading && !flat) {
       const pre = (slot.pre ??= this._twin());
+      pre.material = this.depthOnly[material === slot.face ? "line" : "lit"];
       pre.geometry = geometry;
       pre.matrix.copy(mesh.matrix);
       pre.matrixWorldNeedsUpdate = true;
@@ -462,7 +480,7 @@ export class SceneRenderer {
   }
 
   _twin() {
-    const pre = new Mesh(this.geometry.box(), this.depthOnly);
+    const pre = new Mesh(this.geometry.box(), this.depthOnly.line);
     pre.matrixAutoUpdate = false;
     pre.renderOrder = 0;
     this.root.add(pre);
@@ -490,6 +508,11 @@ export class SceneRenderer {
     this.shared.uBack.value.fromArray(view.back);
     this.shared.uSoft.value = palette.soft ? 1 : 0;
 
+    // Dashes are sized by the line, as the old stroke was: they scale with
+    // the picture, never with the camera.
+    const dash = lineWidth / LINE_WIDTH;
+    const screen = { right: view.right, up: view.up, k: SU * map.a * scale, dash };
+    this.lineUniforms.uDash.value = dash;
     for (const item of items) {
       this._shape(item, palette, mode);
       const fading = item.s._alpha < 0.999;
@@ -502,7 +525,7 @@ export class SceneRenderer {
         (pts, closed, side) => {
           const ink = inkFor(item, side);
           if (!ink) return;
-          batch.add(pts, closed, stroke(palette, ink), item.s._alpha * (quiet ? 0.35 : 1), item.s._dashed, item.s._flow);
+          batch.add(pts, closed, stroke(palette, ink), item.s._alpha * (quiet ? 0.35 : 1), item.s._dashed, item.s._flow, screen);
         },
         item.group,
       );
@@ -583,7 +606,14 @@ export class SceneRenderer {
       order,
       lit: tone,
     });
-    const filled = (name) => (typeof name === "string" ? fill(palette, name) : custom(palette, name.custom, 0));
+    // Under the light an accent fill is the accent itself: the tones that
+    // stand for shading in the line rendering would only wash it out.
+    const filled = (name) =>
+      typeof name !== "string"
+        ? custom(palette, name.custom, 0)
+        : mode === "lit" && name.startsWith("accent")
+          ? litColor(palette, { accent: true })
+          : fill(palette, name);
     switch (d.kind) {
       case "slab": {
         const [w, dp, h] = [d.hi[0] - d.lo[0], d.hi[1] - d.lo[1], d.hi[2] - d.lo[2]];
