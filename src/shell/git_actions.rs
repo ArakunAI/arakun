@@ -774,9 +774,9 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(6.))
-            .px(crate::ui::sp(14.))
-            .pt(crate::ui::sp(10.))
-            .pb(crate::ui::sp(4.))
+            .pl(crate::ui::sp(14.))
+            .pr(crate::ui::sp(8.))
+            .pt(crate::ui::sp(6.))
             .text_size(px(ui::TEXT_XS))
             .text_color(theme::text_subtle())
             .child(div().flex_1().child(plural(env.changes.len(), "file")))
@@ -789,7 +789,29 @@ impl Shell {
                 div()
                     .text_color(theme::diff_del())
                     .child(format!("-{removed}")),
-            );
+            )
+            .child({
+                let tree = self.panel.changes_tree;
+                ui::icon_button(
+                    "changes-tree",
+                    if tree {
+                        "left-to-right-list-bullet"
+                    } else {
+                        "folder-tree"
+                    },
+                    13.,
+                    if tree {
+                        "Show as a list"
+                    } else {
+                        "Show as a tree"
+                    },
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.panel.changes_tree = !this.panel.changes_tree;
+                    this.save(cx);
+                    cx.notify();
+                }))
+            });
         let current = self.current_change();
         let mut list = div()
             .id("changes")
@@ -805,17 +827,40 @@ impl Shell {
             .child(summary);
         // Rows are children of the list itself, so the arrow keys can scroll to
         // one by its place in `list_items`.
-        for item in list_items(&env.changes, &self.panel.changes_folded) {
+        for item in self.change_items() {
             list = list.child(match item {
                 ListItem::Header { side, rows, open } => {
                     self.render_change_section_header(side, &rows, open, cx)
                 }
-                ListItem::Row { side, i } => {
-                    self.render_change_row(i, &env.changes[i], side, current == Some((side, i)), cx)
-                }
+                ListItem::Folder {
+                    side,
+                    path,
+                    name,
+                    depth,
+                    rows,
+                    open,
+                } => self.render_change_folder(side, path, &name, depth, &rows, open, cx),
+                ListItem::Row { side, i, depth } => self.render_change_row(
+                    i,
+                    &env.changes[i],
+                    side,
+                    depth,
+                    current == Some((side, i)),
+                    cx,
+                ),
             });
         }
         list
+    }
+
+    /// The lines of the visible environment's Changes list, as they show.
+    fn change_items(&self) -> Vec<ListItem> {
+        let p = &self.panel;
+        list_items(
+            &self.env().changes,
+            &p.changes_folded,
+            p.changes_tree.then_some(&p.changes_folded_dirs),
+        )
     }
 
     /// The row of the Changes list whose diff is the active tab. A file in both
@@ -826,14 +871,14 @@ impl Shell {
             TabKind::Diff { path, .. } if self.strip.active()?.is_in(&env.path) => path,
             _ => return None,
         };
-        let matching: Vec<(ChangeSide, usize)> =
-            list_items(&env.changes, &self.panel.changes_folded)
-                .into_iter()
-                .filter_map(|item| match item {
-                    ListItem::Row { side, i } if env.changes[i].path == *open => Some((side, i)),
-                    _ => None,
-                })
-                .collect();
+        let matching: Vec<(ChangeSide, usize)> = self
+            .change_items()
+            .into_iter()
+            .filter_map(|item| match item {
+                ListItem::Row { side, i, .. } if env.changes[i].path == *open => Some((side, i)),
+                _ => None,
+            })
+            .collect();
         let cursor = self
             .panel
             .changes_cursor
@@ -905,12 +950,12 @@ impl Shell {
         if k.modifiers.modified() || !self.panel.changes_focus.is_focused(window) {
             return;
         }
-        let items = list_items(&self.env().changes, &self.panel.changes_folded);
+        let items = self.change_items();
         let rows: Vec<(usize, ChangeSide, usize)> = items
             .iter()
             .enumerate()
             .filter_map(|(at, item)| match item {
-                ListItem::Row { side, i } => Some((at, *side, *i)),
+                ListItem::Row { side, i, .. } => Some((at, *side, *i)),
                 _ => None,
             })
             .collect();
@@ -1046,16 +1091,175 @@ impl Shell {
             .into_any_element()
     }
 
+    /// A folder of the tree: folds on click, and has the section's actions
+    /// for every file under it on hover.
+    #[allow(clippy::too_many_arguments)]
+    fn render_change_folder(
+        &self,
+        side: ChangeSide,
+        path: String,
+        name: &str,
+        depth: usize,
+        rows: &[usize],
+        open: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let env = self.env();
+        let idle = env.git_busy.is_none();
+        let files: Vec<String> = rows.iter().map(|&i| env.changes[i].path.clone()).collect();
+        let changes: Vec<git::Change> = rows.iter().map(|&i| env.changes[i].clone()).collect();
+        let n = rows.len();
+        let id = SharedString::from(format!("change-dir-{side:?}-{path}"));
+        let group = SharedString::from(format!("{id}-group"));
+        let action = |what: &'static str, icon_name: &'static str, label: String| {
+            div()
+                .id(SharedString::from(format!("{id}-{what}")))
+                .map(|d| ui::labelled(d, gpui::Role::Button, label))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(20.))
+                .rounded(crate::ui::rad(4.))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::fill_selected()))
+                .child(icon(icon_name, 13.).text_color(theme::text_subtle()))
+        };
+        let mut actions = div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .flex()
+            .invisible()
+            .group_hover(group.clone(), |s| s.visible())
+            .items_center()
+            .gap(crate::ui::sp(2.))
+            .when(!idle, |d| d.opacity(0.4));
+        match side {
+            ChangeSide::Staged => {
+                actions = actions.child(
+                    action(
+                        "unstage",
+                        "minus-sign",
+                        format!("Unstage everything in {name}"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.set_staged(files.clone(), false, cx);
+                    })),
+                );
+            }
+            ChangeSide::Unstaged => {
+                actions = actions
+                    .child(
+                        action("discard", "undo", format!("Discard everything in {name}…"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.confirm_discard_all(changes.clone(), window, cx);
+                            })),
+                    )
+                    .child(
+                        action("stage", "add01", format!("Stage everything in {name}")).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.set_staged(files.clone(), true, cx);
+                            }),
+                        ),
+                    );
+            }
+        }
+        div()
+            .id(id)
+            .map(|d| {
+                ui::labelled(
+                    d,
+                    gpui::Role::Button,
+                    format!("{path}, {}", plural(n, "file")),
+                )
+            })
+            .aria_expanded(open)
+            .group(group.clone())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .h(px(26.))
+            .mx(crate::ui::sp(6.))
+            .pl(crate::ui::sp(indent(depth)))
+            .pr(crate::ui::sp(8.))
+            .rounded(crate::ui::rad(4.))
+            .text_size(px(ui::TEXT_MD))
+            .text_color(theme::text_muted())
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(18.))
+                    .ml(px(-2.))
+                    .child(
+                        icon(
+                            if open {
+                                "arrow-down01"
+                            } else {
+                                "arrow-right01"
+                            },
+                            12.,
+                        )
+                        .text_color(theme::text_subtle()),
+                    ),
+            )
+            .child(
+                icon("folder01", 14.)
+                    .flex_none()
+                    .text_color(theme::text_subtle()),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(name.to_string()))
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .items_center()
+                    .h(px(20.))
+                    .min_w(px(44.))
+                    .child(
+                        div()
+                            .text_size(px(ui::TEXT_XS))
+                            .text_color(theme::text_faint())
+                            .group_hover(group, |s| s.invisible())
+                            .child(n.to_string()),
+                    )
+                    .child(actions),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let key = (side, path.clone());
+                let folded = &mut this.panel.changes_folded_dirs;
+                if !folded.remove(&key) {
+                    folded.insert(key);
+                }
+                cx.notify();
+            }))
+            .into_any_element()
+    }
+
     /// One file of a section: opens its diff, with the section's actions on hover.
     fn render_change_row(
         &self,
         i: usize,
         c: &git::Change,
         side: ChangeSide,
+        depth: Option<usize>,
         current: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (dir, file) = c.path.rsplit_once('/').unwrap_or(("", &c.path));
+        // In the tree its folder is the row above; the flat list names it.
+        let dir = if depth.is_some() { "" } else { dir };
         let (letter, color, kind): (&str, Hsla, &str) = match c.kind {
             ChangeKind::Modified => ("M", theme::warn().into(), "modified"),
             ChangeKind::Added => ("A", theme::diff_add().into(), "added"),
@@ -1138,7 +1342,13 @@ impl Shell {
             .h(px(26.))
             .flex_none()
             .mx(crate::ui::sp(6.))
-            .px(crate::ui::sp(8.))
+            // In the tree a file's icon lines up with its sibling folders' icons,
+            // past the chevron they have.
+            .pl(crate::ui::sp(match depth {
+                Some(d) => indent(d) + CHEVRON,
+                None => indent(0),
+            }))
+            .pr(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
             .text_size(px(ui::TEXT_MD))
             .cursor_pointer()
@@ -1233,6 +1443,15 @@ impl Shell {
     }
 }
 
+/// The width of a folder's chevron and the gap after it.
+const CHEVRON: f32 = 24.;
+
+/// The left padding of a tree row `depth` deep, before `ui::sp`: one step
+/// per level.
+fn indent(depth: usize) -> f32 {
+    8. + 14. * depth as f32
+}
+
 /// The element ids of a row and its stage button, apart for each section,
 /// since a file can show in both.
 struct RowIds {
@@ -1264,13 +1483,34 @@ enum ListItem {
         rows: Vec<usize>,
         open: bool,
     },
-    /// File `i` of the changes, in `side`'s section.
-    Row { side: ChangeSide, i: usize },
+    /// A folder of the tree, `depth` deep: `path` from the repository's top,
+    /// `name` the part it shows (folders with one folder in them and no files
+    /// join theirs, `src/net`), and the indexes of every file under it.
+    Folder {
+        side: ChangeSide,
+        path: String,
+        name: String,
+        depth: usize,
+        rows: Vec<usize>,
+        open: bool,
+    },
+    /// File `i` of the changes, in `side`'s section: `depth` deep in the tree,
+    /// or `None` in the flat list, which shows its folder beside it.
+    Row {
+        side: ChangeSide,
+        i: usize,
+        depth: Option<usize>,
+    },
 }
 
 /// The lines of the Changes list: each section with files, its title, then
-/// its files unless it is folded.
-fn list_items(changes: &[git::Change], folded: &HashSet<ChangeSide>) -> Vec<ListItem> {
+/// its files unless it is folded. `tree` holds the folded folders when the
+/// files show as a tree of folders, and is `None` for a flat list.
+fn list_items(
+    changes: &[git::Change],
+    folded: &HashSet<ChangeSide>,
+    tree: Option<&HashSet<(ChangeSide, String)>>,
+) -> Vec<ListItem> {
     let mut items = Vec::new();
     for side in [ChangeSide::Staged, ChangeSide::Unstaged] {
         let rows = section(changes, side);
@@ -1279,15 +1519,98 @@ fn list_items(changes: &[git::Change], folded: &HashSet<ChangeSide>) -> Vec<List
             continue;
         }
         let open = !folded.contains(&side);
-        let files: Vec<ListItem> = if open {
-            rows.iter().map(|&i| ListItem::Row { side, i }).collect()
-        } else {
-            Vec::new()
-        };
+        let mut files = Vec::new();
+        if open {
+            match tree {
+                Some(folded_dirs) => {
+                    let mut root = Dir::default();
+                    for &i in &rows {
+                        root.add(&changes[i].path, i);
+                    }
+                    root.emit(side, "", 0, folded_dirs, &mut files);
+                }
+                None => files.extend(rows.iter().map(|&i| ListItem::Row {
+                    side,
+                    i,
+                    depth: None,
+                })),
+            }
+        }
         items.push(ListItem::Header { side, rows, open });
         items.extend(files);
     }
     items
+}
+
+/// A folder of the Changes tree while it is built: its folders by name, and
+/// the indexes of the files right in it.
+#[derive(Default)]
+struct Dir {
+    dirs: std::collections::BTreeMap<String, Dir>,
+    files: Vec<usize>,
+}
+
+impl Dir {
+    fn add(&mut self, path: &str, i: usize) {
+        match path.split_once('/') {
+            Some((dir, rest)) => self.dirs.entry(dir.to_string()).or_default().add(rest, i),
+            None => self.files.push(i),
+        }
+    }
+
+    /// Every file under this folder.
+    fn all(&self, out: &mut Vec<usize>) {
+        for d in self.dirs.values() {
+            d.all(out);
+        }
+        out.extend(&self.files);
+    }
+
+    /// Writes this folder's folders, then its files, `depth` deep.
+    fn emit(
+        &self,
+        side: ChangeSide,
+        prefix: &str,
+        depth: usize,
+        folded: &HashSet<(ChangeSide, String)>,
+        out: &mut Vec<ListItem>,
+    ) {
+        for (name, mut dir) in &self.dirs {
+            let mut name = name.clone();
+            while dir.files.is_empty()
+                && dir.dirs.len() == 1
+                && let Some((inner, d)) = dir.dirs.iter().next()
+            {
+                name = format!("{name}/{inner}");
+                dir = d;
+            }
+            let path = if prefix.is_empty() {
+                name.clone()
+            } else {
+                format!("{prefix}/{name}")
+            };
+            let mut rows = Vec::new();
+            dir.all(&mut rows);
+            rows.sort_unstable();
+            let open = !folded.contains(&(side, path.clone()));
+            out.push(ListItem::Folder {
+                side,
+                path: path.clone(),
+                name,
+                depth,
+                rows,
+                open,
+            });
+            if open {
+                dir.emit(side, &path, depth + 1, folded, out);
+            }
+        }
+        out.extend(self.files.iter().map(|&i| ListItem::Row {
+            side,
+            i,
+            depth: Some(depth),
+        }));
+    }
 }
 
 /// Where `key` moves in a list of `len` rows from row `at`, if it moves.
@@ -1411,7 +1734,7 @@ mod tests {
             change("a.rs", ChangeKind::Modified, true, true),
             change("b.rs", ChangeKind::Modified, false, true),
         ];
-        let open = list_items(&changes, &HashSet::new());
+        let open = list_items(&changes, &HashSet::new(), None);
         assert_eq!(
             open,
             [
@@ -1422,7 +1745,8 @@ mod tests {
                 },
                 ListItem::Row {
                     side: ChangeSide::Staged,
-                    i: 0
+                    i: 0,
+                    depth: None
                 },
                 ListItem::Header {
                     side: ChangeSide::Unstaged,
@@ -1431,15 +1755,17 @@ mod tests {
                 },
                 ListItem::Row {
                     side: ChangeSide::Unstaged,
-                    i: 0
+                    i: 0,
+                    depth: None
                 },
                 ListItem::Row {
                     side: ChangeSide::Unstaged,
-                    i: 1
+                    i: 1,
+                    depth: None
                 },
             ]
         );
-        let folded = list_items(&changes, &HashSet::from([ChangeSide::Staged]));
+        let folded = list_items(&changes, &HashSet::from([ChangeSide::Staged]), None);
         assert_eq!(folded.len(), 4);
         assert_eq!(
             folded[0],
@@ -1449,7 +1775,67 @@ mod tests {
                 open: false
             }
         );
-        assert!(list_items(&[], &HashSet::new()).is_empty());
+        assert!(list_items(&[], &HashSet::new(), None).is_empty());
+    }
+
+    /// The tree's lines of the Changes section, as `(depth, text)`: a folder
+    /// as `name/` with its file count, a file by its path.
+    fn tree(changes: &[git::Change], folded: &[&str]) -> Vec<(usize, String)> {
+        let folded: HashSet<(ChangeSide, String)> = folded
+            .iter()
+            .map(|p| (ChangeSide::Unstaged, p.to_string()))
+            .collect();
+        list_items(changes, &HashSet::new(), Some(&folded))
+            .into_iter()
+            .filter_map(|item| match item {
+                ListItem::Folder {
+                    name, depth, rows, ..
+                } => Some((depth, format!("{name}/ {}", rows.len()))),
+                ListItem::Row { i, depth, .. } => Some((depth.unwrap(), changes[i].path.clone())),
+                ListItem::Header { .. } => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_tree_joins_lone_folders_and_lists_folders_before_files() {
+        let changes = [
+            change("README.md", ChangeKind::Modified, false, true),
+            change("src/net/client.rs", ChangeKind::Modified, false, true),
+            change("src/net/retry.rs", ChangeKind::Modified, false, true),
+            change("src/main.rs", ChangeKind::Modified, false, true),
+            change("docs/guide/intro.md", ChangeKind::Deleted, false, true),
+        ];
+        let lines = tree(&changes, &[]);
+        let want: Vec<(usize, String)> = [
+            (0, "docs/guide/ 1"),
+            (1, "docs/guide/intro.md"),
+            (0, "src/ 3"),
+            (1, "net/ 2"),
+            (2, "src/net/client.rs"),
+            (2, "src/net/retry.rs"),
+            (1, "src/main.rs"),
+            (0, "README.md"),
+        ]
+        .into_iter()
+        .map(|(d, t)| (d, t.to_string()))
+        .collect();
+        assert_eq!(lines, want);
+    }
+
+    #[test]
+    fn a_folded_folder_hides_what_is_under_it() {
+        let changes = [
+            change("src/net/client.rs", ChangeKind::Modified, false, true),
+            change("src/main.rs", ChangeKind::Modified, false, true),
+        ];
+        let lines = tree(&changes, &["src/net"]);
+        let want: Vec<(usize, String)> = [(0, "src/ 2"), (1, "net/ 1"), (1, "src/main.rs")]
+            .into_iter()
+            .map(|(d, t)| (d, t.to_string()))
+            .collect();
+        assert_eq!(lines, want);
+        assert_eq!(tree(&changes, &["src"]), [(0, "src/ 2".to_string())]);
     }
 
     #[test]

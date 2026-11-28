@@ -19,6 +19,10 @@ pub(super) struct Panel {
     /// The row of the Changes list opened last: a file shows in both sections,
     /// so its path alone can't say which row the arrow keys move from.
     pub changes_cursor: Option<(ChangeSide, String)>,
+    /// The Changes tab groups files by folder; saved with the layout.
+    pub changes_tree: bool,
+    /// Folders of the Changes tree folded shut, by section and path.
+    pub changes_folded_dirs: std::collections::HashSet<(ChangeSide, String)>,
     /// The Customize panel, while it is open in the Workspace panel's place.
     pub customize: Option<(Entity<CustomizeView>, Subscription)>,
     /// The tab Customize shows: on Sidebar, the rail is being arranged.
@@ -41,6 +45,8 @@ impl Panel {
             changes_focus,
             changes_scroll: ScrollHandle::new(),
             changes_cursor: None,
+            changes_tree: layout.changes_tree,
+            changes_folded_dirs: Default::default(),
             customize: None,
             customize_tab: CustomizeTab::Colors,
             slide: Default::default(),
