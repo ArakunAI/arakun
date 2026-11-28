@@ -6,6 +6,7 @@ use gpui::{AppContext, Context, Entity, Subscription, Window};
 
 use super::Shell;
 use crate::agent::AgentKind;
+use crate::artifacts_view::{ArtifactsEvent, ArtifactsView};
 use crate::branches_view::BranchesView;
 use crate::ci::Ci;
 use crate::cloudflare_view::CloudflareView;
@@ -41,6 +42,7 @@ pub(super) struct TabViews {
     pub usage: Entity<UsageView>,
     pub gallery: Entity<GalleryView>,
     pub iso: Entity<IsoView>,
+    pub artifacts: Entity<ArtifactsView>,
     _subs: Vec<Subscription>,
 }
 
@@ -67,6 +69,7 @@ impl TabViews {
         let usage = cx.new(UsageView::new);
         let gallery = cx.new(GalleryView::new);
         let iso = cx.new(IsoView::new);
+        let artifacts = cx.new(ArtifactsView::new);
         let subs = vec![
             cx.subscribe_in(&runs, window, |this, _, ev, window, cx| {
                 this.on_runs_event(ev, window, cx)
@@ -125,6 +128,27 @@ impl TabViews {
                 }
                 UsageEvent::Open(place) => this.open_usage_place(place, window, cx),
             }),
+            // New artifact and Change in the Artifacts tab start sessions; a link
+            // of a page that wants a tab of its own gets a browser tab.
+            cx.subscribe_in(&artifacts, window, |this, _, ev, window, cx| {
+                let env = this.env().path.clone();
+                match ev {
+                    ArtifactsEvent::Ask { title, prompt } => {
+                        this.start_session_in(
+                            &env,
+                            model::default_agent(),
+                            title.clone().into(),
+                            prompt.clone(),
+                            true,
+                            window,
+                            cx,
+                        );
+                    }
+                    ArtifactsEvent::Browse(url) => {
+                        this.push_browser_tab(&env, url.clone(), true, false, window, cx);
+                    }
+                }
+            }),
             // New scene and Change in the Isometric tab start sessions.
             cx.subscribe_in(&iso, window, |this, _, ev, window, cx| match ev {
                 IsoEvent::Ask { title, prompt } => {
@@ -156,6 +180,7 @@ impl TabViews {
             usage,
             gallery,
             iso,
+            artifacts,
             _subs: subs,
         }
     }
@@ -177,6 +202,7 @@ impl TabViews {
             TabKind::Usage => self.usage.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Gallery => self.gallery.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Isometric => self.iso.update(cx, |v, cx| v.focus(window, cx)),
+            TabKind::Artifacts => self.artifacts.update(cx, |v, cx| v.focus(window, cx)),
             _ => {}
         }
     }

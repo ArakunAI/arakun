@@ -224,6 +224,9 @@ Usage:
   arakun seat rm <name>        forget a seat
   arakun mem …                 memory agents keep across sessions: save, search,
                                get, context, list, forget (arakun mem help)
+  arakun artifact …            artifacts (HTML pages in artifacts/): list,
+                               check, url, export, docs, example (arakun
+                               artifact help)
   arakun iso …                 isometric scenes (.rhai): render, svg, anim,
                                check, docs, example (arakun iso help)
   arakun peer-review <goal>    use one review paired in Teams for this

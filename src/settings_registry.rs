@@ -698,7 +698,7 @@ pub static ALL: &[Entry] = &[
         hint: "Tabs the sidebar shows once they are on, in every project.",
         section: S::Tabs,
         card: "Arakun",
-        keywords: "sidebar views rail github notes memory usage cloudflare posthog linear doop isometric phone servers automations",
+        keywords: "sidebar views rail github notes memory usage cloudflare posthog linear doop isometric artifacts phone servers automations",
         switch: None,
     },
     Entry {

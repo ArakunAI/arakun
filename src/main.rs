@@ -10,6 +10,8 @@ mod a11y_lint;
 mod account_view;
 mod app_menu;
 mod arakun_teams;
+mod artifacts;
+mod artifacts_view;
 mod ascii_face;
 mod automations_view;
 mod background;

@@ -109,6 +109,9 @@ impl Shell {
         if req.cmd == "ls" {
             return Reply::ok(self.listing());
         }
+        if req.cmd == "artifact" {
+            return self.artifact_url(&req);
+        }
         // `arakun` run again while this one holds the state: it exits and
         // this window comes up instead.
         if req.cmd == "focus" {
@@ -569,6 +572,27 @@ impl Shell {
         };
         crate::background::show(window);
         reply
+    }
+
+    /// `arakun artifact url <file>`: where this app serves the artifact. Only
+    /// for a page of an environment that is open here.
+    fn artifact_url(&self, req: &Request) -> Reply {
+        let (Some("url"), Some(file)) = (
+            req.args.first().map(String::as_str),
+            req.args.get(1).map(PathBuf::from),
+        ) else {
+            return Reply::err("usage: arakun artifact url <file.html>");
+        };
+        let Some(env) = self.env_for(&file) else {
+            return Reply::err(format!(
+                "{} is not in a project that is open in Arakun",
+                file.display()
+            ));
+        };
+        match crate::artifacts::url(&env, &file) {
+            Ok(url) => Reply::ok(url),
+            Err(e) => Reply::err(e),
+        }
     }
 
     fn listing(&self) -> String {
