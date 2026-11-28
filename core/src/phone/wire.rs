@@ -649,8 +649,17 @@ impl OtherPlans {
     }
 
     /// Reads them again where they are stale. Reads files and the network;
-    /// keep it off the main thread.
+    /// keep it off the main thread. One at a time: a read that started
+    /// earlier but ended later would put older numbers back. A call while
+    /// another runs returns at once, and that one's numbers follow.
     pub fn refresh() {
+        static RUNNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _running = match RUNNING.try_lock() {
+            Ok(g) => g,
+            // A read that panicked holds nothing that needs undoing.
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return,
+        };
         cliproxy::refresh(false);
         opencode_plan::refresh();
         devin_plan::refresh();
