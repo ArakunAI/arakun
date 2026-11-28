@@ -32,6 +32,9 @@ pub struct State {
     pub panel_w: f32,
     #[serde(default = "yes")]
     pub arcade: bool,
+    /// The Changes tab groups files by folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changes_tree: bool,
     /// `theme::DiffPalette` id.
     #[serde(default)]
     pub diff_palette: String,
@@ -267,6 +270,7 @@ pub struct Layout {
     pub rail_w: f32,
     pub panel_w: f32,
     pub arcade: bool,
+    pub changes_tree: bool,
     pub diff_palette: crate::theme::DiffPalette,
     pub glass: bool,
     pub contrast: crate::theme::Contrast,
@@ -1327,6 +1331,7 @@ pub fn snapshot_with(
         rail_w: layout.rail_w,
         panel_w: layout.panel_w,
         arcade: layout.arcade,
+        changes_tree: layout.changes_tree,
         diff_palette: layout.diff_palette.id().to_string(),
         glass: layout.glass,
         contrast: layout.contrast.id().to_string(),
@@ -1603,6 +1608,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
         },
         panel_w: state.panel_w,
         arcade: state.arcade,
+        changes_tree: state.changes_tree,
         diff_palette: crate::theme::DiffPalette::from_id(&state.diff_palette),
         glass: state.glass,
         contrast: crate::theme::Contrast::from_id(&state.contrast),
@@ -2155,6 +2161,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2189,6 +2196,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2221,6 +2229,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2237,6 +2246,33 @@ mod tests {
             (layout.grays, layout.type_scale),
             (crate::theme::Grays::Soft, crate::ui::TypeScale::Comfortable)
         );
+    }
+
+    #[test]
+    fn changes_tree_choice_survives_a_restart() {
+        let state: State = serde_json::from_str("{}").unwrap();
+        assert!(!state.changes_tree, "older state files show a flat list");
+        let layout = Layout {
+            dock_open: false,
+            dock_height: DOCK_HEIGHT,
+            rail_open: true,
+            panel_open: true,
+            rail_w: RAIL_W,
+            panel_w: PANEL_W,
+            arcade: false,
+            changes_tree: true,
+            diff_palette: crate::theme::DiffPalette::Default,
+            glass: false,
+            contrast: crate::theme::Contrast::System,
+            grays: crate::theme::Grays::Soft,
+            type_scale: crate::ui::TypeScale::Comfortable,
+            rail_usage: [true; 4],
+            ui_zoom: 100,
+            window: None,
+        };
+        let (_, _, layout, _, _) =
+            restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
+        assert!(layout.changes_tree);
     }
 
     #[test]
@@ -2257,6 +2293,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2289,6 +2326,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2324,6 +2362,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2407,6 +2446,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2456,6 +2496,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2532,6 +2573,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2618,6 +2660,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2671,6 +2714,7 @@ mod tests {
             rail_w: RAIL_W,
             panel_w: PANEL_W,
             arcade: false,
+            changes_tree: false,
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,

@@ -864,7 +864,7 @@ impl Shell {
                 _ => {}
             });
         let rail = rail::Rail::new(&layout, cx);
-        let panel = panel::Panel::new(&layout);
+        let panel = panel::Panel::new(&layout, cx.focus_handle());
         let notes_input = cx.new(|cx| TextInput::new("Add a note and press Enter...", cx));
         let notes_input_sub = cx.subscribe(&notes_input, |this, input, ev: &InputEvent, cx| {
             if let InputEvent::Submit = ev {
@@ -1467,6 +1467,7 @@ impl Shell {
             rail_w: self.rail.width,
             panel_w: self.panel.width,
             arcade: self.arcade,
+            changes_tree: self.panel.changes_tree,
             diff_palette: theme::diff_palette(),
             glass: theme::glass_chosen(),
             contrast: theme::contrast_setting(),
