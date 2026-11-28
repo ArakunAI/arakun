@@ -707,6 +707,29 @@ again after a week) in its [data folder](storage-and-env.md).
   with no change; GitHub's rate limit pauses it for half an hour. `arakun server`
   does the same.
 
+  *Tasks on the pull request.* When a mention or a reply starts with one of these
+  words (in any case, after `@Arakun` in a mention), Arakun works on the issue's
+  open pull request instead of the issue:
+
+  | Words | Task |
+  | -- | -- |
+  | `fix comments` | Address the open review threads, then push |
+  | `fix checks` | Read the failing checks' logs, fix them, then push |
+  | `update branch` | Merge the base branch in, settle the conflicts, then push |
+
+  Anything else works on the issue as before. Words after the task, as in `fix
+  comments: skip the naming nits`, go to the agent as a note. Arakun reads the pull
+  request, its open review threads and the end of each failing check's log (up to
+  four) with `gh` on the computer, and the prompt is the GitHub tab's for that task,
+  ending with a push to the same pull request. The review comments and logs go into
+  it marked as data, since anyone can write them. A mention starts a session in the
+  pull request's environment, and the issue hears ``Started `fix checks` in
+  {project} on {computer}, …``. A reply goes to the session as its next message, or
+  continues it once it ended, and the issue hears ``Starting `fix checks` on pull
+  request #{number}.`` before the usual line. Without an open pull request, or when
+  `gh` can't read it, nothing starts and the issue hears why. `arakun server` does
+  the same.
+
   *Talking to the session.* A reply in Linear from the person who delegated goes to
   the session as a new message, and the issue hears at once that it was passed on
   and what it waits behind (the current turn, a permission or a secret), so Linear

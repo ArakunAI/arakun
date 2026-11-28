@@ -26,6 +26,7 @@ use crate::linear::delegation::{
 use crate::linear::issues::{self, Detail};
 use crate::linear::pr::{self, OpenPr};
 use crate::linear::runs::{Added, Remember, ReportKind, Run, RunState};
+use crate::linear::task::{self, Prepared, Target, Task, no_pr_line};
 use crate::linear::uploads::{self, Fetched};
 use crate::linear::{ApiError, Session, prompt};
 use crate::phone::linear::{Delivery, DeliveryKind, GuidanceRule};
@@ -496,6 +497,10 @@ impl Shell {
         });
         match found {
             Err(e) => self.linear_fail(&start, no_env_line(&e), window, cx),
+            // A task needs the pull request: no environment without one.
+            Ok(None) if asked(&detail) != Task::Issue => {
+                self.linear_fail(&start, no_pr_line(asked(&detail)), window, cx)
+            }
             // No other name: it would not reach the pull request.
             Ok(Some((p, branch))) => {
                 start.pr = Some(p);
@@ -597,39 +602,53 @@ impl Shell {
         let sign_in = crate::linear::session_for(&sessions, &start.organization).cloned();
         let env = env_path.clone();
         let mut with_files = detail.clone();
+        // What the mention asked for on the pull request, read from GitHub here.
+        let mention = detail.mention.as_ref().map(|m| m.body.clone());
+        let target = start.pr.as_ref().map(|p| Target {
+            dir: env_path.clone(),
+            pr: p.url.clone(),
+            identifier: detail.issue.identifier.clone(),
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let (detail, files) = cx
+            let (detail, files, prepared) = cx
                 .background_spawn(crate::guard::task_or(
                     async move {
+                        let prepared = mention
+                            .as_deref()
+                            .and_then(|m| task::prepare(m, target.as_ref()));
                         let files = match &sign_in {
+                            // A task works on the pull request, not the issue's files.
+                            _ if prepared.is_some() => Fetched::default(),
                             Some(s) => issues::fetch_uploads(s, &env, &mut with_files),
                             None => uploads::unfetched(&with_files),
                         };
-                        (with_files, files)
+                        (with_files, files, prepared)
                     },
                     // The issue as read, with Linear's links.
                     move |_| {
                         let files = uploads::unfetched(&detail);
-                        (detail, files)
+                        (detail, files, Some(Err(HIT_AN_ERROR.to_string())))
                     },
                 ))
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.linear_begin(start, detail, files, project, env_path, branch, window, cx)
+                let at = (project, env_path, branch);
+                this.linear_begin(start, detail, files, prepared, at, window, cx)
             });
         })
         .detach();
     }
 
+    /// `prepared` is the task the mention asked for on the pull request.
+    /// `at` is the project, the environment and its branch.
     #[allow(clippy::too_many_arguments)]
     fn linear_begin(
         &mut self,
         start: Start,
         detail: Detail,
         files: Fetched,
-        project: PathBuf,
-        env_path: PathBuf,
-        branch: String,
+        prepared: Option<Result<Prepared, String>>,
+        (project, env_path, branch): (PathBuf, PathBuf, String),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -639,6 +658,11 @@ impl Shell {
             }
             return;
         }
+        let prepared = match prepared {
+            Some(Err(line)) => return self.linear_fail(&start, line, window, cx),
+            Some(Ok(p)) => Some(p),
+            None => None,
+        };
         // Making the environment takes a while; the switch or the mapping
         // may have changed since the guard said yes.
         let again = self.linear_guard(&start.organization, &detail, start.picked.as_deref());
@@ -666,7 +690,11 @@ impl Shell {
             settings.settle_in(env);
         }
         let title = prompt::title(&detail).into();
-        let text = prompt::delegated(&detail, &start.guidance, &files, start.pr.as_ref());
+        let asked = prepared.as_ref().map_or(Task::Issue, |p| p.task);
+        let text = match prepared {
+            Some(p) => p.prompt,
+            None => prompt::delegated(&detail, &start.guidance, &files, start.pr.as_ref()),
+        };
         let started =
             self.start_session_with(&env_path, agent, title, text, false, Vec::new(), window, cx);
         let Some(session) = started else {
@@ -684,7 +712,7 @@ impl Shell {
         }
         self.linear_save();
         self.linear_watch(cx);
-        let line = started_line(&name, &computer(), &branch, start.pr.as_ref());
+        let line = started_line(&name, &computer(), &branch, start.pr.as_ref(), asked);
         self.linear_report_started(&start.agent_session, line, cx);
         // Linear shows the pull request from the start: no need to wait for
         // the session or the CI view to find it.
@@ -779,4 +807,12 @@ impl Shell {
         }))
         .detach();
     }
+}
+
+/// What the mention that started a run asked for.
+fn asked(detail: &Detail) -> Task {
+    detail
+        .mention
+        .as_ref()
+        .map_or(Task::Issue, |m| task::task(&m.body).0)
 }
