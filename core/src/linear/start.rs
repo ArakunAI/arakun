@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::delegation::Refusal;
 use super::pr::OpenPr;
 use super::prompt;
+use super::task::Task;
 use crate::phone::linear::Delivery;
 
 /// The most characters of a reason shown in Linear: git and Linear can say a lot.
@@ -143,10 +144,21 @@ pub fn refusal_line(r: &Refusal, computer: &str) -> String {
 }
 
 /// `pr` is the open pull request the session continues on, when there is one.
-pub fn started_line(project: &str, computer: &str, branch: &str, pr: Option<&OpenPr>) -> String {
+/// `task` is what the mention asked for: a task on the pull request is named.
+pub fn started_line(
+    project: &str,
+    computer: &str,
+    branch: &str,
+    pr: Option<&OpenPr>,
+    task: Task,
+) -> String {
+    let what = match task {
+        Task::Issue => String::new(),
+        task => format!(" `{}`", task.words()),
+    };
     match pr {
         Some(pr) => format!(
-            "Started in {project} on {computer}, on the branch {branch} of the open pull \
+            "Started{what} in {project} on {computer}, on the branch {branch} of the open pull \
              request #{}.",
             pr.number
         ),
@@ -307,7 +319,7 @@ mod tests {
     #[test]
     fn the_started_line_names_the_project_computer_and_branch() {
         assert_eq!(
-            started_line("arakun", "rik-mac", "rik/eng-412-fix", None),
+            started_line("arakun", "rik-mac", "rik/eng-412-fix", None, Task::Issue),
             "Started in arakun on rik-mac, on the branch rik/eng-412-fix."
         );
         let pr = OpenPr {
@@ -316,9 +328,26 @@ mod tests {
             branch: "rik/eng-412-fix".into(),
         };
         assert_eq!(
-            started_line("arakun", "rik-mac", "rik/eng-412-fix", Some(&pr)),
+            started_line(
+                "arakun",
+                "rik-mac",
+                "rik/eng-412-fix",
+                Some(&pr),
+                Task::Issue
+            ),
             "Started in arakun on rik-mac, on the branch rik/eng-412-fix of the open pull \
              request #7."
+        );
+        assert_eq!(
+            started_line(
+                "arakun",
+                "rik-mac",
+                "rik/eng-412-fix",
+                Some(&pr),
+                Task::FixChecks
+            ),
+            "Started `fix checks` in arakun on rik-mac, on the branch rik/eng-412-fix of the \
+             open pull request #7."
         );
     }
 
