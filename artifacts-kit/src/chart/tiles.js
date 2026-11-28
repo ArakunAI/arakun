@@ -4,6 +4,7 @@
 
 import { addStyle, errorPanel, h, s } from "../dom.js";
 import { MONO, SANS } from "../fonts.js";
+import { preferLook } from "../looks.js";
 import { flowPage, onLayout, prepare } from "../page.js";
 import { chart, place, resolveMount } from "./index.js";
 import { describeDelta } from "./model.js";
@@ -100,7 +101,7 @@ function buildStat(spec) {
 
 /**
  * Lays stats and charts out in a grid.
- * @param {{ title?: string, subtitle?: string, columns?: number, mount?: Element|string|null }} options
+ * @param {{ title?: string, subtitle?: string, columns?: number, look?: "arakun"|"paper", mount?: Element|string|null }} options
  * @param {(Element|object)[]} items elements from `chart` and `stat`, or their specs
  * @returns {HTMLElement}
  */
@@ -109,6 +110,7 @@ export function dashboard(options, items) {
   options = options ?? {};
   prepare();
   addStyle("tiles", STYLE);
+  if (options.look) preferLook(options.look);
   const columns = Math.min(Math.max(Math.round(Number(options.columns ?? 4)) || 4, 1), 6);
   const grid = h("div", { class: "ak-grid" });
   const el = h("section", { class: "ak-dash" });

@@ -94,8 +94,16 @@ export function place(el, mount, asked, kind = "chart") {
   }
 }
 
+/** A series' own color counts only when the browser reads it as one color. */
+function checkColors(m) {
+  for (const sr of m.series) {
+    if (sr.color && !CSS.supports("color", sr.color)) sr.color = null;
+  }
+  return m;
+}
+
 function build(model) {
-  let m = model;
+  let m = checkColors(model);
   const figure = h("figure", { class: `ak-chart ak-enter${m.fill ? " ak-fill" : ""}`, "data-span": m.span });
   const svg = s("svg", { role: "group" });
   const tip = h("div", { class: "ak-tip", hidden: true, "aria-hidden": "true" });
@@ -323,7 +331,7 @@ function build(model) {
 
   /** Draws other data in the same place. */
   figure.update = (spec) => {
-    m = normalize({ ...spec, mount: undefined });
+    m = checkColors(normalize({ ...spec, mount: undefined }));
     figure.classList.toggle("ak-fill", Boolean(m.fill));
     cursor = null;
     layout();
