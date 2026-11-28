@@ -741,7 +741,6 @@ impl Preset {
             View::Site,
             View::Isometric,
             View::Artifacts,
-            View::Artifacts,
             View::Phone,
             View::Servers,
             View::Automations,
