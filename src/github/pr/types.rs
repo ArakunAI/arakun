@@ -11,6 +11,56 @@ pub enum ItemKind {
     Issue,
 }
 
+/// A pull request's `state`, as `gh` gives it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PrState {
+    Open,
+    Merged,
+    Closed,
+    /// A state this version does not know.
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl PrState {
+    /// Lower case, for a sentence: "open", "merged".
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Merged => "merged",
+            Self::Closed => "closed",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// A pull request's `reviewDecision`. `gh` leaves it empty or null when the
+/// repository asks for no review: that reads as `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReviewDecision {
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+/// A pull request's `mergeable`. GitHub says `UNKNOWN` while it is still
+/// working it out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Mergeability {
+    Mergeable,
+    Conflicting,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
 /// Which pull request or issue: enough to name it to `gh`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ItemRef {

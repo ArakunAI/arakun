@@ -13,6 +13,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::github::pr::PrState;
+
 /// The choices Settings and the setup offer, in days; 0 is off.
 pub const CHOICES: [u8; 4] = [0, 7, 14, 30];
 /// What the one-time suggestion counts with, before the user picked.
@@ -89,15 +91,14 @@ pub fn candidate(s: Seen, days: u8, now: u64) -> bool {
 /// An environment's pull request, as `gh pr view` tells it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Pr {
-    /// OPEN, CLOSED or MERGED.
-    pub state: String,
+    pub state: PrState,
     #[serde(rename = "headRefOid", default)]
     pub head: String,
 }
 
 impl Pr {
     pub fn done(&self) -> bool {
-        matches!(self.state.as_str(), "MERGED" | "CLOSED")
+        matches!(self.state, PrState::Merged | PrState::Closed)
     }
 }
 
@@ -423,13 +424,14 @@ mod tests {
 
     #[test]
     fn a_merged_or_closed_pull_request_is_done() {
-        let pr = |state: &str| Pr {
-            state: state.into(),
+        let pr = |state| Pr {
+            state,
             head: String::new(),
         };
-        assert!(pr("MERGED").done());
-        assert!(pr("CLOSED").done());
-        assert!(!pr("OPEN").done());
+        assert!(pr(PrState::Merged).done());
+        assert!(pr(PrState::Closed).done());
+        assert!(!pr(PrState::Open).done());
+        assert!(!pr(PrState::Unknown).done());
     }
 
     #[test]
