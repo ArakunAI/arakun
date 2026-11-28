@@ -434,30 +434,28 @@ impl Palette {
                                 .items_center()
                                 .gap(crate::ui::sp(8.))
                                 .child(kit::spinner(13., theme::working()))
-                                .child(div().child("Asking Claude…").with_animation(
-                                    "answer-wait-label",
-                                    Animation::new(Duration::from_millis(1400))
-                                        .repeat_synced()
-                                        .with_easing(gpui::pulsating_between(0.45, 1.)),
-                                    |d, t| d.opacity(t),
+                                .child(crate::ui::motion::looping(
+                                    Duration::from_millis(1400),
+                                    |t| {
+                                        let breath = gpui::pulsating_between(0.45, 1.);
+                                        div().child("Asking Claude…").opacity(breath(t))
+                                    },
                                 ))
                                 .into_any_element(),
                             None => kit::answer_text()
                                 .child(answer_runs(&text))
                                 .when(!done, |d| {
-                                    d.child(
-                                        div()
-                                            .w(px(7.))
-                                            .h(px(15.))
-                                            .rounded(crate::ui::rad(1.))
-                                            .bg(theme::active())
-                                            .with_animation(
-                                                "answer-cursor",
-                                                Animation::new(Duration::from_millis(1000))
-                                                    .repeat_synced(),
-                                                |d, t| d.opacity(cursor_blink(t)),
-                                            ),
-                                    )
+                                    d.child(crate::ui::motion::looping(
+                                        Duration::from_millis(1000),
+                                        |t| {
+                                            div()
+                                                .w(px(7.))
+                                                .h(px(15.))
+                                                .rounded(crate::ui::rad(1.))
+                                                .bg(theme::active())
+                                                .opacity(cursor_blink(t))
+                                        },
+                                    ))
                                 })
                                 .into_any_element(),
                         })

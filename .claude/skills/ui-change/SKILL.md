@@ -42,8 +42,9 @@ cargo test --locked --no-default-features --bin arakun a11y_lint
 ```
 
 `src/design_lint.rs` fails `cargo test` on hand-written text colors, faint
-borders and fills from `theme::mix(..)`, literal `.text_size(px(N))` and font
-names. Run it alone while you work:
+borders and fills from `theme::mix(..)`, literal `.text_size(px(N))`, font
+names, animations with a literal duration and `.repeat()` loops. Run it alone
+while you work:
 
 ```sh
 cargo test --locked --no-default-features design_lint
@@ -51,6 +52,17 @@ cargo test --locked --no-default-features design_lint
 
 Fix what it reports with the token it names. Don't add a file to its `EXEMPT`
 list.
+
+## Motion
+
+Anything that animates follows "Motion" in CONTRIBUTING.md: a named duration
+from `ui::motion` (`FAST`, `BASE`, `SLOW`), `motion::enter` and its siblings to
+come in, `motion::Leaving` with `leave_at` and `inert` to go out the way it
+came, and `motion::looping` for loops, shown only while something works. Don't
+check Reduce motion yourself; gpui and those helpers handle it. `design_lint`
+fails on a literal duration and on `.repeat()`. Then measure the change with
+the `transitions` scenario of the `bench` skill and put the before and after in
+the pull request.
 
 ## See it
 

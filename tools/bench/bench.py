@@ -9,8 +9,9 @@
 
 perf starts a test Arakun (`arakun dev start`) on a fixed scratch project with
 ZED_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
-scenarios through `arakun dev` (palette, sidebar, zoom, a terminal flood, a long
-file scrolled, untracked files, the Isometric tab, a fake agent's long transcript)
+scenarios through `arakun dev` (palette, sidebar, zoom, dialogs, the Workspace
+panel and tabs coming and going, a terminal flood, a long file scrolled,
+untracked files, the Isometric tab, a fake agent's long transcript)
 and reads, per scenario, the frames from the log and the CPU time and memory of
 the process. `large` starts it again from a large saved state. --all adds the
 long scenarios (the mascot asleep, a soak). Linux runs it on Xvfb; macOS in an
@@ -241,6 +242,37 @@ def scenario_terminal(dev):
         time.sleep(0.2)
 
 
+def open_tabs(dev):
+    # Two file tabs to switch between, open before the measured part.
+    dev.run("open", "README.md")
+    dev.run("open", "long.rs")
+    time.sleep(1.0)
+
+
+def scenario_transitions(dev):
+    # The transitions of ui::motion, each given time to finish both ways: a
+    # dialog comes in over its backdrop and fades out, the Workspace panel
+    # slides, and a tab switch brings its page in. Frames over the budget here
+    # are dropped frames in an animation someone is watching.
+    for _ in range(5):
+        dev.run("key", "ctrl-alt-n")
+        time.sleep(0.4)
+        dev.run("key", "escape")
+        time.sleep(0.4)
+        for _ in range(2):
+            dev.run("key", "ctrl-alt-b")
+            time.sleep(0.4)
+        # To README.md and back, so the tabs the teardown closes are in front.
+        for key in ["ctrl-shift-tab", "ctrl-tab"]:
+            dev.run("key", key)
+            time.sleep(0.3)
+
+
+def close_tabs(dev):
+    for _ in range(2):
+        close_tab(dev)
+
+
 def focus_window(dev):
     """Gives the test Arakun's window the X input focus. Xvfb has no window
     manager, so the window never reads as active, and the session view stills
@@ -418,6 +450,7 @@ SCENARIOS = {
     "palette": scenario_palette,
     "sidebar": scenario_sidebar,
     "zoom": scenario_zoom,
+    "transitions": scenario_transitions,
     "scroll": scenario_scroll,
     "terminal": scenario_terminal,
     "changes": scenario_changes,
@@ -435,8 +468,8 @@ SCENARIOS = {
     "large": None,
 }
 # Run before and after a scenario, outside the time it is measured.
-SETUP = {"changes": make_untracked, "asleep": wait_for_sleep}
-TEARDOWN = {"changes": remove_untracked, "iso": close_tab}
+SETUP = {"transitions": open_tabs, "changes": make_untracked, "asleep": wait_for_sleep}
+TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "iso": close_tab}
 # Minutes each: they run only when --only names them, or with --all.
 LONG = {"asleep", "soak"}
 

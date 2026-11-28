@@ -252,7 +252,8 @@ tools/bench/bench.py compare target/bench/before.json target/bench/after.json --
 tools/bench/bench.py agent --tasks fix-bug --model haiku    # Claude Code on a task, in Arakun
 ```
 
-`perf` plays scenarios (palette, sidebar, zoom, scrolling, a terminal flood, a repository
+`perf` plays scenarios (palette, sidebar, zoom, dialogs, the Workspace panel and tabs
+coming and going, scrolling, a terminal flood, a repository
 full of untracked files, the Isometric tab, a start from a large saved state, and on Linux
 a session at work, a long transcript of edits streaming or waiting on a permission) in a
 test Arakun (`arakun dev`, Linux and macOS) and reads the time GPUI took for each frame.
@@ -375,6 +376,52 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   <file>...` uploads it there instead and prints the Markdown to paste; agents do
   this, since GitHub has no API to upload images. That repository is public: no
   real accounts, tokens, email addresses or home-directory paths in the picture.
+
+### Motion
+
+Everything that moves goes through `ui::motion` (`core/src/ui/motion.rs`), so the app
+moves one way and Reduce motion reaches all of it.
+
+- **Use a named duration.** A test in `src/design_lint.rs` fails on
+  `Animation::new(Duration::from_millis(…))` and other literal durations outside
+  `ui::motion`.
+
+  | Duration | For |
+  | --- | --- |
+  | `FAST` (140 ms) | Tooltips, small menus, a tab's page coming in, anything leaving |
+  | `BASE` (220 ms) | Dialogs and their backdrops, the sidebar and the Workspace panel sliding |
+  | `SLOW` (280 ms) | Things that travel, such as a row sliding to its new place |
+  | `HOVER`, `HOVER_OUT` | A hover color coming in and going back; `ui::hover_fill` uses them |
+
+  Ease with `ease_out` for anything that arrives or moves, and `ease_in_out` for
+  something that crosses and leaves again. The enter helpers land with
+  `ease_out_back`, a hair past the end. A switch's knob springs with `SNAP`.
+- **Enter with a helper.** `motion::enter` fades a surface in as it slides a few
+  pixels into place: `From::Above` for a menu that opens below its anchor,
+  `From::Below` for dialogs. `rise` is for something pinned to a bottom edge,
+  `enter_from_right` and `enter_from_side` for sheets and drawers, and `fade_in` for
+  a backdrop.
+- **Leave the way you came.** gpui removes an element the frame it leaves the tree.
+  Keep a `motion::Leaving` in the view, pass what is open to `Leaving::track` on every
+  render, and draw what it returns with `leave_at`, wrapped in `motion::inert` so the
+  closing surface takes no clicks. A side card that opens and closes eases its width
+  with `motion::Slide`.
+- **Reduce motion is already handled.** gpui draws a one-shot animation at its end
+  when motion is reduced, `Leaving` and `Slide` snap, and `looping` draws a still
+  frame. A drawing with a timer of its own checks `cx.reduce_motion()`. Don't add a
+  setting or a check of your own.
+- **Nothing redraws while idle.** A loop (a spinner, a shimmer, a pulse) goes through
+  `motion::looping`, which redraws only its own view on the shared loop clock and only
+  while it is on screen. Never use `.repeat()` or `.repeat_synced()`: they redraw
+  the whole window at the display's rate, and the lint fails on them. Show a loop only
+  while something is at work. A fade in progress asks for its next frame with
+  `motion::redraw_on_tick`; keep `request_animation_frame` for what moves under the
+  hand.
+- **Measure it.** `tools/bench/bench.py perf --only transitions` opens and closes a
+  dialog, slides the Workspace panel and switches tabs; `frames_over_budget` counts
+  the dropped frames. Put the `compare` table from before and after in the pull
+  request (see [Benchmarks](#benchmarks)). The `idle` scenario catches a loop that
+  never stops.
 
 ### Words in the interface
 

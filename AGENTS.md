@@ -215,6 +215,18 @@ request that also fixes the new lints.
 - Tests go in a `#[cfg(test)] mod tests` at the bottom of the file they test.
 - UI code uses the design system: colors, grays, text sizes and fonts from `theme` and
   `ui`, never hand-written values. `src/design_lint.rs` fails the tests otherwise.
+- Motion goes through `ui::motion` ("Motion" in CONTRIBUTING.md):
+  - Durations: `FAST` for tooltips, menus and anything leaving, `BASE` for dialogs
+    and side panels, `SLOW` for things that travel. Never a literal duration.
+  - Enter with `motion::enter` and its siblings. Leave with `motion::Leaving`,
+    `leave_at` and `inert`.
+  - Reduce motion: gpui and these helpers handle it; a drawing with its own timer
+    checks `cx.reduce_motion()`.
+  - Loops: only `motion::looping`, never `.repeat()`, and only while something works.
+    Nothing may redraw while the app is idle.
+  - `src/design_lint.rs` fails on a literal duration or `.repeat()`. Show what a
+    transition costs with `tools/bench/bench.py perf --only transitions`, before and
+    after.
 - Clickable elements have a role and a name for screen readers (`.role(…)` and
   `.aria_label(…)`, `ui::labelled`, or a kit control). `src/a11y_lint.rs` fails the
   tests on an `on_click` without one; the counts in `src/a11y_baseline.txt` may only
