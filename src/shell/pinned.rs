@@ -478,7 +478,7 @@ impl Shell {
             return self.session_menu_items(si, panel, cx).into_any_element();
         }
         let path = env.path.clone();
-        let can_archive = !s.settled && s.status != Status::Working && env.remote.is_none();
+        let can_archive = !s.settled && s.status != Status::Working;
         panel
             .child(
                 ui::menu_item("tree-archive", "archive02", "Archive", false, can_archive).when(

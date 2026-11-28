@@ -91,6 +91,10 @@ pub struct Record {
     /// Its last turn failed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub failed: bool,
+    /// Archived from a device: the app leaves it out of its lists until a
+    /// prompt brings it back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
     /// Never read from the file: nothing runs when the server starts, so a
     /// session is idle then, or failed.
     #[serde(skip, default = "idle")]
@@ -442,6 +446,7 @@ mod tests {
             removed: 0,
             meta: None,
             failed: false,
+            settled: false,
             status,
         };
         let store = Store {
@@ -555,6 +560,7 @@ mod tests {
             removed: 0,
             meta: None,
             failed: false,
+            settled: false,
             status,
         }
     }
@@ -578,6 +584,23 @@ mod tests {
             back.transcript_path("s1-0"),
             dir.join("sessions").join("s1-0.json")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_archived_session_stays_archived_when_read_back() {
+        let dir = temp("settled");
+        let mut store = Store::load(&dir).unwrap();
+        store.sessions.push(Record {
+            settled: true,
+            ..record("s1-0", Status::Idle)
+        });
+        store.sessions.push(record("s2-0", Status::Idle));
+        store.save().unwrap();
+
+        let back = Store::load(&dir).unwrap();
+        let settled: Vec<bool> = back.sessions.iter().map(|s| s.settled).collect();
+        assert_eq!(settled, [true, false]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

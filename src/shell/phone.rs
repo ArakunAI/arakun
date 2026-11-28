@@ -1757,7 +1757,10 @@ impl Shell {
             ClientMsg::ListDir { .. } | ClientMsg::ReadFile { .. } | ClientMsg::ListFiles { .. } => {
                 self.phone_send(client, wire::error("files are browsed on servers only"));
             }
-            ClientMsg::SettleEnv { .. } | ClientMsg::DeleteEnv { .. } => self.phone_send(
+            ClientMsg::SettleEnv { .. }
+            | ClientMsg::ArchiveSessions { .. }
+            | ClientMsg::RestoreSessions { .. }
+            | ClientMsg::DeleteEnv { .. } => self.phone_send(
                 client,
                 wire::error("settle or delete this computer's environments in Arakun itself"),
             ),
@@ -1932,6 +1935,7 @@ impl Shell {
                         place: &e.path,
                         pr: s.meta.as_ref().and_then(|m| m.pr.as_deref()),
                         asks: s.live.as_ref().and_then(|l| wire::asks(l.thread.read(cx))),
+                        settled: s.settled,
                     });
                 }
             }

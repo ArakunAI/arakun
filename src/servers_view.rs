@@ -89,6 +89,8 @@ pub struct SessionRow {
     /// does not say: `env`, the folder's name, is all there is then.
     pub place: String,
     pub env: String,
+    /// Archived on its server: the sidebar leaves it out.
+    pub settled: bool,
 }
 
 impl SessionRow {
@@ -2736,6 +2738,7 @@ mod tests {
             updated,
             place: place.into(),
             env: String::new(),
+            settled: false,
         }
     }
 
