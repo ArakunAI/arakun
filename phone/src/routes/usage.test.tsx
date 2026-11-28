@@ -30,4 +30,35 @@ describe("usage", () => {
     act(() => vi.advanceTimersByTime(120_000));
     expect(asks(link)).toBe(4);
   });
+
+  it("shows a card for every agent the computer sends, known or not", async () => {
+    const card = (agent: string, name: string, label: string, percent: number) => ({
+      agent,
+      name,
+      signed_in: true,
+      rows: [{ label, percent, detail: "resets in 10m" }],
+      idle: [],
+      tone: "normal",
+    });
+    const usage = {
+      type: "usage",
+      agents: [
+        card("claude", "Claude Code", "5-hour limit", 32),
+        card("codex", "Codex", "Weekly limit", 40),
+        card("opencode", "OpenCode Go", "Monthly limit", 75),
+        card("devin", "Devin", "Daily", 100),
+        card("someday", "Someday Agent", "Hourly", 5),
+      ],
+    };
+    const link = fakeLink({ usage } as never);
+    const { container, getByText } = await renderScreen(<Usage />, "/usage", link);
+    expect(container.querySelectorAll(".ucard")).toHaveLength(5);
+    for (const name of ["Claude Code", "Codex", "OpenCode Go", "Devin", "Someday Agent", "Hourly"]) getByText(name);
+    for (const mark of ["codex", "opencode", "devin"]) expect(container.querySelector(`.logo.${mark}`)).not.toBeNull();
+    // An agent this page has no mark for gets its initial.
+    expect(container.querySelector(".logo.initial")?.textContent).toBe("S");
+    // Near and at the limit the bar takes a status color, whatever the agent.
+    expect(container.querySelector(".fill.high")).not.toBeNull();
+    expect(container.querySelector(".fill.full")).not.toBeNull();
+  });
 });

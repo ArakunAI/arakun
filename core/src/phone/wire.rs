@@ -10,7 +10,7 @@
 //!   first `at` UTF-16 units as the client has them, then `text`. Only to a
 //!   client that opened the session with `append` (see [`EntryStream`]).
 //! - `state`: a watched session's status, permission or usage changed.
-//! - `usage`: both agents' plan limits, on request and when they change.
+//! - `usage`: every agent's plan limits, on request and when they change.
 //! - `subagents`: the subagents of a watched session, when the list changes.
 //!   A phone gets each one's name, task, state and times (`brief`); the app
 //!   gets them whole, with their transcripts.
@@ -47,6 +47,7 @@ use crate::agent::{
     SubagentRecord, SubagentState, Thread, ToolCall, ToolContent, ToolStatus, Usage, attach, diff,
     fmt_cost,
 };
+use crate::agent::{cliproxy, devin_plan, opencode_plan};
 use crate::model::Status;
 
 use super::ClientId;
@@ -627,18 +628,58 @@ pub struct DroidPlan<'a> {
     pub fetched_at: Option<u64>,
 }
 
-/// Both agents' plan limits as the desktop's Usage tab shows them: a card per
+/// The plans the desktop's Usage tab shows besides Claude's and Droid's. Each
+/// is `None` when this computer has no such account, and then has no card.
+#[derive(Default)]
+pub struct OtherPlans {
+    /// The claude.ai and ChatGPT accounts behind CLIProxyAPI.
+    pub proxy: Option<cliproxy::Proxy>,
+    pub opencode: Option<PlanUsage>,
+    pub devin: Option<PlanUsage>,
+}
+
+impl OtherPlans {
+    /// The last reads, as the Usage tab (or a server's `usage`) left them.
+    pub fn latest() -> Self {
+        OtherPlans {
+            proxy: cliproxy::latest(),
+            opencode: opencode_plan::latest(),
+            devin: devin_plan::latest(),
+        }
+    }
+
+    /// Reads them again where they are stale. Reads files and the network;
+    /// keep it off the main thread.
+    pub fn refresh() {
+        cliproxy::refresh(false);
+        opencode_plan::refresh();
+        devin_plan::refresh();
+    }
+}
+
+/// Every agent's plan limits as the desktop's Usage tab shows them: a card per
 /// agent with a row per window that is running (`label`, `percent`, `detail`),
 /// the windows not running folded into `idle`, and a `note` under it all.
+/// Claude and Droid always have a card; the others only when this computer
+/// has their account. A client shows a card for any `agent`, known or not.
 ///
 /// `access` names the API key or endpoint Claude Code runs on without a plan.
 pub fn plan_usage(
     plan: Option<&PlanUsage>,
     access: Option<&str>,
     droid: &DroidPlan,
+    others: &OtherPlans,
     now: u64,
 ) -> Value {
-    json!({ "type": "usage", "agents": [claude_card(plan, access, now), droid_card(droid, now)] })
+    let mut agents = vec![claude_card(plan, access, now)];
+    if let Some(proxy) = &others.proxy {
+        agents.extend(proxy_card(proxy, cliproxy::Provider::Claude, now));
+        agents.extend(proxy_card(proxy, cliproxy::Provider::Codex, now));
+    }
+    agents.push(droid_card(droid, now));
+    agents.extend(others.opencode.as_ref().map(|go| opencode_card(go, now)));
+    agents.extend(others.devin.as_ref().map(|d| devin_card(d, now)));
+    json!({ "type": "usage", "agents": agents })
 }
 
 fn limit_row(label: &str, percent: f32, detail: Option<String>) -> Value {
@@ -763,6 +804,140 @@ fn droid_card(d: &DroidPlan, now: u64) -> Value {
     json!({
         "agent": "droid", "name": "Droid", "signed_in": true, "plan": plan, "rows": rows, "idle": idle,
         "balance": balance, "note": limits.summary(now), "tone": tone, "at": d.fetched_at,
+    })
+}
+
+/// The accounts of one provider behind CLIProxyAPI, as the Usage tab lists
+/// them: each one's running windows, named by account when there are several.
+/// `None` when the proxy has no account of that provider.
+fn proxy_card(proxy: &cliproxy::Proxy, provider: cliproxy::Provider, now: u64) -> Option<Value> {
+    let accounts: Vec<&cliproxy::Account> = proxy
+        .accounts
+        .iter()
+        .filter(|a| a.provider == provider)
+        .collect();
+    let (agent, name) = match provider {
+        cliproxy::Provider::Claude => ("claude_proxy", "Claude via CLIProxyAPI"),
+        cliproxy::Provider::Codex => ("codex", "Codex"),
+    };
+    let several = accounts.len() > 1;
+    let mut rows = Vec::new();
+    let mut idle = Vec::new();
+    let mut notes: Vec<String> = cliproxy::summary(&proxy.accounts, provider, now)
+        .into_iter()
+        .collect();
+    for a in &accounts {
+        let label = |w: &str| {
+            if several {
+                format!("{} · {w}", a.name)
+            } else {
+                w.to_string()
+            }
+        };
+        if let Some(u) = &a.usage {
+            for w in &u.windows {
+                if w.active || w.percent > 0 {
+                    rows.push(limit_row(
+                        &label(&w.label),
+                        w.percent as f32,
+                        w.reset_text(now),
+                    ));
+                } else {
+                    idle.push(label(&w.label));
+                }
+            }
+        }
+        let why = match &a.state {
+            cliproxy::State::SignIn => Some("signed out on the proxy".to_string()),
+            cliproxy::State::Cooling { until, why } => {
+                let mut text = match until.and_then(|t| crate::agent::plan::when_text(t, now)) {
+                    Some(when) => format!("cooling down, back {when}"),
+                    None => "cooling down".to_string(),
+                };
+                if !why.is_empty() {
+                    text.push_str(&format!(" ({why})"));
+                }
+                Some(text)
+            }
+            cliproxy::State::Failing { why } => Some(why.clone()),
+            cliproxy::State::Ready => a.usage.is_none().then(|| a.error.clone()).flatten(),
+        };
+        if let Some(why) = why {
+            notes.push(format!("{}: {why}", a.name));
+        }
+    }
+    if accounts.is_empty() {
+        return None;
+    }
+    if let Some(e) = &proxy.error {
+        notes.push(e.clone());
+    }
+    let tone = if proxy.error.is_some() {
+        "danger"
+    } else if accounts.iter().any(|a| !a.has_room(now)) {
+        "warn"
+    } else {
+        "normal"
+    };
+    let plan = match accounts.as_slice() {
+        [one] if !one.plan.is_empty() => {
+            format!("{} · CLIProxyAPI", cliproxy::plan_name(&one.plan))
+        }
+        _ => "CLIProxyAPI".to_string(),
+    };
+    let note = (!notes.is_empty()).then(|| notes.join(" · "));
+    Some(json!({
+        "agent": agent, "name": name, "signed_in": true, "plan": plan, "rows": rows,
+        "idle": idle, "note": note, "tone": tone, "at": proxy.at,
+    }))
+}
+
+/// OpenCode Go's windows, each with the endpoint's status when it isn't "ok".
+fn opencode_card(go: &PlanUsage, now: u64) -> Value {
+    let rows: Vec<Value> = go
+        .windows
+        .iter()
+        .map(|w| {
+            let detail = [
+                opencode_plan::status(w).map(str::to_string),
+                w.reset_text(now),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+            limit_row(
+                &w.label,
+                w.percent as f32,
+                (!detail.is_empty()).then(|| detail.join(" · ")),
+            )
+        })
+        .collect();
+    let warn = go
+        .windows
+        .iter()
+        .any(|w| opencode_plan::status(w).is_some());
+    let note = go
+        .windows
+        .is_empty()
+        .then_some("No usage windows reported yet.");
+    json!({
+        "agent": "opencode", "name": "OpenCode Go", "signed_in": true, "plan": null,
+        "rows": rows, "idle": [], "note": note, "tone": if warn { "warn" } else { "normal" },
+        "at": go.at,
+    })
+}
+
+/// Devin's quota windows, as `/usage` in the devin CLI shows them.
+fn devin_card(devin: &PlanUsage, now: u64) -> Value {
+    let rows: Vec<Value> = devin
+        .windows
+        .iter()
+        .map(|w| limit_row(&w.label, w.percent as f32, w.reset_text(now)))
+        .collect();
+    json!({
+        "agent": "devin", "name": "Devin", "signed_in": true,
+        "plan": (!devin.subscription.is_empty()).then_some(devin.subscription.as_str()),
+        "rows": rows, "idle": [], "note": null, "tone": "normal", "at": devin.at,
     })
 }
 
@@ -2006,7 +2181,7 @@ mod tests {
             error: None,
             fetched_at: Some(now - 10),
         };
-        let v = plan_usage(Some(&plan), None, &droid, now);
+        let v = plan_usage(Some(&plan), None, &droid, &OtherPlans::default(), now);
         assert_eq!(v["type"], "usage");
         let claude = &v["agents"][0];
         assert_eq!(claude["signed_in"], true);
@@ -2042,13 +2217,19 @@ mod tests {
             error: None,
             fetched_at: None,
         };
-        let proxy = plan_usage(None, Some("Endpoint · localhost:8317"), &signed_out, now);
+        let proxy = plan_usage(
+            None,
+            Some("Endpoint · localhost:8317"),
+            &signed_out,
+            &OtherPlans::default(),
+            now,
+        );
         assert_eq!(
             proxy["agents"][0]["signed_in"], true,
             "a key or endpoint runs Claude Code without a sign-in"
         );
         assert_eq!(proxy["agents"][0]["plan"], "Endpoint · localhost:8317");
-        let out = plan_usage(None, None, &signed_out, now);
+        let out = plan_usage(None, None, &signed_out, &OtherPlans::default(), now);
         assert_eq!(out["agents"][0]["signed_in"], false);
         assert_eq!(out["agents"][1]["signed_in"], false);
         assert!(
@@ -2056,6 +2237,136 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("Factory API key")
+        );
+        assert_eq!(
+            out["agents"].as_array().unwrap().len(),
+            2,
+            "no card for a provider this computer does not have"
+        );
+    }
+
+    #[test]
+    fn plan_usage_adds_the_other_plans_the_computer_has() {
+        use crate::agent::cliproxy::{Account, Provider, Proxy, State};
+        use crate::agent::plan::Window;
+        let now = 1_000_000;
+        let window = |label: &str, percent: u64, severity: &str| Window {
+            label: label.into(),
+            percent,
+            severity: severity.into(),
+            resets_at: Some(now + 600),
+            active: true,
+        };
+        let windows = |w: Vec<Window>| PlanUsage {
+            at: now - 30,
+            windows: w,
+            ..PlanUsage::default()
+        };
+        let account = |name: &str, provider, plan: &str, state, usage| Account {
+            name: name.into(),
+            provider,
+            plan: plan.into(),
+            state,
+            usage,
+            error: None,
+        };
+        let mut proxy = Proxy::default();
+        proxy.at = now - 5;
+        proxy.accounts = vec![
+            account(
+                "a@x.com",
+                Provider::Claude,
+                "",
+                State::Ready,
+                Some(windows(vec![window("5-hour limit", 20, "normal")])),
+            ),
+            account("b@x.com", Provider::Claude, "", State::SignIn, None),
+            account(
+                "me@x.com",
+                Provider::Codex,
+                "plus",
+                State::Ready,
+                Some(windows(vec![window("5-hour limit", 40, "normal")])),
+            ),
+        ];
+        let others = OtherPlans {
+            proxy: Some(proxy),
+            opencode: Some(windows(vec![window("Weekly limit", 75, "rate_limited")])),
+            devin: Some(PlanUsage {
+                subscription: "Pro".into(),
+                ..windows(vec![window("Daily", 10, "normal")])
+            }),
+        };
+        let droid = DroidPlan {
+            connected: false,
+            limits: None,
+            error: None,
+            fetched_at: None,
+        };
+        let v = plan_usage(None, None, &droid, &others, now);
+        let agents: Vec<&str> = v["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["agent"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            agents,
+            [
+                "claude",
+                "claude_proxy",
+                "codex",
+                "droid",
+                "opencode",
+                "devin"
+            ],
+            "in the order the Usage tab shows them"
+        );
+        let pool = &v["agents"][1];
+        assert_eq!(pool["plan"], "CLIProxyAPI");
+        assert_eq!(
+            pool["rows"],
+            json!([{ "label": "a@x.com · 5-hour limit", "percent": 20, "detail": "resets in 10m" }]),
+            "several accounts are told apart by name"
+        );
+        assert_eq!(pool["tone"], "warn", "one account cannot take requests");
+        let note = pool["note"].as_str().unwrap();
+        assert!(note.contains("1 of 2 Claude accounts have room"), "{note}");
+        assert!(note.contains("b@x.com: signed out on the proxy"), "{note}");
+        let codex = &v["agents"][2];
+        assert_eq!(codex["name"], "Codex");
+        assert_eq!(codex["plan"], "Plus · CLIProxyAPI");
+        assert_eq!(codex["rows"][0]["label"], "5-hour limit");
+        assert_eq!(codex["tone"], "normal");
+        let go = &v["agents"][4];
+        assert_eq!(go["rows"][0]["detail"], "rate_limited · resets in 10m");
+        assert_eq!(go["tone"], "warn");
+        let devin = &v["agents"][5];
+        assert_eq!(devin["plan"], "Pro");
+        assert_eq!(
+            devin["rows"],
+            json!([{ "label": "Daily", "percent": 10, "detail": "resets in 10m" }])
+        );
+
+        // A proxy with only Claude accounts gives no Codex card.
+        let mut claude_only = Proxy::default();
+        claude_only.accounts = vec![account("a@x.com", Provider::Claude, "", State::Ready, None)];
+        let v = plan_usage(
+            None,
+            None,
+            &droid,
+            &OtherPlans {
+                proxy: Some(claude_only),
+                ..OtherPlans::default()
+            },
+            now,
+        );
+        assert!(
+            v["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["agent"] != "codex")
         );
     }
 

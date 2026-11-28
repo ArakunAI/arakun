@@ -208,6 +208,23 @@ pub fn summary(accounts: &[Account], provider: Provider, now: u64) -> Option<Str
     Some(text)
 }
 
+/// "Pro", "Plus", "Team": a plan id as the proxy reports it, for a badge.
+pub fn plan_name(plan: &str) -> String {
+    let mut words = plan.split('_').filter(|w| !w.is_empty());
+    let Some(first) = words.next() else {
+        return String::new();
+    };
+    let mut c = first.chars();
+    let first: String = c
+        .next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default();
+    std::iter::once(first)
+        .chain(words.map(String::from))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -504,6 +521,22 @@ fn store(p: &Proxy) {
 /// not, or now with `force` (a key was just saved, or Refresh). Reads files
 /// and the network; keep it off the UI thread.
 pub fn refresh(force: bool) -> Option<Proxy> {
+    let out = read_now(force);
+    if let Ok(mut latest) = LATEST.lock() {
+        *latest = out.clone();
+    }
+    out
+}
+
+/// The last proxy any view read, for surfaces that only render (the phone's
+/// Usage screen).
+pub fn latest() -> Option<Proxy> {
+    LATEST.lock().ok()?.clone()
+}
+
+static LATEST: Mutex<Option<Proxy>> = Mutex::new(None);
+
+fn read_now(force: bool) -> Option<Proxy> {
     let mut held = files();
     let (base, typed) = current_base()?;
     let key = key_for(saved_key(), &base, &key_path(), &mut held, force, &Keyring);

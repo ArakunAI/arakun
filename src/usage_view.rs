@@ -446,6 +446,7 @@ impl UsageView {
                                 v.proxy_key_open = false;
                             }
                             v.proxy = proxy;
+                            cx.emit(UsageEvent::PlanUpdated);
                             cx.notify();
                         }
                     })
@@ -740,6 +741,8 @@ impl UsageView {
                         v.proxy_address_open = false;
                         v.proxy_key.update(cx, |i, cx| i.set_text("", cx));
                         v.proxy_address.update(cx, |i, cx| i.set_text("", cx));
+                        // The phone's Usage screen shows the proxy's accounts too.
+                        cx.emit(UsageEvent::PlanUpdated);
                     }
                     Err(e) => v.proxy_note = Some(format!("{e:#}")),
                 }
@@ -1857,7 +1860,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
                             .flex_none()
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_faint())
-                            .child(proxy_plan(&a.plan)),
+                            .child(cliproxy::plan_name(&a.plan)),
                     )
                 }),
         );
@@ -1911,23 +1914,6 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
         }
     }
     account.into_any_element()
-}
-
-/// "Pro", "Plus", "Team": a plan id as the proxy reports it, for a badge.
-fn proxy_plan(plan: &str) -> String {
-    let mut words = plan.split('_').filter(|w| !w.is_empty());
-    let Some(first) = words.next() else {
-        return String::new();
-    };
-    let mut c = first.chars();
-    let first: String = c
-        .next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default();
-    std::iter::once(first)
-        .chain(words.map(String::from))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The breakdown table: name, cost, share of cost and tokens, in the quiet

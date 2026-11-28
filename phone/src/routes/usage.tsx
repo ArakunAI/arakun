@@ -32,8 +32,30 @@ export function barTone(agent: string, pct: number): string {
   return agent;
 }
 
+// The mark each known agent's card carries. Claude's is in color; the others
+// are one-color marks drawn in the text color.
+const marks: Record<string, string> = {
+  droid: "factory",
+  codex: "codex",
+  opencode: "opencode",
+  devin: "devin",
+};
+
+// A computer newer than this page may send an agent it does not know: it
+// still gets a card, with its initial for a mark.
+export function Logo({ agent, name }: { agent: string; name: string }) {
+  if (agent === "claude" || agent === "claude_proxy") return <img className="logo" src="claude.svg" alt="" />;
+  const mark = marks[agent];
+  if (mark) return <span className={`logo mark ${mark}`} aria-hidden="true" />;
+  return (
+    <span className="logo initial" aria-hidden="true">
+      {(name || agent).charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 function UsageCard({ a }: { a: Agent }) {
-  const logo = a.agent === "claude" ? <img className="logo" src="claude.svg" alt="" /> : <span className="logo factory" />;
+  const logo = <Logo agent={a.agent} name={a.name} />;
   if (!a.signed_in) {
     return (
       <section className="ucard">
