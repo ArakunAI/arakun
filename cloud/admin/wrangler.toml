@@ -58,5 +58,5 @@ service = "arakun-cloud"
 # keeps.
 [env.production.vars]
 CLOUD_ORIGIN = "https://app.arakun.dev"
-ACCESS_TEAM_DOMAIN = "PLACEHOLDER"
-ACCESS_AUD = "PLACEHOLDER"
+ACCESS_TEAM_DOMAIN = "coderlabs.cloudflareaccess.com"
+ACCESS_AUD = "1513eeeeb05d5fc73a5d51554c426db27cc1aaa8e4a21a00f5b4fa02f5b77469"
