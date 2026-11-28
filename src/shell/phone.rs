@@ -1786,7 +1786,7 @@ impl Shell {
         }
     }
 
-    /// Both agents' plan limits here, as `wire::plan_usage` puts them.
+    /// Every agent's plan limits here, as `wire::plan_usage` puts them.
     pub(super) fn local_usage(&self, cx: &App) -> serde_json::Value {
         let plan = crate::agent::plan::latest();
         let account = self.account.read(cx);
@@ -1797,10 +1797,12 @@ impl Shell {
             fetched_at: account.fetched_at(),
         };
         let access = crate::agent::claude_auth::latest().map(|a| a.label());
+        // The Usage tab keeps these fresh while the app runs.
         wire::plan_usage(
             plan.as_ref(),
             access.as_deref(),
             &droid,
+            &wire::OtherPlans::latest(),
             crate::account::unix_now(),
         )
     }

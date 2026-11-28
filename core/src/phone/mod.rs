@@ -367,7 +367,7 @@ pub enum ClientMsg {
         #[serde(default)]
         branch: Option<String>,
     },
-    /// Both agents' plan limits, as the desktop knows them.
+    /// Every agent's plan limits, as the desktop knows them.
     Usage,
     /// The Claude Code plugins this machine's marketplaces offer, and the MCP
     /// servers Claude has here: what the app asks of a server to install

@@ -3594,8 +3594,8 @@ impl Daemon {
             }
             ClientMsg::Usage => {
                 // Fresh numbers follow through `usage_changed` once the reads land.
-                // Claude's are read here, off the main thread: there is no Usage
-                // tab on a server to have read them already.
+                // Claude's and the other plans are read here, off the main thread:
+                // there is no Usage tab on a server to have read them already.
                 self.account
                     .update(cx, |a, cx| a.refresh_if_stale(Duration::from_secs(60), cx));
                 cx.spawn(async move |this, cx| {
@@ -3605,6 +3605,7 @@ impl Daemon {
                             // How Claude Code is signed in on this machine: a
                             // key or an endpoint has no plan limits to show.
                             agent::claude_auth::access();
+                            wire::OtherPlans::refresh();
                         })
                         .await;
                     let _ = this.update(cx, |this, cx| this.usage_changed(cx));
@@ -4384,7 +4385,7 @@ impl Daemon {
         Ok(())
     }
 
-    /// Both agents' plan limits, as `wire::plan_usage` puts them.
+    /// Every agent's plan limits, as `wire::plan_usage` puts them.
     fn usage(&self, cx: &App) -> String {
         let plan = agent::plan::latest();
         let account = self.account.read(cx);
@@ -4400,6 +4401,7 @@ impl Daemon {
             plan.as_ref(),
             access.as_deref(),
             &droid,
+            &wire::OtherPlans::latest(),
             crate::account::unix_now(),
         );
         // It saves any file a prompt carries (`file` on an upload): a desktop
