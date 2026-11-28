@@ -3724,14 +3724,15 @@ fn stored_already(
     }
 }
 
-/// What to say once an invite went out: `Ok` when it shows in their Team tab,
-/// `Err` when it waits there unseen, so the admin is not told it worked.
+/// What to say once an invite went out: `Ok` when it shows in their Team tab
+/// now or once they sign in, `Err` when it waits there unseen, so the admin is
+/// not told it worked.
 /// `None` when the server did not say, as an older one does not.
 fn invite_sent(login: &str, state: Option<InviteeState>) -> Option<Result<String, String>> {
     match state? {
         InviteeState::Ready => Some(Ok(format!("Invited @{login}. It shows in their Team tab."))),
-        InviteeState::NoAccount => Some(Err(format!(
-            "Invited @{login}, but they have not signed in to Arakun yet, so they can't see it."
+        InviteeState::NoAccount => Some(Ok(format!(
+            "Invited @{login}. They have not signed in to Arakun yet; it shows in their Team tab once they do."
         ))),
         InviteeState::NotEnabled => Some(Err(format!(
             "Invited @{login}, but Teams is not on for their account yet, so they can't see it. \
@@ -5210,7 +5211,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invite_that_waits_unseen_does_not_say_it_worked() {
+    fn an_invite_says_when_the_invitee_will_see_it() {
         let said = |state| invite_sent("Rik", Some(state));
         assert!(
             said(InviteeState::Ready)
@@ -5221,8 +5222,8 @@ mod tests {
         assert!(
             said(InviteeState::NoAccount)
                 .unwrap()
-                .unwrap_err()
-                .contains("not signed in")
+                .unwrap()
+                .contains("once they do")
         );
         assert!(
             said(InviteeState::NotEnabled)

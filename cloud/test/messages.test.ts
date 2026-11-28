@@ -104,15 +104,15 @@ describe("channel sockets", () => {
     expect(await storedCount(t)).toBe(0);
   });
 
-  it("close a socket whose session ended or whose user lost the flag, before it gets anything", async () => {
+  it("close a socket whose session ended or whose user was blocked, before it gets anything", async () => {
     const t = await team();
     const out = await join(t);
-    const unflagged = await join(t);
+    const blocked = await join(t);
     const a = await openChannel(t.owner.user, t.owner.device, t.teamId, t.channelId);
     const b = await openChannel(out.user, out.device, t.teamId, t.channelId);
-    const c = await openChannel(unflagged.user, unflagged.device, t.teamId, t.channelId);
+    const c = await openChannel(blocked.user, blocked.device, t.teamId, t.channelId);
     expect((await api(out.user, "POST", "/auth/logout")).status).toBe(204);
-    await expectJson(call("DELETE", `/admin/users/${unflagged.user.id}/flags/teams`, ADMIN), 200);
+    expect((await call("PUT", `/admin/users/${blocked.user.id}/block`, ADMIN)).status).toBe(204);
 
     a.send(await message(t.teamId, t.channelId, t.owner.device, 1, t.keys.get(1)!, "only for members"));
     await stored(a);
@@ -467,8 +467,9 @@ describe("rotation", () => {
 
     expect(await expectJson(api(t.owner.user, "DELETE", `/teams/${t.teamId}/members/${m.user.id}`), 200)).toEqual({ epoch: 2, rotation_pending: true });
     expect(await b.inbox.closedWith()).toEqual({ code: 4403, reason: "removed from the team" });
-    await expectJson(api(m.user, "GET", `/teams/${t.teamId}`), 404);
-    await expectJson(api(m.user, "GET", `/teams/${t.teamId}/envelopes`, { device: m.device }), 404);
+    // It was their only team, so Teams is off for them now.
+    await expectJson(api(m.user, "GET", `/teams/${t.teamId}`), 403);
+    await expectJson(api(m.user, "GET", `/teams/${t.teamId}/envelopes`, { device: m.device }), 403);
     const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM envelopes WHERE device_id = ?").bind(m.device.id).first<{ n: number }>();
     expect(left?.n).toBe(0);
 
@@ -504,18 +505,18 @@ describe("presence", () => {
     a.ws.close();
   });
 
-  it("tells nobody whose session ended or who lost the flag, and leaves them out", async () => {
+  it("tells nobody whose session ended or who was blocked, and leaves them out", async () => {
     const t = await team();
     const out = await join(t);
-    const unflagged = await join(t);
+    const blocked = await join(t);
     const a = await openChannel(t.owner.user, t.owner.device, t.teamId, t.channelId);
     const b = await openChannel(out.user, out.device, t.teamId, t.channelId);
-    const c = await openChannel(unflagged.user, unflagged.device, t.teamId, t.channelId);
-    const all = [t.owner.user.id, out.user.id, unflagged.user.id].sort((x, y) => x - y);
+    const c = await openChannel(blocked.user, blocked.device, t.teamId, t.channelId);
+    const all = [t.owner.user.id, out.user.id, blocked.user.id].sort((x, y) => x - y);
     await b.inbox.here.until(all);
     await c.inbox.here.until(all);
     expect((await api(out.user, "POST", "/auth/logout")).status).toBe(204);
-    await expectJson(call("DELETE", `/admin/users/${unflagged.user.id}/flags/teams`, ADMIN), 200);
+    expect((await call("PUT", `/admin/users/${blocked.user.id}/block`, ADMIN)).status).toBe(204);
     const [bSeen, cSeen] = [b.inbox.here.count, c.inbox.here.count];
 
     const a2 = await openChannel(t.owner.user, t.owner.device, t.teamId, t.channelId);
@@ -531,7 +532,7 @@ describe("presence", () => {
     for (const s of [a, a2]) s.ws.close();
   });
 
-  it("never lists a socket that opened during an older list's check and then lost the flag", async () => {
+  it("never lists a socket that opened during an older list's check and then was blocked", async () => {
     const t = await team();
     const m = await join(t);
     const hash = async (id: number) =>
@@ -542,7 +543,7 @@ describe("presence", () => {
     await a.inbox.here.until([t.owner.user.id]);
     const stub = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`)) as DurableObjectStub;
     // Holds the list that a second owner socket starts (old), and the one the
-    // member's socket starts (new) until the member lost the flag.
+    // member's socket starts (new) until the member was blocked.
     await runInDurableObject<Channel, void>(stub, (instance) => {
       const ch = instance as any;
       const allowed = ch.allowed.bind(ch);
@@ -575,7 +576,7 @@ describe("presence", () => {
     await until("heldOld");
     const b = await openChannel(m.user, m.device, t.teamId, t.channelId);
     await until("heldNew");
-    await expectJson(call("DELETE", `/admin/users/${m.user.id}/flags/teams`, ADMIN), 200);
+    expect((await call("PUT", `/admin/users/${m.user.id}/block`, ADMIN)).status).toBe(204);
     // The list the new run sends must be a new frame: the owner-only list it
     // reports was already received above, so `until` alone could pass on it.
     const had = a.inbox.here.count;
@@ -816,8 +817,9 @@ describe("senders", () => {
     await expectJson(register(stranger.user, stranger.device), 201);
     await expectJson(api(newcomer.user, "GET", path(stranger.device.id), { device: newcomer.device }), 404);
     await expectJson(api(newcomer.user, "GET", path("not-a-device"), { device: newcomer.device }), 404);
-    // Only members ask, from one of their devices.
-    await expectJson(api(leaver.user, "GET", path(leaver.device.id), { device: leaver.device }), 404);
+    // Only members ask, from one of their devices. The leaver left their only
+    // team, so Teams is off for them.
+    await expectJson(api(leaver.user, "GET", path(leaver.device.id), { device: leaver.device }), 403);
     await expectJson(api(stranger.user, "GET", path(leaver.device.id), { device: stranger.device }), 404);
     await expectJson(api(newcomer.user, "GET", path(leaver.device.id)), 400);
   });

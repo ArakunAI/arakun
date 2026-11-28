@@ -13,7 +13,7 @@
 
 import { recheckAccount } from "./machines";
 import { unreadNotices } from "./notices";
-import { DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, flagsQuery, hex, isObject, now, sha256, type Env } from "./util";
+import { DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, hex, isObject, now, sha256, TEAMS_ACCESS, TEAMS_FLAG, accountFlagsQuery, type Env } from "./util";
 
 const SESSION_DAYS = 90;
 /// Renewal never takes a session past this many days after its sign-in, so a
@@ -42,7 +42,7 @@ export interface Session {
   /// decides what a block means for it.
   blocked: boolean;
   /// Whether the user has the flag `session()` was asked about; false when
-  /// it was asked about none.
+  /// it was asked about none. For TEAMS_FLAG, whether it may use Teams.
   flagged: boolean;
   /// The label of the machine a cloud session belongs to; null for any
   /// other session.
@@ -290,7 +290,7 @@ export async function newSession(
 /// and who the account is.
 export async function signedIn(env: Env, made: { session: string; session_id: string; expires_at: number; account_id: number }): Promise<Response> {
   const [flags, account] = await env.DB.batch([
-    flagsQuery(env.DB, made.account_id),
+    accountFlagsQuery(env.DB, made.account_id),
     env.DB.prepare("SELECT login, plan FROM accounts WHERE id = ?").bind(made.account_id),
   ]);
   const { login, plan } = account!.results[0] as { login: string; plan: string };
@@ -347,7 +347,7 @@ export async function newCloudSession(
 export async function me(request: Request, env: Env): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
-  const flags = flagList(await flagsQuery(env.DB, s.accountId).run());
+  const flags = flagList(await accountFlagsQuery(env.DB, s.accountId).run());
   return Response.json({ account_id: s.accountId, github_id: s.accountId, login: s.login, flags, plan: s.plan, notices: await unreadNotices(env, s.accountId) });
 }
 
@@ -406,7 +406,8 @@ export async function deleteSession(request: Request, env: Env, id: string): Pro
 /// The session the request names, if it is still valid: by the bearer token
 /// or by the cookie. Every endpoint that needs a user goes through here. Team
 /// endpoints pass `flag`, so the flag is read in the same query rather than
-/// in a second round trip.
+/// in a second round trip. For TEAMS_FLAG, `flagged` is whether the account
+/// may use Teams (TEAMS_ACCESS), which a team or an invite gives too.
 ///
 /// A cloud session counts as no session, unless the caller is the computer
 /// door and passes `machine`, the label it serves, and that is the session's
@@ -438,12 +439,12 @@ export async function session(
   // A lookup by the hash itself, so no secret is compared here.
   const row = await env.DB.prepare(
     `SELECT s.id, s.name, s.kind, s.machine_label, s.account_id, s.created_at, s.expires_at, s.last_used_at, u.login, u.plan, u.blocked_at IS NOT NULL AS blocked,
-            f.flag IS NOT NULL AS flagged
+            CASE WHEN ?2 = ?3 THEN ${TEAMS_ACCESS("s.account_id")}
+                 ELSE EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = s.account_id AND f.flag = ?2) END AS flagged
      FROM sessions s JOIN accounts u ON u.id = s.account_id
-     LEFT JOIN user_flags f ON f.account_id = s.account_id AND f.flag = ?2
      WHERE s.token_hash = ?1`,
   )
-    .bind(hash, flag)
+    .bind(hash, flag, TEAMS_FLAG)
     .first<{
       id: string | null;
       name: string;

@@ -3,9 +3,22 @@ export type Env = Cloudflare.Env;
 
 export const DAY = 24 * 60 * 60;
 
-/// The flag every team endpoint and channel socket needs. One name, so the
-/// checks in the Worker, the SQL and the channel object cannot drift apart.
+/// The flag that lets an account start a team. One name, so the checks in the
+/// Worker and the SQL cannot drift apart.
 export const TEAMS_FLAG = "teams";
+
+/// SQL for whether the account `account` (an SQL expression) may use Teams:
+/// it has the flag, is a member or waits for approval in a team, or has a live
+/// invite it has not muted. Only the flag is given by hand; the rest follows
+/// from a team that took the account in, so no one flags every member. Being
+/// blocked is checked apart, where the answer has to say so.
+export function TEAMS_ACCESS(account: string): string {
+  return `(EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = ${account} AND f.flag = '${TEAMS_FLAG}')
+    OR EXISTS (SELECT 1 FROM members m WHERE m.account_id = ${account})
+    OR EXISTS (SELECT 1 FROM pending p WHERE p.account_id = ${account})
+    OR EXISTS (SELECT 1 FROM invites v WHERE v.github_id = ${GITHUB_ID_OF(account)} AND v.expires_at > unixepoch()
+      AND NOT EXISTS (SELECT 1 FROM invite_refusals r WHERE r.team_id = v.team_id AND r.github_id = v.github_id AND r.muted = 1)))`;
+}
 
 /// GitHub logins: letters, digits and hyphens, at most 39. Enterprise Managed
 /// Users also have an underscore before their enterprise's short code. Sign-in
@@ -44,6 +57,20 @@ export function b64url(bytes: Uint8Array): string {
 /// An account's flags, sorted so the answer is stable.
 export function flagsQuery(db: D1Database, accountId: number): D1PreparedStatement {
   return db.prepare("SELECT flag FROM user_flags WHERE account_id = ? ORDER BY flag").bind(accountId);
+}
+
+/// An account's flags as the account sees them: its own, and `teams` when a
+/// team or an invite gives it Teams (TEAMS_ACCESS) without the flag. Clients
+/// show Teams by that flag. The operator's routes read `flagsQuery`, which is
+/// only what was granted.
+export function accountFlagsQuery(db: D1Database, accountId: number): D1PreparedStatement {
+  return db
+    .prepare(
+      `SELECT flag FROM user_flags WHERE account_id = ?1
+       UNION SELECT ?2 WHERE ${TEAMS_ACCESS("?1")}
+       ORDER BY flag`,
+    )
+    .bind(accountId, TEAMS_FLAG);
 }
 
 export function flagList(result: D1Result<unknown>): string[] {
