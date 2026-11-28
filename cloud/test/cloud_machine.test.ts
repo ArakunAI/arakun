@@ -1005,3 +1005,115 @@ describe("a machine's model credentials", () => {
     });
   });
 });
+
+describe("the run limit route", () => {
+  it("shows the plan's run limit until the owner chooses one", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<Record<string, unknown>>();
+    expect(made).toMatchObject({ run_limit_minutes: 120, run_limit_default: true });
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudTaskMinutes: 45 } }));
+    expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ run_limit_minutes: 45, run_limit_default: true }]);
+  });
+
+  it("keeps each allowed choice, and null for no limit", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    for (const minutes of [60, 120, 240, 480, null]) {
+      const res = await put(`/cloud/machines/${made.label}/run-limit`, me.session, { minutes });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ label: made.label, run_limit_minutes: minutes, run_limit_default: false });
+      expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ run_limit_minutes: minutes, run_limit_default: false }]);
+    }
+  });
+
+  it("refuses any other value", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const path = `/cloud/machines/${made.label}/run-limit`;
+    for (const body of [{}, { minutes: 0 }, { minutes: 30 }, { minutes: 90 }, { minutes: 600 }, { minutes: 60.5 }, { minutes: "60" }, { minutes: -60 }, [60], 60, null]) {
+      expect((await put(path, me.session, body)).status).toBe(400);
+    }
+    expect((await call("PUT", path, { ...as(me.session), "Content-Type": "application/json" }, "not json")).status).toBe(400);
+    expect((await call("PUT", path, as(me.session))).status).toBe(400);
+    // Nothing was kept.
+    expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ run_limit_minutes: 120, run_limit_default: true }]);
+  });
+
+  it("is the owner's alone", async () => {
+    const me = await owner();
+    const other = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const path = `/cloud/machines/${made.label}/run-limit`;
+    expect((await call("PUT", path, { "Content-Type": "application/json" }, JSON.stringify({ minutes: 60 }))).status).toBe(401);
+    expect((await put(path, other.session, { minutes: 60 })).status).toBe(404);
+    expect((await call("GET", path, as(me.session))).status).toBe(404);
+    expect((await put(`${path}/x`, me.session, { minutes: 60 })).status).toBe(404);
+    expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ run_limit_minutes: 120, run_limit_default: true }]);
+  });
+});
+
+describe("a machine's run limit", () => {
+  it("stops a task at the chosen hours and names them", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.setRunLimit(60);
+      await life.wake();
+      await storage.put("metered_at", Date.now() - 59 * 60_000);
+      box.status = statusText(1, 1, 1);
+      await life.check();
+      expect(box.running).toBe(true);
+      await storage.put("metered_at", Date.now() - 2 * 60_000);
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(await life.state()).toMatchObject({ stopped: "task_cap", run_limit_minutes: 60, run_limit_default: false });
+      expect(await noticesOf(me.account_id)).toEqual(["The cloud environment stopped after 1 hour, the run limit chosen for it. Wake it to go on."]);
+      expect(await life.wake()).toBe("task_cap");
+      expect(await life.limitText("task_cap")).toBe("The cloud environment stopped after 1 hour, the run limit chosen for it. Wake it to go on.");
+    });
+  });
+
+  it("with none, runs past the plan's cap until the allowance ends", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudTaskMinutes: 1 } }));
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.setRunLimit(null);
+      await life.wake();
+      // No early alarm for a cap: the usual check.
+      expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
+      await storage.put("metered_at", Date.now() - 61_000);
+      box.status = statusText(1, 1, 1);
+      await life.check();
+      expect(box.running).toBe(true);
+      expect(await life.state()).toMatchObject({ running: true, run_limit_minutes: null, run_limit_default: false });
+
+      await env.CONFIG.put("plans", JSON.stringify({ free: { cloudTaskMinutes: 1, cloudMinutes: 2 } }));
+      await storage.put("metered_at", Date.now() - 61_000);
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(await life.state()).toMatchObject({ stopped: "allowance_used" });
+    });
+  });
+
+  it("brings the alarm forward when lowered on a running machine", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.wake();
+      await storage.put("metered_at", Date.now() - 61 * 60_000);
+      expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
+      await life.setRunLimit(60);
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + 2_000);
+      box.status = statusText(1, 1, 1);
+      await life.check();
+      expect(await life.state()).toMatchObject({ stopped: "task_cap" });
+
+      // Raised, it does not push back a check that is due sooner.
+      expect(await life.wake("owner")).toBe("running");
+      const due = await storage.getAlarm();
+      await life.setRunLimit(480);
+      expect(await storage.getAlarm()).toBe(due);
+    });
+  });
+});

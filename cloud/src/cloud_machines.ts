@@ -6,12 +6,18 @@
 // remove it. The phone's Computers screen calls them
 // (phone/src/components/CloudGroup.tsx); the desktop app does not yet.
 //
-//   GET    /cloud/machines                → [MachineState]
-//   POST   /cloud/machines                → 201 MachineState, { name? }; makes and starts one
-//   POST   /cloud/machines/<label>/wake   → MachineState, after a start if it slept
-//   POST   /cloud/machines/<label>/sleep  → 204, after a snapshot
-//   DELETE /cloud/machines/<label>        → 204; the container, its snapshot and key go
-//   GET    /cloud/usage                   → Usage: this month's awake time and limits
+//   GET    /cloud/machines                   → [MachineState]
+//   POST   /cloud/machines                   → 201 MachineState, { name? }; makes and starts one
+//   POST   /cloud/machines/<label>/wake      → MachineState, after a start if it slept
+//   POST   /cloud/machines/<label>/sleep     → 204, after a snapshot
+//   PUT    /cloud/machines/<label>/run-limit → MachineState, { minutes }: how long one task
+//                                              may run, 60, 120, 240 or 480, or null for none
+//   DELETE /cloud/machines/<label>           → 204; the container, its snapshot and key go
+//   GET    /cloud/usage                      → Usage: this month's awake time and limits
+//
+// A MachineState carries `run_limit_minutes` (null for no limit) and
+// `run_limit_default`, true while the owner has not chosen and the plan's
+// `cloudTaskMinutes` applies.
 //
 // The owner's model credentials for the agents there (cloud_model.ts). Only
 // which providers are set ever comes back, never a key:
@@ -35,7 +41,7 @@ import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
 import { CLOUD_FLAG, githubRequired, hasGitHub } from "./cloud_access";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
-import { STOP_ALL_KEY, budgetOf, limitOf, limitText, type Limit } from "./cloud_meter";
+import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, type Limit } from "./cloud_meter";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -49,7 +55,7 @@ const MAX_BODY = 4096;
 const DEFAULT_NAME = "Cloud";
 /// A Google credentials file is a few kilobytes.
 const MAX_MODEL_BODY = 32 * 1024;
-const ROUTE = /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model)(?:\/([a-z]+))?)?$/;
+const ROUTE = /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
 export async function cloudMachines(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
@@ -77,12 +83,20 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
   const stub = ns.get(ns.idFromName(label));
   if (action === "wake" && request.method === "POST") {
     const woke = await stub.wake("owner");
-    if (woke !== "running") return refusal(env, s.accountId, woke);
+    if (woke !== "running") return refusal(stub, woke);
     return Response.json(await stub.state());
   }
   if (action === "sleep" && request.method === "POST") {
     await stub.sleep("asked by the owner");
     return new Response(null, { status: 204 });
+  }
+  if (action === "run-limit") {
+    if (request.method !== "PUT") return error(404, "not found");
+    const body = await jsonBody(request, MAX_BODY);
+    const minutes = isObject(body) ? body["minutes"] : undefined;
+    if (!isRunLimit(minutes)) return error(400, `expected {"minutes": ${RUN_LIMITS.join(", ")} or null}`);
+    const state = await stub.setRunLimit(minutes);
+    return state ? Response.json(state) : error(404, "no such cloud machine");
   }
   if (action === "model") {
     if (provider === undefined) return request.method === "GET" ? Response.json(await stub.model()) : error(404, "not found");
@@ -162,7 +176,7 @@ function accountBase(env: Env, url: URL): string {
   return env.ACCOUNT_HOST ? `https://${env.ACCOUNT_HOST.toLowerCase()}` : url.origin;
 }
 
-async function refusal(env: Env, accountId: number, why: Refused): Promise<Response> {
+async function refusal(stub: DurableObjectStub<import("./cloud_machine").CloudMachine>, why: Refused): Promise<Response> {
   switch (why) {
     case "not_allowed":
       return error(403, "this account may not run a cloud machine now");
@@ -172,17 +186,16 @@ async function refusal(env: Env, accountId: number, why: Refused): Promise<Respo
       return error(404, "no such cloud machine");
     case "no_container":
       return error(503, "cloud machines are not set up here");
-    default: {
-      const owner = await allowedOwner(env, accountId);
-      const budget = await budgetOf(env, accountId, owner?.plan ?? "free", Date.now());
-      return Response.json({ error: limitText(why, budget), limit: why }, { status: 403 });
-    }
+    default:
+      return Response.json({ error: await stub.limitText(why), limit: why }, { status: 403 });
   }
 }
 
 /// GET /cloud/usage: what the account's cloud machines used this UTC month,
 /// what it may use, and the account-wide limit that stops them, if any. The
-/// task cap is per machine: its `stopped` in GET /cloud/machines.
+/// task cap is per machine: its `stopped` and `run_limit_minutes` in
+/// GET /cloud/machines. `task_cap_ms` here is the plan's, which a machine
+/// has until its owner chooses.
 export interface Usage {
   month: string;
   used_ms: number;
@@ -199,12 +212,14 @@ async function usage(env: Env, accountId: number): Promise<Response> {
   const b = await budgetOf(env, accountId, owner?.plan ?? "free", Date.now());
   const limit = limitOf(b, 0);
   const stopped = limit === "task_cap" ? null : limit;
+  // Never null here: the plan's cap, without a machine's choice.
+  const taskCapMs = b.taskCapMs ?? 0;
   return Response.json({
     month: b.month,
     used_ms: b.usedMs,
     allowance_ms: b.allowanceMs,
     left_ms: Math.max(0, b.allowanceMs - b.usedMs),
-    task_cap_ms: b.taskCapMs,
+    task_cap_ms: taskCapMs,
     stopped,
     message: stopped ? limitText(stopped, b) : null,
   } satisfies Usage);
@@ -246,9 +261,10 @@ export async function wakeIfCloud(env: Env, label: string): Promise<void> {
 export async function wakeForWork(env: Env, label: string): Promise<string | null> {
   const ns = env.CLOUD_MACHINE;
   if (!ns) return null;
+  const stub = ns.get(ns.idFromName(label));
   let woke: "running" | Refused;
   try {
-    woke = await ns.get(ns.idFromName(label)).wake("door");
+    woke = await stub.wake("door");
   } catch (e) {
     console.error(`cloud machine ${label} did not wake:`, e);
     return COULD_NOT_START;
@@ -256,10 +272,7 @@ export async function wakeForWork(env: Env, label: string): Promise<string | nul
   if (woke === "running") return null;
   console.error(`cloud machine ${label} did not wake: ${woke}`);
   if (woke === "no_machine" || woke === "not_allowed" || woke === "no_github" || woke === "no_container") return COULD_NOT_START;
-  const accountId = await env.DB.prepare("SELECT account_id FROM cloud_machines WHERE label = ?").bind(label).first<number>("account_id");
-  if (accountId === null) return COULD_NOT_START;
-  const owner = await allowedOwner(env, accountId);
-  return limitText(woke, await budgetOf(env, accountId, owner?.plan ?? "free", Date.now()));
+  return stub.limitText(woke);
 }
 
 const COULD_NOT_START = "The cloud environment could not start.";

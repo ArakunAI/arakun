@@ -1028,9 +1028,14 @@ access there.
     `cloudMinutes` this month (20 hours on `free`). It wakes again next month,
     or once the plan has more.
   - `task_cap`: one task, a stretch awake from a wake to the sleep, ran the
-    plan's `cloudTaskMinutes` (2 hours on `free`). A device at the door does not
-    wake it after that, or a phone left open would start the next task at once;
-    the owner's `POST /cloud/machines/<label>/wake` does.
+    machine's run limit. The owner chooses it with
+    `PUT /cloud/machines/<label>/run-limit`: 60, 120, 240 or 480 minutes, or
+    `null` for no limit, when only the allowance ends a task. Until they choose,
+    it is the plan's `cloudTaskMinutes` (2 hours on `free`). A new limit counts
+    for a task that runs: a lower one stops it at the next check if it already
+    ran that long. A device at the door does not wake it after the cap, or a
+    phone left open would start the next task at once; the owner's
+    `POST /cloud/machines/<label>/wake` does.
   - `held` and `stopped_all`: the operator's switches, for one account and for
     everyone (below).
 
@@ -1069,6 +1074,9 @@ curl -fsS -X POST -H "Authorization: Bearer <session>" -H "Content-Type: applica
 curl -fsS -X POST -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/wake"
 curl -fsS -X POST -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/sleep"
 curl -fsS -X DELETE -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>"
+# how long one task may run: 60, 120, 240 or 480 minutes, or null for no limit
+curl -fsS -X PUT -H "Authorization: Bearer <session>" -H "Content-Type: application/json" \
+  -d '{"minutes":240}' "https://<host>/cloud/machines/<label>/run-limit"
 # the model credentials: which providers are set, set one, remove one
 curl -fsS -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/model"
 curl -fsS -X PUT -H "Authorization: Bearer <session>" -H "Content-Type: application/json" \
@@ -1478,11 +1486,12 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `DELETE /admin/users/<account_id>/sessions` with `ADMIN_SECRET` | Ends all the user's sessions: `200 {account_id, closed}`, with how many ended. |
 | `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `401` without a session. |
 | `POST /cloud/access` with the session, `{"reason"?: "..."}` | Asks for cloud access: `201` with the same shape, `pending`. `400` for a reason over 500 characters, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
-| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped}]`, `stopped` the limit that keeps it asleep or null. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
+| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
 | `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. `400` for a name not of 1 to 100 characters, `409` when the account has a cloud machine already or as many machines as its plan allows. |
 | `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `503` without containers. |
-| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, stopped, message}`: this UTC month's awake time, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. |
+| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, stopped, message}`: this UTC month's awake time, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. |
 | `POST /cloud/machines/<label>/sleep` | Snapshots it and stops it: `204`. |
+| `PUT /cloud/machines/<label>/run-limit`, `{"minutes": 60 \| 120 \| 240 \| 480 \| null}` | Keeps how long one task may run, `null` for no limit: `200` with its state. `400` for any other value, `404` for another account's. |
 | `DELETE /cloud/machines/<label>` | Stops it and forgets it, with its key, snapshot, registration and session: `204`. |
 | `GET /cloud/machines/<label>/model` | The providers the machine has credentials for, never the credentials: `200 [{provider, set_at}]`. |
 | `PUT /cloud/machines/<label>/model/<provider>` | Keeps the owner's credentials for `anthropic`, `bedrock`, `vertex` or `openai`: `200 {model: [{provider, set_at}], applied}`. `anthropic` and `openai` take `{"api_key"}`; `bedrock` takes `{"region", "api_key"}` or `{"region", "access_key_id", "secret_access_key", "session_token"?}`; `vertex` takes `{"region", "project_id", "credentials"}`, the JSON of a Google credentials file as an object or a string. One of `anthropic`, `bedrock` and `vertex` replaces the other two. `applied` is `false` when the machine runs and did not take them; its next start has them. `400` for a value that is missing or has spaces or line breaks, `404` for an unknown provider, `503` without `CLOUD_MODEL_KEY`. |
