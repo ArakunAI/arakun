@@ -1979,7 +1979,7 @@ impl ExtensionsView {
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
             .child(cell(Some(SOURCE_W)).child(ui::badge(source.to_string(), Tone::Neutral)))
             .child(
-                cell(Some(ACTIONS_W))
+                cell(Some(SKILL_ACTIONS_W))
                     .justify_end()
                     .gap(crate::ui::sp(8.))
                     .children(off_button)
@@ -2247,6 +2247,8 @@ const AGENTS_W: f32 = 150.;
 const SOURCE_W: f32 = 104.;
 const TAGS_W: f32 = 210.;
 const ACTIONS_W: f32 = 100.;
+/// A skill's actions: Turn off beside Open SKILL.md.
+const SKILL_ACTIONS_W: f32 = 140.;
 const ROW_H: f32 = 60.;
 
 const SERVER_COLS: [Col; 6] = [
@@ -2316,7 +2318,7 @@ const SKILL_COLS: [Col; 4] = [
     },
     Col {
         label: "",
-        width: Some(ACTIONS_W),
+        width: Some(SKILL_ACTIONS_W),
     },
 ];
 const RULE_COLS: [Col; 4] = [
