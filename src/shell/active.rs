@@ -146,7 +146,7 @@ impl Shell {
         let picked = self.is_picked(&env.path);
         let path = env.path.clone();
         // As the context menu's Archive: not while it works.
-        let can_archive = !s.settled && s.status != Status::Working && env.remote.is_none();
+        let can_archive = !s.settled && s.status != Status::Working;
         let (archive_path, archive_id) = (env.path.clone(), s.id.to_string());
         // From the shell's state, not `group_hover`: that one only paints, and
         // the title needs the room the project name gives up.

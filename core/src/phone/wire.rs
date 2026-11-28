@@ -1118,6 +1118,8 @@ pub struct InboxSession<'a> {
     pub place: &'a Path,
     pub pr: Option<&'a str>,
     pub asks: Option<Value>,
+    /// Archived: the app leaves it out of its lists.
+    pub settled: bool,
 }
 
 /// Hashes what the line shows, so a caller can tell the inbox changed
@@ -1137,9 +1139,10 @@ impl std::hash::Hash for InboxSession<'_> {
             place,
             pr,
             asks,
+            settled,
         } = self;
         (id, title, agent, status(*st), updated, added, removed).hash(h);
-        (project, env, place, pr).hash(h);
+        (project, env, place, pr, settled).hash(h);
         asks.as_ref().map(Value::to_string).hash(h);
     }
 }
@@ -1149,6 +1152,7 @@ pub fn inbox_session(s: InboxSession) -> Value {
         "id": s.id, "title": s.title, "agent": s.agent, "status": status(s.status),
         "updated": s.updated, "added": s.added, "removed": s.removed,
         "project": s.project, "env": s.env, "place": s.place, "pr": s.pr, "asks": s.asks,
+        "settled": s.settled,
     })
 }
 
@@ -2314,6 +2318,7 @@ mod tests {
                 place: Path::new("/work"),
                 pr: None,
                 asks: asks.map(|t| json!({ "kind": "permission", "text": t })),
+                settled: false,
             }
             .hash(&mut h);
             h.finish()

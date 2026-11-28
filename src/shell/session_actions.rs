@@ -544,7 +544,7 @@ impl Shell {
             (id.clone(), id.clone(), id.clone(), id.clone(), id);
         let env_path = env.path.clone();
         let settled = s.settled;
-        let can_archive = !settled && s.status != Status::Working && env.remote.is_none();
+        let can_archive = !settled && s.status != Status::Working;
         panel = panel
             .child(
                 ui::menu_item("sm-rename", "pencil-edit02", "Rename…", false, true).on_click(
