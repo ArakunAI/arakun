@@ -363,6 +363,10 @@ pub struct DatedEnvelope {
     /// Not signed; older servers leave it out.
     #[serde(default)]
     pub made_at: Option<u64>,
+    /// Whether it came with its epoch's key, which any member's device may
+    /// make. Not signed, like a member's role; older servers leave it out.
+    #[serde(default)]
+    pub rotation: bool,
 }
 
 /// What `POST /teams/<id>/remind` answered.
@@ -968,7 +972,15 @@ mod tests {
             r#"{"v":1,"team_id":"T","epoch":3,"device_id":"d","from":"f","eph_pub":"e","nonce":"n","ct":"c","sig":"s","made_at":99}"#,
         )
         .unwrap();
-        assert_eq!((d.envelope.epoch, d.made_at), (3, Some(99)));
+        assert_eq!(
+            (d.envelope.epoch, d.made_at, d.rotation),
+            (3, Some(99), false)
+        );
+        let d: DatedEnvelope = serde_json::from_str(
+            r#"{"v":1,"team_id":"T","epoch":3,"device_id":"d","from":"f","eph_pub":"e","nonce":"n","ct":"c","sig":"s","made_at":99,"rotation":true}"#,
+        )
+        .unwrap();
+        assert!(d.rotation);
     }
 
     #[test]

@@ -230,8 +230,8 @@ describe("the gate", () => {
     await expectJson(api(outsider, "GET", `/teams/${ulid()}`), 404);
     await expectJson(api(outsider, "GET", "/teams/nope"), 404);
 
+    // PUT .../envelopes too, unless it makes a pending rotation's key: see envelopes.
     for (const [method, path] of [
-      ["PUT", `${base}/envelopes`],
       ["POST", `${base}/invites`],
       ["GET", `${base}/invites`],
       ["DELETE", `${base}/invites/${ulid()}`],
@@ -378,7 +378,7 @@ describe("teams", () => {
       [newcomer.id, "member"],
     ]);
     expect(await expectJson(api(owner.user, "GET", `/teams/${t.teamId}/pending`), 200)).toEqual([]);
-    expect(await expectJson(api(newcomer, "GET", `/teams/${t.teamId}/envelopes`, { device: phone }), 200)).toEqual([{ ...good[1], made_at: expect.any(Number) }]);
+    expect(await expectJson(api(newcomer, "GET", `/teams/${t.teamId}/envelopes`, { device: phone }), 200)).toEqual([{ ...good[1], made_at: expect.any(Number), rotation: false }]);
     // Invited again once a member: refused.
     await expectJson(api(owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "rikvisser-dev" } }), 409);
   });
@@ -439,7 +439,7 @@ describe("teams", () => {
     expect(raced).toBe(true);
     vi.restoreAllMocks();
     const theirs = await expectJson<Record<string, unknown>[]>(api(u, "GET", `/teams/${t.teamId}/envelopes`, { device: d }), 200);
-    expect(theirs).toEqual([{ ...won, made_at: expect.any(Number) }]);
+    expect(theirs).toEqual([{ ...won, made_at: expect.any(Number), rotation: false }]);
   });
 
   it("lets an approval admit only the request the admin reviewed", async () => {
@@ -828,7 +828,7 @@ describe("envelopes", () => {
 
     const mine = await expectJson<{ device_id: string }[]>(api(owner.user, "GET", `/teams/${t.teamId}/envelopes`, { device: owner.device }), 200);
     expect(mine.map((e) => e.device_id)).toEqual([owner.device.id]);
-    expect(await expectJson(api(owner.user, "GET", `/teams/${t.teamId}/envelopes`, { device: second }), 200)).toEqual([{ ...forSecond, made_at: expect.any(Number) }]);
+    expect(await expectJson(api(owner.user, "GET", `/teams/${t.teamId}/envelopes`, { device: second }), 200)).toEqual([{ ...forSecond, made_at: expect.any(Number), rotation: false }]);
     // A member cannot ask for someone else's device's envelopes.
     const m = await join(t);
     await expectJson(api(m.user, "GET", `/teams/${t.teamId}/envelopes`, { device: second }), 403);
@@ -875,6 +875,66 @@ describe("envelopes", () => {
     await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: [await envelope(t.teamId, 3, newKey(), m.device, t.owner.device)] } }), 400);
   });
 
+  it("of a pending rotation may come from any member's device, and nothing else may", async () => {
+    const t = await team();
+    const m = await join(t);
+    const gone = await join(t);
+    const path = `/teams/${t.teamId}/envelopes`;
+    // No rotation pending: a member stores nothing.
+    const rewrap = await envelope(t.teamId, 1, t.keys.get(1)!, t.owner.device, m.device);
+    await expectJson(api(m.user, "PUT", path, { device: m.device, body: { envelopes: [rewrap] } }), 403);
+
+    // Someone leaves while no admin is online.
+    expect(await expectJson(api(gone.user, "DELETE", `/teams/${t.teamId}/members/${gone.user.id}`), 200)).toEqual({ epoch: 2, rotation_pending: true });
+    const key2 = newKey();
+    const rotation = [await envelope(t.teamId, 2, key2, t.owner.device, m.device), await envelope(t.teamId, 2, key2, m.device, m.device)];
+    // Still only the new key, for every device at once.
+    await expectJson(api(m.user, "PUT", path, { device: m.device, body: { envelopes: [rewrap] } }), 403);
+    await expectJson(api(m.user, "PUT", path, { device: m.device, body: { envelopes: [rotation[0]!, rewrap] } }), 403);
+    await expectJson(api(m.user, "PUT", path, { device: m.device, body: { envelopes: [rotation[0]!] } }), 400);
+    expect(await expectJson(api(m.user, "PUT", path, { device: m.device, body: { keyed_epoch: 1, envelopes: rotation } }), 200)).toEqual({
+      stored: 2,
+      epoch: 2,
+      rotation_pending: false,
+    });
+    // Marked as the key's maker, so the recipient takes it from a member.
+    const theirs = await expectJson<{ epoch: number; from: string; rotation: boolean }[]>(api(t.owner.user, "GET", path, { device: t.owner.device }), 200);
+    expect(theirs.map((e) => [e.epoch, e.from, e.rotation])).toEqual([
+      [1, t.owner.device.id, true],
+      [2, m.device.id, true],
+    ]);
+    // Once keyed, a member is back to storing nothing, even the same envelopes.
+    await expectJson(api(m.user, "PUT", path, { device: m.device, body: { envelopes: rotation } }), 403);
+
+    // An admin seals the member's keys again, for clients from before members
+    // could rotate; that copy is an ordinary one.
+    const stale = await expectJson<{ device_id: string; epoch: number }[]>(api(t.owner.user, "GET", `${path}/stale`), 200);
+    expect(stale.sort((a, b) => a.device_id.localeCompare(b.device_id))).toEqual(
+      [t.owner.device.id, m.device.id].sort().map((device_id) => ({ device_id, epoch: 2 })),
+    );
+    const again = await envelope(t.teamId, 2, key2, m.device, t.owner.device);
+    expect(await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: [again] } }), 200)).toMatchObject({ stored: 1 });
+    const mine = await expectJson<{ epoch: number; from: string; rotation: boolean }[]>(api(m.user, "GET", path, { device: m.device }), 200);
+    expect(mine.find((e) => e.epoch === 2)).toMatchObject({ from: t.owner.device.id, rotation: false });
+  });
+
+  it("of a member's rotation lose to one that keyed the epoch first", async () => {
+    const t = await team();
+    const m = await join(t);
+    const gone = await join(t);
+    await expectJson(api(t.owner.user, "DELETE", `/teams/${t.teamId}/members/${gone.user.id}`), 200);
+    const path = `/teams/${t.teamId}/envelopes`;
+    const devices = [t.owner.device, m.device];
+    const first = await Promise.all(devices.map((d) => envelope(t.teamId, 2, newKey(), d, t.owner.device)));
+    await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { keyed_epoch: 1, envelopes: first } }), 200);
+    const late = await Promise.all(devices.map((d) => envelope(t.teamId, 2, newKey(), d, m.device)));
+    // Too late with keyed_epoch, and a member may not rewrap without it.
+    expect((await expectJson(api(m.user, "PUT", path, { device: m.device, body: { keyed_epoch: 1, envelopes: late } }), 409)).error).toMatch(/another upload made the key/);
+    await expectJson(api(m.user, "PUT", path, { device: m.device, body: { envelopes: late } }), 403);
+    const mine = await expectJson<{ epoch: number; from: string }[]>(api(m.user, "GET", path, { device: m.device }), 200);
+    expect(mine.find((e) => e.epoch === 2)?.from).toBe(t.owner.device.id);
+  });
+
   it("carry when their epoch's key first reached the team, outside the signed fields", async () => {
     const t = await team();
     const path = `/teams/${t.teamId}/envelopes`;
@@ -895,7 +955,7 @@ describe("envelopes", () => {
       [2, 2000],
     ]);
     // Every other field is the envelope as sent, so its signature still checks out.
-    const { made_at: _, ...signed } = theirs[1]!;
+    const { made_at: _, rotation: _rotation, ...signed } = theirs[1]!;
     expect(signed).toEqual(second[1]);
 
     // A rewrap of the same key for a device does not move it.
@@ -936,7 +996,7 @@ describe("envelopes", () => {
     const late = await Promise.all(devices.map((d) => envelope(t.teamId, 2, newKey(), d, second)));
     expect(await expectJson(api(t.owner.user, "PUT", path, { device: second, body: { envelopes: late } }), 200)).toMatchObject({ stored: 0 });
     const mine = await expectJson<{ epoch: number; from: string }[]>(api(m.user, "GET", path, { device: m.device }), 200);
-    expect(mine.find((e) => e.epoch === 2)).toEqual({ ...first[2], made_at: expect.any(Number) });
+    expect(mine.find((e) => e.epoch === 2)).toEqual({ ...first[2], made_at: expect.any(Number), rotation: true });
   });
 
   it("of an older epoch are not written when the new key in the same upload lost", async () => {

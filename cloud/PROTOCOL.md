@@ -230,25 +230,32 @@ An envelope carries one epoch's team key to one device:
 - `sig` = ECDSA by the sender's `sig` key over the UTF-8 bytes of
   `arakun-teams/v1/envelope|<team_id>|<epoch>|<device_id>|<eph_pub>|<nonce>|<ct>`.
   When it opens an envelope, the recipient checks that the sender is a device of a
-  current owner or admin of the team, and refuses it otherwise. The server keeps an
+  current owner or admin of the team, or of a current member when the envelope
+  carries `rotation: true` (see below), and refuses it otherwise. The server keeps an
   envelope after its sender leaves or is demoted, so a device can find one it
   refuses. Admins see where those are in
   `GET /teams/<team_id>/envelopes/stale` → `[{ device_id, epoch }]`: each
-  envelope of a member's device whose sender is no longer a device of an owner or
-  admin, newest epoch first, at most 500. An admin's device that holds that epoch
+  envelope of a member's device whose sender is not a device of an owner or
+  admin now, newest epoch first, at most 500. A member's rotation envelopes are
+  listed too, so clients from before members could rotate get the key from an
+  admin. An admin's device that holds that epoch
   seals it again for that device (an upload replaces an envelope whose sender is no
   longer an admin's device), as long as the epoch is in the member's grant (from
   their `first_key_epoch`) and the member's devices check out. The list is the
   server's word: it only says which member devices to seal for, which the admin's
   device checks as it would for any other.
-- `PUT /teams/<team_id>/envelopes` `{ "envelopes": [...] }` (admin) stores them →
+- `PUT /teams/<team_id>/envelopes` `{ "envelopes": [...] }` (admin; any member
+  for a pending rotation's key) stores them →
   `200 { stored, epoch, rotation_pending }`. The optional `keyed_epoch` is the
   one the client saw when it made the envelopes; an upload carrying the current
   epoch whose `keyed_epoch` is behind is a rotation that lost, answered `409`,
   not a rewrap that may replace the envelopes in use. Clients granting historical
   keys send `roster_epoch` from the membership they reviewed. A removal changes
   that epoch: a stale grant returns `409` without writing any envelopes. The
-  write also requires a live admin session. At most 500 per request. Each
+  write also requires a live admin session. A member who is not an admin may
+  only make the key of a pending rotation: every envelope for the current epoch,
+  covering every device, with a live member session; anything else is `403`.
+  At most 500 per request. Each
   envelope's `from` is the calling device and its `sig` must check out; each
   recipient is a device of a member; its epoch already has envelopes or is the
   current one. The first upload for the current epoch must cover every device of
@@ -265,8 +272,11 @@ An envelope carries one epoch's team key to one device:
   device's envelopes for every epoch, oldest first. Each is the envelope as it was
   sent, plus `made_at`: when that epoch's key first reached the team (the oldest
   stored envelope of that epoch), so a device added later still sees how old a
-  key is. The server sets `made_at` and nothing signs it: a client must not trust
-  it for anything but display, and must check `sig` without it.
+  key is, and `rotation`: `true` when the envelope came with the upload that made
+  its epoch's key, `false` once an admin's rewrap replaced it. The server sets
+  both and nothing signs them: a client must not trust `made_at` for anything but
+  display, trusts `rotation` as it trusts a member's role, and checks `sig`
+  without them.
 
 ## Rotation
 
@@ -276,8 +286,10 @@ admin, or the member themselves), the server bumps the team's `epoch` and marks 
 removes an owner, and the last owner cannot leave (`409`). The server deletes the
 removed member's envelopes and closes their channel sockets (code `4403`).
 
-The next time an admin device connects it makes a new team key and uploads
-envelopes for every remaining device (`PUT /teams/<team_id>/envelopes`). The
+The next time any member's device reads the team it makes a new team key and
+uploads envelopes for every remaining device (`PUT /teams/<team_id>/envelopes`),
+so one person leaving does not stop the team until an admin is online. When
+several try at once, the first upload wins and the rest are answered `409`. The
 server accepts a message, or a channel name, only when its epoch is the current
 one and that epoch has envelopes. So while a rotation is pending it accepts none:
 the newest key with envelopes is one the removed member holds, and the current
@@ -309,8 +321,9 @@ once cannot both pass. To hand a team over, an owner makes the other person an
 owner, then makes themselves an admin; a failure in between leaves two owners.
 
 A role change does not change the epoch: whoever is demoted stays a member and
-keeps every key. The envelopes their devices sealed while they were an admin are
-then refused by recipients that have not opened them yet, and an admin's device
+keeps every key. The envelopes their devices sealed while they were an admin,
+other than the ones that made a rotation's key, are then refused by recipients
+that have not opened them yet, and an admin's device
 seals those epochs again (see Envelopes). A promoted admin's devices make keys,
 rotations and approvals from then on.
 
