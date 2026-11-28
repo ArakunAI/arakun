@@ -39,6 +39,9 @@ html.arakun-diagram-page,html.arakun-diagram-page body{margin:0;height:100%;over
 .arakun-diagram-caption[hidden]{display:none}
 `;
 const PAD = 36;
+/** A diagram is not drawn smaller than this to fit, nor larger than that. */
+const MIN_FIT = 0.65;
+const MAX_FIT = 1.25;
 const STEP_SECONDS = 2.4;
 const HOLD = 0.85;
 
@@ -151,12 +154,13 @@ class Diagram {
       },
       /** The step that is lit, from 1; 0 without steps. */
       get step() {
-        return d.steps.length ? d.index() + 1 : 0;
+        return d.steps.length ? d.shownIndex() + 1 : 0;
       },
       /** Lights step `i` (from 1) and holds there. */
       setStep(i) {
         if (!d.steps.length) return;
         d.setGuide(Math.min(Math.max(Math.floor(i), 1), d.steps.length) - 1);
+        d.push();
         d.sync();
       },
       next: () => d.stepBy(1),
@@ -214,6 +218,7 @@ class Diagram {
       }
       if (!this.mount) {
         if (this.iso) this.setIso(true);
+        else if (this.clock.playing) this.run();
         // The picture is in the page once the browser has laid it out.
         requestAnimationFrame(() => host.markReady());
       }
@@ -295,12 +300,18 @@ class Diagram {
     this.applyView();
   }
 
-  /** The view that shows the whole diagram in a `width` × `height` room. */
-  fitted(width, height, max = 1.25) {
+  /**
+   * The view a `width` × `height` room starts with: the whole diagram,
+   * unless that would make it too small to read. Then it shows the part
+   * where the flow starts, and the reader pans to the rest.
+   */
+  fitted(width, height) {
     const pad = Math.min(PAD, width * 0.05);
-    const { width: w, height: h } = this.laid;
-    const k = Math.min((width - 2 * pad) / Math.max(w, 1), (height - 2 * pad) / Math.max(h, 1), max);
-    return { k, x: (width - w * k) / 2, y: (height - h * k) / 2 };
+    const { width: w, height: h, direction } = this.laid;
+    const whole = Math.min((width - 2 * pad) / Math.max(w, 1), (height - 2 * pad) / Math.max(h, 1));
+    const k = Math.min(Math.max(whole, MIN_FIT), MAX_FIT);
+    const place = (room, size, start) => (size <= room - 2 * pad ? (room - size) / 2 : start ? pad : room - pad - size);
+    return { k, x: place(width, w * k, direction !== "RL"), y: place(height, h * k, direction !== "BT") };
   }
 
   applyView() {
@@ -470,7 +481,7 @@ class Diagram {
 
   /** Puts the drawing, the caption and the bar in line with the state. */
   sync() {
-    const i = this.iso && this.stage ? this.stageIndex() : this.index();
+    const i = this.shownIndex();
     if (this.drawn && !this.iso) {
       applyStep(this.drawn, this.steps, i, { flow: this.flow });
       this.drawn.svg.classList.toggle("is-paused", Boolean(this.paused) && !this.steps.length);
@@ -486,9 +497,10 @@ class Diagram {
     this.syncChrome(i);
   }
 
-  stageIndex() {
+  /** The step on screen: the scene's own while the isometric rendering shows. */
+  shownIndex() {
     const n = this.steps.length;
-    if (!n) return null;
+    if (!n || !this.iso || !this.stage) return this.index();
     const c = this.stage.clock;
     return c.guide ? c.step - 1 : Math.min(Math.floor(c.t * n), n - 1);
   }
@@ -498,11 +510,15 @@ class Diagram {
   setIso(on) {
     if (this.mount) return;
     if (on && !this.stage) {
-      if (!this.laid) return;
+      // Nothing was laid out: there is nothing to stand up either.
+      if (!this.laid) {
+        this.iso = false;
+        return;
+      }
       const n = this.steps.length;
       try {
         this.stage = embedScene(
-          { seconds: this.clock.seconds, steps: n, hold: HOLD },
+          { seconds: this.clock.seconds, steps: n, hold: HOLD, snap: true },
           isoFrame(this.graph, this.laid, { steps: this.steps, flow: this.flow }),
           {
             bar: (chrome, stage) => this.buildBar(chrome, stage),
@@ -643,7 +659,7 @@ class Diagram {
     applyStep(made, this.steps, i, { flow: false });
     const caption = i !== null && !view ? plain(this.steps[i].caption) : "";
     const pad = 28;
-    let [w, h] = [this.laid.width + 2 * pad, this.laid.height + 2 * pad];
+    let [w, h] = [Math.ceil(this.laid.width) + 2 * pad, Math.ceil(this.laid.height) + 2 * pad];
     if (caption) {
       made.svg.append(captionBlock([caption], `STEP ${i + 1} OF ${this.steps.length}`, pad, h + 4));
       h += 52;

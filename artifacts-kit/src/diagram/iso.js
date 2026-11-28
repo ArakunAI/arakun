@@ -16,7 +16,7 @@ function body(node, p) {
   const [x, y] = [p.x - p.w / 2, p.y - p.h / 2];
   switch (node.shape) {
     case "database":
-      return cylinder([p.x, p.y, 0], Math.min(p.w, p.h) / 2 + 4, HEIGHT * 1.8);
+      return cylinder([p.x, p.y, 0], Math.min(p.w, p.h) / 2, HEIGHT * 1.6);
     case "circle":
       return cylinder([p.x, p.y, 0], p.w / 2, HEIGHT);
     case "stadium":
@@ -51,7 +51,8 @@ export function isoFrame(graph, laid, { steps, flow }) {
       const [dx, dy] = end ? dir : [-dir[0], -dir[1]];
       const tip = end ? pts[pts.length - 1] : pts[0];
       const base = [tip[0] - dx * 8, tip[1] - dy * 8];
-      heads.push([tip, [base[0] - dy * 4, base[1] + dx * 4, 0], [base[0] + dy * 4, base[1] - dx * 4, 0], tip]);
+      // An open chevron: the scene draws lines, not filled triangles.
+      heads.push([[base[0] - dy * 4.5, base[1] + dx * 4.5, 0], tip, [base[0] + dy * 4.5, base[1] - dx * 4.5, 0]]);
     }
     return { id: e.id, src, pts, heads, label: e.label };
   });

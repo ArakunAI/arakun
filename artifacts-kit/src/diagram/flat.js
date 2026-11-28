@@ -59,6 +59,9 @@ function tones(lookName) {
   };
 }
 
+// `geometricPrecision`: without it the browser rounds each glyph's advance
+// at the zoomed size, and a label drawn small can outgrow the node that
+// was measured for it.
 function css(t, { animate }) {
   const s = ".arakun-diagram";
   return `
@@ -78,7 +81,7 @@ ${s} .ad-edge text{font-size:${EDGE_FONT.size}px;fill:${t.ink}}
 ${s} .ad-back{fill:${t.ground};stroke:none}
 ${s} .ad-frame{fill:${t.frame};stroke:${t.faint};stroke-width:1}
 ${s} .ad-group text{font-family:${MONO};font-size:${GROUP_FONT.size}px;letter-spacing:${GROUP_FONT.spacing}px;fill:${t.mute};text-anchor:start}
-${s} .ad-caption{font-size:13px;fill:${t.ink}}
+${s} .ad-caption{font-size:13px;fill:${t.ink};text-anchor:start}
 ${s} .ad-caption.n{font-family:${MONO};font-size:10px;letter-spacing:.8px;fill:${t.mute}}
 ${s} .is-dim{opacity:.32}
 ${s} .ad-label.is-dim{opacity:1}

@@ -704,20 +704,24 @@ function place(leaves, ranks, groups, { cfg, horizontal }) {
     const root = Array.from({ length: total }, (_, i) => i);
     const members = Array.from({ length: total }, (_, i) => [i]);
     const find = (v) => {
-      while (root[v] !== v) v = root[v];
+      // Halving the path as it is walked keeps long blocks cheap to look up.
+      while (root[v] !== v) v = root[v] = root[root[v]];
       return v;
     };
     /** Whether block `to` must come after block `from`. */
+    const seen = new Int32Array(total);
+    let search = 0;
     const after = (from, to) => {
-      const seen = new Set([from]);
+      search++;
+      seen[from] = search;
       const stack = [from];
       while (stack.length) {
         for (const v of members[stack.pop()]) {
           for (const c of out[v]) {
             const b = find(c.b);
             if (b === to) return true;
-            if (!seen.has(b)) {
-              seen.add(b);
+            if (seen[b] !== search) {
+              seen[b] = search;
               stack.push(b);
             }
           }
@@ -747,7 +751,9 @@ function place(leaves, ranks, groups, { cfg, horizontal }) {
           const [above, below] = down ? [u, v] : [v, u];
           if (!inner(u, v) && segs.some(([a, b]) => (a - above.pos) * (b - below.pos) < 0)) continue;
           const [bu, bv] = [find(u.index), find(v.index)];
-          if (bu === bv || after(bu, bv) || after(bv, bu)) continue;
+          // Without frames the rules above already keep blocks in order,
+          // and the search for a broken constraint is the slow part.
+          if (bu === bv || (list.length && (after(bu, bv) || after(bv, bu)))) continue;
           root[bv] = bu;
           members[bu].push(...members[bv]);
           taken.add(u);
