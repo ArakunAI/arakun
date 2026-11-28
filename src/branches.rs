@@ -9,6 +9,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::git;
+use crate::github::pr::{Mergeability, PrState, ReviewDecision};
 
 /// Commits kept per branch and on the default branch.
 const BRANCH_COMMITS: usize = 20;
@@ -74,13 +75,10 @@ pub struct Pr {
     pub number: u64,
     pub title: String,
     pub url: String,
-    /// OPEN, MERGED or CLOSED.
-    pub state: String,
+    pub state: PrState,
     pub draft: bool,
-    /// APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or "".
-    pub review: String,
-    /// MERGEABLE, CONFLICTING or UNKNOWN.
-    pub mergeable: String,
+    pub review: ReviewDecision,
+    pub mergeable: Mergeability,
     pub checks: Checks,
     pub author: String,
     pub merged_at: u64,
@@ -89,10 +87,10 @@ pub struct Pr {
 
 impl Pr {
     pub fn open(&self) -> bool {
-        self.state == "OPEN"
+        self.state == PrState::Open
     }
     pub fn merged(&self) -> bool {
-        self.state == "MERGED"
+        self.state == PrState::Merged
     }
 }
 
@@ -169,7 +167,7 @@ impl Branch {
             return Status::Idle;
         }
         if self.conflicts.as_ref().is_some_and(|c| !c.is_empty())
-            || pr.is_some_and(|p| p.open() && p.mergeable == "CONFLICTING")
+            || pr.is_some_and(|p| p.open() && p.mergeable == Mergeability::Conflicting)
         {
             return Status::Conflict;
         }
@@ -179,8 +177,10 @@ impl Branch {
             }
             if !p.draft
                 && p.checks != Checks::Pending
-                && p.review != "CHANGES_REQUESTED"
-                && p.review != "REVIEW_REQUIRED"
+                && !matches!(
+                    p.review,
+                    ReviewDecision::ChangesRequested | ReviewDecision::ReviewRequired
+                )
             {
                 return Status::Ready;
             }
@@ -393,14 +393,14 @@ struct GhPr {
     number: u64,
     title: String,
     url: String,
-    state: String,
+    state: PrState,
     #[serde(default)]
     is_draft: bool,
     head_ref_name: String,
     #[serde(default)]
-    review_decision: Option<String>,
+    review_decision: Option<ReviewDecision>,
     #[serde(default)]
-    mergeable: Option<String>,
+    mergeable: Option<Mergeability>,
     #[serde(default)]
     merged_at: Option<String>,
     #[serde(default)]
@@ -905,15 +905,36 @@ mod tests {
         assert_eq!(rollup(&[json!({"state": "PENDING"})]), Checks::Pending);
     }
 
-    fn pr(state: &str) -> Pr {
+    #[test]
+    fn gh_states_read_as_enums() {
+        let read = |extra: &str| -> GhPr {
+            serde_json::from_str(&format!(
+                r#"{{"number":1,"title":"t","url":"u","headRefName":"b",{extra}}}"#
+            ))
+            .unwrap()
+        };
+        let p = read(
+            r#""state":"MERGED","reviewDecision":"CHANGES_REQUESTED","mergeable":"CONFLICTING""#,
+        );
+        assert_eq!(p.state, PrState::Merged);
+        assert_eq!(p.review_decision, Some(ReviewDecision::ChangesRequested));
+        assert_eq!(p.mergeable, Some(Mergeability::Conflicting));
+        // No review asked for, a value from a newer GitHub, and null.
+        let p = read(r#""state":"DRAFTED","reviewDecision":"","mergeable":null"#);
+        assert_eq!(p.state, PrState::Unknown);
+        assert_eq!(p.review_decision, Some(ReviewDecision::None));
+        assert_eq!(p.mergeable, None);
+    }
+
+    fn pr(state: PrState) -> Pr {
         Pr {
             number: 7,
             title: "x".into(),
             url: String::new(),
-            state: state.into(),
+            state,
             draft: false,
-            review: String::new(),
-            mergeable: "MERGEABLE".into(),
+            review: ReviewDecision::None,
+            mergeable: Mergeability::Mergeable,
             checks: Checks::Passed,
             author: String::new(),
             merged_at: 0,
@@ -961,7 +982,7 @@ mod tests {
         );
         assert_eq!(
             Branch {
-                pr: Some(pr("OPEN")),
+                pr: Some(pr(PrState::Open)),
                 ..b.clone()
             }
             .status(false, false, now),
@@ -971,7 +992,7 @@ mod tests {
             Branch {
                 pr: Some(Pr {
                     checks: Checks::Failed,
-                    ..pr("OPEN")
+                    ..pr(PrState::Open)
                 }),
                 ..b.clone()
             }
@@ -982,7 +1003,7 @@ mod tests {
             Branch {
                 pr: Some(Pr {
                     draft: true,
-                    ..pr("OPEN")
+                    ..pr(PrState::Open)
                 }),
                 ..b.clone()
             }
@@ -993,7 +1014,7 @@ mod tests {
             Branch {
                 pr: Some(Pr {
                     merged_at: now - 3600,
-                    ..pr("MERGED")
+                    ..pr(PrState::Merged)
                 }),
                 ..b.clone()
             }
@@ -1010,7 +1031,7 @@ mod tests {
         );
         assert_eq!(
             Branch {
-                pr: Some(pr("CLOSED")),
+                pr: Some(pr(PrState::Closed)),
                 conflicts: Some(vec!["a".into()]),
                 ..b.clone()
             }
@@ -1052,7 +1073,7 @@ mod tests {
         let main = vec![c("m2", "CI más rápido (#14)"), c("m1", "Usage (#13)")];
         let p = Pr {
             number: 13,
-            ..pr("MERGED")
+            ..pr(PrState::Merged)
         };
         assert_eq!(merged_by(&main, &[], "h", Some(&p)).as_deref(), Some("m1"));
         let parents = vec![("m9".to_string(), vec!["p".to_string(), "h".to_string()])];

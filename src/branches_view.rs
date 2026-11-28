@@ -1308,7 +1308,7 @@ impl BranchesView {
             facts.push(format!(
                 "PR #{} {} by {}",
                 pr.number,
-                pr.state.to_lowercase(),
+                pr.state.word(),
                 if pr.author.is_empty() {
                     "?"
                 } else {
@@ -2207,10 +2207,10 @@ mod tests {
             number: n,
             title: format!("PR {n}"),
             url: String::new(),
-            state: "OPEN".into(),
+            state: crate::github::pr::PrState::Open,
             draft: false,
-            review: String::new(),
-            mergeable: String::new(),
+            review: Default::default(),
+            mergeable: Default::default(),
             checks,
             author: String::new(),
             merged_at: 0,
@@ -2282,10 +2282,10 @@ mod tests {
                     number: 672,
                     title: String::new(),
                     url: String::new(),
-                    state: "MERGED".into(),
+                    state: crate::github::pr::PrState::Merged,
                     draft: false,
-                    review: String::new(),
-                    mergeable: String::new(),
+                    review: Default::default(),
+                    mergeable: Default::default(),
                     checks: Checks::None,
                     author: String::new(),
                     merged_at: 0,
