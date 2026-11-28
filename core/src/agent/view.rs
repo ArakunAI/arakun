@@ -519,6 +519,7 @@ impl ThreadView {
             let _ = weak.update(cx, |this, cx| {
                 // The user scrolls: the glide gives way, and stops holding the end.
                 this.glide = None;
+                this.outline_stir(cx);
                 if this.following != following {
                     this.following = following;
                     cx.notify();
@@ -3246,7 +3247,7 @@ impl Render for ThreadView {
         let queue = self.render_queue(cx);
         let menu = self.render_selection_menu(cx);
         let note = self.render_note_box(cx);
-        let outline_room = self.outline_room(cx);
+        let outline_room = self.outline_room(window, cx);
         let outline = self.render_outline(cx);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         let (ssh_bar, ssh_body) = self.render_ssh(cx);
