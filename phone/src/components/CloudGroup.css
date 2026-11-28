@@ -12,3 +12,8 @@
 }
 .cloud-form textarea:focus { outline: none; border-color: var(--color-border-strong); }
 .cloud-form textarea::placeholder { color: var(--color-text-faint); }
+/* How long one task may run: the chips wrap under their title, inside the row. */
+.cloud-limit { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.cloud-limit-title { font-size: var(--text-md); font-weight: 500; color: var(--color-text-muted); }
+.cloud-limit .chips { flex-wrap: wrap; padding: 0; overflow: visible; }
+.cloud-limit .chip:disabled { opacity: 0.6; }

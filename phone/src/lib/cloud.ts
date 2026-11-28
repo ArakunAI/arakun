@@ -39,6 +39,10 @@ export interface CloudMachine {
   last_active: number | null;
   task_ms: number;
   stopped: Limit | null;
+  /** How long one task may run, in minutes, or null for no limit. Left out by a service from before the run limit. */
+  run_limit_minutes?: number | null;
+  /** True while that is the plan's default because the owner has not chosen. */
+  run_limit_default?: boolean;
 }
 
 export interface Usage {
@@ -50,6 +54,18 @@ export interface Usage {
   stopped: Exclude<Limit, "task_cap"> | null;
   message: string | null;
 }
+
+/** The run limits the owner may choose, in minutes; null is no limit. cloud/src/cloud_meter.ts has the same. */
+export const RUN_LIMITS: readonly (number | null)[] = [60, 120, 240, 480, null];
+
+/** What a run limit's choice says: whole hours as hours, the rest in minutes. */
+export function limitLabel(minutes: number | null): string {
+  if (minutes === null) return "No limit";
+  return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
+}
+
+/** Why no limit is a risk, shown while it is chosen. */
+export const NO_LIMIT_TEXT = "An agent that gets stuck can use all of this month's hours.";
 
 /** The longest reason the service takes. */
 export const MAX_REASON = 500;
@@ -99,8 +115,13 @@ export function machineLine(m: CloudMachine, u: Usage | null): string {
   switch (m.stopped) {
     case null:
       return m.snapshot ? "Asleep. Opening it wakes it." : "Starting. The first start takes a few minutes.";
-    case "task_cap":
-      return `Stopped after ${u ? hours(u.task_cap_ms) : "the longest one task may run"}, the most one task may run. Wake it to go on.`;
+    case "task_cap": {
+      // The machine's own limit; the plan's in /cloud/usage only from a service that has none.
+      const ms = m.run_limit_minutes === undefined ? u?.task_cap_ms : m.run_limit_minutes === null ? undefined : m.run_limit_minutes * 60_000;
+      // No limit now, but it stopped at the one it had then.
+      if (ms === undefined) return "Stopped at its run limit. Wake it to go on.";
+      return `Stopped after ${hours(ms)}, the most one task may run. Wake it to go on.`;
+    }
     case "allowance_used":
     case "stopped_all":
     case "held":
@@ -194,6 +215,19 @@ export function useMakeMachine() {
       qc.setQueryData<CloudMachine[] | null>(["cloud", "machines"], (list) => [...(list ?? []), m]);
       void qc.invalidateQueries({ queryKey: ["machines"] });
     },
+  });
+}
+
+/** Sets how long one task may run on one environment, and keeps the state the service answers with. */
+export function useSetRunLimit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ m, minutes }: { m: CloudMachine; minutes: number | null }): Promise<CloudMachine> => {
+      const path = `/cloud/machines/${encodeURIComponent(m.label)}/run-limit`;
+      const res = await send(path, "PUT", "Could not change it. Try again.", { minutes });
+      return (await res.json()) as CloudMachine;
+    },
+    onSuccess: (m) => qc.setQueryData<CloudMachine[] | null>(["cloud", "machines"], (list) => list?.map((x) => (x.label === m.label ? m : x)) ?? list),
   });
 }
 
