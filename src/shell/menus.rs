@@ -1226,7 +1226,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> (gpui::Point<Pixels>, bool, AnyElement) {
         let above = match m.target {
-            MenuTarget::ModelMenu | MenuTarget::PermissionMenu | MenuTarget::RailUsage => true,
+            MenuTarget::ModelMenu
+            | MenuTarget::PermissionMenu
+            | MenuTarget::RailUsage
+            | MenuTarget::Context => true,
             // Help can be anywhere in the rail; low down it opens upward.
             // So can Running, which the status bar opens too.
             MenuTarget::Help | MenuTarget::Running | MenuTarget::MoreViews => {
@@ -1456,6 +1459,7 @@ impl Shell {
                 return self.render_permission_menu(cx).into_any_element();
             }
             MenuTarget::RailUsage => return self.render_rail_usage_menu(cx).into_any_element(),
+            MenuTarget::Context => return self.render_context_coach(cx),
             MenuTarget::Session(i) => return self.render_session_menu(i, cx),
             MenuTarget::Tab(i) => return self.render_tab_menu(i, cx),
             #[cfg(feature = "coderlabs")]

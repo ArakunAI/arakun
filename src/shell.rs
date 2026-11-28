@@ -261,6 +261,8 @@ enum MenuTarget {
     ModelMenu,
     /// The composer's permissions chip: Claude's mode, Droid's mode and autonomy.
     PermissionMenu,
+    /// Where the composer's session's context goes, from its "N% context".
+    Context,
     /// Which providers the rail's usage card shows.
     RailUsage,
     /// Sessions across all projects that want attention, and past notices.
@@ -592,6 +594,8 @@ pub struct Shell {
     dropping: std::collections::HashMap<std::path::PathBuf, usize>,
     /// The agent whose models the model menu shows; `None` is the composer's.
     menu_agent: Option<AgentKind>,
+    /// Where the composer's session's context goes, as read last.
+    coach: composer::Coach,
     /// The row the arrow keys are on, in `menu_keys` order.
     menu_cursor: Option<usize>,
     /// The reasoning level under the pointer, by its id: the meter shows it
@@ -1087,6 +1091,7 @@ impl Shell {
             drop_menu: None,
             dropping: std::collections::HashMap::new(),
             menu_agent: None,
+            coach: composer::Coach::default(),
             menu_cursor: None,
             effort_hover: None,
             menu_scroll: ScrollHandle::new(),
