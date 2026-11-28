@@ -187,6 +187,7 @@ These stay in `%LOCALAPPDATA%\arakun\` whatever `ARAKUN_STATE` says.
 | A typed CLIProxyAPI address (Usage tab) | `%LOCALAPPDATA%\arakun\cliproxy-address` |
 | The proxy's accounts' last limits (Usage tab) | `%LOCALAPPDATA%\arakun\cliproxy-plan.json` |
 | The skills.sh skills installed | `%LOCALAPPDATA%\arakun\skills-installed.json` |
+| What the Usage tab turned off (plugins, MCP servers, skills) and how to turn each back on, with the config of a removed server | `%LOCALAPPDATA%\arakun\context-fixes.json` |
 | Skills and servers installed from repositories | `%LOCALAPPDATA%\arakun\repo-installs.json` |
 | On a server: which paired device copied each MCP sign-in there, so it goes when the device does | `%LOCALAPPDATA%\arakun\sign-ins-copied.json` |
 | An index of the secrets in the keyring (hashes of their handles only) | `%LOCALAPPDATA%\arakun\secret-refs.json` |
