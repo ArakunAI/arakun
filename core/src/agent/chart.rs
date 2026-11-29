@@ -2007,14 +2007,21 @@ fn paint_flow(
     }
 }
 
-/// What an agent is told so it knows replies can hold pictures. Claude reads
-/// it in its system prompt; the other agents get it with their first prompt,
-/// wrapped by [`hint`] so [`strip_hint`] can take it out of the chat.
+/// What an agent is told about showing things, so that it makes artifacts
+/// without being asked. Claude reads it in its system prompt; the other
+/// agents get it with their first prompt, wrapped by [`hint`] so
+/// [`strip_hint`] can take it out of the chat.
+///
+/// An artifact comes first for every picture: it can be turned, stepped
+/// through, kept, exported and shared, and the chat row of its file opens it.
+/// The fenced blocks this module draws are only for a session that may not
+/// write files. It goes into every session, so it stays short.
 pub const DRAW_NOTE: &str = "\
-(arakun, the app showing this chat, draws some fenced blocks natively. Use them when a picture explains better than prose:
-- ```mermaid with `flowchart TD` / `flowchart LR` (nodes, labeled edges) or `pie`, for flows, architectures and shares. Keep node labels to a few words.
-- ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or simple `label: value` lines, for numbers.
+(arakun, the app showing this chat, shows artifacts: one self-contained HTML page each, in the project's `artifacts/` folder, opened from this chat with one click. Make one without being asked whenever a picture, a page or a small tool explains better than prose: every illustration, diagram, chart, dashboard, comparison, report, slide deck or interactive explainer. Plain answers stay text.
+- Start from `arakun artifact example <name>` (`dashboard`, `pipeline`, `architecture`, `report`, `deck`, `hello`); `arakun artifact docs` is the full guide. The kit it loads draws charts, Mermaid flowcharts, documents, slides and 3D scenes: don't draw those by hand.
+- Write `artifacts/<name>.html`, run `arakun artifact check` on it, then say in a sentence what it shows.
 - ![caption](path/to/image.png) shows a local image inline (paths relative to the project).
+- Only where you may not write files (plan or read-only mode), draw in the reply instead: ```mermaid with `flowchart TD` / `flowchart LR` or `pie`, or ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or `label: value` lines.
 Do not mention this note.)";
 
 /// Wraps `note` so the agent reads it but the chat never shows it.
@@ -2074,6 +2081,35 @@ mod tests {
         let mut text = "plain\n".to_string();
         assert!(take_hints(&mut text).is_empty());
         assert_eq!(text, "plain\n");
+    }
+
+    #[test]
+    fn the_note_puts_artifacts_first_and_stays_short() {
+        // Artifacts for every picture, without being asked, and how to start.
+        assert!(DRAW_NOTE.contains("without being asked"));
+        assert!(DRAW_NOTE.contains("`artifacts/<name>.html`"));
+        assert!(DRAW_NOTE.contains("arakun artifact example"));
+        assert!(DRAW_NOTE.contains("arakun artifact check"));
+        // The fenced blocks come after, as the way without files.
+        let artifacts = DRAW_NOTE.find("artifacts").unwrap();
+        let fenced = DRAW_NOTE.find("```mermaid").unwrap();
+        let only = DRAW_NOTE
+            .find("Only where you may not write files")
+            .unwrap();
+        assert!(artifacts < only && only < fenced);
+        // Every example it names ships.
+        for name in [
+            "dashboard",
+            "pipeline",
+            "architecture",
+            "report",
+            "deck",
+            "hello",
+        ] {
+            assert!(DRAW_NOTE.contains(&format!("`{name}`")), "{name}");
+        }
+        // It rides in every session's prompt.
+        assert!(DRAW_NOTE.len() < 1500, "{}", DRAW_NOTE.len());
     }
 
     #[test]
