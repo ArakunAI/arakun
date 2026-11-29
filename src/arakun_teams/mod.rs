@@ -15,6 +15,7 @@ mod coord;
 pub mod crypto;
 pub mod decisions;
 pub mod hub;
+mod log;
 pub mod methods;
 pub mod request;
 pub mod sign_in;

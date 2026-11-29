@@ -3983,6 +3983,24 @@ pub fn read_device_code(code: &str) -> Option<DeviceCode> {
 /// P-256 points. The first device (the oldest without an endorsement) is the
 /// root; every other must carry an endorsement signed by a trusted device.
 pub fn trusted_devices(gid: u64, rows: &[DeviceRow]) -> Vec<DeviceRow> {
+    trusted_chain(gid, rows, None)
+}
+
+/// [`trusted_devices`] with the root given: the first device the membership
+/// log pinned for the user, which must be among `rows` without an
+/// endorsement and with the pinned `enc_pub`. A server cannot then swap in
+/// another first device, nor another `enc` key for it: the ID covers only
+/// the `sig` key, and nothing else signs the first device's `enc` key.
+pub fn trusted_devices_from(
+    gid: u64,
+    rows: &[DeviceRow],
+    root_id: &str,
+    root_enc_pub: &str,
+) -> Vec<DeviceRow> {
+    trusted_chain(gid, rows, Some((root_id, root_enc_pub)))
+}
+
+fn trusted_chain(gid: u64, rows: &[DeviceRow], root: Option<(&str, &str)>) -> Vec<DeviceRow> {
     let mut ids = HashSet::new();
     if rows.iter().any(|d| !ids.insert(&d.device_id)) {
         return Vec::new();
@@ -3996,11 +4014,13 @@ pub fn trusted_devices(gid: u64, rows: &[DeviceRow]) -> Vec<DeviceRow> {
         .filter(|d| point(&d.enc_pub).is_some())
         .filter(|d| point(&d.sig_pub).is_some_and(|p| crypto::device_id_of(&p) == d.device_id))
         .collect();
-    let Some(root) = sound
-        .iter()
-        .filter(|d| d.endorsed_by.is_none())
-        .min_by(|a, b| (a.created_at, &a.device_id).cmp(&(b.created_at, &b.device_id)))
-    else {
+    let mut unendorsed = sound.iter().filter(|d| d.endorsed_by.is_none());
+    let root = match root {
+        Some((id, enc_pub)) => unendorsed.find(|d| d.device_id == id && d.enc_pub == enc_pub),
+        None => unendorsed
+            .min_by(|a, b| (a.created_at, &a.device_id).cmp(&(b.created_at, &b.device_id))),
+    };
+    let Some(root) = root else {
         return Vec::new();
     };
     let mut trusted: HashSet<&str> = HashSet::from([root.device_id.as_str()]);
