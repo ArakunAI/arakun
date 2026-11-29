@@ -61,7 +61,8 @@ class ModelTest {
     @Test
     fun mergesTheTailAfterAReconnect() {
         var s = LiveSession("s1", "", "")
-        s = s.applySession(json("""{"from":2,"count":4,"entries":[{"type":"agent","text":"c"},{"type":"agent","text":"d"}],"status":"working"}"""))
+        s = s.applySession(json("""{"from":2,"count":4,"entries":[{"type":"agent","text":"c"},{"type":"agent","text":"d"}],"status":"working","place":"/w/app"}"""))
+        assertEquals("/w/app", s.place)
         assertEquals(2, s.from)
         assertEquals(2, s.entries.size)
         s = s.applyEntries(json("""{"from":0,"count":4,"older":true,"entries":[{"type":"agent","text":"a"},{"type":"agent","text":"b"}]}"""))
@@ -120,9 +121,10 @@ class ModelTest {
     fun readsAnArtifactPage() {
         val page = assertNotNull(
             ArtifactPage.of(
-                json("""{"type":"artifact_page","place":"/w/app","name":"flow.html","title":"Flow","html":"<!doctype html><p>hi</p>"}"""),
+                json("""{"type":"artifact_page","place":"/w/app","name":"flow.html","id":4,"title":"Flow","html":"<!doctype html><p>hi</p>"}"""),
             ),
         )
+        assertEquals(4, page.id)
         assertEquals("/w/app", page.place)
         assertEquals("flow.html", page.name)
         assertEquals("Flow", page.title)
@@ -134,6 +136,7 @@ class ModelTest {
         )
         assertEquals("no such page", failed.error)
         assertNull(failed.html)
+        assertNull(failed.id)
         // The file name stands in for a title it did not send.
         assertEquals("gone", failed.title)
 

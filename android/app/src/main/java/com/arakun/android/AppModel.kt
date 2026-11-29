@@ -185,6 +185,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var artifact by mutableStateOf<OpenArtifact?>(null)
         private set
 
+    /** The number of the last artifact page asked for. */
+    private var artifactAsks = 0
+
     /** The model and reasoning of the session on screen, once asked for; empty when its agent offers none yet. */
     var settings by mutableStateOf<List<SettingSet>?>(null)
         private set
@@ -919,7 +922,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             "diff" -> if (session?.id == id) FileDiff.of(msg)?.let { diffs = diffs + (it.ref to it) }
             "artifact_page" -> ArtifactPage.of(msg)?.let { page ->
                 val open = artifact
-                if (open != null && open.page == null && open.place == page.place && open.name == page.name) {
+                // Only the answer to the last ask: a late one, also for the
+                // same page, is for an ask given up since.
+                if (open != null && open.page == null && open.ask == page.id &&
+                    open.place == page.place && open.name == page.name
+                ) {
                     artifact = open.copy(page = page)
                 }
             }
@@ -1035,16 +1042,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Opens artifact page `name` of the session on screen, by the place the
-     * inbox gives the session. [loadArtifact] asks for it.
+     * session gives, or the inbox before it did. [loadArtifact] asks for it.
      */
     fun openArtifact(name: String) {
         val s = session ?: return
-        val place = inbox.firstOrNull { it.id == s.id }?.place?.takeIf { it.isNotEmpty() }
+        val place = s.place.takeIf { it.isNotEmpty() }
+            ?: inbox.firstOrNull { it.id == s.id }?.place?.takeIf { it.isNotEmpty() }
+        artifactAsks += 1
         artifact = if (place == null) {
             // Without its place the computer cannot find the page.
-            OpenArtifact("", name, ArtifactPage("", name, name, null, "This session's folder is not known yet. Try again in a moment."))
+            OpenArtifact("", name, ArtifactPage("", name, name, null, "This session's folder is not known yet. Try again in a moment."), artifactAsks)
         } else {
-            OpenArtifact(place, name)
+            OpenArtifact(place, name, ask = artifactAsks)
         }
     }
 
@@ -1052,7 +1061,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun loadArtifact() {
         val a = artifact ?: return
         if (a.page != null || demo != null) return
-        send("type" to "artifact_page", "place" to a.place, "name" to a.name)
+        send("type" to "artifact_page", "place" to a.place, "name" to a.name, "id" to a.ask)
     }
 
     fun closeArtifact() {
@@ -1441,5 +1450,8 @@ internal fun message(vararg fields: Pair<String, Any?>): JsonObject = buildJsonO
     }
 }
 
-/** An artifact page asked for: where and which, and the [page] once the computer answered. */
-data class OpenArtifact(val place: String, val name: String, val page: ArtifactPage? = null)
+/**
+ * An artifact page asked for: where and which, and the [page] once the
+ * computer answered. [ask] is the number its answer carries back.
+ */
+data class OpenArtifact(val place: String, val name: String, val page: ArtifactPage? = null, val ask: Int = 0)

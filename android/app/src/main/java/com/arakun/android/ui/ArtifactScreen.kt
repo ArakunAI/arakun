@@ -45,7 +45,7 @@ val LocalOpenArtifact = compositionLocalOf<((String) -> Unit)?> { null }
 fun ArtifactView(model: AppModel, open: OpenArtifact, onClose: () -> Unit) {
     val c = Palette.current
     // Asked when it opens and again when the link comes back: a request sent offline is dropped.
-    LaunchedEffect(open.place, open.name, model.canSend) { model.loadArtifact() }
+    LaunchedEffect(open.ask, model.canSend) { model.loadArtifact() }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.ground)) {
             Box(

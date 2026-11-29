@@ -247,6 +247,11 @@ data class LiveSession(
     /** When the running turn started, by this phone's clock. */
     val turnStarted: Long? = null,
     val changes: Changes = Changes(),
+    /**
+     * The session's folder, as the inbox's `place`: what its artifacts are
+     * asked by. Empty until a `session` message says.
+     */
+    val place: String = "",
 ) {
     /**
      * A `session` message: its tail of entries and its state. Opened again
@@ -266,6 +271,7 @@ data class LiveSession(
             count = j["count"].int ?: (newFrom + newEntries.size),
             title = j["title"].string?.takeIf { it.isNotEmpty() } ?: title,
             agent = j["agent"].string ?: agent,
+            place = j["place"].string?.takeIf { it.isNotEmpty() } ?: place,
         ).applyState(j, now)
     }
 
@@ -474,6 +480,11 @@ data class ArtifactPage(
     /** Null when there is an [error]. */
     val html: String?,
     val error: String?,
+    /**
+     * The number of the ask it answers: an app that asked for the page again
+     * takes only the answer to its last ask.
+     */
+    val id: Int? = null,
 ) {
     companion object {
         /** What a computer from before artifact pages makes the phone say. */
@@ -490,6 +501,7 @@ data class ArtifactPage(
                 title = j["title"].string?.takeIf { it.isNotEmpty() } ?: name.removeSuffix(".html"),
                 html = if (error == null) html else null,
                 error = error,
+                id = j["id"].int,
             )
         }
 
