@@ -853,7 +853,7 @@ again after a week) in its [data folder](storage-and-env.md).
   server.codeium.com, the server `devin auth login` signed in with. It only reads that sign-in and
   never changes it. It sends it only to that provider's own host over https, never to
   a gateway set in `ANTHROPIC_BASE_URL`. Droid can also use a Factory API key you
-  connect in Arakun (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
+  connect in the Usage tab's Droid section (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
   to api.factory.ai. When Claude Code runs on CLIProxyAPI, add the proxy's management key in the
   tab to see the 5-hour and weekly limits of every Claude and Codex account behind it,
   how many still have room, and which ones the proxy holds back (cooling down, or

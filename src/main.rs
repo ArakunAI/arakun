@@ -8,7 +8,6 @@ use arakun_core::{
 };
 #[cfg(test)]
 mod a11y_lint;
-mod account_view;
 mod app_menu;
 mod arakun_teams;
 mod artifacts;
@@ -113,6 +112,7 @@ mod telemetry_dialog;
 mod ui_zoom;
 mod update;
 mod update_dialog;
+mod usage_card;
 mod usage_history;
 mod usage_view;
 mod usage_where;
