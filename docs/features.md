@@ -234,6 +234,10 @@ sees the project's skills.
   the state file (the `ARAKUN_STATE` file when that is set), and never deletes a file
   whose session it hasn't seen listed. A headless session keeps its file while its folder
   under `headless/` in Arakun's data folder is there.
+- **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
+  its first words. Type `!` at the start of an empty composer to list them, then more
+  letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`
+  pins a prompt to the top and `Alt+D` deletes it. They are kept in `prompts.json`.
 - **Project check.** A per-project command (`cargo test`, `npm test`...) runs after each
   turn that edits files; on failure the tail of the output goes back to the agent, up to
   three times in a row. Checks run one at a time across all sessions, at low priority and
@@ -1249,10 +1253,14 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   to Strip instead of Fixed or Scroll. While this tab is open the sidebar is being arranged: it shows in full,
   every segment opens as a list with its outline and title, and a click on a piece or a title selects it instead of
   opening it. The tab then shows its options (name, emoji, folding, Fixed, Scroll or Strip,
-  Ungroup, remove) and chips to add a group, a link, a command, a title, a separator,
-  a spacer or what the sidebar does not hold yet, into the selected segment with a
-  click (with nothing selected, into the segment that holds the most views), and selects what it added. The pieces among them (not Group, Link, Command or Title, which ask for more
-  first) can also be dragged onto the sidebar where they should go. Pieces and segment
+  Ungroup, remove) and chips to add a group, a title, a separator, a spacer or what the
+  sidebar does not hold yet, into the selected segment with a click (with nothing
+  selected, into the segment that holds the most views), and selects what it added.
+  Link…, Command… and This tab (the page or file on screen) pin it instead: pins show in
+  the Pinned list at the top of the sidebar, with what you pinned in the palette (`Alt+P`),
+  and are kept in `pins.json`. Right-click a pin there to move it or unpin it. A command
+  pin runs in a new terminal of the open environment. The pieces among them (not Group or
+  Title, which ask for more first) can also be dragged onto the sidebar where they should go. Pieces and segment
   titles drag into another order on the sidebar itself. The panel's header has undo
   and redo for these changes; what is typed into one field is one step. Done closes the panel, and "Customize sidebar…" in the
   palette or the sidebar's right-click menu opens this tab. After that menu hides a piece, ungroups
@@ -1261,9 +1269,8 @@ system. The choice is kept in `state.json` as `reduce_motion`.
 - **Share a look.** Export… at the foot of the panel, on any tab, copies the colors,
   the shape or the sidebar, the ones you tick, as one line (`arakun:look/v1:…`).
   Import reads a look line and asks again which parts to use; the sidebar is off until
-  ticked, since it replaces the whole layout. A sidebar layout comes without its
-  commands, which run on a click: add those with Command…, where their text can be
-  read. Import also takes a color scheme line (`arakun:palette/v1:…`) or a sidebar layout
+  ticked, since it replaces the whole layout. Pins are not part of a layout: they stay
+  your own. Import also takes a color scheme line (`arakun:palette/v1:…`) or a sidebar layout
   copied before looks existed.
 - **Design system.** The card at the foot of the panel opens the Design system tab:
   every color, type style and component, live, so a change can be judged on all of

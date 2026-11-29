@@ -72,6 +72,8 @@ pub enum Target {
         line: Option<u32>,
     },
     Url(String),
+    /// A shell command, run in a new terminal of the active environment.
+    Shell(String),
     Setting(Setting),
     /// A row of Settings that isn't a switch: the dialog opens on it.
     OpenSetting(crate::settings_registry::Id),

@@ -163,6 +163,8 @@ See [Features](docs/features.md) for all of it.
 - **Sessions in the sidebar**, each in its own git worktree, with its state as a mark. The ones that need you go to the top, and finished ones fold away.
 - **Eight agents**: Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI.
 - **Project check**: your tests run after each turn that edits files, and failures go back to the agent.
+- **Saved prompts**: `Ctrl+S` in the composer saves the draft; type `!` to pick a saved one.
+- **Pins**: `Alt+P` in the palette pins a row to the top of the sidebar, and `Ctrl+Alt+1`…`9` opens it.
 - **Memory**: agents keep what they learn about a project across sessions.
 - **Secrets on a card**: an agent asks for a token or password, and never sees the value.
 - **Terminals** per environment, which agents can read with `arakun logs`.

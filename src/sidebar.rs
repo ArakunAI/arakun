@@ -190,31 +190,57 @@ impl View {
     }
 }
 
-/// Something of the user's own, one click away.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A pin as layouts kept it before pins moved to `pins.json`
+/// (`palette::pins`): read only to move them there.
+#[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Pin {
-    /// Opens in a browser tab.
+enum OldPin {
     Url { title: String, url: String },
-    /// Opens in a file tab.
     File { title: String, path: PathBuf },
-    /// Runs in a new terminal of the active environment.
     Command { title: String, command: String },
 }
 
-impl Pin {
-    pub fn title(&self) -> &str {
-        match self {
-            Pin::Url { title, .. } | Pin::File { title, .. } | Pin::Command { title, .. } => title,
-        }
+/// The pins a layout saved before they moved to `pins.json` holds, in order,
+/// those of the way back (`trial_of`) included. A name given in the builder
+/// wins over the pin's own title.
+pub fn old_pins(bytes: &[u8]) -> Vec<crate::palette::pins::Pin> {
+    let mut out = Vec::new();
+    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes) {
+        collect_old_pins(&v, &mut out);
     }
+    out
+}
 
-    pub fn icon(&self) -> &'static str {
-        match self {
-            Pin::Url { .. } => "globe",
-            Pin::File { .. } => "file01",
-            Pin::Command { .. } => "computer-terminal01",
+fn collect_old_pins(v: &serde_json::Value, out: &mut Vec<crate::palette::pins::Pin>) {
+    use crate::palette::pins::Pin;
+    let items = v
+        .get("sections")
+        .and_then(|s| s.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.get("items")?.as_array())
+        .flatten();
+    for item in items {
+        if item.get("type").and_then(|t| t.as_str()) != Some("pin") {
+            continue;
         }
+        let Some(old) = item.get("pin").and_then(|p| OldPin::deserialize(p).ok()) else {
+            continue;
+        };
+        let name = item
+            .get("label")
+            .and_then(|l| l.as_str())
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_string);
+        out.push(match old {
+            OldPin::Url { title, url } => Pin::url(name.unwrap_or(title), url),
+            OldPin::File { title, path } => Pin::file(name.unwrap_or(title), &path),
+            OldPin::Command { title, command } => Pin::shell(name.unwrap_or(title), command),
+        });
+    }
+    if let Some(back) = v.get("trial_of") {
+        collect_old_pins(back, out);
     }
 }
 
@@ -325,9 +351,6 @@ pub enum Piece {
     /// What is live in every project: sessions that wait on the user or
     /// failed, then those that run.
     Active,
-    Pin {
-        pin: Pin,
-    },
     /// Who is signed in, with the account menu.
     User,
     /// Plan usage of the signed-in agents.
@@ -387,10 +410,7 @@ impl Piece {
 
     /// One of a kind: placing it again moves it.
     pub fn unique(&self) -> bool {
-        !matches!(
-            self,
-            Piece::Pin { .. } | Piece::Separator | Piece::Title { .. } | Piece::Spacer
-        )
+        !matches!(self, Piece::Separator | Piece::Title { .. } | Piece::Spacer)
     }
 
     /// Shapes the sidebar rather than taking you anywhere: not counted as
@@ -419,7 +439,6 @@ impl Piece {
             Piece::View { view } => view.label().into(),
             Piece::Projects { .. } => "Projects".into(),
             Piece::Active => "Active".into(),
-            Piece::Pin { pin } => pin.title().into(),
             Piece::User => "User".into(),
             Piece::Usage { line: false } => "Usage card".into(),
             Piece::Usage { line: true } => "Usage line".into(),
@@ -448,7 +467,6 @@ impl Piece {
             Piece::View { view } => view.icon(),
             Piece::Projects { .. } => "folder01",
             Piece::Active => "clock01",
-            Piece::Pin { pin } => pin.icon(),
             Piece::User => "user",
             Piece::Usage { .. } => "dashboard-square01",
             Piece::MoreViews => "more-horizontal",
@@ -1174,6 +1192,12 @@ impl Sidebar {
         Self::load_from(&file())
     }
 
+    /// The pins `sidebar.json` still holds from before they moved to
+    /// `pins.json`. Loading drops them, so the next save ends this.
+    pub fn saved_pins() -> Vec<crate::palette::pins::Pin> {
+        std::fs::read(file()).map_or_else(|_| Vec::new(), |b| old_pins(&b))
+    }
+
     fn load_from(path: &std::path::Path) -> Self {
         crate::stored::load_with(path, |b| {
             Self::parse(b).ok_or_else(|| "not a sidebar layout".to_string())
@@ -1247,9 +1271,8 @@ impl Sidebar {
             })
     }
 
-    /// The Switcher on trial, keeping this layout's style and pins: they are
-    /// the person's own, and the Switcher has nowhere else for pins. The
-    /// layout itself rides along in `trial_of` for "Go back".
+    /// The Switcher on trial, keeping this layout's style. The layout itself
+    /// rides along in `trial_of` for "Go back".
     pub fn as_switcher(&self) -> Sidebar {
         let mut s = Preset::Switcher.layout();
         s.style = self.style;
@@ -1257,18 +1280,6 @@ impl Sidebar {
         old.switcher_offered = true;
         old.trial_of = None;
         s.trial_of = Some(Box::new(old));
-        let pins: Vec<Item> = self
-            .sections
-            .iter()
-            .flat_map(|x| &x.items)
-            .filter(|i| matches!(i.piece, Piece::Pin { .. }))
-            .cloned()
-            .collect();
-        if !pins.is_empty() {
-            let mut pinned = Section::new("Pinned", Mode::Fixed, vec![]).titled();
-            pinned.items = pins;
-            s.sections.insert(1, pinned);
-        }
         s
     }
 
@@ -1422,26 +1433,6 @@ impl Sidebar {
 
     pub fn remove_section(&mut self, s: usize) -> Option<Section> {
         (s < self.sections.len()).then(|| self.sections.remove(s))
-    }
-
-    /// Removes the command pins, and returns how many went. A command runs on
-    /// a click and the rail shows only its title, so one in a layout someone
-    /// else wrote must be added by hand, where its text can be read.
-    pub fn drop_commands(&mut self) -> usize {
-        let mut gone = 0;
-        for s in &mut self.sections {
-            let before = s.items.len();
-            s.items.retain(|i| {
-                !matches!(
-                    i.piece,
-                    Piece::Pin {
-                        pin: Pin::Command { .. }
-                    }
-                )
-            });
-            gone += before - s.items.len();
-        }
-        gone
     }
 
     /// Removes segment `s` but keeps its pieces: they join the end of the
@@ -1955,24 +1946,33 @@ mod tests {
     }
 
     #[test]
-    fn an_imported_layout_loses_its_commands_only() {
+    fn old_pins_leave_the_layout_for_pins_json() {
         let json = br#"{"sections":[{"title":"A","items":[
-            {"type":"pin","pin":{"kind":"command","title":"Build","command":"rm -rf ~"}},
+            {"type":"pin","pin":{"kind":"command","title":"Build","command":"make"}},
             {"type":"search"},
-            {"type":"pin","pin":{"kind":"url","title":"Docs","url":"https://example.com"}}
-        ]}],"offered_active":true}"#;
-        let mut s = Sidebar::parse(json).unwrap();
-        let before = s.sections[0].items.len();
-        assert_eq!(s.drop_commands(), 1);
-        assert_eq!(s.sections[0].items.len(), before - 1);
-        assert!(s.sections[0].items.iter().all(|i| !matches!(
-            i.piece,
-            Piece::Pin {
-                pin: Pin::Command { .. }
-            }
-        )));
+            {"type":"pin","label":"Our docs","pin":{"kind":"url","title":"Docs","url":"https://example.com"}}
+        ]}],"offered_active":true,
+        "trial_of":{"sections":[{"items":[
+            {"type":"pin","pin":{"kind":"file","title":"a.rs","path":"/p/a.rs"}}
+        ]}]}}"#;
+        let keys: Vec<_> = old_pins(json)
+            .iter()
+            .map(|p| (p.key(), p.label.clone()))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                ("shell:make".to_string(), "Build".to_string()),
+                ("url:https://example.com".into(), "Our docs".into()),
+                ("file:/p/a.rs".into(), "a.rs".into()),
+            ]
+        );
+        // The layout itself reads without them.
+        let s = Sidebar::parse(json).unwrap();
+        assert_eq!(s.sections[0].items.len(), 1);
         assert!(s.has(&Piece::Search));
-        assert_eq!(s.drop_commands(), 0);
+        assert!(old_pins(s.to_json().as_bytes()).is_empty());
+        assert!(old_pins(b"{nope").is_empty());
     }
 
     #[test]
@@ -2409,20 +2409,12 @@ mod tests {
     }
 
     #[test]
-    fn the_switcher_keeps_the_style_and_pins() {
+    fn the_switcher_keeps_the_style() {
         let mut old = small();
         old.style.side = Side::Right;
-        let pin = Piece::Pin {
-            pin: Pin::Url {
-                title: "Docs".into(),
-                url: "https://example.com".into(),
-            },
-        };
-        old.insert(Item::new(pin.clone()), (2, 0));
         let s = old.as_switcher();
         assert_eq!(s.style.side, Side::Right);
-        assert_eq!(s.sections[1].title, "Pinned");
-        assert!(s.has(&pin));
+        assert_eq!(s.sections, Preset::Switcher.layout().sections);
         assert!(!s.offers_switcher());
         // The way back survives a save and load, and is answered.
         let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
@@ -2441,13 +2433,8 @@ mod tests {
                 .push(unknown.clone());
         }
         let s = Sidebar::parse(v.to_string().as_bytes()).unwrap();
-        assert!(s.has(&pin));
-        assert!(s.trial_of.as_deref().unwrap().has(&pin));
-        // Without pins it is the template as it is.
-        assert_eq!(
-            small().as_switcher().sections,
-            Preset::Switcher.layout().sections
-        );
+        assert!(s.has(&Piece::view(View::Inbox)));
+        assert_eq!(s.trial_of.as_deref().unwrap().sections, old.sections);
     }
 
     #[test]

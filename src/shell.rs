@@ -304,6 +304,8 @@ enum MenuTarget {
     Running,
     /// The views without a row of their own, from the rail's More views.
     MoreViews,
+    /// A pin of the sidebar's Pinned block, by its place in `pins.json`.
+    Pin(usize),
 }
 
 /// An environment made with one click, shown while its worktree is made.
@@ -927,6 +929,17 @@ impl Shell {
             },
         );
         let sidebar = crate::sidebar::Sidebar::load();
+        // Pins an older Arakun kept in the layout move to `pins.json`, where
+        // the palette's are: saving the layout, which loaded without them,
+        // ends that.
+        let mut pins = crate::palette::pins::Pins::load();
+        let moved = crate::sidebar::Sidebar::saved_pins();
+        if !moved.is_empty() {
+            if pins.adopt(moved) {
+                pins.save();
+            }
+            sidebar.save();
+        }
         let views = crate::sidebar::OptionalTabs::load(&sidebar);
         let github = cx.new(GitHub::new);
         let pilot = cx.new(crate::github::pilot::Pilot::new);
@@ -1026,7 +1039,7 @@ impl Shell {
             subagents: Default::default(),
             branch_pr_seen: None,
             arcade: layout.arcade,
-            pins: crate::palette::pins::Pins::load(),
+            pins,
             rules: crate::palette::rules::Rules::load(),
             session_query,
             session_filter: None,
@@ -3324,10 +3337,10 @@ impl Shell {
                     window,
                     |this, _, ev: &CustomizeEvent, window, cx| match ev {
                         CustomizeEvent::Close => this.close_customize(cx),
-                    CustomizeEvent::Tab(tab) => {
-                        this.panel.customize_tab = *tab;
-                        cx.notify();
-                    }
+                        CustomizeEvent::Tab(tab) => {
+                            this.panel.customize_tab = *tab;
+                            cx.notify();
+                        }
                         CustomizeEvent::OpenGallery => this.open_gallery_tab(window, cx),
                         CustomizeEvent::Grays(g) => {
                             theme::set_grays(*g);
@@ -3386,24 +3399,28 @@ impl Shell {
                         }
                         CustomizeEvent::ImportLayout(layout) => {
                             match crate::sidebar::Sidebar::parse(layout.to_string().as_bytes()) {
-                                Some(mut s) => {
-                                    // A command pin runs on a click and shows only its
-                                    // title, so one from a pasted layout is left out.
-                                    let dropped = s.drop_commands();
+                                Some(s) => {
+                                    // Pins are the person's own, in `pins.json`: one
+                                    // in a layout from an older Arakun is left out,
+                                    // as a command there would run on a click.
+                                    let dropped =
+                                        crate::sidebar::old_pins(layout.to_string().as_bytes())
+                                            .len();
                                     this.change_sidebar(cx, |cur| *cur = s);
                                     this.clear_builder_selection();
                                     this.builder.flash = Some(if dropped == 0 {
                                         "Sidebar layout imported".into()
                                     } else {
                                         format!(
-                                            "Sidebar layout imported without its {dropped} command{}; add commands with Command…",
+                                            "Sidebar layout imported without its {dropped} pin{}",
                                             if dropped == 1 { "" } else { "s" }
                                         )
                                         .into()
                                     });
                                 }
                                 None => {
-                                    this.builder.flash = Some("That sidebar layout could not be read".into())
+                                    this.builder.flash =
+                                        Some("That sidebar layout could not be read".into())
                                 }
                             }
                             cx.notify();

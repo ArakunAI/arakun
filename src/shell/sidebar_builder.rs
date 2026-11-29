@@ -11,8 +11,9 @@ use gpui::Point;
 use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
+use crate::palette::pins::Pin;
 use crate::sidebar::{
-    BadgeMode, Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar, TitleAction,
+    BadgeMode, Item, Mode, Path as ItemPath, Piece, Preset, Sidebar, TitleAction,
 };
 
 /// What the right column is about.
@@ -27,7 +28,7 @@ pub(super) struct BuilderInputs {
     pub(super) sel: BuilderSel,
     name: Entity<TextInput>,
     emoji: Entity<TextInput>,
-    /// A pin's URL, command or path.
+    /// A title's text.
     target: Option<Entity<TextInput>>,
     _subs: Vec<Subscription>,
 }
@@ -140,7 +141,7 @@ const UNDO_KEEP: usize = 100;
 enum Field {
     Name,
     Emoji,
-    /// A pin's URL, command or path, or a title's text.
+    /// A title's text.
     Target,
 }
 
@@ -356,15 +357,6 @@ impl Shell {
                     return;
                 };
                 let target = match &item.piece {
-                    Piece::Pin {
-                        pin: Pin::Url { url, .. },
-                    } => Some(url.clone()),
-                    Piece::Pin {
-                        pin: Pin::Command { command, .. },
-                    } => Some(command.clone()),
-                    Piece::Pin {
-                        pin: Pin::File { path, .. },
-                    } => Some(path.display().to_string()),
                     Piece::Title { text } => Some(text.clone()),
                     _ => None,
                 };
@@ -432,26 +424,12 @@ impl Shell {
                 if matches!(ev, InputEvent::Changed) {
                     let text = input.read(cx).text().to_string();
                     this.typed_edit(Field::Target, cx, |s| {
-                        if let Some(i) = s.get_mut(p) {
-                            match &mut i.piece {
-                                Piece::Pin {
-                                    pin: Pin::Url { url, title },
-                                } => {
-                                    *url = text.clone();
-                                    *title = url_title(&text);
-                                }
-                                Piece::Pin {
-                                    pin: Pin::Command { command, title },
-                                } => {
-                                    *command = text.clone();
-                                    *title = text.clone();
-                                }
-                                Piece::Pin {
-                                    pin: Pin::File { path, .. },
-                                } => *path = text.clone().into(),
-                                Piece::Title { text: t } => *t = text.clone(),
-                                _ => {}
-                            }
+                        if let Some(Item {
+                            piece: Piece::Title { text: t },
+                            ..
+                        }) = s.get_mut(p)
+                        {
+                            *t = text.clone();
                         }
                     });
                 }
@@ -499,29 +477,18 @@ impl Shell {
                 let text = input.read(cx).text().trim().to_string();
                 this.builder.prompt = None;
                 if !text.is_empty() {
-                    let piece = match ask {
+                    match ask {
                         PinAsk::Url => {
                             let url = if text.contains("://") {
                                 text
                             } else {
                                 format!("https://{text}")
                             };
-                            Piece::Pin {
-                                pin: Pin::Url {
-                                    title: url_title(&url),
-                                    url,
-                                },
-                            }
+                            this.add_pin(Pin::url(url_title(&url), url), cx);
                         }
-                        PinAsk::Command => Piece::Pin {
-                            pin: Pin::Command {
-                                title: text.clone(),
-                                command: text,
-                            },
-                        },
-                        PinAsk::Title => Piece::Title { text },
-                    };
-                    this.add_piece(piece, cx);
+                        PinAsk::Command => this.add_pin(Pin::shell(text.clone(), text), cx),
+                        PinAsk::Title => this.add_piece(Piece::Title { text }, cx),
+                    }
                 }
                 cx.notify();
             }
@@ -567,22 +534,39 @@ impl Shell {
         self.select(BuilderSel::Item((s, last)), cx);
     }
 
+    /// Pins a link, command or tab from the builder: to `pins.json` with
+    /// the palette's pins, drawn in the sidebar's Pinned block.
+    pub(super) fn add_pin(&mut self, pin: Pin, cx: &mut Context<Self>) {
+        let label = pin.label.clone();
+        let note = if self.pins.has(&pin.key()) {
+            format!("“{label}” is pinned already")
+        } else if self.pins.items.len() >= crate::palette::pins::MAX {
+            "Nine pins at most: unpin one first".into()
+        } else {
+            self.edit_pins(cx, |p| {
+                p.add(pin);
+            });
+            format!("Pinned “{label}” in the sidebar")
+        };
+        self.builder.flash = Some(note.into());
+        cx.notify();
+    }
+
     /// The tab on screen as a pin, when it is a page or a file.
     pub(super) fn tab_pin(&self) -> Option<Pin> {
         let env = self.env();
         let tab = self.strip.active().filter(|t| t.is_in(&env.path))?;
         match &tab.kind {
-            TabKind::Browser { url } if !url.is_empty() => Some(Pin::Url {
-                title: url_title(url),
-                url: url.to_string(),
-            }),
-            TabKind::File { path } => Some(Pin::File {
-                title: path.file_name().map_or_else(
+            TabKind::Browser { url } if !url.is_empty() => {
+                Some(Pin::url(url_title(url), url.to_string()))
+            }
+            TabKind::File { path } => Some(Pin::file(
+                path.file_name().map_or_else(
                     || path.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
                 ),
-                path: path.clone(),
-            }),
+                path,
+            )),
             _ => None,
         }
     }
@@ -628,20 +612,8 @@ impl Shell {
             .child(field_label("Emoji instead of the icon"))
             .child(ui::field().child(inputs.emoji.clone()));
         if let Some(target) = &inputs.target {
-            let label = match item.piece {
-                Piece::Pin {
-                    pin: Pin::Url { .. },
-                } => "Opens",
-                Piece::Pin {
-                    pin: Pin::Command { .. },
-                } => "Runs",
-                Piece::Pin {
-                    pin: Pin::File { .. },
-                } => "File",
-                _ => "Text",
-            };
             out = out
-                .child(field_label(label))
+                .child(field_label("Text"))
                 .child(ui::field().child(target.clone()));
         }
         if let Piece::View { .. } = item.piece {
