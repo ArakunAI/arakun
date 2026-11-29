@@ -3753,14 +3753,17 @@ impl Shell {
     }
 
     /// The panel is on its Session tab (a session's subagents and pull request)
-    /// while the tab in front is not a session: a browser, a file, an image. The
-    /// panel steps aside there and comes back with the session.
+    /// while the tab in front is not the session it was opened for: a browser,
+    /// a file, an image or another session. The panel steps aside there and
+    /// comes back with that session.
     fn session_tab_elsewhere(&self) -> bool {
-        self.panel.tab == PanelTab::Session
-            && !matches!(
-                self.strip.active().map(|t| &t.kind),
-                Some(TabKind::Session { .. })
-            )
+        if self.panel.tab != PanelTab::Session {
+            return false;
+        }
+        match (self.active_session_id(), &self.subagents.home) {
+            (Some(front), Some(home)) => front != *home,
+            (front, _) => front.is_none(),
+        }
     }
 
     /// The panel's dragged width, or wider while Customize is in it (its
