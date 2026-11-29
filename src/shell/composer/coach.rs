@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::*;
-use crate::agent::context_fix::{self, Fix, FixRecord, Reach};
+use crate::agent::context_fix::{self, Fix, FixRecord, Reach, SkillScope};
 use crate::ui::{Tint, Type};
 use crate::usage_where::{Finding, Kind, SessionReport, count};
 
@@ -50,6 +50,8 @@ struct Read {
     /// or when a fix in it was applied or undone. An older read never
     /// replaces it.
     stamp: u64,
+    /// Where the skills of each skills finding live, by finding.
+    scopes: HashMap<usize, Vec<(String, SkillScope)>>,
 }
 
 /// The main checkout of the repository `cwd` is in. Blocking: runs git.
@@ -62,15 +64,51 @@ fn repo_root(cwd: &Path) -> Option<PathBuf> {
 }
 
 /// Where a fix applies and what else it covers: a server fix in the whole
-/// project (its main checkout, with the session's own folder too, which may
-/// be an environment or a subfolder); the rest where the session ran.
+/// project, from its main checkout (Claude Code's project, which its
+/// environments share) with the session's own folder too; the rest where
+/// the session ran.
 fn fix_folders(fix: &Fix, cwd: &Path, root: Option<&Path>) -> (PathBuf, Vec<PathBuf>) {
-    match (fix, root) {
-        (Fix::ServerOff { .. }, Some(root)) if root != cwd => {
-            (root.to_path_buf(), vec![cwd.to_path_buf()])
-        }
+    match fix {
+        Fix::ServerOff { .. } => (root.unwrap_or(cwd).to_path_buf(), vec![cwd.to_path_buf()]),
         _ => (cwd.to_path_buf(), Vec::new()),
     }
+}
+
+/// What turning these skills off reaches: "2 are yours and turn off in every
+/// project; 1 only here; plugin skills: turn the plugin off".
+fn scope_note(scopes: &[(String, SkillScope)]) -> Option<String> {
+    let n = |want: SkillScope| scopes.iter().filter(|(_, s)| *s == want).count();
+    let (user, project, plugin, unknown) = (
+        n(SkillScope::User),
+        n(SkillScope::Project),
+        n(SkillScope::Plugin),
+        n(SkillScope::Unknown),
+    );
+    let mut parts = Vec::new();
+    if user > 0 {
+        parts.push(if user == 1 {
+            "1 is yours and turns off in every project".to_string()
+        } else {
+            format!("{user} are yours and turn off in every project")
+        });
+    }
+    if project > 0 {
+        parts.push(format!("{project} only here"));
+    }
+    if plugin > 0 {
+        parts.push("plugin skills: turn the plugin off".to_string());
+    }
+    if unknown > 0 {
+        parts.push(format!("{unknown} can't be turned off here"));
+    }
+    let note = parts.join("; ");
+    (!note.is_empty()).then(|| {
+        let mut c = note.chars();
+        c.next()
+            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+            .unwrap_or_default()
+            + "."
+    })
 }
 
 /// The reports read so far, by Claude Code session id. The shell keeps them
@@ -285,12 +323,28 @@ impl ContextDialog {
                     async move {
                         let report = crate::usage_where::session_report(&id).map(Arc::new);
                         let root = report.as_ref().and_then(|r| repo_root(&r.cwd));
+                        let scopes = report
+                            .as_ref()
+                            .map(|r| {
+                                r.findings
+                                    .iter()
+                                    .enumerate()
+                                    .filter_map(|(i, f)| match &f.fix {
+                                        Fix::SkillsOff { names } => {
+                                            Some((i, context_fix::skill_scopes(names, &r.cwd)))
+                                        }
+                                        _ => None,
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                         Some(Read {
                             report,
                             applied: context_fix::applied(),
                             failed: false,
                             root,
                             stamp: started,
+                            scopes,
                         })
                     },
                     |_| None,
@@ -317,6 +371,7 @@ impl ContextDialog {
                             failed: true,
                             root: None,
                             stamp: started,
+                            scopes: HashMap::new(),
                         });
                     }
                 }
@@ -372,9 +427,7 @@ impl ContextDialog {
                             read.stamp = tick(&this.clock);
                         }
                     }
-                    Err(e) => {
-                        this.error = Some((finding, format!("Could not apply it: {e}").into()))
-                    }
+                    Err(e) => this.error = Some((finding, e.into())),
                 }
                 cx.notify();
             });
@@ -408,9 +461,7 @@ impl ContextDialog {
                             read.stamp = tick(&this.clock);
                         }
                     }
-                    Err(e) => {
-                        this.error = Some((finding, format!("Could not undo it: {e}").into()))
-                    }
+                    Err(e) => this.error = Some((finding, e.into())),
                 }
                 cx.notify();
             });
@@ -483,6 +534,9 @@ impl ContextDialog {
                 ),
             }
         });
+        let scope = self
+            .read()
+            .and_then(|r| r.scopes.get(&i).and_then(|s| scope_note(s)));
         let error = self
             .error
             .as_ref()
@@ -513,6 +567,9 @@ impl ContextDialog {
                 theme::text_muted(),
                 f.suggestion.clone(),
             ))
+            .when_some(scope, |d, note| {
+                d.child(ui::text(Type::Caption, theme::text_subtle(), note))
+            })
             .when_some(action, |d, a| d.child(div().pt(crate::ui::sp(4.)).child(a)))
             .when_some(error, |d, e| {
                 d.child(ui::text(Type::Caption, theme::error().into(), e))
@@ -603,6 +660,7 @@ impl Render for ContextDialog {
             .flex_none()
             .gap(crate::ui::sp(20.))
             .px(crate::ui::sp(20.))
+            .pt(crate::ui::sp(16.))
             .pb(crate::ui::sp(20.));
         if past_half(percent) {
             body = body.child(
@@ -763,18 +821,22 @@ impl Render for ContextDialog {
                 cx.emit(ContextEvent::Dismissed)
             }
         }))
-        .child(ui::modal_header(
-            title,
-            Some("Where this session's context goes. Every number is an estimate.".into()),
-            ui::close_button("context-dialog-close")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::Dismissed))),
-        ))
+        .child(
+            ui::modal_header(
+                title,
+                Some("Where this session's context goes. Every number is an estimate.".into()),
+                ui::close_button("context-dialog-close")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::Dismissed))),
+            )
+            .pb(crate::ui::sp(12.))
+            .border_b_1()
+            .border_color(theme::border_subtle()),
+        )
         .child(
             div()
                 .id("context-dialog-body")
                 .flex_1()
                 .min_h_0()
-                .pt(crate::ui::sp(16.))
                 .overflow_y_scroll()
                 .child(body),
         )
@@ -878,13 +940,40 @@ mod tests {
         );
         assert_eq!(
             fix_folders(&server, root, Some(root)),
-            (root.to_path_buf(), vec![])
+            (root.to_path_buf(), vec![root.to_path_buf()])
         );
-        assert_eq!(fix_folders(&server, env, None), (env.to_path_buf(), vec![]));
+        assert_eq!(
+            fix_folders(&server, env, None),
+            (env.to_path_buf(), vec![env.to_path_buf()])
+        );
         assert_eq!(
             fix_folders(&skills, env, Some(root)),
             (env.to_path_buf(), vec![])
         );
+    }
+
+    #[test]
+    fn a_skills_card_says_how_far_each_skill_turns_off() {
+        let of = |s: &[SkillScope]| -> Vec<(String, SkillScope)> {
+            s.iter().map(|s| ("x".to_string(), *s)).collect()
+        };
+        use SkillScope::*;
+        assert_eq!(
+            scope_note(&of(&[User, User, Project, Plugin])).as_deref(),
+            Some(
+                "2 are yours and turn off in every project; 1 only here; plugin skills: turn \
+                 the plugin off."
+            )
+        );
+        assert_eq!(
+            scope_note(&of(&[User])).as_deref(),
+            Some("1 is yours and turns off in every project.")
+        );
+        assert_eq!(
+            scope_note(&of(&[Unknown])).as_deref(),
+            Some("1 can't be turned off here.")
+        );
+        assert_eq!(scope_note(&[]), None);
     }
 
     #[test]
