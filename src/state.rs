@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent::AgentKind;
 use crate::agent::{SessionMeta, Setting};
 use crate::model::{
-    Automation, Environment, Project, Session, Snippet, Split, SplitDir, Status, Tab, TabKind,
-    TabStrip,
+    Automation, Environment, Project, Session, Split, SplitDir, Status, Tab, TabKind, TabStrip,
 };
 
 #[derive(Serialize, Deserialize, Default)]
@@ -317,8 +316,6 @@ pub struct ProjectState {
     pub base: Option<String>,
     #[serde(default)]
     pub notes: Vec<String>,
-    #[serde(default)]
-    pub monos: Vec<Snippet>,
     /// Old files hold only name and body; the rest defaults to a manual command.
     #[serde(default)]
     pub automations: Vec<Automation>,
@@ -1199,7 +1196,6 @@ pub fn snapshot_with(
                 secrets: p.secrets.clone(),
                 base: p.base.clone(),
                 notes: p.notes.clone(),
-                monos: p.monos.clone(),
                 automations: p.automations.clone(),
                 session_order: session_order(p),
                 sort: p.sort,
@@ -1539,7 +1535,6 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 secrets: p.secrets,
                 base: p.base,
                 notes: p.notes,
-                monos: p.monos,
                 automations: p.automations,
                 session_order: p.session_order.into_iter().map(Into::into).collect(),
                 sort: p.sort,
@@ -1656,7 +1651,6 @@ pub fn new_project(path: &Path) -> Project {
         secrets: Vec::new(),
         base: None,
         notes: Vec::new(),
-        monos: Vec::new(),
         automations: Vec::new(),
         session_order: Vec::new(),
         sort: None,
@@ -2143,6 +2137,15 @@ mod tests {
         assert!(a.agent.is_none() && a.enabled && a.env.is_none());
         assert_eq!(a.schedule, crate::schedule::Schedule::Manual);
         assert_eq!(a.next_run(crate::model::unix_now()), None);
+    }
+
+    #[test]
+    fn a_project_saved_with_monos_still_loads() {
+        // Arakun once saved canned prompts as `monos`; nothing showed them.
+        let json = r#"{"path":"/tmp/p","logo":1,"art":0,"notes":["n"],"monos":[{"name":"Fix","body":"fix it"}]}"#;
+        let p: ProjectState = serde_json::from_str(json).unwrap();
+        assert_eq!(p.notes, ["n"]);
+        assert!(!serde_json::to_string(&p).unwrap().contains("monos"));
     }
 
     #[test]
