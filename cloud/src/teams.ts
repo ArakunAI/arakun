@@ -1150,7 +1150,9 @@ async function setRole(c: Ctx, teamId: string, id: string): Promise<Response> {
     db.prepare("SELECT 1 FROM members WHERE team_id = ? AND account_id = ?").bind(teamId, target),
   ]);
   if (result!.meta.changes === 1) {
+    // The target's role is in their own GET /teams too.
     await teamChanged(c.env, teamId, "members");
+    await userChanged(c.env, [target], "teams");
     return Response.json({ github_id: target, role });
   }
   if (allowed!.results.length === 0) return notOwner();

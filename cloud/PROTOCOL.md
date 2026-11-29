@@ -633,7 +633,7 @@ A client may send the text `ping`; the server answers `pong`. It sends nothing
 else. The server closes an event socket with `4403` when its user is removed
 from the team, and when it finds the session ended, the user blocked, or (on a
 team's stream) no longer a member. It checks that before it sends, at most a
-minute after the last check. `4503` means the check could not run: the client
+minute after the last check, and every few minutes while the socket is idle. `4503` means the check could not run: the client
 opens a new socket and reads again. An event can be lost when the server fails
 to send it, so a client still reads everything now and then, every few minutes.
 

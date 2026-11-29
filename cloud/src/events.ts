@@ -55,6 +55,10 @@ interface Who {
 /// removal closes the user's sockets at once; a logout, a block or an expiry
 /// is noticed within this. What a stale socket could hear is metadata only.
 const RECHECK = 60;
+/// How often, while sockets are open, the alarm checks them all, so one
+/// whose session ended or whose user was blocked closes even when nothing
+/// is sent. Slower than RECHECK: an idle socket hears nothing anyway.
+const SWEEP = 5 * 60;
 const CLOSE_FORBIDDEN = 4403;
 /// The check could not run: the client opens a new socket and reads again.
 const CLOSE_RECONNECT = 4503;
@@ -95,6 +99,7 @@ export class Events extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [`u:${accountId}`]);
     const who: Who = { accountId, session, until: Math.min(expires, now() + RECHECK), ...(teamId ? { teamId } : {}) };
     server.serializeAttachment(who);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP * 1000);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -145,6 +150,12 @@ export class Events extends DurableObject<Env> {
     return sockets.length;
   }
 
+  /// Checks every socket whose check is due, and comes back while any is open.
+  override async alarm(): Promise<void> {
+    await this.check();
+    if (this.ctx.getWebSockets().length > 0) await this.ctx.storage.setAlarm(Date.now() + SWEEP * 1000);
+  }
+
   /// Clients have nothing to say here but a ping, which the runtime answers.
   override async webSocketMessage(): Promise<void> {}
 
@@ -152,11 +163,25 @@ export class Events extends DurableObject<Env> {
     this.close(ws, 1011, "error");
   }
 
-  /// Sends a frame to every open socket whose check still holds. Sockets
-  /// whose check is due are checked again first, in one D1 read: one that
-  /// fails it is closed instead, and when the read itself fails they are
-  /// closed with a code that tells the client to open a new one.
+  /// Sends a frame to every open socket whose check still holds, after
+  /// checking the ones that are due.
   private async broadcast(frame: object): Promise<void> {
+    await this.check();
+    const out = JSON.stringify(frame);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== WebSocket.OPEN || (this.who(ws)?.until ?? 0) <= now()) continue;
+      try {
+        ws.send(out);
+      } catch {
+        // closing
+      }
+    }
+  }
+
+  /// Checks again the sockets whose check is due, in one D1 read: one that
+  /// fails it is closed, and when the read itself fails they are closed with
+  /// a code that tells the client to open a new one.
+  private async check(): Promise<void> {
     const open = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
     const t = now();
     const due = open.filter((ws) => (this.who(ws)?.until ?? 0) <= t);
@@ -175,15 +200,6 @@ export class Events extends DurableObject<Env> {
         if (!who || allowed === null) this.close(ws, CLOSE_RECONNECT, "reconnect and read again");
         else if (expires <= t2) this.close(ws, CLOSE_FORBIDDEN, "not allowed any more");
         else ws.serializeAttachment({ ...who, until: Math.min(expires, t2 + RECHECK) });
-      }
-    }
-    const out = JSON.stringify(frame);
-    for (const ws of this.ctx.getWebSockets()) {
-      if (ws.readyState !== WebSocket.OPEN || (this.who(ws)?.until ?? 0) <= now()) continue;
-      try {
-        ws.send(out);
-      } catch {
-        // closing
       }
     }
   }

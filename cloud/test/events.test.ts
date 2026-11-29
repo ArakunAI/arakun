@@ -26,6 +26,23 @@ async function addChannel(t: TeamSetup): Promise<string> {
   return channelId;
 }
 
+/// Waits until the team's events object holds a head for the channel: the
+/// channel reports it after its ack, in the background.
+async function reported(t: TeamSetup, seq: number, channelId = t.channelId): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const heads = await runInDurableObject<Events, { channel_id: string; seq: number }[]>(teamEvents(t.teamId) as DurableObjectStub, (o) => o.heads());
+    if (heads.some((h) => h.channel_id === channelId && h.seq >= seq)) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error("the head was never reported");
+}
+
+/// The channel's pending head retry, if any.
+function retryOf(t: TeamSetup) {
+  const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
+  return runInDurableObject(channel, (o) => (o as any).sql.exec("SELECT seq, wait FROM head_retry").toArray()[0] ?? null);
+}
+
 /// The next frame.
 async function next(s: Socket): Promise<any> {
   return s.inbox.next();
@@ -55,6 +72,9 @@ describe("team events", () => {
   it("ask a channel the events object never heard from, once, and keep what it says", async () => {
     const t = await team();
     await send(t, "before the events object knew");
+    // Else the report could land after the delete below, and the test pass
+    // without the channel being asked.
+    await reported(t, 1);
     // As for a channel whose messages are older than the object.
     await runInDurableObject<Events, void>(teamEvents(t.teamId) as DurableObjectStub, (o) => void (o as any).sql.exec("DELETE FROM heads"));
     const [head] = await expectJson<{ seq: number }[]>(api(t.owner.user, "GET", `/teams/${t.teamId}/unread`), 200);
@@ -66,17 +86,44 @@ describe("team events", () => {
   it("report a head again from the channel's alarm when the report failed", async () => {
     const t = await team();
     await send(t, "lost on the way");
+    await reported(t, 1);
     const events = teamEvents(t.teamId);
     // As if the report after the send had failed: the events object lacks the
     // head, and the channel holds a retry.
     await runInDurableObject<Events, void>(events as DurableObjectStub, (o) => void (o as any).sql.exec("DELETE FROM heads"));
     const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
-    await runInDurableObject(channel, (_o, state) => state.storage.put("head_retry", { teamId: t.teamId, channelId: t.channelId, retry: 10 }));
+    await runInDurableObject(channel, (o) =>
+      void (o as any).sql.exec("INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?, ?, 1, 10)", t.teamId, t.channelId),
+    );
     expect(await runDurableObjectAlarm(channel)).toBe(false);
     await runInDurableObject(channel, (_o, state) => state.storage.setAlarm(Date.now() + 60_000));
     expect(await runDurableObjectAlarm(channel)).toBe(true);
     expect(await runInDurableObject<Events, unknown>(events as DurableObjectStub, (o) => o.heads())).toEqual([{ channel_id: t.channelId, seq: 1, at: expect.any(Number) }]);
-    expect(await runInDurableObject(channel, (_o, state) => state.storage.get("head_retry"))).toBeUndefined();
+    expect(await retryOf(t)).toBeNull();
+  });
+
+  it("keep a newer head's retry when an older report succeeds, and its backoff when another send fails", async () => {
+    const t = await team();
+    await send(t, "one");
+    await reported(t, 1);
+    const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
+    // A retry for seq 5 waits with a long backoff; a report of seq 1 that
+    // succeeds must leave it, and a failed one must not shorten it.
+    await runInDurableObject(channel, (o) => void (o as any).sql.exec("INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?, ?, 5, 320)", t.teamId, t.channelId));
+    await runInDurableObject(channel, (o) => (o as any).reportHead(t.teamId, t.channelId));
+    expect(await retryOf(t)).toEqual({ seq: 5, wait: 320 });
+    await runInDurableObject(channel, async (o, state) => {
+      const ch = o as any;
+      const real = ch.env.EVENTS;
+      ch.env = { ...ch.env, EVENTS: { idFromName: () => real.idFromName("x"), get: () => ({ head: () => Promise.reject(new Error("down")) }) } };
+      try {
+        await ch.reportHead(t.teamId, t.channelId);
+      } finally {
+        ch.env = { ...ch.env, EVENTS: real };
+      }
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+    expect(await retryOf(t)).toEqual({ seq: 5, wait: 320 });
   });
 
   it("never take a head back", async () => {
@@ -175,6 +222,34 @@ describe("team events", () => {
     expect(await b.inbox.closedWith()).toEqual({ code: 4403, reason: "not allowed any more" });
     expect(await c.inbox.closedWith()).toEqual({ code: 4403, reason: "not allowed any more" });
     a.ws.close();
+  });
+
+  it("close an idle socket whose session ended, from the alarm", async () => {
+    const t = await team();
+    const out = await join(t);
+    const a = await openEvents(t.owner.user, `/teams/${t.teamId}/events`);
+    const b = await openEvents(out.user, `/teams/${t.teamId}/events`);
+    expect((await api(out.user, "POST", "/auth/logout")).status).toBe(204);
+    const events = teamEvents(t.teamId) as DurableObjectStub;
+    expect(await runInDurableObject(events, (_o, state) => state.storage.getAlarm())).not.toBeNull();
+    await runInDurableObject<Events, void>(events, (o) => {
+      for (const ws of (o as any).ctx.getWebSockets() as WebSocket[]) ws.serializeAttachment({ ...ws.deserializeAttachment(), until: 0 });
+    });
+    expect(await runDurableObjectAlarm(events)).toBe(true);
+    expect(await b.inbox.closedWith()).toEqual({ code: 4403, reason: "not allowed any more" });
+    // The owner's socket stays, so the alarm comes back.
+    expect(a.inbox.closed).toBeNull();
+    expect(await runInDurableObject(events, (_o, state) => state.storage.getAlarm())).not.toBeNull();
+    a.ws.close();
+  });
+
+  it("tell a member whose role changed on their own stream", async () => {
+    const t = await team();
+    const m = await join(t);
+    const mine = await openEvents(m.user, "/events");
+    await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/members/${m.user.id}`, { body: { role: "admin" } }), 200);
+    expect(await next(mine)).toEqual({ type: "changed", what: ["teams"] });
+    mine.ws.close();
   });
 
   it("refuse a stranger, and answer a ping", async () => {
