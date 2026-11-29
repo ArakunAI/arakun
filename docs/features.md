@@ -990,7 +990,9 @@ again after a week) in its [data folder](storage-and-env.md).
   from Markdown, in the same two looks: point at a chart or use the arrow keys for exact
   values, move through slides with the arrow keys, and print a document or a deck to PDF.
   A pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
-  Agents in any project read the
+  Agents know about artifacts without being asked, on this computer and on a server:
+  for a diagram with many parts, a graph of real numbers, a report or an explainer they
+  write an artifact, and keep a small chart or flowchart in the chat. Agents in any project read the
   guide with `arakun artifact docs`, a shipped page with `arakun artifact example [name]`,
   and check a page with `arakun artifact check`. The Artifacts tab replaces the Isometric
   tab: a sidebar that had Isometric shows Artifacts, `arakun iso` is gone, and scenes

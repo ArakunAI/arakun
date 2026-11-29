@@ -2007,14 +2007,17 @@ fn paint_flow(
     }
 }
 
-/// What an agent is told so it knows replies can hold pictures. Claude reads
-/// it in its system prompt; the other agents get it with their first prompt,
-/// wrapped by [`hint`] so [`strip_hint`] can take it out of the chat.
+/// What an agent is told so it knows replies can hold pictures, and that a
+/// bigger picture belongs in an artifact. Claude reads it in its system
+/// prompt; the other agents get it with their first prompt, wrapped by
+/// [`hint`] so [`strip_hint`] can take it out of the chat. A server's agents
+/// get it too, so it names no command that only the app has.
 pub const DRAW_NOTE: &str = "\
 (arakun, the app showing this chat, draws some fenced blocks natively. Use them when a picture explains better than prose:
 - ```mermaid with `flowchart TD` / `flowchart LR` (nodes, labeled edges) or `pie`, for flows, architectures and shares. Keep node labels to a few words.
 - ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or simple `label: value` lines, for numbers.
 - ![caption](path/to/image.png) shows a local image inline (paths relative to the project).
+For anything bigger, make an artifact without being asked: a diagram with many parts, an architecture map, a graph or dashboard of real numbers, a comparison, a report, an explainer, a small interactive tool. An artifact is one self-contained HTML page at `artifacts/<short-name>.html` in the project folder; arakun shows it in its Artifacts tab and offers to open it from this chat. Say in a sentence what it shows. If the `arakun artifact docs` command exists, read it first for the kit that draws diagrams, charts, documents and slides, and check the page with `arakun artifact check <file>`. Keep small things in the chat.
 Do not mention this note.)";
 
 /// Wraps `note` so the agent reads it but the chat never shows it.
@@ -2074,6 +2077,14 @@ mod tests {
         let mut text = "plain\n".to_string();
         assert!(take_hints(&mut text).is_empty());
         assert_eq!(text, "plain\n");
+    }
+
+    #[test]
+    fn the_note_points_agents_at_artifacts() {
+        // A server's agents read it too: where the page goes is the part that
+        // must hold everywhere, and the app's command only "if it exists".
+        assert!(DRAW_NOTE.contains("`artifacts/<short-name>.html`"));
+        assert!(DRAW_NOTE.contains("If the `arakun artifact docs` command exists"));
     }
 
     #[test]
