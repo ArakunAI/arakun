@@ -895,15 +895,21 @@ fn count_lines(path: &Path) -> u32 {
 
 /// Every tracked and untracked (but not ignored) file, for `@` completion.
 pub fn ls_files(dir: &Path) -> Result<Vec<String>> {
-    let text = stdout(git(dir).args(["ls-files", "-co", "--exclude-standard", "-z"]))?;
-    let mut files: Vec<String> = text
-        .split('\0')
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
+    let mut files = ls_all_files(dir)?;
     files.sort_unstable();
     files.truncate(20_000);
     Ok(files)
+}
+
+/// Every tracked and untracked (but not ignored) file, uncut: a caller that
+/// keeps only some must choose which, and know that it did.
+pub fn ls_all_files(dir: &Path) -> Result<Vec<String>> {
+    let text = stdout(git(dir).args(["ls-files", "-co", "--exclude-standard", "-z"]))?;
+    Ok(text
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect())
 }
 
 /// Unified diff of one file against HEAD; untracked files diff against /dev/null.

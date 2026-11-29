@@ -20,6 +20,7 @@ import { usageSummary } from "../components/session/StopRow";
 import { Transcript, type TranscriptHandle } from "../components/session/Transcript";
 import { drawDiagram, NodeView, Pic, PicView, usePics } from "../components/session/Views";
 import { StatusBar } from "../components/StatusBar";
+import { readCommands } from "../lib/complete";
 import { keepDraft, loadDraft } from "../lib/drafts";
 import { statusLabel } from "../lib/format";
 import { Icon } from "../lib/icons";
@@ -61,6 +62,28 @@ export function SessionScreen() {
   return <Opened key={id} link={link} id={id} />;
 }
 
+/**
+ * What the composer completes: the session's commands, and the files of its
+ * folder `place`, asked for on the first `@` (again after a reconnect, if
+ * they had not come).
+ */
+function useCompletions(link: Link, place: string | undefined, connected: boolean) {
+  const raw = useLink((st) => st.commands);
+  const commands = useMemo(() => readCommands(raw), [raw]);
+  const got = useLink((st) => st.files);
+  const mine = place && got?.place === place ? got : null;
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!connected) asked.current = null;
+  }, [connected]);
+  const onNeedFiles = useCallback(() => {
+    if (!place || !connected || asked.current === place) return;
+    asked.current = place;
+    link.send({ type: "list_files", place });
+  }, [link, place, connected]);
+  return { commands, files: mine?.files ?? null, filesCut: mine?.more ?? false, onNeedFiles };
+}
+
 type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | null;
 
 function Opened({ link, id }: { link: Link; id: string }) {
@@ -97,6 +120,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const send = useCallback((m: ClientMessage) => link.send(m), [link]);
   const { sheet, go: openSheet } = useSheetNav(s.id, send);
   const agents = useSubagents(link, s.id);
+  const completions = useCompletions(link, row?.place, connected);
 
   const setDraft = (text: string) => {
     setDraftState(text);
@@ -349,6 +373,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
           onTakeBack={takeBack}
           onResumeQueue={resumeQueue}
           onOpenCuts={() => openSheet({ kind: "cuts" })}
+          {...completions}
         />
       </div>
       {sheet ? (

@@ -3585,6 +3585,21 @@ impl Daemon {
             ClientMsg::ListFiles { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
+                    // A phone takes no `part`s: its list fits one frame.
+                    Ok(()) if self.is_phone(client) => {
+                        cx.spawn(async move |this, cx| {
+                            let p = place.clone();
+                            let files = cx
+                                .background_executor()
+                                .spawn(
+                                    async move { crate::git::ls_all_files(&p).unwrap_or_default() },
+                                )
+                                .await;
+                            let msg = wire::phone_files_message(&place, files);
+                            let _ = this.update(cx, |this, _| this.transport.send(client, msg));
+                        })
+                        .detach();
+                    }
                     Ok(()) => self.answer_off_thread(client, move || files::list_files(&place), cx),
                     Err(_) => {
                         let msg = json!({ "type": "files", "place": place, "files": [] });

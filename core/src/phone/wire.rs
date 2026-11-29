@@ -1177,7 +1177,7 @@ fn sign_in(t: &Thread) -> Option<String> {
 const CLIP_COMMAND_DETAIL: usize = 160;
 
 /// `commands`: the slash commands a watched session's agent offers, for the
-/// composer of an app that shows the session. Phones ignore it.
+/// composer of an app or a phone that shows the session.
 pub fn commands_message(id: &str, commands: &[Choice]) -> String {
     let list: Vec<Value> = commands
         .iter()
@@ -1205,6 +1205,29 @@ pub fn read_commands(v: &Value) -> Vec<Choice> {
             })
         })
         .collect()
+}
+
+/// `files` for a phone: the files of `place` that `@` completes, in one
+/// frame, since a phone takes no `part`s. When they do not all fit, the
+/// shortest paths go (the ones `@` ranks first among equals), and `more`
+/// says the list was cut.
+pub fn phone_files_message(place: &Path, mut files: Vec<String>) -> String {
+    files.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    // Room for the rest of the message, the place included.
+    let mut room = FRAME_TEXT.saturating_sub(1024 + place.as_os_str().len() * 2);
+    let mut kept = 0;
+    for f in &files {
+        // Quoted and escaped as JSON, and a comma.
+        let size = serde_json::to_string(f).map_or(usize::MAX, |q| q.len() + 1);
+        if size > room {
+            break;
+        }
+        room -= size;
+        kept += 1;
+    }
+    let more = kept < files.len();
+    files.truncate(kept);
+    json!({ "type": "files", "place": place, "files": files, "more": more }).to_string()
 }
 
 /// What the list a session is in says about it, for a `session` message.
@@ -1686,6 +1709,30 @@ mod tests {
         assert_eq!(got[1].description, None);
         // A nameless entry is left out.
         assert!(read_commands(&json!([{"description": "d"}])).is_empty());
+    }
+
+    #[test]
+    fn a_phone_gets_the_files_in_one_frame_shortest_first() {
+        let place = Path::new("/w/app");
+        let few = vec!["src/main.rs".to_string(), "a.md".to_string()];
+        let msg: Value = serde_json::from_str(&phone_files_message(place, few)).unwrap();
+        assert_eq!(msg["type"], "files");
+        assert_eq!(msg["place"], "/w/app");
+        assert_eq!(msg["files"], json!(["a.md", "src/main.rs"]));
+        assert_eq!(msg["more"], false);
+        // Far more than a frame holds: the longest paths go.
+        let many: Vec<String> = (0..20_000)
+            .map(|i| format!("{}/f{i}.rs", "d".repeat(i % 40)))
+            .collect();
+        let text = phone_files_message(place, many);
+        assert!(text.len() <= FRAME_TEXT);
+        let msg: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(msg["more"], true);
+        let kept = msg["files"].as_array().unwrap();
+        assert!(!kept.is_empty() && kept.len() < 20_000);
+        assert_eq!(kept[0], "/f0.rs");
+        let lens: Vec<usize> = kept.iter().map(|f| f.as_str().unwrap().len()).collect();
+        assert!(lens.windows(2).all(|w| w[0] <= w[1]));
     }
 
     #[test]

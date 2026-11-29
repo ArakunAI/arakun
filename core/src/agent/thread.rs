@@ -1584,6 +1584,8 @@ impl Thread {
     pub fn set_remote_commands(&mut self, commands: Vec<Choice>, cx: &mut Context<Self>) {
         self.commands = commands;
         self.commands_known = true;
+        // Phones that show a server's session through this app hear of them.
+        cx.emit(ThreadEvent::CommandsChanged);
         self.meta_changed(cx);
     }
 
