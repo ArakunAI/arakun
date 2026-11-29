@@ -241,10 +241,10 @@ pub(super) fn userns_sandbox_works() -> bool {
     // SAFETY: getuid and getgid cannot fail.
     let uid_map = format!("0 {} 1\n", unsafe { libc::getuid() });
     let gid_map = format!("0 {} 1\n", unsafe { libc::getgid() });
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
-    let mut cmd = Command::new(exe);
+    // `/proc/self/exe`, not `current_exe()`: after an update replaces the binary,
+    // `current_exe()` names a file that is gone, the probe fails to start, and a
+    // working sandbox would read as one AppArmor blocks.
+    let mut cmd = Command::new("/proc/self/exe");
     cmd.arg(super::SANDBOX_PROBE)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
