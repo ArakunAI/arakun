@@ -1,0 +1,879 @@
+//! Decoded images drawn as Chrome 156 draws them in software.
+//!
+//! - Decoding: JPEG through libjpeg-turbo (ISLOW DCT, fancy upsampling: what Blink's
+//!   JPEGImageDecoder asks for; Rust decoders differ by a few levels), PNG losslessly, both
+//!   premultiplied with SkMulDiv255Round. Images without alpha are kOpaque.
+//! - cc's software decode cache keeps the original for scales above one half and turns the
+//!   kMedium quality of CSS images into kLow: bilinear without mipmaps.
+//! - SkBitmapDevice::drawImageRect: a subset source is extracted (strict constraint); a
+//!   (nearly) integer translate becomes a sprite (Sprite_D32_S32 through SkBlitRow); anything
+//!   else is a drawRect with a clamped image shader, which on N32 runs the legacy
+//!   SkBitmapProcShader under SkARGB32_Shader_Blitter: 16.16/32.32 fixed-point coordinates
+//!   accumulated along each span, and bilinear weights of 4 bits (the SSSE3
+//!   S32_alpha_D32_filter_DX).
+
+use super::blend;
+use super::image::Bitmap;
+use super::matrix::{Matrix, SCALE, TRANSLATE};
+use crate::raster::{Blitter, IntRect, Op, Rect};
+use std::sync::Arc;
+
+/// A decoded image.
+#[derive(Clone, Debug)]
+pub struct Decoded {
+    pub bitmap: Arc<Bitmap>,
+    /// no alpha channel (SkImage kOpaque_SkAlphaType)
+    pub opaque: bool,
+    /// the encoded JPEG, which the decoder can also decode to a smaller size
+    pub jpeg: Option<Arc<Vec<u8>>>,
+}
+
+/// SkMulDiv255Round
+fn mul_div_255_round(a: u32, b: u32) -> u32 {
+    let p = a * b + 128;
+    (p + (p >> 8)) >> 8
+}
+
+pub fn from_rgba(w: u32, h: u32, rgba: &[u8], opaque: bool) -> Decoded {
+    use rayon::prelude::*;
+    let px = rgba
+        .par_chunks_exact(4)
+        .map(|p| {
+            let a = p[3] as u32;
+            let m = |c: u8| mul_div_255_round(c as u32, a);
+            a << 24 | m(p[0]) << 16 | m(p[1]) << 8 | m(p[2])
+        })
+        .collect();
+    Decoded {
+        bitmap: Arc::new(Bitmap {
+            width: w as i32,
+            height: h as i32,
+            px,
+        }),
+        opaque,
+        jpeg: None,
+    }
+}
+
+#[link(name = "turbojpeg")]
+unsafe extern "C" {
+    fn tjInitDecompress() -> *mut std::ffi::c_void;
+    fn tjDecompressHeader3(
+        h: *mut std::ffi::c_void,
+        buf: *const u8,
+        size: std::ffi::c_ulong,
+        w: *mut i32,
+        hh: *mut i32,
+        sub: *mut i32,
+        cs: *mut i32,
+    ) -> i32;
+    fn tjDecompress2(
+        h: *mut std::ffi::c_void,
+        buf: *const u8,
+        size: std::ffi::c_ulong,
+        dst: *mut u8,
+        w: i32,
+        pitch: i32,
+        hh: i32,
+        pf: i32,
+        flags: i32,
+    ) -> i32;
+    fn tjDestroy(h: *mut std::ffi::c_void) -> i32;
+}
+
+/// libjpeg-turbo's default decompression (ISLOW, fancy upsampling) to RGB.
+fn decode_jpeg(bytes: &[u8]) -> Option<Decoded> {
+    let mut d = decode_jpeg_to(bytes, None)?;
+    d.jpeg = Some(Arc::new(bytes.to_vec()));
+    Some(d)
+}
+
+/// The JPEG decoded straight to `w`×`h` with DCT scaling, if that is one of its n/8 sizes
+/// (JPEGImageDecoder's supported decode sizes: ceil(size·n/8)).
+pub fn decode_jpeg_scaled(bytes: &[u8], w: i32, h: i32) -> Option<Decoded> {
+    decode_jpeg_to(bytes, Some((w, h)))
+}
+
+fn decode_jpeg_to(bytes: &[u8], size: Option<(i32, i32)>) -> Option<Decoded> {
+    // SAFETY: the TurboJPEG API reads `bytes` and writes w·h·3 bytes into `rgb`, sized from
+    // the header it returned; the handle is destroyed on every path.
+    unsafe {
+        let h = tjInitDecompress();
+        if h.is_null() {
+            return None;
+        }
+        let (mut w, mut hh, mut sub, mut cs) = (0, 0, 0, 0);
+        let mut out = None;
+        if tjDecompressHeader3(
+            h,
+            bytes.as_ptr(),
+            bytes.len() as _,
+            &mut w,
+            &mut hh,
+            &mut sub,
+            &mut cs,
+        ) == 0
+            && w > 0
+            && hh > 0
+        {
+            if let Some((tw, th)) = size {
+                // JPEGImageDecoder offers scaled sizes only for whole MCUs (tjMCUWidth /
+                // tjMCUHeight by subsampling); TurboJPEG picks the largest n/8 scale that
+                // fits, so only an exact fit counts
+                const MCU: [(i32, i32); 6] = [(8, 8), (16, 8), (16, 16), (8, 8), (8, 16), (32, 8)];
+                let (mw, mh) = MCU.get(sub as usize).copied().unwrap_or((8, 8));
+                let fits = (1..=8).any(|n| (w * n + 7) / 8 == tw && (hh * n + 7) / 8 == th);
+                if !fits || w % mw != 0 || hh % mh != 0 {
+                    tjDestroy(h);
+                    return None;
+                }
+                (w, hh) = (tw, th);
+            }
+            // TJPF_BGRA = 8 with alpha 255 is N32 on a little-endian machine, premultiplied
+            // already (opaque); flags 0: accurate DCT and fancy upsampling
+            let mut px = vec![0u32; (w * hh) as usize];
+            if tjDecompress2(
+                h,
+                bytes.as_ptr(),
+                bytes.len() as _,
+                px.as_mut_ptr().cast(),
+                w,
+                0,
+                hh,
+                8,
+                0,
+            ) == 0
+            {
+                if cfg!(target_endian = "big") {
+                    px.iter_mut().for_each(|p| *p = p.swap_bytes());
+                }
+                out = Some(Decoded {
+                    bitmap: Arc::new(Bitmap {
+                        width: w,
+                        height: hh,
+                        px,
+                    }),
+                    opaque: true,
+                    jpeg: None,
+                });
+            }
+        }
+        tjDestroy(h);
+        out
+    }
+}
+
+/// Decodes a PNG or JPEG file's bytes.
+pub fn decode(bytes: &[u8]) -> Option<Decoded> {
+    if bytes.starts_with(&[0xFF, 0xD8]) {
+        return decode_jpeg(bytes);
+    }
+    use image::ImageDecoder;
+    let mut dec = image::codecs::png::PngDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+    let icc = dec.icc_profile().ok().flatten();
+    let img = image::DynamicImage::from_decoder(dec).ok()?;
+    let opaque = !img.color().has_alpha();
+    if icc.is_none() {
+        // the common 8-bit layouts without the intermediate RGBA copy
+        use rayon::prelude::*;
+        match &img {
+            image::DynamicImage::ImageRgb8(b) => {
+                let px = b
+                    .as_raw()
+                    .par_chunks_exact(3)
+                    .map(|p| 0xFF00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32)
+                    .collect();
+                return Some(Decoded {
+                    bitmap: Arc::new(Bitmap {
+                        width: b.width() as i32,
+                        height: b.height() as i32,
+                        px,
+                    }),
+                    opaque,
+                    jpeg: None,
+                });
+            }
+            image::DynamicImage::ImageRgba8(b) => {
+                return Some(from_rgba(b.width(), b.height(), b.as_raw(), opaque));
+            }
+            _ => {}
+        }
+    }
+    let rgba = img.to_rgba8();
+    // an embedded profile other than sRGB: skcms converts to sRGB as the codec decodes
+    if let Some(p) = icc.as_deref().and_then(super::icc::Profile::parse)
+        && !p.is_srgb()
+    {
+        let px = p.to_srgb_premul(rgba.as_raw());
+        return Some(Decoded {
+            bitmap: Arc::new(Bitmap {
+                width: rgba.width() as i32,
+                height: rgba.height() as i32,
+                px,
+            }),
+            opaque,
+            jpeg: None,
+        });
+    }
+    Some(from_rgba(
+        rgba.width(),
+        rgba.height(),
+        rgba.as_raw(),
+        opaque,
+    ))
+}
+
+// ---------------------------------------------------------------------------------------
+// SkBitmapProcState
+
+/// SkScalarToFixed3232
+fn to_3232(v: f32) -> i64 {
+    (v * 4294967296.0f32) as i64
+}
+
+/// The legacy shader context for a clamped N32 image under a scale/translate matrix.
+#[derive(Clone, Debug)]
+pub struct ProcState {
+    image: Arc<Bitmap>,
+    /// device → image (after SkBitmapProcState::init's snapping)
+    inv: Matrix,
+    bilerp: bool,
+    /// SkAlpha255To256(paint alpha)
+    alpha_scale: u32,
+    /// kOpaqueAlpha_Flag: an opaque image under an opaque paint
+    pub opaque: bool,
+    /// repeat tiling in both directions (only under an integer translate)
+    repeat: bool,
+}
+
+fn just_trans_integral(m: &Matrix) -> bool {
+    let tol = 1. / 256.;
+    let near = |v: f32| (v - (v + 0.5).floor()).abs() <= tol;
+    m.type_mask() <= TRANSLATE && near(m.0[2]) && near(m.0[5])
+}
+
+impl ProcState {
+    /// SkBitmapProcState::init + chooseProcs for `total` = CTM · local matrix.
+    pub fn new(
+        image: Arc<Bitmap>,
+        opaque: bool,
+        total: &Matrix,
+        paint_alpha: u8,
+        linear: bool,
+        repeat: bool,
+    ) -> Option<ProcState> {
+        Self::with_inverse(image, opaque, total.invert()?, paint_alpha, linear, repeat)
+    }
+
+    /// `new` from the device → image matrix (after SkMipmapAccessor's level scale).
+    fn with_inverse(
+        image: Arc<Bitmap>,
+        opaque: bool,
+        mut inv: Matrix,
+        paint_alpha: u8,
+        linear: bool,
+        repeat: bool,
+    ) -> Option<ProcState> {
+        if inv.type_mask() & !(SCALE | TRANSLATE) != 0 {
+            eprintln!("paint2: rotated images are not supported");
+            return None;
+        }
+        if !just_trans_integral(&inv) && inv.type_mask() & !TRANSLATE == SCALE {
+            // nearly no scale: treat the matrix as a translate
+            if let Some(f) = inv.invert() {
+                let tol = 1. / 32768.;
+                if (f.0[0] - 1.).abs() <= tol && (f.0[4] - 1.).abs() <= tol {
+                    inv = Matrix::translate(-f.0[2], -f.0[5]);
+                }
+            }
+        }
+        let bilerp =
+            linear && !just_trans_integral(&inv) && (image.width | image.height) & !0x3FFF == 0;
+        let alpha_scale = paint_alpha as u32 + 1;
+        if repeat && !just_trans_integral(&inv) {
+            eprintln!("paint2: scaled repeating images are not supported");
+            return None;
+        }
+        Some(ProcState {
+            image,
+            inv,
+            bilerp,
+            alpha_scale,
+            opaque: opaque && paint_alpha == 255,
+            repeat,
+        })
+    }
+
+    /// SkBitmapProcStateAutoMapper: the span's first sample in 32.32, biased down by half a
+    /// filter step (bilerp) or one 16.16 unit (nearest).
+    fn map(&self, x: i32, y: i32) -> (i64, i64) {
+        let m = &self.inv.0;
+        let (px, py) = (
+            (x as f32 + 0.5) * m[0] + m[2],
+            (y as f32 + 0.5) * m[4] + m[5],
+        );
+        let bias: i64 = if self.bilerp { 0x8000 } else { 1 };
+        (
+            to_3232(px).wrapping_sub(bias << 16),
+            to_3232(py).wrapping_sub(bias << 16),
+        )
+    }
+
+    /// shadeSpan: `out` gets `n` premultiplied pixels from device (x, y) rightwards. Without
+    /// a whole-span shader proc, BitmapProcShaderContext runs the matrix proc over chunks of
+    /// a 128-word buffer (127 pixels bilinear, 254 nearest), each mapped afresh.
+    pub fn shade_span(&self, x: i32, y: i32, n: usize, out: &mut Vec<u32>) {
+        out.clear();
+        let whole_span =
+            !self.bilerp && (self.alpha_scale == 256 || self.inv.type_mask() <= TRANSLATE);
+        let max = if whole_span {
+            n.max(1)
+        } else if self.bilerp {
+            127
+        } else {
+            254
+        };
+        let (mut x, mut left) = (x, n);
+        while left > 0 {
+            let k = left.min(max);
+            self.shade_chunk(x, y, k, out);
+            x += k as i32;
+            left -= k;
+        }
+    }
+
+    fn shade_chunk(&self, x: i32, y: i32, n: usize, out: &mut Vec<u32>) {
+        let (w, h) = (self.image.width, self.image.height);
+        let (max_x, max_y) = (w - 1, h - 1);
+        let (mut fx, fy) = self.map(x, y);
+        let dx = to_3232(self.inv.0[0]);
+        let px = &self.image.px;
+        // sk_fixed3232_saturate2fixed / SkFixed3232ToFixed
+        let to_fixed = |v: i64| {
+            let v = if (v >> 32) < i16::MAX as i64 {
+                v
+            } else {
+                (i16::MAX as i64) << 32
+            };
+            let v = if (v >> 32) > i16::MIN as i64 {
+                v
+            } else {
+                (i16::MIN as i64) << 32
+            };
+            (v >> 16) as i32
+        };
+        if !self.bilerp {
+            // clamp, or Repeat_S32_D32_nofilter_trans_shaderproc's sk_int_mod
+            let tile = |v: i32, max: i32| {
+                if self.repeat {
+                    v.rem_euclid(max + 1)
+                } else {
+                    v.clamp(0, max)
+                }
+            };
+            let iy = tile((fy >> 16) as i32 >> 16, max_y);
+            for _ in 0..n {
+                let ix = tile(((fx >> 16) as i32) >> 16, max_x);
+                let c = px[(iy * w + ix) as usize];
+                out.push(if self.alpha_scale < 256 {
+                    blend::alpha_mul_q(c, self.alpha_scale)
+                } else {
+                    c
+                });
+                fx += dx;
+            }
+            return;
+        }
+        // filter_scale<clamp>: pack(f) = clamp(f >> 16), (f >> 12) & 0xF, clamp((f + 1) >> 16)
+        let pack = |f: i32, max: i32| {
+            (
+                (f >> 16).clamp(0, max),
+                ((f >> 12) & 0xF) as u32,
+                ((f + 0x10000) >> 16).clamp(0, max),
+            )
+        };
+        let (y0, wy, y1) = pack(to_fixed(fy), max_y);
+        let (r0, r1) = ((y0 * w) as usize, (y1 * w) as usize);
+        for _ in 0..n {
+            let (x0, wx, x1) = pack(to_fixed(fx), max_x);
+            let (a0, a1, b0, b1) = (
+                px[r0 + x0 as usize],
+                px[r0 + x1 as usize],
+                px[r1 + x0 as usize],
+                px[r1 + x1 as usize],
+            );
+            let mut c = 0u32;
+            for sh in [0, 8, 16, 24] {
+                let ch = |p: u32| (p >> sh) & 0xFF;
+                let top = ch(a0) * (16 - wx) + ch(a1) * wx;
+                let bot = ch(b0) * (16 - wx) + ch(b1) * wx;
+                // 16·top + (bot − top)·wy in 16-bit lanes, then >> 8
+                let mut v =
+                    ((top * 16) as i32 + (bot as i32 - top as i32) * wy as i32) as u32 & 0xFFFF;
+                v >>= 8;
+                if self.alpha_scale < 256 {
+                    v = ((v * self.alpha_scale) & 0xFFFF) >> 8;
+                }
+                c |= v.min(255) << sh;
+            }
+            out.push(c);
+            fx += dx;
+        }
+    }
+}
+
+/// SkMipmap's next level with the HQ downsampler on N32: both sides halve (floored, at
+/// least 1); along a side of even length two taps (1, 1), of odd length three (1, 2, 1)
+/// overlapping by one, of length 1 one tap. The 16-bit lane sums are shifted right by the
+/// total weight's log2, truncating.
+fn mip_down(src: &Bitmap) -> Bitmap {
+    let (w, h) = ((src.width >> 1).max(1), (src.height >> 1).max(1));
+    let taps = |n: i32| -> &'static [u32] {
+        match (n, n & 1) {
+            (1, _) => &[1],
+            (_, 0) => &[1, 1],
+            _ => &[1, 2, 1],
+        }
+    };
+    let (tx, ty) = (taps(src.width), taps(src.height));
+    let shift = (tx.iter().sum::<u32>() * ty.iter().sum::<u32>()).trailing_zeros();
+    let mut px = vec![0u32; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let mut sum = [0u32; 4];
+            for (j, wy) in ty.iter().enumerate() {
+                for (i, wx) in tx.iter().enumerate() {
+                    let p = src.px[((2 * y + j as i32) * src.width + 2 * x + i as i32) as usize];
+                    for (k, s) in sum.iter_mut().enumerate() {
+                        *s += ((p >> (8 * k)) & 0xFF) * wx * wy;
+                    }
+                }
+            }
+            px[(y * w + x) as usize] = sum
+                .iter()
+                .enumerate()
+                .fold(0, |c, (k, s)| c | ((s >> shift) & 0xFF) << (8 * k));
+        }
+    }
+    Bitmap {
+        width: w,
+        height: h,
+        px,
+    }
+}
+
+/// SkCanvas::drawImage(image, 0, 0, {kLinear, kNearest}) with no paint into a cleared N32
+/// bitmap of `w`×`h` under `ctm` (image → bitmap), as scalers draw bitmap glyphs:
+/// SkMipmapAccessor takes the level round(max(log2(1/scale) − 0.5, 0)) (the scale the
+/// geometric mean of the inverse's, SK_SUPPORT_LEGACY_ANISOTROPIC_MIPMAP_SCALE) and
+/// scales the inverse by the level's size; SkBitmapDevice then fills the mapped image
+/// rect (rounded, no AA) through the legacy shader, src-over onto transparent.
+pub fn draw_image_medium(image: &Bitmap, ctm: &Matrix, w: i32, h: i32) -> Vec<u32> {
+    let mut out = vec![0u32; (w * h).max(0) as usize];
+    let Some(inv) = ctm.invert() else { return out };
+    let m = &inv.0;
+    // SkMatrix::decomposeScale
+    let (sx, sy) = (
+        (m[0] * m[0] + m[3] * m[3]).sqrt(),
+        (m[1] * m[1] + m[4] * m[4]).sqrt(),
+    );
+    let scale = ((1. / sx) * (1. / sy)).sqrt();
+    let level = if scale >= 1. || scale <= 0. || !scale.is_finite() {
+        0.
+    } else {
+        (-scale.log2() - 0.5).max(0.)
+    };
+    let n = (level + 0.5).floor() as i32;
+    let mut img = image.clone();
+    for _ in 0..n {
+        if img.width == 1 && img.height == 1 {
+            break;
+        }
+        img = mip_down(&img);
+    }
+    let lvl = Matrix::scale_translate(
+        img.width as f32 / image.width as f32,
+        img.height as f32 / image.height as f32,
+        0.,
+        0.,
+    );
+    let inv = if n > 0 {
+        Matrix::concat(&lvl, &inv)
+    } else {
+        inv
+    };
+    let (iw, ih) = (image.width as f32, image.height as f32);
+    let corners = [ctm.map_point(0., 0.), ctm.map_point(iw, ih)];
+    let round = |v: f32| (v + 0.5).floor() as i32;
+    let (l, r) = (
+        round(corners[0].0.min(corners[1].0)).max(0),
+        round(corners[0].0.max(corners[1].0)).min(w),
+    );
+    let (t, b) = (
+        round(corners[0].1.min(corners[1].1)).max(0),
+        round(corners[0].1.max(corners[1].1)).min(h),
+    );
+    let Some(state) = ProcState::with_inverse(Arc::new(img), false, inv, 255, true, false) else {
+        return out;
+    };
+    let mut span = Vec::new();
+    for y in t..b {
+        if r <= l {
+            break;
+        }
+        state.shade_span(l, y, (r - l) as usize, &mut span);
+        for x in l..r {
+            out[(y * w + x) as usize] = blend::src_over(span[(x - l) as usize], 0);
+        }
+    }
+    out
+}
+
+/// SkPMLerp (SkPMLerp_SSE2): dst + ((src − dst)·scale >> 8) per byte.
+fn pm_lerp(src: u32, dst: u32, scale: u32) -> u32 {
+    let mut out = 0;
+    for sh in [0, 8, 16, 24] {
+        let (s, d) = (((src >> sh) & 0xFF) as i32, ((dst >> sh) & 0xFF) as i32);
+        out |= ((d + (((s - d) * scale as i32) >> 8)) as u32 & 0xFF) << sh;
+    }
+    out
+}
+
+/// SkBlitRow::Factory32 for (opaque source, global alpha).
+pub(super) fn blit_row(src: u32, dst: u32, opaque: bool, alpha: u32) -> u32 {
+    match (opaque, alpha) {
+        (true, 255) => src,
+        (true, a) => pm_lerp(src, dst, a + 1),
+        (false, 255) => blend::src_over(src, dst),
+        (false, a) => blend::blend_argb32(src, dst, a),
+    }
+}
+
+/// SkARGB32_Shader_Blitter over a legacy image context.
+pub(super) struct LegacyBlit<'a> {
+    pub px: &'a mut [u32],
+    pub stride: i32,
+    pub ox: i32,
+    pub oy: i32,
+    pub keep: IntRect,
+    pub state: &'a ProcState,
+    pub span: Vec<u32>,
+}
+
+impl Blitter for LegacyBlit<'_> {
+    fn blit(&mut self, x: i32, y: i32, width: i32, alpha: u8) {
+        self.blit_op(Op::AntiH, x, y, width, alpha);
+    }
+
+    fn blit_op(&mut self, op: Op, x: i32, y: i32, width: i32, a: u8) {
+        let a = a as u32;
+        // blitH / blitRect shade at full coverage; pair blits are single-pixel blitAntiH
+        let (a, vertical) = match op {
+            Op::Full => (255, false),
+            Op::V => (a, true),
+            _ => (a, false),
+        };
+        if a == 0 || width <= 0 {
+            return;
+        }
+        let mut span = std::mem::take(&mut self.span);
+        self.state.shade_span(x, y, width as usize, &mut span);
+        if y >= self.keep.top && y < self.keep.bottom {
+            let row = ((y + self.oy) * self.stride + self.ox) as isize;
+            let opaque = self.state.opaque;
+            for xx in x.max(self.keep.left)..(x + width).min(self.keep.right) {
+                let i = (row + xx as isize) as usize;
+                let s = span[(xx - x) as usize];
+                let d = self.px[i];
+                self.px[i] = if vertical && opaque && a != 255 {
+                    // blitV shading straight into the device: SkFourByteInterp
+                    pm_lerp(s, d, a + 1)
+                } else {
+                    blit_row(s, d, opaque, a)
+                };
+            }
+        }
+        self.span = span;
+    }
+
+    /// SkARGB32_Shader_Blitter::blitMask: the whole row shaded from the mask's left edge
+    /// (one shadeSpan, so one fixed-point walk), then blend_row_A8(_opaque).
+    fn blit_mask_row(&mut self, x: i32, y: i32, cov: &[u8]) {
+        if y < self.keep.top || y >= self.keep.bottom || cov.is_empty() {
+            return;
+        }
+        let mut span = std::mem::take(&mut self.span);
+        self.state.shade_span(x, y, cov.len(), &mut span);
+        let row = ((y + self.oy) * self.stride + self.ox) as isize;
+        for xx in x.max(self.keep.left)..(x + cov.len() as i32).min(self.keep.right) {
+            let i = (row + xx as isize) as usize;
+            let k = (xx - x) as usize;
+            self.px[i] = blend_row_a8(span[k], self.px[i], cov[k] as u32, self.state.opaque);
+        }
+        self.span = span;
+    }
+}
+
+/// blend_row_A8 / blend_row_A8_opaque for one pixel (skvx approx_scale and div255).
+fn blend_row_a8(s: u32, d: u32, c: u32, opaque: bool) -> u32 {
+    let ch = |p: u32, sh: u32| (p >> sh) & 0xFF;
+    let approx_scale = |x: u32, y: u32| (x * y + x) / 256;
+    let mut out = 0;
+    if opaque {
+        for sh in [0, 8, 16, 24] {
+            out |= ((ch(s, sh) * c + ch(d, sh) * (255 - c) + 127) / 255) << sh;
+        }
+    } else {
+        let alpha = approx_scale(ch(s, 24), c);
+        for sh in [0, 8, 16, 24] {
+            out |=
+                ((approx_scale(ch(s, sh), c) + approx_scale(ch(d, sh), 255 - alpha)) & 0xFF) << sh;
+        }
+    }
+    out
+}
+
+/// Sprite_D32_S32 over the device clip: the image at an integer offset through SkBlitRow.
+pub(super) fn sprite(
+    px: &mut [u32],
+    stride: i32,
+    ox: i32,
+    oy: i32,
+    area: IntRect,
+    img: &Bitmap,
+    at: (i32, i32),
+    opaque: bool,
+    alpha: u32,
+) {
+    let r = IntRect::new(at.0, at.1, at.0 + img.width, at.1 + img.height);
+    let Some(r) = r.intersect(&area) else { return };
+    for y in r.top..r.bottom {
+        for x in r.left..r.right {
+            let s = img.px[((y - at.1) * img.width + x - at.0) as usize];
+            let i = ((y + oy) * stride + x + ox) as usize;
+            px[i] = blit_row(s, px[i], opaque, alpha);
+        }
+    }
+}
+
+/// SkTreatAsSprite for an anti-aliased paint and linear sampling: a scale/translate matrix
+/// with an integer translate whose mapped bounds land on the same 1/16 pixels as the
+/// translated image.
+pub(super) fn treat_as_sprite(m: &Matrix, w: i32, h: i32) -> Option<(i32, i32)> {
+    let v = &m.0;
+    if m.type_mask() & !(SCALE | TRANSLATE) != 0
+        || v[2] != v[2] as i32 as f32
+        || v[5] != v[5] as i32 as f32
+    {
+        return None;
+    }
+    if v[0] < 0. || v[4] < 0. {
+        return None;
+    }
+    let dst = Rect {
+        left: v[2],
+        top: v[5],
+        right: w as f32 * v[0] + v[2],
+        bottom: h as f32 * v[4] + v[5],
+    };
+    let (ix, iy) = ((v[2] + 0.5).floor() as i32, (v[5] + 0.5).floor() as i32);
+    let isrc = [ix << 4, iy << 4, (ix + w) << 4, (iy + h) << 4];
+    let r = |f: f32| (f * 16. + 0.5).floor() as i32;
+    (isrc == [r(dst.left), r(dst.top), r(dst.right), r(dst.bottom)]).then_some((ix, iy))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn premultiply_rounds() {
+        assert_eq!(mul_div_255_round(255, 128), 128);
+        assert_eq!(mul_div_255_round(1, 128), 1);
+        assert_eq!(mul_div_255_round(200, 0), 0);
+    }
+
+    #[test]
+    fn lerp_matches_sse2() {
+        // dst + ((src − dst)·scale >> 8) with an arithmetic shift
+        assert_eq!(pm_lerp(0xFF00_0000, 0x0000_00FF, 128) & 0xFF, 0x7F);
+        assert_eq!(pm_lerp(0xFFFF_FFFF, 0, 256), 0xFFFF_FFFF);
+    }
+
+    #[test]
+    fn blend_row_a8_kernels() {
+        let (s, d) = (0xFF80_4020, 0xFF10_2030);
+        for opaque in [true, false] {
+            assert_eq!(blend_row_a8(s, d, 255, opaque), s);
+            assert_eq!(blend_row_a8(s, d, 0, opaque), d);
+        }
+        // opaque: (s·c + d·(255 − c) + 127) / 255; otherwise approx_scale twice
+        assert_eq!(
+            blend_row_a8(s, d, 128, true) & 0xFF,
+            (0x20 * 128 + 0x30 * 127 + 127) / 255
+        );
+        assert_eq!(
+            blend_row_a8(s, d, 128, false) & 0xFF,
+            (0x20 * 128 + 0x20) / 256 + (0x30 * 128 + 0x30) / 256
+        );
+    }
+
+    #[test]
+    fn mask_row_walks_from_the_mask_edge() {
+        // a 0.75 downscale at x 20: the sample for device x 27 lands a hair under 9.5 (4-bit
+        // weight 7) when the walk starts at 20, exactly on it from 21
+        let img = Arc::new(Bitmap {
+            width: 40,
+            height: 1,
+            px: (0..40).map(|i| 0xFF00_0000 | (i * 6) as u32).collect(),
+        });
+        let s = ProcState::new(
+            img,
+            false,
+            &Matrix::scale_translate(0.75, 1., 20., 0.),
+            255,
+            true,
+            false,
+        )
+        .unwrap();
+        let (mut a, mut b) = (vec![], vec![]);
+        s.shade_span(20, 0, 8, &mut a);
+        s.shade_span(21, 0, 7, &mut b);
+        assert_eq!(a[7] & 0xFF, (54 * 9 + 60 * 7) / 16);
+        assert_eq!(b[6] & 0xFF, (54 * 8 + 60 * 8) / 16);
+    }
+
+    #[test]
+    fn bilinear_halfway_averages() {
+        let img = Arc::new(Bitmap {
+            width: 2,
+            height: 1,
+            px: vec![0xFF00_0000, 0xFFFF_FFFF],
+        });
+        // 2× upscale: device x 1 samples image x 0.75 → 4-bit weight 4 (0.25 of the right pixel)
+        let s = ProcState::new(
+            img,
+            true,
+            &Matrix::scale_translate(2., 1., 0., 0.),
+            255,
+            true,
+            false,
+        )
+        .unwrap();
+        let mut out = vec![];
+        s.shade_span(1, 0, 1, &mut out);
+        assert_eq!(out[0] & 0xFF, (255 * 4 * 16) >> 8);
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// <img>
+
+/// object-fit
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    Fill,
+    Contain,
+    Cover,
+    None,
+}
+
+/// A replaced image's content: the decoded image, object-fit and object-position.
+#[derive(Clone, Debug)]
+pub struct Replaced {
+    pub image: Decoded,
+    pub fit: Fit,
+    pub position: (super::Len, super::Len),
+}
+
+/// LayoutUnit raw values (1/64 px).
+fn lu(v: f32) -> i64 {
+    (v * 64.) as i64
+}
+
+/// LayoutReplaced::ComputeObjectFitAndPositionRect, then ImagePainter::PaintIntoRect's
+/// snapping and source cropping: (src, dst) for DrawImage.
+pub fn replaced_rects(content: Rect, r: &Replaced) -> Option<(Rect, Rect)> {
+    let (cx, cy) = (lu(content.left), lu(content.top));
+    let (cw, ch) = (
+        lu(content.right - content.left),
+        lu(content.bottom - content.top),
+    );
+    let (iw, ih) = (
+        r.image.bitmap.width as i64 * 64,
+        r.image.bitmap.height as i64 * 64,
+    );
+    let default_pos = r.position == (super::Len::Pct(50.), super::Len::Pct(50.));
+    let (ow, oh) = match r.fit {
+        Fit::Fill if default_pos => (cw, ch),
+        Fit::Fill => (cw, ch),
+        Fit::None => (iw, ih),
+        Fit::Contain | Fit::Cover => {
+            // PhysicalSize::FitToAspectRatio with LayoutUnit::MulDiv
+            let grow = r.fit == Fit::Cover;
+            let constrained_h = cw * ih / iw;
+            if (grow && constrained_h < ch) || (!grow && constrained_h > ch) {
+                (ch * iw / ih, ch)
+            } else {
+                (cw, constrained_h)
+            }
+        }
+    };
+    let pos = |l: super::Len, avail: i64| -> i64 {
+        match l {
+            super::Len::Px(v) => lu(v),
+            super::Len::Pct(p) => lu((avail as f32 / 64.) * p / 100.),
+        }
+    };
+    let (ox, oy) = (
+        cx + pos(r.position.0, cw - ow),
+        cy + pos(r.position.1, ch - oh),
+    );
+    // ToPixelSnappedRect
+    let round = |v: i64| (v + 32).div_euclid(64) as f32;
+    let snap = |x: i64, y: i64, w: i64, h: i64| {
+        let (l, t) = (round(x), round(y));
+        Rect {
+            left: l,
+            top: t,
+            right: round(x + w),
+            bottom: round(y + h),
+        }
+    };
+    let mut dst = snap(ox, oy, ow, oh);
+    if dst.right <= dst.left || dst.bottom <= dst.top {
+        return None;
+    }
+    let mut src = Rect {
+        left: 0.,
+        top: 0.,
+        right: r.image.bitmap.width as f32,
+        bottom: r.image.bitmap.height as f32,
+    };
+    let contained = ox >= cx && oy >= cy && ox + ow <= cx + cw && oy + oh <= cy + ch;
+    if !contained {
+        let c = snap(cx, cy, cw, ch);
+        let i = Rect {
+            left: c.left.max(dst.left),
+            top: c.top.max(dst.top),
+            right: c.right.min(dst.right),
+            bottom: c.bottom.min(dst.bottom),
+        };
+        if i.right <= i.left || i.bottom <= i.top {
+            return None;
+        }
+        // gfx::MapRect(content, dest, src)
+        let (sx, sy) = (
+            (src.right - src.left) / (dst.right - dst.left),
+            (src.bottom - src.top) / (dst.bottom - dst.top),
+        );
+        src = Rect {
+            left: src.left + (i.left - dst.left) * sx,
+            top: src.top + (i.top - dst.top) * sy,
+            right: src.left + (i.left - dst.left) * sx + (i.right - i.left) * sx,
+            bottom: src.top + (i.top - dst.top) * sy + (i.bottom - i.top) * sy,
+        };
+        dst = i;
+    }
+    Some((src, dst))
+}
