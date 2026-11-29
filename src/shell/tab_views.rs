@@ -16,7 +16,6 @@ use crate::gallery_view::GalleryView;
 use crate::github::GitHub;
 use crate::github::pilot::Pilot;
 use crate::github_view::GitHubView;
-use crate::iso_view::{IsoEvent, IsoView};
 use crate::linear_view::LinearView;
 use crate::memory_view::{MemoryEvent, MemoryView};
 use crate::model::{self, TabKind};
@@ -41,7 +40,6 @@ pub(super) struct TabViews {
     pub servers: Entity<ServersView>,
     pub usage: Entity<UsageView>,
     pub gallery: Entity<GalleryView>,
-    pub iso: Entity<IsoView>,
     pub artifacts: Entity<ArtifactsView>,
     _subs: Vec<Subscription>,
 }
@@ -68,7 +66,6 @@ impl TabViews {
         let servers = cx.new(ServersView::new);
         let usage = cx.new(UsageView::new);
         let gallery = cx.new(GalleryView::new);
-        let iso = cx.new(IsoView::new);
         let artifacts = cx.new(ArtifactsView::new);
         let subs = vec![
             cx.subscribe_in(&runs, window, |this, _, ev, window, cx| {
@@ -149,21 +146,6 @@ impl TabViews {
                     }
                 }
             }),
-            // New scene and Change in the Isometric tab start sessions.
-            cx.subscribe_in(&iso, window, |this, _, ev, window, cx| match ev {
-                IsoEvent::Ask { title, prompt } => {
-                    let env = this.env().path.clone();
-                    this.start_session_in(
-                        &env,
-                        model::default_agent(),
-                        title.clone().into(),
-                        prompt.clone(),
-                        true,
-                        window,
-                        cx,
-                    );
-                }
-            }),
         ];
         Self {
             runs,
@@ -179,7 +161,6 @@ impl TabViews {
             servers,
             usage,
             gallery,
-            iso,
             artifacts,
             _subs: subs,
         }
@@ -201,7 +182,6 @@ impl TabViews {
             TabKind::Servers => self.servers.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Usage => self.usage.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Gallery => self.gallery.update(cx, |v, cx| v.focus(window, cx)),
-            TabKind::Isometric => self.iso.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Artifacts => self.artifacts.update(cx, |v, cx| v.focus(window, cx)),
             _ => {}
         }

@@ -82,8 +82,6 @@ pub enum TabKind {
     Usage,
     /// The design system's tokens and components (`gallery_view`).
     Gallery,
-    /// Isometric illustrations playing live (`iso_view`).
-    Isometric,
     /// The pages of the environment's `artifacts/` folder (`artifacts_view`).
     Artifacts,
     /// A design canvas's HTML frames rendered natively (`canvas_view`).

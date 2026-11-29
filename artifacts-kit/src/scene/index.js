@@ -9,13 +9,14 @@ import { Clock } from "../clock.js";
 import { loadFonts, MONO } from "../fonts.js";
 import * as host from "../host.js";
 import { look, onLook, paletteOf, preferLook, setLook } from "../looks.js";
+import { animatedSvg } from "./animate.js";
 import { ISO, NO_LENS, Orbit, fit, lens, makeView, mapping, projRest } from "./camera.js";
 import { download, recordLoop } from "./export.js";
 import { layout, paint, textExtent } from "./overlay.js";
 import { extent, grow, prepare } from "./prepare.js";
 import { LINE_WIDTH, SceneRenderer } from "./render.js";
 import { flatten } from "./shapes.js";
-import { toSvg } from "./svg.js";
+import { paintParts, toSvg, vectorParts } from "./svg.js";
 
 const OPTIONS = ["name", "about", "seconds", "steps", "hold", "look", "style", "render"];
 const STYLE = `
@@ -74,6 +75,12 @@ class Stage {
     this.soft = options.style === "soft";
     const asked = new URLSearchParams(location.search).get("render");
     this.mode = [asked, options.render].find((m) => m === "line" || m === "lit") ?? "line";
+    // Drawn as flat paths on a 2D canvas instead of with WebGL: asked for
+    // with `?render=svg`, or all there is when the browser gives no WebGL.
+    this.vector = asked === "svg";
+    // Seconds a vector frame took, smoothed: sets how often it draws.
+    this.cost = 0;
+    this.drawn = 0;
     this.wanted = options.look ?? null;
     this.dirty = true;
     this.failed = false;
@@ -102,12 +109,29 @@ class Stage {
     document.body.prepend(this.el);
     this.ctx = this.text.getContext("2d");
 
-    try {
-      this.renderer = new SceneRenderer(this.gl);
-    } catch (e) {
-      host.reportError(`this scene needs WebGL, and the browser gave none (${e.message})`);
-      loadFonts().then(host.markReady);
-      return;
+    // No GPU, a VM, a blocked driver: the scene still plays, drawn flat.
+    // Asked on a canvas of its own first, because three.js logs errors
+    // when it gets no context and a host reads the console.
+    if (!this.vector) {
+      const probe = document.createElement("canvas").getContext("webgl2");
+      if (!probe) this.vector = true;
+      // A browser keeps only so many contexts alive: give this one back now.
+      probe?.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+    if (!this.vector) {
+      try {
+        this.renderer = new SceneRenderer(this.gl);
+      } catch {
+        this.vector = true;
+        // A canvas that was asked for WebGL may refuse a 2D context.
+        const fresh = this.gl.cloneNode();
+        this.gl.replaceWith(fresh);
+        this.gl = fresh;
+      }
+    }
+    if (this.vector) {
+      this.mode = "line";
+      this.flat = this.gl.getContext("2d", { alpha: false });
     }
     this.orbit = new Orbit(
       this.el,
@@ -144,6 +168,10 @@ class Stage {
       },
       /** `"line"` or `"lit"`. */
       setRender: (mode) => stage.setMode(mode),
+      /** `"webgl"`, or `"vector"` where the browser gives no WebGL (or the URL says `?render=svg`). */
+      get drawing() {
+        return stage.vector ? "vector" : "webgl";
+      },
       /** Turns the camera to `azimuth` and `elevation` degrees; the isometric view is 45 and about 35.26. */
       orbit(azimuth, elevation) {
         stage.orbit.az = (azimuth * Math.PI) / 180;
@@ -153,6 +181,13 @@ class Stage {
       resetCamera: () => stage.orbit.reset(false),
       /** The frame on screen as an SVG document (the line rendering). */
       svg: () => stage.svg(),
+      /**
+       * One loop as one animated SVG document (the line rendering, from the
+       * isometric view), themeable with `--iso-ink`, `--iso-ground`,
+       * `--iso-accent` and `--iso-dark`.
+       * @param {{ fps?: number, width?: number, look?: "arakun"|"paper", ground?: boolean, tolerance?: number }} [options]
+       */
+      animatedSvg: (options) => stage.animatedSvg(options),
     };
   }
 
@@ -268,9 +303,35 @@ class Stage {
 
   /** Draws the 3D picture into the WebGL canvas and returns the text marks. */
   render(c, m, scale, palette, mode, lineWidth) {
-    this.renderer.setSize(Math.round(m.width * scale), Math.round(m.height * scale));
-    this.renderer.draw({ items: c.prepared.items, view: c.view, map: c.map, scale, palette, mode, box: c.box, lineWidth: lineWidth * scale });
+    const [w, h] = [Math.round(m.width * scale), Math.round(m.height * scale)];
+    if (this.vector) {
+      const ctx = this.flat;
+      if (this.gl.width !== w || this.gl.height !== h) {
+        this.gl.width = w;
+        this.gl.height = h;
+      }
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.fillStyle = `rgb(${palette.ground.map((v) => Math.round(v * 255)).join(" ")})`;
+      ctx.fillRect(0, 0, m.width, m.height);
+      const parts = vectorParts({ items: c.prepared.items, view: c.view, toPx: c.toPx, palette });
+      paintParts(ctx, parts, lineWidth, () => this.scratch(w, h, scale));
+    } else {
+      this.renderer.setSize(w, h);
+      this.renderer.draw({ items: c.prepared.items, view: c.view, map: c.map, scale, palette, mode, box: c.box, lineWidth: lineWidth * scale });
+    }
     return layout(c.prepared.texts, { k: m.k, toPx: c.toPx, toPxFixed: c.toPxFixed, frame: m.visible, palette, lineWidth });
+  }
+
+  /** A second 2D canvas the size of the picture, where a fading shape is drawn before it is laid in. */
+  scratch(w, h, scale) {
+    this.aside ??= document.createElement("canvas").getContext("2d");
+    const ctx = this.aside;
+    if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
+      ctx.canvas.width = w;
+      ctx.canvas.height = h;
+    }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    return ctx;
   }
 
   draw() {
@@ -308,8 +369,16 @@ class Stage {
     }
     this.clock.tick(dt);
     const gliding = this.orbit.tick(dt);
-    if (this.clock.moving || gliding || this.dirty || this.recording) {
+    // Vector frames are drawn on the CPU: at most 30 a second, and fewer
+    // when one takes long, so the page stays light and the bar answers.
+    const due = !this.vector || now - this.drawn >= Math.max(1000 / 30, this.cost * 2000) - 1;
+    if ((this.clock.moving || gliding || this.dirty || this.recording) && due) {
       this.draw();
+      if (this.vector) {
+        const took = (performance.now() - now) / 1000;
+        this.cost += (took - this.cost) * 0.2;
+        this.drawn = now;
+      }
       this.syncChrome();
     }
     requestAnimationFrame((n) => this.tick(n));
@@ -353,7 +422,7 @@ class Stage {
     let height = o.height;
     if (!height) {
       // The viewer's picture keeps the stage's shape; the resting one is as
-      // tall as the scene needs, like the old `arakun iso render`.
+      // tall as the scene needs.
       const aspect = current
         ? (live.height - (this.chrome?.height ?? 0)) / live.width
         : (frame[3] - frame[1]) / Math.max(frame[2] - frame[0], 1);
@@ -378,7 +447,7 @@ class Stage {
     const lineWidth = Math.max(width / 1000, 1) * LINE_WIDTH;
     const palette = this.palette(o.look ?? look());
     const c = this.compose(t, tau, m, camera);
-    const marks = this.render(c, m, 1, palette, o.render ?? this.mode, lineWidth);
+    const marks = this.render(c, m, 1, palette, o.render === "lit" ? "lit" : o.render === "line" ? "line" : this.mode, lineWidth);
     return { width, height, marks, lineWidth, c, m, palette };
   }
 
@@ -386,7 +455,8 @@ class Stage {
 
   setMode(mode) {
     if (mode !== "line" && mode !== "lit") throw new Error(`no rendering "${mode}": line, lit`);
-    this.mode = mode;
+    // Light and shadow need WebGL.
+    this.mode = this.vector ? "line" : mode;
     this.dirty = true;
     this.syncChrome();
   }
@@ -470,6 +540,7 @@ class Stage {
       items: [
         { label: "PNG", hint: "this frame", onSelect: () => this.exportPng() },
         { label: "SVG", hint: "this frame", onSelect: () => this.exportSvg() },
+        { label: "Animated SVG", hint: "one loop", onSelect: () => this.exportAnimatedSvg() },
         { label: "WebM", hint: "one loop", onSelect: () => this.exportWebm() },
       ],
     });
@@ -494,13 +565,19 @@ class Stage {
     ui.mode?.set(clock.mode);
     const other = look() === "arakun" ? "paper" : "arakun";
     ui.look.set({ label: `Look: ${look()}. Switch to ${other}` });
-    ui.render.set(
-      this.mode === "line"
-        ? { label: "Rendering: line. Switch to lit", icon: "line" }
-        : { label: "Rendering: lit. Switch to line", icon: "lit" },
-    );
+    if (this.vector) {
+      ui.render.set({ label: "Drawn without WebGL: lines only, no lit rendering", icon: "line" });
+      ui.render.el.setAttribute("aria-disabled", "true");
+    } else {
+      ui.render.set(
+        this.mode === "line"
+          ? { label: "Rendering: line. Switch to lit", icon: "line" }
+          : { label: "Rendering: lit. Switch to line", icon: "lit" },
+      );
+    }
     // A vector file of shaded pixels would be a lie; SVG is the line rendering.
     ui.export.items[1].show(this.mode === "line");
+    ui.export.items[2].show(this.mode === "line");
     this.hooks.synced?.();
   }
 
@@ -556,6 +633,42 @@ class Stage {
     const svg = this.svg();
     download(URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), `${this.name()}.svg`);
     this.chrome.toast("Saved the frame as SVG");
+  }
+
+  /**
+   * One loop as an animated SVG: `fps` samples a second (default 30), in a
+   * picture `width` across (default 1000) that is as tall as the scene needs.
+   */
+  animatedSvg(o = {}) {
+    const width = Math.max(Math.round(o.width ?? 1000), 16);
+    const frame = this.rest.frame;
+    const pad = width * 0.04;
+    const height = Math.max(Math.ceil(((width - 2 * pad) * (frame[3] - frame[1])) / Math.max(frame[2] - frame[0], 1) + 2 * pad), 16);
+    const m = this.metrics(width, height, 0);
+    const palette = this.palette(o.look ?? look());
+    const seconds = this.clock.seconds;
+    const count = Math.max(Math.round(seconds * Math.min(Math.max(o.fps ?? 30, 1), 120)), 2);
+    const lineWidth = Math.max(width / 1000, 1) * LINE_WIDTH;
+    const frames = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const c = this.compose(t, t * seconds, m, null);
+      frames.push({
+        parts: vectorParts({ items: c.prepared.items, view: c.view, toPx: c.toPx, palette }),
+        marks: layout(c.prepared.texts, { k: m.k, toPx: c.toPx, toPxFixed: c.toPxFixed, frame: m.visible, palette, lineWidth }),
+      });
+    }
+    return animatedSvg({ title: document.title || "Scene", frames, width, height, palette, lineWidth, seconds, ground: o.ground, tolerance: o.tolerance });
+  }
+
+  exportAnimatedSvg() {
+    this.chrome.toast("Drawing the loop…");
+    // After the toast has painted: a long loop takes a moment.
+    setTimeout(() => {
+      const svg = this.animatedSvg();
+      download(URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), `${this.name()}-loop.svg`);
+      this.chrome.toast("Saved the loop as an animated SVG");
+    }, 60);
   }
 
   async exportWebm() {

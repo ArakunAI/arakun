@@ -77,7 +77,7 @@ Use the URLs above for new work. Don't change `assets/brand/` or
   (the `AppWindow` component on the canvas). Never mock the UI.
 - Illustrations are line-iso drawings: thin ink outlines, three flat tones per
   solid, one amber part for what moves. No gradients, shadows or glows. Use the
-  `arakun-iso` skill to make them.
+  `arakun-artifacts` skill to make them: its `scenes.md` has the style.
 
 ## Type
 

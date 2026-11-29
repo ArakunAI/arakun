@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// One frame of the line rendering as a vector SVG. There is no depth buffer
-// in a vector file, so this does what the Isometric tab did, for any camera:
+// One frame of the line rendering as vector paths: an SVG file, or strokes
+// and fills on a 2D canvas where the browser gives no WebGL. There is no
+// depth buffer here, so this does what the old engine did, for any camera:
 // each shape gives only the faces and edges that face the viewer, and the
 // shapes are painted back to front. The order comes from the shapes' boxes
 // (what is separated from what along the view); where boxes cannot tell,
@@ -45,32 +46,48 @@ function run(flags) {
 }
 
 /**
+ * @typedef {object} Paint
+ * @property {number[]} [fill] a color, 0..1, with `loops` (even-odd)
+ * @property {number[][][]} [loops]
+ * @property {number[]} [stroke] a color, 0..1, with `pts`
+ * @property {number[][]} [pts]
+ * @property {boolean} [closed]
+ * @property {boolean} [dashed]
+ * @property {number} [flow]
+ *
+ * @typedef {object} Part paints that are sorted, and fade, as one thing
+ * @property {number} item the index of its shape in `items`
+ * @property {number} sub which of that shape's parts it is
+ * @property {number} alpha
+ * @property {Paint[]} paints
+ * @property {number[]} box2 its bounds in pixels
+ */
+
+/**
+ * A frame's shapes as flat paints in pixels, back to front.
  * @param {object} o
- * @param {string} o.title
  * @param {import("./prepare.js").Item[]} o.items
- * @param {object[]} o.marks text marks, from `layout`
  * @param {{ right: number[], up: number[], back: number[] }} o.view
  * @param {(p: number[]) => number[]} o.toPx
- * @param {number} o.width
- * @param {number} o.height
  * @param {import("../palette.js").Palette} o.palette
- * @param {number} o.lineWidth
+ * @returns {Part[]}
  */
-export function toSvg({ title, items, marks, view, toPx, width, height, palette: soft, lineWidth }) {
+export function vectorParts({ items, view, toPx, palette: soft }) {
   const palette = { ...soft, soft: false };
   const { back, right } = view;
   const parts = [];
 
-  for (const item of items) {
+  items.forEach((item, index) => {
     const { s, d } = item;
     const look = { color: s._color, accent: s._accent, dark: s._dark, mid: s._mid };
     const ink = (side) => {
       const name = inkFor(item, side);
-      return name ? toHex(stroke(palette, name)) : null;
+      return name ? stroke(palette, name) : null;
     };
+    let subs = 0;
     /** Starts a part: paints that are sorted as one thing. */
     const part = (role = null) => {
-      const p = { role, order: parts.length, alpha: s._alpha, paints: [], min: [1e30, 1e30, 1e30], max: [-1e30, -1e30, -1e30], box2: [1e30, 1e30, -1e30, -1e30] };
+      const p = { role, order: parts.length, item: index, sub: subs++, alpha: s._alpha, paints: [], min: [1e30, 1e30, 1e30], max: [-1e30, -1e30, -1e30], box2: [1e30, 1e30, -1e30, -1e30] };
       parts.push(p);
       const px = (pts) => {
         const out = [];
@@ -87,11 +104,11 @@ export function toSvg({ title, items, marks, view, toPx, width, height, palette:
         return out;
       };
       return {
-        fill: (loops, color) => p.paints.push({ fill: toHex(color), loops: loops.map(px) }),
+        fill: (loops, color) => p.paints.push({ fill: color, loops: loops.map(px) }),
         line: (pts, closed, side) => {
           const c = ink(side);
           const q = px(pts);
-          if (c && q.length > 1) p.paints.push({ stroke: c, pts: q, closed, dashed: s._dashed, flow: s._flow });
+          if (c && q.length > 1) p.paints.push({ stroke: c, pts: q, closed: !!closed, dashed: s._dashed, flow: s._flow });
         },
       };
     };
@@ -261,9 +278,81 @@ export function toSvg({ title, items, marks, view, toPx, width, height, palette:
       }
       default:
     }
-  }
+  });
 
-  const sorted = paintersOrder(parts.filter((p) => p.paints.length), back);
+  return paintersOrder(parts.filter((p) => p.paints.length), back);
+}
+
+/**
+ * Paints parts on a 2D canvas whose context is in the parts' pixels.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Part[]} parts
+ * @param {number} lineWidth
+ * @param {() => CanvasRenderingContext2D} scratch a second context of the same size and transform, for fades
+ */
+export function paintParts(ctx, parts, lineWidth, scratch) {
+  const css = (c) => `rgb(${Math.round(c[0] * 255)} ${Math.round(c[1] * 255)} ${Math.round(c[2] * 255)})`;
+  const unit = lineWidth / 1.25;
+  const draw = (to, p) => {
+    to.lineCap = "round";
+    to.lineJoin = "round";
+    to.lineWidth = lineWidth;
+    for (const paint of p.paints) {
+      to.beginPath();
+      for (const pts of paint.fill ? paint.loops : [paint.pts]) {
+        pts.forEach((q, i) => (i ? to.lineTo(q[0], q[1]) : to.moveTo(q[0], q[1])));
+        if (paint.fill || paint.closed) to.closePath();
+      }
+      if (paint.fill) {
+        to.fillStyle = css(paint.fill);
+        to.fill("evenodd");
+      } else {
+        to.setLineDash(paint.dashed ? [2 * unit, 3 * unit] : []);
+        to.lineDashOffset = paint.dashed ? (1 - mod1(paint.flow)) * 5 * unit : 0;
+        to.strokeStyle = css(paint.stroke);
+        to.stroke();
+      }
+    }
+    to.setLineDash([]);
+  };
+  for (const p of parts) {
+    if (p.alpha >= 0.999) {
+      draw(ctx, p);
+      continue;
+    }
+    if (p.alpha <= 0.001) continue;
+    // A fading part fades as one picture: drawn opaque aside, then laid in.
+    const s = scratch();
+    const pad = lineWidth + 1;
+    const [x, y] = [Math.floor(p.box2[0] - pad), Math.floor(p.box2[1] - pad)];
+    const [w, h] = [Math.ceil(p.box2[2] + pad) - x, Math.ceil(p.box2[3] + pad) - y];
+    s.clearRect(x, y, w, h);
+    draw(s, p);
+    const k = ctx.getTransform().a;
+    const [sx, sy, sw, sh] = [x * k, y * k, w * k, h * k].map(Math.round);
+    if (sw < 1 || sh < 1) continue;
+    ctx.globalAlpha = p.alpha;
+    ctx.drawImage(s.canvas, sx, sy, sw, sh, sx / k, sy / k, sw / k, sh / k);
+    ctx.globalAlpha = 1;
+  }
+}
+
+const mod1 = (x) => ((x % 1) + 1) % 1;
+
+/**
+ * @param {object} o
+ * @param {string} o.title
+ * @param {import("./prepare.js").Item[]} o.items
+ * @param {object[]} o.marks text marks, from `layout`
+ * @param {{ right: number[], up: number[], back: number[] }} o.view
+ * @param {(p: number[]) => number[]} o.toPx
+ * @param {number} o.width
+ * @param {number} o.height
+ * @param {import("../palette.js").Palette} o.palette
+ * @param {number} o.lineWidth
+ */
+export function toSvg({ title, items, marks, view, toPx, width, height, palette, lineWidth }) {
+  const sorted = vectorParts({ items, view, toPx, palette });
   const n = (v) => String(Math.round(v * 100) / 100);
   const path = (pts, closed) => `M${pts.map((q) => `${n(q[0])} ${n(q[1])}`).join("L")}${closed ? "Z" : ""}`;
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -278,10 +367,10 @@ export function toSvg({ title, items, marks, view, toPx, width, height, palette:
     if (fading) out.push(`<g opacity="${n(p.alpha)}">`);
     for (const paint of p.paints) {
       if (paint.fill) {
-        out.push(`<path fill="${paint.fill}" fill-rule="evenodd" d="${paint.loops.map((l) => path(l, true)).join("")}"/>`);
+        out.push(`<path fill="${hex(paint.fill)}" fill-rule="evenodd" d="${paint.loops.map((l) => path(l, true)).join("")}"/>`);
       } else {
-        const dash = paint.dashed ? ` stroke-dasharray="${n(2 * lineWidth / 1.25)} ${n(3 * lineWidth / 1.25)}" stroke-dashoffset="${n((1 - (((paint.flow % 1) + 1) % 1)) * 5 * lineWidth / 1.25)}"` : "";
-        out.push(`<path stroke="${paint.stroke}"${dash} d="${path(paint.pts, paint.closed)}"/>`);
+        const dash = paint.dashed ? ` stroke-dasharray="${n(2 * lineWidth / 1.25)} ${n(3 * lineWidth / 1.25)}" stroke-dashoffset="${n((1 - mod1(paint.flow)) * 5 * lineWidth / 1.25)}"` : "";
+        out.push(`<path stroke="${hex(paint.stroke)}"${dash} d="${path(paint.pts, paint.closed)}"/>`);
       }
     }
     if (fading) out.push("</g>");

@@ -917,7 +917,7 @@ again after a week) in its [data folder](storage-and-env.md).
   on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
   get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
-  Memory, Usage, Cloudflare, PostHog, Linear, Doop, Isometric, Artifacts, Phone, Computers and
+  Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
   Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on
   and has no row of its own in the sidebar is in **More views**, a row that opens them
@@ -931,14 +931,6 @@ again after a week) in its [data folder](storage-and-env.md).
   room. Right-click a title for Ungroup, which removes the segment and keeps its
   pieces in the one above. In Customize › Sidebar, a segment can be set to start
   folded or not to say what is inside; a new one is born titled and collapsible.
-- **Isometric.** Animated isometric scenes: the project's `iso/*.rhai` scripts, then
-  the starters that ship with Arakun. New scene asks what to draw and starts a session
-  that writes it as a new file in `iso/`; Change starts a session that edits the scene
-  on screen. A starter is copied into `iso/` first. The tab shows each save as the
-  agent writes it. Export PNG, Export SVG and Export animated SVG save the scene in
-  the look on screen: a 1600 px wide frame, one frame, or the whole loop.
-  Agents in any project read the guide with `arakun iso docs` and the shipped scenes
-  with `arakun iso example [name]`.
 - **Artifacts.** Pages an agent makes for you to look at, keep and share: a diagram, a
   chart, a small tool, a report. An artifact is one HTML file in the project's
   `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. New
@@ -950,18 +942,23 @@ again after a week) in its [data folder](storage-and-env.md).
   picture of the page as it shows. Open in your browser shows it outside Arakun, which
   is also the way to see it in a build without browser tabs. Pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
-  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes in real 3D: you turn
+  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes: animated isometric illustrations
+  in real 3D. You turn
   them with the mouse, switch between the line and the lit drawing, play them or step
-  through them, and save a PNG, an SVG or a WebM from the page's own bar. Two scenes
-  ship as examples. The kit also draws diagrams from Mermaid flowchart text: it lays
-  out the nodes, edges and group frames itself, you zoom and pan, step through the
-  parts in Guide mode, switch to an isometric drawing, and save an SVG or a PNG. It
-  draws charts and dashboards from numbers, and documents and slides from Markdown, in
-  the same two looks: point at a chart or use the arrow keys for exact values, move
-  through slides with the arrow keys, and print a document or a deck to PDF. A
-  pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
+  through them, and save a PNG, an SVG, an animated SVG of the loop or a WebM from the
+  page's own bar. On a computer where the browser has no WebGL a scene still plays, as a
+  flat line drawing. Five scenes ship as examples. The kit also draws diagrams from
+  Mermaid flowchart text: it lays out the nodes, edges and group frames itself, you zoom
+  and pan, step through the parts in Guide mode, switch to an isometric drawing, and save
+  an SVG or a PNG. It draws charts and dashboards from numbers, and documents and slides
+  from Markdown, in the same two looks: point at a chart or use the arrow keys for exact
+  values, move through slides with the arrow keys, and print a document or a deck to PDF.
+  A pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
   Agents in any project read the
-  guide with `arakun artifact docs` and check a page with `arakun artifact check`.
+  guide with `arakun artifact docs`, a shipped page with `arakun artifact example [name]`,
+  and check a page with `arakun artifact check`. The Artifacts tab replaces the Isometric
+  tab: a sidebar that had Isometric shows Artifacts, `arakun iso` is gone, and scenes
+  written as `iso/*.rhai` no longer play; write them again as artifacts.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›

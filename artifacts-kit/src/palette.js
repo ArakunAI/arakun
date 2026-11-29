@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The colors of the line style: every fill is the ink or the accent mixed
 // into the ground by a fixed share, so a look is three colors and a flag.
-// The shares are the ones the Isometric tab used; ported scenes keep their
+// The shares are the ones the engine before the kit used; ported scenes keep their
 // tones.
 
 /** @typedef {[number, number, number]} Rgb sRGB, 0..1 per channel. */
@@ -70,8 +70,14 @@ export function toHex(c) {
   return `#${b(c[0])}${b(c[1])}${b(c[2])}`;
 }
 
+/** A color that carries a name, out of sight of anything that compares colors. */
+function named(color, key, name) {
+  return Object.defineProperty(color, key, { value: name });
+}
+
 /**
- * The color of a tone in a palette.
+ * The color of a tone in a palette. It carries the tone's name as `tone`,
+ * for an export that writes the tone instead of the color.
  * @param {Palette} palette
  * @param {string} tone a key of the share table
  * @returns {Rgb}
@@ -80,8 +86,14 @@ export function fill(palette, tone) {
   const share = SHARE[tone];
   if (!share) throw new Error(`no tone "${tone}"`);
   const over = ACCENTED.has(tone) ? palette.accent : palette.ink;
-  return mix(over, palette.ground, palette.dark ? share[1] : share[0]);
+  return named(mix(over, palette.ground, palette.dark ? share[1] : share[0]), "tone", tone);
 }
+
+/**
+ * Every tone as CSS: `[name, "ink"|"accent", light share, dark share]`, the
+ * share being how much of the ink or the accent is mixed into the ground.
+ */
+export const TONES = Object.entries(SHARE).map(([name, [light, dark]]) => [name, ACCENTED.has(name) ? "accent" : "ink", light, dark]);
 
 /**
  * A scene's own color on a face: 0 the lit top, 1 the left wall, 2 the
@@ -119,7 +131,8 @@ export function stroke(palette, ink) {
     default:
       throw new Error(`no ink "${ink}": edge, mute, accent, accent_mute, none`);
   }
-  return palette.soft ? mix(c, palette.ground, 0.55) : c;
+  // A copy that carries the ink's name, as `fill` carries the tone's.
+  return named(palette.soft ? mix(c, palette.ground, 0.55) : [...c], "ink", ink);
 }
 
 /**
