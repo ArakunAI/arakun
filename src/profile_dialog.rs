@@ -117,6 +117,8 @@ impl Render for ProfileDialog {
         let busy = !teams.phase().at_rest();
         let me = teams.me().cloned();
         let error = teams.error().cloned();
+        let request =
+            crate::arakun_teams::request::message(teams.request(), crate::model::unix_now());
         let redacted = crate::redact::on();
         let login = me.as_ref().map(|m| m.login.clone());
         let picture = login
@@ -175,23 +177,36 @@ impl Render for ProfileDialog {
                 ui::spinner(14., theme::text_subtle()),
             )
         } else if signed_in {
+            let without = me.as_ref().is_some_and(|m| !m.has(TEAMS_FLAG));
             let hint = match &me {
                 Some(m) if m.has(TEAMS_FLAG) => {
                     "Teams is on for this account. The session is kept in the system keyring."
+                        .to_string()
                 }
-                Some(_) => {
-                    "Nothing Arakun is trying out is on for this account yet. The session is kept in the system keyring."
+                Some(_) => request,
+                None => {
+                    "The Teams server has not said yet what is on for this account.".to_string()
                 }
-                None => "The Teams server has not said yet what is on for this account.",
             };
+            let ask = without
+                .then(|| {
+                    crate::arakun_teams::request::button("profile-request-teams", &self.teams, cx)
+                })
+                .flatten();
             Self::row(
                 "GitHub",
                 hint,
-                ui::button("profile-sign-out", "Sign out", ButtonKind::Danger, true).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.teams.update(cx, |t, cx| t.sign_out(cx));
-                    }),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .children(ask)
+                    .child(
+                        ui::button("profile-sign-out", "Sign out", ButtonKind::Danger, true)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.teams.update(cx, |t, cx| t.sign_out(cx));
+                            })),
+                    ),
             )
         } else {
             Self::row(
