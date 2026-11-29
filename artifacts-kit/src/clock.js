@@ -6,9 +6,12 @@
 
 export class Clock {
   /**
-   * @param {{ seconds?: number, steps?: number, hold?: number }} options
+   * @param {{ seconds?: number, steps?: number, hold?: number, snap?: boolean }} options
+   *   `snap`: a step press lands on its stop at once instead of playing
+   *   there, for artifacts whose steps are states and not a story
    */
-  constructor({ seconds = 4, steps = 0, hold = 0.85 } = {}) {
+  constructor({ seconds = 4, steps = 0, hold = 0.85, snap = false } = {}) {
+    this.snap = Boolean(snap);
     this.seconds = Math.max(Number(seconds) || 4, 0.2);
     this.steps = Math.max(Math.floor(Number(steps) || 0), 0);
     this.hold = Math.min(Math.max(Number(hold) || 0.85, 0.05), 0.98);
@@ -61,7 +64,8 @@ export class Clock {
     const n = this.steps;
     const step = Math.floor(this.guide.to * n + 1e-6) + by;
     this.guide.to = (step + this.hold) / n;
-    if (by < 0) this.guide.at = step / n;
+    if (this.snap) this.guide.at = this.guide.to;
+    else if (by < 0) this.guide.at = step / n;
   }
 
   /** Video: puts the story at `t` and holds it there. */

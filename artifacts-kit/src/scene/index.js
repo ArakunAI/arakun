@@ -23,6 +23,7 @@ const STYLE = `
 html,body{margin:0;height:100%;overflow:hidden;background:var(--ground);color:var(--ink)}
 .arakun-stage{position:fixed;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .arakun-stage:active{cursor:grabbing}
+.arakun-stage[hidden]{display:none}
 .arakun-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 `;
 
@@ -53,9 +54,23 @@ export function scene(options, frame) {
   return (current = stage.handle());
 }
 
+/**
+ * A scene inside another artifact kind: a diagram's isometric rendering.
+ * The caller keeps the host hooks. `hooks.bar(chrome, stage)` adds its
+ * controls to the scene's bar; `hooks.synced()` runs when the bar is
+ * brought in line with the clock.
+ */
+export function embedScene(options, frame, hooks = {}) {
+  const stage = new Stage(options, frame, hooks);
+  stage.start();
+  return stage;
+}
+
 class Stage {
-  constructor(options, frame) {
+  constructor(options, frame, hooks = {}) {
     this.frame = frame;
+    this.hooks = hooks;
+    this.shown = true;
     this.clock = new Clock(options);
     this.soft = options.style === "soft";
     const asked = new URLSearchParams(location.search).get("render");
@@ -337,9 +352,21 @@ class Stage {
     this.dirty = false;
   }
 
+  /** Shows or hides the scene and its bar. Hidden, it does not run. */
+  setShown(on) {
+    this.shown = on;
+    if (this.el) this.el.hidden = !on;
+    this.chrome?.setHidden(!on);
+    this.dirty = true;
+  }
+
   tick(now) {
     const dt = Math.min(Math.max((now - this.last) / 1000, 0), 0.1);
     this.last = now;
+    if (!this.shown) {
+      requestAnimationFrame((n) => this.tick(n));
+      return;
+    }
     this.clock.tick(dt);
     const gliding = this.orbit.tick(dt);
     // Vector frames are drawn on the CPU: at most 30 a second, and fewer
@@ -501,6 +528,7 @@ class Stage {
       icon: "line",
       onClick: () => this.setMode(this.mode === "line" ? "lit" : "line"),
     });
+    this.hooks.bar?.(chrome, this);
     ui.reset = chrome.button({
       label: "Reset camera",
       icon: "camera",
@@ -550,10 +578,11 @@ class Stage {
     // A vector file of shaded pixels would be a lie; SVG is the line rendering.
     ui.export.items[1].show(this.mode === "line");
     ui.export.items[2].show(this.mode === "line");
+    this.hooks.synced?.();
   }
 
   key(e) {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!this.shown || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.composedPath()[0];
     const tag = target instanceof Element ? target.tagName : "";
     const typing = tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && !this.chrome.owns(e)) || target?.isContentEditable;

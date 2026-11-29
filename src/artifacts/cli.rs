@@ -214,6 +214,12 @@ mod tests {
         assert!(!docs.contains("arakun iso"));
         assert!(!docs.contains(".rhai"));
         assert!(example(None).unwrap().contains("orrery"));
+        assert!(example(None).unwrap().contains("pipeline"));
+        assert!(
+            example(Some("architecture"))
+                .unwrap()
+                .contains("flowchart TD")
+        );
         assert!(example(None).unwrap().contains("hello"));
         assert!(example(Some("hello")).unwrap().contains("<title>"));
         assert!(example(Some("nope")).is_err());

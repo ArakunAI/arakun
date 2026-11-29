@@ -21,6 +21,23 @@ const close = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} is not ${
 const paper = { ink: parseHex("#2a2a2a"), ground: [1, 1, 1], accent: [0.114, 0.686, 0.612], dark: false };
 const night = { ink: parseHex("#e6e8ef"), ground: parseHex("#10121c"), accent: parseHex("#ffb547"), dark: true };
 
+test("a snapping clock lands on a step's stop at once", () => {
+  const clock = new Clock({ seconds: 8, steps: 4, snap: true });
+  clock.setMode("guide");
+  clock.stepBy(1);
+  clock.tick(0.016);
+  assert.equal(clock.step, 2);
+  close(clock.t, 1.85 / 4);
+  clock.stepBy(-1);
+  clock.tick(0.016);
+  close(clock.t, 0.85 / 4);
+  // Past the last step it wraps to the first.
+  for (let i = 0; i < 4; i++) clock.stepBy(1);
+  clock.tick(0.016);
+  assert.equal(clock.step, 1);
+  close(clock.t, 0.85 / 4);
+});
+
 // ---- motion ------------------------------------------------------------------------
 
 test("keyed holds before the first key and after the last", () => {

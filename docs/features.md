@@ -952,11 +952,14 @@ again after a week) in its [data folder](storage-and-env.md).
   them with the mouse, switch between the line and the lit drawing, play them or step
   through them, and save a PNG, an SVG, an animated SVG of the loop or a WebM from the
   page's own bar. On a computer where the browser has no WebGL a scene still plays, as a
-  flat line drawing. Five scenes ship as examples. The kit also draws charts and
-  dashboards from numbers, and documents and slides from Markdown, in the same two looks:
-  point at a chart or use the arrow keys for exact values, move through slides with the
-  arrow keys, and print a document or a deck to PDF. A dashboard, a report and a deck
-  ship as examples. Agents in any project read the
+  flat line drawing. Five scenes ship as examples. The kit also draws diagrams from
+  Mermaid flowchart text: it lays out the nodes, edges and group frames itself, you zoom
+  and pan, step through the parts in Guide mode, switch to an isometric drawing, and save
+  an SVG or a PNG. It draws charts and dashboards from numbers, and documents and slides
+  from Markdown, in the same two looks: point at a chart or use the arrow keys for exact
+  values, move through slides with the arrow keys, and print a document or a deck to PDF.
+  A pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
+  Agents in any project read the
   guide with `arakun artifact docs`, a shipped page with `arakun artifact example [name]`,
   and check a page with `arakun artifact check`. The Artifacts tab replaces the Isometric
   tab: a sidebar that had Isometric shows Artifacts, `arakun iso` is gone, and scenes

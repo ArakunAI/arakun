@@ -7,7 +7,7 @@ calls back into Arakun, so a page works from any static host and when the kit
 is inlined in it.
 
 The kit has the shared parts (looks, fonts, the control bar, the host
-hooks), scenes, and the kinds that are ordinary pages: charts and
+hooks), scenes, diagrams, and the kinds that are ordinary pages: charts and
 dashboards, documents and slides. Each kind is a folder beside `src/scene/`.
 
 ## Writing a scene
@@ -70,6 +70,110 @@ so a few things in them are there for history:
 - **Flat things still layer in push order.** Plates, discs, lines and decals
   never write depth: a filled plate covers the lines pushed before it on its
   face, and a solid's own outline shows over all of them.
+
+## Writing a diagram
+
+```html
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order flow</title>
+<meta name="description" content="How an order gets from the shop to the warehouse.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart LR
+  shop([Shop]) --> api[API]
+  api -->|new order| queue[/Orders/]
+  queue --> worker[Worker]:::accent
+  worker --> db[(Database)]
+  %% step 1: shop, shop-->api, api
+  %% caption 1: The shop sends the order to the API.
+  %% step 2: api-->queue, queue, queue-->worker, worker
+  %% caption 2: A worker picks it up from the queue.
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>
+```
+
+`arakun.diagram(source, options)` lays the graph out and draws it; nobody
+places a node by hand. `source` is one of:
+
+- **`"#id"`**: the element that holds Mermaid flowchart text. Use
+  `<script type="text/plain">`: the browser does not run it and does not
+  read `-->` or `<br/>` in it as markup.
+- **Mermaid text** as a string.
+- **A graph**: `{ direction, nodes: [{ id, label, shape, group, accent, step }],
+  edges: [{ from, to, label, style, head, tail, length, step }],
+  groups: [{ id, label, parent }] }`. `shape` is a name from the table
+  below, `style` is `"solid"`, `"dashed"` or `"thick"`, `head` and `tail` are
+  `"arrow"`, `"circle"`, `"cross"` or `"none"`, and `length` is how many
+  ranks the edge spans. An edge's `id` is `"from->to"` unless it gives one.
+
+| option | |
+|---|---|
+| `flow` | Dashes travel along every edge, in its direction. Still with `prefers-reduced-motion`. |
+| `steps` | What each Guide step lights: a list of lists of ids, or of `{ ids, caption }`. A node is named by its id, an edge by `"a->b"`. Replaces the steps written in the text. |
+| `look3d` | Start in the isometric rendering. `?iso=1` and `?iso=0` in the URL win. |
+| `mount` | Draw inside this element instead of filling the page: no bar, as wide as the element lets it be, no zoom unless `zoom: true`. A page may mount several. |
+| `direction` | `"TB"`, `"BT"`, `"LR"` or `"RL"`, over what the text says. |
+| `play` | Start playing the steps in a loop instead of holding at the first. |
+| `stepSeconds` | How long a step shows while playing, default 2.4. |
+| `look` | `"arakun"` or `"paper"`, as for scenes. |
+| `title`, `description` | The drawing's `<title>` and `<desc>`. Default: the page's own. |
+
+### The Mermaid that is read
+
+The text starts with `flowchart` or `graph` and a direction: `TD` or `TB`
+(down), `BT`, `LR`, `RL`.
+
+| | |
+|---|---|
+| Nodes | `a[Rectangle]` `a(Rounded)` `a([Stadium])` `a[(Database)]` `a((Circle))` `a{Diamond}` `a{{Hexagon}}` `a[/Parallelogram/]` `a[\Parallelogram\]` `a[/Trapezoid\]` `a[\Trapezoid/]` `a>Flag]` `a[[Subroutine]]`. A bare `a` is a rectangle that shows its id. Shape names in a graph: `rect` `round` `stadium` `database` `circle` `diamond` `hexagon` `parallelogram` `parallelogram-alt` `trapezoid` `trapezoid-alt` `flag` `subroutine`. |
+| Labels | Plain, or in quotes when they hold brackets or punctuation: `a["Total (net)"]`. `<br/>` breaks the line, long labels wrap, `**bold**` is bold, `#quot;` and `#35;` are entities. |
+| Edges | `-->` arrow, `---` line, `-.->` dotted, `==>` thick, `--o` circle, `--x` cross, `<-->` both ways (also `o--o`, `x--x`, `-.-`, `===`). |
+| Edge labels | `a -->\|text\| b` or `a -- text --> b` (`-. text .->`, `== text ==>`). |
+| Longer edges | Each extra dash is one more rank: `a ---> b`, `a -...-> b`. |
+| Chains | `a --> b --> c`, and `a & b --> c & d` for every pair. |
+| Groups | `subgraph id [Title]` … `end`, nested as deep as needed. A node belongs to the innermost subgraph that names it first. |
+| Accent | `a:::accent`, or `class a,b accent`: the node is drawn in the accent tone. |
+| Comments | `%% anything`. |
+| Steps | `%% step 2: a, a-->b, b` lists what step 2 lights; `%% caption 2: text` is its caption. |
+
+Read and ignored: `classDef`, `class` with other names, `style`,
+`linkStyle`, `click` (never followed), `direction` inside a subgraph, the
+`%%{init}%%` line and a `---` front matter block. Not read: an edge that
+ends at a subgraph, `@{ shape: … }`, edge ids (`e1@-->`), invisible links
+(`~~~`) and the other Mermaid diagram kinds. A line that cannot be read is
+named in the error panel and in `arakun.errors`, and the rest still draws.
+
+### What the reader gets
+
+The diagram fits the page. The wheel or a pinch zooms, a drag pans, `+`
+`-` and `0` do the same from the keyboard, and the bar has a reset. Tab
+moves through the nodes in reading order; each node and edge has a name
+for a screen reader ("Edge: API to Orders, label: new order").
+
+With steps the bar has Guide and Video. Guide holds on one step: its
+nodes and edges are lit in the accent with dashes running along the edges,
+earlier ones are drawn as usual, later ones are dimmed, and the caption
+shows in a card. ← → and space move through the steps. Video plays them in
+a loop. A diagram starts in Guide at step 1; `?step=3` starts at another.
+
+The bar's Isometric button draws the same layout as a scene: nodes stand
+as low slabs (cylinders for databases and circles), frames are plates, and
+the camera orbits as in any scene. Steps and flow work the same.
+
+Export saves an SVG of the whole diagram, with its colors written out so
+it needs no style sheet, or a PNG of the view. `arakun.capture({ width,
+height, step, look })` gives a PNG of the whole diagram at a step, with
+its caption under it; `view: "current"` takes the reader's zoom and pan.
+
+`arakun.diagram` returns a handle, also at `arakun.current` for the
+page's diagram: `el`, `graph`, `errors`, `steps`, `step`, `setStep(i)`,
+`next()`, `prev()`, `play()`, `pause()`, `fit()`, `look3d`,
+`setLook3d(on)` and `svg({ look, step })`.
 
 ## Charts, stats and dashboards
 
@@ -302,7 +406,7 @@ A host reads four things, through the browser:
 | `arakun.ready` | A promise: fonts loaded, first frame drawn. |
 | `arakun.capture({ width, height, t, tau, look, render, orbit, zoom })` | A promise of a PNG `data:` URL without the bar. The same arguments give the same picture. With no `height` it is as tall as the scene needs; with no `orbit` it is the isometric view. `view: "current"` takes the camera as the viewer left it. |
 | `arakun.errors` | Messages of what failed. A frame that throws shows a panel in the page and the loop goes on. |
-| `arakun.kind`, `arakun.version` | `"scene"`, `"chart"`, `"dashboard"`, `"doc"` or `"slides"`, and the kit's version. |
+| `arakun.kind`, `arakun.version` | `"scene"`, `"diagram"`, `"chart"`, `"dashboard"`, `"doc"` or `"slides"`, and the kit's version. |
 
 For the page kinds `ready` means the fonts are loaded and everything is laid
 out in them, and `capture` takes other arguments:
@@ -315,6 +419,8 @@ out in them, and `capture` takes other arguments:
 `arakun.current` is the page's scene: `play()`, `pause()`, `seek(t)`,
 `setRender(mode)`, `orbit(azimuth, elevation)`, `resetCamera()`, `svg()`,
 `animatedSvg(options)` and `drawing`.
+For a diagram it is the handle described above, and `capture` takes
+`{ width, height, step, look }`.
 
 ## The animated SVG
 
@@ -379,7 +485,12 @@ point, negatives, sixty categories, two wrong specs) and
 | `src/scene/overlay.js` `text.js` | Text, labels and cards, on a 2D canvas over the 3D one. |
 | `src/scene/camera.js` | The isometric rest, orbit, zoom and pan, the scene's `camera()`. |
 | `src/scene/svg.js` `animate.js` `export.js` | The vector paths (the SVG export and the drawing without WebGL), the animated SVG, PNG and WebM. |
-| `src/scene/index.js` | `arakun.scene`: the loop and the glue. |
+| `src/scene/index.js` | `arakun.scene`: the loop and the glue. `embedScene` is the way in for another kind that draws itself as a scene. |
+| `src/diagram/parse.js` `graph.js` | Mermaid's flowchart subset and the graph as data, read into one checked graph. No DOM. |
+| `src/diagram/layout.js` | The layered layout: cycles, ranks, order, positions, frames, edge paths. Numbers only. |
+| `src/diagram/text.js` `shapes.js` | Labels wrapped and measured; each node shape's size, outline and where an edge meets it. |
+| `src/diagram/flat.js` `iso.js` | The two renderings: SVG, and shapes for the scene module. |
+| `src/diagram/index.js` | `arakun.diagram`: zoom and pan, steps, the bar, export and the hooks. |
 
 ## What is not right yet
 
@@ -411,6 +522,15 @@ point, negatives, sixty categories, two wrong specs) and
   may leave out pictures or refuse the canvas.
 - **Bold** is Geist Medium and italic is slanted by the browser: the kit
   embeds two weights of Geist and no italic.
+- **Diagram edges** are curves between ranks. They keep out of nodes, but in
+  a dense graph several can run close together, and one may cross a
+  frame's title. An edge that goes against the flow (a retry loop) runs
+  back through the ranks beside the others; it does not go around the side.
+- **The isometric diagram** draws every node as a slab or a cylinder,
+  whatever its shape, sets text in Geist Mono without bold, and has no
+  thick edges. A mounted diagram has no isometric rendering.
+- **A diagram's SVG file** names the Geist fonts without embedding them,
+  so elsewhere its text is set in the system font.
 
 ## Licenses
 

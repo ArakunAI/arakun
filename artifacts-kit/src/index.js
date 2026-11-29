@@ -8,6 +8,7 @@
 
 import { chart } from "./chart/index.js";
 import { dashboard, stat } from "./chart/tiles.js";
+import { diagram, theDiagram } from "./diagram/index.js";
 import { doc } from "./doc/index.js";
 import * as host from "./host.js";
 import { LOOKS, look, onLook, setLook } from "./looks.js";
@@ -27,7 +28,7 @@ const arakun = {
   capture: host.capture,
   /** Messages of what failed, oldest first. */
   errors: host.errors,
-  /** `"scene"`, `"chart"`, `"dashboard"`, `"doc"` or `"slides"` once the page has made one; `null` before. */
+  /** `"scene"`, `"diagram"`, `"chart"`, `"dashboard"`, `"doc"` or `"slides"` once the page has made one; `null` before. */
   get kind() {
     return host.kind();
   },
@@ -43,9 +44,9 @@ const arakun = {
 
   // ---- scenes ----
   scene,
-  /** The page's scene once made: `play`, `pause`, `seek`, `setRender`, `orbit`, `resetCamera`, `svg`. */
+  /** The page's scene once made (`play`, `pause`, `seek`, `setRender`, `orbit`, `resetCamera`, `svg`), or its diagram. */
   get current() {
-    return theScene();
+    return theScene() ?? theDiagram();
   },
   top: shapes.top,
   left: shapes.left,
@@ -79,6 +80,10 @@ const arakun = {
   doc,
   /** `slides(markdown)`: a deck from Markdown, split on lines of `---`. */
   slides,
+
+  // ---- diagrams ----
+  /** `diagram(source, options)`: Mermaid flowchart text, `"#id"` of the element holding it, or a graph. */
+  diagram,
 
   // ---- motion ----
   keyed,
