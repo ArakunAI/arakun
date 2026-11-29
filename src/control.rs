@@ -556,6 +556,10 @@ fn cli(args: Vec<String>) -> Cli {
     if first == "seat" {
         return Cli::Exit(crate::agent::seats::cli(&args[1..]));
     }
+    if first == "artifact" {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+        return Cli::Exit(crate::artifacts::cli::run(&args[1..], &cwd));
+    }
     if first == "iso" {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         return Cli::Exit(crate::iso::cli::run(&args[1..], &cwd));

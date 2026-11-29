@@ -32,6 +32,8 @@ pub enum View {
     #[cfg(feature = "coderlabs")]
     Site,
     Isometric,
+    /// Pages an agent made to look at, keep and share.
+    Artifacts,
     #[cfg(feature = "coderlabs")]
     Canvas,
     Phone,
@@ -64,6 +66,7 @@ impl View {
         #[cfg(feature = "coderlabs")]
         View::Site,
         View::Isometric,
+        View::Artifacts,
         #[cfg(feature = "coderlabs")]
         View::Canvas,
         View::Phone,
@@ -86,6 +89,7 @@ impl View {
         View::Linear,
         View::Doop,
         View::Isometric,
+        View::Artifacts,
         View::Phone,
         View::Servers,
         View::Automations,
@@ -114,6 +118,7 @@ impl View {
             #[cfg(feature = "coderlabs")]
             View::Site => "arakun.dev",
             View::Isometric => "Isometric",
+            View::Artifacts => "Artifacts",
             #[cfg(feature = "coderlabs")]
             View::Canvas => "Canvas",
             View::Phone => "Phone",
@@ -144,6 +149,7 @@ impl View {
             #[cfg(feature = "coderlabs")]
             View::Site => "globe",
             View::Isometric => "cube",
+            View::Artifacts => "artboard",
             #[cfg(feature = "coderlabs")]
             View::Canvas => "artboard",
             View::Phone => "signal-full02",
@@ -175,6 +181,7 @@ impl View {
             #[cfg(feature = "coderlabs")]
             View::Site => "Your arakun.dev account",
             View::Isometric => "Animated isometric scenes",
+            View::Artifacts => "Pages an agent made for you: to look at, keep and share",
             #[cfg(feature = "coderlabs")]
             View::Canvas => "Design frames, drawn natively",
             View::Phone => "Arakun on your phone",
@@ -733,6 +740,7 @@ impl Preset {
             #[cfg(feature = "coderlabs")]
             View::Site,
             View::Isometric,
+            View::Artifacts,
             View::Phone,
             View::Servers,
             View::Automations,
@@ -1051,6 +1059,7 @@ fn icon_grid_switcher() -> Vec<Section> {
         #[cfg(feature = "coderlabs")]
         View::Site,
         View::Isometric,
+        View::Artifacts,
         View::Phone,
         View::Servers,
         View::Automations,

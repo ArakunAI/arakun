@@ -1,0 +1,83 @@
+---
+name: arakun-artifacts
+description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab. Use when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), or to fix or polish a page in artifacts/*.html.
+---
+
+# Artifacts in Arakun
+
+An artifact is one HTML page in the project's `artifacts/` folder:
+`artifacts/<name>.html`. The Artifacts tab (rail → Artifacts) lists the
+folder's pages and reloads one the moment it or a file beside it is saved.
+The same file, exported, opens in any browser with nothing beside it. Write
+it for that: a page that runs on its own.
+
+New artifact and Change in the tab start a session whose first prompt names
+the one file to write. Write exactly that file and keep its name: the tab
+selects it as soon as it appears. A prompt that says the page is a copy of
+one that ships with Arakun means the file already holds it; edit it in place.
+
+`arakun artifact example hello` prints a complete page that ships with
+Arakun; copy its structure.
+
+## The page
+
+- **One file.** Put the CSS in a `<style>` and the script in a `<script>`.
+  Split a file out (`artifacts/<name>.css`, a JSON of data, a picture) only
+  when it is large; load it with a relative URL. Export writes scripts, style
+  sheets and `src` pictures, sound and video back into the page. It does not
+  follow `url(...)` in CSS, `fetch` or `import`: what the page loads that way
+  must stay beside it, so prefer writing it into the page.
+- **Nothing from the network.** No CDN scripts, web fonts or remote images:
+  the page must work offline and when shared. `arakun artifact check` names
+  every address that breaks this. If you need a library, ask the user first.
+- **It names itself.** `<title>` is the name the tab lists it by, and
+  `<meta name="description" content="…">` the one line under it. Keep the
+  title short, like a file's name, and the description one plain sentence.
+- **It fills the view it gets.** The tab shows the page in a pane that can
+  be narrow or wide: `<meta name="viewport" content="width=device-width,
+  initial-scale=1">`, no fixed widths, and check it at 600 px and 1400 px.
+- **Both color schemes**, with `prefers-color-scheme`, unless the user asked
+  for one look.
+- **It is a real page.** Real buttons and inputs with names a screen reader
+  can say, keyboard focus you can see, `prefers-reduced-motion` honored, and
+  `lang` on `<html>`.
+- No secrets, tokens or private data in the page: it is made to be shared.
+
+Only the files of `artifacts/` are served. A page cannot read the rest of the
+project, hidden files, or a path with `..` in it.
+
+## How to work
+
+1. **Say what it is for in one sentence** before you write: what the reader
+   should see or be able to do. If the user gave no goal, propose one.
+2. **Write the page** in the named file.
+3. **Check it:** `arakun artifact check artifacts/<name>.html` must print
+   `ok`.
+4. **Look at it** in the running Arakun:
+
+   ```sh
+   arakun page open "$(arakun artifact url artifacts/<name>.html)"
+   arakun page screenshot     # prints the PNG's path; read it
+   arakun page console        # no errors
+   ```
+
+   Use `arakun page click` and `arakun page eval` to try what the page does.
+   Fix what looks wrong and look again. Expect a few rounds.
+5. Tell the user the artifact is in the Artifacts tab (it is already showing
+   if the tab is open on this project), and that Export HTML there saves the
+   one file to share.
+
+`arakun artifact url` needs Arakun running with this project open. In a
+sandboxed session it is not available; check the page with `arakun artifact
+check` and say that you could not look at it.
+
+## Commands
+
+```
+arakun artifact list                     the artifacts of this project
+arakun artifact check <file>             what is wrong with a page as an artifact
+arakun artifact url <file>               its address in the running Arakun
+arakun artifact export <file> [--out F]  the page as one self-contained file
+arakun artifact docs                     this guide
+arakun artifact example [name]           a page that ships with Arakun
+```
