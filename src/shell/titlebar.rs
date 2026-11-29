@@ -640,6 +640,10 @@ impl Shell {
             .flex()
             .flex_none()
             .items_center()
+            // The bar is drawn cached, as the root of its own layout: with no
+            // width of its own it would grow to fit every tab, past the card,
+            // and take the window buttons off the window with it.
+            .w_full()
             .h(px(TITLEBAR_H))
             // Windows moves the window through the native hit test (HTCAPTION):
             // `start_window_move` does nothing there. Whatever in the bar takes a
