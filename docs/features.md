@@ -969,7 +969,12 @@ again after a week) in its [data folder](storage-and-env.md).
   folded or not to say what is inside; a new one is born titled and collapsible.
 - **Artifacts.** Pages an agent makes for you to look at, keep and share: a diagram, a
   chart, a small tool, a report. An artifact is one HTML file in the project's
-  `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. New
+  `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. Agents
+  make one without being asked whenever a picture or a page explains better than text:
+  an illustration, a diagram, a chart, a dashboard, a comparison, a report or a deck.
+  The row of the file in the chat has **Open artifact**. Only a session that may not
+  write files, such as one in plan mode, draws a chart or a diagram in its reply
+  instead; those drawings still show on the phone, where an artifact does not. New
   artifact asks what to make and starts a session that writes it as a new file; Change
   starts a session that edits the one on screen. An artifact that ships with Arakun is
   copied into `artifacts/` first. The tab reloads the page each time it or a file

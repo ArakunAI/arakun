@@ -1,6 +1,6 @@
 ---
 name: arakun-artifacts
-description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab - including scenes, animated isometric illustrations in Arakun's line-iso style drawn in real 3D with the artifact kit. Use when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), an isometric illustration, an animated product diagram, a hero or feature illustration "like illos", or to fix or polish a page in artifacts/*.html.
+description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab - including scenes, animated isometric illustrations in Arakun's line-iso style drawn in real 3D with the artifact kit. Use without being asked whenever an answer is clearer as a picture or a page than as text - any illustration, diagram, chart, dashboard, comparison, report or slide deck - and when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), an isometric illustration, an animated product diagram, a hero or feature illustration "like illos", or to fix or polish a page in artifacts/*.html.
 ---
 
 # Artifacts in Arakun
@@ -10,6 +10,18 @@ An artifact is one HTML page in the project's `artifacts/` folder:
 folder's pages and reloads one the moment it or a file beside it is saved.
 The same file, exported, opens in any browser with nothing beside it. Write
 it for that: a page that runs on its own.
+
+## When to make one
+
+Make an artifact without being asked whenever a picture, a page or a small
+tool explains better than prose. In a chat, every illustration, diagram,
+chart, dashboard, comparison, report, slide deck and interactive explainer is
+an artifact, not a drawing in the reply: the row of the file you wrote has an
+**Open artifact** button, and the person can turn it, step through it, keep
+it, export it and share it by link. Pick a short file name that says what it
+is, and say in one sentence what it shows. A plain answer stays text. Only a
+session that may not write files (plan or read-only mode) draws in the reply
+instead, with a `mermaid` or `chart` fenced block.
 
 New artifact and Change in the tab start a session whose first prompt names
 the one file to write. Write exactly that file and keep its name: the tab
