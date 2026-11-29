@@ -52,6 +52,9 @@ rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled
 # the processes behind the local servers that run (src/running.rs): parent, command line,
 # folder, memory and start; zed-scap already pulls it in
 sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
+# the Changes list reads git status when the work tree, index or HEAD change
+# (src/git_watch.rs): inotify, FSEvents or ReadDirectoryChangesW
+notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
