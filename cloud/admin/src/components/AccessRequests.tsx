@@ -127,7 +127,8 @@ function Request({ kind, request: r }: { kind: AccessKind; request: AccessReques
           </>
         )}
       </p>
-      {r.status !== "granted" && (
+      {/* A granted request whose access was taken away since can be granted again. */}
+      {(r.status !== "granted" || !r.has_access) && (
         <div className="request-actions">
           <button
             type="button"

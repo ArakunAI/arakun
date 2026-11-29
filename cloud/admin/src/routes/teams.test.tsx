@@ -88,6 +88,13 @@ describe("Teams access", () => {
     expect(calls).toContain("PUT /api/teams/requests/2003/decline");
   });
 
+  it("offers Grant again for a granted request whose access was taken away", async () => {
+    requests = [request(2004, "revoked", { status: "granted", decided_at: NOW, has_access: false }), request(2005, "kept", { status: "granted", decided_at: NOW, has_flag: true, has_access: true })];
+    renderRoute("/teams?status=granted");
+    expect(within(await screen.findByRole("listitem", { name: "revoked" })).getByRole("button", { name: "Grant" })).toBeTruthy();
+    expect(within(screen.getByRole("listitem", { name: "kept" })).queryByRole("button", { name: "Grant" })).toBeNull();
+  });
+
   it("keeps its tabs on /teams", async () => {
     renderRoute("/teams?status=declined");
     await screen.findByRole("heading", { name: "Teams access" });
