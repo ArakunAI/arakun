@@ -4,11 +4,13 @@
 //! as the viewport and dragging it scrolls evenly, as a code minimap does. A
 //! click on a turn outside the box brings its prompt to the top.
 //!
-//! It is one column of marks at a fixed pitch: a ring where a prompt is and
-//! dots for what follows it. The rings count the turns, and the dots between
-//! two of them say how long a turn is. What is on screen is the brightest, and
-//! the marks fade from the box toward both ends. The whole outline rests a
-//! step dimmer, and wakes while the pointer is on it or the session scrolls.
+//! It is one column of short lines at a fixed pitch, against the right edge:
+//! a long one where a prompt is and short ones for what follows it. The long
+//! lines count the turns, and the short ones between two of them say how long
+//! a turn is. What is on screen is the brightest, and the lines fade from the
+//! box toward both ends. The whole outline rests a step dimmer, and wakes
+//! while the pointer is on it or the session scrolls. Every line lands on
+//! whole screen pixels, so it stays sharp at any display scale.
 //!
 //! The miniature keeps one size and grows down from the top as the session
 //! does. Once it fills the lane it is squeezed to fit. It shows only when the
@@ -20,7 +22,7 @@
 //! It costs little by design: a row's model is rebuilt only when its entries
 //! change, the layout is kept until a height changes, and one canvas paints it.
 
-use gpui::{BorderStyle, Bounds, DispatchPhase, ListOffset, canvas, quad, size};
+use gpui::{BorderStyle, Bounds, DispatchPhase, ListOffset, canvas, fill, quad, size};
 
 use super::*;
 
@@ -30,10 +32,13 @@ const LANE_W: f32 = 12.;
 const LANE_ROOM: f32 = 20.;
 const LANE_INSET: f32 = 12.;
 const LANE_RIGHT: f32 = 4.;
-/// A dot and a ring, across. Even sizes, so both sit on whole pixels.
-const DOT: f32 = 2.;
-const RING: f32 = 4.;
-/// From one dot to the next: a line of text while the miniature still fits,
+/// A mark is a line this tall, against the right of the lane: long for a
+/// prompt, short for the rest.
+const MARK_H: f32 = 2.;
+const MARK_W: f32 = 6.;
+const PROMPT_W: f32 = 10.;
+const MARK_RIGHT: f32 = 1.;
+/// From one mark to the next: a line of text while the miniature still fits,
 /// closer once it is squeezed.
 const PITCH: f32 = 5.;
 const PITCH_TIGHT: f32 = 4.;
@@ -63,19 +68,14 @@ struct Tones {
     lit: f32,
 }
 
+// A prompt's line takes the same tone as the rest: its length sets it apart.
 // Awake, a mark outside the box stays under what the box holds at rest: what
 // is on screen is always the brightest.
-const DOTS: Tones = Tones {
+const MARKS: Tones = Tones {
     seen: [0.85, 0.95],
-    edge: [0.65, 0.78],
-    far: [0.12, 0.2],
+    edge: [0.42, 0.55],
+    far: [0.04, 0.08],
     lit: 0.95,
-};
-const RINGS: Tones = Tones {
-    seen: [1., 1.],
-    edge: [0.82, 0.92],
-    far: [0.24, 0.32],
-    lit: 1.,
 };
 
 impl Tones {
@@ -95,6 +95,8 @@ impl Tones {
             (y - end, extent - end)
         };
         let t = (away / side.max(REACH)).min(1.);
+        // It falls fast out of the box and slows toward the end.
+        let t = 1. - (1. - t) * (1. - t);
         of(self.edge) + (of(self.far) - of(self.edge)) * t
     }
 }
@@ -196,19 +198,14 @@ impl Sketch {
     }
 }
 
-/// One mark of the miniature: a ring where a prompt is, a dot otherwise.
+/// One mark of the miniature: a long line where a prompt is, a short one
+/// otherwise.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Mark {
     turn: usize,
     /// Its middle, from the top of the lane.
     y: f32,
-    ring: bool,
-}
-
-impl Mark {
-    fn half(ring: bool) -> f32 {
-        if ring { RING / 2. } else { DOT / 2. }
-    }
+    prompt: bool,
 }
 
 /// A row to lay out: its turn, what it shows and the height it has.
@@ -222,6 +219,8 @@ struct Row<'a> {
 #[derive(Debug)]
 pub(super) struct Laid {
     lane_h: f32,
+    /// Screen pixels per pixel: the pitch is a whole number of them.
+    scale: f32,
     /// The height of the whole transcript, and lane pixels per pixel of it.
     total: f32,
     k: f32,
@@ -236,11 +235,11 @@ pub(super) struct Laid {
 /// Lays the rows out from the top of a lane `lane_h` tall. The miniature keeps
 /// its natural size while it fits and is squeezed once it would pass the lane.
 ///
-/// The marks run in one column with the same air between them: each prompt's
-/// ring goes where the prompt is, and dots fill the way to the next ring. A
-/// ring never moves up, so squeezed until the rings no longer fit, a prompt is
-/// left out rather than pushed down the lane.
-fn lay(rows: &[Row<'_>], footer: f32, lane_h: f32) -> Laid {
+/// The marks run in one column at one pitch: each prompt's line goes where
+/// the prompt starts, and short lines fill the way to the next one. A prompt's
+/// line never moves up, so squeezed until they no longer fit, a prompt is left
+/// out rather than pushed down the lane.
+fn lay(rows: &[Row<'_>], footer: f32, lane_h: f32, scale: f32) -> Laid {
     let mut tops = Vec::with_capacity(rows.len() + 1);
     let mut y = 0.0_f32;
     for r in rows {
@@ -255,18 +254,21 @@ fn lay(rows: &[Row<'_>], footer: f32, lane_h: f32) -> Laid {
         NATURAL
     };
     let extent = total * k;
-    let pitch = if k < NATURAL * 0.8 {
+    // A pitch of whole screen pixels, so every mark lands on them the same way
+    // however the display is scaled.
+    let step = if k < NATURAL * 0.8 {
         PITCH_TIGHT
     } else {
         PITCH
     };
-    // What to draw, top to bottom: each prompt and where its ring goes, at the
+    let pitch = ((step * scale).round() / scale).max(MARK_H + 1.);
+    // What to draw, top to bottom: each prompt and where its line goes, at the
     // top of the prompt, after what the transcript holds before the first one.
     let lead = rows.first().filter(|r| r.model.prompt.is_none());
     let stops = rows.iter().enumerate().filter_map(|(i, r)| {
         let (top, _) = r.model.prompt?;
-        let scale = if r.model.h > 0. { r.h / r.model.h } else { 1. };
-        Some((r.turn, Some((tops[i] + top * scale) * k + RING / 2.)))
+        let stretch = if r.model.h > 0. { r.h / r.model.h } else { 1. };
+        Some((r.turn, Some((tops[i] + top * stretch) * k + MARK_H / 2.)))
     });
     let parts: Vec<(usize, Option<f32>)> = lead
         .map(|r| (r.turn, None))
@@ -274,41 +276,38 @@ fn lay(rows: &[Row<'_>], footer: f32, lane_h: f32) -> Laid {
         .chain(stops)
         .collect();
     let mut marks: Vec<Mark> = Vec::new();
-    // The middle of the next mark: the same air after a dot as after a ring.
-    let next = |marks: &[Mark], ring: bool| match marks.last() {
-        Some(m) => m.y + Mark::half(m.ring) + (pitch - DOT) + Mark::half(ring),
-        None => Mark::half(ring),
-    };
-    for (i, &(turn, ring)) in parts.iter().enumerate() {
-        if let Some(want) = ring {
-            let y = want.round().max(next(&marks, true));
-            if y - want <= pitch + RING && y + RING / 2. <= lane_h + 0.5 {
+    let next = |marks: &[Mark]| marks.last().map_or(MARK_H / 2., |m| m.y + pitch);
+    for (i, &(turn, prompt)) in parts.iter().enumerate() {
+        if let Some(want) = prompt {
+            let y = want.round().max(next(&marks));
+            if y - want <= pitch + MARK_H && y + MARK_H / 2. <= lane_h + 0.5 {
                 marks.push(Mark {
                     turn,
                     y,
-                    ring: true,
+                    prompt: true,
                 });
             }
         }
-        // Dots as far as lets the next ring land nearest its place.
+        // Short lines as far as lets the next prompt land nearest its place.
         let last = match parts.get(i + 1) {
-            Some(&(_, Some(ring))) => ring - (pitch + 1.) + pitch / 2.,
-            _ => extent - DOT / 2.,
+            Some(&(_, Some(prompt))) => prompt - pitch / 2.,
+            _ => extent - MARK_H / 2.,
         };
         loop {
-            let y = next(&marks, false);
-            if y > last || y + DOT / 2. > lane_h + 0.5 {
+            let y = next(&marks);
+            if y > last || y + MARK_H / 2. > lane_h + 0.5 {
                 break;
             }
             marks.push(Mark {
                 turn,
                 y,
-                ring: false,
+                prompt: false,
             });
         }
     }
     Laid {
         lane_h,
+        scale,
         total,
         k,
         extent,
@@ -434,6 +433,8 @@ pub(super) struct Outline {
     wake: Wake,
     /// How awake it is this frame.
     awake: f32,
+    /// The window's screen pixels per pixel.
+    scale: Cell<f32>,
 }
 
 /// What one frame paints.
@@ -451,11 +452,13 @@ struct Frame {
 
 fn paint(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window) {
     let laid = &frame.laid;
-    let o = bounds.origin;
-    let at = |x: f32, y: f32, w: f32, h: f32| {
-        Bounds::new(point(o.x + px(x), o.y + px(y)), size(px(w), px(h)))
+    // Whole screen pixels, so the marks are as sharp at any display scale.
+    let s = window.scale_factor();
+    let snap = |v: f32| (v * s).round() / s;
+    let (ox, oy) = (bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        Bounds::new(point(px(x0), px(y0)), size(px(x1 - x0), px(y1 - y0)))
     };
-    let clear = gpui::transparent_black();
     if let Some((top, end)) = frame.span {
         // The box has an edge only while it is held or about to be.
         let (ground, edge) = if frame.held {
@@ -463,10 +466,10 @@ fn paint(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window) {
         } else {
             let ground =
                 crate::ui::motion::mix(theme::fill_hover(), theme::fill_selected(), frame.awake);
-            (ground, clear)
+            (ground, gpui::transparent_black())
         };
         window.paint_quad(quad(
-            at(0., top, LANE_W, end - top),
+            rect(snap(ox), snap(oy + top), snap(ox + LANE_W), snap(oy + end)),
             px(LANE_W / 2.),
             ground,
             px(if frame.held { 1. } else { 0. }),
@@ -474,29 +477,19 @@ fn paint(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window) {
             BorderStyle::Solid,
         ));
     }
+    let h = (MARK_H * s).round().max(1.) / s;
+    let right = snap(ox + LANE_W - MARK_RIGHT);
     for m in &laid.marks {
-        let lit = frame.hover == Some(m.turn);
-        let tones = if m.ring { &RINGS } else { &DOTS };
-        let tone = if lit {
-            tones.lit
+        let tone = if frame.hover == Some(m.turn) {
+            MARKS.lit
         } else {
-            tones.at(m.y, frame.span, laid.extent, frame.awake)
+            MARKS.at(m.y, frame.span, laid.extent, frame.awake)
         };
-        let color = theme::text().opacity(tone);
-        let half = Mark::half(m.ring);
-        let spot = at(LANE_W / 2. - half, m.y - half, 2. * half, 2. * half);
-        // A ring fills under the pointer: the turn a click would open.
-        let (ground, line) = match (m.ring, lit) {
-            (true, false) => (clear, 1.),
-            _ => (color, 0.),
-        };
-        window.paint_quad(quad(
-            spot,
-            px(half),
-            ground,
-            px(line),
-            color,
-            BorderStyle::Solid,
+        let w = (if m.prompt { PROMPT_W } else { MARK_W } * s).round() / s;
+        let top = snap(oy + m.y - MARK_H / 2.);
+        window.paint_quad(fill(
+            rect(right - w, top, right, top + h),
+            theme::text().opacity(tone),
         ));
     }
 }
@@ -624,6 +617,7 @@ impl ThreadView {
     /// The room the list leaves the lane. Wide sessions have it in their
     /// margin already, so their column stays centered under the composer.
     pub(super) fn outline_room(&mut self, window: &Window, cx: &App) -> Pixels {
+        self.outline.scale.set(window.scale_factor());
         let had = if self.outline.own_room { LANE_ROOM } else { 0. };
         let width = self.list.viewport_bounds().size.width.as_f32();
         if width > 0. {
@@ -724,9 +718,11 @@ impl ThreadView {
     }
 
     fn outline_laid(&self, lane_h: f32) -> Rc<Laid> {
+        let scale = self.outline.scale.get().max(0.5);
         let mut slot = self.outline.laid.borrow_mut();
         if let Some(laid) = &*slot
             && laid.lane_h == lane_h
+            && laid.scale == scale
         {
             return laid.clone();
         }
@@ -741,7 +737,7 @@ impl ThreadView {
                 h: measured.get(row).copied().unwrap_or(model.h),
             })
             .collect();
-        let laid = Rc::new(lay(&rows, self.outline.footer.get(), lane_h));
+        let laid = Rc::new(lay(&rows, self.outline.footer.get(), lane_h, scale));
         *slot = Some(laid.clone());
         laid
     }
@@ -1146,13 +1142,13 @@ mod tests {
         s.done()
     }
 
-    /// Where the ring of a `turn()` row starting at `top` belongs in the lane.
-    fn ring_place(top: f32, scale: f32, k: f32) -> f32 {
-        (top + TURN_GAP * scale) * k + RING / 2.
+    /// Where the line of a `turn()` row starting at `top` belongs in the lane.
+    fn prompt_place(top: f32, scale: f32, k: f32) -> f32 {
+        (top + TURN_GAP * scale) * k + MARK_H / 2.
     }
 
     fn air(w: &[Mark]) -> f32 {
-        w[1].y - Mark::half(w[1].ring) - w[0].y - Mark::half(w[0].ring)
+        w[1].y - w[0].y - MARK_H
     }
 
     #[test]
@@ -1185,7 +1181,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_ring_is_at_the_top_however_tall_its_prompt() {
+    fn the_first_prompt_line_is_at_the_top_however_tall_its_prompt() {
         // A session that starts with a long prompt opened in full.
         let mut s = Sketch::new(640.);
         s.prompt(&"a line of a long handoff note\n".repeat(200), true, true);
@@ -1204,12 +1200,12 @@ mod tests {
                 h: next.h,
             },
         ];
-        let laid = lay(&rows, 0., 600.);
+        let laid = lay(&rows, 0., 600., 1.);
         let m = laid.marks[0];
-        assert!(m.ring && m.turn == 0);
-        assert!(m.y <= LINE * laid.k + RING);
-        // Its prompt is drawn under the ring, as dots.
-        assert!(laid.marks[1..].iter().take(10).all(|m| !m.ring));
+        assert!(m.prompt && m.turn == 0);
+        assert!(m.y <= LINE * laid.k + MARK_H);
+        // Its prompt is drawn under its line, as short lines.
+        assert!(laid.marks[1..].iter().take(10).all(|m| !m.prompt));
     }
 
     #[test]
@@ -1228,27 +1224,27 @@ mod tests {
                 h: b.h * 2.,
             },
         ];
-        let laid = lay(&rows, 40., 600.);
+        let laid = lay(&rows, 40., 600., 1.);
         assert_eq!(laid.total, a.h + b.h * 2. + 40.);
         // It fits, so it keeps its natural size and leaves the rest of the lane.
         assert_eq!(laid.k, NATURAL);
         assert_eq!(laid.extent, laid.total * NATURAL);
         assert_eq!(laid.tops, [0., a.h, a.h + b.h * 2.]);
-        // A ring a prompt, each where its prompt is.
-        let rings: Vec<&Mark> = laid.marks.iter().filter(|m| m.ring).collect();
-        assert_eq!(rings.iter().map(|m| m.turn).collect::<Vec<_>>(), [0, 1]);
-        assert!(laid.marks[0].ring);
-        assert_eq!(rings[0].y, ring_place(0., 1., NATURAL).round());
-        assert!((rings[1].y - ring_place(a.h, 2., NATURAL)).abs() <= PITCH);
+        // A long line a prompt, each where its prompt starts.
+        let prompts: Vec<&Mark> = laid.marks.iter().filter(|m| m.prompt).collect();
+        assert_eq!(prompts.iter().map(|m| m.turn).collect::<Vec<_>>(), [0, 1]);
+        assert!(laid.marks[0].prompt);
+        assert_eq!(prompts[0].y, prompt_place(0., 1., NATURAL).round());
+        assert!((prompts[1].y - prompt_place(a.h, 2., NATURAL)).abs() <= PITCH);
         // One column to the end of the miniature. The air after a mark is the
-        // same, but for a ring that waits for its place.
+        // same, but for a prompt's line that waits for its place.
         assert!(
             laid.marks
                 .windows(2)
-                .all(|w| (PITCH - DOT..2. * PITCH).contains(&air(w)))
+                .all(|w| (PITCH - MARK_H..2. * PITCH).contains(&air(w)))
         );
         let last = laid.marks.last().unwrap();
-        assert!(!last.ring && last.y > laid.extent - PITCH - DOT);
+        assert!(!last.prompt && last.y > laid.extent - PITCH - MARK_H);
         assert!(laid.marks.iter().all(|m| m.y <= laid.extent));
         // A point in the lane is the turn drawn there.
         assert_eq!(laid.turn_at(0.), Some(0));
@@ -1278,9 +1274,9 @@ mod tests {
                 h: next.h,
             },
         ];
-        let laid = lay(&rows, 0., 600.);
-        assert!(!laid.marks[0].ring && laid.marks[0].turn == 0);
-        assert_eq!(laid.marks.iter().filter(|m| m.ring).count(), 1);
+        let laid = lay(&rows, 0., 600., 1.);
+        assert!(!laid.marks[0].prompt && laid.marks[0].turn == 0);
+        assert_eq!(laid.marks.iter().filter(|m| m.prompt).count(), 1);
     }
 
     #[test]
@@ -1293,45 +1289,73 @@ mod tests {
                 h: model.h,
             })
             .collect();
-        let laid = lay(&rows, 0., 760.);
+        let laid = lay(&rows, 0., 760., 1.);
         assert_eq!(laid.tops.len(), 401);
         assert_eq!(laid.extent, 760.);
         assert!(laid.marks.len() as f32 <= 760. / PITCH_TIGHT + 1.);
-        assert!(laid.marks.iter().all(|m| m.y + Mark::half(m.ring) <= 760.5));
+        assert!(laid.marks.iter().all(|m| m.y + MARK_H / 2. <= 760.5));
         // The marks keep their air however many prompts there are.
-        assert!(laid.marks.windows(2).all(|w| air(w) >= PITCH_TIGHT - DOT));
-        // More prompts than fit: some are left out, and no ring is far from
+        assert!(
+            laid.marks
+                .windows(2)
+                .all(|w| air(w) >= PITCH_TIGHT - MARK_H)
+        );
+        // More prompts than fit: some are left out, and no prompt's line is far from
         // its own.
-        let rings: Vec<&Mark> = laid.marks.iter().filter(|m| m.ring).collect();
-        assert!(rings.len() > 100 && rings.len() < 400);
-        assert!(rings.iter().all(|m| {
-            let late = m.y - ring_place(laid.tops[m.turn], 1., laid.k);
-            late > -1. && late <= PITCH_TIGHT + RING
+        let prompts: Vec<&Mark> = laid.marks.iter().filter(|m| m.prompt).collect();
+        assert!(prompts.len() > 100 && prompts.len() < 400);
+        assert!(prompts.iter().all(|m| {
+            let late = m.y - prompt_place(laid.tops[m.turn], 1., laid.k);
+            late > -1. && late <= PITCH_TIGHT + MARK_H
         }));
+    }
+
+    #[test]
+    fn every_mark_lands_on_whole_screen_pixels_at_any_scale() {
+        let model = turn(800);
+        let rows: Vec<Row<'_>> = (0..12)
+            .map(|turn| Row {
+                turn,
+                model: &model,
+                h: model.h,
+            })
+            .collect();
+        for scale in [1., 1.25, 1.5, 1.2, 2.] {
+            let laid = lay(&rows, 0., 600., scale);
+            // A prompt's line starts where its prompt is; after it, the
+            // short lines keep a step of whole screen pixels.
+            let steps: Vec<f32> = laid
+                .marks
+                .windows(2)
+                .filter(|w| !w[1].prompt)
+                .map(|w| (w[1].y - w[0].y) * scale)
+                .collect();
+            assert!(!steps.is_empty());
+            assert!(steps.iter().all(|s| (s - s.round()).abs() < 1e-3));
+        }
     }
 
     #[test]
     fn marks_fade_from_the_box_and_what_is_on_screen_stays_the_brightest() {
         let (seen, extent) = (Some((300., 400.)), 800.);
         let close = |a: f32, b: f32| (a - b).abs() < 1e-5;
-        for tones in [&DOTS, &RINGS] {
-            let at = |y: f32, awake: f32| tones.at(y, seen, extent, awake);
-            assert!(close(at(350., 0.), tones.seen[0]));
-            // Fainter the farther from the box, on both sides, down to the
-            // far tone at the ends.
-            assert!(at(299., 0.) < at(350., 0.));
-            assert!(at(150., 0.) < at(299., 0.));
-            assert!(at(600., 0.) < at(401., 0.));
-            assert!(close(at(0., 0.), tones.far[0]));
-            assert!(close(at(800., 0.), tones.far[0]));
-            // Awake it is a step up, and still under what is on screen.
-            assert!(at(299., 1.) > at(299., 0.));
-            assert!(at(299., 1.) < at(350., 0.));
-        }
+        let tones = &MARKS;
+        let at = |y: f32, awake: f32| tones.at(y, seen, extent, awake);
+        assert!(close(at(350., 0.), tones.seen[0]));
+        // Fainter the farther from the box, on both sides, down to the
+        // far tone at the ends.
+        assert!(at(299., 0.) < at(350., 0.));
+        assert!(at(150., 0.) < at(299., 0.));
+        assert!(at(600., 0.) < at(401., 0.));
+        assert!(close(at(0., 0.), tones.far[0]));
+        assert!(close(at(800., 0.), tones.far[0]));
+        // Awake it is a step up, and still under what is on screen.
+        assert!(at(299., 1.) > at(299., 0.));
+        assert!(at(299., 1.) < at(350., 0.));
         // A short side fades as slowly as a long one, so it stays well above
         // the far tone.
         let near_top = Some((40., 140.));
-        assert!(DOTS.at(0., near_top, 800., 0.) > DOTS.far[0] + 0.3);
+        assert!(MARKS.at(0., near_top, 800., 0.) > MARKS.far[0] + 0.15);
     }
 
     #[test]
