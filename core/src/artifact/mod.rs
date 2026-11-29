@@ -153,12 +153,19 @@ pub fn page(env: &Path, name: &str) -> Result<String, String> {
         return Err(format!("{name} is not a page of {DIR}/"));
     }
     let html = String::from_utf8_lossy(&read(env, name)?).into_owned();
-    let page = export::standalone(&html, &env.join(DIR)).html;
-    if page.len() > MAX_PAGE {
-        return Err(format!(
+    let too_large = || {
+        format!(
             "{name} is larger than {} MB with its files",
             MAX_PAGE / (1024 * 1024)
-        ));
+        )
+    };
+    // The files are bounded as they are read, and the page once they are
+    // written in, as base64 and the kit make it larger.
+    let page = export::standalone_within(&html, &env.join(DIR), MAX_PAGE)
+        .ok_or_else(too_large)?
+        .html;
+    if page.len() > MAX_PAGE {
+        return Err(too_large());
     }
     Ok(page)
 }
