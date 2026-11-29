@@ -1476,3 +1476,53 @@ describe("channels", () => {
     expect(res.error).toMatch(/500 channels/);
   });
 });
+
+describe("caps from the plan", () => {
+  const plans = (p: object) => env.CONFIG.put("plans", JSON.stringify(p));
+
+  it("take devices, teams, members and channels from KV", async () => {
+    await plans({ free: { devices: 2, teams: 1, teamMembers: 2, teamChannels: 2 } });
+    const t = await team();
+    const second = await makeDevice();
+    await expectJson(register(t.owner.user, second, t.owner.device), 201);
+    expect((await expectJson(register(t.owner.user, await makeDevice(), t.owner.device), 409)).error).toMatch(/at most 2 devices/);
+    expect((await expectJson(api(t.owner.user, "POST", "/teams", { body: { name: "Another" } }), 409)).error).toMatch(/at most 1 teams/);
+    const channel = () => seal(t.keys.get(1)!, 1, "x", "n").then((name_ct) => api(t.owner.user, "POST", `/teams/${t.teamId}/channels`, { body: { channel_id: ulid(), name_ct } }));
+    await expectJson(channel(), 201);
+    expect((await expectJson(channel(), 409)).error).toMatch(/at most 2 channels/);
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 2 members/);
+  });
+
+  it("give a team the highest of its owners' plans", async () => {
+    await plans({ free: { teamMembers: 2 }, pro: { teamMembers: 3 } });
+    const t = await team();
+    const m = await join(t);
+    await expect(join(t)).rejects.toThrow(/at most 2 members/);
+    await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/members/${m.user.id}`, { body: { role: "owner" } }), 200);
+    expect((await call("PUT", `/admin/users/${m.user.id}/plan`, ADMIN, JSON.stringify({ plan: "pro" }))).status).toBe(204);
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/at most 3 members/);
+  });
+
+  it("never let a team past the devices one rotation reaches", async () => {
+    await plans({ free: { teamMembers: 1000 } });
+    const t = await team();
+    // 498 devices of two fillers and the owner's one: 499.
+    const t0 = nowSeconds();
+    const fill: D1PreparedStatement[] = [];
+    for (const id of [9100, 9101]) {
+      fill.push(env.DB.prepare("INSERT INTO accounts (id, login, created_at, last_seen_at) VALUES (?, ?, ?, ?)").bind(id, `filler-${id}`, t0, t0));
+      fill.push(env.DB.prepare("INSERT INTO members (team_id, account_id, role, joined_at) VALUES (?, ?, 'member', ?)").bind(t.teamId, id, t0));
+      for (let i = 0; i < 249; i++) {
+        fill.push(
+          env.DB.prepare("INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at) VALUES (?1, ?2, ?1, ?1, 'filler', ?3)").bind(`f${id}-${i}`, id, t0),
+        );
+      }
+    }
+    await env.DB.batch(fill);
+    const m = await join(t);
+    expect((await expectJson(register(m.user, await makeDevice(), m.device), 409)).error).toMatch(/500 devices/);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*more than 500 devices/);
+  });
+});

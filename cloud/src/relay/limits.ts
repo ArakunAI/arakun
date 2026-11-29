@@ -27,13 +27,36 @@ export interface Plan {
   cloudMinutes: number;
   /// Minutes one task may run: one stretch awake, from a wake to the sleep.
   cloudTaskMinutes: number;
+  /// Teams devices an account may register (teams.ts).
+  devices: number;
+  /// Teams an account may be in when it starts one.
+  teams: number;
+  /// Members of one team. A team's caps come from its owners' plans, the
+  /// highest of them, so a team grows with the owner who pays for it.
+  teamMembers: number;
+  /// Channels of one team, from its owners' plans as members are.
+  teamChannels: number;
 }
 
 /// A frame costs the relay 1/20 of a request, so a full day here is about
 /// 5,000 requests: less than a phone left open used to cost in alarms. The
 /// cloud hours are the #561 rehearsal's (20 a month, 2 a task) until the
 /// allowance is decided.
-export const FREE: Plan = { machines: 10, phones: 5, burst: 100, daily: 100_000, frame: 256 * 1024, cloudMinutes: 20 * 60, cloudTaskMinutes: 2 * 60 };
+/// The Teams caps are the pilot's: 25 members with 20 devices each is a
+/// rotation of 500 envelopes, the most one request takes (teams.ts).
+export const FREE: Plan = {
+  machines: 10,
+  phones: 5,
+  burst: 100,
+  daily: 100_000,
+  frame: 256 * 1024,
+  cloudMinutes: 20 * 60,
+  cloudTaskMinutes: 2 * 60,
+  devices: 20,
+  teams: 50,
+  teamMembers: 25,
+  teamChannels: 500,
+};
 
 /// For the team's own accounts, put on it from the admin panel. High enough
 /// not to get in the way, but still a ceiling on a runaway client.
@@ -45,6 +68,11 @@ export const INTERNAL: Plan = {
   frame: 1024 * 1024,
   cloudMinutes: 200 * 60,
   cloudTaskMinutes: 8 * 60,
+  // A team past 500 devices is still refused (teams.ts), whatever this says.
+  devices: 30,
+  teams: 100,
+  teamMembers: 50,
+  teamChannels: 1000,
 };
 
 /// The plans that exist without KV, by name.
@@ -53,8 +81,21 @@ export const BUILT_IN: Readonly<Record<string, Plan>> = { free: FREE, internal: 
 /// The plan under a name: KV's fields over the built-in plan of that name.
 /// A name that is neither in KV nor built in is the free plan.
 export async function planFor(kv: KVNamespace, name = "free"): Promise<Plan> {
+  return planIn(await kvPlans(kv), name);
+}
+
+/// The plans under several names, with one read of KV.
+export async function plansFor(kv: KVNamespace, names: readonly string[]): Promise<Plan[]> {
+  const given = await kvPlans(kv);
+  return names.map((name) => planIn(given, name));
+}
+
+async function kvPlans(kv: KVNamespace): Promise<Record<string, Partial<Plan>>> {
   const plans = await kv.get<Record<string, Partial<Plan>>>("plans", "json").catch(() => null);
-  const kvPlans = plans !== null && typeof plans === "object" ? plans : {};
+  return plans !== null && typeof plans === "object" ? plans : {};
+}
+
+function planIn(kvPlans: Record<string, Partial<Plan>>, name: string): Plan {
   // Own keys only: a name like `constructor` must not find Object's.
   const key = Object.hasOwn(BUILT_IN, name) || Object.hasOwn(kvPlans, name) ? name : "free";
   const base = Object.hasOwn(BUILT_IN, key) ? BUILT_IN[key]! : FREE;
@@ -67,6 +108,10 @@ export async function planFor(kv: KVNamespace, name = "free"): Promise<Plan> {
     frame: positive(given.frame, base.frame),
     cloudMinutes: positive(given.cloudMinutes, base.cloudMinutes),
     cloudTaskMinutes: positive(given.cloudTaskMinutes, base.cloudTaskMinutes),
+    devices: positive(given.devices, base.devices),
+    teams: positive(given.teams, base.teams),
+    teamMembers: positive(given.teamMembers, base.teamMembers),
+    teamChannels: positive(given.teamChannels, base.teamChannels),
   };
 }
 

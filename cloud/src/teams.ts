@@ -14,6 +14,7 @@
 
 import { githubAccount, session, type Session } from "./auth";
 import { TRUSTED, epochAllowed, epochRefused } from "./channel";
+import { planFor, plansFor } from "./relay/limits";
 import { ACCOUNT_OF_GITHUB, DAY, bodyText, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_FLAG as FLAG, ULID, error, fromB64url, isObject, jsonBody, now, ulid, type Env } from "./util";
 import {
   DEVICE_ID,
@@ -29,25 +30,30 @@ import {
 } from "./wire";
 
 const DEVICE_HEADER = "X-Arakun-Device";
-const MAX_DEVICES = 20;
-/// With 20 devices each, a rotation is at most 500 envelopes: one request.
-const MAX_MEMBERS = 25;
-const MAX_CHANNELS = 500;
-/// Teams a user may be in when they create one, so one account cannot fill
-/// the database with teams.
-const MAX_TEAMS = 50;
-/// Everyone a user can share a team with: the most `GET /devices?users=` takes.
-const MAX_USERS = MAX_TEAMS * MAX_MEMBERS;
+// The caps on devices, teams, members and channels are the plan's
+// (relay/limits.ts), so KV moves them without a deploy. An account's devices
+// and teams follow its own plan; a team's members and channels follow the
+// highest of its owners' plans.
+/// The most IDs `GET /devices?users=` takes: 50 teams of 25 on the free plan.
+/// Not from the plan, because the URL holds the list: 1250 IDs of up to nine
+/// digits stay under Cloudflare's 16 KB.
+const MAX_USERS = 1250;
 const MAX_NAME = 100;
 const INVITE_DAYS = 7;
 /// After a decline the team may not invite the same person again for this long.
 const DECLINE_COOLDOWN_DAYS = 7;
 /// A pending user may remind a team's admins once per this many seconds.
 const REMIND_EVERY = 60 * 60;
-/// Per request: a rotation of MAX_MEMBERS with 20 devices each, or one new
-/// device's keys for 500 epochs. D1 runs them as one batch. A larger grant of
-/// history goes in parts: the approval with the newest epochs, then uploads.
+/// Per request: a rotation, which covers every device of every member, or one
+/// new device's keys for 500 epochs. D1 runs them as one batch. A rotation
+/// cannot go in parts, since a new key is all or nothing, so a team never has
+/// more devices than this, whatever its plan allows: an approval or a device
+/// that would pass it is refused. On the free plan, 25 members with 20
+/// devices each, it never is. A larger grant of history goes in parts: the
+/// approval with the newest epochs, then uploads.
 const MAX_ENVELOPES = 500;
+/// SQL for the number of devices of the members of team `team`.
+const teamDevices = (team: string) => `(SELECT COUNT(*) FROM devices d JOIN members x ON x.account_id = d.account_id WHERE x.team_id = ${team})`;
 const MAX_BODY = 1024 * 1024;
 const HISTORY_LIMIT = 200;
 
@@ -136,6 +142,19 @@ async function overLimit(env: Env, me: Session): Promise<boolean> {
 }
 
 const notFound = () => error(404, "not found");
+
+/// A team's caps: the highest of its owners' plans, so a second owner on a
+/// smaller plan does not shrink it. A team always has an owner; the free plan
+/// stands in if a race left it without one.
+async function teamCaps(env: Env, teamId: string): Promise<{ members: number; channels: number }> {
+  const { results } = await env.DB.prepare(
+    "SELECT DISTINCT a.plan FROM members m JOIN accounts a ON a.id = m.account_id WHERE m.team_id = ? AND m.role = 'owner'",
+  )
+    .bind(teamId)
+    .all<{ plan: string }>();
+  const plans = await plansFor(env.CONFIG, results.length > 0 ? results.map((r) => r.plan) : ["free"]);
+  return { members: Math.max(...plans.map((p) => p.teamMembers)), channels: Math.max(...plans.map((p) => p.teamChannels)) };
+}
 /// The `error` of a refused `POST /teams`: the account may use Teams through
 /// a team or an invite, but only the flag lets it start one.
 export const NOT_STARTER = "starting a team is not enabled for this account";
@@ -221,24 +240,28 @@ async function registerDevice(c: Ctx): Promise<Response> {
   }
 
   // The conditions sit in the insert, so two registrations at once cannot
-  // both be a first device, or both be the 21st.
+  // both be a first device, or both be one past the plan's cap. Nor may the
+  // device take a team of the account past what one rotation reaches.
+  const cap = (await planFor(c.env.CONFIG, c.me.plan)).devices;
   const condition =
     endorsedBy === null
       ? "NOT EXISTS (SELECT 1 FROM devices WHERE account_id = ?2)"
-      : `(SELECT COUNT(*) FROM devices WHERE account_id = ?2) < ${MAX_DEVICES}`;
+      : `(SELECT COUNT(*) FROM devices WHERE account_id = ?2) < ?9`;
+  const roomInTeams = `NOT EXISTS (SELECT 1 FROM members m WHERE m.account_id = ?2 AND ${teamDevices("m.team_id")} >= ${MAX_ENVELOPES})`;
   const result = await db
     .prepare(
       `INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${condition} ON CONFLICT DO NOTHING`,
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${condition} AND ${roomInTeams} ON CONFLICT DO NOTHING`,
     )
-    .bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig)
+    .bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig, ...(endorsedBy === null ? [] : [cap]))
     .run();
   if (result.meta.changes === 1) return Response.json({ device_id: deviceId }, { status: 201 });
   const raced = await known();
   if (raced) return same(raced);
-  return endorsedBy === null
-    ? error(400, "a new device needs an endorsement from one of your devices")
-    : error(409, `at most ${MAX_DEVICES} devices per account`);
+  const mine = await db.prepare("SELECT COUNT(*) AS n FROM devices WHERE account_id = ?").bind(me).first<{ n: number }>();
+  if (endorsedBy === null && (mine?.n ?? 0) > 0) return error(400, "a new device needs an endorsement from one of your devices");
+  if (endorsedBy !== null && (mine?.n ?? 0) >= cap) return error(409, `at most ${cap} devices per account`);
+  return error(409, `a team of yours has ${MAX_ENVELOPES} devices, the most one key rotation reaches`);
 }
 
 async function listDevices(c: Ctx, id: string): Promise<Response> {
@@ -303,6 +326,7 @@ async function createTeam(c: Ctx): Promise<Response> {
   const db = c.env.DB;
   const flagged = await db.prepare("SELECT 1 FROM user_flags WHERE account_id = ? AND flag = ?").bind(c.me.accountId, FLAG).first();
   if (!flagged) return error(403, NOT_STARTER);
+  const cap = (await planFor(c.env.CONFIG, c.me.plan)).teams;
   const teamId = ulid();
   const t = now();
   // The count is checked in the insert, so requests at once cannot all pass.
@@ -310,14 +334,14 @@ async function createTeam(c: Ctx): Promise<Response> {
     db
       .prepare(
         `INSERT INTO teams (team_id, name, epoch, keyed_epoch, created_by, created_at)
-         SELECT ?1, ?2, 1, 0, ?3, ?4 WHERE (SELECT COUNT(*) FROM members WHERE account_id = ?3) < ${MAX_TEAMS}`,
+         SELECT ?1, ?2, 1, 0, ?3, ?4 WHERE (SELECT COUNT(*) FROM members WHERE account_id = ?3) < ?5`,
       )
-      .bind(teamId, name, c.me.accountId, t),
+      .bind(teamId, name, c.me.accountId, t, cap),
     db
       .prepare("INSERT INTO members (team_id, account_id, role, joined_at) SELECT ?1, ?2, 'owner', ?3 WHERE EXISTS (SELECT 1 FROM teams WHERE team_id = ?1)")
       .bind(teamId, c.me.accountId, t),
   ]);
-  if (made!.meta.changes !== 1) return error(409, `at most ${MAX_TEAMS} teams per account`);
+  if (made!.meta.changes !== 1) return error(409, `at most ${cap} teams per account`);
   return Response.json({ team_id: teamId, epoch: 1 }, { status: 201 });
 }
 
@@ -751,6 +775,7 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
   // owner or admin with a live session and the flag, the same request still
   // pending, the same newest key, the same devices (they are never deleted,
   // so the same count is the same set), and room in the team.
+  const cap = await teamCaps(c.env, teamId);
   const t = now();
   const done = await db.batch([
     db
@@ -761,10 +786,11 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
            AND ${stillAdmin("?1", "?7", "?3")}
            AND (SELECT keyed_epoch FROM teams WHERE team_id = ?1) = ?4
            AND (SELECT COUNT(*) FROM devices WHERE account_id = ?2) = ?5
-           AND (SELECT COUNT(*) FROM members WHERE team_id = ?1) < ${MAX_MEMBERS}
+           AND (SELECT COUNT(*) FROM members WHERE team_id = ?1) < ?8
+           AND ${teamDevices("?1")} + ?5 <= ${MAX_ENVELOPES}
          ON CONFLICT DO NOTHING`,
       )
-      .bind(teamId, accountId, t, team.keyed_epoch, theirs.size, requestId, c.me.hash),
+      .bind(teamId, accountId, t, team.keyed_epoch, theirs.size, requestId, c.me.hash, cap.members),
     // Before the pending row goes: it still being there, with the member
     // added (insertEnvelope checks that), means this batch added them. An
     // approval that lost to another one, or whose request changed, writes
@@ -786,12 +812,14 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
   const [allowed, still, count] = await db.batch([
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "?3")}`).bind(teamId, c.me.hash, now()),
     db.prepare("SELECT request_id FROM pending WHERE team_id = ? AND account_id = ?").bind(teamId, accountId),
-    db.prepare("SELECT COUNT(*) AS n FROM members WHERE team_id = ?").bind(teamId),
+    db.prepare(`SELECT (SELECT COUNT(*) FROM members WHERE team_id = ?1) AS n, ${teamDevices("?1")} AS devices`).bind(teamId),
   ]);
   if (allowed!.results.length === 0) return notAdmin();
   if (still!.results.length === 0) return error(404, "no such request");
   if ((still!.results[0] as { request_id: string }).request_id !== requestId) return error(409, "the request changed: fetch the pending list again");
-  if ((count!.results[0] as { n: number }).n >= MAX_MEMBERS) return error(409, `at most ${MAX_MEMBERS} members per team`);
+  const room = count!.results[0] as { n: number; devices: number };
+  if (room.n >= cap.members) return error(409, `at most ${cap.members} members per team`);
+  if (room.devices + theirs.size > MAX_ENVELOPES) return error(409, `the team would have more than ${MAX_ENVELOPES} devices, the most one key rotation reaches`);
   return error(409, "the team's key or their devices changed: fetch them again and retry");
 }
 
@@ -1150,24 +1178,25 @@ async function createChannel(c: Ctx, teamId: string): Promise<Response> {
   if (typeof name === "string") return error(400, name);
   if (!epochAllowed(name.epoch, team.epoch, team.keyed_epoch)) return error(400, `name_ct: ${epochRefused(name.epoch, team.epoch, team.keyed_epoch).error}`);
   const db = c.env.DB;
+  const cap = await teamCaps(c.env, teamId);
   // The name's epoch is checked in the insert too, as in renameChannel: a
   // removal or a rotation that ends between the read above and this write
   // would store a name sealed with a retired key.
   const result = await db
     .prepare(
       `INSERT INTO channels (team_id, channel_id, name_ct, created_by, created_at)
-       SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM channels WHERE team_id = ?1) < ${MAX_CHANNELS}
+       SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM channels WHERE team_id = ?1) < ?7
          AND (SELECT keyed_epoch FROM teams WHERE team_id = ?1) = ?6
          AND (SELECT epoch FROM teams WHERE team_id = ?1) = ?6
        ON CONFLICT DO NOTHING`,
     )
-    .bind(teamId, channelId, JSON.stringify(name), c.me.accountId, now(), name.epoch)
+    .bind(teamId, channelId, JSON.stringify(name), c.me.accountId, now(), name.epoch, cap.channels)
     .run();
   if (result.meta.changes === 1) return Response.json({ channel_id: channelId }, { status: 201 });
   const exists = await db.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId).first();
   if (exists) return error(409, "a channel with this ID exists");
   const still = await db.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(teamId).first<{ epoch: number; keyed_epoch: number }>();
-  return error(409, still?.keyed_epoch !== name.epoch || still.epoch !== name.epoch ? "the team's key changed: fetch it and seal the name again" : `at most ${MAX_CHANNELS} channels per team`);
+  return error(409, still?.keyed_epoch !== name.epoch || still.epoch !== name.epoch ? "the team's key changed: fetch it and seal the name again" : `at most ${cap.channels} channels per team`);
 }
 
 /// Seals a channel's name again: after a rotation, so members approved

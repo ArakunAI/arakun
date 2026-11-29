@@ -54,6 +54,11 @@ exception is `POST /teams/<team_id>/remind`, which only a pending user may call.
 Each session may make about 600 of these requests a minute, socket opens included;
 more answer `429 {"error":"too many requests, slow down"}`.
 
+The caps below come from the account's plan, which the operator sets and can
+change without a deploy. A user's devices and teams follow the user's plan. A
+team's members and channels follow the highest plan among its owners. The free
+plan allows 20 devices, 50 teams, 25 members and 500 channels.
+
 ## Devices
 
 `POST /devices` registers the calling device for the signed-in user:
@@ -80,8 +85,10 @@ more answer `429 {"error":"too many requests, slow down"}`.
   seal a team key to any of that user's devices and warns the user instead.
 - Answer: `201 { "device_id": "..." }`. Registering the same `sig_pub` again
   answers `200` with the same ID; `409` if another account has it.
-- At most 20 devices per user (`409`). v1 cannot remove a device, so every
-  device ever registered counts (see "What a hostile server can do").
+- At most as many devices per user as the user's plan allows, 20 on the free
+  plan (`409`). v1 cannot remove a device, so every device ever registered
+  counts (see "What a hostile server can do"). `409` too if a team of the user
+  has 500 devices: a rotation must reach them all in one request.
 
 `GET /users/<github_id>/devices` lists a user's devices (the user must share a team
 with the caller, or be the caller): `[{ device_id, sig_pub, enc_pub, name,
@@ -119,8 +126,8 @@ without it, `403` if it is not one of the caller's devices.
 - `POST /teams` `{ "name": "Arakun" }` → `201 { team_id, epoch: 1 }`. The caller
   becomes `owner`. The name is plaintext (it shows in invites before anyone holds
   a key). The creating device then makes the epoch-1 key and uploads an envelope
-  for each of its user's devices (below). `409` if the caller is in 50 teams
-  already. `403 {"error":"starting a team is not enabled for this account"}`
+  for each of its user's devices (below). `409` if the caller is in as many teams
+  as their plan allows already, 50 on the free plan. `403 {"error":"starting a team is not enabled for this account"}`
   without the `teams` flag itself: access through a team or an invite is not
   enough to start one.
 - `GET /teams` → the caller's teams: `[{ team_id, name, role, epoch,
@@ -210,7 +217,8 @@ without it, `403` if it is not one of the caller's devices.
    parts: approve with the newest epochs, then upload the older ones for the new
    member's devices with `PUT /teams/<team_id>/envelopes`, 500 at a time. While a rotation is
    pending, the rotation then covers the new member too. `409` if the team has no
-   key yet, has 25 members already, or its newest key or the new member's devices
+   key yet, has as many members as its plan allows already, would pass 500
+   devices, or its newest key or the new member's devices
    changed since the admin read them (fetch them again and retry). `403` if the
    caller stopped being an owner or admin, lost the session, or was
    blocked while the approval ran; nobody is added then. `.../reject` `{ "request_id": "..." }`
@@ -274,8 +282,8 @@ An envelope carries one epoch's team key to one device:
   An upload replaces an envelope for the same (device, epoch) only if the same
   device sent the old one, or its sender is no longer an admin's device. `stored`
   counts what was written: a device that made a new key and sees fewer than it sent
-  must fetch the key in use. At most 25 members per team, so a rotation fits in one
-  request.
+  must fetch the key in use. A team never has more than 500 devices, whatever its
+  plan, so a rotation fits in one request.
 - `GET /teams/<team_id>/envelopes` (with `X-Arakun-Device`) returns the caller
   device's envelopes for every epoch, oldest first. Each is the envelope as it was
   sent, plus `made_at`: when that epoch's key first reached the team (the oldest
@@ -340,7 +348,8 @@ rotations and approvals from then on.
 - `POST /teams/<team_id>/channels` `{ "channel_id": "<ulid>", "name_ct": Sealed }`
   (admin) → `201 { channel_id }`. Names are encrypted with the team key
   (`Sealed`, below), of the epoch a message would use now (`400` otherwise). At
-  most 500 channels per team; `409` for that or an ID in use.
+  most as many channels as the team's plan allows; `409` for that or an ID in
+  use.
 - `PUT /teams/<team_id>/channels/<channel_id>` `{ "name_ct": Sealed }` (admin) →
   `200 { channel_id }` seals a channel's name again, with the same rule on its
   epoch, or renames it. `404` if the team has no such channel, `409` if the
