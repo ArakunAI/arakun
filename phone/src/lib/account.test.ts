@@ -86,9 +86,12 @@ describe("the account hooks", () => {
     fakeRelay();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
     qc.setQueryData(["me"], { screen: "list", me: { login: "rik" } });
+    qc.setQueryData(["artifact-shares"], [{ id: "a", url: "https://artifacts.arakun.dev/a", title: "x", size: 1, created_at: 1 }]);
     const { result } = renderHook(() => useSignOut(), { wrapper });
     await act(() => result.current.mutateAsync());
     expect(qc.getQueryData(["me"])).toEqual({ screen: "signin" });
+    // The next account to sign in must not see this one's shared links.
+    expect(qc.getQueryData(["artifact-shares"])).toBeUndefined();
   });
 
   it("stays signed in when signing out did not reach the account host", async () => {

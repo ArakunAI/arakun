@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CloudGroup } from "../components/CloudGroup";
+import { SharedArtifacts } from "../components/SharedArtifacts";
 import { NoticeBanners } from "../components/NoticeBanners";
 import { TopBar } from "../components/shell/TopBar";
 import { meQuery, pick, pickedMachine, useMachines, useRemoveMachine, useSaid, useSignOut } from "../lib/account";
@@ -114,6 +115,7 @@ export function Computers() {
       <>
         {computers}
         <CloudGroup flagged={flagged} />
+        <SharedArtifacts />
       </>
     );
   }

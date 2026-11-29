@@ -1,0 +1,6 @@
+/* Shared artifacts on the Computers screen: the buttons sit under the text. */
+.prow.share-row { align-items: flex-start; }
+.share-row .rt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.share-err { font-size: var(--text-md); color: var(--color-error); }
+.share-note { font-size: var(--text-sm); line-height: 17px; color: var(--color-text-faint); padding: 8px 4px 0; }

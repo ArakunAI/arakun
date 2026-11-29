@@ -1,7 +1,7 @@
 // The account host (app.arakun.dev): who is signed in, their computers, the
 // one picked, and the other devices signed in. The requests go through the
 // functions relay.js has; Query keeps their answers under "me", "machines"
-// and "sessions".
+// and "sessions". Signing out drops those and "artifact-shares".
 
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
@@ -100,6 +100,8 @@ export function signedOut(qc: QueryClient, text = ""): void {
   qc.setQueryData(["me"], { screen: "signin" });
   qc.removeQueries({ queryKey: ["machines"] });
   qc.removeQueries({ queryKey: ["sessions"] });
+  // The next account must not see this one's shared links.
+  qc.removeQueries({ queryKey: ["artifact-shares"] });
   setSaid(text);
 }
 
