@@ -3,7 +3,7 @@
 //! findings, each with a fix that can be undone. Claude Code sessions only,
 //! as only their transcripts are read (`usage_where::session_report`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,6 +46,10 @@ struct Read {
     /// The main checkout of the session's repository, or its folder outside
     /// one: where its server fixes apply, for the whole project.
     root: Option<PathBuf>,
+    /// When it was last changed, on `Coach::clock`: when its read started,
+    /// or when a fix in it was applied or undone. An older read never
+    /// replaces it.
+    stamp: u64,
 }
 
 /// The main checkout of the repository `cwd` is in. Blocking: runs git.
@@ -75,6 +79,14 @@ fn fix_folders(fix: &Fix, cwd: &Path, root: Option<&Path>) -> (PathBuf, Vec<Path
 #[derive(Default)]
 pub(in crate::shell) struct Coach {
     reads: Rc<RefCell<HashMap<String, Read>>>,
+    clock: Rc<Cell<u64>>,
+}
+
+/// The next tick of `clock`.
+fn tick(clock: &Cell<u64>) -> u64 {
+    let n = clock.get() + 1;
+    clock.set(n);
+    n
 }
 
 /// The context split into what the bar shows, in tokens.
@@ -214,6 +226,7 @@ pub(in crate::shell) struct ContextDialog {
     /// The live session, for its title and what it reports.
     thread: Entity<crate::agent::Thread>,
     reads: Rc<RefCell<HashMap<String, Read>>>,
+    clock: Rc<Cell<u64>>,
     loading: bool,
     /// The finding whose fix waits for its second click.
     confirm: Option<usize>,
@@ -246,6 +259,7 @@ impl ContextDialog {
             session,
             thread,
             reads: coach.reads.clone(),
+            clock: coach.clock.clone(),
             loading: false,
             confirm: None,
             working: None,
@@ -263,6 +277,7 @@ impl ContextDialog {
     /// Reads the report off the main thread, behind what was read before.
     fn read_report(&mut self, cx: &mut Context<Self>) {
         self.loading = true;
+        let started = tick(&self.clock);
         let id = self.session.clone();
         cx.spawn(async move |this, cx| {
             let read = cx
@@ -275,6 +290,7 @@ impl ContextDialog {
                             applied: context_fix::applied(),
                             failed: false,
                             root,
+                            stamp: started,
                         })
                     },
                     |_| None,
@@ -284,8 +300,14 @@ impl ContextDialog {
                 this.loading = false;
                 let mut reads = this.reads.borrow_mut();
                 match read {
+                    // A read that started before the last change is stale.
                     Some(read) => {
-                        reads.insert(this.session.clone(), read);
+                        if reads
+                            .get(&this.session)
+                            .is_none_or(|r| r.stamp < read.stamp)
+                        {
+                            reads.insert(this.session.clone(), read);
+                        }
                     }
                     // What was read before stays; with nothing, say it failed.
                     None => {
@@ -294,6 +316,7 @@ impl ContextDialog {
                             applied: Vec::new(),
                             failed: true,
                             root: None,
+                            stamp: started,
                         });
                     }
                 }
@@ -346,6 +369,7 @@ impl ContextDialog {
                     Ok(record) => {
                         if let Some(read) = this.reads.borrow_mut().get_mut(&this.session) {
                             read.applied.insert(0, record);
+                            read.stamp = tick(&this.clock);
                         }
                     }
                     Err(e) => {
@@ -381,6 +405,7 @@ impl ContextDialog {
                     Ok(()) => {
                         if let Some(read) = this.reads.borrow_mut().get_mut(&this.session) {
                             read.applied.retain(|r| r.id != record);
+                            read.stamp = tick(&this.clock);
                         }
                     }
                     Err(e) => {
