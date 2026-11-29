@@ -108,6 +108,9 @@ cloud/
                         "The admin panel"); its own package, wrangler.toml and tests
   artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.dev
                         (see "Artifact sharing"); its own package, wrangler.toml and tests
+  canvas/               the canvas backend: the design canvases of the Canvas tab at
+                        canvas.arakun.dev (see canvas/README.md); its own package,
+                        wrangler.toml and tests
 ```
 
 
@@ -715,6 +718,9 @@ one to a person by GitHub user, look up their GitHub ID, which is public, and as
 their account: `PUT /admin/github/<github_id>` answers `{account_id, github_id,
 created}`, and makes the account first if they never signed in. Its login is then
 empty until they do.
+
+The canvas backend (`canvas/`) reads the `canvas` flag from `GET /me`: an account
+with it may use the design canvases (see "Who gets in" in canvas/README.md).
 
 ```sh
 gh api users/<login> --jq .id

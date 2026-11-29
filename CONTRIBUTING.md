@@ -186,6 +186,7 @@ cargo deny check
 (cd cloud && npm ci && npx tsc --noEmit && npx vitest run)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
+(cd cloud/canvas && npm ci && npm run check && npm test)
 (cd phone && npm ci && npm test && tools/check-dist.sh)
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)

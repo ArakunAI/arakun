@@ -1,0 +1,35 @@
+{
+  "id": "fixSmall01",
+  "name": "Small fixture",
+  "pages": [
+    { "id": "fixSmall01:page1", "name": "Page 1" },
+    { "id": "page-comp", "name": "Components" }
+  ],
+  "frames": [
+    { "id": "frameAAAA1", "pageId": "fixSmall01:page1", "name": "Home", "approvalStatus": "draft", "approval": null, "x": 0, "y": 0, "width": 1440, "height": 900, "updatedAt": "2026-11-18T00:28:55.363Z", "updatedBy": "Claude", "htmlBytes": 0, "image_url": "https://doop.example/i/frameAAAA1.png?scale=2", "html_path": "frames/frameAAAA1.html", "instances": [
+      { "instance_id": "ab12cd", "component": "Badge", "component_id": "cmpBadge01", "props": { "label": "New", "icon": "../assets/0a1b2c3d4e5f6071.svg" }, "overridden_parts": [] },
+      { "instance_id": "ef34gh", "component": "Gone", "component_id": "cmpGone001", "props": {}, "overridden_parts": [] }
+    ] },
+    { "id": "frameBBBB2", "pageId": "fixSmall01:page1", "name": "Settings", "approvalStatus": "draft", "approval": null, "x": 1540, "y": 0, "width": 1440, "height": 900, "updatedAt": "2026-11-19T10:00:00.000Z", "updatedBy": "Ada", "htmlBytes": 0, "image_url": "https://doop.example/i/frameBBBB2.png?scale=2", "html_path": "frames/frameBBBB2.html", "instances": [
+      { "instance_id": "ab12cd", "component": "Badge", "component_id": "cmpBadge01", "props": { "label": "Off", "tone": "bad" }, "overridden_parts": [] }
+    ] },
+    { "id": "frameCCCC3", "pageId": "page-comp", "name": "Badge", "approvalStatus": "draft", "approval": null, "x": 120, "y": 120, "width": 120, "height": 80, "updatedAt": null, "updatedBy": null, "htmlBytes": 0, "image_url": "https://doop.example/i/frameCCCC3.png?scale=2", "html_path": "frames/frameCCCC3.html" }
+  ],
+  "guidelines": [{ "name": "spacing", "title": "Spacing", "summary": "8 px grid", "bytes": 120, "body": "# Spacing\n\n8 px grid. The mark: ![mark](../assets/0a1b2c3d4e5f6071.svg)" }],
+  "references": [],
+  "components": [
+    { "id": "cmpBadge01", "name": "Badge", "signature": "Badge(tone: ok|bad = ok, label: text)", "description": "A pill.", "usage": "<doop-use component=\"Badge\" label=\"…\"></doop-use>", "instances": 3, "code": { "name": "badge", "path": "src/ui.rs", "snippet": "badge(label)" } },
+    { "id": "cmpCard002", "name": "Card", "signature": "Card() slots: body", "description": "A box.", "usage": "<doop-use component=\"Card\"></doop-use>", "instances": 0, "frame": "frameBBBB2", "html": "<style data-doop-component-css=\"cmpCard002\">\n.card {padding:8px}\n</style>\n<div class=\"card\" data-doop-part=\"ab\"><slot name=\"body\"></slot></div>", "props": [], "slots": [{ "name": "body" }], "rev": 2 }
+  ],
+  "webFonts": ["Geist"],
+  "tokens": [
+    { "name": "--color-ground", "type": "color", "value": "#0b0b0b", "themes": { "light": "#f7f7f7", "night": "#10121c" }, "description": "The window." },
+    { "name": "--color-text", "type": "color", "value": "#ebebeb", "themes": { "light": "#121212", "night": "#e9e8ed" }, "description": null },
+    { "name": "--radius", "type": "size", "value": "8px", "themes": {}, "description": "Corners." }
+  ],
+  "tokenThemes": ["light", "night"],
+  "existingStyle": { "frames": 3, "colours": [], "fonts": [] },
+  "note": "Fixture for the import tests.",
+  "source": "https://doop.example/c/fixSmall01",
+  "exportedAt": "2026-11-29T07:29:51Z"
+}

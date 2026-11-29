@@ -475,6 +475,7 @@ jobs:
             cloud/package-lock.json
             cloud/admin/package-lock.json
             cloud/artifacts/package-lock.json
+            cloud/canvas/package-lock.json
             phone/package-lock.json
             artifacts-kit/package-lock.json
 
@@ -512,6 +513,18 @@ jobs:
       - name: artifacts build
         working-directory: cloud/artifacts
         run: npm run build
+
+      # The canvas backend (cloud/canvas) is its own package too: the design
+      # canvases of the Canvas tab, one Durable Object per canvas.
+      - name: canvas npm ci
+        working-directory: cloud/canvas
+        run: npm ci
+      - name: canvas lint and types
+        working-directory: cloud/canvas
+        run: npm run check
+      - name: canvas tests
+        working-directory: cloud/canvas
+        run: npm test
 
       # The phone's encryption against the vectors the Rust side wrote, and
       # the committed phone/dist against a fresh build.
