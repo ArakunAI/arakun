@@ -118,20 +118,34 @@ struct Project {
 
 /// The project of `cwd` among `projects` (each root with its sessions'
 /// folders): the one it is, is under, ran a session in, or is a worktree
-/// of. `cwd` itself when none is. Blocking: lists worktrees.
+/// of. The most specific one wins, so a repository inside another is its
+/// own project. `cwd` itself when none is. Blocking: lists worktrees.
 fn project_for(cwd: &Path, projects: Vec<(PathBuf, Vec<PathBuf>)>) -> Project {
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let here = canon(cwd);
+    // How closely a project holds `cwd`: the length of the root it is under,
+    // or of the session folder it is.
     let near = |(root, also): &(PathBuf, Vec<PathBuf>)| {
-        here.starts_with(canon(root)) || also.iter().any(|f| canon(f) == here)
+        let root = canon(root);
+        let under = here.starts_with(&root).then(|| root.components().count());
+        let ran = also
+            .iter()
+            .any(|f| canon(f) == here)
+            .then(|| here.components().count());
+        under.max(ran)
     };
-    let found = projects.iter().find(|p| near(p)).cloned().or_else(|| {
-        projects.into_iter().find(|(root, _)| {
-            context_fix::project_folders(root, &[])
-                .iter()
-                .any(|f| canon(f) == here)
-        })
-    });
+    let found = projects
+        .iter()
+        .filter_map(|p| Some((near(p)?, p)))
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, p)| p.clone())
+        .or_else(|| {
+            projects.into_iter().find(|(root, _)| {
+                context_fix::project_folders(root, &[])
+                    .iter()
+                    .any(|f| canon(f) == here)
+            })
+        });
     let (root, also) = found.unwrap_or_else(|| (cwd.to_path_buf(), Vec::new()));
     let count = context_fix::project_folders(&root, &also).len();
     Project { root, also, count }
@@ -829,6 +843,13 @@ mod tests {
         // A folder a session of it ran in, outside its root.
         let p = project_for(&session, projects.clone());
         assert_eq!((p.root.as_path(), p.count), (a.as_path(), 2));
+        // A repository inside another is its own project, whatever the order.
+        let inner = a.join("src");
+        let nested = vec![
+            (a.clone(), vec![a.clone()]),
+            (inner.clone(), vec![inner.clone()]),
+        ];
+        assert_eq!(project_for(&inner, nested).root, inner);
         // None of them: the folder alone.
         let p = project_for(&elsewhere, projects);
         assert_eq!((p.root.as_path(), p.count), (elsewhere.as_path(), 1));
