@@ -5,7 +5,6 @@ use std::sync::OnceLock;
 
 use gpui::Point;
 
-use super::sidebar_builder::BuilderSel;
 use super::*;
 use crate::sidebar::{Collapse, Item, Mode, Piece, Section, View};
 
@@ -180,15 +179,6 @@ pub(super) fn avatar(name: &str, size: f32) -> gpui::Div {
         .child(letter)
 }
 
-/// What the rail says when a segment went: "Tools removed", or "Segment
-/// removed" for one with no name. Short, to fit beside Undo in a narrow rail.
-fn section_gone(section: &Section, how: &str) -> String {
-    match section.title.trim() {
-        "" => format!("Segment {how}"),
-        title => format!("{title} {how}"),
-    }
-}
-
 impl Shell {
     /// Narrowed to icons: the rail's collapse is Icons and it is closed.
     /// With a strip, closing hides the panel beside it instead.
@@ -358,16 +348,6 @@ impl Shell {
         }
     }
 
-    /// A change from the rail itself (folding a segment, hiding a row): it
-    /// can be undone in the builder like any other.
-    pub(super) fn edit_sidebar(
-        &mut self,
-        cx: &mut Context<Self>,
-        f: impl FnOnce(&mut crate::sidebar::Sidebar),
-    ) {
-        self.change_sidebar(cx, f);
-    }
-
     /// Whether the rail draws a piece: a view that is an extension only once
     /// it is turned on in the Marketplace, and Teams only for an account the
     /// Teams server lets in.
@@ -402,12 +382,13 @@ impl Shell {
         !self.rail_narrow() && !(section.collapsible && section.collapsed)
     }
 
+    /// Nothing in it to draw. A segment emptied by hand hides too: segments
+    /// come from the preset, so there is no taking it out.
     pub(super) fn rail_section_hidden(&self, section: &Section, cx: &App) -> bool {
-        !section.items.is_empty()
-            && section
-                .items
-                .iter()
-                .all(|i| !self.rail_shows(&i.piece, cx) || self.folded_away(&i.piece))
+        section
+            .items
+            .iter()
+            .all(|i| !self.rail_shows(&i.piece, cx) || self.folded_away(&i.piece))
     }
 
     /// Whether `piece` waits in More views while the rail is folded to icons.
@@ -553,7 +534,7 @@ impl Shell {
                 });
                 if let Some(el) = el {
                     body = body.child(if arranging {
-                        self.arrange_target(BuilderSel::Item((si, ii)), el, narrow, cx)
+                        self.arrange_target((si, ii), el, narrow, cx)
                     } else {
                         el
                     });
@@ -571,8 +552,7 @@ impl Shell {
                 .iter()
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
         let new_button = section.has_new_button();
-        // Arranging, every segment shows its title so it can be selected.
-        let title = ((section.show_title || arranging) && !narrow).then(|| {
+        let title = (section.show_title && !narrow).then(|| {
             let collapsible = section.collapsible;
             div()
                 .id(("rail-section", si))
@@ -667,22 +647,14 @@ impl Shell {
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
                         this.menu = Some(ContextMenu {
-                            target: MenuTarget::RailSection(si),
+                            target: MenuTarget::RailSection,
                             at: ev.position,
                         });
                         cx.notify();
                     }),
                 )
         });
-        let title = title.map(|t| {
-            if arranging {
-                self.arrange_target(BuilderSel::Section(si), t.into_any_element(), false, cx)
-            } else {
-                t.into_any_element()
-            }
-        });
         let end = (arranging && !folded).then(|| self.arrange_end(si, section.items.len(), cx));
-        let selected = arranging && self.builder.sel == Some(BuilderSel::Section(si));
         div()
             .flex()
             .flex_col()
@@ -702,11 +674,7 @@ impl Shell {
             .children(end)
             .when(arranging, |d| {
                 d.child(super::arrange::dashed_outline(
-                    if selected {
-                        theme::active()
-                    } else {
-                        theme::text_faint()
-                    },
+                    theme::text_faint(),
                     crate::ui::rad(10.),
                 ))
             })
@@ -1480,66 +1448,8 @@ impl Shell {
     }
 
     /// The right-click menu of a segment's title.
-    pub(super) fn render_rail_section_menu(&self, s: usize, cx: &mut Context<Self>) -> AnyElement {
-        let collapsible = self
-            .sidebar
-            .sections
-            .get(s)
-            .is_some_and(|sec| sec.collapsible);
+    pub(super) fn render_rail_section_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         ui::menu_panel("rail-section-menu", 220.)
-            .child(
-                ui::menu_item(
-                    "rsm-fold",
-                    "arrow-down01",
-                    if collapsible {
-                        "Always open"
-                    } else {
-                        "Make collapsible"
-                    },
-                    false,
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.menu = None;
-                    this.edit_sidebar(cx, |sb| {
-                        if let Some(sec) = sb.sections.get_mut(s) {
-                            sec.collapsible = !sec.collapsible;
-                            sec.collapsed = false;
-                        }
-                    })
-                })),
-            )
-            .when(self.sidebar.sections.len() > 1, |d| {
-                d.child(
-                    ui::menu_item("rsm-ungroup", "ungroup-items", "Ungroup", false, true).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.menu = None;
-                            this.remove_from_rail(
-                                |sb| Some(section_gone(sb.sections.get(s)?, "ungrouped")),
-                                cx,
-                                |sb| {
-                                    sb.ungroup_section(s);
-                                },
-                            )
-                        }),
-                    ),
-                )
-            })
-            .child(
-                ui::menu_item("rsm-hide", "view-off", "Remove segment", true, true).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.menu = None;
-                        this.remove_from_rail(
-                            |sb| Some(section_gone(sb.sections.get(s)?, "removed")),
-                            cx,
-                            |sb| {
-                                sb.remove_section(s);
-                            },
-                        )
-                    }),
-                ),
-            )
-            .child(ui::menu_divider())
             .child(
                 ui::menu_item(
                     "rsm-customize",
@@ -1560,14 +1470,6 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_segment_that_went_is_called_by_its_title() {
-        let mut s = Section::new("Tools", vec![]);
-        assert_eq!(section_gone(&s, "removed"), "Tools removed");
-        s.title = " ".into();
-        assert_eq!(section_gone(&s, "ungrouped"), "Segment ungrouped");
-    }
 
     #[test]
     fn a_tile_says_what_its_sessions_do_and_skips_zeros() {

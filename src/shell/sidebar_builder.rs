@@ -1,5 +1,5 @@
 //! Editing the sidebar: the selection, undo, the pieces that can be added,
-//! dragging, and the options of a piece or a segment. Customize's Sidebar
+//! dragging, and the options of a piece. Segments come from the preset. Customize's Sidebar
 //! tab and the rail use these while the sidebar is being arranged
 //! (`shell::arrange`). Every change applies to the rail at once and saves
 //! (`crate::sidebar`).
@@ -12,22 +12,10 @@ use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
 use crate::palette::pins::Pin;
-use crate::sidebar::{Item, Mode, Path as ItemPath, Piece, Preset, Sidebar};
+use crate::sidebar::{Item, Path as ItemPath, Piece, Preset, Sidebar};
 
-/// What the right column is about.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum BuilderSel {
-    Item(ItemPath),
-    Section(usize),
-}
-
-/// The text fields of the right column, made for the current selection.
-pub(super) struct BuilderInputs {
-    pub(super) sel: BuilderSel,
-    /// A segment's title.
-    name: Entity<TextInput>,
-    _subs: Vec<Subscription>,
-}
+/// What the right column is about: the piece at this place.
+pub(super) type BuilderSel = ItemPath;
 
 /// What the palette's one-line field is asking for.
 #[derive(Clone, Copy, PartialEq)]
@@ -45,11 +33,10 @@ pub(super) struct BuilderPrompt {
 #[derive(Default)]
 pub(super) struct Builder {
     pub sel: Option<BuilderSel>,
-    pub inputs: Option<BuilderInputs>,
     pub prompt: Option<BuilderPrompt>,
     pub history: History,
     pub flash: Option<SharedString>,
-    /// The item or segment being dragged, to dim where it was.
+    /// The item being dragged, to dim where it was.
     pub lifted: Option<BuilderSel>,
     /// What a right-click on the rail just took out, for the rail to say
     /// so and offer the way back, and the undo step that took it out, which
@@ -85,14 +72,6 @@ pub(super) struct DraggedPiece {
     pub(super) offset: Point<Pixels>,
 }
 
-/// A segment lifted by its handle.
-#[derive(Clone)]
-pub(super) struct DraggedSection {
-    pub(super) from: usize,
-    pub(super) title: SharedString,
-    pub(super) offset: Point<Pixels>,
-}
-
 fn drag_pill(title: SharedString, offset: Point<Pixels>, icon_name: &str) -> gpui::Div {
     div()
         .relative()
@@ -122,29 +101,13 @@ impl Render for DraggedPiece {
     }
 }
 
-impl Render for DraggedSection {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        drag_pill(self.title.clone(), self.offset, "drag-drop-vertical")
-    }
-}
-
 const UNDO_KEEP: usize = 100;
-
-/// A text field of the options, to tell typing in one from typing in the
-/// next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Field {
-    Name,
-}
 
 /// The layouts to go back and forward to.
 #[derive(Default)]
 pub(super) struct History {
     undo: Vec<Sidebar>,
     redo: Vec<Sidebar>,
-    /// Text is being typed into a field: its first key made the undo step,
-    /// the keys after it join that step.
-    typing: Option<Field>,
     recorded: u64,
 }
 
@@ -170,23 +133,7 @@ impl History {
             self.undo.remove(0);
         }
         self.redo.clear();
-        self.typing = None;
         self.recorded += 1;
-    }
-
-    /// A key was typed into `field` of `before`. A whole burst of typing
-    /// in one field is one step, not one per key; the next field starts
-    /// another.
-    fn record_typed(&mut self, before: Sidebar, field: Field) {
-        if self.typing != Some(field) {
-            self.record(before);
-            self.typing = Some(field);
-        }
-    }
-
-    /// The fields were left: what is typed next is a step of its own.
-    fn settle(&mut self) {
-        self.typing = None;
     }
 
     /// The layout one step back (or forward again), `current` kept for the
@@ -199,7 +146,6 @@ impl History {
         };
         let next = from.pop()?;
         to.push(current.clone());
-        self.typing = None;
         Some(next)
     }
 }
@@ -216,15 +162,6 @@ fn panel_title(text: &str) -> gpui::Div {
         .child(text.to_uppercase())
 }
 
-fn field_label(text: &str) -> gpui::Div {
-    div()
-        .pt(crate::ui::sp(10.))
-        .pb(crate::ui::sp(4.))
-        .text_size(px(ui::TEXT_SM))
-        .text_color(theme::text_subtle())
-        .child(text.to_string())
-}
-
 impl Shell {
     /// Applies a change with undo, saves, and redraws the rail and the builder.
     pub(super) fn change_sidebar(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
@@ -237,14 +174,12 @@ impl Shell {
             self.sidebar.save();
         }
         // A selection can point past what is left.
-        let valid = match self.builder.sel {
-            Some(BuilderSel::Item(p)) => self.sidebar.get(p).is_some(),
-            Some(BuilderSel::Section(s)) => s < self.sidebar.sections.len(),
-            None => true,
-        };
+        let valid = self
+            .builder
+            .sel
+            .is_none_or(|p| self.sidebar.get(p).is_some());
         if !valid {
             self.builder.sel = None;
-            self.builder.inputs = None;
         }
         cx.notify();
     }
@@ -267,7 +202,6 @@ impl Shell {
             self.builder.removed = None;
             self.sidebar.save();
             self.builder.sel = None;
-            self.builder.inputs = None;
             cx.notify();
         }
     }
@@ -338,62 +272,10 @@ impl Shell {
         self.select(sel, cx)
     }
 
-    /// Selects a piece or a segment and makes the fields for it.
+    /// Selects a piece and makes the fields for it.
     fn select(&mut self, sel: BuilderSel, cx: &mut Context<Self>) {
         self.builder.sel = Some(sel);
         self.builder.prompt = None;
-        self.builder.history.settle();
-        let name = match sel {
-            BuilderSel::Item(p) => {
-                if self.sidebar.get(p).is_none() {
-                    return;
-                }
-                String::new()
-            }
-            BuilderSel::Section(s) => {
-                let Some(sec) = self.sidebar.sections.get(s) else {
-                    return;
-                };
-                sec.title.clone()
-            }
-        };
-        let name_input = cx.new(|cx| {
-            let mut t = TextInput::new("Its own name", cx);
-            t.set_text(name, cx);
-            t
-        });
-        let subs = vec![
-            cx.subscribe(&name_input, move |this, input, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Changed) {
-                    let text = input.read(cx).text().to_string();
-                    this.typed_edit(Field::Name, cx, |s| match sel {
-                        BuilderSel::Item(_) => {}
-                        BuilderSel::Section(si) => {
-                            if let Some(sec) = s.sections.get_mut(si) {
-                                sec.title = text;
-                            }
-                        }
-                    });
-                }
-            }),
-        ];
-        self.builder.inputs = Some(BuilderInputs {
-            sel,
-            name: name_input,
-            _subs: subs,
-        });
-        cx.notify();
-    }
-
-    /// A change typed in a field: saved at every key, and one undo step for
-    /// the whole burst of typing.
-    fn typed_edit(&mut self, field: Field, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
-        let before = self.sidebar.clone();
-        f(&mut self.sidebar);
-        if self.sidebar != before {
-            self.builder.history.record_typed(before, field);
-            self.sidebar.save();
-        }
         cx.notify();
     }
 
@@ -441,12 +323,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The segment a click on a palette piece adds to: the selected one, or
-    /// the one that holds the selected piece, else the sidebar's own choice
-    /// (`Sidebar::home`). `None` when the sidebar has no segment.
+    /// The segment a click on a palette piece adds to: the one that holds
+    /// the selected piece, else the sidebar's own choice (`Sidebar::home`).
+    /// `None` when the sidebar has no segment.
     pub(super) fn add_target(&self) -> Option<usize> {
         match self.builder.sel {
-            Some(BuilderSel::Section(s)) | Some(BuilderSel::Item((s, _))) => Some(s),
+            Some((s, _)) => Some(s),
             None => self.sidebar.home(),
         }
         .filter(|s| *s < self.sidebar.sections.len())
@@ -457,10 +339,10 @@ impl Shell {
     pub(super) fn add_piece(&mut self, piece: Piece, cx: &mut Context<Self>) {
         let Some(s) = self.add_target() else {
             self.change_sidebar(cx, |sb| {
-                let at = sb.add_section(0);
-                sb.insert(Item::new(piece), (at, 0));
+                sb.sections
+                    .push(crate::sidebar::Section::new("", vec![piece]));
             });
-            self.select(BuilderSel::Item((0, 0)), cx);
+            self.select((0, 0), cx);
             return;
         };
         let end = self.sidebar.sections[s].items.len();
@@ -469,7 +351,7 @@ impl Shell {
         });
         // Last in its segment, also when it moved there from the same one.
         let last = self.sidebar.sections[s].items.len().saturating_sub(1);
-        self.select(BuilderSel::Item((s, last)), cx);
+        self.select((s, last), cx);
     }
 
     /// Pins a link, command or tab from the builder: to `pins.json` with
@@ -515,9 +397,7 @@ impl Shell {
     /// a piece: after a move or an import, another piece sits there.
     pub(super) fn clear_builder_selection(&mut self) {
         self.builder.sel = None;
-        self.builder.inputs = None;
         self.builder.prompt = None;
-        self.builder.history.settle();
     }
 
     pub(super) fn drop_piece(&mut self, d: &DraggedPiece, to: ItemPath, cx: &mut Context<Self>) {
@@ -640,108 +520,6 @@ impl Shell {
             ),
         )
     }
-
-    pub(super) fn render_section_options(
-        &self,
-        si: usize,
-        inputs: &BuilderInputs,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let Some(sec) = self.sidebar.sections.get(si).cloned() else {
-            return div();
-        };
-        let toggle = |id: &'static str,
-                      label: &'static str,
-                      on: bool,
-                      f: fn(&mut crate::sidebar::Section)| {
-            ui::switch_row(id, label, on).on_click(cx.listener(move |this, _, _, cx| {
-                this.change_sidebar(cx, |s| {
-                    if let Some(sec) = s.sections.get_mut(si) {
-                        f(sec)
-                    }
-                })
-            }))
-        };
-        div()
-            .flex()
-            .flex_col()
-            .child(panel_title("Segment"))
-            .child(field_label("Name"))
-            .child(ui::field().child(inputs.name.clone()))
-            .child(field_label("Behaviour"))
-            .child(toggle(
-                "sb-sec-strip",
-                "Tiles at the window's edge",
-                sec.mode == Mode::Strip,
-                |s| {
-                    s.mode = match s.mode {
-                        Mode::Strip => Mode::List,
-                        Mode::List => Mode::Strip,
-                    }
-                },
-            ))
-            .child(toggle(
-                "sb-sec-title",
-                "Show its title",
-                sec.show_title,
-                |s| s.show_title = !s.show_title,
-            ))
-            .child(toggle("sb-sec-fold", "Collapsible", sec.collapsible, |s| {
-                s.collapsible = !s.collapsible;
-                s.show_title |= s.collapsible;
-            }))
-            .when(sec.collapsible, |d| {
-                d.child(toggle(
-                    "sb-sec-folded",
-                    "Starts folded",
-                    sec.collapsed,
-                    |s| s.collapsed = !s.collapsed,
-                ))
-                .child(toggle(
-                    "sb-sec-peek",
-                    "Show what is inside when folded",
-                    sec.peek,
-                    |s| s.peek = !s.peek,
-                ))
-            })
-            .when(self.sidebar.sections.len() > 1, |d| {
-                d.child(
-                    div().pt(crate::ui::sp(12.)).child(
-                        ui::button_with(
-                            "sb-sec-ungroup",
-                            Some("ungroup-items"),
-                            "Ungroup",
-                            ui::ButtonKind::Ghost,
-                            true,
-                        )
-                        .tooltip(ui::tip("Remove the segment and keep its pieces"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                s.ungroup_section(si);
-                            });
-                            this.clear_builder_selection();
-                        })),
-                    ),
-                )
-            })
-            .child(
-                div().pt(crate::ui::sp(12.)).child(
-                    ui::button_with(
-                        "sb-sec-remove",
-                        Some("cancel01"),
-                        "Remove segment",
-                        ui::ButtonKind::Danger,
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            s.remove_section(si);
-                        });
-                        this.clear_builder_selection();
-                    })),
-                ),
-            )
-    }
 }
 
 #[cfg(test)]
@@ -752,36 +530,6 @@ mod tests {
         let mut s = Sidebar::default();
         s.sections[0].title = title.into();
         s
-    }
-
-    #[test]
-    fn a_burst_of_typing_is_one_step_to_undo() {
-        let mut h = History::default();
-        assert!(!h.can_undo() && !h.can_redo());
-        // "Top" is renamed one key at a time.
-        h.record_typed(titled("Top"), Field::Name);
-        h.record_typed(titled("T"), Field::Name);
-        h.record_typed(titled("To"), Field::Name);
-        let back = h.step(false, &titled("Tools")).expect("one step");
-        assert_eq!(back.sections[0].title, "Top");
-        assert!(!h.can_undo(), "the keys in between are not steps");
-        let again = h.step(true, &back).expect("redo");
-        assert_eq!(again.sections[0].title, "Tools");
-    }
-
-    #[test]
-    fn typing_after_leaving_the_field_is_its_own_step() {
-        let mut h = History::default();
-        h.record_typed(titled("A"), Field::Name);
-        h.settle();
-        h.record_typed(titled("B"), Field::Name);
-        // A change that is not typed ends the burst too.
-        h.record(titled("C"));
-        h.record_typed(titled("D"), Field::Name);
-        let titles: Vec<_> = std::iter::from_fn(|| h.step(false, &titled("now")))
-            .map(|s| s.sections[0].title.clone())
-            .collect();
-        assert_eq!(titles, ["D", "C", "B", "A"]);
     }
 
     #[test]

@@ -1270,52 +1270,6 @@ impl Sidebar {
         true
     }
 
-    /// Moves a segment so it lands at `to` (counted before the move).
-    pub fn move_section(&mut self, from: usize, to: usize) -> bool {
-        if from >= self.sections.len() || to > self.sections.len() {
-            return false;
-        }
-        let s = self.sections.remove(from);
-        let to = if from < to { to - 1 } else { to };
-        self.sections.insert(to.min(self.sections.len()), s);
-        true
-    }
-
-    pub fn add_section(&mut self, at: usize) -> usize {
-        // The first number no segment is called by: after one is removed,
-        // counting them would give a name already in use.
-        let title = (self.sections.len() + 1..)
-            .map(|n| format!("Segment {n}"))
-            .find(|t| self.sections.iter().all(|s| s.title != *t))
-            .unwrap_or_default();
-        // Born titled and foldable: a group is how a long sidebar keeps
-        // room for the projects.
-        let s = Section::new(&title, vec![]).folding(false);
-        let at = at.min(self.sections.len());
-        self.sections.insert(at, s);
-        at
-    }
-
-    pub fn remove_section(&mut self, s: usize) -> Option<Section> {
-        (s < self.sections.len()).then(|| self.sections.remove(s))
-    }
-
-    /// Removes segment `s` but keeps its pieces: they join the end of the
-    /// segment above it, or the start of the one below when it is the
-    /// first. False when there is no other segment to take them.
-    pub fn ungroup_section(&mut self, s: usize) -> bool {
-        if s >= self.sections.len() || self.sections.len() < 2 {
-            return false;
-        }
-        let items = self.sections.remove(s).items;
-        if s > 0 {
-            self.sections[s - 1].items.extend(items);
-        } else {
-            self.sections[0].items.splice(0..0, items);
-        }
-        true
-    }
-
     /// Where a new piece goes when nobody said where: the segment with the
     /// most views, else the first scrolling one, else the first. `None` with
     /// no segment at all. Inbox beside Search is part of the search box, not
@@ -1807,41 +1761,6 @@ mod tests {
     }
 
     #[test]
-    fn segments_reorder_add_and_go() {
-        let mut s = small();
-        assert!(s.move_section(2, 0));
-        assert_eq!(
-            names(&s),
-            ["C[Settings]", "A[Search,Inbox]", "B[Projects,Runs]"]
-        );
-        assert!(s.move_section(0, 3));
-        assert_eq!(
-            names(&s),
-            ["A[Search,Inbox]", "B[Projects,Runs]", "C[Settings]"]
-        );
-        let at = s.add_section(1);
-        assert_eq!(at, 1);
-        assert_eq!(names(&s)[1], "Segment 4[]");
-        // Another one after a removal does not take a name still in use.
-        s.remove_section(0);
-        let again = s.add_section(0);
-        assert_eq!(names(&s)[again], "Segment 5[]");
-        s.remove_section(0);
-        s.remove_section(0);
-        assert_eq!(names(&s), names(&small())[1..]);
-        assert!(s.hidden_views().contains(&View::Notes));
-    }
-
-    #[test]
-    fn a_new_segment_is_titled_and_folds() {
-        let mut s = small();
-        let at = s.add_section(0);
-        let sec = &s.sections[at];
-        assert!(sec.show_title && sec.collapsible && sec.peek);
-        assert!(!sec.collapsed);
-    }
-
-    #[test]
     fn old_pins_leave_the_layout_for_pins_json() {
         let json = br#"{"sections":[{"title":"A","items":[
             {"type":"pin","pin":{"kind":"command","title":"Build","command":"make"}},
@@ -1868,20 +1787,6 @@ mod tests {
         assert!(s.has(&Piece::Search));
         assert!(old_pins(s.to_json().as_bytes()).is_empty());
         assert!(old_pins(b"{nope").is_empty());
-    }
-
-    #[test]
-    fn ungrouping_keeps_the_pieces() {
-        let mut s = small();
-        assert!(s.ungroup_section(1));
-        assert_eq!(names(&s), ["A[Search,Inbox,Projects,Runs]", "C[Settings]"]);
-        // The first segment's pieces go to the start of the next one.
-        assert!(s.ungroup_section(0));
-        assert_eq!(names(&s), ["C[Search,Inbox,Projects,Runs,Settings]"]);
-        // The last segment has nowhere to put them.
-        assert!(!s.ungroup_section(0));
-        assert!(!s.ungroup_section(5));
-        assert_eq!(s.sections.len(), 1);
     }
 
     #[test]
