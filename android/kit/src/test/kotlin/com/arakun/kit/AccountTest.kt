@@ -74,6 +74,65 @@ class AccountTest {
     }
 
     @Test
+    fun readsSharedArtifacts() {
+        answer(
+            200,
+            """{"shares": [{"id": "abcdefghijklmnopqrstuvwx", "url": "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                            "title": "Quarterly numbers", "size": 1536, "created_at": 1763000000, "new_field": 1},
+                           {"title": "no id, no link"}],
+               "limit": 100}""",
+        )
+        val list = api.sharedArtifacts("tok")
+        assertEquals(
+            listOf(SharedArtifact("abcdefghijklmnopqrstuvwx", "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx", "Quarterly numbers", 1536, 1_763_000_000)),
+            list,
+        )
+        assertEquals("https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx", list[0].link)
+        val req = server.takeRequest()
+        assertEquals("GET", req.method)
+        assertEquals("/artifacts/shares", req.target)
+        assertEquals("Bearer tok", req.headers["Authorization"])
+    }
+
+    @Test
+    fun aServiceWithoutSharingHasNoSharedArtifacts() {
+        answer(404, """{"error": "not found"}""")
+        assertEquals(emptyList(), api.sharedArtifacts("tok"))
+        answer(503, """{"error": "not set up"}""")
+        assertEquals(emptyList(), api.sharedArtifacts("tok"))
+        answer(401, "")
+        assertFailsWith<AccountError.SignedOut> { api.sharedArtifacts("tok") }
+        answer(200, "[]")
+        assertFailsWith<AccountError.Refused> { api.sharedArtifacts("tok") }
+    }
+
+    @Test
+    fun aSharedArtifactOpensOnlyOverHttps() {
+        fun shared(url: String, size: Long = 0) = SharedArtifact("a", url, "x", size, 0)
+        assertNull(shared("http://artifacts.arakun.dev/a").link)
+        assertNull(shared("javascript:alert(1)").link)
+        assertEquals("900 B", shared("https://artifacts.arakun.dev/a", 900).sizeText)
+        assertEquals("2 KB", shared("https://artifacts.arakun.dev/a", 1536).sizeText)
+        assertEquals("1.5 MB", shared("https://artifacts.arakun.dev/a", 1_572_864).sizeText)
+    }
+
+    @Test
+    fun stopsSharingAndCountsOneAlreadyGoneAsDone() {
+        answer(204, "")
+        api.stopSharing("tok", "abcdefghijklmnopqrstuvwx")
+        val req = server.takeRequest()
+        assertEquals("DELETE", req.method)
+        assertEquals("/artifacts/shares/abcdefghijklmnopqrstuvwx", req.target)
+        answer(404, """{"error": "no such shared artifact"}""")
+        api.stopSharing("tok", "a")
+        answer(500, "")
+        assertEquals("HTTP 500", assertFailsWith<AccountError.Refused> { api.stopSharing("tok", "a") }.said)
+        // An id that could reach another route never leaves the phone.
+        assertFailsWith<AccountError.Refused> { api.stopSharing("tok", "../me") }
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
     fun mapsTheAnswersThatMeanSomething() {
         answer(401, """{"error": "signed out"}""")
         assertFailsWith<AccountError.SignedOut> { api.me("tok") }

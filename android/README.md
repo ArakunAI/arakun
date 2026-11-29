@@ -8,7 +8,8 @@ screen.
 ```
 android/
   kit/               the protocol, plain Kotlin, testable on any JVM
-    Account.kt       GitHub's device flow, /me, /machines, /sessions (core/src/cloud.rs)
+    Account.kt       GitHub's device flow, /me, /machines, /sessions (core/src/cloud.rs),
+                     /artifacts/shares (cloud/src/artifact_shares.ts)
     E2E.kt           P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
     RelayLink.kt     the WebSocket to the relay, pings, {req}/{res}, {part} (phone/relay.js)
     Pairing.kt       why a channel ended, and what an opened link gets told
@@ -141,6 +142,11 @@ account made by email is not the same as one made with GitHub. The app then list
 only one it opens it straight away, and it opens the one you picked last on the next
 launch. "All computers" in the inbox's menu goes back to the list, which is also where
 a computer signed in since shows up.
+
+Under the computers, **Shared artifacts** lists the artifacts you shared by link from
+the Artifacts tab on a computer: **Open** shows one in the browser, **Send link**
+opens the share sheet, and **Stop sharing** ends the link for everyone after a
+confirm. The section shows only once you have shared one.
 
 The sign-in is a session on `app.arakun.dev`, named after this phone's model. The
 inbox's menu has Account: the GitHub login, the operator's notices, the account's

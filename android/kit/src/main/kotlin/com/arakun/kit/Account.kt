@@ -1,7 +1,7 @@
 // The account client, as core/src/cloud.rs is the desktop's: GitHub's device
 // flow or a code mailed to the address, then the account host (cloud/) that
-// turns either into a session, lists the account's computers and its signed-in devices. Every
-// call blocks, so callers run them off the main thread.
+// turns either into a session, lists the account's computers, its signed-in devices and the
+// artifacts it shared by link. Every call blocks, so callers run them off the main thread.
 package com.arakun.kit
 
 import kotlinx.serialization.Serializable
@@ -163,6 +163,30 @@ data class SignedInDevice(
     /** The session that asked: this phone. */
     val current: Boolean,
 )
+
+/**
+ * An artifact the account shared by link, as `GET /artifacts/shares` lists
+ * it: a page made with Arakun on a computer, which anyone with [url] can open.
+ */
+data class SharedArtifact(
+    val id: String,
+    val url: String,
+    val title: String,
+    /** Bytes of the page. */
+    val size: Long,
+    /** Seconds since 1970; 0 when not known. */
+    val createdAt: Long,
+) {
+    /** The link, only when it is https, as a notice's is. */
+    val link: String? get() = url.takeIf { Regex("^https://[^/]").containsMatchIn(it) }
+
+    /** The page's size as people read it, in the phone page's words. */
+    val sizeText: String get() = when {
+        size < 1024 -> "$size B"
+        size < 1024 * 1024 -> "${Math.round(size / 1024.0)} KB"
+        else -> String.format(java.util.Locale.ROOT, "%.1f MB", size / (1024.0 * 1024.0))
+    }
+}
 
 /** GitHub's answer to the first step of the device flow. */
 class DeviceCode(
@@ -342,6 +366,25 @@ class AccountClient(
     /** Ends one of the account's sessions, this one or another. */
     fun signOutSession(session: String, id: String) = act(session, "DELETE", "/sessions/${part(id)}")
 
+    /**
+     * The artifacts the account shared by link, newest first. Empty where the
+     * service has no sharing (404 from an older one, 503 where it is not set
+     * up): there is nothing to list.
+     */
+    fun sharedArtifacts(session: String): List<SharedArtifact> {
+        val (status, body) = send("GET", "/artifacts/shares", session, null, LIST)
+        if (status == 404 || status == 503) return emptyList()
+        return readShares(json(status, body))
+    }
+
+    /** Stops sharing an artifact: its link stops working for everyone. */
+    fun stopSharing(session: String, id: String) {
+        val (status, body) = send("DELETE", "/artifacts/shares/${part(id)}", session, ByteArray(0).toRequestBody(), SMALL)
+        // 404: removed from another device since the list loaded, which is
+        // what was asked for.
+        if (status !in 200..299 && status != 404) throw refusal(status, body)
+    }
+
     /** Marks a notice read, so `/me` stops listing it. */
     fun readNotice(session: String, id: String) = act(session, "POST", "/notices/${part(id)}/read")
 
@@ -391,7 +434,7 @@ class AccountClient(
 
     companion object {
         private const val SMALL = 64L * 1024
-        /** A list of machines or signed-in devices is a few hundred bytes a row. */
+        /** A list of machines, signed-in devices or shared artifacts is a few hundred bytes a row. */
         private const val LIST = 1024L * 1024
         private val JSON = "application/json".toMediaType()
 
@@ -479,6 +522,20 @@ class AccountClient(
                     createdAt = d["created_at"].double?.toLong() ?: 0,
                     lastUsedAt = d["last_used_at"].double?.toLong() ?: 0,
                     current = d["current"].bool,
+                )
+            }
+        }
+
+        /** `{"shares": [...]}`; a row without an id or a link cannot be acted on, so it is left out. */
+        internal fun readShares(j: JsonElement): List<SharedArtifact> {
+            if (!j.isObject) throw unreadable()
+            return j["shares"].array.mapNotNull { a ->
+                SharedArtifact(
+                    id = a["id"].string ?: return@mapNotNull null,
+                    url = a["url"].string ?: return@mapNotNull null,
+                    title = a["title"].str,
+                    size = a["size"].double?.toLong() ?: 0,
+                    createdAt = a["created_at"].double?.toLong() ?: 0,
                 )
             }
         }
