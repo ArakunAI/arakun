@@ -28,6 +28,9 @@ pub enum Task {
     FixChecks,
     /// Bring the base branch in and settle the conflicts.
     UpdateBranch,
+    /// Wait for the required checks, then mark the pull request ready for
+    /// review. No session does it: see [`super::ready`].
+    Ready,
 }
 
 impl Task {
@@ -38,24 +41,52 @@ impl Task {
             Task::FixComments => "fix comments",
             Task::FixChecks => "fix checks",
             Task::UpdateBranch => "update branch",
+            Task::Ready => "ready",
         }
     }
 }
 
-const TASKS: [Task; 3] = [Task::FixComments, Task::FixChecks, Task::UpdateBranch];
+const TASKS: [Task; 4] = [
+    Task::FixComments,
+    Task::FixChecks,
+    Task::UpdateBranch,
+    Task::Ready,
+];
 
 /// The task `text` asks for, and the rest of it. A leading mention
 /// (`@Arakun`, or Linear's link to a profile) and punctuation after it are
 /// skipped. The words match without case, and must end there: `fix checksum`
 /// is the issue. For [`Task::Issue`] the rest is the whole text.
+///
+/// `ready` must stand alone, or as `ready for review`: a reply such as
+/// "ready? then add the tests" asks for more work, not for a review.
 pub fn task(text: &str) -> (Task, &str) {
     let t = after_mention(text);
     for task in TASKS {
         if let Some(rest) = after_words(t, task.words()) {
-            return (task, rest.trim());
+            let rest = rest.trim();
+            if task == Task::Ready && !alone(rest) {
+                continue;
+            }
+            return (task, rest);
         }
     }
     (Task::Issue, text)
+}
+
+/// The task a mention asks for. `ready` is a reply's word: it acts on the
+/// pull request a session already opened, so in a mention it is the issue.
+pub fn mentioned(text: &str) -> Task {
+    match task(text).0 {
+        Task::Ready => Task::Issue,
+        t => t,
+    }
+}
+
+/// Whether what follows `ready` leaves it alone: nothing, or `for review`.
+fn alone(rest: &str) -> bool {
+    let rest = rest.trim_end_matches(['.', '!']).trim();
+    rest.is_empty() || after_words(rest, "for review").is_some_and(|r| r.trim().is_empty())
 }
 
 /// `text` past a leading `@name` or `[@name](link)`, and the `:` or `,`
@@ -158,10 +189,11 @@ pub fn asked_line(task: Task, number: u64) -> String {
 }
 
 /// Off the UI thread: the prompt for the task `text` asks for, or None when
-/// it asks for the issue. `target` is None when there is no pull request.
+/// it asks for the issue, or for [`Task::Ready`], which needs no session.
+/// `target` is None when there is no pull request.
 pub fn prepare(text: &str, target: Option<&Target>) -> Option<Result<Prepared, String>> {
     let (task, words) = task(text);
-    if task == Task::Issue {
+    if matches!(task, Task::Issue | Task::Ready) {
         return None;
     }
     let Some(target) = target else {
@@ -219,7 +251,7 @@ const VIEW_FIELDS: &str = "url,number,title,state,headRefName,headRefOid,baseRef
 isCrossRepository,latestReviews,statusCheckRollup";
 
 /// The pull request at `pr`, when it is open. Err when `gh` failed.
-fn read(dir: &Path, pr: &str) -> Result<Option<View>, String> {
+pub(super) fn read(dir: &Path, pr: &str) -> Result<Option<View>, String> {
     let out = git::output(
         git::gh(dir).args(["pr", "view", pr, "--json", VIEW_FIELDS]),
         GIT_REMOTE,
@@ -244,7 +276,9 @@ fn read(dir: &Path, pr: &str) -> Result<Option<View>, String> {
 fn prompt(task: Task, words: &str, identifier: &str, v: &View, dir: &Path) -> (u64, String) {
     let pr = pull_request(v);
     let body = match task {
-        Task::Issue | Task::UpdateBranch => prompts::conflicts_prompt_for(&pr, Finish::Push),
+        Task::Issue | Task::Ready | Task::UpdateBranch => {
+            prompts::conflicts_prompt_for(&pr, Finish::Push)
+        }
         Task::FixChecks => {
             let mut failed = failed_checks(&v.status_check_rollup);
             for c in failed.iter_mut().take(LOGS_READ) {
@@ -515,6 +549,12 @@ mod tests {
             task("fix checks.\nThe lint one only."),
             (Task::FixChecks, "The lint one only.")
         );
+        assert_eq!(task("ready"), (Task::Ready, ""));
+        assert_eq!(task("@Arakun Ready!"), (Task::Ready, ""));
+        assert_eq!(task("ready for  review."), (Task::Ready, "for  review."));
+        assert_eq!(prepare("ready", None), None);
+        assert_eq!(mentioned("@Arakun ready"), Task::Issue);
+        assert_eq!(mentioned("@Arakun fix checks"), Task::FixChecks);
     }
 
     #[test]
@@ -540,6 +580,10 @@ mod tests {
             "fixchecks",
             "please fix checks",
             "update branches",
+            "ready? then add the tests",
+            "ready to go, but rename it",
+            "already done",
+            "readyness",
             "fix",
             "",
             "@Arakun",

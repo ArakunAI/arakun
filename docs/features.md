@@ -738,6 +738,16 @@ again after a week) in its [data folder](storage-and-env.md).
   from a fork, or when `gh` can't read it, nothing starts and the issue hears why.
   `arakun server` does the same.
 
+  *Marking the pull request ready.* A reply of just `ready` (or `ready for review`)
+  marks the issue's draft pull request ready for review. No agent starts, so it takes
+  no slot and works after the session ended. The issue hears that Arakun waits for the
+  pull request's required checks: the ones GitHub marks required on it, and the ones
+  the base branch's rulesets require, even before they start. Once they pass, Arakun
+  runs `gh pr ready` and the issue hears ``Pull request #{number} passed its required
+  checks and is ready for review: {link}``. If one fails, or they take more than an
+  hour, the pull request stays a draft and the issue hears which checks. Arakun never
+  merges. In a mention, `ready` is ordinary text. `arakun server` does the same.
+
   *Talking to the session.* A reply in Linear from the person who delegated goes to
   the session as a new message, and the issue hears at once that it was passed on
   and what it waits behind (the current turn, a permission or a secret), so Linear
