@@ -2056,7 +2056,7 @@ mod tests {
     #[test]
     fn the_summary_names_presets_and_falls_back_to_numbers() {
         let mut saved = crate::palettes::Saved::default();
-        let mut sidebar = crate::sidebar::Preset::Focused.layout();
+        let mut sidebar = crate::sidebar::Preset::NeedsYou.layout();
         let s = Summary::of(&saved, &sidebar);
         assert!(s.colors.starts_with("Dark · "), "{}", s.colors);
         assert_eq!(s.shape, "Default corners · Default spacing · 8 px gap");

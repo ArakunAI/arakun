@@ -1356,11 +1356,6 @@ fn preset_blurb(p: Preset) -> &'static str {
     match p {
         Preset::NeedsYou => "What needs you on top",
         Preset::Switcher => "One project at a time",
-        Preset::Focused => "Inbox and projects",
-        Preset::Developer => "Git in its own group",
-        Preset::Notion => "Your pins up top",
-        Preset::Compact => "Icons, names on hover",
-        Preset::Everything => "Every view, listed",
         Preset::ViewStrip => "Views in a strip",
     }
 }

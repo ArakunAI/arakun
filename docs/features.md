@@ -1213,9 +1213,10 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   None, Default, Wide). The defaults (100%, 100%, 8 px) look as before and are kept in
   `palettes.json` too. Text size and Glass are here as well. Reset shape goes back to
   the defaults.
-- **Sidebar.** Start from a preset (Needs you first, Switcher, Focused, Developer,
-  Notion, Icons, Everything, View strip); it lays out the pieces and keeps the style you
-  chose. Needs you first, the default, puts Search and the Inbox on top, then Needs you
+- **Sidebar.** Start from a preset (Needs you first, Switcher, View strip); it lays
+  out the pieces and keeps the style you chose. A sidebar saved as one of the presets
+  Arakun had before (Focused, Developer, Notion, Icons, Everything) moves to Needs you
+  first, with its style kept, so one saved as Icons stays narrowed to icons. Needs you first, the default, puts Search and the Inbox on top, then Needs you
   (sessions that wait on you or failed, from every project), then every project with
   its sessions, their finished ones folded into one "done" line. Below them it names
   three views (Runs, Branches and GitHub), then More views for the rest, and puts plan
