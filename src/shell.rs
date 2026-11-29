@@ -282,7 +282,7 @@ enum MenuTarget {
     /// An item of the rail by its segment and place, or the segment itself.
     RailBlock(usize, Option<usize>),
     /// A segment of the rail, from its title.
-    RailSection(usize),
+    RailSection,
     /// Every project, to switch to, from the rail's open project.
     ProjectSwitch,
     /// A session of the sidebar's tree: project, environment, session.

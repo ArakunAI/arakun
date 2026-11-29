@@ -1278,22 +1278,23 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   Beside it a panel holds only the sessions, the full height, with New session at its
   foot. Point at a tile to see its name and a live line under it (Usage: 5h 46% · 7d
   21%; Sessions and Inbox: how many need you, failed or work). Ctrl+B, or the Sessions
-  tile, hides the panel and keeps the strip. Any segment can be such a strip: turn on
-  "Tiles at the window's edge" in its options. While this tab is open the sidebar is being arranged: it shows in full,
-  every segment opens as a list with its outline and title, and a click on a piece or a title selects it instead of
-  opening it. The tab then shows its options (a segment's name, folding, tiles at the
-  window's edge, Ungroup, remove) and chips to add a group or what the sidebar does not
-  hold yet, into the selected segment with a click (with nothing selected, into the
-  segment that holds the most views), and selects what it added.
+  tile, hides the panel and keeps the strip. While this tab is open the sidebar is
+  being arranged: it shows in full, every segment opens as a list with its outline,
+  and a click on a piece selects it instead of opening it. The segments come from the
+  preset. The tab shows the selected piece's options (the projects' environments and
+  changes, the usage card or line) and chips to add what the sidebar does not hold
+  yet, into the segment of the selected piece with a click (with nothing selected,
+  into the segment that holds the most views), and selects what it added.
   Link…, Command… and This tab (the page or file on screen) pin it instead: pins show in
   the Pinned list at the top of the sidebar, with what you pinned in the palette (`Alt+P`),
   and are kept in `pins.json`. Right-click a pin there to move it or unpin it. A command
-  pin runs in a new terminal of the open environment. The pieces among them (not Group,
-  which asks for a name first) can also be dragged onto the sidebar where they should go. Pieces and segment
-  titles drag into another order on the sidebar itself. The panel's header has undo
-  and redo for these changes; what is typed into one field is one step. Done closes the panel, and "Customize sidebar…" in the
-  palette or the sidebar's right-click menu opens this tab. After that menu hides a piece, ungroups
-  or removes a segment, a note at the foot of the sidebar says so for ten seconds, with an Undo button; it stays while the pointer is on it. Reset sidebar goes back to the default
+  pin runs in a new terminal of the open environment. The pieces among them can also be
+  dragged onto the sidebar where they should go. Pieces drag into another order on the
+  sidebar itself, and the button on a piece takes it out. The panel's header has undo
+  and redo for these changes. Done closes the panel, and "Customize sidebar…" in the
+  palette or the sidebar's right-click menu opens this tab. After that menu hides a
+  piece, a note at the foot of the sidebar says so for ten seconds, with an Undo
+  button; it stays while the pointer is on it. Reset sidebar goes back to the default
   layout and width.
 - **Share a look.** Export… at the foot of the panel, on any tab, copies the colors,
   the shape or the sidebar, the ones you tick, as one line (`arakun:look/v1:…`).

@@ -1,9 +1,9 @@
 //! Arranging the sidebar where it is: while Customize shows its Sidebar tab,
-//! a click on a piece or a segment of the real rail selects it instead of
-//! opening it, and the panel shows what can be added and the options of what
-//! is selected. The editing itself is the sidebar builder's.
+//! a click on a piece of the real rail selects it instead of opening it, and
+//! the panel shows what can be added and the options of what is selected.
+//! The segments are the preset's. The editing itself is the sidebar builder's.
 
-use super::sidebar_builder::{BuilderSel, DraggedPiece, DraggedSection, PinAsk};
+use super::sidebar_builder::{BuilderSel, DraggedPiece, PinAsk};
 use super::*;
 use crate::sidebar::{Item, Piece};
 use gpui::{BorderStyle, Bounds, Corners, Edges, Hsla, Pixels, Point, canvas, quad};
@@ -14,9 +14,9 @@ impl Shell {
         self.panel.customize.is_some() && self.panel.customize_tab == CustomizeTab::Sidebar
     }
 
-    /// Lays a click target over a rail piece or segment title while
-    /// arranging: it selects instead of opening, and outlines the selection.
-    /// `compact` is a piece drawn as its icon alone (narrowed or in a row),
+    /// Lays a click target over a rail piece while arranging: it selects
+    /// instead of opening, and outlines the selection.
+    /// `compact` is a piece drawn as its icon alone (narrowed or a tile),
     /// where the remove button sits on the corner instead of the row's end.
     pub(super) fn arrange_target(
         &self,
@@ -26,10 +26,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let selected = self.builder.sel == Some(sel);
-        let id: gpui::ElementId = match sel {
-            BuilderSel::Item((s, i)) => ("arrange-item", s * 1000 + i).into(),
-            BuilderSel::Section(s) => ("arrange-section", s).into(),
-        };
+        let (s, i) = sel;
+        let id: gpui::ElementId = ("arrange-item", s * 1000 + i).into();
         let lifted = cx.has_active_drag() && self.builder.lifted == Some(sel);
         let target = div()
             .id(id)
@@ -53,78 +51,32 @@ impl Shell {
                 cx.notify();
             }));
         let shell = cx.entity().downgrade();
-        let target = match sel {
-            BuilderSel::Item(path) => {
-                let Some(item) = self.sidebar.get(path).cloned() else {
-                    return el;
-                };
-                let dragged = DraggedPiece {
-                    from: Some(path),
-                    title: item.piece.label().into(),
-                    item,
-                    offset: Point::default(),
-                };
-                target
-                    .when(!cx.has_active_drag(), |d| {
-                        d.child(self.arrange_remove(path, compact, cx))
-                    })
-                    .on_drag(dragged, move |d, offset, _, cx| {
-                        let _ = shell.update(cx, |this, _| {
-                            this.builder.lifted = d.from.map(BuilderSel::Item)
-                        });
-                        cx.new(|_| DraggedPiece {
-                            offset,
-                            ..d.clone()
-                        })
-                    })
-                    // The line above says where a dropped piece lands.
-                    .drag_over::<DraggedPiece>(|s, _, _, _| {
-                        s.border_t_2().border_color(theme::active())
-                    })
-                    .on_drop(cx.listener(move |this, d: &DraggedPiece, _, cx| {
-                        this.drop_piece(d, path, cx)
-                    }))
-            }
-            BuilderSel::Section(si) => {
-                let title = self
-                    .sidebar
-                    .sections
-                    .get(si)
-                    .map(|s| s.title.clone())
-                    .unwrap_or_default();
-                let dragged = DraggedSection {
-                    from: si,
-                    title: title.into(),
-                    offset: Point::default(),
-                };
-                target
-                    .on_drag(dragged, move |d, offset, _, cx| {
-                        let _ = shell.update(cx, |this, _| {
-                            this.builder.lifted = Some(BuilderSel::Section(d.from))
-                        });
-                        cx.new(|_| DraggedSection {
-                            offset,
-                            ..d.clone()
-                        })
-                    })
-                    // A segment dropped on another lands above it; a piece,
-                    // at its start.
-                    .drag_over::<DraggedSection>(|s, _, _, _| {
-                        s.border_t_2().border_color(theme::active())
-                    })
-                    .drag_over::<DraggedPiece>(|s, _, _, _| s.bg(theme::active().opacity(0.12)))
-                    .on_drop(cx.listener(move |this, d: &DraggedSection, _, cx| {
-                        this.builder.lifted = None;
-                        this.change_sidebar(cx, |s| {
-                            s.move_section(d.from, si);
-                        });
-                        this.clear_builder_selection();
-                    }))
-                    .on_drop(cx.listener(move |this, d: &DraggedPiece, _, cx| {
-                        this.drop_piece(d, (si, 0), cx)
-                    }))
-            }
+        let path = sel;
+        let Some(item) = self.sidebar.get(path).cloned() else {
+            return el;
         };
+        let dragged = DraggedPiece {
+            from: Some(path),
+            title: item.piece.label().into(),
+            item,
+            offset: Point::default(),
+        };
+        let target = target
+            .when(!cx.has_active_drag(), |d| {
+                d.child(self.arrange_remove(path, compact, cx))
+            })
+            .on_drag(dragged, move |d, offset, _, cx| {
+                let _ = shell.update(cx, |this, _| this.builder.lifted = d.from);
+                cx.new(|_| DraggedPiece {
+                    offset,
+                    ..d.clone()
+                })
+            })
+            // The line above says where a dropped piece lands.
+            .drag_over::<DraggedPiece>(|s, _, _, _| s.border_t_2().border_color(theme::active()))
+            .on_drop(
+                cx.listener(move |this, d: &DraggedPiece, _, cx| this.drop_piece(d, path, cx)),
+            );
         div()
             .relative()
             .when(lifted, |d| d.opacity(0.4))
@@ -209,7 +161,7 @@ impl Shell {
     }
 
     /// The end of a segment while arranging: a piece dropped here lands
-    /// last in it, and a segment dropped here goes after it.
+    /// last in it.
     pub(super) fn arrange_end(&self, si: usize, len: usize, cx: &mut Context<Self>) -> AnyElement {
         div()
             .id(("arrange-end", si))
@@ -217,17 +169,9 @@ impl Shell {
             .mx(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
             .drag_over::<DraggedPiece>(|s, _, _, _| s.bg(theme::active().opacity(0.25)))
-            .drag_over::<DraggedSection>(|s, _, _, _| s.bg(theme::active().opacity(0.25)))
             .on_drop(
                 cx.listener(move |this, d: &DraggedPiece, _, cx| this.drop_piece(d, (si, len), cx)),
             )
-            .on_drop(cx.listener(move |this, d: &DraggedSection, _, cx| {
-                this.builder.lifted = None;
-                this.change_sidebar(cx, |s| {
-                    s.move_section(d.from, si + 1);
-                });
-                this.clear_builder_selection();
-            }))
             .into_any_element()
     }
 
@@ -317,19 +261,6 @@ impl Shell {
             .flex_wrap()
             .gap(crate::ui::sp(6.))
             .child(
-                chip("arr-group".into(), "add01", "Group".into()).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        let after = match this.builder.sel {
-                            Some(BuilderSel::Section(s)) | Some(BuilderSel::Item((s, _))) => s + 1,
-                            None => this.sidebar.sections.len(),
-                        };
-                        let mut at = after;
-                        this.change_sidebar(cx, |sb| at = sb.add_section(after));
-                        this.select_builder(BuilderSel::Section(at), window, cx);
-                    },
-                )),
-            )
-            .child(
                 chip("arr-link".into(), "link01", "Link…".into()).on_click(
                     cx.listener(|this, _, window, cx| this.ask_pin(PinAsk::Url, window, cx)),
                 ),
@@ -400,15 +331,9 @@ impl Shell {
             .when_some(self.builder.prompt.as_ref(), |d, prompt| {
                 d.child(ui::field().child(prompt.input.clone()))
             });
-        let selected: AnyElement = match (self.builder.sel, &self.builder.inputs) {
-            (Some(BuilderSel::Item(p)), Some(inputs)) if inputs.sel == BuilderSel::Item(p) => {
+        let selected: AnyElement = match self.builder.sel {
+            Some(p) if self.sidebar.get(p).is_some() => {
                 self.render_item_options(p, cx).into_any_element()
-            }
-            (Some(BuilderSel::Section(s)), Some(inputs))
-                if inputs.sel == BuilderSel::Section(s) =>
-            {
-                self.render_section_options(s, inputs, cx)
-                    .into_any_element()
             }
             _ => div()
                 .flex()
@@ -420,7 +345,7 @@ impl Shell {
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_subtle())
                         .child(
-                            "Click a piece or a group's title in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Group, Link and Command are added with a click.",
+                            "Click a piece in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Link and Command are added with a click.",
                         ),
                 )
                 .into_any_element(),

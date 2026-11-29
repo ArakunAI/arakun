@@ -1490,7 +1490,7 @@ impl Shell {
             #[cfg(feature = "coderlabs")]
             MenuTarget::TaskProject => return self.render_task_project_menu(cx),
             MenuTarget::RailBlock(i, j) => return self.render_rail_block_menu(i, j, cx),
-            MenuTarget::RailSection(i) => return self.render_rail_section_menu(i, cx),
+            MenuTarget::RailSection => return self.render_rail_section_menu(cx),
             MenuTarget::ProjectSwitch => return self.render_project_switch_menu(cx),
             MenuTarget::TreeSession(pi, ei, si) => return self.render_tree_menu(pi, ei, si, cx),
             MenuTarget::Picked => return self.render_pick_menu(cx),
