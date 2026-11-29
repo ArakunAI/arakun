@@ -1262,13 +1262,13 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   Beside it a panel holds only the sessions, the full height, with New session at its
   foot. Point at a tile to see its name and a live line under it (Usage: 5h 46% · 7d
   21%; Sessions and Inbox: how many need you, failed or work). Ctrl+B, or the Sessions
-  tile, hides the panel and keeps the strip. Any segment can be such a strip: set it
-  to Strip instead of Fixed or Scroll. While this tab is open the sidebar is being arranged: it shows in full,
+  tile, hides the panel and keeps the strip. Any segment can be such a strip: turn on
+  "Tiles at the window's edge" in its options. While this tab is open the sidebar is being arranged: it shows in full,
   every segment opens as a list with its outline and title, and a click on a piece or a title selects it instead of
-  opening it. The tab then shows its options (a segment's or a link's name, folding, Fixed, Scroll or Strip,
-  Ungroup, remove) and chips to add a group, a link, a command, a title, a separator,
-  a spacer or what the sidebar does not hold yet, into the selected segment with a
-  click (with nothing selected, into the segment that holds the most views), and selects what it added. The pieces among them (not Group, Link, Command or Title, which ask for more
+  opening it. The tab then shows its options (a segment's or a link's name, folding, tiles at the
+  window's edge, Ungroup, remove) and chips to add a group, a link, a command or what
+  the sidebar does not hold yet, into the selected segment with a
+  click (with nothing selected, into the segment that holds the most views), and selects what it added. The pieces among them (not Group, Link or Command, which ask for more
   first) can also be dragged onto the sidebar where they should go. Pieces and segment
   titles drag into another order on the sidebar itself. The panel's header has undo
   and redo for these changes; what is typed into one field is one step. Done closes the panel, and "Customize sidebar…" in the

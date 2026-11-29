@@ -2069,11 +2069,7 @@ mod tests {
         sidebar.style.side = Side::Right;
         sidebar.sections = vec![crate::sidebar::Section::new(
             "A",
-            crate::sidebar::Mode::Fixed,
-            vec![
-                crate::sidebar::Piece::Search,
-                crate::sidebar::Piece::Separator,
-            ],
+            vec![crate::sidebar::Piece::Search, crate::sidebar::Piece::Mascot],
         )];
         let s = Summary::of(&saved, &sidebar);
         assert_eq!(s.sidebar, "Card, right · 1 piece");

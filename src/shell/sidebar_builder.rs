@@ -11,7 +11,7 @@ use gpui::Point;
 use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
-use crate::sidebar::{Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar, TitleAction};
+use crate::sidebar::{Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar};
 
 /// What the right column is about.
 #[derive(Clone, Copy, PartialEq)]
@@ -35,7 +35,6 @@ pub(super) struct BuilderInputs {
 pub(super) enum PinAsk {
     Url,
     Command,
-    Title,
 }
 
 pub(super) struct BuilderPrompt {
@@ -362,7 +361,6 @@ impl Shell {
                     Piece::Pin {
                         pin: Pin::File { path, .. },
                     } => Some(path.display().to_string()),
-                    Piece::Title { text } => Some(text.clone()),
                     _ => None,
                 };
                 let name = match &item.piece {
@@ -436,7 +434,6 @@ impl Shell {
                                 Piece::Pin {
                                     pin: Pin::File { path, .. },
                                 } => *path = text.clone().into(),
-                                Piece::Title { text: t } => *t = text.clone(),
                                 _ => {}
                             }
                         }
@@ -477,7 +474,6 @@ impl Shell {
         let placeholder = match ask {
             PinAsk::Url => "https://… then Enter",
             PinAsk::Command => "npm run dev… then Enter",
-            PinAsk::Title => "A heading, then Enter",
         };
         let input = cx.new(|cx| TextInput::new(placeholder, cx));
         let sub = cx.subscribe(&input, move |this, input, ev: &InputEvent, cx| match ev {
@@ -505,7 +501,6 @@ impl Shell {
                                 command: text,
                             },
                         },
-                        PinAsk::Title => Piece::Title { text },
                     };
                     this.add_piece(piece, cx);
                 }
@@ -748,50 +743,6 @@ impl Shell {
                 })
             }))
         };
-        let mut mode = ui::segmented();
-        for (i, (m, label)) in [
-            (Mode::Fixed, "Fixed"),
-            (Mode::Scroll, "Scroll"),
-            (Mode::Strip, "Strip"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            mode = mode.child(
-                ui::segment(("sb-sec-mode-opt", i), None, label, sec.mode == m).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(sec) = s.sections.get_mut(si) {
-                                sec.mode = m;
-                            }
-                        })
-                    }),
-                ),
-            );
-        }
-        let mut action = ui::segmented();
-        let actions: Vec<Option<TitleAction>> = std::iter::once(None)
-            .chain(TitleAction::ALL.map(Some))
-            .collect();
-        for (i, a) in actions.into_iter().enumerate() {
-            let label = match a {
-                None => "None",
-                Some(TitleAction::New) => "New",
-                Some(TitleAction::NewSession) => "Session",
-                Some(TitleAction::NewTerminal) => "Terminal",
-            };
-            action = action.child(
-                ui::segment(("sb-sec-action", i), None, label, sec.action == a).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(sec) = s.sections.get_mut(si) {
-                                sec.action = a;
-                            }
-                        })
-                    }),
-                ),
-            );
-        }
         div()
             .flex()
             .flex_col()
@@ -799,7 +750,17 @@ impl Shell {
             .child(field_label("Name"))
             .child(ui::field().child(inputs.name.clone()))
             .child(field_label("Behaviour"))
-            .child(mode)
+            .child(toggle(
+                "sb-sec-strip",
+                "Tiles at the window's edge",
+                sec.mode == Mode::Strip,
+                |s| {
+                    s.mode = match s.mode {
+                        Mode::Strip => Mode::List,
+                        Mode::List => Mode::Strip,
+                    }
+                },
+            ))
             .child(toggle(
                 "sb-sec-title",
                 "Show its title",
@@ -824,20 +785,6 @@ impl Shell {
                     |s| s.peek = !s.peek,
                 ))
             })
-            .child(toggle("sb-sec-row", "Icons in a row", sec.row, |s| {
-                s.row = !s.row
-            }))
-            .child(toggle("sb-sec-line", "Line above", sec.line_above, |s| {
-                s.line_above = !s.line_above
-            }))
-            .child(toggle(
-                "sb-sec-icons",
-                "Hide when narrowed to icons",
-                sec.hide_in_icons,
-                |s| s.hide_in_icons = !s.hide_in_icons,
-            ))
-            .child(field_label("Button on its title"))
-            .child(action)
             .when(self.sidebar.sections.len() > 1, |d| {
                 d.child(
                     div().pt(crate::ui::sp(12.)).child(
