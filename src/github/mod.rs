@@ -1631,9 +1631,11 @@ impl GitHub {
             let read = cx
                 .background_spawn(crate::guard::task(async move {
                     match item.kind {
-                        pr::ItemKind::Pull => {
-                            pr::fetch_pull(&item).map(|p| queue::Details::Pull(Box::new(p)))
-                        }
+                        pr::ItemKind::Pull => pr::fetch_pull(&item).map(|p| {
+                            // Nobody posts a review on a closed pull request.
+                            pr::remove_closed_draft(&item, &p);
+                            queue::Details::Pull(Box::new(p))
+                        }),
                         pr::ItemKind::Issue => {
                             pr::fetch_issue(&item).map(|i| queue::Details::Issue(Box::new(i)))
                         }
