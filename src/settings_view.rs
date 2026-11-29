@@ -1558,6 +1558,27 @@ impl SettingsDialog {
                     },
                     cx,
                 );
+                let open_images = {
+                    use crate::settings::OpenImages;
+                    let chosen = crate::image_viewer::setting();
+                    let mut seg = ui::segmented();
+                    for (i, choice) in OpenImages::ALL.into_iter().enumerate() {
+                        seg = seg.child(
+                            ui::segment(
+                                (reg::entry(Id::OpenImages).key, i),
+                                None,
+                                choice.label(),
+                                choice == chosen,
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let saving = crate::image_viewer::set_setting(choice);
+                                this.watch_save(Id::OpenImages, saving, cx);
+                                cx.notify();
+                            })),
+                        );
+                    }
+                    self.with_save_error(Id::OpenImages, reg_stacked(Id::OpenImages, seg))
+                };
                 stack_cards(vec![
                     Self::card(&q, vec![(Id::Arcade, self.switch_row(Id::Arcade, cx))]),
                     Self::card(&q, island),
@@ -1576,6 +1597,7 @@ impl SettingsDialog {
                     Self::card(&q, vec![(Id::UsageCard, reg_stacked(Id::UsageCard, chips))]),
                     Self::card(&q, self.update_rows(cx)),
                     Self::card(&q, vec![(Id::LinksInArakun, links)]),
+                    Self::card(&q, vec![(Id::OpenImages, open_images)]),
                 ])
             }
             Section::Appearance => self.render_appearance(&q, cx),

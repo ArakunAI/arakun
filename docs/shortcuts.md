@@ -156,6 +156,11 @@ More about some of them:
   next to the state file.
 - `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom the whole interface (in a browser tab, the page);
   Settings › Appearance › Zoom does it too
+- On an image in a session: a click opens it in the image viewer and `Ctrl+click`
+  (`Cmd+click` on macOS) beside the chat as a tab; Settings › General › Open images
+  swaps them. In the viewer: `Left` / `Right` step through the session's images,
+  `+` / `-` zoom, `0` fits the image again and `Esc` closes it; on an image file,
+  `Ctrl+C` copies it and `Ctrl+S` saves a copy
 - `Ctrl+Shift+H` turns [redacted mode](privacy.md#redacted-mode) on or off
 - In the composer: `Enter` sends, `Shift+Enter` new line, `Up` on an empty composer
   recalls earlier prompts (in a Team channel it edits your last message instead);

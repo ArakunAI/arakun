@@ -5,6 +5,8 @@
 //! Inline (in a chat) the wheel only zooms with Ctrl, so plain scrolling still
 //! scrolls the chat, and dragging a local image while it is not zoomed lifts it
 //! out as a [`DraggedImage`] to drop beside the chat.
+//! In the image viewer (`image_viewer`) the wheel and a pinch always zoom,
+//! and the viewer owns the state, so its own keys and buttons zoom too.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -12,9 +14,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, ElementId, FocusHandle,
+    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle,
     ImageSource, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
-    ObjectFit, ParentElement as _, Pixels, Point, Render, ScrollDelta, ScrollEvent,
+    ObjectFit, ParentElement as _, PinchEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, canvas, div, img,
     prelude::FluentBuilder as _, px,
 };
@@ -53,6 +55,16 @@ impl Zoom {
             natural: None,
             placed: false,
         }
+    }
+
+    /// Fit to its box, for a caller that keeps the state (the image viewer).
+    pub fn fit() -> Self {
+        Self::new()
+    }
+
+    /// Where the image's box was laid out last.
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds
     }
 
     /// A tall image opens at its own size (no wider than the viewer) from its
@@ -115,12 +127,12 @@ impl Zoom {
         self.clamp();
     }
 
-    fn zoom_center(&mut self, factor: f32) {
+    pub fn zoom_center(&mut self, factor: f32) {
         let center = self.bounds.center();
         self.zoom_at(factor, center);
     }
 
-    fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.scale = 1.;
         self.offset = (0., 0.);
     }
@@ -137,7 +149,19 @@ impl Zoom {
     }
 }
 
-type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+/// A plain click on the image, with its modifiers and where it landed.
+pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// Where the image is, which decides what the wheel does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// In a tab of its own: the wheel zooms, and once zoomed scrolls.
+    Tab,
+    /// Inside scrolling content: only Ctrl+wheel zooms.
+    Inline,
+    /// In the image viewer: the wheel always zooms.
+    Viewer,
+}
 
 /// A local image lifted out of a chat, on its way to a pane.
 #[derive(Clone)]
@@ -196,7 +220,15 @@ pub fn zoom_image(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    build(id.into(), source.into(), file, on_click, false, window, cx)
+    build(
+        id.into(),
+        source.into(),
+        file,
+        on_click,
+        Mode::Tab,
+        window,
+        cx,
+    )
 }
 
 /// For an image inside scrolling content: Ctrl+wheel zooms (the plain wheel
@@ -209,7 +241,38 @@ pub fn zoom_image_inline(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    build(id.into(), source.into(), file, on_click, true, window, cx)
+    build(
+        id.into(),
+        source.into(),
+        file,
+        on_click,
+        Mode::Inline,
+        window,
+        cx,
+    )
+}
+
+/// For the image viewer, which keeps `state` to zoom it from its own keys
+/// and buttons: the wheel and a pinch always zoom, and it never lifts out.
+pub fn zoom_viewer(
+    state: &Entity<Zoom>,
+    source: impl Into<ImageSource>,
+    file: Option<PathBuf>,
+    on_click: ClickHandler,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let id = ElementId::from(("zoom-viewer", state.entity_id().as_u64() as usize));
+    render(
+        id,
+        state.clone(),
+        source.into(),
+        file,
+        Some(on_click),
+        Mode::Viewer,
+        window,
+        cx,
+    )
 }
 
 fn build(
@@ -217,7 +280,7 @@ fn build(
     source: ImageSource,
     file: Option<PathBuf>,
     on_click: Option<ClickHandler>,
-    inline: bool,
+    mode: Mode,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -226,11 +289,26 @@ fn build(
         z.focus = Some(cx.focus_handle());
         z.natural = file
             .as_ref()
-            .filter(|_| !inline)
+            .filter(|_| mode == Mode::Tab)
             .and_then(|f| imagesize::size(f).ok())
             .map(|s| (s.width as f32, s.height as f32));
         z
     });
+    render(id, state, source, file, on_click, mode, window, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render(
+    id: ElementId,
+    state: Entity<Zoom>,
+    source: ImageSource,
+    file: Option<PathBuf>,
+    on_click: Option<ClickHandler>,
+    mode: Mode,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let inline = mode == Mode::Inline;
     let z = state.read(cx);
     let focus = z.focus.clone();
     let note = z.note;
@@ -245,16 +323,9 @@ fn build(
 
     let image = img(source)
         .object_fit(ObjectFit::Contain)
-        .with_fallback(|| {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(ui::TEXT_MD))
-                .text_color(theme::text_subtle())
-                .child("Could not load the image")
-                .into_any_element()
+        .with_fallback(|| message("Could not load the image"))
+        .when(mode == Mode::Viewer, |i| {
+            i.with_loading(|| message("Loading the image…"))
         });
     let image = if zoomed {
         image
@@ -348,7 +419,7 @@ fn build(
                     return;
                 }
                 // In its own tab, a zoomed image scrolls with the wheel; Ctrl+wheel zooms.
-                if !inline && !zoom_key && state.read(cx).zoomed() {
+                if mode == Mode::Tab && !zoom_key && state.read(cx).zoomed() {
                     let (dx, dy) = match ev.delta {
                         ScrollDelta::Lines(d) => (d.x * 40., d.y * 40.),
                         ScrollDelta::Pixels(d) => (f32::from(d.x), f32::from(d.y)),
@@ -366,6 +437,20 @@ fn build(
                     ScrollDelta::Pixels(d) => (f32::from(d.y) * 0.005).exp(),
                 };
                 if factor == 1. {
+                    return;
+                }
+                cx.stop_propagation();
+                state.update(cx, |z, cx| {
+                    z.zoom_at(factor, ev.position);
+                    cx.notify();
+                });
+            }
+        })
+        .on_pinch({
+            let state = state.clone();
+            move |ev: &PinchEvent, _, cx| {
+                let factor = 1. + ev.delta;
+                if factor <= 0. || factor == 1. {
                     return;
                 }
                 cx.stop_propagation();
@@ -439,7 +524,7 @@ fn build(
                         cx.notify();
                     });
                 } else if !zoomed && let Some(f) = &on_click {
-                    f(window, cx);
+                    f(ev, window, cx);
                 }
             }
         })
@@ -505,6 +590,26 @@ fn build(
                     }),
             )
         })
+        .into_any_element()
+}
+
+/// A short line where the image would be: loading, or it failed.
+fn message(text: &'static str) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .px(crate::ui::sp(12.))
+                .py(crate::ui::sp(8.))
+                .rounded(crate::ui::rad(ui::RADIUS_LG))
+                .bg(theme::dialog())
+                .text_size(px(ui::TEXT_MD))
+                .text_color(theme::text_subtle())
+                .child(text),
+        )
         .into_any_element()
 }
 

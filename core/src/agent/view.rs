@@ -47,6 +47,7 @@ mod cards;
 mod diffs;
 mod find_bar;
 mod footer;
+mod images;
 mod note_box;
 mod outline;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -1062,6 +1063,14 @@ impl ThreadView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let map = self.maps.borrow_mut().entry(ix).or_default().clone();
+        let view = cx.entity().downgrade();
+        let on_image: markdown::ImageClick = Rc::new(move |image, ev, window, cx| {
+            let image = image.clone();
+            let modifiers = ev.modifiers();
+            let _ = view.update(cx, |this, cx| {
+                this.click_image(image, &modifiers, window, cx)
+            });
+        });
         let selection = self
             .selection
             .as_ref()
@@ -1092,6 +1101,7 @@ impl ThreadView {
                 fade,
                 self.find_for(ix).filter(|_| ix != PLAN_SURFACE),
                 true,
+                Some(on_image),
             ))
             .into_any_element()
     }
@@ -2423,43 +2433,52 @@ impl ThreadView {
                                                 } else {
                                                     (200., 120.)
                                                 };
-                                                div()
-                                                    .id(("user-image", ix * 64 + n))
-                                                    .map(|d| {
-                                                        match thumb_size(&path, max_w, max_h) {
-                                                            Some((w, h)) => d.w(px(w)).h(px(h)),
-                                                            // Unknown size: the old box, the image fit inside.
-                                                            None => d
-                                                                .h(px(max_h))
-                                                                .max_w(px(max_w))
-                                                                .min_w(px(48.)),
-                                                        }
-                                                    })
-                                                    .rounded(crate::ui::rad(12.))
-                                                    .overflow_hidden()
-                                                    .border_1()
-                                                    .border_color(theme::border_strong())
-                                                    .bg(theme::fill_hover())
-                                                    .cursor_pointer()
-                                                    .child(
-                                                        gpui::img(path)
-                                                            .object_fit(gpui::ObjectFit::Contain)
-                                                            .size_full()
-                                                            .with_fallback(|| {
-                                                                div()
+                                                crate::ui::labelled(
+                                                    div().id(("user-image", ix * 64 + n)),
+                                                    gpui::Role::Button,
+                                                    "Open the attached image",
+                                                )
+                                                .map(|d| {
+                                                    match thumb_size(&path, max_w, max_h) {
+                                                        Some((w, h)) => d.w(px(w)).h(px(h)),
+                                                        // Unknown size: the old box, the image fit inside.
+                                                        None => d
+                                                            .h(px(max_h))
+                                                            .max_w(px(max_w))
+                                                            .min_w(px(48.)),
+                                                    }
+                                                })
+                                                .rounded(crate::ui::rad(12.))
+                                                .overflow_hidden()
+                                                .border_1()
+                                                .border_color(theme::border_strong())
+                                                .bg(theme::fill_hover())
+                                                .cursor_pointer()
+                                                .child(
+                                                    gpui::img(path)
+                                                        .object_fit(gpui::ObjectFit::Contain)
+                                                        .size_full()
+                                                        .with_fallback(|| {
+                                                            div()
                                                                 .p(crate::ui::sp(8.))
                                                                 .text_size(px(crate::ui::TEXT_SM))
                                                                 .text_color(theme::text_subtle())
                                                                 .child("Image not found")
                                                                 .into_any_element()
-                                                            }),
-                                                    )
-                                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                                        cx.emit(ThreadViewEvent::OpenFile(
-                                                            open.clone(),
-                                                            None,
-                                                        ))
-                                                    }))
+                                                        }),
+                                                )
+                                                .on_click(cx.listener(
+                                                    move |this, ev: &ClickEvent, window, cx| {
+                                                        this.click_image(
+                                                            crate::image_viewer::ViewerImage::file(
+                                                                open.clone(),
+                                                            ),
+                                                            &ev.modifiers(),
+                                                            window,
+                                                            cx,
+                                                        )
+                                                    },
+                                                ))
                                             },
                                         )),
                                 )

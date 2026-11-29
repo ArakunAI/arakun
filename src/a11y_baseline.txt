@@ -1,7 +1,7 @@
 # Clickable elements without a role, per file (see src/a11y_lint.rs).
 # Only ever lower these: give the element a role instead.
-core/src/agent/markdown.rs 3
-core/src/agent/view.rs 9
+core/src/agent/markdown.rs 2
+core/src/agent/view.rs 8
 core/src/agent/view/cards.rs 7
 core/src/agent/view/diffs.rs 1
 core/src/agent/view/footer.rs 6

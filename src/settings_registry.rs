@@ -227,6 +227,7 @@ pub enum Id {
     Nightly,
     Version,
     LinksInArakun,
+    OpenImages,
     TabsPreset,
     SessionsIn,
     BarShows,
@@ -548,6 +549,16 @@ pub static ALL: &[Entry] = &[
             crate::browser::links_in_arakun,
             crate::browser::set_links_in_arakun,
         ),
+    },
+    Entry {
+        id: Id::OpenImages,
+        key: "set-open-images",
+        label: "Open images",
+        hint: "Where an image in a session opens when you click it: in a viewer over the window, or beside the session as a tab. Ctrl+click (Cmd+click on macOS) opens it the other way.",
+        section: S::General,
+        card: "Images",
+        keywords: "picture screenshot viewer preview zoom click beside tab",
+        switch: None,
     },
     // Appearance
     Entry {
