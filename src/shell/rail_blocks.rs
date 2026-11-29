@@ -7,7 +7,7 @@ use gpui::Point;
 
 use super::sidebar_builder::BuilderSel;
 use super::*;
-use crate::sidebar::{BadgeMode, Collapse, Item, Mode, Piece, Pin, Section, TitleAction, View};
+use crate::sidebar::{Collapse, Item, Mode, Piece, Pin, Section, TitleAction, View};
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
 /// something waiting on the user keeps its color, with a dot.
@@ -48,25 +48,18 @@ fn sessions_line(waiting: usize, failed: usize, working: usize, notices: usize) 
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn badge_pill(b: Badge, mode: BadgeMode) -> Option<gpui::Div> {
+fn badge_pill(b: Badge) -> gpui::Div {
     let dot = || div().flex_none().size(px(6.)).rounded_full().bg(b.color());
-    match mode {
-        BadgeMode::Off => None,
-        BadgeMode::Urgent if !b.urgent => None,
-        BadgeMode::Dot => Some(dot()),
-        _ => Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(crate::ui::sp(5.))
-                .when(b.color.is_some(), |d| d.child(dot()))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(ui::TEXT_XS))
-                .text_color(b.color())
-                .child(b.count.to_string()),
-        ),
-    }
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(5.))
+        .when(b.color.is_some(), |d| d.child(dot()))
+        .font_family(theme::FONT_MONO)
+        .text_size(px(ui::TEXT_XS))
+        .text_color(b.color())
+        .child(b.count.to_string())
 }
 
 /// The number on the Inbox button. Two characters at most fit its corner.
@@ -534,7 +527,7 @@ impl Shell {
         let badges: Vec<Badge> = shown
             .iter()
             .filter_map(|i| match i.piece {
-                Piece::View { view } if i.badge != BadgeMode::Off => self.view_badge(view, cx),
+                Piece::View { view } => self.view_badge(view, cx),
                 _ => None,
             })
             .filter(|b| b.count > 0)
@@ -804,28 +797,9 @@ impl Shell {
             Piece::View { view } => self.subnav_view() == Some(view),
             _ => false,
         };
-        // Arranging, a quiet piece still shows, so it can be selected and
-        // moved; open, it shows too.
-        if item.only_when_busy
-            && badge.is_none()
-            && matches!(item.piece, Piece::View { .. })
-            && !self.arranging()
-            && !open
-        {
-            return None;
-        }
         let name = item.name();
-        let lead: AnyElement = match &item.emoji {
-            Some(e) => div()
-                .w(px(16.))
-                .text_size(px(ui::TEXT_MD))
-                .child(e.clone())
-                .into_any_element(),
-            // The chrome stays a step under the content: small, faint icons.
-            None => icon(item.piece.icon(), 15.)
-                .text_color(theme::text_faint())
-                .into_any_element(),
-        };
+        // The chrome stays a step under the content: small, faint icons.
+        let lead = icon(item.piece.icon(), 15.).text_color(theme::text_faint());
         let row_id = SharedString::from(match &item.piece {
             Piece::View { view } => view_id(*view).to_string(),
             _ => format!("rail-item-{}-{}", path.0, path.1),
@@ -916,7 +890,7 @@ impl Shell {
         let el = match &item.piece {
             Piece::View { view } => {
                 let view = *view;
-                let pill = badge.and_then(|b| badge_pill(b, item.badge));
+                let pill = badge.map(badge_pill);
                 let row = row(pill.map(|p| p.into_any_element()))
                     // Narrowed, a count shows as a dot on the icon.
                     .when(narrow && badge.is_some(), |d| {
@@ -1091,15 +1065,7 @@ impl Shell {
                     .picture(&login)
                     .filter(|_| !redacted)
                     .map(|p| p.to_path_buf());
-                // A name set in Customize wins over the login, as over the git name.
-                let shown = if redacted {
-                    "You".to_string()
-                } else {
-                    item.label
-                        .clone()
-                        .filter(|l| !l.is_empty())
-                        .unwrap_or(login)
-                };
+                let shown = if redacted { "You".to_string() } else { login };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
                     .map(|d| ui::labelled(d, gpui::Role::Button, shown.clone()))
@@ -1145,12 +1111,7 @@ impl Shell {
                         )
                         .child(icon("unfold-more", 12.).text_color(theme::text_subtle()))
                     })
-                    .on_click({
-                        let label = item.label.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_profile(label.clone(), window, cx)
-                        })
-                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1168,19 +1129,10 @@ impl Shell {
                 let (git_name, email) = git_identity();
                 let email = crate::redact::value(email);
                 // The avatar's letter would give the name away too.
-                let shown: String = if crate::redact::on() {
+                let shown: String = if crate::redact::on() || git_name.is_empty() {
                     "You".into()
                 } else {
-                    item.label
-                        .clone()
-                        .filter(|l| !l.is_empty())
-                        .unwrap_or_else(|| {
-                            if git_name.is_empty() {
-                                "You".into()
-                            } else {
-                                git_name.clone()
-                            }
-                        })
+                    git_name.clone()
                 };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
@@ -1224,12 +1176,7 @@ impl Shell {
                                 }),
                         )
                     })
-                    .on_click({
-                        let label = item.label.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_profile(label.clone(), window, cx)
-                        })
-                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1396,9 +1343,6 @@ impl Shell {
         } else {
             None
         };
-        if item.only_when_busy && badge.is_none() && !self.arranging() {
-            return None;
-        }
         let open = matches!(
             self.menu,
             Some(ContextMenu {
@@ -1406,20 +1350,12 @@ impl Shell {
                 ..
             })
         );
-        let lead: AnyElement = match &item.emoji {
-            Some(e) => div()
-                .text_size(px(ui::TEXT_MD))
-                .child(e.clone())
-                .into_any_element(),
-            None => icon(item.piece.icon(), 15.)
-                .text_color(if open {
-                    theme::content()
-                } else {
-                    theme::text_subtle()
-                })
-                .into_any_element(),
-        };
-        let mark = badge.and_then(|b| self.inbox_mark(b, item.badge));
+        let lead = icon(item.piece.icon(), 15.).text_color(if open {
+            theme::content()
+        } else {
+            theme::text_subtle()
+        });
+        let mark = badge.map(|b| self.inbox_mark(b));
         Some(
             div()
                 .id(view_id(View::Inbox))
@@ -1463,7 +1399,7 @@ impl Shell {
 
     /// The Inbox button's badge: a filled count on its top-right corner,
     /// ringed in the rail's ground so it stands off the button.
-    fn inbox_mark(&self, b: Badge, mode: BadgeMode) -> Option<gpui::Div> {
+    fn inbox_mark(&self, b: Badge) -> gpui::Div {
         let ground = self.rail_ground();
         let mark = div()
             .absolute()
@@ -1471,30 +1407,23 @@ impl Shell {
             .border_2()
             .border_color(ground)
             .bg(b.color());
-        match mode {
-            BadgeMode::Off => None,
-            BadgeMode::Urgent if !b.urgent => None,
-            BadgeMode::Dot => Some(mark.top(px(-2.)).right(px(-2.)).size(px(10.))),
-            _ => Some(
-                mark.top(px(-5.))
-                    .right(px(-5.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(px(17.))
-                    .min_w(px(17.))
-                    .px(crate::ui::sp(3.))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if b.color == Some(theme::needs_you()) {
-                        theme::on_accent()
-                    } else {
-                        theme::background()
-                    })
-                    .child(inbox_count_label(b.count)),
-            ),
-        }
+        mark.top(px(-5.))
+            .right(px(-5.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(17.))
+            .min_w(px(17.))
+            .px(crate::ui::sp(3.))
+            .font_family(theme::FONT_MONO)
+            .text_size(px(ui::TEXT_XS))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if b.color == Some(theme::needs_you()) {
+                theme::on_accent()
+            } else {
+                theme::background()
+            })
+            .child(inbox_count_label(b.count))
     }
 
     /// The rail's own color, which a mark on a corner is ringed in.
@@ -1565,7 +1494,7 @@ impl Shell {
             let pill = self
                 .view_badge(view, cx)
                 .filter(|_| self.sidebar.style.badges)
-                .and_then(|b| badge_pill(b, BadgeMode::Count));
+                .map(badge_pill);
             panel = panel.child(
                 ui::menu_item(
                     SharedString::from(format!("more-{}", view_id(view))),

@@ -21,8 +21,6 @@ pub enum ProfileEvent {
 
 pub struct ProfileDialog {
     teams: Entity<Teams>,
-    /// A name set in Customize, which wins over the login and the git name.
-    label: Option<String>,
     /// The global git `user.name` and `user.email`.
     git: (String, String),
     focus: FocusHandle,
@@ -40,7 +38,6 @@ impl Focusable for ProfileDialog {
 impl ProfileDialog {
     pub fn new(
         teams: Entity<Teams>,
-        label: Option<String>,
         git: (String, String),
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -54,21 +51,19 @@ impl ProfileDialog {
         let sub = cx.observe(&teams, |_, _, cx| cx.notify());
         Self {
             teams,
-            label: label.filter(|l| !l.trim().is_empty()),
             git,
             focus,
             _sub: sub,
         }
     }
 
-    /// The name at the top: Customize's, then the GitHub login, then git's.
+    /// The name at the top: the GitHub login, then git's.
     fn shown_name(&self, login: Option<&str>) -> String {
         if crate::redact::on() {
             return "You".into();
         }
-        self.label
-            .clone()
-            .or_else(|| login.map(str::to_string))
+        login
+            .map(str::to_string)
             .or_else(|| (!self.git.0.is_empty()).then(|| self.git.0.clone()))
             .unwrap_or_else(|| "You".into())
     }
