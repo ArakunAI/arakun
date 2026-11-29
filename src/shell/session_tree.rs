@@ -1468,9 +1468,9 @@ impl Shell {
         // From the shell's state, not `group_hover`: that one only paints, and
         // the title needs the room the end of the row gives up.
         let under_pointer = self.rail.tree_hover.as_ref().is_some_and(|h| h.2 == id);
-        // Not on the open session: archiving it there is too easy by accident.
-        // Nor while a session is dragged over the row.
-        let archive_shown = can_archive && under_pointer && !selected && !cx.has_active_drag();
+        // On the open session too: a New session then takes its place. Not
+        // while a session is dragged over the row.
+        let archive_shown = can_archive && under_pointer && !cx.has_active_drag();
         let hovered = id.clone();
         let title: SharedString = if title.is_empty() {
             "Untitled session".into()
@@ -1629,10 +1629,12 @@ impl Shell {
                             14.,
                             "Archive",
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.archive_sessions(&env_path, &[archives.to_string()], cx);
-                        })),
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.archive_from_row(&env_path, &archives, window, cx);
+                            },
+                        )),
                     ),
                 )
             })

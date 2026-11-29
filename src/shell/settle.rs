@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Context};
+use gpui::{AppContext as _, Context, Window};
 
 use super::Shell;
 use crate::github::{pr, queue};
@@ -274,6 +274,33 @@ impl Shell {
         }
         self.save(cx);
         cx.notify();
+    }
+
+    /// Archives the session `id` from its row's hover button. When it is the
+    /// session on screen, a New session takes its place and its tab closes:
+    /// an archived session left open would keep its agent running.
+    pub(super) fn archive_from_row(
+        &mut self,
+        path: &Path,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let on_screen = self.active_session_id().is_some_and(|open| *open == *id);
+        self.archive_sessions(path, &[id.to_string()], cx);
+        let archived = self
+            .find_env(path)
+            .and_then(|e| e.session_index(id).map(|i| e.sessions[i].settled))
+            .unwrap_or(false);
+        if !on_screen || !archived {
+            return;
+        }
+        // The New session first, so closing the tab doesn't land on a
+        // neighbour or put a blank tab in the archived session's worktree.
+        self.new_session(window, cx);
+        if let Some(index) = self.strip.session_tab(id) {
+            self.remove_tab(index, false, window, cx);
+        }
     }
 
     /// Brings the archived sessions of the environment at `path` back into
