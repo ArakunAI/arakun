@@ -166,10 +166,11 @@ pub fn parse_state(text: &str) -> Option<State> {
 }
 
 /// The status checks the rulesets on `base` require, as GitHub answers
-/// `repos/{repo}/rules/branches/{base}`.
-pub fn parse_ruled(text: &str) -> Vec<String> {
+/// `repos/{repo}/rules/branches/{base}`. None when the answer is not a list
+/// of rules, such as an error.
+pub fn parse_ruled(text: &str) -> Option<Vec<String>> {
     let Ok(Value::Array(rules)) = serde_json::from_str::<Value>(text) else {
-        return Vec::new();
+        return None;
     };
     let mut out: Vec<String> = Vec::new();
     for r in rules
@@ -188,7 +189,7 @@ pub fn parse_ruled(text: &str) -> Vec<String> {
             }
         }
     }
-    out
+    Some(out)
 }
 
 fn gh(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -220,15 +221,14 @@ fn read_state(dir: &Path, repo: &str, number: u64) -> Result<State, String> {
     parse_state(&text).ok_or_else(|| "unexpected answer from GitHub".to_string())
 }
 
-/// Without access to the rules the list is empty: the checks GitHub marks
-/// required on the head still count.
-fn read_ruled(dir: &Path, repo: &str, base: &str) -> Vec<String> {
-    gh(
+/// An error when the rules can't be read: a ruled check that hasn't started
+/// would then be missed, and the pull request marked ready too early.
+fn read_ruled(dir: &Path, repo: &str, base: &str) -> Result<Vec<String>, String> {
+    let text = gh(
         dir,
         &["api", &format!("repos/{repo}/rules/branches/{base}")],
-    )
-    .map(|t| parse_ruled(&t))
-    .unwrap_or_default()
+    )?;
+    parse_ruled(&text).ok_or_else(|| "unexpected answer from GitHub".to_string())
 }
 
 fn names(names: &[String]) -> String {
@@ -309,12 +309,20 @@ where
         .ok_or_else(no_pr_line)?;
     let (number, url) = (view.number, view.url.clone());
     let (repo, _) = parse_url(&url).ok_or_else(no_pr_line)?;
-    let ruled = read_ruled(&target.dir, &repo, &view.base_ref_name);
     let deadline = Instant::now() + wait;
+    let mut ruled: Option<Vec<String>> = None;
     let mut misses = 0;
     loop {
-        let state = match read_state(&target.dir, &repo, number) {
-            Ok(s) => {
+        // The rules are read once; until then a miss counts like one on the
+        // state, and the pull request stays a draft if they can't be read.
+        let read = match &ruled {
+            Some(r) => Ok(Vec::clone(r)),
+            None => read_ruled(&target.dir, &repo, &view.base_ref_name),
+        }
+        .and_then(|r| Ok((r, read_state(&target.dir, &repo, number)?)));
+        let state = match read {
+            Ok((r, s)) => {
+                ruled = Some(r);
                 misses = 0;
                 s
             }
@@ -333,7 +341,7 @@ where
         if !state.draft {
             return Ok(already_line(number, &url));
         }
-        match verdict(&ruled, &state.checks) {
+        match verdict(ruled.as_deref().unwrap_or_default(), &state.checks) {
             Verdict::Passed => break,
             Verdict::Failed(failed) => return Err(failed_line(number, &failed)),
             Verdict::Pending(pending) if Instant::now() >= deadline => {
@@ -448,8 +456,10 @@ mod tests {
                 {"context": "lint"}]}}
         ])
         .to_string();
-        assert_eq!(parse_ruled(&text), ["lint", "tests"]);
-        assert!(parse_ruled(r#"{"message": "Not Found"}"#).is_empty());
+        assert_eq!(parse_ruled(&text).unwrap(), ["lint", "tests"]);
+        assert_eq!(parse_ruled("[]"), Some(Vec::new()));
+        assert_eq!(parse_ruled(r#"{"message": "Not Found"}"#), None);
+        assert_eq!(parse_ruled("not json"), None);
     }
 
     #[test]
