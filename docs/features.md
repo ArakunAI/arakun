@@ -559,6 +559,12 @@ again after a week) in its [data folder](storage-and-env.md).
   such as a screenshot. A tap opens one full screen. The iOS and Android apps render
   a reply's headings, lists, quotes, code blocks and tables, and show a chart or
   diagram as its code.
+  When an agent wrote an artifact, its step has **Open artifact**, on the page and in
+  the iOS and Android apps: the page opens full screen, as one file with its scripts,
+  styles and pictures written in, sent by the computer the session runs on. It runs
+  apart from the phone page and the app, with no access to their sign-in or storage.
+  A page that fetches its data at run time shows without it. The computer needs a
+  version that sends artifacts.
   The page's box completes as the desktop's does: `/` as the first word lists the
   session's commands, and `@` in any word the files of its project. When a project
   has more files than fit, the list says some are missing.
