@@ -7,7 +7,7 @@
 
 import { admin } from "./admin";
 import { beta } from "./beta";
-import { cloudAccess } from "./cloud_access";
+import { accessRequests } from "./access_requests";
 import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
 import { emailAuth } from "./email_auth";
@@ -86,8 +86,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const { pathname } = url;
   try {
     if (pathname.startsWith("/admin/")) return await admin(request, env, url);
-    const cloud = await cloudAccess(request, env, url, ctx);
-    if (cloud) return cloud;
+    // Before teams(), which refuses /teams/access to the account that asks.
+    const asked = await accessRequests(request, env, url, ctx);
+    if (asked) return asked;
     const cloudMachine = await cloudMachines(request, env, url, ctx);
     if (cloudMachine) return cloudMachine;
     const signup = await beta(request, env, url, ctx);

@@ -49,8 +49,8 @@ cloud/
                         PUT|DELETE /admin/users/<account_id>/block,
                         PUT /admin/users/<account_id>/plan, GET /admin/machines,
                         POST /admin/notices, DELETE /admin/notices/<id>,
-                        GET /admin/cloud/requests,
-                        PUT /admin/cloud/requests/<account_id>/grant|decline,
+                        GET /admin/cloud|teams/requests,
+                        PUT /admin/cloud|teams/requests/<account_id>/grant|decline,
                         GET /admin/cloud/machines,
                         POST /admin/cloud/machines/<label>/sleep,
                         PUT|DELETE /admin/cloud/stop,
@@ -63,8 +63,8 @@ cloud/
   src/admin_log.ts      the admin log: record() and GET /admin/log
   src/beta.ts           sign-ups for the phone app betas: GET /beta, POST /beta/<platform>,
                         and the operator's side of them
-  src/cloud_access.ts   requests for cloud access: GET|POST /cloud/access, and the
-                        operator's side of them
+  src/access_requests.ts requests for cloud access and Teams: GET|POST /cloud/access,
+                        GET|POST /teams/access, and the operator's side of them
   src/cloud_machine.ts  the CloudMachine Durable Object: one container running
                         arakun-server per cloud machine, its key, start, sleep and wake
   src/cloud_machines.ts the account's cloud machines: /cloud/machines, /cloud/usage,
@@ -892,7 +892,7 @@ account asks for it rather than getting it at sign-in. The app calls
 `POST /cloud/access`; the request keeps what GitHub's public profile said about the
 account then (when it was made, public repositories, followers, following) for the
 review. One request per GitHub account. A declined account may ask again after
-30 days (`DECLINE_COOLDOWN_DAYS` in `src/cloud_access.ts`). Revoking the `cloud`
+30 days (`DECLINE_COOLDOWN_DAYS` in `src/access_requests.ts`). Revoking the `cloud`
 flag of a granted account lets it ask again; to keep someone out, block the account.
 
 Asking needs a GitHub account linked to the Arakun account, since the review reads
@@ -901,7 +901,8 @@ make again. Making or waking a cloud environment needs one too, and so does Line
 delegation: linking a Linear account, and an issue reaching the delegator's computer.
 Without one the answer is a 403 with `{"error": "github required"}`, and
 `GET /cloud/access` says `"github": false`; the app then offers to link GitHub in
-Settings › Account. The phone, Teams and paid plans don't need it.
+Settings › Account. The phone, Teams and paid plans don't need it, but asking for
+Teams does, for the same review.
 
 With `CLOUD_REQUESTS_WEBHOOK` set, each new request is posted to that Discord
 webhook: the login, the GitHub ID, the account's age, public repositories and
@@ -919,6 +920,18 @@ auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<yo
 auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<you>"}' \
   "https://<host>/admin/cloud/requests/<account_id>/decline"
 ```
+
+## Teams access
+
+Teams works for an account with the `teams` flag, or one a team took in (an
+invite, a member or a pending approval). An account with neither asks for it the
+way it asks for cloud access, with the same code and rules: `GET|POST /teams/access`
+in the app, its own table (`teams_access_requests`), a GitHub account linked, 30
+days after a decline. A grant sets the `teams` flag. An account that joins a team
+reads as granted and need not ask. New requests go to the same
+`CLOUD_REQUESTS_WEBHOOK`, as "Teams access request". The admin panel lists them
+under Teams access; with curl, the routes are those of cloud access under
+`/admin/teams/requests`.
 
 ## Cloud machines
 
@@ -1486,6 +1499,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `DELETE /admin/users/<account_id>/sessions` with `ADMIN_SECRET` | Ends all the user's sessions: `200 {account_id, closed}`, with how many ended. |
 | `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `401` without a session. |
 | `POST /cloud/access` with the session, `{"reason"?: "..."}` | Asks for cloud access: `201` with the same shape, `pending`. `400` for a reason over 500 characters, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
+| `GET /teams/access`, `POST /teams/access` with the session | The same, for Teams. `granted` also for an account a team took in. |
 | `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
 | `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. `400` for a name not of 1 to 100 characters, `409` when the account has a cloud machine already or as many machines as its plan allows. |
 | `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `503` without containers. |

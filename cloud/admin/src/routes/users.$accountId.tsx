@@ -21,7 +21,7 @@ import {
   useUnblock,
   userQuery,
 } from "../queries";
-import type { NoticeRow, UserDetail } from "../types";
+import type { AccessRequest, NoticeRow, UserDetail } from "../types";
 
 export const Route = createFileRoute("/users/$accountId")({
   component: UserRoute,
@@ -100,7 +100,7 @@ function Unknown({ id }: { id: number }) {
 }
 
 function Known({ id, detail }: { id: number; detail: UserDetail }) {
-  const { user, sessions, machines, cloud_request: request, notices } = detail;
+  const { user, sessions, machines, cloud_request, teams_request, notices } = detail;
   return (
     <>
       <div className="page-head">
@@ -180,16 +180,8 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
         )}
       </section>
 
-      {request && (
-        <section className="section">
-          <h2>Cloud access request</h2>
-          <p>
-            {request.status}, asked <Time at={request.requested_at} />
-            {request.decided_by ? ` · by ${request.decided_by}` : ""}
-          </p>
-          {request.reason ? <p className="reason">{request.reason}</p> : <p className="muted">No reason given</p>}
-        </section>
-      )}
+      {cloud_request && <Request title="Cloud access request" request={cloud_request} />}
+      {teams_request && <Request title="Teams access request" request={teams_request} />}
 
       <section className="section">
         <h2>Notices</h2>
@@ -230,5 +222,18 @@ function Notice({ notice: n }: { notice: NoticeRow }) {
         · read by {n.reads}
       </span>
     </li>
+  );
+}
+
+function Request({ title, request }: { title: string; request: AccessRequest }) {
+  return (
+    <section className="section">
+      <h2>{title}</h2>
+      <p>
+        {request.status}, asked <Time at={request.requested_at} />
+        {request.decided_by ? ` · by ${request.decided_by}` : ""}
+      </p>
+      {request.reason ? <p className="reason">{request.reason}</p> : <p className="muted">No reason given</p>}
+    </section>
   );
 }

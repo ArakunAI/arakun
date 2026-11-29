@@ -131,8 +131,8 @@ namespace_id = "1023"
   limit = 600
   period = 60
 
-# Each request for cloud access asks GitHub about the account: 5 a minute per
-# user is room for retries and none for a script.
+# Each request for cloud access or Teams asks GitHub about the account: 5 a
+# minute per user and kind is room for retries and none for a script.
 [[ratelimits]]
 name = "CLOUD_ACCESS_LIMIT"
 namespace_id = "1007"

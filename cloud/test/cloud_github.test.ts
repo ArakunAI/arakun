@@ -4,7 +4,7 @@
 // traffic goes through, against a fake GitHub App API.
 import { env, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CLOUD_FLAG } from "../src/cloud_access";
+import { CLOUD_FLAG } from "../src/access_requests";
 import { ANONYMOUS_MS, appJwt, basicAuth, GitHubGit, installUrl, parseGitRequest, pkcs1ToPkcs8, TOKEN_MARGIN_MS, TokenCache } from "../src/cloud_github";
 import { MachineLife, newMachineKey, type MachineRecord } from "../src/cloud_machine";
 import { fromB64url } from "../src/util";

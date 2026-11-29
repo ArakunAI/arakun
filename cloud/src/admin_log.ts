@@ -21,6 +21,8 @@ export type LogAction =
   | "notice.delete"
   | "cloud.grant"
   | "cloud.decline"
+  | "teams.grant"
+  | "teams.decline"
   | "cloud.machine.sleep"
   | "cloud.stop_all"
   | "cloud.resume_all"

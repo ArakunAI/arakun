@@ -4,7 +4,7 @@
 // with a stand-in for `ctx.container`. The tests run without containers.
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { CLOUD_FLAG } from "../src/cloud_access";
+import { CLOUD_FLAG } from "../src/access_requests";
 import {
   BACKSTOP_MS,
   CHECK_MS,

@@ -2,7 +2,7 @@
 // Sign-ups for the phone app betas: an account signs up, the operator admits by hand.
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { DECLINE_COOLDOWN_DAYS } from "../src/cloud_access";
+import { DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
 import worker from "../src/index";
 import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, webhook } from "./helpers";
 

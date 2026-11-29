@@ -39,7 +39,7 @@
 
 import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
-import { CLOUD_FLAG, githubRequired, hasGitHub } from "./cloud_access";
+import { CLOUD_FLAG, githubRequired, hasGitHub } from "./access_requests";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
 import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, type Limit } from "./cloud_meter";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
