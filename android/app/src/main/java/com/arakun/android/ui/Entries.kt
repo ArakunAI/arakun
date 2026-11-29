@@ -210,20 +210,20 @@ fun Fold(
 private fun ToolView(tool: Entry.Tool) {
     val openArtifact = LocalOpenArtifact.current
     val artifact = tool.artifact
-    if (artifact == null || openArtifact == null) {
-        ToolFold(tool)
-        return
-    }
+    // One shape for every row, so the fold keeps its open state when the
+    // edit finishes and the page arrives.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ToolFold(tool)
-        OutlineButton(
-            onClick = { openArtifact(artifact) },
-            modifier = Modifier
-                .padding(start = 25.dp)
-                .semantics { contentDescription = "Open artifact $artifact" },
-        ) {
-            BrandIcon(R.drawable.ic_file01, 14.dp, LocalContentColor.current)
-            Text("Open artifact", maxLines = 1)
+        if (artifact != null && openArtifact != null) {
+            OutlineButton(
+                onClick = { openArtifact(artifact) },
+                modifier = Modifier
+                    .padding(start = 25.dp)
+                    .semantics { contentDescription = "Open artifact $artifact" },
+            ) {
+                BrandIcon(R.drawable.ic_file01, 14.dp, LocalContentColor.current)
+                Text("Open artifact", maxLines = 1)
+            }
         }
     }
 }
