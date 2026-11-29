@@ -36,6 +36,30 @@ struct Read {
     applied: Vec<FixRecord>,
     /// Reading it failed, so the panel stops saying it is reading.
     failed: bool,
+    /// The main checkout of the session's repository, or its folder outside
+    /// one: where its server fixes apply, for the whole project.
+    root: Option<PathBuf>,
+}
+
+/// The main checkout of the repository `cwd` is in. Blocking: runs git.
+fn repo_root(cwd: &Path) -> Option<PathBuf> {
+    crate::git::worktrees(cwd)
+        .ok()?
+        .into_iter()
+        .find(|w| w.is_main)
+        .map(|w| w.path)
+}
+
+/// Where a fix applies and what else it covers: a server fix in the whole
+/// project (its main checkout, with the session's own folder too, which may
+/// be an environment or a subfolder); the rest where the session ran.
+fn fix_folders(fix: &Fix, cwd: &Path, root: Option<&Path>) -> (PathBuf, Vec<PathBuf>) {
+    match (fix, root) {
+        (Fix::ServerOff { .. }, Some(root)) if root != cwd => {
+            (root.to_path_buf(), vec![cwd.to_path_buf()])
+        }
+        _ => (cwd.to_path_buf(), Vec::new()),
+    }
 }
 
 /// The shell's state for the popover. Reports are kept per Claude Code
@@ -193,10 +217,13 @@ impl Shell {
             let read = cx
                 .background_spawn(crate::guard::task_or(
                     async move {
+                        let report = crate::usage_where::session_report(&id).map(Arc::new);
+                        let root = report.as_ref().and_then(|r| repo_root(&r.cwd));
                         Some(Read {
-                            report: crate::usage_where::session_report(&id).map(Arc::new),
+                            report,
                             applied: context_fix::applied(),
                             failed: false,
+                            root,
                         })
                     },
                     |_| None,
@@ -214,6 +241,7 @@ impl Shell {
                             report: None,
                             applied: Vec::new(),
                             failed: true,
+                            root: None,
                         });
                     }
                 }
@@ -238,18 +266,18 @@ impl Shell {
         let Some((session, _)) = self.coach_target(cx) else {
             return;
         };
-        let Some(report) = self
-            .coach
-            .reads
-            .get(&session)
-            .and_then(|r| r.report.clone())
-        else {
+        let Some(read) = self.coach.reads.get(&session) else {
+            return;
+        };
+        let root = read.root.clone();
+        let Some(report) = read.report.clone() else {
             return;
         };
         let Some(f) = report.findings.get(finding) else {
             return;
         };
-        let (fix, folder) = (f.fix.clone(), report.cwd.clone());
+        let fix = f.fix.clone();
+        let (folder, also) = fix_folders(&fix, &report.cwd, root.as_deref());
         self.coach.confirm = None;
         self.coach.working = Some(finding);
         cx.notify();
@@ -257,7 +285,8 @@ impl Shell {
             let done = cx
                 .background_spawn(crate::guard::task_or(
                     async move {
-                        context_fix::apply(&fix, &folder, Reach::Folder).map_err(|e| e.to_string())
+                        context_fix::apply_with(&fix, &folder, Reach::Folder, &also)
+                            .map_err(|e| e.to_string())
                     },
                     |_| Err("Arakun hit an error.".to_string()),
                 ))
@@ -488,10 +517,11 @@ impl Shell {
                 .child(ui::menu_divider())
                 .child(ui::menu_heading("To fix"));
             let applied = read.map(|r| r.applied.as_slice()).unwrap_or_default();
+            let root = read.and_then(|r| r.root.as_deref());
             for (i, f) in report.findings.iter().enumerate() {
                 let record = applied
                     .iter()
-                    .find(|r| r.fix == f.fix && r.cwd == report.cwd)
+                    .find(|r| r.fix == f.fix && fix_folders(&f.fix, &report.cwd, root).0 == r.cwd)
                     .map(|r| r.id.clone());
                 panel = panel.child(self.render_coach_finding(i, f, record, cx));
             }
@@ -638,6 +668,31 @@ mod tests {
             "~/.claude/CLAUDE.md"
         );
         assert_eq!(short_path("/etc/CLAUDE.md", cwd, home), "/etc/CLAUDE.md");
+    }
+
+    #[test]
+    fn a_server_fix_covers_the_whole_project_and_the_session_folder() {
+        let server = Fix::ServerOff {
+            name: "figma".into(),
+            plugin: None,
+        };
+        let skills = Fix::SkillsOff {
+            names: vec!["a".into()],
+        };
+        let (env, root) = (Path::new("/w/app-env"), Path::new("/w/app"));
+        assert_eq!(
+            fix_folders(&server, env, Some(root)),
+            (root.to_path_buf(), vec![env.to_path_buf()])
+        );
+        assert_eq!(
+            fix_folders(&server, root, Some(root)),
+            (root.to_path_buf(), vec![])
+        );
+        assert_eq!(fix_folders(&server, env, None), (env.to_path_buf(), vec![]));
+        assert_eq!(
+            fix_folders(&skills, env, Some(root)),
+            (env.to_path_buf(), vec![])
+        );
     }
 
     #[test]
