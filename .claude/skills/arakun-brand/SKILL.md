@@ -119,7 +119,8 @@ The same rules cover the app, the docs, notifications and the site.
 | Open pull request | Let's ship it! |
 
 A button label names the action it does. A notification says agent, place and
-what it needs.
+what it needs. For the words in the app itself (labels, tooltips, errors, empty
+states, notices), follow the `ui-copy` skill.
 
 ## Applications
 

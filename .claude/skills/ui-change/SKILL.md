@@ -53,6 +53,8 @@ cargo test --locked --no-default-features design_lint
 Fix what it reports with the token it names. Don't add a file to its `EXEMPT`
 list.
 
+Labels, tooltips, errors and other text in the view follow the `ui-copy` skill.
+
 ## Motion
 
 Anything that animates follows "Motion" in CONTRIBUTING.md: a named duration
