@@ -347,9 +347,9 @@ rotations and approvals from then on.
 
 ## Membership log
 
-Not served yet. This is the format the Worker and the clients adopt next
-([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they do, the rules
-above hold and the server's rows are all there is.
+The Worker stores, checks and serves the log (below). Arakun clients do not sign
+or check it yet ([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they
+do, the rules above hold and the server's rows are all there is.
 
 Each team keeps a log of who is in it and with which role. Every change to that is
 an entry signed by a device, and every entry chains to the one before it. A
@@ -422,6 +422,41 @@ A team made before the log has none. An owner moves it onto the log by signing t
 roster as it is: a `create` for themselves, an `add` for each other member with
 the first device they review, and a `role` for each member who is not a `member`.
 Until then, its members are what the server says, as in v1.
+
+### On the server
+
+- `GET /teams/<team_id>/log` (member) → `{ entries: [Entry, ...], devices: {
+  "<github_id>": [device row, ...] }, more }`: the entries oldest first, at most
+  1,000, and `more` true when there are more. `?after=<seq>` starts after that
+  entry, so a client reads only what came after the head it pinned. `devices`
+  holds every device of each user an entry in the page names, as `by` or
+  `subject`, as `GET /users/<id>/devices` lists them. That list leaves out
+  people who left the team, and a client that joins later must still check the
+  entries they signed. A client checks these rows against the first device the
+  log pinned, so it need not trust them. `GET /teams/<team_id>` carries
+  `log_head`: `{ seq, hash }` of the newest entry, or `null` for a team with no log.
+- A membership change takes its entry as `"entry"` in the body: `POST /teams`
+  (`create`), approve (`add`), `PUT .../members/<github_id>` (`role`), and
+  `DELETE .../members/<github_id>` (`remove`, or `leave` for the caller's own
+  row; a DELETE with a JSON body). For `POST /teams` the entry's `team_id`, a
+  ULID the client picks, becomes the team's ID (`409` if a team has it). The
+  Worker checks the entry is the change the request makes and is signed by the
+  caller (`400` otherwise), its `seq` and `prev` follow the newest entry
+  (`409`: fetch the log and sign again), the signer may make the change by the
+  table above (`403`), its signature checks out against a device of the signer,
+  and a `create` or `add` names the first device of its subject with that
+  device's `enc_pub` (`400`). It appends the entry in the same batch as the
+  change, only while the log still ends where it checked it, so the two land
+  together or not at all.
+- A team with a log answers a change without an entry `409`. A team with no log
+  takes changes without one, as in v1, and answers one with an entry `409`.
+- An owner moves a team onto the log with `POST /teams/<team_id>/log
+  { "entries": [Entry, ...] }` → `200 { seq, hash }` of the newest entry. The
+  entries start with the owner's `create` and must leave the team with the
+  members and roles it has now (`409` otherwise: fetch the team and sign again),
+  checked again as they are written. `409` if the team has a log already, `403`
+  for anyone but an owner.
+- A change that would add entry 10,000 is refused with `409`.
 
 ## Channels and messages
 

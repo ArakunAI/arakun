@@ -323,6 +323,7 @@ describe("teams", () => {
       rotation_pending: false,
       roster_epoch: 1,
       keyed_epoch: 1,
+      log_head: null,
       members: [{ github_id: u.id, login: "octocat", role: "owner", joined_at: expect.any(Number), first_key_epoch: 1 }],
       channels: [],
     });

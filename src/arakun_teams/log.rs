@@ -702,6 +702,41 @@ mod tests {
         assert_eq!(e.hash().len(), 43);
     }
 
+    /// Entries WebCrypto signed, as the Worker checks them
+    /// (`testdata/vectors.mjs --log`): the same text, hash and signature here.
+    #[test]
+    fn webcrypto_entries_sign_and_hash_the_same_text() {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("testdata/vectors.json")).unwrap();
+        let log = &v["log"];
+        let entries: Vec<Entry> = serde_json::from_value(log["entries"].clone()).unwrap();
+        assert_eq!(entries.len(), 2);
+        for (i, e) in entries.iter().enumerate() {
+            assert_eq!(e.signed(), log["signed"][i].as_str().unwrap());
+            assert_eq!(e.hash(), log["hashes"][i].as_str().unwrap());
+        }
+        let field = |k: &str| v["sender"][k].as_str().unwrap().to_string();
+        let sender = DeviceRow {
+            device_id: field("device_id"),
+            sig_pub: field("sig_pub"),
+            enc_pub: field("enc_pub"),
+            name: "laptop".into(),
+            created_at: 1,
+            endorsed_by: None,
+            endorsement_sig: None,
+        };
+        let github_id = v["github_id"].as_u64().unwrap();
+        let devices = HashMap::from([(github_id, vec![sender])]);
+        let team_id = v["team_id"].as_str().unwrap();
+        let state = replay(team_id, &entries, &devices, None).unwrap();
+        assert_eq!(state.role(github_id), Some(Role::Owner));
+        assert_eq!(state.role(github_id + 1), Some(Role::Member));
+        assert_eq!(
+            state.member(github_id + 1).unwrap().first_device.device_id,
+            v["recipient"]["device_id"].as_str().unwrap()
+        );
+    }
+
     #[test]
     fn only_owners_and_admins_change_who_is_in() {
         let (o, m, x) = (person(1), person(2), person(3));

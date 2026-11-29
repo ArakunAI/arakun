@@ -34,6 +34,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM invite_refusals"),
     env.DB.prepare("DELETE FROM invites"),
     env.DB.prepare("DELETE FROM pending"),
+    env.DB.prepare("DELETE FROM team_log"),
     env.DB.prepare("DELETE FROM members"),
     env.DB.prepare("DELETE FROM teams"),
     env.DB.prepare("DELETE FROM devices"),

@@ -1650,9 +1650,11 @@ answers, is the account ID (see PROTOCOL.md), except in the answer to an invite.
 | --- | --- | --- |
 | `POST /devices` `{sig_pub, enc_pub, name, endorsement}` | anyone | `201 {device_id}`, `200` if registered already. `400` for a bad key, name or endorsement; `409` if another account has the key, or past the plan's devices (20 on `free`), or while a team of the account has 500 devices. |
 | `GET /users/<github_id>/devices` | the user, or someone in a team with them | `200 [{device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig}]` |
-| `POST /teams` `{name}` | the `teams` flag | `201 {team_id, epoch: 1}`; the caller is the owner. `403` without the flag itself, `409` if the caller is in as many teams as the plan allows (50 on `free`) already. |
+| `POST /teams` `{name, entry?}` | the `teams` flag | `201 {team_id, epoch: 1}`; the caller is the owner. With the log's `create` as `entry`, its `team_id` is the team's (`409` if taken). `403` without the flag itself, `409` if the caller is in as many teams as the plan allows (50 on `free`) already. |
 | `GET /teams` | anyone | `200 [{team_id, name, role, epoch, rotation_pending}]` |
-| `GET /teams/<team_id>` | member | `200 {team_id, name, epoch, keyed_epoch, rotation_pending, members, channels}` |
+| `GET /teams/<team_id>` | member | `200 {team_id, name, epoch, keyed_epoch, rotation_pending, log_head, members, channels}`; `log_head` is `{seq, hash}` or `null` for a team with no log. |
+| `GET /teams/<team_id>/log?after=<seq>` | member | `200 {entries, devices, more}`: the membership log, at most 1,000 entries, and the devices of everyone they name. |
+| `POST /teams/<team_id>/log` `{entries}` | owner | `200 {seq, hash}`: a team with no log moves onto it. `409` if the entries do not describe its members as they are, or it has a log already. |
 | `POST /teams/<team_id>/invites` `{github_login}` | admin | `201 {invite_id, expires_at, github_id, login, invitee_state}`, 7 days, for the GitHub user who has the login now. `404` if none has it, `502` if GitHub could not be asked, `409` if a member or pending already. |
 | `GET /teams/<team_id>/invites` | admin | `200 [{invite_id, login, invited_by_login, created_at, expires_at, invitee_state}]`, open ones, newest first. `invitee_state` is `no_account` (never signed in), `not_enabled` (no Teams) or `ready`; only `ready` sees the invite. |
 | `DELETE /teams/<team_id>/invites/<invite_id>` | admin | `204`. `404` if the team has no such open invite. |
@@ -1673,6 +1675,11 @@ answers, is the account ID (see PROTOCOL.md), except in the answer to an invite.
 | `PUT /teams/<team_id>/channels/<channel_id>` `{name_ct}` | admin | `200 {channel_id}`: the name sealed again with the newest key, or a new name. `409` if that key changed meanwhile. |
 | `GET /teams/<team_id>/channels/<channel_id>/ws` | member, device | `101`, the channel's socket. `426` without `Upgrade: websocket`. |
 | `GET /teams/<team_id>/channels/<channel_id>/messages?after=<seq>&limit=<n>` | member, device | `200 [{seq, at, message}]`, oldest first; `limit` 1 to 200. |
+
+On a team with a membership log, approve, `PUT .../members/...` and
+`DELETE .../members/...` need the change's signed `entry` in the body (`409`
+without), and a change that would add entry 10,000 is refused with `409`. See
+"Membership log" in PROTOCOL.md.
 
 A channel keeps at most 10,000 messages. A send that makes it more than
 10,000 drops the oldest, so the newest 9,000 stay. If the first history row has a
