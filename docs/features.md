@@ -953,7 +953,10 @@ again after a week) in its [data folder](storage-and-env.md).
   own, so a page of one cannot read another's. A page can load Arakun's kit for scenes in real 3D: you turn
   them with the mouse, switch between the line and the lit drawing, play them or step
   through them, and save a PNG, an SVG or a WebM from the page's own bar. Two scenes
-  ship as examples. Agents in any project read the
+  ship as examples. The kit also draws charts and dashboards from numbers, and
+  documents and slides from Markdown, in the same two looks: point at a chart or use
+  the arrow keys for exact values, move through slides with the arrow keys, and print
+  a document or a deck to PDF. A dashboard, a report and a deck ship as examples. Agents in any project read the
   guide with `arakun artifact docs` and check a page with `arakun artifact check`.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the

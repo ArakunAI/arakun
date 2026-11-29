@@ -18,7 +18,8 @@ one that ships with Arakun means the file already holds it; edit it in place.
 
 `arakun artifact example hello` prints a complete plain page that ships with
 Arakun; `example orrery` and `example billing` print scenes drawn with the
-kit. Copy their structure.
+kit, and `example dashboard`, `example report` and `example deck` a
+dashboard, a document and slides. Copy their structure.
 
 ## The kit
 
@@ -45,9 +46,58 @@ from all sides. Write the page's own script as `<script type="module">`: in a
 classic script `const { top } = arakun` is a syntax error, because
 `window.top` exists.
 
+### Charts, dashboards, documents and slides
+
+The kit also makes the pages that are numbers and words. Pick by what the
+reader needs:
+
+- **`arakun.chart({ type, title, unit, labels, series })`** when the point is
+  a comparison or a trend: `bar` (also `stacked`, `horizontal`), `line`,
+  `area`, `pie`. One chart can be the whole page. One number is not a
+  chart: use a stat.
+- **`arakun.dashboard({ title, columns }, [...])`** with `arakun.stat({ label,
+  value, unit, delta, spark })` tiles and charts when there are several
+  numbers to watch together. Lead with the three or four stats that matter.
+- **`arakun.doc("#id", { toc: true })`** for a report, a design note, a
+  summary: text with headings, tables, code and charts in it. It prints as a
+  clean PDF.
+- **`arakun.slides("#id")`** when it will be presented: the same Markdown,
+  a line of `---` between slides, arrow keys, one slide per printed page.
+
+Write the Markdown of a document or a deck in a script the browser does not
+run, and name it:
+
+````html
+<script src="/_kit/kit.js"></script>
+<script type="text/markdown" id="report">
+# Cold start report
+
+The app took **2.4 seconds** to open. Now it takes 0.9.
+
+```chart
+title: Cold start
+unit: ms
+Before: 2410
+After: 890
+```
+</script>
+<script type="module">
+arakun.doc("#report", { toc: true });
+</script>
+````
+
+Nothing in it needs escaping, with one exception: the text `</script`
+cannot appear inside. A fenced `chart` block is the JSON of a chart spec or
+lines of `label: value`. HTML written in the Markdown is shown as text, so
+lay things out with Markdown, not with tags. These pages follow the look
+switch in the bar, so do not add `prefers-color-scheme` styles to them, and
+give a chart real labels and a `unit`: the kit does the ticks, the legend,
+the tooltip and the table for screen readers.
+
 `arakun artifact docs` prints the kit's guide after this one: every option,
-the differences from the old Rhai scenes, and the hooks (`arakun.ready`,
-`arakun.capture`, `arakun.errors`). The shapes and motion helpers have the
+the differences from the old Rhai scenes, the options of charts, stats,
+documents and slides, and the hooks (`arakun.ready`, `arakun.capture`,
+`arakun.errors`). The shapes and motion helpers have the
 names and arguments of `arakun iso docs`. Export writes the kit into the
 page, so a scene still opens anywhere as one file.
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q3 review</title>
+<meta name="description" content="Seven slides on the third quarter: growth, speed, what shipped and what comes next.">
+<script src="/_kit/kit.js"></script>
+<!-- A deck is Markdown: a line that is exactly three dashes starts the next slide. -->
+<script type="text/markdown" id="deck">
+# Q3 review
+
+Growth, speed, and what comes next. October 2026.
+
+---
+
+## The quarter in three lines
+
+- Weekly active teams grew **49%**, most of it in the cloud
+- Cold start fell from 2.4 seconds to **0.9**
+- Artifacts shipped, and one team in three already uses them
+
+---
+
+## Weekly active teams
+
+```chart
+{
+  "type": "line",
+  "labels": ["Jul 7", "Jul 14", "Jul 21", "Jul 28", "Aug 4", "Aug 11", "Aug 18", "Aug 25", "Sep 1", "Sep 8", "Sep 15", "Sep 22"],
+  "series": [
+    { "name": "Desktop", "data": [1840, 1910, 1985, 2040, 2120, 2090, 2210, 2330, 2395, 2480, 2610, 2745] },
+    { "name": "Cloud", "data": [420, 465, 520, 610, 690, 760, 815, 930, 1040, 1180, 1290, 1425] }
+  ]
+}
+```
+
+---
+
+## Where cold start went
+
+| Phase | Before | After |
+|:--|--:|--:|
+| Load binary | 380 ms | 350 ms |
+| Read settings | 140 ms | 45 ms |
+| Start browser | 1,240 ms | 0 ms |
+| Restore sessions | 470 ms | 330 ms |
+| First frame | 180 ms | 165 ms |
+| **Total** | **2,410 ms** | **890 ms** |
+
+---
+
+## One setting brings the old start back
+
+The browser now starts when the first page opens. Teams that open a page in every session can turn that off:
+
+```toml
+[browser]
+# Start the browser with the app, as before 0.42.
+preload = true
+```
+
+---
+
+## What people said
+
+> I stopped noticing the launch. That is the best thing I can say about a launch.
+
+Design partner interview, September
+
+---
+
+## Next quarter
+
+1. Share an artifact with a link
+2. Cloud machines that wake in under two seconds
+3. The phone app out of beta
+
+Questions: [team@example.com](mailto:team@example.com)
+</script>
+<script type="module">
+arakun.slides("#deck");
+</script>

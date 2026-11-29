@@ -107,14 +107,24 @@ through the Guide steps. Exports SVG.
 
 Bar, line, area and pie, plus `arakun.stat` tiles and `arakun.dashboard` to lay
 several out. Drawn as SVG in the look's colors, with a legend, axis labels and
-values on hover.
+values on hover. The arrow keys reach every point, and a table of the numbers
+is in the page for screen readers. A chart exports itself as SVG and PNG.
 
 ### Documents and slides: `arakun.doc(markdown)` and `arakun.slides(markdown)`
 
 Markdown rendered in the look: headings, lists, tables, code, images, and
-fenced `chart` / `mermaid` blocks drawn by the kit. `slides` splits on `---`,
-one slide per screen, with arrow keys and the Guide steps. Both print cleanly
-(the browser's Save as PDF).
+fenced `chart` / `mermaid` blocks drawn by the kit. The parser is the kit's
+own, a CommonMark subset, and passes no HTML through: Markdown may come from
+anywhere. The comfortable place for the text is a
+`<script type="text/markdown" id="…">`, given as `"#id"`. `slides` splits on
+lines that are exactly `---`, one slide per screen on a 16:9 stage, with arrow
+keys, the place kept in the address (`#3`), and previous, next and "3 / 12" in
+the bar where a guided scene has its steps. Slides have no Guide mode of their
+own. Both print cleanly and light (the browser's Save as PDF).
+
+For these kinds `arakun.capture({ width })` is the page without the bar, and
+for slides `arakun.capture({ width, slide })` one slide. `arakun.kind` says
+`"chart"`, `"dashboard"`, `"doc"` or `"slides"`.
 
 ## The app
 

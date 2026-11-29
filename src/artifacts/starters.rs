@@ -21,6 +21,19 @@ pub const ALL: &[Starter] = &[
         file: "billing.html",
         source: include_str!("../../artifacts-kit/examples/billing.html"),
     },
+    // Pages made of numbers and words: stats and charts, a report, a deck.
+    Starter {
+        file: "dashboard.html",
+        source: include_str!("../../artifacts-kit/examples/dashboard.html"),
+    },
+    Starter {
+        file: "report.html",
+        source: include_str!("../../artifacts-kit/examples/report.html"),
+    },
+    Starter {
+        file: "deck.html",
+        source: include_str!("../../artifacts-kit/examples/deck.html"),
+    },
 ];
 
 /// A starter by its file name, with or without `.html`.
