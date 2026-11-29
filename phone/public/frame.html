@@ -3,7 +3,8 @@
   Where the phone shows an artifact: a page an agent wrote. It is served with
   its own policy, `sandbox allow-scripts`, so it runs in an origin of its own
   and can reach nothing of the phone page (its keys, its storage, its
-  socket). The phone page posts the artifact here; it replaces this page.
+  socket). Once this page has loaded, the phone page posts the artifact here
+  once; it replaces this page.
 -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -16,5 +17,4 @@
     document.write(ev.data.html);
     document.close();
   });
-  parent.postMessage({ type: "artifact-frame" }, "*");
 </script>
