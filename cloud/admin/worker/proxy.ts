@@ -11,7 +11,7 @@ import { error } from "./util";
 const MAX_BODY = 4096;
 /// A grant or a decline is recorded under the operator's login, whatever the
 /// page sent.
-const DECISION = /^cloud\/requests\/[^/]+\/(grant|decline)$/;
+const DECISION = /^(cloud|teams|artifacts)\/requests\/[^/]+\/(grant|decline)$/;
 
 /// /api/<rest> → the cloud Worker's /admin/<rest>, as the operator.
 export async function proxy(request: Request, env: Env, op: Operator): Promise<Response> {

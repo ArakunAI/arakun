@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The requests for one kind of access, by status, with grant and decline:
-// the Cloud access screen (/) and the Teams access screen (/teams).
+// the Cloud access screen (/), the Teams access screen (/teams) and the
+// Artifact sharing screen (/artifacts).
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Confirm } from "./Confirm";
@@ -20,9 +21,10 @@ export function validateAccessSearch(search: Record<string, unknown>): AccessSea
 }
 
 /// What differs between the kinds.
-const KINDS: Record<AccessKind, { title: string; to: "/" | "/teams"; chip: string }> = {
+const KINDS: Record<AccessKind, { title: string; to: "/" | "/teams" | "/artifacts"; chip: string }> = {
   cloud: { title: "Cloud access", to: "/", chip: "has cloud access" },
   teams: { title: "Teams access", to: "/teams", chip: "has Teams" },
+  artifacts: { title: "Artifact sharing", to: "/artifacts", chip: "can share artifacts" },
 };
 
 const TABS: { status: RequestStatus; label: string; empty: string }[] = [

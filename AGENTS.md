@@ -180,6 +180,7 @@ cargo test --locked --no-default-features <module>   # only the modules you touc
 # cloud/ or phone/ changed
 (cd cloud && npm ci && npm run check)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
+(cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 # phone/ changed: commit the rebuilt phone/dist with it
 (cd phone && npm ci && npm test && npm run build)
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it

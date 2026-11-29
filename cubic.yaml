@@ -238,6 +238,13 @@ reviews:
         The admin Worker in `cloud/admin` signs operators in with GitHub and forwards `/api/*` to the cloud Worker's `/admin/*` routes with `ADMIN_SECRET`, which only this Worker holds. Check that every `/api` request has a valid session whose GitHub ID is on `ADMIN_GITHUB_IDS` (`readSession`) before anything is forwarded, and that every request other than GET and HEAD compares `Origin` with the request's own origin.
         Only the listed headers go to the cloud Worker (`Authorization`, `Content-Type`, `X-Arakun-Operator-Id`, `X-Arakun-Operator-Login`), the last two from the session and never from the client; flag any change that passes on the client's `Cookie`, `Authorization` or other headers, or its path without the checks.
         `ADMIN_SECRET`, GitHub tokens and sessions must never reach a response, a cookie the browser can read or a log. There is no way in without GitHub in any build: flag any dev bypass, default operator or skipped check. No GitHub IDs of real people belong in the repository; tests use IDs such as 1001. A new route needs a test in `cloud/admin/test`.
+    - name: Artifacts Worker (shared artifacts)
+      include:
+        - "cloud/artifacts/**"
+        - "cloud/src/artifact_shares.ts"
+      description: |
+        The artifacts Worker in `cloud/artifacts` serves artifacts people shared by link at `artifacts.arakun.dev/<id>`: HTML and script we did not write, on a host under `arakun.dev`. Every answer that carries a shared page (`/raw/<id>`) must have a `Content-Security-Policy` with `sandbox` and without `allow-same-origin` or `allow-top-navigation`, so the page never gets this host's origin; the frame in `src/routes/$id.tsx` uses the same list. Flag any route that serves stored bytes without that policy, with a `Content-Type` taken from the stored object, or with a cache lifetime that would keep a removed share showing.
+        This Worker only reads the R2 bucket. Flag any write, delete or list of the bucket, any binding to D1, a secret or the cloud Worker, any cookie it sets or reads, and any route that lists shares or lets an ID be guessed. Only the cloud Worker writes (`cloud/src/artifact_shares.ts`): sharing must go through `session()` with the `artifacts` flag, the rate limit, the size limit and the per-account limit checked in the statement that writes; removing must check the share is the account's own. The share ID comes only from `newShareId` (120 random bits). A new route needs a test in `cloud/artifacts/test` or `cloud/test`.
     - name: Control socket and formats stored on disk
       include:
         - "src/control.rs"

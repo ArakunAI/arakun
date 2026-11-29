@@ -21,6 +21,8 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM beta_signups"),
     env.DB.prepare("DELETE FROM cloud_access_requests"),
     env.DB.prepare("DELETE FROM teams_access_requests"),
+    env.DB.prepare("DELETE FROM artifact_access_requests"),
+    env.DB.prepare("DELETE FROM artifact_shares"),
     env.DB.prepare("DELETE FROM notice_reads"),
     env.DB.prepare("DELETE FROM notices"),
     env.DB.prepare("DELETE FROM cloud_usage"),

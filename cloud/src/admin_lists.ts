@@ -11,7 +11,7 @@
 //
 // A session's token hash never leaves the Worker.
 
-import { CLOUD, TEAMS, requestFor } from "./access_requests";
+import { ARTIFACTS, CLOUD, TEAMS, requestFor } from "./access_requests";
 import { BUILT_IN } from "./relay/limits";
 import { ACCOUNT_OF_GITHUB, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, error, type Env } from "./util";
 
@@ -117,6 +117,7 @@ export async function getUser(env: Env, idText: string): Promise<Response> {
     machines: machines!.results,
     cloud_request: await requestFor(env, CLOUD, id),
     teams_request: await requestFor(env, TEAMS, id),
+    artifacts_request: await requestFor(env, ARTIFACTS, id),
     notices: notices!.results as unknown as NoticeRow[],
   });
 }

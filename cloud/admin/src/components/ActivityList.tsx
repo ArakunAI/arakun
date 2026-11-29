@@ -41,6 +41,12 @@ function words({ action, detail }: LogEntry): string {
       return "granted Teams access";
     case "teams.decline":
       return "declined Teams access";
+    case "artifacts.grant":
+      return "granted artifact sharing";
+    case "artifacts.decline":
+      return "declined artifact sharing";
+    case "artifacts.share.remove":
+      return "removed a shared artifact";
     case "cloud.machine.sleep":
       return "put a cloud environment to sleep";
     case "cloud.stop_all":
