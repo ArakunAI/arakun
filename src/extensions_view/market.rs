@@ -15,6 +15,7 @@ use crate::agent::marketplace::{self, Input, Install, PluginEntry, RegistryServe
 use crate::agent::mirror::{self, ItemKind, RepoHas, RepoItem, Where};
 use crate::agent::publishers;
 use crate::agent::skills_sh::{self, SkillEntry, SkillSource};
+use crate::servers_view::Reach;
 
 /// Why Droid can't use what Browse installs.
 const DISCOVER_NOT_FOR_DROID: &str = "Arakun installs it for Claude Code; Droid doesn't read it";
@@ -909,6 +910,7 @@ impl ExtensionsView {
             Item::Server(s) => {
                 self.ms.selected = Some(s.name.clone());
                 self.start_install(s.clone(), window, cx);
+                self.ask_places(cx);
             }
             Item::Skill(k) => {
                 self.ms.installing = None;
@@ -1816,6 +1818,66 @@ impl ExtensionsView {
             .on_click(cx.listener(move |this, _, window, cx| this.select(&target, window, cx)))
     }
 
+    /// Whether the details of an MCP server are open.
+    pub(super) fn server_details_open(&self) -> bool {
+        self.market == Market::Registry && self.ms.installing.is_some()
+    }
+
+    /// "Where your agents run" in an MCP server's details: how it does on
+    /// this computer and on each paired Computer. Only while Browse is on
+    /// this computer, and only when there is more than one place to tell
+    /// about or it is installed here.
+    fn render_places(&self, item: &Item) -> Option<Div> {
+        if !matches!(item, Item::Server(_)) || self.targets.target.is_some() {
+            return None;
+        }
+        let here = self.status(item);
+        if self.targets.servers.is_empty() && here == ItemStatus::NotInstalled {
+            return None;
+        }
+        let mut rows = vec![place_row(
+            "home01",
+            "This computer".into(),
+            String::new(),
+            here.word(),
+            here.tone(),
+        )];
+        for t in &self.targets.servers {
+            let at = place_status(item, &t.reach, self.targets.remote.get(&t.id));
+            let online = if t.reach == Reach::Connected {
+                "online"
+            } else {
+                "not connected"
+            };
+            rows.push(place_row(
+                "computer",
+                t.name.clone(),
+                format!("Computer · {online}"),
+                at.word(),
+                at.tone(),
+            ));
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(8.))
+                .child(ui::overline("Where your agents run"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .rounded(ui::rad(ui::RADIUS_LG))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::background())
+                        // The first row's top border would double the card's.
+                        .overflow_hidden()
+                        .children(rows),
+                ),
+        )
+    }
+
     /// The picked item: what it is, who makes it, and how to install it.
     /// The item whose details are open.
     fn detail_item(&self) -> Option<Item> {
@@ -1948,6 +2010,7 @@ impl ExtensionsView {
             panel = panel.child(picker);
         }
         panel = panel.children(self.render_fixes(&item, cx));
+        panel = panel.children(self.render_places(&item));
         match &item {
             Item::Plugin(p) => {
                 let busy = self.op.as_ref() == Some(&p.name);
@@ -2710,6 +2773,111 @@ fn item_status<'a>(
         .unwrap_or(ItemStatus::Ready)
 }
 
+/// How an MCP server does on a paired Computer, from what it last said.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum PlaceStatus {
+    /// What its last check there said.
+    Known(ItemStatus),
+    /// A server too old to send health has it; how it does is not known.
+    Installed,
+    NotInstalled,
+    /// Asked, and no answer yet.
+    Looking,
+    NotConnected,
+    /// It runs an arakun server that can't tell.
+    TooOld,
+}
+
+impl PlaceStatus {
+    fn word(&self) -> String {
+        match self {
+            PlaceStatus::Known(s) => s.word(),
+            PlaceStatus::Installed => "Installed".into(),
+            PlaceStatus::NotInstalled => "Not installed".into(),
+            PlaceStatus::Looking => "Looking…".into(),
+            PlaceStatus::NotConnected => "Not connected".into(),
+            PlaceStatus::TooOld => "Older arakun server".into(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            PlaceStatus::Known(s) => s.tone(),
+            _ => Tone::Neutral,
+        }
+    }
+}
+
+/// How `item` does on a paired Computer reached as `reach`, from `market`,
+/// what it last said.
+fn place_status(
+    item: &Item,
+    reach: &Reach,
+    market: Option<&super::remote::RemoteMarket>,
+) -> PlaceStatus {
+    // What it said before it went away is old; don't show it as now.
+    if *reach != Reach::Connected {
+        return PlaceStatus::NotConnected;
+    }
+    let Some(m) = market.filter(|m| m.read_once()) else {
+        return PlaceStatus::Looking;
+    };
+    if m.refused().is_some() {
+        return PlaceStatus::TooOld;
+    }
+    let Some(health) = m.health() else {
+        let name = match item {
+            Item::Server(r) => r.short_name(),
+            _ => return PlaceStatus::NotInstalled,
+        };
+        return if m.names().contains(&name) {
+            PlaceStatus::Installed
+        } else {
+            PlaceStatus::NotInstalled
+        };
+    };
+    let mut servers = health
+        .iter()
+        .filter(|s| belongs_to(item, s, None))
+        .peekable();
+    if servers.peek().is_none() {
+        return PlaceStatus::NotInstalled;
+    }
+    PlaceStatus::Known(item_status(true, false, servers))
+}
+
+/// One place under "Where your agents run": its name, a line about it and
+/// its state as a dot and a word.
+fn place_row(icon_name: &str, name: String, detail: String, word: String, tone: Tone) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(10.))
+        .px(crate::ui::sp(12.))
+        .py(crate::ui::sp(8.))
+        .border_t_1()
+        .border_color(theme::border_subtle())
+        .child(icon(icon_name, 16.).text_color(theme::text_subtle()))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(div().ty(Type::Body).text_color(theme::text()).child(name))
+                .when(!detail.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .truncate()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_subtle())
+                            .child(detail),
+                    )
+                }),
+        )
+        .child(ui::status_dot(word, tone))
+}
+
 /// A spinner and what is happening, where a button was.
 fn busy_row(text: impl Into<SharedString>) -> Div {
     div()
@@ -3236,5 +3404,55 @@ mod tests {
         assert_eq!(worst, ItemStatus::Broken("can't be reached"));
         // The word says why, so the state never rests on color alone.
         assert_eq!(worst.word(), "Broken: can't be reached");
+    }
+
+    #[test]
+    fn a_paired_computer_says_how_the_server_does_there() {
+        use super::super::remote::RemoteMarket;
+        let sentry = registry("io.sentry/sentry");
+        let on = Reach::Connected;
+        let mut expired = server("sentry", Scope::User, Health::Failed("401".into()));
+        expired.diagnosis = Some(claude_ext::Diagnosis {
+            status: 401,
+            message: String::new(),
+            oauth: true,
+        });
+        let said = |health: Vec<&Server>| {
+            let health: Vec<serde_json::Value> =
+                health.into_iter().map(claude_ext::health_report).collect();
+            RemoteMarket::answered(
+                &json!({"type": "market", "plugins": [], "servers": [], "health": health}),
+            )
+        };
+
+        let r = said(vec![&expired]);
+        assert_eq!(
+            place_status(&sentry, &on, Some(&r)),
+            PlaceStatus::Known(ItemStatus::SignInExpired)
+        );
+        let ready = server("sentry", Scope::User, Health::Connected);
+        let r = said(vec![&ready]);
+        assert_eq!(place_status(&sentry, &on, Some(&r)).word(), "Ready");
+        let r = said(vec![&server("linear", Scope::User, Health::Connected)]);
+        assert_eq!(
+            place_status(&sentry, &on, Some(&r)),
+            PlaceStatus::NotInstalled
+        );
+
+        // An older server sends only names.
+        let old = RemoteMarket::answered(
+            &json!({"type": "market", "plugins": [], "servers": ["sentry"]}),
+        );
+        assert_eq!(
+            place_status(&sentry, &on, Some(&old)),
+            PlaceStatus::Installed
+        );
+
+        assert_eq!(place_status(&sentry, &on, None), PlaceStatus::Looking);
+        let away = Reach::Away("asleep".into());
+        assert_eq!(
+            place_status(&sentry, &away, Some(&r)),
+            PlaceStatus::NotConnected
+        );
     }
 }

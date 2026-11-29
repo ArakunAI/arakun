@@ -923,6 +923,9 @@ again after a week) in its [data folder](storage-and-env.md).
   details fills in three steps (the page opened, waiting for you in the browser, Claude
   Code gets the sign-in), with Open the page again and Cancel. It ends as Ready, or says
   why it failed with Try again. A server turned off in the folder has Turn back on.
+  With paired Computers, an MCP server's details list "Where your agents run": This
+  computer and each paired Computer, with the server's state there from its last check.
+  Arakun asks only the Computers that are connected; the others say Not connected.
   Browse › MCP servers
   also lists Arakun's own picks (Linear, Notion, Sentry and others), and a server found
   both there and in the MCP Registry, or added under another name for the same URL,
