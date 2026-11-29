@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::agent::context_fix::{self, Reach};
+use crate::agent::context_fix::{self, Reach, SkillScope};
 use crate::usage_where::{self, Fix as CostFix, ItemCost, ItemKind as CostKind};
 
 /// The days of sessions the Marketplace reads when the Usage tab has not
@@ -108,18 +108,27 @@ fn cost_line(c: &ItemCost, days: u64, now: u64) -> String {
 }
 
 /// The project a server's "In this project" covers: its root, the folders
-/// its sessions ran in, and how many folders that is with its worktrees.
+/// its sessions ran in, and the name of the folder Claude Code keeps its
+/// settings under, which every environment of it shares.
 #[derive(Clone)]
 struct Project {
     root: PathBuf,
     also: Vec<PathBuf>,
-    count: usize,
+    name: String,
+}
+
+/// What a Turn off reaches, worked out before the confirm shows.
+#[derive(Clone)]
+enum Scope {
+    Project(Project),
+    Skill(SkillScope),
 }
 
 /// The project of `cwd` among `projects` (each root with its sessions'
-/// folders): the one it is, is under, ran a session in, or is a worktree
-/// of. The most specific one wins, so a repository inside another is its
-/// own project. `cwd` itself when none is. Blocking: lists worktrees.
+/// folders): the one it is, is under, ran a session in, or shares Claude
+/// Code's project with (an environment of it). The most specific one wins,
+/// so a repository inside another is its own project. `cwd` itself when
+/// none is. Blocking, but only reads files.
 fn project_for(cwd: &Path, projects: Vec<(PathBuf, Vec<PathBuf>)>) -> Project {
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let here = canon(cwd);
@@ -134,21 +143,25 @@ fn project_for(cwd: &Path, projects: Vec<(PathBuf, Vec<PathBuf>)>) -> Project {
             .then(|| here.components().count());
         under.max(ran)
     };
+    let key = |dir: &Path| context_fix::project_folders(dir, &[]).into_iter().next();
     let found = projects
         .iter()
         .filter_map(|p| Some((near(p)?, p)))
         .max_by_key(|(n, _)| *n)
         .map(|(_, p)| p.clone())
         .or_else(|| {
-            projects.into_iter().find(|(root, _)| {
-                context_fix::project_folders(root, &[])
-                    .iter()
-                    .any(|f| canon(f) == here)
-            })
+            let mine = key(cwd)?;
+            projects
+                .into_iter()
+                .find(|(root, _)| key(root).as_ref() == Some(&mine))
         });
     let (root, also) = found.unwrap_or_else(|| (cwd.to_path_buf(), Vec::new()));
-    let count = context_fix::project_folders(&root, &also).len();
-    Project { root, also, count }
+    let main = key(&root).unwrap_or_else(|| root.clone());
+    let name = main.file_name().map_or_else(
+        || main.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    Project { root, also, name }
 }
 
 /// A fix that was applied here, for its Undo.
@@ -167,9 +180,9 @@ pub(super) struct CostState {
     pub(super) unused: bool,
     /// The item whose Turn off was clicked once, and where it would apply.
     confirm: Option<(String, Reach)>,
-    /// For a server's "In this project": the project it covers, None while
-    /// it is being worked out.
-    project: Option<Project>,
+    /// What the confirmed Turn off reaches (a server's project, a skill's
+    /// scope), None while it is being worked out.
+    scope: Option<Scope>,
     /// The item being turned off, or the fix being undone.
     busy: Option<String>,
     /// The last fix applied here.
@@ -179,7 +192,7 @@ pub(super) struct CostState {
 impl CostState {
     pub(super) fn clear_confirm(&mut self) {
         self.confirm = None;
-        self.project = None;
+        self.scope = None;
     }
 
     pub(super) fn get(&self) -> Option<&Costs> {
@@ -196,46 +209,64 @@ fn what(c: &ItemCost) -> String {
     }
 }
 
-/// What turning `c` off at `reach` does, said before it happens.
-fn confirm_text(c: &ItemCost, reach: Reach, folders: Option<usize>) -> String {
+/// What turning `c` off at `reach` does, said before it happens. `scope`
+/// is what it reaches, when known.
+fn confirm_text(c: &ItemCost, reach: Reach, scope: Option<&Scope>) -> String {
     let saves = format!(
         "about {} tokens a message",
         usage_where::count(c.tokens_a_message)
     );
     let what = what(c);
-    let body = match (&c.fix, reach) {
-        (CostFix::ServerOff { .. }, Reach::Folder) => {
-            let covers = match folders {
-                Some(1) => " (1 folder)".to_string(),
-                Some(n) => {
-                    format!(
-                        " ({n} folders: the repository, its environments and where sessions ran)"
-                    )
-                }
-                None => String::new(),
-            };
-            format!(
-                "Turn off {what} in this project{covers}? Claude Code stops loading it there, which saves {saves}."
-            )
-        }
+    let body = match (&c.fix, reach, scope) {
+        (CostFix::ServerOff { .. }, Reach::Folder, Some(Scope::Project(p))) => format!(
+            "Turn off {what} in {} (and all its environments)? Claude Code stops loading it there, which saves {saves}.",
+            p.name
+        ),
+        (CostFix::ServerOff { .. }, Reach::Folder, _) => format!(
+            "Turn off {what} in this project? Claude Code stops loading it there, which saves {saves}."
+        ),
         (
             CostFix::ServerOff {
                 plugin: Some(p), ..
             },
             Reach::Everywhere,
+            _,
         ) => format!(
             "Turn off {what} everywhere? Claude Code can't drop one server of a plugin, so this turns the {} plugin off, which saves {saves}.",
             p.split('@').next().unwrap_or(p)
         ),
-        (CostFix::ServerOff { .. }, Reach::Everywhere) => format!(
+        (CostFix::ServerOff { .. }, Reach::Everywhere, _) => format!(
             "Turn off {what} everywhere? It leaves ~/.claude.json and Arakun keeps its config, which saves {saves}."
         ),
-        (CostFix::SkillsOff { .. }, _) => format!(
+        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Plugin))) => {
+            return format!("{what} comes with a plugin: only turning the plugin off removes it.");
+        }
+        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Unknown))) => {
+            return format!(
+                "{what} is built into Claude Code or is not in a skills folder, so it can't be turned off here."
+            );
+        }
+        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::User))) => format!(
+            "Turn off {what}? It is your own skill, in ~/.claude/skills, so it turns off in every project. Its folder moves to skills-off next to skills, which saves {saves}."
+        ),
+        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Project))) => format!(
+            "Turn off {what} in this project? It is the project's skill, in .claude/skills. Its folder moves to skills-off next to skills, which saves {saves}."
+        ),
+        (CostFix::SkillsOff { .. }, _, _) => format!(
             "Turn off {what}? Its folder moves to skills-off next to skills, which saves {saves}."
         ),
         _ => format!("Turn off {what}? Claude Code stops loading it, which saves {saves}."),
     };
     format!("{body} New sessions see the change. You can undo it.")
+}
+
+/// Whether a Turn off with this scope can go ahead: a plugin's skill and
+/// one not found can't.
+fn can_go(scope: Option<&Scope>) -> bool {
+    !matches!(
+        scope,
+        Some(Scope::Skill(SkillScope::Plugin | SkillScope::Unknown))
+    )
 }
 
 impl ExtensionsView {
@@ -322,15 +353,14 @@ impl ExtensionsView {
     ) -> Option<Stateful<Div>> {
         let c = c.filter(|c| matches!(c.fix, CostFix::SkillsOff { .. }))?;
         self.cwd.as_ref()?;
-        let key = format!("{:?}:{}", c.kind, c.name);
+        let item = c.clone();
         let label = format!("Turn off {}", skill_short(&c.name));
         Some(
             ui::button(id, "Turn off", ButtonKind::Ghost, self.cs.busy.is_none())
                 .aria_label(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.cs.confirm = Some((key.clone(), Reach::Folder));
-                    cx.notify();
+                    this.ask_turn_off(&item, Reach::Folder, cx);
                 })),
         )
     }
@@ -433,8 +463,9 @@ impl ExtensionsView {
             .as_ref()
             .filter(|(k, _)| k == &key)
             .map(|(_, r)| *r);
-        let for_project = confirming == Some(Reach::Folder) && is_server(c);
-        let folders = self.cs.project.as_ref().map(|p| p.count);
+        // A server in this project and a skill wait for what they reach.
+        let waits = confirming.is_some_and(|r| needs_scope(c, r));
+        let scope = self.cs.scope.as_ref().filter(|_| confirming.is_some());
         let mut actions = div()
             .flex()
             .flex_wrap()
@@ -444,7 +475,7 @@ impl ExtensionsView {
             actions = actions.child(busy_line("Turning it off…"));
         } else if let Some(reach) = confirming {
             let item = c.clone();
-            let ready = self.cs.busy.is_none() && (!for_project || folders.is_some());
+            let ready = self.cs.busy.is_none() && (!waits || scope.is_some()) && can_go(scope);
             actions = actions
                 .child(
                     ui::button(id("yes"), "Turn off", ButtonKind::Danger, ready).on_click(
@@ -508,47 +539,55 @@ impl ExtensionsView {
                         div()
                             .ty(Type::Body)
                             .text_color(theme::text())
-                            .child(confirm_text(c, reach, folders)),
+                            .child(confirm_text(c, reach, scope)),
                     )
                 })
-                .when(for_project && folders.is_none(), |d| {
-                    d.child(busy_line("Finding this project's folders…"))
+                .when(waits && scope.is_none(), |d| {
+                    d.child(busy_line("Finding what it reaches…"))
                 })
                 .when(busy || confirming.is_some() || can, |d| d.child(actions)),
         )
     }
 
     /// Opens the confirm for turning `c` off at `reach`. A server's "In
-    /// this project" first works out the project's folders, off the main
-    /// thread, so the confirm can say how many it covers.
-    fn ask_turn_off(&mut self, c: &ItemCost, reach: Reach, cx: &mut Context<Self>) {
+    /// this project" first finds the project, and a skill where it lives,
+    /// off the main thread, so the confirm can say what it reaches.
+    pub(super) fn ask_turn_off(&mut self, c: &ItemCost, reach: Reach, cx: &mut Context<Self>) {
         let key = format!("{:?}:{}", c.kind, c.name);
         self.cs.confirm = Some((key.clone(), reach));
-        self.cs.project = None;
+        self.cs.scope = None;
         cx.notify();
-        if reach != Reach::Folder || !is_server(c) {
+        if !needs_scope(c, reach) {
             return;
         }
         let (Some(cwd), Some(costs)) = (self.cwd.clone(), self.cs.get()) else {
             return;
         };
         let projects = costs.projects_of(c);
+        let skills = match &c.fix {
+            CostFix::SkillsOff { names } => Some(names.clone()),
+            _ => None,
+        };
         cx.spawn(async move |this, cx| {
             let dir = cwd.clone();
-            let project = cx
+            let scope = cx
                 .background_spawn(crate::guard::task(async move {
-                    Some(project_for(&dir, projects))
+                    Some(match skills {
+                        Some(names) => Scope::Skill(skill_scope(&names, &dir)),
+                        None => Scope::Project(project_for(&dir, projects)),
+                    })
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
                 // Still the same confirm, in the same folder.
                 let same = this.cs.confirm.as_ref() == Some(&(key, reach));
                 if same && this.cwd.as_ref() == Some(&cwd) {
-                    this.cs.project = Some(project.unwrap_or(Project {
+                    // None: it panicked. The plain wording and fix still work.
+                    this.cs.scope = Some(scope.unwrap_or(Scope::Project(Project {
+                        name: "this project".into(),
                         root: cwd,
                         also: Vec::new(),
-                        count: 1,
-                    }));
+                    })));
                     cx.notify();
                 }
             });
@@ -561,14 +600,11 @@ impl ExtensionsView {
         if self.cs.busy.is_some() {
             return;
         }
-        // A server in this project: every folder of it the confirm counted.
-        let project = if reach == Reach::Folder && is_server(&c) {
-            let Some(p) = self.cs.project.clone() else {
-                return;
-            };
-            Some(p)
-        } else {
-            None
+        // A server in this project: the project the confirm named.
+        let project = match &self.cs.scope {
+            Some(Scope::Project(p)) if reach == Reach::Folder && is_server(&c) => Some(p.clone()),
+            _ if needs_scope(&c, reach) && self.cs.scope.is_none() => return,
+            _ => None,
         };
         let key = format!("{:?}:{}", c.kind, c.name);
         self.cs.busy = Some(key);
@@ -596,7 +632,8 @@ impl ExtensionsView {
                         });
                         this.load_claude(cx);
                     }
-                    Err(e) => this.error = Some(format!("Could not turn off {what}: {e:#}").into()),
+                    // Core's errors name the file and what to do instead.
+                    Err(e) => this.error = Some(format!("{e:#}").into()),
                 }
                 cx.notify();
             });
@@ -691,6 +728,29 @@ impl ExtensionsView {
 
 fn is_server(c: &ItemCost) -> bool {
     matches!(c.fix, CostFix::ServerOff { .. })
+}
+
+/// Whether the confirm for turning `c` off at `reach` waits for its scope.
+fn needs_scope(c: &ItemCost, reach: Reach) -> bool {
+    match c.fix {
+        CostFix::ServerOff { .. } => reach == Reach::Folder,
+        CostFix::SkillsOff { .. } => true,
+        _ => false,
+    }
+}
+
+/// Where the skills of a fix live: yours when any is (it reaches every
+/// project), else the first one's. Blocking, but only reads folders.
+fn skill_scope(names: &[String], cwd: &Path) -> SkillScope {
+    let scopes: Vec<SkillScope> = context_fix::skill_scopes(names, cwd)
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect();
+    if scopes.contains(&SkillScope::User) {
+        SkillScope::User
+    } else {
+        scopes.first().copied().unwrap_or(SkillScope::Unknown)
+    }
 }
 
 fn busy_line(text: &str) -> Div {
@@ -819,9 +879,29 @@ mod tests {
             "{everywhere}"
         );
         assert!(everywhere.ends_with("You can undo it."));
-        let here = confirm_text(&c, Reach::Folder, Some(3));
-        assert!(here.contains("in this project (3 folders"), "{here}");
-        assert!(confirm_text(&c, Reach::Folder, Some(1)).contains("(1 folder)"));
+        let project = Scope::Project(Project {
+            root: "/r/arakun".into(),
+            also: Vec::new(),
+            name: "arakun".into(),
+        });
+        let here = confirm_text(&c, Reach::Folder, Some(&project));
+        assert!(
+            here.contains("in arakun (and all its environments)"),
+            "{here}"
+        );
+        let mut skill = item(CostKind::Skill, "ship-pr", 3_000, None);
+        skill.fix = CostFix::SkillsOff {
+            names: vec!["ship-pr".into()],
+        };
+        let mine = confirm_text(&skill, Reach::Folder, Some(&Scope::Skill(SkillScope::User)));
+        assert!(mine.contains("turns off in every project"), "{mine}");
+        let plugin = Some(Scope::Skill(SkillScope::Plugin));
+        assert!(
+            confirm_text(&skill, Reach::Folder, plugin.as_ref())
+                .contains("only turning the plugin off")
+        );
+        assert!(!can_go(plugin.as_ref()));
+        assert!(can_go(Some(&Scope::Skill(SkillScope::Project))));
     }
 
     #[test]
@@ -842,7 +922,7 @@ mod tests {
         assert_eq!(p.also, [a.clone(), session.clone()]);
         // A folder a session of it ran in, outside its root.
         let p = project_for(&session, projects.clone());
-        assert_eq!((p.root.as_path(), p.count), (a.as_path(), 2));
+        assert_eq!((p.root.as_path(), p.name.as_str()), (a.as_path(), "a"));
         // A repository inside another is its own project, whatever the order.
         let inner = a.join("src");
         let nested = vec![
@@ -852,7 +932,10 @@ mod tests {
         assert_eq!(project_for(&inner, nested).root, inner);
         // None of them: the folder alone.
         let p = project_for(&elsewhere, projects);
-        assert_eq!((p.root.as_path(), p.count), (elsewhere.as_path(), 1));
+        assert_eq!(
+            (p.root.as_path(), p.name.as_str()),
+            (elsewhere.as_path(), "c")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }
