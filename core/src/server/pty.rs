@@ -116,6 +116,7 @@ impl Pty {
         {
             argv = in_dir(&cwd, argv)?;
         }
+        argv = through(std::env::var(TERMINAL_VAR).ok(), argv);
         let program = argv.remove(0);
         let env = [
             ("TERM", "xterm-256color"),
@@ -193,6 +194,19 @@ impl Drop for Pty {
         self.stop.store(true, Ordering::Release);
         let _ = self.poller.notify();
     }
+}
+
+/// Names a program the terminals start through, with their command as its
+/// arguments. A cloud machine sets it, so its terminals run as the user its
+/// agents run as (cloud/machine/run), and what they make is the agents' too.
+pub const TERMINAL_VAR: &str = "ARAKUN_SERVER_TERMINAL";
+
+/// `argv` started through `runner`, when one is named.
+fn through(runner: Option<String>, mut argv: Vec<String>) -> Vec<String> {
+    if let Some(runner) = runner.filter(|r| !r.trim().is_empty()) {
+        argv.insert(0, runner);
+    }
+    argv
 }
 
 /// `argv`, run by a `sh` that enters `cwd` first and stops when it cannot.
@@ -415,6 +429,17 @@ mod tests {
         let (at, bytes) = out.since(0, 3);
         assert_eq!(at, 11);
         assert_eq!(bytes, b"xxx");
+    }
+
+    #[test]
+    fn a_terminal_starts_through_the_runner_when_one_is_named() {
+        let argv = || vec!["/bin/sh".to_string(), "-l".to_string()];
+        assert_eq!(through(None, argv()), argv());
+        assert_eq!(through(Some(" ".into()), argv()), argv());
+        assert_eq!(
+            through(Some("/opt/arakun/bin/terminal".into()), argv()),
+            ["/opt/arakun/bin/terminal", "/bin/sh", "-l"]
+        );
     }
 
     #[cfg(unix)]

@@ -163,6 +163,7 @@ treat it like the files the agent worked on before you share it.
 | `ARAKUN_MEMORY_DIR` | Another folder for memory. Default: `memory` in the data folder. |
 | `ARAKUN_USAGE_LOG` | Another file for the usage log. Default: `usage.jsonl` in the data folder. |
 | `ARAKUN_SERVER_DIR` | Another folder for `arakun server` (an absolute path), to run a second server. Default: `server` in the data folder. |
+| `ARAKUN_SERVER_TERMINAL` | A program `arakun server` starts its terminals through, with the terminal's command as its arguments. A cloud machine sets it to run them as its agents' user. |
 | `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.dev`. It must be `https://`, except for localhost. |
 | `ARAKUN_TELEMETRY` | `0` turns crash reports, usage counts and feedback off and skips the question. `1` turns crash reports and usage counts on. `DO_NOT_TRACK=1` wins over it. |
 | `ARAKUN_UPDATES` | `0` turns update checks off for one run. Settings › General › Updates says so and doesn't change. |
