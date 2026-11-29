@@ -1247,11 +1247,11 @@ anywhere and your setup is not changed. The Usage tab shows the same findings un
 Breakdown, as "Where tokens go", each with a button that opens the file, or the
 Marketplace tab's installed MCP servers, plugins or skills, where you change it.
 
-In a Claude Code session on this computer, click "N% context" under the composer to
-see where that session's context goes: a bar of its setup, messages and tool results,
+In a Claude Code session on this computer, click "N% context" under the composer to open a
+dialog of where that session's context goes: a bar of its setup, messages and tool results,
 the setup each message carries by kind (skills, MCP servers, `CLAUDE.md` files, hooks)
 with the largest items, the largest tool results, and the session's findings. A finding
 Arakun can fix has a button that turns the plugin, MCP server (in that project) or skills
 off after you confirm, and Undo puts it back. Past half the window "N% context" turns
-amber, and the panel offers to start a new session in the same project. Other agents
+amber, and the dialog offers to start a new session in the same project. Other agents
 show the percentage only, and so do sessions on a server.

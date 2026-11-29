@@ -741,9 +741,7 @@ impl Composer {
         .hover(|s| s.bg(theme::fill_hover()))
         .tooltip(ui::tip("Where this session's context goes"))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
-            cx.emit(ComposerEvent::ContextMenu(ev.position()))
-        }))
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::ContextDialog)))
         .child(label)
         .into_any_element()
     }

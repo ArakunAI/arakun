@@ -21,7 +21,7 @@ mod view;
 
 pub(super) use paste::save_image;
 
-pub(super) use coach::Coach;
+pub(super) use coach::{Coach, ContextDialog};
 use completion::Completion;
 pub(super) use completion::host_skills_reach;
 
@@ -173,8 +173,8 @@ pub(super) enum ComposerEvent {
     CyclePermissions,
     ModelMenu(gpui::Point<Pixels>),
     PermissionMenu(gpui::Point<Pixels>),
-    /// The context in the bar: where this session's context goes.
-    ContextMenu(gpui::Point<Pixels>),
+    /// The context in the bar: open where this session's context goes.
+    ContextDialog,
     AttachFiles,
     DropSession(drag::DraggedSession),
     UseAgent(AgentKind),
@@ -902,7 +902,7 @@ impl Shell {
             ComposerEvent::PermissionMenu(at) => {
                 self.open_composer_menu(MenuTarget::PermissionMenu, *at, cx)
             }
-            ComposerEvent::ContextMenu(at) => self.open_context_coach(*at, cx),
+            ComposerEvent::ContextDialog => self.open_context_coach(window, cx),
             ComposerEvent::AttachFiles => self.attach_files(window, cx),
             ComposerEvent::DropSession(d) => self.drop_session_on_composer(d, window, cx),
             ComposerEvent::UseAgent(agent) => {

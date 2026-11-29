@@ -1,15 +1,17 @@
-//! Where a session's context goes, from the composer's "N% context": its
-//! setup by kind, the tool results that filled it, and its findings, each
-//! with a fix that can be undone. Claude Code sessions only, as only their
-//! transcripts are read (`usage_where::session_report`).
+//! Where a session's context goes, from the composer's "N% context": a
+//! dialog with its setup by kind, the tool results that filled it, and its
+//! findings, each with a fix that can be undone. Claude Code sessions only,
+//! as only their transcripts are read (`usage_where::session_report`).
 
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use super::*;
 use crate::agent::context_fix::{self, Fix, FixRecord, Reach};
 use crate::ui::{Tint, Type};
-use crate::usage_where::{Kind, SessionReport, count};
+use crate::usage_where::{Finding, Kind, SessionReport, count};
 
 /// Past this share of the window the context gets the attention color and
 /// a new session is offered: each message sends all of it again.
@@ -18,7 +20,11 @@ const ATTENTION_PERCENT: u64 = 50;
 /// Setup items named under each kind.
 const TOP_ITEMS: usize = 3;
 /// Tool results listed.
-const TOP_TOOLS: usize = 5;
+const TOP_TOOLS: usize = 6;
+/// From this window width the dialog sets its two lists side by side.
+const TWO_COLUMNS_FROM: f32 = 920.;
+const WIDE: f32 = 820.;
+const NARROW: f32 = 520.;
 
 pub(in crate::shell) fn past_half(percent: u64) -> bool {
     percent > ATTENTION_PERCENT
@@ -31,10 +37,11 @@ pub(in crate::shell) fn has_detail(agent: AgentKind, remote: bool, session: Opti
 
 /// What was read for one session: its report, if its transcript is here,
 /// and the fixes applied and not undone.
+#[derive(Clone)]
 struct Read {
     report: Option<Arc<SessionReport>>,
     applied: Vec<FixRecord>,
-    /// Reading it failed, so the panel stops saying it is reading.
+    /// Reading it failed, so the dialog stops saying it is reading.
     failed: bool,
     /// The main checkout of the session's repository, or its folder outside
     /// one: where its server fixes apply, for the whole project.
@@ -62,20 +69,12 @@ fn fix_folders(fix: &Fix, cwd: &Path, root: Option<&Path>) -> (PathBuf, Vec<Path
     }
 }
 
-/// The shell's state for the popover. Reports are kept per Claude Code
-/// session id and read again, off the main thread, each time it opens;
-/// `session_report` only reads a transcript again when it changed.
+/// The reports read so far, by Claude Code session id. The shell keeps them
+/// across dialogs, so one opened again shows the last report at once while
+/// it is read again; `session_report` only reads a changed transcript.
 #[derive(Default)]
 pub(in crate::shell) struct Coach {
-    reads: HashMap<String, Read>,
-    /// Sessions whose report is being read.
-    loading: HashSet<String>,
-    /// The finding whose fix waits for its second click.
-    confirm: Option<usize>,
-    /// The finding whose fix is being applied or undone.
-    working: Option<usize>,
-    /// Why the last fix or undo failed, under its finding.
-    error: Option<(usize, SharedString)>,
+    reads: Rc<RefCell<HashMap<String, Read>>>,
 }
 
 /// The context split into what the bar shows, in tokens.
@@ -105,7 +104,7 @@ fn split(used: u64, size: u64, setup: u64, tools: u64) -> Split {
 fn fix_label(fix: &Fix) -> Option<String> {
     Some(match fix {
         Fix::PluginOff { .. } => "Turn plugin off".into(),
-        Fix::ServerOff { .. } => "Turn server off here".into(),
+        Fix::ServerOff { .. } => "Turn server off in this project".into(),
         Fix::SkillsOff { names } if names.len() == 1 => "Turn skill off".into(),
         Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
         Fix::None => return None,
@@ -121,11 +120,11 @@ fn kind_label(kind: &Kind) -> &'static str {
     }
 }
 
-/// The largest items of one kind, as "name 1.2k · name 800". Hooks are
-/// one item, already named by their line.
-fn top_items(report: &SessionReport, kind: &Kind, home: &Path) -> String {
+/// The largest items of one kind, name and tokens. Hooks are one item,
+/// already named by their line.
+fn top_items(report: &SessionReport, kind: &Kind, home: &Path) -> Vec<(String, u64)> {
     if *kind == Kind::Hook {
-        return String::new();
+        return Vec::new();
     }
     let mut items: Vec<_> = report.items.iter().filter(|s| &s.kind == kind).collect();
     items.sort_by_key(|s| std::cmp::Reverse(s.tokens));
@@ -137,10 +136,9 @@ fn top_items(report: &SessionReport, kind: &Kind, home: &Path) -> String {
                 Kind::File => short_path(&s.name, &report.cwd, home),
                 _ => s.name.clone(),
             };
-            format!("{name} {}", count(s.tokens))
+            (name, s.tokens)
         })
-        .collect::<Vec<_>>()
-        .join(" · ")
+        .collect()
 }
 
 /// A CLAUDE.md's path from the session's folder, or from home with `~`.
@@ -155,65 +153,118 @@ fn short_path(path: &str, cwd: &Path, home: &Path) -> String {
     }
 }
 
-fn line(label: impl Into<SharedString>, value: impl Into<SharedString>) -> gpui::Div {
+/// Figures that line up in a column.
+fn tabular(d: gpui::Div) -> gpui::Div {
+    d.font_features(gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
+}
+
+/// A name and its number, the number right-aligned.
+fn row(name: impl Into<SharedString>, value: impl Into<SharedString>, strong: bool) -> gpui::Div {
+    let (t, color) = if strong {
+        (Type::Body, theme::text())
+    } else {
+        (Type::Caption, theme::text_muted())
+    };
     div()
         .flex()
-        .items_center()
+        .items_baseline()
+        .gap(crate::ui::sp(12.))
+        .child(ui::text(t, color, name).flex_1().min_w_0().truncate())
+        .child(tabular(ui::text(t, color, value)).flex_none())
+}
+
+/// A column's heading with its total on the right.
+fn section_head(title: &'static str, total: Option<String>) -> gpui::Div {
+    div()
+        .flex()
+        .items_baseline()
+        .justify_between()
+        .gap(crate::ui::sp(12.))
+        .pb(crate::ui::sp(4.))
+        .child(ui::text(Type::Heading, theme::text(), title))
+        .when_some(total, |d, t| {
+            d.child(tabular(ui::text(Type::Label, theme::text_muted(), t)))
+        })
+}
+
+/// A column of the dialog: a quiet card.
+fn card() -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
         .gap(crate::ui::sp(8.))
-        .px(crate::ui::sp(8.))
-        .py(crate::ui::sp(2.))
-        .child(
-            ui::text(Type::Label, theme::text(), label)
-                .flex_1()
-                .min_w_0()
-                .truncate(),
-        )
-        .child(ui::text(Type::Label, theme::text_muted(), value).flex_none())
+        .p(crate::ui::sp(16.))
+        .rounded(crate::ui::rad(ui::RADIUS_LG))
+        .border_1()
+        .border_color(theme::border_subtle())
+        .bg(theme::fill_raised())
 }
 
-fn note(content: impl Into<SharedString>) -> gpui::Div {
-    ui::text(Type::Caption, theme::text_subtle(), content)
-        .px(crate::ui::sp(8.))
-        .py(crate::ui::sp(2.))
+/// What the dialog asks of the shell.
+pub(in crate::shell) enum ContextEvent {
+    Dismissed,
+    NewSession,
 }
 
-/// The popover's surface around its column.
-fn wrap(body: gpui::Div) -> AnyElement {
-    ui::menu_panel("context-coach", 340.)
-        .role(gpui::Role::Dialog)
-        .aria_label("Where this session's context goes")
-        .min_h_0()
-        .overflow_y_scroll()
-        .child(body)
-        .into_any_element()
+/// Where one session's context goes.
+pub(in crate::shell) struct ContextDialog {
+    focus: FocusHandle,
+    /// Claude Code's id for the session.
+    session: String,
+    /// The live session, for its title and what it reports.
+    thread: Entity<crate::agent::Thread>,
+    reads: Rc<RefCell<HashMap<String, Read>>>,
+    loading: bool,
+    /// The finding whose fix waits for its second click.
+    confirm: Option<usize>,
+    /// The finding whose fix is being applied or undone.
+    working: Option<usize>,
+    /// Why the last fix or undo failed, under its finding.
+    error: Option<(usize, SharedString)>,
+    _thread: Subscription,
 }
 
-impl Shell {
-    /// The composer's session as the popover needs it: Claude Code's id for
-    /// it and what it reported last.
-    fn coach_target(&self, cx: &App) -> Option<(String, crate::agent::Usage)> {
-        let thread = self.composer_thread()?;
-        let t = thread.read(cx);
-        Some((t.session_id()?.to_string(), t.usage().clone()))
+impl EventEmitter<ContextEvent> for ContextDialog {}
+
+impl Focusable for ContextDialog {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl ContextDialog {
+    fn new(
+        session: String,
+        thread: Entity<crate::agent::Thread>,
+        coach: &Coach,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // What the session reports (its context, its title) shows as it changes.
+        let sub = cx.observe(&thread, |_, _, cx| cx.notify());
+        let mut d = Self {
+            focus: cx.focus_handle(),
+            session,
+            thread,
+            reads: coach.reads.clone(),
+            loading: false,
+            confirm: None,
+            working: None,
+            error: None,
+            _thread: sub,
+        };
+        d.read_report(cx);
+        d
     }
 
-    /// Opens where this session's context goes from the composer's bar, and
-    /// reads its report again behind what was read before.
-    pub(super) fn open_context_coach(&mut self, at: gpui::Point<Pixels>, cx: &mut Context<Self>) {
-        self.open_composer_menu(MenuTarget::Context, at, cx);
-        self.coach.confirm = None;
-        self.coach.error = None;
-        if let Some((session, _)) = self.coach_target(cx) {
-            self.read_context_report(session, cx);
-        }
+    fn read(&self) -> Option<Read> {
+        self.reads.borrow().get(&self.session).cloned()
     }
 
-    fn read_context_report(&mut self, session: String, cx: &mut Context<Self>) {
-        if !self.coach.loading.insert(session.clone()) {
-            return;
-        }
+    /// Reads the report off the main thread, behind what was read before.
+    fn read_report(&mut self, cx: &mut Context<Self>) {
+        self.loading = true;
+        let id = self.session.clone();
         cx.spawn(async move |this, cx| {
-            let id = session.clone();
             let read = cx
                 .background_spawn(crate::guard::task_or(
                     async move {
@@ -230,14 +281,15 @@ impl Shell {
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.coach.loading.remove(&session);
+                this.loading = false;
+                let mut reads = this.reads.borrow_mut();
                 match read {
                     Some(read) => {
-                        this.coach.reads.insert(session, read);
+                        reads.insert(this.session.clone(), read);
                     }
                     // What was read before stays; with nothing, say it failed.
                     None => {
-                        this.coach.reads.entry(session).or_insert(Read {
+                        reads.entry(this.session.clone()).or_insert(Read {
                             report: None,
                             applied: Vec::new(),
                             failed: true,
@@ -245,31 +297,28 @@ impl Shell {
                         });
                     }
                 }
+                drop(reads);
                 cx.notify();
             });
         })
         .detach();
     }
 
-    /// The first click on a fix asks again; the second applies it, in the
-    /// session's folder, off the main thread.
-    fn coach_fix(&mut self, finding: usize, cx: &mut Context<Self>) {
-        if self.coach.working.is_some() {
+    /// The first click on a fix asks again; the second applies it off the
+    /// main thread.
+    fn fix(&mut self, finding: usize, cx: &mut Context<Self>) {
+        if self.working.is_some() {
             return;
         }
-        if self.coach.confirm != Some(finding) {
-            self.coach.confirm = Some(finding);
-            self.coach.error = None;
+        if self.confirm != Some(finding) {
+            self.confirm = Some(finding);
+            self.error = None;
             cx.notify();
             return;
         }
-        let Some((session, _)) = self.coach_target(cx) else {
+        let Some(read) = self.read() else {
             return;
         };
-        let Some(read) = self.coach.reads.get(&session) else {
-            return;
-        };
-        let root = read.root.clone();
         let Some(report) = read.report.clone() else {
             return;
         };
@@ -277,9 +326,9 @@ impl Shell {
             return;
         };
         let fix = f.fix.clone();
-        let (folder, also) = fix_folders(&fix, &report.cwd, root.as_deref());
-        self.coach.confirm = None;
-        self.coach.working = Some(finding);
+        let (folder, also) = fix_folders(&fix, &report.cwd, read.root.as_deref());
+        self.confirm = None;
+        self.working = Some(finding);
         cx.notify();
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -292,16 +341,15 @@ impl Shell {
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.coach.working = None;
+                this.working = None;
                 match done {
                     Ok(record) => {
-                        if let Some(read) = this.coach.reads.get_mut(&session) {
+                        if let Some(read) = this.reads.borrow_mut().get_mut(&this.session) {
                             read.applied.insert(0, record);
                         }
                     }
                     Err(e) => {
-                        this.coach.error =
-                            Some((finding, format!("Could not apply it: {e}").into()))
+                        this.error = Some((finding, format!("Could not apply it: {e}").into()))
                     }
                 }
                 cx.notify();
@@ -310,17 +358,14 @@ impl Shell {
         .detach();
     }
 
-    /// Undoes an applied fix, off the main thread.
-    fn coach_undo(&mut self, finding: usize, record: String, cx: &mut Context<Self>) {
-        if self.coach.working.is_some() {
+    /// Undoes an applied fix off the main thread.
+    fn undo(&mut self, finding: usize, record: String, cx: &mut Context<Self>) {
+        if self.working.is_some() {
             return;
         }
-        let Some((session, _)) = self.coach_target(cx) else {
-            return;
-        };
-        self.coach.confirm = None;
-        self.coach.error = None;
-        self.coach.working = Some(finding);
+        self.confirm = None;
+        self.error = None;
+        self.working = Some(finding);
         cx.notify();
         cx.spawn(async move |this, cx| {
             let id = record.clone();
@@ -331,15 +376,15 @@ impl Shell {
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.coach.working = None;
+                this.working = None;
                 match done {
                     Ok(()) => {
-                        if let Some(read) = this.coach.reads.get_mut(&session) {
+                        if let Some(read) = this.reads.borrow_mut().get_mut(&this.session) {
                             read.applied.retain(|r| r.id != record);
                         }
                     }
                     Err(e) => {
-                        this.coach.error = Some((finding, format!("Could not undo it: {e}").into()))
+                        this.error = Some((finding, format!("Could not undo it: {e}").into()))
                     }
                 }
                 cx.notify();
@@ -348,14 +393,116 @@ impl Shell {
         .detach();
     }
 
-    /// The popover: a bar of the context, setup by kind with its largest
-    /// items, the largest tool results, the findings with their fixes and,
-    /// past half the window, a new session.
-    pub(in crate::shell) fn render_context_coach(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (session, usage) = self.coach_target(cx).unwrap_or_default();
-        let read = self.coach.reads.get(&session);
-        let report = read.and_then(|r| r.report.clone());
-        let loading = self.coach.loading.contains(&session);
+    fn render_finding(
+        &self,
+        i: usize,
+        f: &Finding,
+        record: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let working = self.working == Some(i);
+        let busy = self.working.is_some();
+        let action = fix_label(&f.fix).map(|label| {
+            let actions = div().flex().items_center().gap(crate::ui::sp(8.));
+            match record {
+                Some(id) => actions
+                    .child(ui::text(
+                        Type::Caption,
+                        theme::success().into(),
+                        "Turned off",
+                    ))
+                    .child(
+                        ui::button(
+                            ("context-undo", i),
+                            if working { "Undoing…" } else { "Undo" },
+                            ui::ButtonKind::Outline,
+                            !busy,
+                        )
+                        .when(!busy, |d| {
+                            d.on_click(
+                                cx.listener(move |this, _, _, cx| this.undo(i, id.clone(), cx)),
+                            )
+                        }),
+                    ),
+                None if self.confirm == Some(i) => actions
+                    .child(
+                        ui::button(
+                            ("context-confirm", i),
+                            format!("Confirm: {}", label.to_lowercase()),
+                            ui::ButtonKind::Danger,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx))),
+                    )
+                    .child(
+                        ui::button(("context-cancel", i), "Cancel", ui::ButtonKind::Ghost, true)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.confirm = None;
+                                cx.notify();
+                            })),
+                    ),
+                None => actions.child(
+                    ui::button(
+                        ("context-fix", i),
+                        if working {
+                            "Applying…".to_string()
+                        } else {
+                            label
+                        },
+                        ui::ButtonKind::Outline,
+                        !busy,
+                    )
+                    .when(!busy, |d| {
+                        d.on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx)))
+                    }),
+                ),
+            }
+        });
+        let error = self
+            .error
+            .as_ref()
+            .filter(|(at, _)| *at == i)
+            .map(|(_, e)| e.clone());
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(6.))
+            .p(crate::ui::sp(14.))
+            .rounded(crate::ui::rad(ui::RADIUS_LG))
+            .border_1()
+            .border_color(theme::border_subtle())
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(crate::ui::sp(12.))
+                    .child(ui::text(Type::Label, theme::text(), f.title.clone()).flex_1())
+                    .child(tabular(ui::text(
+                        Type::Caption,
+                        theme::text_subtle(),
+                        format!("{} tokens", count(f.tokens)),
+                    ))),
+            )
+            .child(ui::text(
+                Type::Caption,
+                theme::text_muted(),
+                f.suggestion.clone(),
+            ))
+            .when_some(action, |d, a| d.child(div().pt(crate::ui::sp(4.)).child(a)))
+            .when_some(error, |d, e| {
+                d.child(ui::text(Type::Caption, theme::error().into(), e))
+            })
+    }
+}
+
+impl Render for ContextDialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (title, usage) = {
+            let t = self.thread.read(cx);
+            (t.title(), t.usage().clone())
+        };
+        let read = self.read();
+        let report = read.as_ref().and_then(|r| r.report.clone());
         let size = usage
             .context_size
             .or(report.as_ref().map(|r| r.window))
@@ -374,51 +521,41 @@ impl Shell {
         let parts = split(used, size, setup, tools);
         let (blue, violet) = (Tint::Blue.color(), Tint::Violet.color());
         let messages = theme::text_faint();
+        let vw = window.viewport_size().width.as_f32();
+        let wide = vw >= TWO_COLUMNS_FROM;
 
-        // Its own column that never shrinks, so the panel scrolls it whole
-        // instead of squeezing its lines.
-        let mut panel = div()
+        // The number first, then where it goes.
+        let mut summary = div()
             .flex()
             .flex_col()
-            .flex_none()
-            .gap(crate::ui::sp(4.))
+            .gap(crate::ui::sp(10.))
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .pr(crate::ui::sp(8.))
-                    .child(ui::menu_heading("Context"))
-                    .child(
-                        ui::text(
-                            Type::Caption,
-                            if past_half(percent) {
-                                theme::attention().into()
-                            } else {
-                                theme::text_muted()
-                            },
-                            format!("{} of {} · {percent}%", count(used), count(size)),
-                        )
-                        .pt(crate::ui::sp(3.)),
-                    ),
+                    .items_baseline()
+                    .gap(crate::ui::sp(8.))
+                    .child(tabular(ui::text(Type::Display, theme::text(), count(used))))
+                    .child(tabular(ui::text(
+                        Type::Body,
+                        theme::text_muted(),
+                        format!("of {} · {percent}%", count(size)),
+                    ))),
             )
-            .child(div().px(crate::ui::sp(8.)).child(ui::segment_bar(
+            .child(ui::segment_bar(
                 &[
                     (parts.setup as f32, blue),
                     (parts.messages as f32, messages),
                     (parts.tools as f32, violet),
                     (parts.free as f32, theme::fill_selected()),
                 ],
-                6.,
-            )));
+                8.,
+            ));
         if report.is_some() {
-            panel = panel.child(
+            summary = summary.child(
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(crate::ui::sp(10.))
-                    .px(crate::ui::sp(8.))
-                    .pt(crate::ui::sp(2.))
+                    .gap(crate::ui::sp(16.))
                     .child(ui::legend(format!("Setup {}", count(parts.setup)), blue))
                     .child(ui::legend(
                         format!("Messages {}", count(parts.messages)),
@@ -427,193 +564,223 @@ impl Shell {
                     .child(ui::legend(
                         format!("Tool results {}", count(parts.tools)),
                         violet,
+                    ))
+                    .child(ui::legend(
+                        format!("Free {}", count(parts.free)),
+                        theme::fill_selected(),
                     )),
             );
         }
+
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(crate::ui::sp(20.))
+            .px(crate::ui::sp(20.))
+            .pb(crate::ui::sp(20.));
         if past_half(percent) {
-            panel = panel
-                .child(note(
-                    "Past half the window, every message sends all of it again. A new session \
-                     starts with only the setup.",
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .px(crate::ui::sp(8.))
-                        .pb(crate::ui::sp(4.))
-                        .child(
-                            ui::button(
-                                "context-coach-new",
-                                "Start a new session",
-                                ui::ButtonKind::Primary,
-                                true,
-                            )
-                            .on_click(cx.listener(
-                                |this, _, window, cx| {
-                                    this.menu = None;
-                                    window.dispatch_action(Box::new(NewSession), cx);
-                                    cx.notify();
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(12.))
+                    .p(crate::ui::sp(12.))
+                    .rounded(crate::ui::rad(ui::RADIUS_LG))
+                    .border_1()
+                    .border_color(theme::border_subtle())
+                    .bg(theme::fill_hover())
+                    .child(icon("alert-circle", 16.).text_color(theme::attention()))
+                    .child(
+                        ui::text(
+                            Type::Body,
+                            theme::text_muted(),
+                            "Past half the window, every message sends all of this again. A new \
+                             session starts with only the setup.",
+                        )
+                        .flex_1()
+                        .min_w_0(),
+                    )
+                    .child(
+                        ui::button(
+                            "context-new-session",
+                            "Start a new session",
+                            ui::ButtonKind::Primary,
+                            true,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::NewSession))),
+                    ),
+            );
+        }
+        body = body.child(summary);
+
+        match &report {
+            None => {
+                let why = if self.loading || read.is_none() {
+                    "Reading this session's transcript…"
+                } else if read.as_ref().is_some_and(|r| r.failed) {
+                    "Could not read this session's transcript."
+                } else {
+                    "This session's transcript is not on this computer yet."
+                };
+                body = body.child(ui::text(Type::Body, theme::text_subtle(), why));
+            }
+            Some(report) => {
+                let home = crate::platform::home();
+                let mut loaded = card().child(section_head(
+                    "Loaded with every message",
+                    Some(count(setup)),
+                ));
+                for (kind, tokens) in [
+                    (Kind::Skill, report.setup.skills),
+                    (Kind::Server, report.setup.servers),
+                    (Kind::File, report.setup.files),
+                    (Kind::Hook, report.setup.hooks),
+                ] {
+                    if tokens == 0 {
+                        continue;
+                    }
+                    loaded = loaded.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(crate::ui::sp(2.))
+                            .pt(crate::ui::sp(4.))
+                            .child(row(kind_label(&kind), count(tokens), true))
+                            .children(top_items(report, &kind, &home).into_iter().map(
+                                |(name, tokens)| {
+                                    row(name, count(tokens), false).pl(crate::ui::sp(12.))
                                 },
                             )),
-                        ),
-                );
-        }
-        let Some(report) = report else {
-            let why = if loading || read.is_none() {
-                "Reading this session's transcript…"
-            } else if read.is_some_and(|r| r.failed) {
-                "Could not read this session's transcript."
-            } else {
-                "This session's transcript is not on this computer yet."
-            };
-            return wrap(panel.child(note(why).pb(crate::ui::sp(4.))));
-        };
-
-        // Setup, by kind, with what is largest in each.
-        let home = crate::platform::home();
-        panel = panel.child(ui::menu_divider()).child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .pr(crate::ui::sp(8.))
-                .child(ui::menu_heading("Setup, each message"))
-                .child(
-                    ui::text(Type::Caption, theme::text_muted(), count(setup))
-                        .pt(crate::ui::sp(3.)),
-                ),
-        );
-        for (kind, tokens) in [
-            (Kind::Skill, report.setup.skills),
-            (Kind::Server, report.setup.servers),
-            (Kind::File, report.setup.files),
-            (Kind::Hook, report.setup.hooks),
-        ] {
-            if tokens == 0 {
-                continue;
-            }
-            let top = top_items(&report, &kind, &home);
-            panel = panel
-                .child(line(kind_label(&kind), count(tokens)))
-                .when(!top.is_empty(), |d| d.child(note(top)));
-        }
-
-        if !report.tools.is_empty() {
-            panel = panel
-                .child(ui::menu_divider())
-                .child(ui::menu_heading("Largest tool results"))
-                .children(report.tools.iter().take(TOP_TOOLS).map(|t| {
+                    );
+                }
+                let mut filled = card().child(section_head(
+                    "What filled this session",
+                    (tools > 0).then(|| count(tools)),
+                ));
+                if report.tools.is_empty() {
+                    filled = filled.child(ui::text(
+                        Type::Caption,
+                        theme::text_subtle(),
+                        "No tool results yet.",
+                    ));
+                }
+                for t in report.tools.iter().take(TOP_TOOLS) {
                     let calls = if t.calls == 1 {
                         "1 call".to_string()
                     } else {
                         format!("{} calls", t.calls)
                     };
-                    line(t.tool.clone(), format!("{} · {calls}", count(t.tokens)))
-                }));
-        }
-
-        if !report.findings.is_empty() {
-            panel = panel
-                .child(ui::menu_divider())
-                .child(ui::menu_heading("To fix"));
-            let applied = read.map(|r| r.applied.as_slice()).unwrap_or_default();
-            let root = read.and_then(|r| r.root.as_deref());
-            for (i, f) in report.findings.iter().enumerate() {
-                let record = applied
-                    .iter()
-                    .find(|r| r.fix == f.fix && fix_folders(&f.fix, &report.cwd, root).0 == r.cwd)
-                    .map(|r| r.id.clone());
-                panel = panel.child(self.render_coach_finding(i, f, record, cx));
+                    filled = filled.child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(crate::ui::sp(12.))
+                            .pt(crate::ui::sp(4.))
+                            .child(
+                                ui::text(Type::Body, theme::text(), t.tool.clone())
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate(),
+                            )
+                            .child(tabular(ui::text(
+                                Type::Caption,
+                                theme::text_subtle(),
+                                calls,
+                            )))
+                            .child(
+                                tabular(ui::text(Type::Body, theme::text(), count(t.tokens)))
+                                    .w(px(48.))
+                                    .flex_none()
+                                    .flex()
+                                    .justify_end(),
+                            ),
+                    );
+                }
+                body = body.child(
+                    div()
+                        .flex()
+                        .when(!wide, |d| d.flex_col())
+                        .items_start()
+                        .gap(crate::ui::sp(16.))
+                        .child(loaded.flex_1().min_w_0().when(!wide, |d| d.w_full()))
+                        .child(filled.flex_1().min_w_0().when(!wide, |d| d.w_full())),
+                );
+                if !report.findings.is_empty() {
+                    let applied = read.as_ref().map(|r| r.applied.clone()).unwrap_or_default();
+                    let root = read.as_ref().and_then(|r| r.root.clone());
+                    let mut fixes = div()
+                        .flex()
+                        .flex_col()
+                        .gap(crate::ui::sp(10.))
+                        .child(section_head("To fix", None));
+                    for (i, f) in report.findings.iter().enumerate() {
+                        let at = fix_folders(&f.fix, &report.cwd, root.as_deref()).0;
+                        let record = applied
+                            .iter()
+                            .find(|r| r.fix == f.fix && r.cwd == at)
+                            .map(|r| r.id.clone());
+                        fixes = fixes.child(self.render_finding(i, f, record, cx));
+                    }
+                    body = body.child(fixes);
+                }
             }
         }
-        wrap(panel)
+
+        ui::modal_panel(
+            "context-dialog",
+            if wide { WIDE } else { NARROW.min(vw - 24.) },
+            "Where this session's context goes",
+        )
+        .track_focus(&self.focus)
+        .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
+            if ev.keystroke.key == "escape" {
+                cx.emit(ContextEvent::Dismissed)
+            }
+        }))
+        .child(ui::modal_header(
+            title,
+            Some("Where this session's context goes. Every number is an estimate.".into()),
+            ui::close_button("context-dialog-close")
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::Dismissed))),
+        ))
+        .child(
+            div()
+                .id("context-dialog-body")
+                .flex_1()
+                .min_h_0()
+                .pt(crate::ui::sp(16.))
+                .overflow_y_scroll()
+                .child(body),
+        )
     }
+}
 
-    fn render_coach_finding(
-        &self,
-        i: usize,
-        f: &crate::usage_where::Finding,
-        record: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let working = self.coach.working == Some(i);
-        let busy = self.coach.working.is_some();
-        let action = fix_label(&f.fix).map(|label| {
-            let row = div().flex().items_center().gap(crate::ui::sp(6.));
-            match record {
-                Some(id) => row.child(
-                    ui::button(
-                        ("context-coach-undo", i),
-                        if working { "Undoing…" } else { "Undo" },
-                        ui::ButtonKind::Outline,
-                        !busy,
-                    )
-                    .when(!busy, |d| {
-                        d.on_click(
-                            cx.listener(move |this, _, _, cx| this.coach_undo(i, id.clone(), cx)),
-                        )
-                    }),
-                ),
-                None if self.coach.confirm == Some(i) => row
-                    .child(
-                        ui::button(
-                            ("context-coach-confirm", i),
-                            format!("Confirm: {}", label.to_lowercase()),
-                            ui::ButtonKind::Danger,
-                            true,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.coach_fix(i, cx))),
-                    )
-                    .child(
-                        ui::button(
-                            ("context-coach-cancel", i),
-                            "Cancel",
-                            ui::ButtonKind::Ghost,
-                            true,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.coach.confirm = None;
-                            cx.notify();
-                        })),
-                    ),
-                None => row.child(
-                    ui::button(
-                        ("context-coach-fix", i),
-                        if working {
-                            "Applying…".to_string()
-                        } else {
-                            label
-                        },
-                        ui::ButtonKind::Outline,
-                        !busy,
-                    )
-                    .when(!busy, |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| this.coach_fix(i, cx)))
-                    }),
-                ),
-            }
-        });
-        div()
-            .flex()
-            .flex_col()
-            .gap(crate::ui::sp(3.))
-            .px(crate::ui::sp(8.))
-            .py(crate::ui::sp(4.))
-            .child(ui::text(Type::Label, theme::text(), f.title.clone()))
-            .child(ui::text(
-                Type::Caption,
-                theme::text_subtle(),
-                f.suggestion.clone(),
-            ))
-            .when_some(action, |d, a| d.child(a))
-            .when_some(
-                self.coach
-                    .error
-                    .as_ref()
-                    .filter(|(at, _)| *at == i)
-                    .map(|(_, e)| e.clone()),
-                |d, e| d.child(ui::text(Type::Caption, theme::error().into(), e)),
-            )
+impl Shell {
+    /// Opens where the composer's session's context goes.
+    pub(super) fn open_context_coach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(thread) = self.composer_thread() else {
+            return;
+        };
+        let Some(session) = thread.read(cx).session_id().map(str::to_string) else {
+            return;
+        };
+        self.menu = None;
+        let dialog = cx.new(|cx| ContextDialog::new(session, thread, &self.coach, cx));
+        let sub = cx.subscribe_in(
+            &dialog,
+            window,
+            |this, _, ev: &ContextEvent, window, cx| match ev {
+                ContextEvent::Dismissed => this.close_modal(window, cx),
+                ContextEvent::NewSession => {
+                    this.close_modal(window, cx);
+                    window.dispatch_action(Box::new(NewSession), cx);
+                }
+            },
+        );
+        window.focus(&dialog.focus_handle(cx), cx);
+        self.modal = Some((Modal::Context(dialog), sub));
+        cx.notify();
     }
 }
 

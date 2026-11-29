@@ -224,6 +224,8 @@ enum Modal {
     Pilot(Entity<crate::github_view::connect::PilotDialog>),
     /// A PostHog survey, drawn natively (`survey_dialog`).
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
+    /// Where the composer's session's context goes, from its "N% context".
+    Context(Entity<composer::ContextDialog>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -261,8 +263,6 @@ enum MenuTarget {
     ModelMenu,
     /// The composer's permissions chip: Claude's mode, Droid's mode and autonomy.
     PermissionMenu,
-    /// Where the composer's session's context goes, from its "N% context".
-    Context,
     /// Which providers the rail's usage card shows.
     RailUsage,
     /// Sessions across all projects that want attention, and past notices.
@@ -4628,6 +4628,7 @@ impl Modal {
             Modal::Pilot(e) => e.clone().into(),
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
+            Modal::Context(e) => e.clone().into(),
         }
     }
 }
