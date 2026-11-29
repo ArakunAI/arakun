@@ -31,8 +31,11 @@ use super::store::{self, DeviceError, Kept, Local, Sealer};
 /// How often a device that waits for an endorsement asks again.
 const ENDORSE_POLL: Duration = Duration::from_secs(5);
 /// How often the teams, invites, approvals and keys are read again while
-/// the app runs: nothing else tells this device about them.
+/// an event stream is not up: then nothing else tells this device about them.
 const REFRESH: Duration = Duration::from_secs(20);
+/// How often they are read again while every stream is up, for an event the
+/// server failed to send: it replays nothing.
+const FALLBACK: Duration = Duration::from_secs(5 * 60);
 /// A team's device lists are read again at most this often for an unknown sender.
 const DEVICES_AGAIN: Duration = Duration::from_secs(5);
 /// Unread counts of channels not open here are read again at most this often
@@ -607,6 +610,8 @@ pub struct Hub {
     pub messages_rev: u64,
     roster_version: u64,
     applied_roster: u64,
+    /// The newest read whose invites and requests were applied.
+    applied_lists: u64,
     membership: HashMap<String, u64>,
     /// Teams this device created whose `#general` is not made yet, with the
     /// channel ID to make it with. A retry reuses the ID, so a create that
@@ -620,15 +625,48 @@ pub struct Hub {
     /// so team reads ask for each member's devices.
     devices_per_user: bool,
     next_link: u64,
+    /// The event sockets: the user's own under `""`, each team's under its ID.
+    streams: HashMap<String, Stream>,
+    /// Streams the server refused, with the membership they were refused
+    /// for (0 for the user's) and when: not dialed again for that membership
+    /// within [`FALLBACK`].
+    refused_streams: HashMap<String, (u64, Instant)>,
+    /// The newest `seq` of each channel, by channel key, from `head` frames
+    /// and `GET /teams/<id>/unread`.
+    heads: HashMap<String, u64>,
+    /// Teams whose heads above are current: their stream is up and the
+    /// heads were read since it connected.
+    heads_live: HashSet<String>,
+    /// Channels whose unread count is being read now.
+    unread_counting: HashSet<String>,
+    /// When a channel's count last failed to read: a team whose stream is
+    /// up asks again only after [`UNREAD_AGAIN`], not at every redraw.
+    unread_failed: HashMap<String, Instant>,
+    /// When everything was last read.
+    read_all_at: Option<Instant>,
     _events: Task<()>,
     save_task: Option<Shared<Task<Result<(), String>>>>,
     _poll: Option<Task<()>>,
     _tick: Option<Task<()>>,
 }
 
-/// How many channels keep their socket besides the one in view. Each socket
-/// is a thread and a TLS connection, and a team can have hundreds of channels.
-pub const SPARE_LINKS: usize = 8;
+/// How many channels keep their socket besides the one in view, so going
+/// back to one is instant. Each socket is a thread and a TLS connection; the
+/// unread counts of the others come from their team's stream.
+pub const SPARE_LINKS: usize = 2;
+
+/// An event socket and whether it is connected now.
+struct Stream {
+    link_id: u64,
+    _link: Link,
+    live: bool,
+}
+
+/// What a socket's events key names: a channel by its key, or an event
+/// stream (`~` then `""` for the user's, the team ID for a team's).
+fn stream_name(key: &str) -> Option<&str> {
+    key.strip_prefix('~')
+}
 
 /// The channels to hang up, of those with a socket (key, when it was last
 /// asked for, busy): all but the one in view and the `spare` asked for last.
@@ -646,6 +684,58 @@ fn spare_links<T: Ord>(
         .filter(|(_, _, busy)| !busy)
         .map(|(key, ..)| key)
         .collect()
+}
+
+/// What a read of the user's teams reads with them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reread {
+    /// Invites, requests and every team: the poll, and after an action here.
+    All,
+    /// Invites and requests, and only the teams that are new or changed in
+    /// the list or whose stream is not up: for the user's stream.
+    Lists,
+    /// Only those teams: a `teams` frame.
+    Teams,
+}
+
+/// Whether the poll reads everything now: at every tick while a stream is
+/// down, else once [`FALLBACK`] passed `since` the last full read.
+fn read_all_due(streams_live: bool, since: Option<Duration>) -> bool {
+    !streams_live || since.is_none_or(|t| t >= FALLBACK)
+}
+
+/// What a `changed` frame on the user's stream reads again.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct UserChanged {
+    teams: bool,
+    lists: bool,
+    devices: bool,
+}
+
+fn user_changed(frame: &serde_json::Value) -> UserChanged {
+    let mut out = UserChanged::default();
+    for what in frame["what"].as_array().into_iter().flatten() {
+        match what.as_str() {
+            Some("teams") => out.teams = true,
+            Some("invites" | "pending") => out.lists = true,
+            Some("devices") => out.devices = true,
+            // A client ignores what it does not know.
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Whether a `changed` frame on a team's stream names something the team
+/// read covers: its epochs, members, channels, invites, requests, envelopes
+/// or devices are all read together.
+fn team_changed(frame: &serde_json::Value) -> bool {
+    frame["what"].as_array().into_iter().flatten().any(|w| {
+        matches!(
+            w.as_str(),
+            Some("team" | "members" | "channels" | "invites" | "pending" | "envelopes" | "devices")
+        )
+    })
 }
 
 /// Who is signed in, and where: the server, the session and the GitHub ID.
@@ -705,11 +795,19 @@ impl Hub {
             messages_rev: 0,
             roster_version: 0,
             applied_roster: 0,
+            applied_lists: 0,
             membership: HashMap::new(),
             setup: HashMap::new(),
             reread: HashSet::new(),
             devices_per_user: false,
             next_link: 0,
+            streams: HashMap::new(),
+            refused_streams: HashMap::new(),
+            heads: HashMap::new(),
+            heads_live: HashSet::new(),
+            unread_counting: HashSet::new(),
+            unread_failed: HashMap::new(),
+            read_all_at: None,
             _events: events,
             save_task: None,
             _poll: None,
@@ -840,6 +938,13 @@ impl Hub {
         self.unread_at = None;
         self.unread_newest.clear();
         self.invites_changed.clear();
+        self.streams.clear();
+        self.refused_streams.clear();
+        self.heads.clear();
+        self.heads_live.clear();
+        self.unread_counting.clear();
+        self.unread_failed.clear();
+        self.read_all_at = None;
         self.created = None;
         self._poll = None;
         self._tick = None;
@@ -1034,6 +1139,7 @@ impl Hub {
                     hub.device = DeviceState::Registered;
                     hub._poll = None;
                     hub.refresh(cx);
+                    hub.sync_streams();
                     hub.tick(cx);
                 }
                 // The server wants an endorsement: the user has a device already.
@@ -1074,8 +1180,9 @@ impl Hub {
         }));
     }
 
-    /// Reads everything again every [`REFRESH`], for as long as this account
-    /// stays signed in.
+    /// Reads everything again every [`REFRESH`] while a stream is down, and
+    /// every [`FALLBACK`] while all are up, for as long as this account stays
+    /// signed in.
     fn tick(&mut self, cx: &mut Context<Self>) {
         self._tick = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -1083,7 +1190,10 @@ impl Hub {
                 if this
                     .update(cx, |hub, cx| {
                         hub.expire_review();
-                        hub.refresh(cx);
+                        let since = hub.read_all_at.map(|at| at.elapsed());
+                        if read_all_due(hub.streams_live(), since) {
+                            hub.refresh(cx);
+                        }
                     })
                     .is_err()
                 {
@@ -1172,8 +1282,16 @@ impl Hub {
 
     /// The user's teams and invites, then each team in full.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.read_roster(Reread::All, cx);
+    }
+
+    /// The user's teams, then what `what` says.
+    fn read_roster(&mut self, what: Reread, cx: &mut Context<Self>) {
         if self.device != DeviceState::Registered {
             return;
+        }
+        if what == Reread::All {
+            self.read_all_at = Some(Instant::now());
         }
         let retry: Vec<_> = self
             .channels
@@ -1191,13 +1309,19 @@ impl Hub {
             cx,
             move |net| {
                 let teams = net.call().teams()?;
-                let invites = net.call().invites()?;
-                // An older server has no list of requests; the teams file
-                // still remembers this device's.
-                let waiting = net.call().waiting().ok();
-                let muted = net.call().muted().unwrap_or_default();
+                let lists = if what == Reread::Teams {
+                    None
+                } else {
+                    let invites = net.call().invites()?;
+                    // An older server has no list of requests; the teams file
+                    // still remembers this device's.
+                    let waiting = net.call().waiting().ok();
+                    let muted = net.call().muted().unwrap_or_default();
+                    Some((invites, waiting, muted))
+                };
                 // Every member's devices once, for all the team reads below.
-                let directory = if per_user || teams.is_empty() {
+                // A read for a stream reads a team or two: each asks itself.
+                let directory = if per_user || teams.is_empty() || what != Reread::All {
                     Directory::Ask
                 } else {
                     match net.call().people_devices(None) {
@@ -1207,91 +1331,137 @@ impl Hub {
                         Err(_) => Directory::Ask,
                     }
                 };
-                Ok((teams, invites, waiting, muted, directory))
+                Ok((teams, lists, directory))
             },
             move |hub, result, cx| match result {
-                _ if version < hub.applied_roster => {}
-                Ok((teams, invites, waiting, muted, directory)) => {
+                Ok((teams, lists, directory)) => {
                     if matches!(directory, Directory::PerUser) {
                         hub.devices_per_user = true;
                     }
+                    // A read for a stream can land before an older full read:
+                    // each part is dropped only for a newer read of that part.
+                    if let Some((invites, waiting, muted)) = lists
+                        && version >= hub.applied_lists
+                    {
+                        hub.applied_lists = version;
+                        hub.apply_lists(&teams, invites, waiting, muted);
+                    }
+                    if version < hub.applied_roster {
+                        return;
+                    }
                     hub.applied_roster = version;
                     hub.load = Load::Ready;
-                    let ids: HashSet<&str> = teams.iter().map(|t| t.team_id.as_str()).collect();
-                    if let Some(waiting) = waiting {
-                        // A request the server no longer has, of a team this
-                        // user is not in, was turned down.
-                        let open: HashSet<&str> =
-                            waiting.iter().map(|w| w.team_id.as_str()).collect();
-                        let dropped: Vec<String> = hub
-                            .kept
-                            .asked()
-                            .keys()
-                            .filter(|t| !open.contains(t.as_str()) && !ids.contains(t.as_str()))
-                            .cloned()
-                            .collect();
-                        for t in dropped {
-                            hub.kept.forget_ask(&t);
-                        }
-                        hub.waiting = waiting;
-                    }
-                    let asked: Vec<String> = hub
-                        .kept
-                        .asked()
-                        .keys()
-                        .filter(|t| ids.contains(t.as_str()))
-                        .cloned()
+                    let before = hub.membership.clone();
+                    hub.apply_teams(teams, version, cx);
+                    hub.sync_streams();
+                    let ids: Vec<String> = hub
+                        .teams
+                        .iter()
+                        .map(|t| t.team_id.clone())
+                        .filter(|id| {
+                            what == Reread::All
+                                || !hub.team.contains_key(id)
+                                || before.get(id) != hub.membership.get(id)
+                                || !hub.stream_live(id)
+                        })
                         .collect();
-                    // The keys file is sealed and written durably: only
-                    // when this changed something, not on every refresh.
-                    let mut changed = false;
-                    for t in &asked {
-                        // The chat says so too, but only to someone who
-                        // opens it; this reaches a user on another team.
-                        if let Some(name) = hub.kept.asked().get(t) {
-                            hub.info = Some(format!("You're in {name} now."));
-                        }
-                        hub.joined.insert(t.clone());
-                        changed |= hub.kept.forget_ask(t);
-                    }
-                    let gone: Vec<String> = hub
-                        .membership
-                        .keys()
-                        .filter(|t| !ids.contains(t.as_str()))
-                        .cloned()
-                        .collect();
-                    for t in gone {
-                        if hub.peer_review.as_ref().is_some_and(|g| {
-                            hub.channels.get(&g.channel).is_some_and(|c| c.team_id == t)
-                        }) {
-                            hub.peer_review = None;
-                        }
-                        if let Some(was) = hub.team.get(&t) {
-                            hub.info = Some(format!("You're no longer in {}.", was.detail.name));
-                        }
-                        hub.team.remove(&t);
-                        hub.setup.remove(&t);
-                        hub.notices.retain(|n| n.team_id != t);
-                        hub.channels.retain(|_, c| c.team_id != t);
-                        hub.messages_rev += 1;
-                        changed |= hub.kept.forget_team(&t);
-                    }
-                    changed |= hub.kept.retain_teams(&ids);
-                    if changed {
-                        hub.save(cx);
-                    }
-                    update_memberships(&mut hub.membership, &hub.teams, &teams, version);
-                    hub.teams = teams;
-                    hub.invites = invites;
-                    hub.muted = muted;
-                    let ids: Vec<String> = hub.teams.iter().map(|t| t.team_id.clone()).collect();
                     for id in ids {
                         hub.reload_team(&id, false, directory.clone(), cx);
                     }
                 }
-                Err(e) => hub.load = Load::Unreachable(e.to_string()),
+                Err(e) if version >= hub.applied_roster => {
+                    hub.load = Load::Unreachable(e.to_string());
+                }
+                Err(_) => {}
             },
         );
+    }
+
+    /// The user's invites, muted teams and requests to join, as just read
+    /// with `teams`.
+    fn apply_lists(
+        &mut self,
+        teams: &[TeamRow],
+        invites: Vec<InviteRow>,
+        waiting: Option<Vec<WaitingRow>>,
+        muted: Vec<MutedTeam>,
+    ) {
+        if let Some(waiting) = waiting {
+            // A request the server no longer has, of a team this user is not
+            // in, was turned down.
+            let open: HashSet<&str> = waiting.iter().map(|w| w.team_id.as_str()).collect();
+            let ids: HashSet<&str> = teams.iter().map(|t| t.team_id.as_str()).collect();
+            let dropped: Vec<String> = self
+                .kept
+                .asked()
+                .keys()
+                .filter(|t| !open.contains(t.as_str()) && !ids.contains(t.as_str()))
+                .cloned()
+                .collect();
+            for t in dropped {
+                self.kept.forget_ask(&t);
+            }
+            self.waiting = waiting;
+        }
+        self.invites = invites;
+        self.muted = muted;
+    }
+
+    /// The user's teams as just read: says who let them in, forgets the
+    /// teams they left, and notes which memberships changed.
+    fn apply_teams(&mut self, teams: Vec<TeamRow>, version: u64, cx: &mut Context<Self>) {
+        let ids: HashSet<&str> = teams.iter().map(|t| t.team_id.as_str()).collect();
+        let asked: Vec<String> = self
+            .kept
+            .asked()
+            .keys()
+            .filter(|t| ids.contains(t.as_str()))
+            .cloned()
+            .collect();
+        // The keys file is sealed and written durably: only when this changed
+        // something, not on every refresh.
+        let mut changed = false;
+        for t in &asked {
+            // The chat says so too, but only to someone who opens it; this
+            // reaches a user on another team.
+            if let Some(name) = self.kept.asked().get(t) {
+                self.info = Some(format!("You're in {name} now."));
+            }
+            self.joined.insert(t.clone());
+            changed |= self.kept.forget_ask(t);
+        }
+        let gone: Vec<String> = self
+            .membership
+            .keys()
+            .filter(|t| !ids.contains(t.as_str()))
+            .cloned()
+            .collect();
+        for t in gone {
+            if self.peer_review.as_ref().is_some_and(|g| {
+                self.channels
+                    .get(&g.channel)
+                    .is_some_and(|c| c.team_id == t)
+            }) {
+                self.peer_review = None;
+            }
+            if let Some(was) = self.team.get(&t) {
+                self.info = Some(format!("You're no longer in {}.", was.detail.name));
+            }
+            self.team.remove(&t);
+            self.setup.remove(&t);
+            self.notices.retain(|n| n.team_id != t);
+            self.channels.retain(|_, c| c.team_id != t);
+            let prefix = format!("{t}/");
+            self.heads.retain(|k, _| !k.starts_with(&prefix));
+            self.messages_rev += 1;
+            changed |= self.kept.forget_team(&t);
+        }
+        changed |= self.kept.retain_teams(&ids);
+        if changed {
+            self.save(cx);
+        }
+        update_memberships(&mut self.membership, &self.teams, &teams, version);
+        self.teams = teams;
     }
 
     /// Teams this user asked to join and is waiting on, with their names:
@@ -1355,7 +1525,7 @@ impl Hub {
     }
 
     /// `after_change`: asked for after something changed the team, so a read
-    /// on its way may be out of date. The 20 s refresh only reads again; were
+    /// on its way may be out of date. The poll and streams only read again; were
     /// it to drop a read on its way too, one slower than that would never land.
     fn reload_team(
         &mut self,
@@ -2542,6 +2712,157 @@ impl Hub {
         cx.notify();
     }
 
+    // ---- event streams --------------------------------------------------------
+
+    /// Whether the user's stream and every team's are connected: then the
+    /// poll only reads everything every [`FALLBACK`].
+    fn streams_live(&self) -> bool {
+        self.stream_live("") && self.teams.iter().all(|t| self.stream_live(&t.team_id))
+    }
+
+    fn stream_live(&self, name: &str) -> bool {
+        self.streams.get(name).is_some_and(|s| s.live)
+    }
+
+    /// Opens the user's stream and one per team, and hangs up those of teams
+    /// the user left. One the server refused is dialed again for the same
+    /// membership only after [`FALLBACK`]: an older server has no streams,
+    /// and the poll stands in.
+    fn sync_streams(&mut self) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        if self.device != DeviceState::Registered {
+            return;
+        }
+        let want: Vec<String> = std::iter::once(String::new())
+            .chain(self.teams.iter().map(|t| t.team_id.clone()))
+            .collect();
+        self.streams.retain(|name, _| want.contains(name));
+        self.heads_live.retain(|team| want.contains(team));
+        self.refused_streams.retain(|name, _| want.contains(name));
+        for name in want {
+            let membership = self.membership.get(&name).copied().unwrap_or(0);
+            let refused = self
+                .refused_streams
+                .get(&name)
+                .is_some_and(|(m, at)| *m == membership && at.elapsed() < FALLBACK);
+            if self.streams.contains_key(&name) || refused {
+                continue;
+            }
+            self.next_link += 1;
+            let link_id = self.next_link;
+            let team = (!name.is_empty()).then_some(name.as_str());
+            let link = Link::open(
+                format!("{link_id}:~{name}"),
+                Dial {
+                    url: super::api::events_url(&net.base, team),
+                    session: net.session.clone(),
+                    device: net.local.device.id().to_string(),
+                    // Presence is a channel's; this keeps `presence=0` off.
+                    counted: true,
+                },
+                self.events.clone(),
+            );
+            self.streams.insert(
+                name,
+                Stream {
+                    link_id,
+                    _link: link,
+                    live: false,
+                },
+            );
+        }
+    }
+
+    /// An event from the user's stream (`name` empty) or a team's. Nothing is
+    /// replayed, so a stream that connects reads once what it follows.
+    fn on_stream(&mut self, link_id: u64, name: &str, ev: socket::Event, cx: &mut Context<Self>) {
+        let Some(stream) = self.streams.get_mut(name) else {
+            return;
+        };
+        if stream.link_id != link_id {
+            return;
+        }
+        let team = (!name.is_empty()).then(|| name.to_string());
+        match ev {
+            socket::Event::Status(status) => {
+                stream.live = status == socket::Status::Connected;
+                if let Some(team) = &team {
+                    self.heads_live.remove(team);
+                }
+                match status {
+                    socket::Status::Connected => match team {
+                        None => self.read_roster(Reread::Lists, cx),
+                        Some(team) => {
+                            self.load_team(&team, cx);
+                            self.read_heads(&team, link_id, cx);
+                        }
+                    },
+                    // Removed from the team, signed out, or a server without
+                    // streams: the poll stands in, and a removal shows in the
+                    // user's stream or the next read of the teams.
+                    socket::Status::Refused(_) => {
+                        let membership = self.membership.get(name).copied().unwrap_or(0);
+                        self.streams.remove(name);
+                        self.refused_streams
+                            .insert(name.to_string(), (membership, Instant::now()));
+                    }
+                    socket::Status::Connecting | socket::Status::Waiting(_) => {}
+                }
+            }
+            socket::Event::Frame(v) => match (v["type"].as_str(), team) {
+                (Some("changed"), None) => {
+                    let what = user_changed(&v);
+                    if what.lists {
+                        self.read_roster(Reread::Lists, cx);
+                    } else if what.teams {
+                        self.read_roster(Reread::Teams, cx);
+                    }
+                    if what.devices {
+                        self.load_my_devices(cx);
+                    }
+                }
+                (Some("changed"), Some(team)) if team_changed(&v) => self.load_team(&team, cx),
+                (Some("head"), Some(team)) => {
+                    if let (Some(channel), Some(seq)) =
+                        (v["channel_id"].as_str(), v["seq"].as_u64())
+                    {
+                        raise_head(&mut self.heads, &channel_key(&team, channel), seq);
+                    }
+                }
+                _ => {}
+            },
+        }
+        cx.notify();
+    }
+
+    /// Every channel's head, once a team's stream is up: from then on its
+    /// frames keep them current, and the unread counts need no polling.
+    fn read_heads(&mut self, team_id: &str, link_id: u64, cx: &mut Context<Self>) {
+        let team = team_id.to_string();
+        self.run(
+            cx,
+            {
+                let team = team.clone();
+                move |net| net.call().heads(&team)
+            },
+            move |hub, result, _| {
+                let up = hub
+                    .streams
+                    .get(&team)
+                    .is_some_and(|s| s.link_id == link_id && s.live);
+                // On an error the unread counts read the heads themselves.
+                if let (true, Ok(heads)) = (up, result) {
+                    for h in heads {
+                        raise_head(&mut hub.heads, &channel_key(&team, &h.channel_id), h.seq);
+                    }
+                    hub.heads_live.insert(team);
+                }
+            },
+        );
+    }
+
     // ---- channels ---------------------------------------------------------------
 
     /// Opens a channel's socket, once; its history comes when it connects.
@@ -2644,6 +2965,12 @@ impl Hub {
         let Some((id, key)) = source.split_once(':') else {
             return;
         };
+        if let Some(name) = stream_name(key) {
+            if let Ok(id) = id.parse() {
+                self.on_stream(id, name, ev, cx);
+            }
+            return;
+        }
         let Some(c) = self.channels.get_mut(key) else {
             return;
         };
@@ -3434,20 +3761,30 @@ impl Hub {
         }
     }
 
-    /// Reads the unread counts of channels with no socket here: on focus
-    /// (`soon`), else at most every [`UNREAD_AGAIN`]. Each asks for its newest
-    /// `seq` first and reads its history only when that moved. A channel this
-    /// device never read starts from its newest message instead.
+    /// Reads the unread counts of channels with no socket here. A team whose
+    /// stream is up has every channel's head here, so only a channel whose
+    /// head moved since its last count reads its history, right away. The
+    /// other teams read their heads on focus (`soon`), else at most every
+    /// [`UNREAD_AGAIN`]: one call per team, or one per channel on an older
+    /// server. A channel this device never read starts from its newest
+    /// message instead.
     pub fn refresh_unread(&mut self, soon: bool, cx: &mut Context<Self>) {
-        let wait = if soon { UNREAD_FOCUS } else { UNREAD_AGAIN };
-        if self.unread_at.is_some_and(|at| at.elapsed() < wait) || self.team.is_empty() {
+        if self.team.is_empty() {
             return;
         }
-        self.unread_at = Some(Instant::now());
+        let wait = if soon { UNREAD_FOCUS } else { UNREAD_AGAIN };
+        let due = self.unread_at.is_none_or(|at| at.elapsed() >= wait);
+        if due && self.team.keys().any(|t| !self.heads_live.contains(t)) {
+            self.unread_at = Some(Instant::now());
+        }
         let me = self.github_id();
         let mut asks = Vec::new();
         let mut skipped = false;
         for (team_id, t) in &self.team {
+            let live = self.heads_live.contains(team_id);
+            if !live && !due {
+                continue;
+            }
             let Some(scope) = self.roster(team_id) else {
                 skipped = true;
                 continue;
@@ -3461,8 +3798,26 @@ impl Hub {
                 if after.is_some() && self.channels.get(&key).is_some_and(|c| c.link.is_some()) {
                     continue;
                 }
+                let failed = self
+                    .unread_failed
+                    .get(&key)
+                    .is_some_and(|at| at.elapsed() < UNREAD_AGAIN);
+                if self.unread_counting.contains(&key) || (live && failed) {
+                    continue;
+                }
                 let known = self.unread_newest.get(&key).copied();
-                channels.push((key, ch.id.clone(), after, known));
+                let head = live.then(|| self.heads.get(&key).copied().unwrap_or(0));
+                // Counted up to this head already: nothing to read.
+                if head.is_some() && head == known {
+                    continue;
+                }
+                channels.push(UnreadAsk {
+                    key,
+                    channel_id: ch.id.clone(),
+                    after,
+                    known,
+                    head,
+                });
             }
             if channels.is_empty() {
                 continue;
@@ -3476,7 +3831,7 @@ impl Hub {
                 .filter_map(|d| Some((d.device_id.clone(), crypto::unb64(&d.sig_pub)?)))
                 .collect();
             let keys: HashMap<u64, TeamKey> = self.kept.keys(team_id).into_iter().collect();
-            asks.push((team_id.clone(), scope, senders, keys, channels));
+            asks.push((team_id.clone(), scope, senders, keys, live, channels));
         }
         if skipped {
             self.unread_soon();
@@ -3484,11 +3839,16 @@ impl Hub {
         if asks.is_empty() {
             return;
         }
+        let counting: Vec<String> = asks
+            .iter()
+            .flat_map(|a| a.5.iter().map(|c| c.key.clone()))
+            .collect();
+        self.unread_counting.extend(counting.iter().cloned());
         self.run(
             cx,
             move |net| {
                 let mut out = Vec::new();
-                for (team_id, scope, senders, keys, channels) in asks {
+                for (team_id, scope, senders, keys, live, channels) in asks {
                     let counts = |channel_id: &str, s: &Stored| {
                         let Some(sig_pub) = senders.get(&s.message.device_id) else {
                             return false;
@@ -3503,19 +3863,39 @@ impl Hub {
                                 })
                                 .is_some_and(|b| counts_as_unread(&b.kind))
                     };
-                    for (key, channel_id, after, known) in channels {
-                        // One channel failing (an old server, a removed
-                        // channel) leaves its count as it was.
-                        let Ok(newest) = net.call().newest(&team_id, &channel_id) else {
-                            continue;
+                    // A team without its stream up reads every head in one
+                    // call; an older server has no such call (`None`).
+                    let heads: Option<HashMap<String, u64>> = if live {
+                        None
+                    } else {
+                        match net.call().heads(&team_id) {
+                            Ok(heads) => {
+                                Some(heads.into_iter().map(|h| (h.channel_id, h.seq)).collect())
+                            }
+                            Err(ApiError::Status(404, _)) => None,
+                            Err(_) => continue,
+                        }
+                    };
+                    for ask in channels {
+                        let newest = match (ask.head, &heads) {
+                            (Some(head), _) => head,
+                            // A channel made after the read has no message.
+                            (None, Some(heads)) => heads.get(&ask.channel_id).copied().unwrap_or(0),
+                            // One channel failing (a removed channel) leaves
+                            // its count as it was.
+                            (None, None) => match net.call().newest(&team_id, &ask.channel_id) {
+                                Ok(newest) => newest,
+                                Err(_) => continue,
+                            },
                         };
-                        let polled = match unread_poll(after, newest, known) {
+                        let polled = match unread_poll(ask.after, newest, ask.known) {
                             Next::Done(p) => p,
                             Next::Read(after) => {
+                                let channel_id = &ask.channel_id;
                                 let Ok(n) = unread_since(
                                     after,
-                                    |seq| net.call().history(&team_id, &channel_id, seq),
-                                    |s| counts(&channel_id, s),
+                                    |seq| net.call().history(&team_id, channel_id, seq),
+                                    |s| counts(channel_id, s),
                                 ) else {
                                     continue;
                                 };
@@ -3523,15 +3903,22 @@ impl Hub {
                             }
                             Next::Keep => continue,
                         };
-                        out.push((key, team_id.clone(), scope, polled));
+                        out.push((ask.key, team_id.clone(), scope, polled));
                     }
                 }
                 Ok(out)
             },
-            |hub, result, cx| {
-                let Ok(polls) = result else {
-                    return;
-                };
+            move |hub, result, cx| {
+                let polls = result.unwrap_or_default();
+                let read: HashSet<&str> = polls.iter().map(|p| p.0.as_str()).collect();
+                for key in &counting {
+                    hub.unread_counting.remove(key);
+                    if read.contains(key.as_str()) {
+                        hub.unread_failed.remove(key);
+                    } else {
+                        hub.unread_failed.insert(key.clone(), Instant::now());
+                    }
+                }
                 let mut moved = false;
                 for (key, team, scope, polled) in polls {
                     // A poll for a membership that has since changed is not
@@ -3754,6 +4141,17 @@ fn invites_after_read(
         Some(read) if !changed => Some(read),
         read => here.or(read),
     }
+}
+
+/// One channel whose unread count is read: `after` is this device's read
+/// mark, `known` the newest `seq` at the last count, and `head` the newest
+/// now when the team's stream says so.
+struct UnreadAsk {
+    key: String,
+    channel_id: String,
+    after: Option<u64>,
+    known: Option<u64>,
+    head: Option<u64>,
 }
 
 /// What the unread poll learned of one channel.
@@ -4126,6 +4524,13 @@ fn adopt_former(
         }
     }
     changed
+}
+
+/// Keeps the higher of a channel's known head and `seq`: heads only go up,
+/// and a frame and a read can arrive in either order.
+fn raise_head(heads: &mut HashMap<String, u64>, key: &str, seq: u64) {
+    let head = heads.entry(key.to_string()).or_insert(0);
+    *head = (*head).max(seq);
 }
 
 fn unopened(seqs: impl Iterator<Item = u64>, first: u64, last: u64) -> usize {
@@ -5826,7 +6231,8 @@ mod tests {
     /// Two members against a real Teams Worker, through the same calls and
     /// crypto the hub makes: create a team with its first key and a channel,
     /// invite, accept, approve with sealed keys, chat both ways over the
-    /// sockets with a reply, read the history, then remove and rotate.
+    /// sockets with a reply while the team's stream tells the heads, read the
+    /// history, then remove and rotate.
     ///
     /// Needs a server and two fresh users with the `teams` flag and no
     /// devices yet (see the Teams section of cloud/README.md for running one
@@ -5922,6 +6328,36 @@ mod tests {
             "general"
         );
 
+        // B follows the team's stream, as the hub does, before anything is sent.
+        let (etx, mut erx) = mpsc::unbounded();
+        let _events = Link::open(
+            "e".into(),
+            Dial {
+                url: super::super::api::events_url(base, Some(&team)),
+                session: b.session.clone(),
+                device: b.local.device.id().to_string(),
+                counted: true,
+            },
+            etx,
+        );
+        let mut next_event = || {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                match erx.try_recv() {
+                    Ok((_, ev)) => return ev,
+                    Err(mpsc::TryRecvError::Closed) => panic!("the stream hung up"),
+                    Err(mpsc::TryRecvError::Empty) => {
+                        assert!(Instant::now() < deadline, "no event came in time");
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
+            }
+        };
+        while !matches!(
+            next_event(),
+            socket::Event::Status(socket::Status::Connected)
+        ) {}
+
         // Both on the channel's socket.
         let (tx, mut rx) = mpsc::unbounded();
         let dial = |n: &Net| Dial {
@@ -5997,6 +6433,22 @@ mod tests {
         let history = b.call().history(&team, &channel, 0).unwrap();
         let ids: Vec<&str> = history.iter().map(|s| s.message.id.as_str()).collect();
         assert_eq!(ids, vec![first.as_str(), reply.as_str()]);
+        // The stream told B the channel's head, and the one call agrees.
+        let newest = history[1].seq;
+        let mut heads = HashMap::new();
+        while heads.get(&channel).copied() != Some(newest) {
+            if let socket::Event::Frame(v) = next_event()
+                && v["type"] == "head"
+            {
+                assert_eq!(v["channel_id"], channel.as_str());
+                raise_head(&mut heads, &channel, v["seq"].as_u64().unwrap());
+            }
+        }
+        let told = b.call().heads(&team).unwrap();
+        assert!(
+            told.iter()
+                .any(|h| h.channel_id == channel && h.seq == newest)
+        );
         // A late live frame and a failed history request must leave the
         // earlier review available for the next retry on this same socket.
         let mut cursor = Cursor::default();
@@ -6306,7 +6758,7 @@ mod tests {
         };
         // Up to the cap besides the one in view, nothing closes.
         assert!(spare_links(open(3), "t/c3", 2).is_empty());
-        assert!(spare_links(open(9), "t/c9", SPARE_LINKS).is_empty());
+        assert!(spare_links(open(SPARE_LINKS as u64 + 1), "t/c1", SPARE_LINKS).is_empty());
         // Beyond it the oldest go, oldest last.
         assert_eq!(spare_links(open(5), "t/c5", 2), ["t/c2", "t/c1"]);
         // The one in view stays however long ago it was asked for, and
@@ -6326,5 +6778,69 @@ mod tests {
         // A busy one among the newest still takes its place.
         open[3].2 = true;
         assert_eq!(spare_links(open, "t/c5", 2), ["t/c2"]);
+    }
+
+    #[test]
+    fn the_poll_reads_everything_often_only_while_a_stream_is_down() {
+        let minute = Duration::from_secs(60);
+        assert!(read_all_due(false, Some(Duration::ZERO)));
+        assert!(read_all_due(true, None));
+        assert!(!read_all_due(true, Some(minute)));
+        assert!(!read_all_due(true, Some(FALLBACK - minute)));
+        assert!(read_all_due(true, Some(FALLBACK)));
+    }
+
+    #[test]
+    fn a_changed_frame_reads_again_only_what_it_names() {
+        let frame =
+            |what: serde_json::Value| serde_json::json!({ "type": "changed", "what": what });
+        assert_eq!(
+            user_changed(&frame(serde_json::json!(["teams"]))),
+            UserChanged {
+                teams: true,
+                ..UserChanged::default()
+            }
+        );
+        assert_eq!(
+            user_changed(&frame(serde_json::json!(["pending", "devices"]))),
+            UserChanged {
+                lists: true,
+                devices: true,
+                ..UserChanged::default()
+            }
+        );
+        // What a client does not know, or a frame without a list, reads nothing.
+        assert_eq!(
+            user_changed(&frame(serde_json::json!(["weather", 3]))),
+            UserChanged::default()
+        );
+        assert_eq!(
+            user_changed(&serde_json::json!({ "type": "changed" })),
+            UserChanged::default()
+        );
+        assert!(team_changed(&frame(serde_json::json!(["envelopes"]))));
+        assert!(team_changed(&frame(serde_json::json!([
+            "weather", "members"
+        ]))));
+        assert!(!team_changed(&frame(serde_json::json!(["weather"]))));
+        assert!(!team_changed(&frame(serde_json::json!([]))));
+    }
+
+    #[test]
+    fn heads_only_go_up() {
+        let mut heads = HashMap::new();
+        raise_head(&mut heads, "t/c", 5);
+        // A read that started before a frame can land after it.
+        raise_head(&mut heads, "t/c", 3);
+        assert_eq!(heads["t/c"], 5);
+        raise_head(&mut heads, "t/c", 6);
+        assert_eq!(heads["t/c"], 6);
+    }
+
+    #[test]
+    fn stream_events_are_told_apart_from_channels() {
+        assert_eq!(stream_name("~"), Some(""));
+        assert_eq!(stream_name("~T1"), Some("T1"));
+        assert_eq!(stream_name("T1/C1"), None);
     }
 }
