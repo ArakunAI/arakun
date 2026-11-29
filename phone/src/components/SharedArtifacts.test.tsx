@@ -42,13 +42,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mount = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const mount = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
       <SharedArtifacts />
       <Toaster />
     </QueryClientProvider>,
   );
+  return { ...view, client };
+};
 
 describe("SharedArtifacts", () => {
   it("lists what the account shared, each with its link", async () => {
@@ -62,15 +65,22 @@ describe("SharedArtifacts", () => {
   });
 
   it("shows nothing while the account shared nothing, or the host has no sharing", async () => {
+    // Each case waits for the answer to land in the cache, not only for the
+    // request, so the check runs on what the answer rendered.
+    const settled = async (client: QueryClient) => {
+      await waitFor(() => expect(client.getQueryState(["artifact-shares"])?.status).toBe("success"));
+    };
     shares = [];
-    const { container, unmount } = mount();
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(container.querySelector(".group")).toBeNull();
-    unmount();
+    const first = mount();
+    await settled(first.client);
+    expect(first.client.getQueryData(["artifact-shares"])).toEqual([]);
+    expect(first.container.querySelector(".group")).toBeNull();
+    first.unmount();
     for (const status of [401, 404, 503]) {
       listStatus = status;
       const again = mount();
-      await waitFor(() => expect(fetch).toHaveBeenCalled());
+      await settled(again.client);
+      expect(again.client.getQueryData(["artifact-shares"])).toBeNull();
       expect(again.container.querySelector(".group")).toBeNull();
       again.unmount();
     }

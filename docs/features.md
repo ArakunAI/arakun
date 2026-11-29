@@ -519,7 +519,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   account's signed-in devices with **Sign out**. Under the computers, **Shared
   artifacts** lists the artifacts you shared by link from the Artifacts tab: open one,
   send its link with the phone's share sheet (or copy it), or stop sharing it, which
-  ends the link for everyone. The group shows only once you have shared one. A device unpaired in the Phone tab
+  ends the link for everyone. The group shows only once you have shared one, and
+  stays hidden on an account host that has no sharing. A device unpaired in the Phone tab
   goes back to the list and does not connect again by itself. With several computers,
   push notifications on the page come only from the computer opened last: a browser
   keeps one subscription per site. The iOS and Android apps reach your computers the
