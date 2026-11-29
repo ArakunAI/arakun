@@ -11,9 +11,11 @@
 //!
 //! Every number is an estimate: about four bytes a token. Droid and Devin
 //! don't log this detail, so only Claude Code is read. Files are read only:
-//! nothing is sent anywhere and the setup is never changed.
+//! nothing is sent anywhere and the setup is never changed here. Each finding
+//! and item carries a [`Fix`]; [`crate::agent::context_fix`] applies and
+//! undoes it when the person asks.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -22,6 +24,8 @@ use std::time::SystemTime;
 use serde::Serialize;
 use serde_json::Value;
 
+pub use crate::agent::context_fix::Fix;
+use crate::agent::context_fix::Installed;
 use crate::agent::ledger::{ToolUse, tool_key};
 
 /// About four bytes a token, as `arakun usage tools` counts.
@@ -423,10 +427,14 @@ fn window(model: &str, peak: u64) -> u64 {
 /// One project's first messages.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Project {
+    /// The repository's main checkout, or the folder outside a repository.
     pub cwd: PathBuf,
     pub sessions: u64,
     /// The median first-message size, in tokens.
     pub first: u64,
+    /// The folders its sessions ran in (worktrees, subfolders), each once:
+    /// what to pass `context_fix::apply_with`, so a folder outside a repository counts too.
+    pub folders: Vec<PathBuf>,
 }
 
 /// A piece of setup across the scanned sessions.
@@ -445,6 +453,10 @@ pub struct Setup {
     pub calls: u64,
     /// Tokens it took across the sessions: its size times their messages.
     pub total: u64,
+    /// Unix seconds: when the last session that called it started.
+    pub last_used: Option<u64>,
+    /// The projects ([`Project::cwd`]) whose sessions loaded it.
+    pub projects: Vec<PathBuf>,
 }
 
 impl Setup {
@@ -504,6 +516,11 @@ pub struct Finding {
     pub place: Place,
     /// Tokens it took across the scanned sessions.
     pub tokens: u64,
+    /// What Arakun can change for it, through [`crate::agent::context_fix::apply`].
+    pub fix: Fix,
+    /// The projects ([`Project::cwd`]) it comes from; empty when it is about
+    /// sessions, not setup.
+    pub projects: Vec<PathBuf>,
 }
 
 /// Where the tokens of the scanned sessions went.
@@ -520,6 +537,33 @@ pub struct Report {
     pub past_half: u64,
     pub tools: Vec<Tool>,
     pub findings: Vec<Finding>,
+    /// What was installed when it was made, so fixes name what can change.
+    #[serde(skip)]
+    pub installed: Installed,
+    /// Sessions each plugin (short name) loaded something in.
+    #[serde(skip)]
+    plugin_sessions: BTreeMap<String, u64>,
+}
+
+impl Report {
+    /// The folders the sessions of `project` ([`Project::cwd`]) ran in.
+    #[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+    pub fn folders_of(&self, project: &Path) -> &[PathBuf] {
+        self.projects
+            .iter()
+            .find(|p| p.cwd == project)
+            .map_or(&[], |p| p.folders.as_slice())
+    }
+}
+
+/// `into`, with what `from` has that it lacks.
+fn join(into: &mut Vec<PathBuf>, from: &[PathBuf]) {
+    for p in from {
+        if !into.contains(p) {
+            into.push(p.clone());
+        }
+    }
+    into.sort();
 }
 
 struct Cached {
@@ -533,6 +577,14 @@ static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
 /// The sessions of Claude Code's transcripts. Subagents' transcripts are left
 /// out: they run on their own context and repeat their parent's session id.
 fn sessions(root: &Path) -> Vec<Session> {
+    cached(root, |cache| {
+        cache.values().filter_map(|c| c.session.clone()).collect()
+    })
+}
+
+/// Brings the cache up to date with the transcripts in `root`, and hands it
+/// to `f`: only the transcripts that changed are read again.
+fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
     let mut files: Vec<PathBuf> = Vec::new();
     for dir in std::fs::read_dir(root).into_iter().flatten().flatten() {
         for f in std::fs::read_dir(dir.path())
@@ -574,15 +626,26 @@ fn sessions(root: &Path) -> Vec<Session> {
             },
         );
     }
-    cache.values().filter_map(|c| c.session.clone()).collect()
+    f(cache)
+}
+
+fn root() -> PathBuf {
+    crate::platform::home().join(".claude/projects")
+}
+
+/// What is installed for these sessions' folders.
+fn installed_for<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Installed {
+    let cwds: BTreeSet<PathBuf> = sessions.into_iter().map(|s| s.cwd.clone()).collect();
+    crate::agent::context_fix::installed(&cwds.into_iter().collect::<Vec<_>>())
 }
 
 /// Where the tokens of the Claude Code sessions since `since` (Unix seconds)
 /// went. Blocking: run it off the main thread.
 pub fn scan(since: u64) -> Report {
-    let root = crate::platform::home().join(".claude/projects");
-    let all = sessions(&root);
-    report(all.iter().filter(|s| s.at >= since))
+    let all = sessions(&root());
+    let recent: Vec<&Session> = all.iter().filter(|s| s.at >= since).collect();
+    let installed = installed_for(recent.iter().copied());
+    report(recent, installed, WORTH)
 }
 
 fn median(mut v: Vec<u64>) -> u64 {
@@ -592,6 +655,9 @@ fn median(mut v: Vec<u64>) -> u64 {
 
 /// A finding is worth showing when it took at least this many tokens.
 const WORTH: u64 = 100_000;
+/// The same for one session's own findings.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+const SESSION_WORTH: u64 = 10_000;
 /// A file is worth splitting from this many tokens.
 const LARGE_FILE: u64 = 2_500;
 
@@ -646,10 +712,18 @@ impl Repos {
     }
 }
 
-fn report<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Report {
-    let mut r = Report::default();
+/// The report of `sessions`, with the findings that took at least `worth` tokens.
+fn report<'a>(
+    sessions: impl IntoIterator<Item = &'a Session>,
+    installed: Installed,
+    worth: u64,
+) -> Report {
+    let mut r = Report {
+        installed,
+        ..Default::default()
+    };
     let mut repos = Repos(HashMap::new());
-    let mut firsts: BTreeMap<PathBuf, Vec<u64>> = BTreeMap::new();
+    let mut firsts: BTreeMap<PathBuf, (Vec<u64>, BTreeSet<PathBuf>)> = BTreeMap::new();
     let mut setup: BTreeMap<(Kind, String), Setup> = BTreeMap::new();
     let mut tools: BTreeMap<String, ToolUse> = BTreeMap::new();
     for s in sessions {
@@ -657,7 +731,17 @@ fn report<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Report {
         r.messages += s.responses;
         r.context += s.context;
         let project = repos.root(&s.cwd).unwrap_or_else(|| s.cwd.clone());
-        firsts.entry(project).or_default().push(s.first);
+        let f = firsts.entry(project.clone()).or_default();
+        f.0.push(s.first);
+        f.1.insert(s.cwd.clone());
+        let plugins: BTreeSet<String> = s
+            .loaded
+            .keys()
+            .filter_map(|(kind, name)| plugin_of(kind, name))
+            .collect();
+        for p in plugins {
+            *r.plugin_sessions.entry(p).or_default() += 1;
+        }
         for ((kind, name), bytes) in &s.loaded {
             let name = &match kind {
                 Kind::File => repos.main(Path::new(name)).to_string_lossy().into_owned(),
@@ -674,13 +758,17 @@ fn report<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Report {
                     used_in: 0,
                     calls: 0,
                     total: 0,
+                    last_used: None,
+                    projects: Vec::new(),
                 });
+            join(&mut e.projects, std::slice::from_ref(&project));
             e.tokens = e.tokens.max(tokens(*bytes));
             e.sessions += 1;
             e.total += tokens(*bytes) * s.responses;
             if let Some(n) = s.used.get(&(kind.clone(), name.clone())) {
                 e.used_in += 1;
                 e.calls += n;
+                e.last_used = e.last_used.max(Some(s.at));
             }
         }
         for (k, u) in &s.tools {
@@ -698,10 +786,11 @@ fn report<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Report {
     }
     r.projects = firsts
         .into_iter()
-        .map(|(cwd, v)| Project {
+        .map(|(cwd, (v, folders))| Project {
             cwd,
             sessions: v.len() as u64,
             first: median(v),
+            folders: folders.into_iter().collect(),
         })
         .collect();
     r.projects.sort_by_key(|a| std::cmp::Reverse(a.first));
@@ -718,25 +807,26 @@ fn report<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Report {
         })
         .collect();
     r.tools.sort_by_key(|a| std::cmp::Reverse(a.tokens));
-    r.findings = findings(&r);
+    r.findings = findings(&r, worth);
     r
 }
 
 /// What to fix first: the setup nobody calls, the files that are too long,
 /// the noisy tools and the sessions that run too long, largest first.
-fn findings(r: &Report) -> Vec<Finding> {
+fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     let mut out = Vec::new();
     // A plugin none of whose skills or servers were called.
-    let mut plugins: BTreeMap<&str, (u64, u64, u64)> = BTreeMap::new();
+    let mut plugins: BTreeMap<&str, (u64, u64, u64, Vec<PathBuf>)> = BTreeMap::new();
     for s in &r.setup {
         if let Some(p) = &s.plugin {
             let e = plugins.entry(p).or_default();
             e.0 += s.total;
             e.1 += s.calls;
             e.2 += s.tokens;
+            join(&mut e.3, &s.projects);
         }
     }
-    for (plugin, (total, calls, per)) in &plugins {
+    for (plugin, (total, calls, per, projects)) in &plugins {
         if *calls == 0 {
             out.push(Finding {
                 title: format!(
@@ -746,6 +836,10 @@ fn findings(r: &Report) -> Vec<Finding> {
                 suggestion: format!("Turn off the {plugin} plugin if you don't need it."),
                 place: Place::Plugins,
                 tokens: *total,
+                fix: Fix::PluginOff {
+                    id: r.installed.plugin_id(plugin),
+                },
+                projects: projects.clone(),
             });
         }
     }
@@ -765,6 +859,8 @@ fn findings(r: &Report) -> Vec<Finding> {
                 suggestion: format!("Turn off the {} server if you don't need it.", s.name),
                 place: Place::Servers,
                 tokens: s.total,
+                fix: server_fix(r, s),
+                projects: s.projects.clone(),
             });
         }
     }
@@ -801,6 +897,11 @@ fn findings(r: &Report) -> Vec<Finding> {
             ),
             place: Place::Skills,
             tokens: skills.iter().map(|s| s.total).sum(),
+            fix: skills_fix(r, skills.iter().map(|s| s.name.as_str())),
+            projects: skills.iter().fold(Vec::new(), |mut all, s| {
+                join(&mut all, &s.projects);
+                all
+            }),
         });
     }
     for s in &r.setup {
@@ -816,6 +917,8 @@ fn findings(r: &Report) -> Vec<Finding> {
                     .into(),
                 place: Place::File(PathBuf::from(&s.name)),
                 tokens: s.total,
+                fix: Fix::None,
+                projects: s.projects.clone(),
             }),
             Kind::Hook => out.push(Finding {
                 title: format!(
@@ -827,6 +930,8 @@ fn findings(r: &Report) -> Vec<Finding> {
                     .into(),
                 place: Place::Plugins,
                 tokens: s.total,
+                fix: Fix::None,
+                projects: s.projects.clone(),
             }),
             _ => {}
         }
@@ -848,6 +953,8 @@ fn findings(r: &Report) -> Vec<Finding> {
                 },
                 place: Place::Nothing,
                 tokens: t.tokens,
+                fix: Fix::None,
+                projects: Vec::new(),
             });
         }
     }
@@ -867,11 +974,246 @@ fn findings(r: &Report) -> Vec<Finding> {
                 .filter(|p| p.share() > 0.5)
                 .map(|p| p.peak)
                 .sum(),
+            fix: Fix::None,
+            projects: Vec::new(),
         });
     }
-    out.retain(|f| f.tokens >= WORTH);
+    out.retain(|f| f.tokens >= worth);
     out.sort_by_key(|a| std::cmp::Reverse(a.tokens));
     out
+}
+
+/// Turning a server off. One of a plugin names the plugin, which turning it
+/// off everywhere turns off.
+fn server_fix(r: &Report, s: &Setup) -> Fix {
+    Fix::ServerOff {
+        name: s.name.clone(),
+        plugin: s.plugin.as_deref().map(|p| r.installed.plugin_id(p)),
+    }
+}
+
+/// Turning off the skills of `names` that have a folder to move: a plugin's
+/// and Claude Code's own are left out, and with none left it is `Fix::None`.
+fn skills_fix<'a>(r: &Report, names: impl IntoIterator<Item = &'a str>) -> Fix {
+    let names: Vec<String> = names
+        .into_iter()
+        .filter(|n| !n.contains(':') && r.installed.skills.contains(*n))
+        .map(str::to_string)
+        .collect();
+    if names.is_empty() {
+        Fix::None
+    } else {
+        Fix::SkillsOff { names }
+    }
+}
+
+/// What kind of thing an [`ItemCost`] is.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    Skill,
+    Server,
+    Plugin,
+    File,
+}
+
+/// What one skill, server, plugin or instructions file cost across the
+/// scanned sessions, for the Marketplace to show next to it.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ItemCost {
+    pub kind: ItemKind,
+    /// As the Marketplace names it: the skill (`ship-pr`,
+    /// `superpowers:brainstorming`), the server (`doop`,
+    /// `plugin:linear:linear`), the plugin's id
+    /// (`posthog@claude-plugins-official`, or its short name when the
+    /// install is not found) or the file's path.
+    pub name: String,
+    /// The id of the plugin a skill or server comes with.
+    pub plugin: Option<String>,
+    /// Tokens it adds to each message (a plugin: its skills and servers together).
+    pub tokens_a_message: u64,
+    /// Scanned sessions it loaded in.
+    pub sessions_loaded: u64,
+    /// Unix seconds: when the last session that called it started. `None`
+    /// when no scanned session did, and always for a file.
+    pub last_used: Option<u64>,
+    pub fix: Fix,
+    /// The projects ([`Project::cwd`]) whose sessions loaded it.
+    pub projects: Vec<PathBuf>,
+}
+
+/// What each skill, server, plugin and instructions file of `report` costs,
+/// most tokens a message first. Hooks are left out: the transcript does not
+/// say whose they are.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+pub fn item_costs(report: &Report) -> Vec<ItemCost> {
+    let mut out: Vec<ItemCost> = Vec::new();
+    let mut plugins: BTreeMap<String, ItemCost> = BTreeMap::new();
+    for s in &report.setup {
+        let plugin = s.plugin.as_deref().map(|p| report.installed.plugin_id(p));
+        let plugin_sessions = s
+            .plugin
+            .as_ref()
+            .and_then(|p| report.plugin_sessions.get(p))
+            .copied()
+            .unwrap_or(0);
+        let (kind, fix) = match s.kind {
+            Kind::Skill => (
+                ItemKind::Skill,
+                skills_fix(report, std::iter::once(s.name.as_str())),
+            ),
+            Kind::Server => (ItemKind::Server, server_fix(report, s)),
+            Kind::File => (ItemKind::File, Fix::None),
+            Kind::Hook => continue,
+        };
+        if let Some(id) = &plugin {
+            let p = plugins.entry(id.clone()).or_insert_with(|| ItemCost {
+                kind: ItemKind::Plugin,
+                name: id.clone(),
+                plugin: None,
+                tokens_a_message: 0,
+                sessions_loaded: plugin_sessions,
+                last_used: None,
+                fix: Fix::PluginOff { id: id.clone() },
+                projects: Vec::new(),
+            });
+            join(&mut p.projects, &s.projects);
+            p.tokens_a_message += s.tokens;
+            p.last_used = p.last_used.max(s.last_used);
+        }
+        out.push(ItemCost {
+            kind,
+            name: s.name.clone(),
+            plugin,
+            tokens_a_message: s.tokens,
+            sessions_loaded: s.sessions,
+            last_used: s.last_used,
+            fix,
+            projects: s.projects.clone(),
+        });
+    }
+    out.extend(plugins.into_values());
+    out.sort_by(|a, b| {
+        b.tokens_a_message
+            .cmp(&a.tokens_a_message)
+            .then_with(|| a.kind.cmp(&b.kind))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    out
+}
+
+/// What one session's setup adds to each of its messages, in tokens.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct SetupTokens {
+    pub skills: u64,
+    pub servers: u64,
+    /// CLAUDE.md files and what they import.
+    pub files: u64,
+    /// What hooks added to the session.
+    pub hooks: u64,
+}
+
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+impl SetupTokens {
+    pub fn total(&self) -> u64 {
+        self.skills + self.servers + self.files + self.hooks
+    }
+}
+
+/// Where one session's tokens went.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SessionReport {
+    pub session: String,
+    pub title: String,
+    pub cwd: PathBuf,
+    pub model: String,
+    /// Unix seconds of its first response.
+    pub at: u64,
+    pub messages: u64,
+    /// Context tokens of its first response.
+    pub first: u64,
+    /// Its setup by kind, in tokens a message.
+    pub setup: SetupTokens,
+    /// Each piece of its setup, largest total first.
+    pub items: Vec<Setup>,
+    /// What to fix first, from this session alone.
+    pub findings: Vec<Finding>,
+    /// The most context tokens one response read.
+    pub peak: u64,
+    /// The context window `peak` is measured against (an estimate).
+    pub window: u64,
+    /// The tool results that filled its context, largest first.
+    pub tools: Vec<Tool>,
+}
+
+/// Tool results a session report lists.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+const SESSION_TOOLS: usize = 10;
+
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+fn session_of(s: &Session, installed: Installed) -> SessionReport {
+    let mut setup = SetupTokens::default();
+    for ((kind, _), bytes) in &s.loaded {
+        let slot = match kind {
+            Kind::Skill => &mut setup.skills,
+            Kind::Server => &mut setup.servers,
+            Kind::File => &mut setup.files,
+            Kind::Hook => &mut setup.hooks,
+        };
+        *slot += tokens(*bytes);
+    }
+    let r = report([s], installed, SESSION_WORTH);
+    let mut tools = r.tools;
+    tools.truncate(SESSION_TOOLS);
+    SessionReport {
+        session: s.id.clone(),
+        title: s.title.clone(),
+        cwd: s.cwd.clone(),
+        model: s.model.clone(),
+        at: s.at,
+        messages: s.responses,
+        first: s.first,
+        setup,
+        items: r.setup,
+        findings: r.findings,
+        peak: s.peak,
+        window: window(&s.model, s.peak),
+        tools,
+    }
+}
+
+/// The report of the Claude Code session `session_id`, if its transcript is
+/// on this computer. Blocking: run it off the main thread. Unchanged
+/// transcripts come from the cache [`scan`] fills.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+pub fn session_report(session_id: &str) -> Option<SessionReport> {
+    let s = cached(&root(), |cache| {
+        cache
+            .values()
+            .filter_map(|c| c.session.as_ref())
+            .find(|s| s.id == session_id)
+            .cloned()
+    })?;
+    let installed = installed_for([&s]);
+    Some(session_of(&s, installed))
+}
+
+/// The report of each Claude Code session since `since` (Unix seconds),
+/// newest first. Blocking: run it off the main thread.
+#[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+pub fn scan_sessions(since: u64) -> Vec<SessionReport> {
+    let all = sessions(&root());
+    let mut recent: Vec<&Session> = all.iter().filter(|s| s.at >= since).collect();
+    recent.sort_by_key(|s| std::cmp::Reverse(s.at));
+    let installed = installed_for(recent.iter().copied());
+    recent
+        .into_iter()
+        .map(|s| session_of(s, installed.clone()))
+        .collect()
 }
 
 pub const USAGE: &str = "arakun usage where [--days N] [--json]";
@@ -1132,7 +1474,7 @@ mod tests {
         let mut s = read_fixture();
         // Many messages, so the small fixture setup is worth a finding.
         s.responses = 100_000;
-        let r = report([&s]);
+        let r = report([&s], Installed::default(), WORTH);
         assert_eq!((r.sessions, r.past_half), (1, 1));
         assert_eq!(r.projects[0].first, 30_010);
         assert_eq!(r.peaks[0].window, 1_000_000);
@@ -1171,6 +1513,176 @@ mod tests {
         assert!(r.findings.windows(2).all(|w| w[0].tokens >= w[1].tokens));
     }
 
+    /// What the fixture's home has installed.
+    fn installed() -> Installed {
+        Installed {
+            plugins: [
+                ("linear".to_string(), "linear@official".to_string()),
+                ("superpowers".to_string(), "superpowers@dev".to_string()),
+                ("posthog".to_string(), "posthog@official".to_string()),
+            ]
+            .into(),
+            skills: ["loop".to_string(), "ship-pr".to_string()].into(),
+        }
+    }
+
+    #[test]
+    fn each_finding_carries_the_fix_for_it() {
+        let mut s = read_fixture();
+        s.responses = 100_000;
+        let r = report([&s], installed(), WORTH);
+        let fix = |start: &str| {
+            r.findings
+                .iter()
+                .find(|f| f.title.starts_with(start))
+                .map(|f| f.fix.clone())
+                .unwrap_or_else(|| panic!("no {start} in {:?}", r.findings))
+        };
+        assert_eq!(
+            fix("The doop server"),
+            Fix::ServerOff {
+                name: "doop".into(),
+                plugin: None
+            }
+        );
+        // superpowers:tdd comes with a plugin: only loop has a folder to move.
+        assert_eq!(
+            fix("2 skills were never called"),
+            Fix::SkillsOff {
+                names: vec!["loop".into()]
+            }
+        );
+        assert_eq!(fix("1 of 1 sessions"), Fix::None);
+        assert_eq!(fix("Hooks add"), Fix::None);
+
+        let mut p = Session {
+            responses: 1_000,
+            ..Default::default()
+        };
+        p.load(Kind::Skill, "posthog:a", 40_000);
+        p.load(Kind::Server, "plugin:posthog:posthog", 40_000);
+        let r = report([&p], installed(), WORTH);
+        assert_eq!(
+            r.findings[0].fix,
+            Fix::PluginOff {
+                id: "posthog@official".into()
+            }
+        );
+        // A plugin nothing knows of keeps its short name.
+        let r = report([&p], Installed::default(), WORTH);
+        assert_eq!(
+            r.findings[0].fix,
+            Fix::PluginOff {
+                id: "posthog".into()
+            }
+        );
+        let json = serde_json::to_value(&r.findings[0]).unwrap();
+        assert_eq!(json["fix"]["action"], "plugin_off");
+    }
+
+    #[test]
+    fn item_costs_use_the_marketplaces_names() {
+        let mut s = read_fixture();
+        s.at = 1_700_000_000;
+        let r = report([&s], installed(), WORTH);
+        let items = item_costs(&r);
+        let item = |kind: ItemKind, name: &str| {
+            items
+                .iter()
+                .find(|i| i.kind == kind && i.name == name)
+                .unwrap_or_else(|| panic!("no {name} in {items:?}"))
+        };
+        let server = item(ItemKind::Server, "plugin:linear:linear");
+        assert_eq!(server.plugin.as_deref(), Some("linear@official"));
+        assert_eq!(server.last_used, Some(1_700_000_000));
+        let plugin = item(ItemKind::Plugin, "linear@official");
+        assert_eq!(plugin.tokens_a_message, server.tokens_a_message);
+        assert_eq!(
+            plugin.fix,
+            Fix::PluginOff {
+                id: "linear@official".into()
+            }
+        );
+        // A plugin's size is its skills' and servers' together.
+        let superpowers = item(ItemKind::Plugin, "superpowers@dev");
+        assert_eq!(
+            superpowers.tokens_a_message,
+            item(ItemKind::Skill, "superpowers:brainstorming").tokens_a_message
+                + item(ItemKind::Skill, "superpowers:tdd").tokens_a_message
+        );
+        assert_eq!(item(ItemKind::Skill, "superpowers:tdd").fix, Fix::None);
+        assert_eq!(item(ItemKind::Skill, "superpowers:tdd").last_used, None);
+        assert_eq!(
+            item(ItemKind::Skill, "loop").fix,
+            Fix::SkillsOff {
+                names: vec!["loop".into()]
+            }
+        );
+        assert_eq!(
+            item(ItemKind::Skill, "ship-pr").last_used,
+            Some(1_700_000_000)
+        );
+        assert_eq!(item(ItemKind::File, "/p/CLAUDE.md").fix, Fix::None);
+        assert!(items.iter().all(|i| i.name != "hooks"));
+        assert!(
+            items
+                .windows(2)
+                .all(|w| w[0].tokens_a_message >= w[1].tokens_a_message)
+        );
+    }
+
+    #[test]
+    fn a_plugin_counts_each_session_any_of_its_parts_loaded_in() {
+        let mut a = Session::default();
+        a.load(Kind::Skill, "posthog:a", 400);
+        let mut b = Session::default();
+        b.load(Kind::Server, "plugin:posthog:posthog", 400);
+        let r = report([&a, &b], installed(), WORTH);
+        let items = item_costs(&r);
+        let plugin = items.iter().find(|i| i.kind == ItemKind::Plugin).unwrap();
+        assert_eq!(
+            (plugin.name.as_str(), plugin.sessions_loaded),
+            ("posthog@official", 2)
+        );
+    }
+
+    #[test]
+    fn a_session_report_splits_its_setup_and_finds_its_own_fixes() {
+        let mut s = read_fixture();
+        s.responses = 10_000;
+        let r = session_of(&s, installed());
+        assert_eq!(
+            (r.session.as_str(), r.title.as_str()),
+            ("s1", "Fix the build")
+        );
+        assert_eq!((r.peak, r.window), (600_105, 1_000_000));
+        let by = |k: Kind| {
+            s.loaded
+                .iter()
+                .filter(|((kind, _), _)| *kind == k)
+                .map(|(_, b)| tokens(*b))
+                .sum::<u64>()
+        };
+        assert_eq!(r.setup.skills, by(Kind::Skill));
+        assert_eq!(r.setup.servers, by(Kind::Server));
+        assert_eq!(r.setup.files, tokens("Be brief.".len() as u64));
+        assert_eq!(r.setup.hooks, tokens("You have superpowers.".len() as u64));
+        assert_eq!(
+            r.setup.total(),
+            r.setup.skills + r.setup.servers + r.setup.files + r.setup.hooks
+        );
+        assert_eq!(r.tools[0].tool, "mcp__plugin_linear_linear__get_issue");
+        assert!(
+            r.findings.iter().any(|f| f.fix
+                == Fix::ServerOff {
+                    name: "doop".into(),
+                    plugin: None
+                }),
+            "{:?}",
+            r.findings
+        );
+    }
+
     #[test]
     fn a_plugin_nothing_called_is_one_finding() {
         let mut s = Session {
@@ -1182,7 +1694,7 @@ mod tests {
         s.load(Kind::Skill, "posthog:a", 40_000);
         s.load(Kind::Skill, "posthog:b", 40_000);
         s.load(Kind::Server, "plugin:posthog:posthog", 40_000);
-        let r = report([&s]);
+        let r = report([&s], Installed::default(), WORTH);
         assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
         assert_eq!(r.findings[0].place, Place::Plugins);
         assert!(
@@ -1201,7 +1713,7 @@ mod tests {
         };
         s.load(Kind::File, "/p/AGENTS.md", 40_000);
         s.load(Kind::File, "/p/CLAUDE.md", 40);
-        let r = report([&s]);
+        let r = report([&s], Installed::default(), WORTH);
         assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
         assert_eq!(r.findings[0].place, Place::File("/p/AGENTS.md".into()));
     }
@@ -1226,6 +1738,48 @@ mod tests {
             repos.main(&tree.join("src/CLAUDE.md")),
             main.join("src/CLAUDE.md")
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn findings_and_items_say_their_project_and_its_folders() {
+        let root =
+            std::env::temp_dir().join(format!("arakun-where-folders-{}", std::process::id()));
+        let main = root.join("main");
+        let tree = root.join("env/fox");
+        std::fs::create_dir_all(main.join(".git/worktrees/fox")).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(
+            tree.join(".git"),
+            format!("gitdir: {}\n", main.join(".git/worktrees/fox").display()),
+        )
+        .unwrap();
+        let session = |cwd: &Path| {
+            let mut s = Session {
+                cwd: cwd.to_path_buf(),
+                responses: 100_000,
+                ..Default::default()
+            };
+            s.load(Kind::Server, "doop", 400);
+            s
+        };
+        let (a, b) = (session(&main), session(&tree));
+        let r = report([&a, &b], installed(), WORTH);
+        assert_eq!(r.projects.len(), 1);
+        assert_eq!(r.projects[0].cwd, main);
+        let mut want = vec![main.clone(), tree.clone()];
+        want.sort();
+        assert_eq!(r.projects[0].folders, want);
+        assert_eq!(r.folders_of(&main), want.as_slice());
+        assert!(r.folders_of(&tree).is_empty());
+        let doop = r
+            .findings
+            .iter()
+            .find(|f| f.title.contains("doop"))
+            .unwrap();
+        assert_eq!(doop.projects, std::slice::from_ref(&main));
+        let items = item_costs(&r);
+        assert_eq!(items[0].projects, std::slice::from_ref(&main));
         let _ = std::fs::remove_dir_all(&root);
     }
 
