@@ -427,10 +427,14 @@ fn window(model: &str, peak: u64) -> u64 {
 /// One project's first messages.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Project {
+    /// The repository's main checkout, or the folder outside a repository.
     pub cwd: PathBuf,
     pub sessions: u64,
     /// The median first-message size, in tokens.
     pub first: u64,
+    /// The folders its sessions ran in (worktrees, subfolders), each once:
+    /// what `context_fix::apply_with` covers besides the worktrees git knows.
+    pub folders: Vec<PathBuf>,
 }
 
 /// A piece of setup across the scanned sessions.
@@ -451,6 +455,8 @@ pub struct Setup {
     pub total: u64,
     /// Unix seconds: when the last session that called it started.
     pub last_used: Option<u64>,
+    /// The projects ([`Project::cwd`]) whose sessions loaded it.
+    pub projects: Vec<PathBuf>,
 }
 
 impl Setup {
@@ -512,6 +518,9 @@ pub struct Finding {
     pub tokens: u64,
     /// What Arakun can change for it, through [`crate::agent::context_fix::apply`].
     pub fix: Fix,
+    /// The projects ([`Project::cwd`]) it comes from; empty when it is about
+    /// sessions, not setup.
+    pub projects: Vec<PathBuf>,
 }
 
 /// Where the tokens of the scanned sessions went.
@@ -534,6 +543,27 @@ pub struct Report {
     /// Sessions each plugin (short name) loaded something in.
     #[serde(skip)]
     plugin_sessions: BTreeMap<String, u64>,
+}
+
+impl Report {
+    /// The folders the sessions of `project` ([`Project::cwd`]) ran in.
+    #[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
+    pub fn folders_of(&self, project: &Path) -> &[PathBuf] {
+        self.projects
+            .iter()
+            .find(|p| p.cwd == project)
+            .map_or(&[], |p| p.folders.as_slice())
+    }
+}
+
+/// `into`, with what `from` has that it lacks.
+fn join(into: &mut Vec<PathBuf>, from: &[PathBuf]) {
+    for p in from {
+        if !into.contains(p) {
+            into.push(p.clone());
+        }
+    }
+    into.sort();
 }
 
 struct Cached {
@@ -693,7 +723,7 @@ fn report<'a>(
         ..Default::default()
     };
     let mut repos = Repos(HashMap::new());
-    let mut firsts: BTreeMap<PathBuf, Vec<u64>> = BTreeMap::new();
+    let mut firsts: BTreeMap<PathBuf, (Vec<u64>, BTreeSet<PathBuf>)> = BTreeMap::new();
     let mut setup: BTreeMap<(Kind, String), Setup> = BTreeMap::new();
     let mut tools: BTreeMap<String, ToolUse> = BTreeMap::new();
     for s in sessions {
@@ -701,7 +731,9 @@ fn report<'a>(
         r.messages += s.responses;
         r.context += s.context;
         let project = repos.root(&s.cwd).unwrap_or_else(|| s.cwd.clone());
-        firsts.entry(project).or_default().push(s.first);
+        let f = firsts.entry(project.clone()).or_default();
+        f.0.push(s.first);
+        f.1.insert(s.cwd.clone());
         let plugins: BTreeSet<String> = s
             .loaded
             .keys()
@@ -727,7 +759,9 @@ fn report<'a>(
                     calls: 0,
                     total: 0,
                     last_used: None,
+                    projects: Vec::new(),
                 });
+            join(&mut e.projects, std::slice::from_ref(&project));
             e.tokens = e.tokens.max(tokens(*bytes));
             e.sessions += 1;
             e.total += tokens(*bytes) * s.responses;
@@ -752,10 +786,11 @@ fn report<'a>(
     }
     r.projects = firsts
         .into_iter()
-        .map(|(cwd, v)| Project {
+        .map(|(cwd, (v, folders))| Project {
             cwd,
             sessions: v.len() as u64,
             first: median(v),
+            folders: folders.into_iter().collect(),
         })
         .collect();
     r.projects.sort_by_key(|a| std::cmp::Reverse(a.first));
@@ -781,16 +816,17 @@ fn report<'a>(
 fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     let mut out = Vec::new();
     // A plugin none of whose skills or servers were called.
-    let mut plugins: BTreeMap<&str, (u64, u64, u64)> = BTreeMap::new();
+    let mut plugins: BTreeMap<&str, (u64, u64, u64, Vec<PathBuf>)> = BTreeMap::new();
     for s in &r.setup {
         if let Some(p) = &s.plugin {
             let e = plugins.entry(p).or_default();
             e.0 += s.total;
             e.1 += s.calls;
             e.2 += s.tokens;
+            join(&mut e.3, &s.projects);
         }
     }
-    for (plugin, (total, calls, per)) in &plugins {
+    for (plugin, (total, calls, per, projects)) in &plugins {
         if *calls == 0 {
             out.push(Finding {
                 title: format!(
@@ -803,6 +839,7 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
                 fix: Fix::PluginOff {
                     id: r.installed.plugin_id(plugin),
                 },
+                projects: projects.clone(),
             });
         }
     }
@@ -823,6 +860,7 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
                 place: Place::Servers,
                 tokens: s.total,
                 fix: server_fix(r, s),
+                projects: s.projects.clone(),
             });
         }
     }
@@ -860,6 +898,10 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
             place: Place::Skills,
             tokens: skills.iter().map(|s| s.total).sum(),
             fix: skills_fix(r, skills.iter().map(|s| s.name.as_str())),
+            projects: skills.iter().fold(Vec::new(), |mut all, s| {
+                join(&mut all, &s.projects);
+                all
+            }),
         });
     }
     for s in &r.setup {
@@ -876,6 +918,7 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
                 place: Place::File(PathBuf::from(&s.name)),
                 tokens: s.total,
                 fix: Fix::None,
+                projects: s.projects.clone(),
             }),
             Kind::Hook => out.push(Finding {
                 title: format!(
@@ -888,6 +931,7 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
                 place: Place::Plugins,
                 tokens: s.total,
                 fix: Fix::None,
+                projects: s.projects.clone(),
             }),
             _ => {}
         }
@@ -910,6 +954,7 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
                 place: Place::Nothing,
                 tokens: t.tokens,
                 fix: Fix::None,
+                projects: Vec::new(),
             });
         }
     }
@@ -930,6 +975,7 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
                 .map(|p| p.peak)
                 .sum(),
             fix: Fix::None,
+            projects: Vec::new(),
         });
     }
     out.retain(|f| f.tokens >= worth);
@@ -994,6 +1040,8 @@ pub struct ItemCost {
     /// when no scanned session did, and always for a file.
     pub last_used: Option<u64>,
     pub fix: Fix,
+    /// The projects ([`Project::cwd`]) whose sessions loaded it.
+    pub projects: Vec<PathBuf>,
 }
 
 /// What each skill, server, plugin and instructions file of `report` costs,
@@ -1029,7 +1077,9 @@ pub fn item_costs(report: &Report) -> Vec<ItemCost> {
                 sessions_loaded: plugin_sessions,
                 last_used: None,
                 fix: Fix::PluginOff { id: id.clone() },
+                projects: Vec::new(),
             });
+            join(&mut p.projects, &s.projects);
             p.tokens_a_message += s.tokens;
             p.last_used = p.last_used.max(s.last_used);
         }
@@ -1041,6 +1091,7 @@ pub fn item_costs(report: &Report) -> Vec<ItemCost> {
             sessions_loaded: s.sessions,
             last_used: s.last_used,
             fix,
+            projects: s.projects.clone(),
         });
     }
     out.extend(plugins.into_values());
@@ -1687,6 +1738,48 @@ mod tests {
             repos.main(&tree.join("src/CLAUDE.md")),
             main.join("src/CLAUDE.md")
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn findings_and_items_say_their_project_and_its_folders() {
+        let root =
+            std::env::temp_dir().join(format!("arakun-where-folders-{}", std::process::id()));
+        let main = root.join("main");
+        let tree = root.join("env/fox");
+        std::fs::create_dir_all(main.join(".git/worktrees/fox")).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(
+            tree.join(".git"),
+            format!("gitdir: {}\n", main.join(".git/worktrees/fox").display()),
+        )
+        .unwrap();
+        let session = |cwd: &Path| {
+            let mut s = Session {
+                cwd: cwd.to_path_buf(),
+                responses: 100_000,
+                ..Default::default()
+            };
+            s.load(Kind::Server, "doop", 400);
+            s
+        };
+        let (a, b) = (session(&main), session(&tree));
+        let r = report([&a, &b], installed(), WORTH);
+        assert_eq!(r.projects.len(), 1);
+        assert_eq!(r.projects[0].cwd, main);
+        let mut want = vec![main.clone(), tree.clone()];
+        want.sort();
+        assert_eq!(r.projects[0].folders, want);
+        assert_eq!(r.folders_of(&main), want.as_slice());
+        assert!(r.folders_of(&tree).is_empty());
+        let doop = r
+            .findings
+            .iter()
+            .find(|f| f.title.contains("doop"))
+            .unwrap();
+        assert_eq!(doop.projects, std::slice::from_ref(&main));
+        let items = item_costs(&r);
+        assert_eq!(items[0].projects, std::slice::from_ref(&main));
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -49,7 +49,11 @@ pub enum Fix {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reach {
-    /// Only in the folder the fix is applied in, as `/mcp` → disable does.
+    /// In this project, as `/mcp` → disable does it for one folder: Claude
+    /// Code keeps that switch per folder, so it goes on the repository's
+    /// root, every worktree git knows of it (Arakun's environments), and
+    /// the folders [`apply_with`] is given. An environment made after the
+    /// fix does not inherit it yet (ARAKUN-481).
     #[default]
     Folder,
     /// In every folder: the server leaves `~/.claude.json`.
@@ -71,6 +75,9 @@ pub struct FixRecord {
     /// plugin's, built into Claude Code, or not found.
     #[serde(default)]
     pub skipped: Vec<(String, String)>,
+    /// The folders a [`Reach::Folder`] server fix turned the server off in.
+    #[serde(default)]
+    pub folders: Vec<PathBuf>,
     /// Private: it can hold a removed server's config, keys and all.
     undo: Undo,
 }
@@ -82,18 +89,12 @@ pub struct FixRecord {
 enum Undo {
     /// Turn the plugin back on.
     PluginOn { id: String },
-    /// Take `name` out of the list `key` (`disabledMcpServers`) of the
-    /// project `project` in `file` (`~/.claude.json`). `new_key` and
-    /// `new_project`: the fix made the list or the project's entry, so undo
-    /// takes them away again when nothing else is in them.
+    /// Take `name` out of the list each entry names in `file`
+    /// (`~/.claude.json`).
     Unlist {
         file: PathBuf,
-        project: String,
-        // Not a secret: the name of a list in `~/.claude.json`.
-        key: String,
         name: String,
-        new_key: bool,
-        new_project: bool,
+        entries: Vec<Listed>,
     },
     /// Put the server's config back in `file`, at `index` among the
     /// servers: under the project `project` for a local server, at the top
@@ -109,17 +110,27 @@ enum Undo {
     MoveBack { moves: Vec<(PathBuf, PathBuf)> },
 }
 
+/// One folder's list a fix added a server's name to: the list `key`
+/// (`disabledMcpServers`) of the project `project`. `new_key` and
+/// `new_project`: the fix made the list or the project's entry, so undo takes
+/// them away again when nothing else is in them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Listed {
+    project: String,
+    // Not a secret: the name of a list in `~/.claude.json`.
+    key: String,
+    new_key: bool,
+    new_project: bool,
+}
+
 impl std::fmt::Debug for Undo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Undo::PluginOn { id } => f.debug_struct("PluginOn").field("id", id).finish(),
-            Undo::Unlist {
-                project, key, name, ..
-            } => f
+            Undo::Unlist { name, entries, .. } => f
                 .debug_struct("Unlist")
-                .field("project", project)
-                .field("key", key)
                 .field("name", name)
+                .field("entries", entries)
                 .finish_non_exhaustive(),
             Undo::Restore { project, name, .. } => f
                 .debug_struct("Restore")
@@ -161,7 +172,30 @@ pub fn installed(cwds: &[PathBuf]) -> Installed {
 
 /// Applies `fix` in `cwd` and keeps how to undo it.
 pub fn apply(fix: &Fix, cwd: &Path, reach: Reach) -> Result<FixRecord> {
-    Env::real().apply(fix, cwd, reach)
+    apply_with(fix, cwd, reach, &[])
+}
+
+/// [`apply`], where a [`Reach::Folder`] server fix also covers `also`: the
+/// folders the project's sessions ran in (the `folders` of a `Project` in the
+/// Usage report), such as a subfolder Claude Code was started in.
+pub fn apply_with(fix: &Fix, cwd: &Path, reach: Reach, also: &[PathBuf]) -> Result<FixRecord> {
+    Env::real().apply(fix, cwd, reach, also)
+}
+
+/// The folders a [`Reach::Folder`] fix in `cwd` covers: the repository's
+/// root and worktrees (or `cwd` alone outside a repository), `cwd`, and
+/// `also`; only those that exist, each once. Blocking: runs git.
+pub fn project_folders(cwd: &Path, also: &[PathBuf]) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = crate::git::worktrees(cwd)
+        .map(|w| w.into_iter().map(|w| w.path).collect())
+        .unwrap_or_default();
+    all.push(cwd.to_path_buf());
+    all.extend(also.iter().cloned());
+    let mut seen = BTreeSet::new();
+    all.into_iter()
+        .filter(|p| p.is_dir())
+        .filter(|p| seen.insert(std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())))
+        .collect()
 }
 
 /// Undoes the fix [`apply`] returned as `record_id`, and forgets it.
@@ -214,10 +248,16 @@ impl Env {
         v
     }
 
-    fn apply(&self, fix: &Fix, cwd: &Path, reach: Reach) -> Result<FixRecord> {
+    fn apply(&self, fix: &Fix, cwd: &Path, reach: Reach, also: &[PathBuf]) -> Result<FixRecord> {
         let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut records = self.records();
-        let (undo, skipped) = self.change(fix, cwd, reach)?;
+        let (undo, skipped) = self.change(fix, cwd, reach, also)?;
+        let folders = match &undo {
+            Undo::Unlist { entries, .. } => {
+                entries.iter().map(|e| PathBuf::from(&e.project)).collect()
+            }
+            _ => Vec::new(),
+        };
         let at = crate::model::unix_now();
         let mut n = 0;
         let id = loop {
@@ -234,6 +274,7 @@ impl Env {
             cwd: cwd.to_path_buf(),
             at,
             skipped,
+            folders,
             undo,
         };
         records.push(record.clone());
@@ -260,11 +301,17 @@ impl Env {
     }
 
     /// Makes the change, and says how to undo it.
-    fn change(&self, fix: &Fix, cwd: &Path, reach: Reach) -> Result<(Undo, Vec<(String, String)>)> {
+    fn change(
+        &self,
+        fix: &Fix,
+        cwd: &Path,
+        reach: Reach,
+        also: &[PathBuf],
+    ) -> Result<(Undo, Vec<(String, String)>)> {
         match fix {
             Fix::PluginOff { id } => Ok((self.plugin_off(cwd, id)?, Vec::new())),
             Fix::ServerOff { name, plugin } => Ok((
-                self.server_off(cwd, name, plugin.as_deref(), reach)?,
+                self.server_off(cwd, name, plugin.as_deref(), reach, also)?,
                 Vec::new(),
             )),
             Fix::SkillsOff { names } => self.skills_off(cwd, names),
@@ -294,20 +341,26 @@ impl Env {
         name: &str,
         plugin: Option<&str>,
         reach: Reach,
+        also: &[PathBuf],
     ) -> Result<Undo> {
         let file = self.home.join(CONFIG);
-        let scope = scope_of(&file, cwd, name);
         match reach {
             Reach::Folder => {
-                // Claude Code keeps a rejected `.mcp.json` server in a list of its own.
-                let key = if scope == Some(Where::Project) {
-                    OFF_MCP_JSON
-                } else {
-                    OFF
-                };
-                unlist_add(&file, cwd, key, name)
+                let folders: Vec<(PathBuf, &str)> = project_folders(cwd, also)
+                    .into_iter()
+                    .map(|f| {
+                        // Claude Code keeps a rejected `.mcp.json` server in a list of its own.
+                        let key = if scope_of(&file, &f, name) == Some(Where::Project) {
+                            OFF_MCP_JSON
+                        } else {
+                            OFF
+                        };
+                        (f, key)
+                    })
+                    .collect();
+                unlist_add(&file, &folders, name)
             }
-            Reach::Everywhere => match (scope, plugin) {
+            Reach::Everywhere => match (scope_of(&file, cwd, name), plugin) {
                 (_, Some(p)) => self.plugin_off(cwd, p),
                 (Some(Where::Plugin(p)), None) => self.plugin_off(cwd, &p),
                 (Some(Where::User), None) => take_server(&file, None, name),
@@ -387,12 +440,9 @@ impl Env {
             Undo::PluginOn { id } => (self.plugin)(self.dir(&record.cwd), id, true),
             Undo::Unlist {
                 file,
-                project,
-                key,
                 name,
-                new_key,
-                new_project,
-            } => unlist_remove(file, project, key, name, *new_key, *new_project),
+                entries,
+            } => unlist_remove(file, name, entries),
             Undo::Restore {
                 file,
                 project,
@@ -566,67 +616,75 @@ fn object<'a>(v: &'a mut Value, what: &str) -> Result<&'a mut Map<String, Value>
         .ok_or_else(|| anyhow!("{what} in ~/.claude.json is not what Claude Code writes"))
 }
 
-/// Adds `name` to the project's list `key`, making what is missing.
-fn unlist_add(file: &Path, cwd: &Path, key: &str, name: &str) -> Result<Undo> {
+/// Adds `name` to each folder's list (the key beside it), making what is
+/// missing. A folder where it is off already is left as it is.
+fn unlist_add(file: &Path, folders: &[(PathBuf, &str)], name: &str) -> Result<Undo> {
     if !file.exists() {
         bail!("there is no ~/.claude.json: start Claude Code once first");
     }
-    let (project, new_key, new_project) = edit_json(file, |doc| {
+    let entries = edit_json(file, |doc| {
         let projects = object(&mut doc["projects"], "projects")?;
-        let project = project_key(projects, cwd);
-        let new_project = !projects.contains_key(&project);
-        let entry = object(
-            projects.entry(project.clone()).or_insert(Value::Null),
-            "the folder's entry",
-        )?;
-        let new_key = !entry.contains_key(key);
-        let list = entry
-            .entry(key.to_string())
-            .or_insert_with(|| Value::Array(Vec::new()))
-            .as_array_mut()
-            .ok_or_else(|| anyhow!("{key} in ~/.claude.json is not a list"))?;
-        if list.iter().any(|n| n.as_str() == Some(name)) {
-            bail!("{name} is off in this folder already");
+        let mut entries: Vec<Listed> = Vec::new();
+        for (folder, key) in folders {
+            let project = project_key(projects, folder);
+            if entries.iter().any(|e| e.project == project) {
+                continue;
+            }
+            let new_project = !projects.contains_key(&project);
+            let entry = object(
+                projects.entry(project.clone()).or_insert(Value::Null),
+                "a folder's entry",
+            )?;
+            let new_key = !entry.contains_key(*key);
+            let list = entry
+                .entry(key.to_string())
+                .or_insert_with(|| Value::Array(Vec::new()))
+                .as_array_mut()
+                .ok_or_else(|| anyhow!("{key} in ~/.claude.json is not a list"))?;
+            if list.iter().any(|n| n.as_str() == Some(name)) {
+                continue;
+            }
+            list.push(Value::String(name.to_string()));
+            entries.push(Listed {
+                project,
+                key: key.to_string(),
+                new_key,
+                new_project,
+            });
         }
-        list.push(Value::String(name.to_string()));
-        Ok((project, new_key, new_project))
+        if entries.is_empty() {
+            bail!("{name} is off in this project already");
+        }
+        Ok(entries)
     })?;
     Ok(Undo::Unlist {
         file: file.to_path_buf(),
-        project,
-        key: key.to_string(),
         name: name.to_string(),
-        new_key,
-        new_project,
+        entries,
     })
 }
 
-fn unlist_remove(
-    file: &Path,
-    project: &str,
-    key: &str,
-    name: &str,
-    new_key: bool,
-    new_project: bool,
-) -> Result<()> {
+fn unlist_remove(file: &Path, name: &str, entries: &[Listed]) -> Result<()> {
     edit_json(file, |doc| {
         let Some(projects) = doc["projects"].as_object_mut() else {
             return Ok(());
         };
-        let Some(entry) = projects.get_mut(project).and_then(Value::as_object_mut) else {
-            return Ok(());
-        };
-        if let Some(list) = entry.get_mut(key).and_then(Value::as_array_mut) {
-            // Only the one entry the fix added.
-            if let Some(i) = list.iter().rposition(|n| n.as_str() == Some(name)) {
-                list.remove(i);
+        for e in entries {
+            let Some(entry) = projects.get_mut(&e.project).and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if let Some(list) = entry.get_mut(&e.key).and_then(Value::as_array_mut) {
+                // Only the one entry the fix added.
+                if let Some(i) = list.iter().rposition(|n| n.as_str() == Some(name)) {
+                    list.remove(i);
+                }
+                if e.new_key && list.is_empty() {
+                    take(entry, &e.key);
+                }
             }
-            if new_key && list.is_empty() {
-                take(entry, key);
+            if e.new_project && entry.is_empty() {
+                take(projects, &e.project);
             }
-        }
-        if new_project && entry.is_empty() {
-            take(projects, project);
         }
         Ok(())
     })
@@ -789,11 +847,11 @@ mod tests {
         let key = f.repo.to_string_lossy().into_owned();
 
         let r = env
-            .apply(&server("user-srv", None), &f.repo, Reach::Folder)
+            .apply(&server("user-srv", None), &f.repo, Reach::Folder, &[])
             .unwrap();
         assert_eq!(f.state()["projects"][&key][OFF], json!(["user-srv"]));
         let again = env
-            .apply(&server("proj-srv", None), &f.repo, Reach::Folder)
+            .apply(&server("proj-srv", None), &f.repo, Reach::Folder, &[])
             .unwrap();
         // A `.mcp.json` server goes in the list Claude keeps for those.
         assert_eq!(
@@ -802,7 +860,7 @@ mod tests {
         );
         assert_eq!(f.state()["numStartups"], 3, "the rest of the file is kept");
         assert!(
-            env.apply(&server("user-srv", None), &f.repo, Reach::Folder)
+            env.apply(&server("user-srv", None), &f.repo, Reach::Folder, &[])
                 .is_err(),
             "off already"
         );
@@ -816,6 +874,82 @@ mod tests {
         assert!(env.applied().is_empty());
     }
 
+    fn git(dir: &Path, args: &[&str]) {
+        let out = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "init.defaultBranch=main",
+            ])
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    }
+
+    #[test]
+    fn a_server_off_in_a_project_covers_its_root_and_every_worktree() {
+        let f = Fixture::new("worktrees");
+        let env = f.env();
+        // A repository with two environments, its paths as git prints them.
+        let root = std::fs::canonicalize(&f.root).unwrap();
+        let main = root.join("main");
+        std::fs::create_dir_all(main.join("src")).unwrap();
+        git(&main, &["init", "-q"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        git(&main, &["worktree", "add", "-q", "-b", "a", "../env-a"]);
+        git(&main, &["worktree", "add", "-q", "-b", "b", "../env-b"]);
+        let (env_a, env_b) = (root.join("env-a"), root.join("env-b"));
+        // One environment has the server in its own .mcp.json.
+        std::fs::write(
+            env_b.join(".mcp.json"),
+            json!({"mcpServers": {"user-srv": {"command": "p"}}}).to_string(),
+        )
+        .unwrap();
+        // Claude knows the main checkout already; the rest are new to it.
+        let state = json!({
+            "mcpServers": {"user-srv": {"command": "u"}},
+            "projects": {main.to_string_lossy(): {"allowedTools": []}},
+        });
+        let text = serde_json::to_string_pretty(&state).unwrap() + "\n";
+        std::fs::write(f.home.join(CONFIG), &text).unwrap();
+
+        // Applied from one environment, with a session's subfolder.
+        let sub = main.join("src");
+        let r = env
+            .apply(
+                &server("user-srv", None),
+                &env_a,
+                Reach::Folder,
+                std::slice::from_ref(&sub),
+            )
+            .unwrap();
+        let s = f.state();
+        let off =
+            |dir: &Path, key: &str| s["projects"][dir.to_string_lossy().as_ref()][key].clone();
+        assert_eq!(off(&main, OFF), json!(["user-srv"]));
+        assert_eq!(off(&env_a, OFF), json!(["user-srv"]));
+        assert_eq!(off(&sub, OFF), json!(["user-srv"]));
+        assert_eq!(off(&env_b, OFF_MCP_JSON), json!(["user-srv"]));
+        assert!(off(&env_b, OFF).is_null());
+        let mut folders = r.folders.clone();
+        folders.sort();
+        let mut want = vec![main.clone(), env_a.clone(), env_b.clone(), sub.clone()];
+        want.sort();
+        assert_eq!(folders, want);
+
+        f.env().undo(&r.id).unwrap();
+        assert_eq!(String::from_utf8(f.config()).unwrap(), text);
+    }
+
     #[test]
     fn a_folder_claude_never_saw_gets_an_entry_and_loses_it_on_undo() {
         let f = Fixture::new("new-project");
@@ -824,7 +958,12 @@ mod tests {
         let other = f.root.join("other");
         std::fs::create_dir_all(&other).unwrap();
         let r = env
-            .apply(&server("plugin:linear:linear", None), &other, Reach::Folder)
+            .apply(
+                &server("plugin:linear:linear", None),
+                &other,
+                Reach::Folder,
+                &[],
+            )
             .unwrap();
         let real = std::fs::canonicalize(&other).unwrap();
         assert_eq!(
@@ -841,10 +980,10 @@ mod tests {
         let env = f.env();
         let before = f.config();
         let user = env
-            .apply(&server("user-srv", None), &f.repo, Reach::Everywhere)
+            .apply(&server("user-srv", None), &f.repo, Reach::Everywhere, &[])
             .unwrap();
         let local = env
-            .apply(&server("local-srv", None), &f.repo, Reach::Everywhere)
+            .apply(&server("local-srv", None), &f.repo, Reach::Everywhere, &[])
             .unwrap();
         let s = f.state();
         assert!(s["mcpServers"]["user-srv"].is_null());
@@ -865,17 +1004,22 @@ mod tests {
         let env = f.env();
         let before = f.config();
         let e = env
-            .apply(&server("claude.ai Gmail", None), &f.repo, Reach::Everywhere)
+            .apply(
+                &server("claude.ai Gmail", None),
+                &f.repo,
+                Reach::Everywhere,
+                &[],
+            )
             .unwrap_err()
             .to_string();
         assert!(e.contains("Connectors"), "{e}");
         let e = env
-            .apply(&server("proj-srv", None), &f.repo, Reach::Everywhere)
+            .apply(&server("proj-srv", None), &f.repo, Reach::Everywhere, &[])
             .unwrap_err()
             .to_string();
         assert!(e.contains(".mcp.json"), "{e}");
         assert!(
-            env.apply(&server("managed", None), &f.repo, Reach::Everywhere)
+            env.apply(&server("managed", None), &f.repo, Reach::Everywhere, &[])
                 .is_err()
         );
         assert_eq!(f.config(), before);
@@ -894,6 +1038,7 @@ mod tests {
                 },
                 &f.repo,
                 Reach::Folder,
+                &[],
             )
             .unwrap();
         // A plugin's server everywhere turns the plugin off.
@@ -902,6 +1047,7 @@ mod tests {
                 &server("plugin:linear:linear", Some("linear@official")),
                 &f.repo,
                 Reach::Everywhere,
+                &[],
             )
             .unwrap();
         env.undo(&r.id).unwrap();
@@ -926,7 +1072,7 @@ mod tests {
         let fix = Fix::SkillsOff {
             names: vec!["loop".into(), "ship-pr".into(), "simplify".into()],
         };
-        let r = env.apply(&fix, &f.repo, Reach::Folder).unwrap();
+        let r = env.apply(&fix, &f.repo, Reach::Folder, &[]).unwrap();
         assert!(!f.home.join(".claude/skills/loop").exists());
         assert!(f.home.join(".claude/skills-off/loop/SKILL.md").is_file());
         assert!(f.repo.join(".claude/skills-off/ship-pr/SKILL.md").is_file());
@@ -947,7 +1093,7 @@ mod tests {
             names: vec!["superpowers:brainstorming".into()],
         };
         let e = env
-            .apply(&fix, &f.repo, Reach::Folder)
+            .apply(&fix, &f.repo, Reach::Folder, &[])
             .unwrap_err()
             .to_string();
         assert!(e.contains("superpowers plugin"), "{e}");
@@ -963,7 +1109,7 @@ mod tests {
         let fix = Fix::SkillsOff {
             names: vec!["loop".into()],
         };
-        assert!(env.apply(&fix, &f.repo, Reach::Folder).is_err());
+        assert!(env.apply(&fix, &f.repo, Reach::Folder, &[]).is_err());
         assert!(f.home.join(".claude/skills/loop/SKILL.md").is_file());
     }
 
