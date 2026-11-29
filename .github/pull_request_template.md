@@ -36,7 +36,8 @@ Closes #ISSUE_ID
 - Rust: `tools/rustfmt.sh --check`, `cargo clippy --locked --all-targets --no-default-features -- -D warnings`, `cargo test --locked --no-default-features <module>`
 - Code for one platform: clippy for another target too, such as `--target x86_64-pc-windows-gnu`
 - UI: `tools/layout-audit.sh` (Linux with `Xvfb`)
-- `cloud/`, `phone/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
+- `cloud/`: its `npm` checks
+- `phone/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
 - Dependencies: `cargo deny check`, with `Cargo.lock` committed
 Don't paste pass counts; long output goes in a <details> block. -->
 
