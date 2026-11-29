@@ -44,7 +44,9 @@ when the page is opened somewhere else.
    the system's browser.
 6. **Export.** HTML: the same file with the kit written in place of its
    `<script src="/_kit/kit.js">`, and the scripts, style sheets and `src`
-   pictures of its folder written in too; this is the file the share server
+   pictures of its folder written in too. The modules its scripts import from
+   the folder go into an import map as `data:` URLs, under bare names the
+   rewritten specifiers point at; this is the file the share server
    will take. PNG: a capture of the page. The
    kit adds, for scenes, WebM, SVG and animated SVG (line look only), which the
    page offers itself.

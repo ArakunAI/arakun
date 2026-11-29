@@ -172,9 +172,12 @@ scene still opens anywhere as one file.
 - **One file.** Put the CSS in a `<style>` and the script in a `<script>`.
   Split a file out (`artifacts/<name>.css`, a JSON of data, a picture) only
   when it is large; load it with a relative URL. Export writes scripts, style
-  sheets and `src` pictures, sound and video back into the page. It does not
-  follow `url(...)` in CSS, `fetch` or `import`: what the page loads that way
-  must stay beside it, so prefer writing it into the page.
+  sheets and `src` pictures, sound and video back into the page, and the
+  modules its scripts import with a relative path (`import … from "./x.js"`,
+  `import("./x.js")` with a plain string, JSON modules too). It does not
+  follow `url(...)` in CSS, `fetch`, or an `import` built from a variable:
+  what the page loads that way must stay beside it, so prefer writing it into
+  the page.
 - **Nothing from the network.** The kit at `/_kit/kit.js` is the one
   exception to "relative URLs only". No CDN scripts, web fonts or remote images:
   the page must work offline and when shared. `arakun artifact check` names
