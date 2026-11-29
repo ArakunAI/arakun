@@ -335,6 +335,68 @@ that have not opened them yet, and an admin's device
 seals those epochs again (see Envelopes). A promoted admin's devices make keys,
 rotations and approvals from then on.
 
+## Membership log
+
+Not served yet. This is the format the Worker and the clients adopt next
+([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they do, the rules
+above hold and the server's rows are all there is.
+
+Each team keeps a log of who is in it and with which role. Every change to that is
+an entry signed by a device, and every entry chains to the one before it. A
+client replays the log from the team's start and trusts a member, a role or a
+member's first device only when the log supports it, so a server cannot add one
+on its own.
+
+An entry:
+
+```json
+{ "v": 1, "team_id": "...", "seq": 4, "prev": "<hash of entry 3>", "at": 1795000000,
+  "by": <github_id>, "device": "<device_id>", "kind": "add", "subject": <github_id>,
+  "role": "member", "first_device": "<device_id>", "sig": "..." }
+```
+
+- `seq` is 0 for the first entry and one more for each entry after it. `prev` is
+  the hash of the entry before, and empty for the first. An entry's hash is
+  base64url of SHA-256 over the text it signs (below). The signature is not
+  hashed: anyone can make a second valid ECDSA signature of the same text, and
+  that must not make a second log.
+- `by` is the signer's `github_id` and `device` the signing device. `at` is the
+  signer's clock, for display only.
+- `sig` = ECDSA by `device` over the UTF-8 bytes of
+  `arakun-teams/v1/log|<team_id>|<seq>|<prev>|<at>|<by>|<device>|<kind>|<subject>|<role>|<first_device>`,
+  with an empty string for a `role` or `first_device` the entry has none of.
+- `device` must be a device of `by` that chains by endorsement (see Devices) to
+  `by`'s first device as the log pinned it: the `first_device` of the `create` or
+  `add` that let them in. For a `create`, it is the entry's own `first_device`.
+  A first device listed by the server but not pinned by the log does not count.
+
+The kinds, and what each needs of the team as the entries before it leave it:
+
+| `kind` | `subject` | `role` | `first_device` | Who signs, and when |
+|---|---|---|---|---|
+| `create` | the signer | `owner` | the signer's | only entry 0, which every log starts with |
+| `add` | not a member | `member` | the new member's | an owner or admin; an approval |
+| `remove` | a member, not the signer | none | none | an owner or admin; an owner only for an owner |
+| `leave` | the signer | none | none | any member but the last owner |
+| `role` | a member, the signer included | any | none | an owner; the team keeps an owner |
+
+An entry with another field, or without one the table asks for, is refused.
+
+A client keeps the head it last checked (`seq` and hash) for each team and
+refuses a log that does not hold it: one that ends before it was rolled back, and
+one whose entry at that `seq` has another hash was forked. It shows either as an
+error on the team, not as a change of members. A client that joins later reads the
+whole log: a team has at most 25 members, so it stays short.
+
+Devices stay outside the log. A member's later devices chain to the first device
+the log pinned, as before; revoking a device
+([#374](https://github.com/ArakunHQ/arakun/issues/374)) will add its own entries.
+
+A team made before the log has none. An owner moves it onto the log by signing the
+roster as it is: a `create` for themselves, an `add` for each other member with
+the first device they review, and a `role` for each member who is not a `member`.
+Until then, its members are what the server says, as in v1.
+
 ## Channels and messages
 
 - `POST /teams/<team_id>/channels` `{ "channel_id": "<ulid>", "name_ct": Sealed }`
