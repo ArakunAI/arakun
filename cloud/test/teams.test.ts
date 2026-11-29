@@ -6,6 +6,27 @@ import { deviceSigned, sigKey, verify } from "../src/wire";
 import { api, envelope, expectJson, makeDevice, newKey, register, seal, signText, team, user, join, type TeamSetup, type User } from "./clients";
 import { ADMIN, call, github, nowSeconds, onGitHub } from "./helpers";
 
+/// Sets KV's `plans`, which the Teams caps come from.
+async function plans(given: Record<string, object>): Promise<void> {
+  await env.CONFIG.put("plans", JSON.stringify(given));
+}
+
+async function setPlan(accountId: number, plan: string): Promise<void> {
+  await env.DB.prepare("UPDATE accounts SET plan = ? WHERE id = ?").bind(plan, accountId).run();
+}
+
+/// Gives a team a member with `n` devices, written straight to D1 past every
+/// cap, so a test can fill the team's one rotation.
+async function fillDevices(teamId: string, accountId: number, n: number): Promise<void> {
+  const t0 = nowSeconds();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, login, created_at, last_seen_at) VALUES (?, ?, ?, ?)").bind(accountId, `filler-${accountId}`, t0, t0),
+    env.DB.prepare("INSERT INTO members (team_id, account_id, role, joined_at) VALUES (?, ?, 'member', ?)").bind(teamId, accountId, t0),
+  ]);
+  const stmt = env.DB.prepare("INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at) VALUES (?, ?, ?, 'x', 'filler', ?)");
+  await env.DB.batch(Array.from({ length: n }, (_, i) => stmt.bind(`filler-${accountId}-${i}`, accountId, `sig-${accountId}-${i}`, t0)));
+}
+
 /// The same bytes in base64url with the last character's lowest bit flipped.
 /// A 65-byte key leaves its two lowest bits unused, so the bytes do not change.
 function otherSpelling(text: string): string {
@@ -99,6 +120,30 @@ describe("devices", () => {
     await expectJson(register(u, first), 201);
     for (let i = 1; i < 20; i++) await expectJson(register(u, await makeDevice(), first), 201);
     expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/20 devices/);
+  });
+
+  it("takes the cap on devices from the account's plan", async () => {
+    await plans({ free: { teamDevices: 2 }, pro: { teamDevices: 3 } });
+    const u = await user(1001, "octocat");
+    const first = await makeDevice();
+    await expectJson(register(u, first), 201);
+    await expectJson(register(u, await makeDevice(), first), 201);
+    expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/at most 2 devices/);
+    await setPlan(u.id, "pro");
+    await expectJson(register(u, await makeDevice(), first), 201);
+    expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/at most 3 devices/);
+  });
+
+  it("refuses a device that would take a team past one rotation", async () => {
+    const t = await team();
+    // With the owner's one device, 500: as many as one request carries.
+    await fillDevices(t.teamId, 9500, 499);
+    expect((await expectJson(register(t.owner.user, await makeDevice(), t.owner.device), 409)).error).toMatch(/500 devices/);
+    // An account in no full team may still add one.
+    const u = await user(1001, "octocat");
+    const first = await makeDevice();
+    await expectJson(register(u, first), 201);
+    await expectJson(register(u, await makeDevice(), first), 201);
   });
 
   it("lists a user's devices only to someone who shares a team with them", async () => {
@@ -282,6 +327,15 @@ describe("teams", () => {
       channels: [],
     });
     await expectJson(api(u, "POST", "/teams", { body: { name: "x".repeat(101) } }), 400);
+  });
+
+  it("takes the cap on teams from the caller's plan", async () => {
+    await plans({ free: { teams: 2 } });
+    const u = await user(1001, "octocat");
+    for (const name of ["one", "two"]) await expectJson(api(u, "POST", "/teams", { body: { name } }), 201);
+    expect((await expectJson(api(u, "POST", "/teams", { body: { name: "three" } }), 409)).error).toMatch(/at most 2 teams/);
+    await setPlan(u.id, "internal");
+    await expectJson(api(u, "POST", "/teams", { body: { name: "three" } }), 201);
   });
 
   it("refuses a new team once the caller is in 50", async () => {
@@ -1218,6 +1272,30 @@ describe("members", () => {
     await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 25 members/);
   });
 
+  it("take their cap from the most generous plan among the team's owners", async () => {
+    await plans({ free: { teamMembers: 2 }, pro: { teamMembers: 3 } });
+    const t = await team();
+    const m = await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 2 members/);
+    // A member's plan is not the team's.
+    await setPlan(m.user.id, "pro");
+    await expect(join(t)).rejects.toThrow(/at most 2 members/);
+    await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/members/${m.user.id}`, { body: { role: "owner" } }), 200);
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/at most 3 members/);
+  });
+
+  it("are refused when their devices would take the team past one rotation", async () => {
+    await plans({ free: { teamMembers: 30 } });
+    const t = await team();
+    await fillDevices(t.teamId, 9500, 498);
+    // 499 devices and theirs is 500: one request still carries the rotation.
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*500 devices/);
+    // Two joins, each a sign-in, invite, accept and approval: slow with the
+    // whole suite running beside it.
+  }, 30_000);
+
   it("keep an owner when two owners leave at once", async () => {
     const t = await team();
     const other = await join(t);
@@ -1465,6 +1543,17 @@ describe("channels", () => {
     await expectJson(api(t.owner.user, "POST", path, { body: { channel_id: id, name_ct: await seal(newKey(), 2, ad, "random") } }), 400);
     const general = `arakun-teams/v1/channel|${t.teamId}|${t.channelId}|${t.channelId}`;
     await expectJson(api(t.owner.user, "PUT", `${path}/${t.channelId}`, { body: { name_ct: await seal(t.keys.get(1)!, 1, general, "general") } }), 400);
+  });
+
+  it("take their cap from the team's owners' plan", async () => {
+    await plans({ free: { teamChannels: 2 } });
+    const t = await team();
+    const name_ct = await seal(t.keys.get(1)!, 1, "x", "n");
+    const create = () => api(t.owner.user, "POST", `/teams/${t.teamId}/channels`, { body: { channel_id: ulid(), name_ct } });
+    await expectJson(create(), 201);
+    expect((await expectJson(create(), 409)).error).toMatch(/at most 2 channels/);
+    await setPlan(t.owner.user.id, "internal");
+    await expectJson(create(), 201);
   });
 
   it("are at most 500 per team", async () => {
