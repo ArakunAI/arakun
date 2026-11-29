@@ -35,7 +35,7 @@ impl Tag {
         self.attrs
             .iter()
             .find(|a| a.name == name)
-            .map(|a| super::list::unescape(&a.value))
+            .map(|a| super::unescape(&a.value))
     }
 }
 
@@ -328,7 +328,7 @@ fn script_kind(tag: &Tag) -> Script {
 fn data_url(file: &str, bytes: &[u8]) -> String {
     format!(
         "data:{};base64,{}",
-        super::server::content_type(file)
+        super::content_type(file)
             .split(';')
             .next()
             .unwrap_or_default(),
@@ -407,7 +407,7 @@ impl<'a> Modules<'a> {
         let key = format!("{MODULE_KEY}{file}");
         if !self.done.contains_key(&key) {
             self.done.insert(key.clone(), String::new());
-            let is_js = super::server::content_type(&file).starts_with("text/javascript");
+            let is_js = super::content_type(&file).starts_with("text/javascript");
             let bytes = if is_js {
                 let code = String::from_utf8_lossy(&bytes);
                 self.rewrite(&code, folder(&file), left).into_bytes()
@@ -671,7 +671,7 @@ fn close_proof(text: &str, element: &str) -> String {
 /// stops the tab from showing it.
 pub fn check(html: &str, dir: &Path) -> Vec<String> {
     let mut problems = Vec::new();
-    let (title, _) = super::list::meta(html);
+    let (title, _) = super::meta(html);
     if title.is_none() {
         problems.push("no <title>: the tab lists it by its file name".to_string());
     }
@@ -691,8 +691,29 @@ pub fn check(html: &str, dir: &Path) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn dir() -> crate::artifacts::Scratch {
-        let tmp = crate::artifacts::scratch();
+    /// A folder with a script, a style sheet and a picture, removed when
+    /// dropped.
+    struct Dir(std::path::PathBuf);
+
+    impl Dir {
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn dir() -> Dir {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = Dir(crate::stored::tests::scratch(&format!(
+            "artifact-export-{n}"
+        )));
         std::fs::write(tmp.path().join("app.js"), "let s = '</script>';").unwrap();
         std::fs::write(tmp.path().join("look.css"), "p { color: red }").unwrap();
         std::fs::write(tmp.path().join("dot.png"), [1u8, 2, 3]).unwrap();
@@ -769,7 +790,7 @@ mod tests {
             done.html
                 .ends_with("</script><script type=\"module\">go()</script>")
         );
-        assert!(done.html.len() > crate::artifacts::kit::SOURCE.len());
+        assert!(done.html.len() > super::super::kit::SOURCE.len());
         // Only a `<script>` can load it.
         assert_eq!(
             standalone("<img src=/_kit/kit.js>", tmp.path()).left.len(),

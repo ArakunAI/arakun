@@ -7,7 +7,7 @@
 pub const PATH: &str = "/_kit/kit.js";
 
 /// The kit itself: one classic script, safe to write into a `<script>`.
-pub const SOURCE: &str = include_str!("../../artifacts-kit/dist/kit.js");
+pub const SOURCE: &str = include_str!("../../../artifacts-kit/dist/kit.js");
 
 #[cfg(test)]
 mod tests {
