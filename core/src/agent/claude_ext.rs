@@ -790,7 +790,8 @@ fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
                 continue;
             };
             for list in ["disabledMcpServers", "disabledMcpjsonServers"] {
-                if let Some(names) = entry[list].as_array_mut() {
+                // Not `entry[list]`: that would add a missing list as null.
+                if let Some(names) = entry.get_mut(list).and_then(Value::as_array_mut) {
                     let before = names.len();
                     names.retain(|n| n.as_str() != Some(name));
                     found |= names.len() != before;
@@ -1613,6 +1614,12 @@ mod tests {
         turn_on_in(&home, &wt, "sentry").unwrap();
         let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(after["projects"][&key]["disabledMcpServers"], json!([]));
+        // A list the entry didn't have isn't added.
+        assert!(
+            after["projects"][&key]
+                .get("disabledMcpjsonServers")
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
