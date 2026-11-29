@@ -1,6 +1,7 @@
 //! Reviews an agent wrote, kept on disk until the user posts them, and `arakun github draft`.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -131,6 +132,50 @@ pub fn delete_draft(item: &ItemRef) -> std::io::Result<()> {
 /// Removes the draft once posted, unless a new one replaced it meanwhile.
 pub fn delete_draft_if(posted: &Draft) -> std::io::Result<()> {
     delete_draft_if_in(&drafts_dir(), posted)
+}
+
+/// How long the draft of a merged or closed pull request stays after its
+/// last change, so a review someone still means to read is not lost at once.
+const CLOSED_DRAFT_AGE: Duration = Duration::from_secs(14 * 86_400);
+
+/// How long any draft stays after its last change. The tab drops a closed
+/// pull request's draft only when it reads that pull request again; this
+/// catches the ones it never reads again.
+const DRAFT_AGE: Duration = Duration::from_secs(90 * 86_400);
+
+/// Whether the file at `path` has not changed for `age`.
+fn unchanged_for(path: &Path, age: Duration) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|m| std::time::SystemTime::now().duration_since(m).ok())
+        .is_some_and(|since| since >= age)
+}
+
+fn remove_closed_draft_in(dir: &Path, item: &ItemRef, pull: &Pull) -> bool {
+    // An empty or unknown state is not a closed one.
+    if !matches!(pull.state.as_str(), "MERGED" | "CLOSED") {
+        return false;
+    }
+    let path = draft_file(dir, &item.repo, item.number);
+    unchanged_for(&path, CLOSED_DRAFT_AGE) && std::fs::remove_file(&path).is_ok()
+}
+
+/// Removes the draft of a merged or closed pull request once it has not
+/// changed for two weeks. Reads the disk: call it off the UI thread.
+pub fn remove_closed_draft(item: &ItemRef, pull: &Pull) -> bool {
+    remove_closed_draft_in(&drafts_dir(), item, pull)
+}
+
+fn sweep_drafts_in(dir: &Path) -> usize {
+    use crate::housekeep::{remove_old, remove_write_leftovers};
+    remove_old(dir, DRAFT_AGE, |n| n.ends_with(".json")) + remove_write_leftovers(dir)
+}
+
+/// Removes drafts nobody touched for 90 days, whatever their pull request's
+/// state, and the temp files of saves that died. Returns how many went.
+pub fn sweep_drafts() -> usize {
+    sweep_drafts_in(&drafts_dir())
 }
 
 /// Whether the pull request got new commits after the draft was written, so
@@ -406,6 +451,83 @@ mod tests {
             },
             &p
         ));
+    }
+
+    /// A draft saved in a fresh folder, last changed `days` ago.
+    fn aged_draft(dir: &Path, number: u64, days: u64) -> PathBuf {
+        let draft = Draft {
+            repo: "ArakunHQ/arakun".into(),
+            number,
+            verdict: Verdict::Comment,
+            body: "Read the name later.".into(),
+            author: "claude".into(),
+            head_sha: String::new(),
+            created: 1,
+        };
+        save_draft_in(dir, &draft).unwrap();
+        let path = draft_file(dir, &draft.repo, number);
+        let then = std::time::SystemTime::now() - Duration::from_secs(days * 86_400);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        path
+    }
+
+    #[test]
+    fn drafts_of_closed_pull_requests_go_after_two_weeks() {
+        let dir = std::env::temp_dir().join(format!("arakun-drafts-closed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = |number| ItemRef {
+            repo: "ArakunHQ/arakun".into(),
+            number,
+            kind: ItemKind::Pull,
+        };
+        let with_state = |state: &str| Pull {
+            state: state.into(),
+            ..pull()
+        };
+        let recent = aged_draft(&dir, 1, 3);
+        let old = aged_draft(&dir, 2, 20);
+        // Open, or a state this version doesn't know: kept, however old.
+        for state in ["OPEN", "", "LOCKED"] {
+            assert!(!remove_closed_draft_in(&dir, &at(2), &with_state(state)));
+        }
+        assert!(old.exists());
+        // Closed, but changed this week: kept.
+        assert!(!remove_closed_draft_in(&dir, &at(1), &with_state("MERGED")));
+        assert!(recent.exists());
+        assert!(remove_closed_draft_in(&dir, &at(2), &with_state("CLOSED")));
+        assert!(!old.exists());
+        aged_draft(&dir, 2, 20);
+        assert!(remove_closed_draft_in(&dir, &at(2), &with_state("MERGED")));
+        // No draft: nothing to do.
+        assert!(!remove_closed_draft_in(&dir, &at(3), &with_state("MERGED")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn drafts_untouched_for_ninety_days_go() {
+        let dir = std::env::temp_dir().join(format!("arakun-drafts-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let recent = aged_draft(&dir, 1, 60);
+        let old = aged_draft(&dir, 2, 91);
+        let other = dir.join("notes.txt");
+        std::fs::write(&other, "mine").unwrap();
+        let then = std::time::SystemTime::now() - Duration::from_secs(200 * 86_400);
+        std::fs::File::options()
+            .write(true)
+            .open(&other)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        assert_eq!(sweep_drafts_in(&dir), 1);
+        assert!(recent.exists() && !old.exists() && other.exists());
+        // No folder yet: nothing to do.
+        assert_eq!(sweep_drafts_in(&dir.join("none")), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

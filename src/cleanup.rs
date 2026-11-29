@@ -346,8 +346,9 @@ pub fn session_expired(s: SeenSession, days: u16, now: u64) -> bool {
 const SERVER_IMAGE_AGE: Duration = Duration::from_secs(7 * 86_400);
 
 /// Removes files earlier runs left behind: voice clips a quit cut off, old
-/// copies of servers' images in `images`, and the temp files of writes that
-/// died. The server cleans its own folder (`server::store::Housekeeping`).
+/// copies of servers' images in `images`, review drafts nobody touched for 90
+/// days, and the temp files of writes that died. The server cleans its own
+/// folder (`server::store::Housekeeping`).
 /// Slow on a big folder: call it off the UI thread.
 pub fn sweep_leftovers(images: &Path) {
     use crate::housekeep::{DAY, remove_old, remove_write_leftovers};
@@ -368,6 +369,7 @@ pub fn sweep_leftovers(images: &Path) {
     ] {
         removed += remove_write_leftovers(&dir);
     }
+    removed += crate::github::pr::sweep_drafts();
     if removed > 0 {
         eprintln!("arakun: removed {removed} files earlier runs left behind");
     }
