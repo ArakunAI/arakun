@@ -16624,6 +16624,10 @@
   "@panel-tab-changes": {
     "description": "Workspace panel: the tab with the environment's uncommitted changes."
   },
+  "panel-tab-widgets": "Widgets",
+  "@panel-tab-widgets": {
+    "description": "Workspace panel: the tab with the community widgets placed there, shown as an icon; screen readers and its tooltip say this name."
+  },
   "panel-tab-session": "Session",
   "@panel-tab-session": {
     "description": "Workspace panel: the tab with the open session's pull request and subagents, shown as an icon; screen readers say this name."

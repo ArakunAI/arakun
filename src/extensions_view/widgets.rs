@@ -10,7 +10,7 @@ use gpui::{Hsla, Role};
 use super::widget_index::{self, Card, REASONS, WIDGET_KEYS};
 use super::*;
 use crate::agent::marketplace;
-use crate::widget::manifest::{Manifest, cant};
+use crate::widget::manifest::cant;
 use crate::widget::store::{self, Place, Source, Store};
 use crate::widget_blocks;
 
@@ -66,6 +66,13 @@ impl ExtensionsView {
         self.ws.installed = Store::open(&Store::dir())
             .map(|s| s.widgets.into_iter().map(|r| (r.id, r.version)).collect())
             .unwrap_or_default();
+    }
+
+    /// A widget was added, moved or removed elsewhere (the Workspace panel):
+    /// the cards say Installed or Add again.
+    pub fn widgets_changed(&mut self, cx: &mut Context<Self>) {
+        self.read_installed_widgets();
+        cx.notify();
     }
 
     /// The widgets the search box matches, in the index's order.
@@ -125,7 +132,12 @@ impl ExtensionsView {
             let _ = this.update(cx, |this, cx| {
                 let id = this.ws.adding.take().unwrap_or_default();
                 match result {
-                    Ok(()) => this.read_installed_widgets(),
+                    Ok(place) => {
+                        this.read_installed_widgets();
+                        // The window draws it now: in the Workspace panel, or
+                        // its tab opens.
+                        cx.emit(ExtensionsEvent::WidgetAdded(id, place));
+                    }
                     Err(e) => this.ws.add_error = Some((id, e.into())),
                 }
                 cx.notify();
@@ -399,7 +411,23 @@ impl ExtensionsView {
                             }))
                             .when(self.ws.cards.loading(), |d| {
                                 d.child(ui::spinner(13., theme::text_faint()))
-                            }),
+                            })
+                            .child(div().flex_1())
+                            .child(
+                                ui::button_with(
+                                    "widget-load-folder",
+                                    Some("folder-open"),
+                                    "Load from a folder…",
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .tooltip(ui::tip_text(
+                                    "Try a widget you are making: widget.toml, main.rhai and sample.json",
+                                ))
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(ExtensionsEvent::LoadWidget)
+                                })),
+                            ),
                     )
                     .child(
                         div()
@@ -426,7 +454,7 @@ impl ExtensionsView {
             .clone();
         let installed = self.ws.installed.get(&card.id).cloned();
         let m = &card.manifest;
-        let place = place_for(m);
+        let place = crate::widget_runs::place_for(m);
         let adding = self.ws.adding.as_deref() == Some(card.id.as_str());
 
         let mut facts = vec![
@@ -843,8 +871,8 @@ const GRID_GAP: f32 = 12.;
 
 /// Off the main thread: the files at the pinned commit, checked against the
 /// index's hash (by the store) and against the manifest the user was shown.
-fn install(card: &Card, project: PathBuf) -> Result<(), String> {
-    let place = place_for(&card.manifest)
+fn install(card: &Card, project: PathBuf) -> Result<Place, String> {
+    let place = crate::widget_runs::place_for(&card.manifest)
         .ok_or_else(|| t!("extensions-widgets-no-place", name = &card.name).to_string())?;
     let files = store::download(&card.repository, &card.version.commit)?;
     let shown = card.manifest_text.as_bytes();
@@ -858,21 +886,14 @@ fn install(card: &Card, project: PathBuf) -> Result<(), String> {
             commit: card.version.commit.clone(),
             hash: card.version.hash.clone(),
             verified: card.verified,
+            folder: None,
         },
         &files,
         place,
         project,
     )?;
     widget_index::count_install(&card.id);
-    Ok(())
-}
-
-/// Where a widget goes when added: the Workspace panel when it draws there,
-/// else its own tab, else a bar.
-fn place_for(m: &Manifest) -> Option<Place> {
-    [Place::Workspace, Place::Tab, Place::Bar]
-        .into_iter()
-        .find(|p| p.size_for(m).is_some())
+    Ok(place)
 }
 
 pub(super) fn mark(card: &Card) -> logos::Mark {

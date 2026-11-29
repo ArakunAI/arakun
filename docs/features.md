@@ -127,7 +127,7 @@ copy of it, rename it back, and start a version that can read it.
   going to the tab shows that environment. Going to an environment shows the tab it
   showed last. With tabs of several environments open, each run of tabs starts with
   its environment's name. The Workspace panel shows Sessions, an Explorer, the
-  uncommitted Changes and, while a session is on screen, its Session tab
+  uncommitted Changes, the community Widgets placed there and, while a session is on screen, its Session tab
   (`Ctrl+Alt+S`), described below; the Branches tab shows the default branch's history, newest first, with up
   to three branches as colored lanes beside it (more fold into a list above it). Point
   at a commit, or move to it with the arrow keys, to see its author and agent, what it
@@ -1106,6 +1106,24 @@ Arakun starts, any draft that has not changed for 90 days goes.
   with none on, except what you set up in the first-run setup: GitHub once the GitHub
   CLI is signed in, and Phone if you chose to pair one. An update keeps the ones your
   sidebar already had.
+- **Community widgets.** Small live views anyone can make, which Arakun draws with its
+  own theme and runs inside what you allowed (the format and the rules are in
+  [the widgets spec](superpowers/specs/2026-11-27-community-widgets-design.md)). Add one
+  from the Marketplace's Widgets page after reading what it can use. It shows in the
+  Workspace panel's **Widgets** segment (the grid icon after Changes), wide or small,
+  with its name, when it last refreshed and a ⋯ menu: Refresh, Show small or wide, Move
+  to its own tab, and Remove. A widget in its own tab opens from that menu, or from its
+  row under "In their own tabs" in the segment. A widget refreshes only while it is on
+  screen, and never more often than every 30 seconds; when a refresh fails, it keeps its
+  last state and shows the error under it. A button in a widget starts a session or
+  opens an address, and a link opens its address, only after Arakun asks and shows
+  exactly what will happen. To try a widget you are making, choose **Load a widget from
+  a folder…** in the segment's ⋯ menu or **Load from a folder…** on the Widgets page,
+  and give the folder with `widget.toml`, `main.rhai` and `sample.json` (512 KB in
+  all). Arakun checks it, shows what it can use, and adds it as Local, never Verified.
+  It loads it again when you save one of its files, and asks again first when the new
+  files need more. Two examples are in
+  [examples/widgets](../examples/widgets). Widgets in a bar are not drawn yet.
 - **Sidebar groups.** A segment with a title folds with a click on it, and opens
   folded next time. Folded, it says how many pieces it holds, with a dot when one of
   them wants you (red for a failure or something waiting), so the projects get the

@@ -138,6 +138,8 @@ mod usage_where;
 #[cfg(feature = "voice")]
 mod voice;
 mod widget_blocks;
+mod widget_dialogs;
+mod widget_runs;
 mod window_error;
 #[cfg(test)]
 mod words_lint;
