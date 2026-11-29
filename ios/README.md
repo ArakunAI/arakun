@@ -11,7 +11,8 @@ ios/
   Notifications/     the notification service extension: decrypts each notice
   ArakunKit/         the protocol, testable on a Mac
     Sources/ArakunKit/E2E.swift        P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
-    Sources/ArakunKit/Account.swift    sign-in with GitHub, /me, /machines, /sessions, /artifacts/shares (core/src/cloud.rs)
+    Sources/ArakunKit/Account.swift    sign-in with GitHub, /me, /machines, /sessions (core/src/cloud.rs),
+                                       /artifacts/shares (cloud/src/artifact_shares.ts)
     Sources/ArakunKit/RelayLink.swift  the WebSocket to the relay, pings, {part}, {req} (phone/relay.js)
     Sources/ArakunKit/WebPush.swift    push keys, RFC 8291 decryption of notices (core/src/phone/push.rs)
     Sources/ArakunKit/Models.swift     inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs)
