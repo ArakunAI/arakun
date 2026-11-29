@@ -77,27 +77,52 @@ export function flagList(result: D1Result<unknown>): string[] {
   return (result.results as { flag: string }[]).map((row) => row.flag);
 }
 
+/// How long a client has to send a small body. Without a limit, one that
+/// sends a byte now and then holds the request open for as long as it likes.
+export const BODY_DEADLINE_MS = 30_000;
+
+/// The body was not all there by its deadline.
+export class BodyTimeout extends Error {
+  constructor() {
+    super("the request body took too long");
+    this.name = "BodyTimeout";
+  }
+}
+
 /// The request's body, or null if it is over `maxBytes`. It reads the
 /// stream and stops at the limit, so a large body is never held in memory,
-/// with or without a Content-Length.
-export async function bodyBytes(request: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
+/// with or without a Content-Length. The whole body has `deadlineMs` to
+/// arrive, not each chunk; past it the read stops and throws BodyTimeout.
+export async function bodyBytes(request: Request, maxBytes: number, deadlineMs = BODY_DEADLINE_MS): Promise<Uint8Array<ArrayBuffer> | null> {
   if (Number(request.headers.get("Content-Length") ?? 0) > maxBytes) {
     await request.body?.cancel().catch(() => {});
     return null;
   }
   if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), deadlineMs);
+  });
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel().catch(() => {});
-      return null;
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), late]);
+      if (next === "late") {
+        await reader.cancel().catch(() => {});
+        throw new BodyTimeout();
+      }
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(next.value);
     }
-    chunks.push(value);
+  } finally {
+    clearTimeout(timer);
   }
   const bytes = new Uint8Array(size);
   let at = 0;
@@ -108,10 +133,16 @@ export async function bodyBytes(request: Request, maxBytes: number): Promise<Uin
   return bytes;
 }
 
-/// The request's body as text, or null if it is over `maxBytes`.
+/// The request's body as text, or null if it is over `maxBytes` or did not
+/// arrive in time: either way there is no body to act on.
 export async function bodyText(request: Request, maxBytes: number): Promise<string | null> {
-  const bytes = await bodyBytes(request, maxBytes);
-  return bytes === null ? null : new TextDecoder().decode(bytes);
+  try {
+    const bytes = await bodyBytes(request, maxBytes);
+    return bytes === null ? null : new TextDecoder().decode(bytes);
+  } catch (e) {
+    if (e instanceof BodyTimeout) return null;
+    throw e;
+  }
 }
 
 /// Drops a response body we will not read. A failed cancel changes nothing

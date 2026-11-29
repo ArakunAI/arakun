@@ -3,7 +3,7 @@
 // and the operator's side. The request code is the one cloud access uses
 // (cloud_access.test.ts covers it in full).
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_PAGE, MAX_SHARES, SHARE_ID, cleanTitle, newShareId } from "../src/artifact_shares";
 import { ADMIN, as, call, github, nowSeconds, signIn } from "./helpers";
 
@@ -125,6 +125,28 @@ describe("sharing an artifact", () => {
     const res = await share(me.session);
     expect(res.status).toBe(409);
     expect((await env.ARTIFACTS!.list()).objects).toEqual([]);
+  });
+});
+
+describe("a share removed while its page uploads", () => {
+  it("does not come back with the page: no row, no object", async () => {
+    const me = await sharer(5020, "maker");
+    const bucket = env.ARTIFACTS!;
+    const put = bucket.put.bind(bucket);
+    // As the account's phone would, between the row and the page.
+    const spy = vi.spyOn(bucket, "put").mockImplementation((async (key: string, value: never, options: never) => {
+      const listed = await (await call("GET", "/artifacts/shares", as(me.session))).json<{ shares: Share[] }>();
+      expect(listed.shares.map((s) => s.id)).toEqual([key]);
+      expect((await call("DELETE", `/artifacts/shares/${key}`, as(me.session))).status).toBe(204);
+      return put(key, value, options);
+    }) as never);
+    const res = await share(me.session);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "the shared artifact was removed while it uploaded" });
+    expect((await bucket.list()).objects).toEqual([]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM artifact_shares").first()).toEqual({ n: 0 });
   });
 });
 

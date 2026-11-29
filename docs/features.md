@@ -985,7 +985,9 @@ again after a week) in its [data folder](storage-and-env.md).
   `artifacts.arakun.dev/` and a random name, that anyone can open without signing in.
   Arakun asks first, uploads the page as Export HTML would write it (at most 10 MB) and
   copies the link; the link shows the artifact as it was then, and Stop sharing removes
-  it. Sharing needs an Arakun account, and we turn it on by hand for now: the first
+  it. If the upload gets no answer, Arakun looks for the link in your shared artifacts
+  before it says it failed, and offers Check again while it cannot tell. A link made
+  after you moved on is taken down; if that fails it stays on screen with Remove link. Sharing needs an Arakun account, and we turn it on by hand for now: the first
   time, Share offers Request access and says where the request stands. It will be part
   of the paid plans. Without Share, pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
