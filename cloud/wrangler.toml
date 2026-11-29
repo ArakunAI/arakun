@@ -2,7 +2,8 @@
 # Arakun's cloud, one Worker: the relay phones reach a computer through (one
 # Durable Object per computer, the phone page served as static assets), and
 # the teams API (sign-in with GitHub, per-user feature flags and the teams of
-# PROTOCOL.md, with a D1 database and one Durable Object per channel). A host
+# PROTOCOL.md, with a D1 database, one Durable Object per channel and one per
+# team and user for live events). A host
 # `<label>.<BASE_DOMAIN>` is an old relay host and only tells old apps to
 # update; every other host is the account host.
 # The top-level Worker is for tests; production is `--env production` below.
@@ -186,6 +187,12 @@ namespace_id = "1017"
 name = "CHANNEL"
 class_name = "Channel"
 
+# One SQLite-backed object per team (`team:<id>`) and per user (`user:<id>`):
+# live events for clients, and each team's channel heads (src/events.ts).
+[[durable_objects.bindings]]
+name = "EVENTS"
+class_name = "Events"
+
 # One SQLite-backed object per computer, named by its label: the relay.
 [[durable_objects.bindings]]
 name = "RELAY"
@@ -225,6 +232,10 @@ new_sqlite_classes = ["Channel"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["CloudMachine"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Events"]
 
 # The hosted Worker (`npx wrangler deploy --env production`), which
 # .github/workflows/cloud-deploy.yml deploys with each release. ADMIN_SECRET,
@@ -334,6 +345,10 @@ name = "CHANNEL"
 class_name = "Channel"
 
 [[env.production.durable_objects.bindings]]
+name = "EVENTS"
+class_name = "Events"
+
+[[env.production.durable_objects.bindings]]
 name = "RELAY"
 class_name = "Relay"
 
@@ -365,6 +380,10 @@ new_sqlite_classes = ["Channel"]
 [[env.production.migrations]]
 tag = "v3"
 new_sqlite_classes = ["CloudMachine"]
+
+[[env.production.migrations]]
+tag = "v4"
+new_sqlite_classes = ["Events"]
 
 [[env.production.kv_namespaces]]
 binding = "CONFIG"

@@ -71,6 +71,10 @@ const CLOSE_RECONNECT = 4503;
 /// How many more D1 reads a send makes for sockets admitted while it read.
 /// More than one only when sockets keep arriving during each read.
 const RECHECKS = 3;
+/// How long after a failed report of the channel's head to its team's
+/// events object the next try runs, doubling each time up to HEAD_RETRY_MAX.
+const HEAD_RETRY = 5;
+const HEAD_RETRY_MAX = 10 * 60;
 /// When a check a send needs could not run. Nothing was stored.
 const CHECK_FAILED = "the server could not check the message: send it again";
 
@@ -210,6 +214,32 @@ export class Channel extends DurableObject<Env> {
     const rows = this.sql.exec<{ seq: number; at: number; message: string }>(query, before ?? after, limit).toArray();
     if (before !== undefined) rows.reverse();
     return rows.map((row) => ({ seq: row.seq, at: row.at, message: JSON.parse(row.message) as WireMessage }));
+  }
+
+  /// The newest message's seq and time, or null for a channel without any.
+  head(): { seq: number; at: number } | null {
+    return this.sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages ORDER BY seq DESC LIMIT 1").toArray()[0] ?? null;
+  }
+
+  /// Tells the team's events object this channel's newest seq, for unread
+  /// counts and live heads. One that fails is tried again by the alarm, with
+  /// the head as it is then, so a quiet channel's count does not stay behind.
+  private async reportHead(teamId: string, channelId: string, retry = HEAD_RETRY): Promise<void> {
+    const head = this.head();
+    if (!head) return;
+    try {
+      await this.env.EVENTS.get(this.env.EVENTS.idFromName(`team:${teamId}`)).head(channelId, head.seq, head.at);
+      await this.ctx.storage.delete("head_retry");
+    } catch (e) {
+      console.error("head report failed:", e);
+      await this.ctx.storage.put("head_retry", { teamId, channelId, retry: Math.min(retry * 2, HEAD_RETRY_MAX) });
+      await this.ctx.storage.setAlarm(Date.now() + retry * 1000);
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const pending = await this.ctx.storage.get<{ teamId: string; channelId: string; retry: number }>("head_retry");
+    if (pending) await this.reportHead(pending.teamId, pending.channelId, pending.retry);
   }
 
   /// Whether the channel still keeps a message from this device.
@@ -384,6 +414,7 @@ export class Channel extends DurableObject<Env> {
         // closing
       }
     }
+    this.ctx.waitUntil(this.reportHead(who.teamId, who.channelId));
   }
 
   /// Makes a socket count toward presence (`on`) or not, for a client that

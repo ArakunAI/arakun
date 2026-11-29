@@ -240,6 +240,16 @@ export async function openChannel(u: User, d: Device, teamId: string, channelId:
   return { ws, inbox, send: (m) => ws.send(JSON.stringify({ type: "send", message: m })) };
 }
 
+/// Opens an event socket: `/events` or `/teams/<id>/events`.
+export async function openEvents(u: User, path: string): Promise<Socket> {
+  const res = await api(u, "GET", path, { headers: { Upgrade: "websocket" } });
+  if (res.status !== 101 || !res.webSocket) throw new Error(`no socket: ${res.status} ${await res.text()}`);
+  const ws = res.webSocket;
+  const inbox = new Inbox(ws);
+  ws.accept();
+  return { ws, inbox, send: (m) => ws.send(typeof m === "string" ? m : JSON.stringify(m)) };
+}
+
 export interface Member {
   user: User;
   device: Device;

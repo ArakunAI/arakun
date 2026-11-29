@@ -9,7 +9,8 @@ Arakun's Cloudflare Worker, one package for two jobs:
   account; a device comes in with a session of the same account. The phone page
   (`../phone/`) is served as assets by the same Worker, so the phone always loads the
   app from the same commit as the relay.
-- **Teams** has a D1 database and one Durable Object per channel. It signs users in
+- **Teams** has a D1 database, one Durable Object per channel, and one per team and
+  per user for live events. It signs users in
   with GitHub, tells the app which features each user has, and runs the end-to-end
   encrypted teams of [PROTOCOL.md](PROTOCOL.md): devices, teams, invites, team keys in
   envelopes, and channels with live messages. The server stores and forwards; it never
@@ -25,7 +26,7 @@ On the account host, a `GET` or `HEAD` outside the API's paths serves the page, 
 
 ```
 cloud/
-  src/index.ts          old label hosts or the account host; exports both Durable Objects
+  src/index.ts          old label hosts or the account host; exports the Durable Objects
   src/machines.ts       GET /machines, DELETE /machines/<label>, the sockets
                         /machines/<label>/pc and /ws, and the recheck after a sign-out
   src/relay/router.ts   the old label hosts: "update", and the page
@@ -90,6 +91,7 @@ cloud/
   src/push.ts           the native apps' push service: POST /push/v1/<service>/<token>
   src/teams.ts          devices, teams, invites, envelopes, members, channels
   src/channel.ts        the Channel Durable Object: messages, seq, live sockets
+  src/events.ts         the Events Durable Object: live events, each team's channel heads
   src/wire.ts           the shapes of PROTOCOL.md and their signature checks
   migrations/           the D1 tables, applied in order by wrangler
   test/                 Vitest inside workerd, with real D1, KV, the real Durable
@@ -117,6 +119,14 @@ is calling in headers it builds itself (the session as its SHA-256, never the
 token). On every message the object checks the signature, reads the team's epoch
 from D1 again, and checks every socket's session, membership and flag, so a socket
 that lost any of them is closed before it gets the message.
+
+Live events (PROTOCOL.md, "Live events") go through one more SQLite-backed Durable
+Object, `Events`, named `team:<team_id>` for a team and `user:<account_id>` for a
+user. The Worker tells it after each change it commits; a channel tells its team's
+object its newest seq after each message, and its alarm retries a report that
+failed. The team's object keeps those heads, so `GET /teams/<id>/unread` reads them
+in one call. Its sockets carry only metadata and are checked again at most once a
+minute; a removal closes them at once.
 
 ## How sign-in works
 

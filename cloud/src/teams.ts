@@ -14,6 +14,7 @@
 
 import { githubAccount, session, type Session } from "./auth";
 import { TRUSTED, epochAllowed, epochRefused } from "./channel";
+import { EVENTS_TRUSTED, type Head, type TeamChange, type UserChange } from "./events";
 import { planFor, plansFor, type Plan } from "./relay/limits";
 import { ACCOUNT_OF_GITHUB, DAY, bodyText, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_FLAG as FLAG, ULID, error, fromB64url, isObject, jsonBody, now, ulid, type Env } from "./util";
 import {
@@ -75,6 +76,7 @@ interface Device {
 type Handler = (c: Ctx, ...params: string[]) => Promise<Response>;
 
 const ROUTES: [string, RegExp, Handler][] = [
+  ["GET", /^\/events$/, openUserEvents],
   ["POST", /^\/devices$/, registerDevice],
   ["GET", /^\/devices$/, listPeopleDevices],
   ["GET", /^\/users\/([^/]+)\/devices$/, listDevices],
@@ -101,6 +103,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["DELETE", /^\/teams\/([^/]+)\/members\/([^/]+)$/, removeMember],
   ["POST", /^\/teams\/([^/]+)\/channels$/, createChannel],
   ["PUT", /^\/teams\/([^/]+)\/channels\/([^/]+)$/, renameChannel],
+  ["GET", /^\/teams\/([^/]+)\/events$/, openTeamEvents],
+  ["GET", /^\/teams\/([^/]+)\/unread$/, unread],
   ["GET", /^\/teams\/([^/]+)\/channels\/([^/]+)\/ws$/, openSocket],
   ["GET", /^\/teams\/([^/]+)\/channels\/([^/]+)\/messages$/, history],
   ["GET", /^\/teams\/([^/]+)\/channels\/([^/]+)\/senders\/([^/]+)$/, sender],
@@ -232,7 +236,10 @@ async function registerDevice(c: Ctx): Promise<Response> {
     )
     .bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig, ...(first ? [] : [maxDevices]))
     .run();
-  if (result.meta.changes === 1) return Response.json({ device_id: deviceId }, { status: 201 });
+  if (result.meta.changes === 1) {
+    await deviceAdded(c.env, me);
+    return Response.json({ device_id: deviceId }, { status: 201 });
+  }
   const raced = await known();
   if (raced) return same(raced);
   if (first && (await db.prepare("SELECT 1 FROM devices WHERE account_id = ?").bind(me).first())) {
@@ -347,6 +354,7 @@ async function createTeam(c: Ctx): Promise<Response> {
       .bind(teamId, c.me.accountId, t),
   ]);
   if (made!.meta.changes !== 1) return error(409, `at most ${maxTeams} teams per account`);
+  await userChanged(c.env, [c.me.accountId], "teams");
   return Response.json({ team_id: teamId, epoch: 1 }, { status: 201 });
 }
 
@@ -475,9 +483,11 @@ async function invite(c: Ctx, teamId: string): Promise<Response> {
            invited_by = excluded.invited_by, created_at = excluded.created_at, expires_at = excluded.expires_at`,
       )
       .bind(inviteId, teamId, login, account.id, c.me.accountId, t, expiresAt),
-    db.prepare(`SELECT ${inviteeState("?1")} AS invitee_state`).bind(account.id),
+    db.prepare(`SELECT ${inviteeState("?1")} AS invitee_state, ${ACCOUNT_OF_GITHUB("?1")} AS account_id`).bind(account.id),
   ]);
-  const state = (results[3]!.results[0] as { invitee_state: string }).invitee_state;
+  const { invitee_state: state, account_id: invitee } = results[3]!.results[0] as { invitee_state: string; account_id: number | null };
+  await teamChanged(c.env, teamId, "invites");
+  if (invitee !== null) await userChanged(c.env, [invitee], "invites");
   return Response.json(
     // Here `github_id` is the GitHub user's: they may have no account yet.
     { invite_id: inviteId, expires_at: expiresAt, github_id: account.id, login: account.login, invitee_state: state },
@@ -505,10 +515,14 @@ async function withdraw(c: Ctx, teamId: string, inviteId: string): Promise<Respo
   if (!team) return notFound();
   if (!isAdmin(team.role)) return notAdmin();
   // Scoped to the team, so an admin of one team cannot withdraw another's.
-  const result = ULID.test(inviteId)
-    ? await c.env.DB.prepare("DELETE FROM invites WHERE invite_id = ? AND team_id = ? AND expires_at > ?").bind(inviteId, teamId, now()).run()
+  const gone = ULID.test(inviteId)
+    ? await c.env.DB.prepare(`DELETE FROM invites WHERE invite_id = ? AND team_id = ? AND expires_at > ? RETURNING ${ACCOUNT_OF_GITHUB("github_id")} AS account_id`)
+        .bind(inviteId, teamId, now())
+        .first<{ account_id: number | null }>()
     : null;
-  if (!result?.meta.changes) return error(404, "no such invite");
+  if (!gone) return error(404, "no such invite");
+  await teamChanged(c.env, teamId, "invites");
+  if (gone.account_id !== null) await userChanged(c.env, [gone.account_id], "invites");
   return new Response(null, { status: 204 });
 }
 
@@ -556,9 +570,12 @@ async function decline(c: Ctx, inviteId: string): Promise<Response> {
          ON CONFLICT (team_id, github_id) DO UPDATE SET declined_at = excluded.declined_at, muted = MAX(muted, excluded.muted)`,
       )
       .bind(inviteId, c.me.accountId, t, mute ? 1 : 0),
-    db.prepare(`DELETE ${valid}`).bind(inviteId, c.me.accountId, t),
+    db.prepare(`DELETE ${valid} RETURNING team_id`).bind(inviteId, c.me.accountId, t),
   ]);
-  if (!deleted!.meta.changes) return error(404, "no such invite");
+  const declined = deleted!.results[0] as { team_id: string } | undefined;
+  if (!declined) return error(404, "no such invite");
+  await teamChanged(c.env, declined.team_id, "invites");
+  await userChanged(c.env, [c.me.accountId], "invites");
   return new Response(null, { status: 204 });
 }
 
@@ -583,6 +600,7 @@ async function unmute(c: Ctx, teamId: string): Promise<Response> {
         .run()
     : null;
   if (!result?.meta.changes) return error(404, "no such team");
+  await userChanged(c.env, [c.me.accountId], "invites");
   return new Response(null, { status: 204 });
 }
 
@@ -618,6 +636,8 @@ async function accept(c: Ctx, inviteId: string): Promise<Response> {
   ]);
   if (results[1]!.meta.changes !== 1) return error(404, "no such invite");
   if (results[0]!.meta.changes !== 1) return error(409, "already a member of this team");
+  await teamChanged(c.env, inv.team_id, "invites", "pending");
+  await userChanged(c.env, [c.me.accountId], "invites", "pending");
   return Response.json({ team_id: inv.team_id, status: "pending" });
 }
 
@@ -694,7 +714,11 @@ async function remind(c: Ctx, teamId: string): Promise<Response> {
       )
       .bind(teamId, c.me.accountId),
   ]);
-  if (result!.meta.changes === 1) return new Response(null, { status: 204 });
+  if (result!.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "pending");
+    await userChanged(c.env, [c.me.accountId], "pending");
+    return new Response(null, { status: 204 });
+  }
   const row = read!.results[0] as { reminded_at: number | null } | undefined;
   if (!row) return notFound();
   const retryAt = (row.reminded_at ?? t) + REMIND_EVERY;
@@ -814,7 +838,11 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
       )
       .bind(teamId, accountId, requestId),
   ]);
-  if (done[0]!.meta.changes === 1) return Response.json({ github_id: accountId, role: "member" });
+  if (done[0]!.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "members", "pending", "envelopes");
+    await userChanged(c.env, [accountId], "teams", "pending");
+    return Response.json({ github_id: accountId, role: "member" });
+  }
   const [allowed, still, count, devices] = await db.batch([
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "?3")}`).bind(teamId, c.me.hash, now()),
     db.prepare("SELECT request_id FROM pending WHERE team_id = ? AND account_id = ?").bind(teamId, accountId),
@@ -862,7 +890,11 @@ async function reject(c: Ctx, teamId: string, id: string): Promise<Response> {
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "unixepoch()")}`).bind(teamId, c.me.hash),
     db.prepare("SELECT 1 FROM pending WHERE team_id = ? AND account_id = ?").bind(teamId, Number(id)),
   ]);
-  if (result!.meta.changes) return new Response(null, { status: 204 });
+  if (result!.meta.changes) {
+    await teamChanged(c.env, teamId, "pending");
+    await userChanged(c.env, [Number(id)], "pending");
+    return new Response(null, { status: 204 });
+  }
   if (allowed!.results.length === 0) return notAdmin();
   if (still!.results.length > 0) return error(409, "the request changed: fetch the pending list again");
   return error(404, "no such request");
@@ -1039,6 +1071,8 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
   // What was written, which is less than what was sent when another device's
   // envelopes were there first.
   const stored = done.slice(keying ? 1 : 0, -1).reduce((n, r) => n + r.meta.changes, 0);
+  // A new key changes the team's keyed_epoch too, which GET /teams lists.
+  if (stored > 0) await teamChanged(c.env, teamId, ...(keying ? (["envelopes", "team"] as const) : (["envelopes"] as const)));
   return Response.json({ stored, epoch: after.epoch, rotation_pending: after.keyed_epoch < after.epoch });
 }
 
@@ -1115,7 +1149,10 @@ async function setRole(c: Ctx, teamId: string, id: string): Promise<Response> {
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "unixepoch()", "'owner'")}`).bind(teamId, c.me.hash),
     db.prepare("SELECT 1 FROM members WHERE team_id = ? AND account_id = ?").bind(teamId, target),
   ]);
-  if (result!.meta.changes === 1) return Response.json({ github_id: target, role });
+  if (result!.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "members");
+    return Response.json({ github_id: target, role });
+  }
   if (allowed!.results.length === 0) return notOwner();
   if (row!.results.length === 0) return error(404, "no such member");
   return error(409, "a team needs an owner: make someone else an owner first");
@@ -1161,8 +1198,13 @@ async function removeMember(c: Ctx, teamId: string, id: string): Promise<Respons
   // not retried: every message checks each recipient and closes their socket
   // before it delivers, so a missed socket never gets anything new.
   const channels = results[4]!.results as { channel_id: string }[];
-  const kicks = await Promise.allSettled(channels.map((ch) => channelStub(c.env, teamId, ch.channel_id).kick(target)));
+  const kicks = await Promise.allSettled([
+    ...channels.map((ch) => channelStub(c.env, teamId, ch.channel_id).kick(target)),
+    eventsStub(c.env, `team:${teamId}`).kick(target),
+  ]);
   for (const k of kicks) if (k.status === "rejected") console.error("kick failed:", k.reason);
+  await teamChanged(c.env, teamId, "members", "team", "envelopes");
+  await userChanged(c.env, [target], "teams");
   return Response.json({ epoch, rotation_pending: true });
 }
 
@@ -1198,7 +1240,10 @@ async function createChannel(c: Ctx, teamId: string): Promise<Response> {
     )
     .bind(teamId, channelId, JSON.stringify(name), c.me.accountId, now(), name.epoch, maxChannels)
     .run();
-  if (result.meta.changes === 1) return Response.json({ channel_id: channelId }, { status: 201 });
+  if (result.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "channels");
+    return Response.json({ channel_id: channelId }, { status: 201 });
+  }
   const exists = await db.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId).first();
   if (exists) return error(409, "a channel with this ID exists");
   const still = await db.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(teamId).first<{ epoch: number; keyed_epoch: number }>();
@@ -1227,7 +1272,10 @@ async function renameChannel(c: Ctx, teamId: string, channelId: string): Promise
     )
     .bind(teamId, channelId, JSON.stringify(name), name.epoch)
     .run();
-  if (result.meta.changes === 1) return Response.json({ channel_id: channelId });
+  if (result.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "channels");
+    return Response.json({ channel_id: channelId });
+  }
   const exists = await db.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId).first();
   return exists ? error(409, "the team's key changed: fetch it and seal the name again") : notFound();
 }
@@ -1318,4 +1366,96 @@ async function sender(c: Ctx, teamId: string, channelId: string, deviceId: strin
   const row = user!.results[0] as { account_id: number; login: string } | undefined;
   if (!row) return notFound();
   return Response.json({ github_id: row.account_id, login: row.login, devices: devices!.results });
+}
+
+// ---- events ----------------------------------------------------------------
+
+function eventsStub(env: Env, name: string) {
+  return env.EVENTS.get(env.EVENTS.idFromName(name));
+}
+
+/// Tells a team's live sockets that these lists changed. A failure is
+/// logged, not answered: the change itself is done, and clients still read
+/// everything again now and then.
+async function teamChanged(env: Env, teamId: string, ...what: TeamChange[]): Promise<void> {
+  try {
+    await eventsStub(env, `team:${teamId}`).changed(what);
+  } catch (e) {
+    console.error("team event failed:", e);
+  }
+}
+
+/// The same for users' own lists.
+async function userChanged(env: Env, accountIds: number[], ...what: UserChange[]): Promise<void> {
+  const sent = await Promise.allSettled([...new Set(accountIds)].map((id) => eventsStub(env, `user:${id}`).changed(what)));
+  for (const r of sent) if (r.status === "rejected") console.error("user event failed:", r.reason);
+}
+
+/// A new device: the user's own other devices list it, its teams' admins
+/// owe it envelopes, and the admins of teams it waits for see it in the
+/// request.
+async function deviceAdded(env: Env, accountId: number): Promise<void> {
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT team_id, 'devices' AS what FROM members WHERE account_id = ?1 UNION ALL SELECT team_id, 'pending' AS what FROM pending WHERE account_id = ?1",
+    )
+      .bind(accountId)
+      .all<{ team_id: string; what: "devices" | "pending" }>();
+    await Promise.all([userChanged(env, [accountId], "devices"), ...results.map((r) => teamChanged(env, r.team_id, r.what))]);
+  } catch (e) {
+    console.error("device events failed:", e);
+  }
+}
+
+/// Opens a socket on an events object, with the trusted headers built here.
+function openEvents(c: Ctx, name: string, teamId?: string): Promise<Response> {
+  const headers = new Headers({
+    Upgrade: "websocket",
+    [EVENTS_TRUSTED.accountId]: String(c.me.accountId),
+    [EVENTS_TRUSTED.session]: c.me.hash,
+  });
+  if (teamId) headers.set(EVENTS_TRUSTED.teamId, teamId);
+  return eventsStub(c.env, name).fetch("https://events/ws", { headers });
+}
+
+/// The caller's own live events: their teams, invites, requests and devices.
+async function openUserEvents(c: Ctx): Promise<Response> {
+  if (c.request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426, "expected a WebSocket upgrade");
+  return openEvents(c, `user:${c.me.accountId}`);
+}
+
+/// A team's live events: channel heads, and which of its lists changed.
+async function openTeamEvents(c: Ctx, teamId: string): Promise<Response> {
+  const team = await teamOf(c, teamId);
+  if (!team) return notFound();
+  if (c.request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426, "expected a WebSocket upgrade");
+  return openEvents(c, `team:${teamId}`, teamId);
+}
+
+/// The newest seq of every channel of the team, for unread counts, in one
+/// call. Heads come from the team's events object; a channel it has never
+/// heard from (its last message is older than the object) is asked once,
+/// and what it says is kept there.
+async function unread(c: Ctx, teamId: string): Promise<Response> {
+  const team = await teamOf(c, teamId);
+  if (!team) return notFound();
+  const events = eventsStub(c.env, `team:${teamId}`);
+  const [{ results: channels }, kept] = await Promise.all([
+    c.env.DB.prepare("SELECT channel_id FROM channels WHERE team_id = ? ORDER BY channel_id").bind(teamId).all<{ channel_id: string }>(),
+    events.heads(),
+  ]);
+  const heads = new Map(kept.map((h) => [h.channel_id, h]));
+  const unknown = channels.filter((ch) => !heads.has(ch.channel_id));
+  // A channel without messages is kept at seq 0, so it is not asked again.
+  const found = await Promise.all(
+    unknown.map(async (ch): Promise<Head> => ({ channel_id: ch.channel_id, ...((await channelStub(c.env, teamId, ch.channel_id).head()) ?? { seq: 0, at: 0 }) })),
+  );
+  if (found.length > 0) await events.seed(found);
+  for (const h of found) heads.set(h.channel_id, h);
+  return Response.json(
+    channels.map((ch) => {
+      const h = heads.get(ch.channel_id);
+      return { channel_id: ch.channel_id, seq: h?.seq ?? 0, at: h && h.seq > 0 ? h.at : null };
+    }),
+  );
 }
