@@ -490,6 +490,9 @@ impl UsageView {
         let poll = crate::poll::poll_every(cx, POLL, POLL, |this, cx| {
             if this.is_shown() {
                 this.rescan(false, cx);
+                // The shell caches this view, so nothing else draws it again:
+                // this keeps the "ago" times, plan times and the day current.
+                cx.notify();
             }
         });
         let plan_poll = cx.spawn(async move |this, cx| {

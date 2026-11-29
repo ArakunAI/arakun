@@ -4391,7 +4391,11 @@ impl Shell {
             Some(TabKind::Canvas) => self.canvas_view.clone().into_any_element(),
             Some(TabKind::Usage) => {
                 self.sync_usage_view(cx);
-                self.views.usage.clone().into_any_element()
+                // Cached: the tab draws again only when it notifies, not on every
+                // frame a terminal or spinner elsewhere in the window draws.
+                gpui::AnyView::from(self.views.usage.clone())
+                    .cached(gpui::StyleRefinement::default().size_full())
+                    .into_any_element()
             }
             _ if focused => self.render_home(cx).into_any_element(),
             _ => div()
