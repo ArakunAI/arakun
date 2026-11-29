@@ -110,6 +110,7 @@ use crate::customize_view::{CustomizeEvent, CustomizeTab, CustomizeView};
 use crate::dialogs::{CreateEnvDialog, DeleteEnvDialog, DialogEvent};
 use crate::explorer;
 use crate::git;
+use crate::git_watch;
 use crate::github::GitHub;
 use crate::highlight;
 use crate::input::{InputEvent, TextInput};
@@ -409,6 +410,12 @@ pub struct Shell {
     menu: Option<ContextMenu>,
     /// Polls `git status` of the visible environment while the window is active.
     poll: Option<Task<()>>,
+    /// Where the visible environment's watch sends its changes; set while `poll` runs.
+    git_watch_tx: Option<futures::channel::mpsc::UnboundedSender<git_watch::Signal>>,
+    /// Watches the visible environment, so `poll` reads its status only when it changed.
+    git_watch: Option<git_watch::GitWatch>,
+    /// The watch being set up in the background, and for which folder.
+    git_watch_start: Option<(std::path::PathBuf, Task<()>)>,
     /// When the last background `git fetch` ended, so the network is asked rarely.
     last_fetch: Option<Instant>,
     /// A background `git fetch` is running; one at a time.
@@ -765,6 +772,14 @@ enum SideDrag {
 }
 const POLL: Duration = Duration::from_secs(3);
 const POLL_IDLE: Duration = Duration::from_secs(15);
+/// With a working watch, the status is still read this often: it misses a chmod,
+/// and a filesystem may drop events.
+const POLL_WATCHED: Duration = Duration::from_secs(30);
+/// Changes come in bursts (a save, a checkout): read the status once they settle.
+const WATCH_SETTLE: Duration = Duration::from_millis(250);
+/// The least time between two status reads that the watch asks for, so an agent
+/// writing all the time does not keep git running.
+const WATCH_GAP: Duration = Duration::from_secs(1);
 /// A `git fetch` of the visible environment at most this often while the window is
 /// active, so the pull count notices commits pushed elsewhere.
 const FETCH_EVERY: Duration = Duration::from_secs(120);
@@ -988,6 +1003,9 @@ impl Shell {
             repo_slugs_read: None,
             menu: None,
             poll: None,
+            git_watch_tx: None,
+            git_watch: None,
+            git_watch_start: None,
             last_fetch: None,
             fetching: false,
             git_reads: Default::default(),
@@ -1653,6 +1671,7 @@ impl Shell {
         if !self.has_projects() {
             return;
         }
+        self.sync_git_watch(cx);
         let path = self.env().path.clone();
         self.refresh_status(&path, cx);
         if self.panel.tab == PanelTab::Explorer {
@@ -1664,6 +1683,8 @@ impl Shell {
     fn sync_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !window.is_window_active() || !self.has_projects() {
             self.poll = None;
+            self.git_watch_tx = None;
+            self.sync_git_watch(cx);
             return;
         }
         if self.poll.is_some() {
@@ -1671,7 +1692,13 @@ impl Shell {
         }
         self.maybe_fetch(cx);
         self.refresh_running(false, cx);
+        let (tx, mut changed) = futures::channel::mpsc::unbounded();
+        self.git_watch_tx = Some(tx);
+        self.sync_git_watch(cx);
         self.poll = Some(cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            use futures::future::Either;
+            let mut last_status = Instant::now();
             loop {
                 let wait = this
                     .update(cx, |this, _| {
@@ -1683,7 +1710,38 @@ impl Shell {
                         if busy { POLL } else { POLL_IDLE }
                     })
                     .unwrap_or(POLL_IDLE);
-                cx.background_executor().timer(wait).await;
+                let timer = cx.background_executor().timer(wait);
+                match futures::future::select(timer, changed.next()).await {
+                    Either::Left(_) => {}
+                    Either::Right((None, _)) => break,
+                    Either::Right((Some(first), _)) => {
+                        cx.background_executor().timer(WATCH_SETTLE).await;
+                        let gap = WATCH_GAP.saturating_sub(last_status.elapsed());
+                        if !gap.is_zero() {
+                            cx.background_executor().timer(gap).await;
+                        }
+                        let mut rescan = first == git_watch::Signal::Rescan;
+                        while let Ok(s) = changed.try_recv() {
+                            rescan |= s == git_watch::Signal::Rescan;
+                        }
+                        last_status = Instant::now();
+                        let alive = this.update(cx, |this, cx| {
+                            if rescan {
+                                this.git_watch = None;
+                                this.git_watch_start = None;
+                                this.sync_git_watch(cx);
+                            }
+                            if this.has_projects() {
+                                let path = this.env().path.clone();
+                                this.refresh_status(&path, cx);
+                            }
+                        });
+                        if alive.is_err() {
+                            break;
+                        }
+                        continue;
+                    }
+                }
                 let Some(path) = this
                     .update(cx, |this, _| {
                         this.has_projects().then(|| this.env().path.clone())
@@ -1694,7 +1752,16 @@ impl Shell {
                 };
                 if let Some(path) = path {
                     let _ = this.update(cx, |this, cx| {
-                        this.refresh_status(&path, cx);
+                        // In case the visible environment changed some other way.
+                        this.sync_git_watch(cx);
+                        let watched = this
+                            .git_watch
+                            .as_ref()
+                            .is_some_and(|w| w.dir == path && w.healthy());
+                        if !watched || last_status.elapsed() >= POLL_WATCHED {
+                            last_status = Instant::now();
+                            this.refresh_status(&path, cx);
+                        }
                         this.maybe_fetch(cx);
                         this.refresh_home(cx);
                         this.refresh_running(false, cx);
@@ -1702,6 +1769,49 @@ impl Shell {
                 }
             }
         }));
+    }
+
+    /// Points the watch at the visible environment, or stops it when the poll
+    /// is off or the environment is on a server, which watches nothing here.
+    fn sync_git_watch(&mut self, cx: &mut Context<Self>) {
+        let want = self
+            .git_watch_tx
+            .as_ref()
+            .filter(|_| self.has_projects())
+            .map(|_| self.env())
+            .filter(|e| e.remote.is_none() && !crate::model::Remote::is_path(&e.path))
+            .map(|e| e.path.clone());
+        if self.git_watch.as_ref().map(|w| &w.dir) == want.as_ref()
+            && self.git_watch_start.is_none()
+        {
+            return;
+        }
+        if want.is_some() && self.git_watch_start.as_ref().map(|(p, _)| p) == want.as_ref() {
+            return;
+        }
+        self.git_watch = None;
+        self.git_watch_start = None;
+        let (Some(dir), Some(tx)) = (want, self.git_watch_tx.clone()) else {
+            return;
+        };
+        let d = dir.clone();
+        let at = dir.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let watch = cx
+                .background_spawn(crate::guard::task(async move {
+                    git_watch::GitWatch::start(&d, tx)
+                }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.git_watch_start = None;
+                // Without one (a network share, too many folders) the poll
+                // keeps its old pace.
+                this.git_watch = watch.ok();
+                // What changed while the watch was set up.
+                this.refresh_status(&at, cx);
+            });
+        });
+        self.git_watch_start = Some((dir, task));
     }
 
     /// Fetches the visible environment's remotes in the background when the last

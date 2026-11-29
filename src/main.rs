@@ -45,6 +45,7 @@ mod extensions_view;
 mod flags;
 mod gallery_view;
 mod git_dialogs;
+mod git_watch;
 mod github;
 mod github_view;
 mod headless;
