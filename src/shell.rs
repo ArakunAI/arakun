@@ -93,6 +93,7 @@ mod tasks;
 mod team;
 mod titlebar;
 mod updates;
+mod widgets;
 
 // Free helpers the split-out parts of the window share.
 use documents::*;
@@ -196,9 +197,13 @@ enum PanelTab {
     Changes,
     /// The session's pull request and subagents, or the transcript of one.
     Session,
+    /// The community widgets placed in the Workspace panel (`widgets`).
+    Widgets,
 }
 
 enum Modal {
+    /// Load a community widget from a folder (`widget_dialogs`).
+    LoadWidget(Entity<crate::widget_dialogs::LoadWidgetDialog>),
     Picker(Entity<FolderPicker>),
     CreateEnv(Entity<CreateEnvDialog>),
     DeleteEnv(Entity<DeleteEnvDialog>),
@@ -304,6 +309,10 @@ enum MenuTarget {
     Running,
     /// The views without a row of their own, from the rail's More views.
     MoreViews,
+    /// A community widget's ⋯ menu, by its place in `widgets.records`.
+    Widget(usize),
+    /// The ⋯ menu of the Workspace panel's Widgets segment.
+    WidgetsSegment,
 }
 
 /// An environment made with one click, shown while its worktree is made.
@@ -349,6 +358,10 @@ enum MenuKey {
 type OpenView = fn(&mut Shell, &mut Window, &mut Context<Shell>);
 
 pub struct Shell {
+    /// The installed community widgets and their threads (`shell::widgets`).
+    widgets: crate::widget_runs::Runs,
+    /// Takes in what the widgets' threads send.
+    _widget_events: Task<()>,
     projects: Vec<Project>,
     /// The one row of tabs, for every project and environment.
     strip: model::TabStrip,
@@ -957,7 +970,10 @@ impl Shell {
                 cx.notify();
             }
         });
+        let (widgets, widget_events) = widgets::start(cx);
         let mut this = Self {
+            widgets,
+            _widget_events: widget_events,
             projects,
             strip,
             env_followed: false,
@@ -4373,6 +4389,7 @@ impl Shell {
                     .cached(gpui::StyleRefinement::default().size_full())
                     .into_any_element()
             }
+            Some(TabKind::Widget { id }) => self.render_widget_tab(&id.clone(), cx),
             _ if focused => self.render_home(cx).into_any_element(),
             _ => div()
                 .flex()
@@ -4633,6 +4650,7 @@ impl Modal {
             Modal::Profile(e) => e.clone().into(),
             Modal::Commit(e) => e.clone().into(),
             Modal::GitConfirm(e) => e.clone().into(),
+            Modal::LoadWidget(e) => e.clone().into(),
             Modal::PullRequest(e) => e.clone().into(),
             Modal::Palette(e) => e.clone().into(),
             Modal::Settings(e) => e.clone().into(),
@@ -4651,6 +4669,7 @@ impl Modal {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_inbox_seen();
+        self.sync_widgets();
         // X11 can enter or leave full screen without moving the window, which
         // tells no bounds observer; the frame drawn for it notices. So does the
         // first frame of a window that has never been saved.

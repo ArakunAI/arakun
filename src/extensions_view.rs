@@ -67,6 +67,10 @@ pub enum ExtensionsEvent {
     Server(String, serde_json::Value),
     /// Something changed on this computer: the paired servers get what they lack.
     Mirror,
+    /// A community widget was added, by id, and where it shows.
+    WidgetAdded(String, crate::widget::store::Place),
+    /// Load a widget from a folder: the window asks which.
+    LoadWidget,
 }
 
 /// What the page lists.
