@@ -11,7 +11,8 @@ ios/
   Notifications/     the notification service extension: decrypts each notice
   ArakunKit/         the protocol, testable on a Mac
     Sources/ArakunKit/E2E.swift        P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
-    Sources/ArakunKit/Account.swift    sign-in with GitHub, /me, /machines, /sessions (core/src/cloud.rs)
+    Sources/ArakunKit/Account.swift    sign-in with GitHub, /me, /machines, /sessions (core/src/cloud.rs),
+                                       /artifacts/shares (cloud/src/artifact_shares.ts)
     Sources/ArakunKit/RelayLink.swift  the WebSocket to the relay, pings, {part}, {req} (phone/relay.js)
     Sources/ArakunKit/WebPush.swift    push keys, RFC 8291 decryption of notices (core/src/phone/push.rs)
     Sources/ArakunKit/Models.swift     inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs)
@@ -84,6 +85,11 @@ opens it straight away, and it opens the one you picked last at the next launch.
 Every computer signed in to the account is there, and the relay lets in only
 devices of the same account. The handshake is checked against the key the account
 lists for the computer, so the relay cannot pass you to another one.
+
+Under the computers, **Shared artifacts** lists the artifacts you shared by link from
+the Artifacts tab on a computer: **Open** shows one in the browser, **Send link**
+opens the share sheet, and **Stop sharing** ends the link for everyone after a
+confirm. The section shows only once you have shared one.
 
 The session stays in the Keychain on this device only, never in UserDefaults or a
 log. Every request that carries it, the relay's socket too, goes through one

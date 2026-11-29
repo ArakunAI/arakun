@@ -166,6 +166,53 @@ public struct Machine: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
+/// An artifact the account shared by link, as `GET /artifacts/shares` lists
+/// it: a page made with Arakun on a computer, which anyone with `url` can open.
+public struct SharedArtifact: Decodable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let url: String
+    public let title: String
+    /// Bytes of the page.
+    public let size: Int
+    /// Unix seconds.
+    public let createdAt: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id, url, title, size
+        case createdAt = "created_at"
+    }
+
+    public init(id: String, url: String, title: String, size: Int, createdAt: Double) {
+        self.id = id
+        self.url = url
+        self.title = title
+        self.size = size
+        self.createdAt = createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        url = try c.decode(String.self, forKey: .url)
+        title = try c.decode(String.self, forKey: .title)
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        createdAt = try c.decodeIfPresent(Double.self, forKey: .createdAt) ?? 0
+    }
+
+    /// The link, only when it is https, as a notice's is.
+    public var link: URL? {
+        guard let u = URL(string: url), u.scheme?.lowercased() == "https", u.host != nil else { return nil }
+        return u
+    }
+
+    /// The page's size as people read it, in the phone page's words.
+    public var sizeText: String {
+        if size < 1024 { return "\(size) B" }
+        if size < 1024 * 1024 { return "\(Int((Double(size) / 1024).rounded())) KB" }
+        return String(format: "%.1f MB", Double(size) / (1024 * 1024))
+    }
+}
+
 /// A signed-in device of the account, as `GET /sessions` lists it.
 public struct SignedInDevice: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
@@ -493,6 +540,28 @@ public struct AccountClient: Sendable {
         let (status, body) = try await call("DELETE", "/sessions/\(part)", session: session)
         // 404: it ran out or was signed out elsewhere since the list loaded,
         // which is what was asked for. The phone page counts it as done too.
+        guard (200...299).contains(status) || status == 404 else { throw Self.refusal(status, body) }
+    }
+
+    /// The artifacts the account shared by link, newest first. Empty where
+    /// the service has no sharing (404 from an older one, 503 where it is not
+    /// set up): there is nothing to list.
+    public func sharedArtifacts(session: SessionToken) async throws -> [SharedArtifact] {
+        struct Wire: Decodable {
+            let shares: [SharedArtifact]
+        }
+        let (status, body) = try await call("GET", "/artifacts/shares", session: session)
+        if status == 404 || status == 503 { return [] }
+        let wire: Wire = try Self.decode(status, body)
+        return wire.shares
+    }
+
+    /// Stops sharing an artifact: its link stops working for everyone.
+    public func stopSharing(session: SessionToken, id: String) async throws {
+        let part = try Self.pathPart(id)
+        let (status, body) = try await call("DELETE", "/artifacts/shares/\(part)", session: session)
+        // 404: removed from another device since the list loaded, which is
+        // what was asked for.
         guard (200...299).contains(status) || status == 404 else { throw Self.refusal(status, body) }
     }
 

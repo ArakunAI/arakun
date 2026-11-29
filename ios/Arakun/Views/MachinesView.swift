@@ -17,6 +17,7 @@ struct MachinesView: View {
                         Problem(text: said)
                     }
                     content
+                    if !model.blocked, !model.shares.isEmpty { SharedArtifacts() }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -24,7 +25,11 @@ struct MachinesView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color.ground.ignoresSafeArea())
-            .refreshable { await model.refreshMachines() }
+            .refreshable {
+                await model.refreshMachines()
+                await model.loadShares()
+            }
+            .task { await model.loadShares() }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -147,6 +152,77 @@ struct MachineRow: View {
         guard let at = machine.lastSeenAt, at > 0 else { return "offline" }
         let ago = Date(timeIntervalSince1970: at).shortAgo
         return ago == "now" ? "last seen now" : "last seen \(ago) ago"
+    }
+}
+
+/// The artifacts the account shared by link: open one, send its link, or stop
+/// sharing it. Shown only once there is one; sharing happens in Arakun on the
+/// computer, where the artifact is.
+struct SharedArtifacts: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @State private var stopping: SharedArtifact?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Eyebrow("Shared artifacts")
+            VStack(spacing: 0) {
+                ForEach(Array(model.shares.enumerated()), id: \.element.id) { i, share in
+                    if i > 0 { Rectangle().fill(Color.line).frame(height: 1).padding(.leading, 16) }
+                    row(share)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+            .card()
+            Text("Anyone with a link can open its artifact. Share one from the Artifacts tab in Arakun on your computer.")
+                .font(.small)
+                .foregroundStyle(Color.textFaint)
+        }
+        .confirmationDialog(
+            "Stop sharing “\(stopping?.title ?? "")”? Its link stops working for everyone who has it.",
+            isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Stop sharing", role: .destructive) {
+                if let share = stopping { model.stopSharing(share) }
+                stopping = nil
+            }
+        }
+    }
+
+    private func row(_ share: SharedArtifact) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Icon("file01", size: 20).foregroundStyle(Color.textMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(share.title).font(.geist(16, .medium)).lineLimit(1)
+                    Text(detail(share)).font(.small).foregroundStyle(Color.textMuted)
+                }
+            }
+            HStack(spacing: 8) {
+                // A link that is not https opens nowhere: only Stop sharing is left.
+                if let link = share.link {
+                    Button("Open") { openURL(link) }
+                        .buttonStyle(.outline)
+                        .accessibilityLabel("Open \(share.title)")
+                    ShareLink(item: link, subject: Text(share.title)) { Text("Send link") }
+                        .buttonStyle(.outline)
+                        .accessibilityLabel("Send the link to \(share.title)")
+                }
+                Button("Stop sharing") { stopping = share }
+                    .buttonStyle(.outline(.failure))
+                    .accessibilityLabel("Stop sharing \(share.title)")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Shared 2h ago · 1.5 MB", as the phone page says it.
+    private func detail(_ share: SharedArtifact) -> String {
+        let ago = Date(timeIntervalSince1970: share.createdAt).shortAgo
+        let shared = share.createdAt <= 0 ? "Shared" : ago == "now" ? "Shared just now" : "Shared \(ago) ago"
+        return "\(shared) · \(share.sizeText)"
     }
 }
 
