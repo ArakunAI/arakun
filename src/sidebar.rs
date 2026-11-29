@@ -353,13 +353,6 @@ pub enum Piece {
     Settings,
     /// The raccoon, whose mood follows the agents.
     Mascot,
-    Separator,
-    /// A line of text, as a heading inside a segment.
-    Title {
-        text: String,
-    },
-    /// Empty room that pushes what follows to the segment's end.
-    Spacer,
 }
 
 fn yes() -> bool {
@@ -395,18 +388,19 @@ impl Piece {
 
     /// One of a kind: placing it again moves it.
     pub fn unique(&self) -> bool {
-        !matches!(
-            self,
-            Piece::Pin { .. } | Piece::Separator | Piece::Title { .. } | Piece::Spacer
-        )
+        !matches!(self, Piece::Pin { .. })
     }
 
-    /// Shapes the sidebar rather than taking you anywhere: not counted as
-    /// one of a folded segment's pieces.
+    /// Takes you nowhere: not counted as one of a folded segment's pieces.
     pub fn is_decoration(&self) -> bool {
+        matches!(self, Piece::Mascot)
+    }
+
+    /// Sits at the foot of a strip of tiles, away from the views.
+    pub fn at_foot(&self) -> bool {
         matches!(
             self,
-            Piece::Separator | Piece::Title { .. } | Piece::Spacer | Piece::Mascot
+            Piece::Usage { .. } | Piece::Help | Piece::Settings | Piece::User
         )
     }
 
@@ -436,15 +430,6 @@ impl Piece {
             Piece::Running => "Running".into(),
             Piece::Settings => "Settings".into(),
             Piece::Mascot => "Mascot".into(),
-            Piece::Separator => "Separator".into(),
-            Piece::Title { text } => {
-                if text.is_empty() {
-                    "Title".into()
-                } else {
-                    text.clone()
-                }
-            }
-            Piece::Spacer => "Spacer".into(),
         }
     }
 
@@ -464,9 +449,6 @@ impl Piece {
             Piece::Running => "server-stack01",
             Piece::Settings => "settings01",
             Piece::Mascot => "smile-plus",
-            Piece::Separator => "minus-sign",
-            Piece::Title { .. } => "pencil-edit01",
-            Piece::Spacer => "unfold-more",
         }
     }
 }
@@ -489,48 +471,22 @@ impl Item {
     }
 }
 
-/// A button on a segment's title.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TitleAction {
-    /// The New dialog: a session, or a project. Saved layouts from before it
-    /// had "Add project" here, which the dialog also does.
-    #[serde(alias = "add_project")]
-    New,
-    NewSession,
-    NewTerminal,
-}
-
-impl TitleAction {
-    pub const ALL: [TitleAction; 3] = [
-        TitleAction::New,
-        TitleAction::NewSession,
-        TitleAction::NewTerminal,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            TitleAction::New => "New session or project",
-            TitleAction::NewSession => "New session",
-            TitleAction::NewTerminal => "New terminal",
-        }
-    }
-}
-
-/// Whether a segment stays put or scrolls with its neighbours.
+/// How a segment is drawn. Layouts saved before had Fixed and Scroll
+/// here; whether a segment scrolls now follows from what it holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
-    /// Always on screen.
-    Fixed,
-    /// Scrolls; scrolling segments next to each other share one scroll.
+    /// A list of rows in the panel.
     #[default]
-    Scroll,
+    #[serde(alias = "fixed", alias = "scroll")]
+    List,
     /// A thin column of tiles at the window's edge, beside the other
     /// segments. Ctrl+B hides the others and leaves it.
     Strip,
 }
 
+/// A segment. Layouts saved before had more options here (a row of icons,
+/// hide in icons, a line above, a title button); they load without them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Section {
     #[serde(default)]
@@ -548,34 +504,49 @@ pub struct Section {
     #[serde(default = "yes")]
     pub peek: bool,
     #[serde(default)]
-    pub line_above: bool,
-    /// Not drawn while the rail is narrowed to icons.
-    #[serde(default)]
-    pub hide_in_icons: bool,
-    /// Its pieces as one row of icons, names in their tooltips.
-    #[serde(default)]
-    pub row: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub action: Option<TitleAction>,
-    #[serde(default)]
     pub items: Vec<Item>,
 }
 
 impl Section {
-    pub fn new(title: &str, mode: Mode, pieces: Vec<Piece>) -> Self {
+    pub fn new(title: &str, pieces: Vec<Piece>) -> Self {
         Section {
             title: title.into(),
-            mode,
+            mode: Mode::List,
             show_title: false,
             collapsible: false,
             collapsed: false,
             peek: true,
-            line_above: false,
-            hide_in_icons: false,
-            row: false,
-            action: None,
             items: pieces.into_iter().map(Item::new).collect(),
         }
+    }
+
+    /// A strip of tiles at the window's edge.
+    pub fn strip(title: &str, pieces: Vec<Piece>) -> Self {
+        Section {
+            mode: Mode::Strip,
+            ..Section::new(title, pieces)
+        }
+    }
+
+    /// Whether it scrolls with its scrolling neighbours, rather than staying
+    /// on screen: the lists that grow (projects, what is active) and groups
+    /// that fold do.
+    pub fn scrolls(&self) -> bool {
+        self.mode == Mode::List
+            && (self.collapsible
+                || self
+                    .items
+                    .iter()
+                    .any(|i| matches!(i.piece, Piece::Projects { .. } | Piece::Active)))
+    }
+
+    /// Its title has a New button: the titled segment of projects.
+    pub fn has_new_button(&self) -> bool {
+        self.show_title
+            && self
+                .items
+                .iter()
+                .any(|i| matches!(i.piece, Piece::Projects { .. }))
     }
 
     /// Where Inbox sits right before or after Search: the two then share a
@@ -603,16 +574,6 @@ impl Section {
         self.show_title = true;
         self.collapsible = true;
         self.collapsed = collapsed;
-        self
-    }
-
-    fn in_row(mut self) -> Self {
-        self.row = true;
-        self
-    }
-
-    fn with_action(mut self, a: TitleAction) -> Self {
-        self.action = Some(a);
         self
     }
 }
@@ -713,12 +674,10 @@ impl Preset {
             #[cfg(feature = "team")]
             View::Team,
         ];
-        let projects = Section::new("Projects", Mode::Scroll, vec![Piece::projects()])
-            .titled()
-            .with_action(TitleAction::New);
+        let projects = Section::new("Projects", vec![Piece::projects()]).titled();
         // Every preset holds the User row: it is where Teams signs in with GitHub.
-        let account = |pieces| Section::new("Account", Mode::Fixed, pieces);
-        let active = || Section::new("Active", Mode::Scroll, vec![Piece::active()]);
+        let account = |pieces| Section::new("Account", pieces);
+        let active = || Section::new("Active", vec![Piece::active()]);
         let mut style = Style::default();
         let sections = match self {
             // Needs you is the Active piece in the session tree: what waits
@@ -726,7 +685,6 @@ impl Preset {
             Preset::NeedsYou => vec![
                 Section::new(
                     "Top",
-                    Mode::Fixed,
                     vec![
                         Piece::Search,
                         Piece::view(View::Inbox),
@@ -737,7 +695,6 @@ impl Preset {
                 projects,
                 Section::new(
                     "Views",
-                    Mode::Fixed,
                     [
                         views(&[
                             #[cfg(feature = "coderlabs")]
@@ -760,7 +717,6 @@ impl Preset {
             Preset::Switcher => vec![
                 Section::new(
                     "Top",
-                    Mode::Fixed,
                     vec![
                         Piece::Search,
                         Piece::view(View::Inbox),
@@ -770,7 +726,6 @@ impl Preset {
                 active(),
                 Section::new(
                     "Projects",
-                    Mode::Scroll,
                     vec![Piece::Projects {
                         envs: true,
                         changes: true,
@@ -780,7 +735,6 @@ impl Preset {
                 // The most used views by name; the rest wait in More views.
                 Section::new(
                     "Views",
-                    Mode::Fixed,
                     [
                         views(&[
                             #[cfg(feature = "coderlabs")]
@@ -803,7 +757,6 @@ impl Preset {
             Preset::Focused => vec![
                 Section::new(
                     "Top",
-                    Mode::Fixed,
                     vec![
                         Piece::Search,
                         Piece::view(View::Inbox),
@@ -814,7 +767,6 @@ impl Preset {
                 projects,
                 Section::new(
                     "Tools",
-                    Mode::Scroll,
                     views(
                         &[
                             &[
@@ -840,7 +792,6 @@ impl Preset {
             Preset::Developer => vec![
                 Section::new(
                     "Top",
-                    Mode::Fixed,
                     vec![
                         Piece::Search,
                         Piece::view(View::Inbox),
@@ -851,13 +802,8 @@ impl Preset {
                 ),
                 active(),
                 projects,
-                Section::new(
-                    "Git",
-                    Mode::Scroll,
-                    views(&[View::Runs, View::Branches, View::GitHub]),
-                )
-                .titled(),
-                Section::new("More", Mode::Scroll, views(&more)).folding(true),
+                Section::new("Git", views(&[View::Runs, View::Branches, View::GitHub])).titled(),
+                Section::new("More", views(&more)).folding(true),
                 account(vec![
                     Piece::usage(),
                     Piece::User,
@@ -868,7 +814,6 @@ impl Preset {
             Preset::Notion => vec![
                 Section::new(
                     "Top",
-                    Mode::Fixed,
                     vec![
                         Piece::User,
                         Piece::Search,
@@ -878,7 +823,6 @@ impl Preset {
                 ),
                 Section::new(
                     "Pinned",
-                    Mode::Scroll,
                     views(&[
                         View::Notes,
                         #[cfg(feature = "coderlabs")]
@@ -890,11 +834,10 @@ impl Preset {
                 projects,
                 Section::new(
                     "More",
-                    Mode::Scroll,
                     views(&[&[View::Runs, View::Branches, View::GitHub][..], &more[1..]].concat()),
                 )
                 .folding(true),
-                Section::new("Bottom", Mode::Fixed, vec![Piece::Help, Piece::Settings]),
+                Section::new("Bottom", vec![Piece::Help, Piece::Settings]),
             ],
             Preset::Compact => {
                 style.collapse = Collapse::Icons;
@@ -902,7 +845,6 @@ impl Preset {
                 vec![
                     Section::new(
                         "Top",
-                        Mode::Fixed,
                         vec![
                             Piece::Search,
                             Piece::view(View::Inbox),
@@ -915,7 +857,6 @@ impl Preset {
                     // strip is the projects.
                     Section::new(
                         "Views",
-                        Mode::Fixed,
                         [
                             views(&[
                                 #[cfg(feature = "coderlabs")]
@@ -936,7 +877,6 @@ impl Preset {
             Preset::Everything => vec![
                 Section::new(
                     "Top",
-                    Mode::Fixed,
                     vec![
                         Piece::Search,
                         Piece::view(View::Inbox),
@@ -945,7 +885,6 @@ impl Preset {
                 ),
                 Section::new(
                     "Views",
-                    Mode::Scroll,
                     views(
                         &View::ALL
                             .iter()
@@ -966,9 +905,8 @@ impl Preset {
             // Every view a click away in the strip; the panel beside it holds
             // only the sessions, so Ctrl+B can hide it and keep the views.
             Preset::ViewStrip => vec![
-                Section::new(
+                Section::strip(
                     "Strip",
-                    Mode::Strip,
                     [
                         vec![Piece::Sessions, Piece::view(View::Inbox)],
                         views(&[
@@ -982,7 +920,6 @@ impl Preset {
                         ]),
                         vec![
                             Piece::MoreViews,
-                            Piece::Spacer,
                             Piece::usage_line(),
                             Piece::Settings,
                             Piece::User,
@@ -991,8 +928,8 @@ impl Preset {
                     .concat(),
                 ),
                 active(),
-                Section::new("Sessions", Mode::Scroll, vec![Piece::projects()]),
-                Section::new("New", Mode::Fixed, vec![Piece::NewSession]),
+                Section::new("Sessions", vec![Piece::projects()]),
+                Section::new("New", vec![Piece::NewSession]),
             ],
         };
         Sidebar {
@@ -1031,12 +968,11 @@ fn icon_grid_switcher() -> Vec<Section> {
         #[cfg(feature = "team")]
         View::Team,
     ];
-    let account = |pieces| Section::new("Account", Mode::Fixed, pieces);
-    let active = || Section::new("Active", Mode::Scroll, vec![Piece::active()]);
+    let account = |pieces| Section::new("Account", pieces);
+    let active = || Section::new("Active", vec![Piece::active()]);
     vec![
         Section::new(
             "Top",
-            Mode::Fixed,
             vec![
                 Piece::Search,
                 Piece::view(View::Inbox),
@@ -1046,7 +982,6 @@ fn icon_grid_switcher() -> Vec<Section> {
         active(),
         Section::new(
             "Projects",
-            Mode::Scroll,
             vec![Piece::Projects {
                 envs: true,
                 changes: true,
@@ -1056,7 +991,6 @@ fn icon_grid_switcher() -> Vec<Section> {
         account(vec![Piece::usage(), Piece::User]),
         Section::new(
             "Views",
-            Mode::Fixed,
             [
                 views(&[
                     #[cfg(feature = "coderlabs")]
@@ -1072,16 +1006,10 @@ fn icon_grid_switcher() -> Vec<Section> {
                         .filter(|v| *v != View::Marketplace)
                         .collect::<Vec<_>>(),
                 ),
-                vec![
-                    Piece::view(View::Marketplace),
-                    Piece::Spacer,
-                    Piece::Help,
-                    Piece::Settings,
-                ],
+                vec![Piece::view(View::Marketplace), Piece::Help, Piece::Settings],
             ]
             .concat(),
-        )
-        .in_row(),
+        ),
     ]
 }
 
@@ -1236,7 +1164,7 @@ impl Sidebar {
             .cloned()
             .collect();
         if !pins.is_empty() {
-            let mut pinned = Section::new("Pinned", Mode::Fixed, vec![]).titled();
+            let mut pinned = Section::new("Pinned", vec![]).titled();
             pinned.items = pins;
             s.sections.insert(1, pinned);
         }
@@ -1385,7 +1313,7 @@ impl Sidebar {
             .unwrap_or_default();
         // Born titled and foldable: a group is how a long sidebar keeps
         // room for the projects.
-        let s = Section::new(&title, Mode::Scroll, vec![]).folding(false);
+        let s = Section::new(&title, vec![]).folding(false);
         let at = at.min(self.sections.len());
         self.sections.insert(at, s);
         at
@@ -1451,7 +1379,7 @@ impl Sidebar {
             .filter(|(_, s)| views(s) > 0)
             .min_by_key(|(i, s)| (std::cmp::Reverse(views(s)), *i))
             .map(|(i, _)| i)
-            .or_else(|| self.sections.iter().position(|s| s.mode == Mode::Scroll))
+            .or_else(|| self.sections.iter().position(Section::scrolls))
             .or((!self.sections.is_empty()).then_some(0))
     }
 
@@ -1496,10 +1424,8 @@ impl Sidebar {
             .map(|(s, _)| s)
             .unwrap_or(0)
             .min(self.sections.len());
-        self.sections.insert(
-            at,
-            Section::new("Active", Mode::Scroll, vec![Piece::active()]),
-        );
+        self.sections
+            .insert(at, Section::new("Active", vec![Piece::active()]));
     }
 
     /// The Switcher saved before its views had names gets them: it was the
@@ -1555,7 +1481,8 @@ impl Sidebar {
             .or_else(|| {
                 let last = self.sections.len().checked_sub(1)?;
                 let section = &self.sections[last];
-                (section.mode == Mode::Fixed).then_some((last, section.items.len()))
+                (section.mode == Mode::List && !section.scrolls())
+                    .then_some((last, section.items.len()))
             });
         if let Some(at) = at {
             self.insert(Item::new(Piece::User), at);
@@ -1709,17 +1636,9 @@ mod tests {
         Sidebar {
             style: Style::default(),
             sections: vec![
-                Section::new(
-                    "A",
-                    Mode::Fixed,
-                    vec![Piece::Search, Piece::view(View::Inbox)],
-                ),
-                Section::new(
-                    "B",
-                    Mode::Scroll,
-                    vec![Piece::projects(), Piece::view(View::Runs)],
-                ),
-                Section::new("C", Mode::Fixed, vec![Piece::Settings]),
+                Section::new("A", vec![Piece::Search, Piece::view(View::Inbox)]),
+                Section::new("B", vec![Piece::projects(), Piece::view(View::Runs)]),
+                Section::new("C", vec![Piece::Settings]),
             ],
             known: View::ALL.to_vec(),
             offered_active: true,
@@ -1735,7 +1654,6 @@ mod tests {
     fn the_default_names_three_views_and_keeps_the_rest_in_more_views() {
         let s = Sidebar::default();
         assert_eq!(s.style, Style::default());
-        assert!(s.sections.iter().all(|x| !x.row), "no icon grid");
         let views = &s.sections[s.find(&Piece::MoreViews).unwrap().0];
         assert_eq!(
             views.items.iter().map(|i| i.name()).collect::<Vec<_>>(),
@@ -1831,10 +1749,9 @@ mod tests {
         let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
         assert_eq!(s.sections, Preset::Switcher.layout().sections);
         assert_eq!(s.style.side, Side::Right);
-        // One arranged by hand keeps its row of icons.
+        // One arranged by hand keeps its views.
         old.sections[4].items.pop();
         let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
-        assert!(s.sections[4].row);
         assert!(!s.has(&Piece::MoreViews));
     }
 
@@ -1850,10 +1767,42 @@ mod tests {
     }
 
     #[test]
-    fn a_layout_from_before_rows_has_none() {
-        let json = br#"{"sections":[{"title":"A","items":[{"type":"settings"}]}]}"#;
+    fn a_segment_saved_with_the_old_options_and_pieces_loads_without_them() {
+        let json = br#"{"sections":[
+            {"title":"A","mode":"fixed","row":true,"line_above":true,
+             "hide_in_icons":true,"action":"add_project","items":[
+                {"type":"settings"},{"type":"separator"},
+                {"type":"title","text":"Hi"},{"type":"spacer"}]},
+            {"title":"B","mode":"scroll","items":[{"type":"projects"}]}
+        ],"offered_active":true,"offered_help":true,"offered_user":true}"#;
         let s = Sidebar::parse(json).unwrap();
-        assert!(!s.sections[0].row);
+        let a = s.sections.iter().find(|x| x.title == "A").unwrap();
+        let b = s.sections.iter().find(|x| x.title == "B").unwrap();
+        assert_eq!(a.mode, Mode::List);
+        assert_eq!(a.items, vec![Item::new(Piece::Settings)]);
+        assert!(!a.scrolls());
+        assert_eq!(b.mode, Mode::List);
+        assert!(b.scrolls(), "projects scroll");
+    }
+
+    #[test]
+    fn the_titled_projects_have_a_new_button() {
+        let s = Sidebar::default();
+        let with: Vec<&str> = s
+            .sections
+            .iter()
+            .filter(|x| x.has_new_button())
+            .map(|x| x.title.as_str())
+            .collect();
+        assert_eq!(with, ["Projects"]);
+        // The Switcher's projects have no title, so no button.
+        assert!(
+            !Preset::Switcher
+                .layout()
+                .sections
+                .iter()
+                .any(Section::has_new_button)
+        );
     }
 
     #[test]
@@ -1885,9 +1834,16 @@ mod tests {
             names(&s),
             ["A[Runs,Search,Inbox]", "B[Projects]", "C[Settings]"]
         );
-        assert!(s.insert(Item::new(Piece::Separator), (2, 0)));
-        assert!(s.insert(Item::new(Piece::Separator), (2, 0)));
-        assert_eq!(names(&s)[2], "C[Separator,Separator,Settings]");
+        // Pins are not unique: the same link can sit twice.
+        let pin = Piece::Pin {
+            pin: Pin::Url {
+                title: "x".into(),
+                url: "https://x".into(),
+            },
+        };
+        assert!(s.insert(Item::new(pin.clone()), (2, 0)));
+        assert!(s.insert(Item::new(pin), (2, 0)));
+        assert_eq!(names(&s)[2], "C[x,x,Settings]");
     }
 
     #[test]
@@ -1979,12 +1935,10 @@ mod tests {
             {"title":"B","mode":"fixed","items":[{"type":"view","view":"inbox","label":"Mail"},{"type":"projects"}]}
         ],"known":["inbox","teleporter"]}"#;
         let s = Sidebar::parse(json).unwrap();
-        // A layout from before the Active list gets it once, over the projects,
-        // and one from before the User row gets that at the end.
-        assert_eq!(
-            names(&s),
-            ["A[Inbox]", "Active[Active]", "B[Projects,User]"]
-        );
+        // A layout from before the Active list gets it once, over the projects.
+        // The User row would sit out of sight under the projects, so it waits
+        // in Customize.
+        assert_eq!(names(&s), ["A[Inbox]", "Active[Active]", "B[Projects]"]);
         assert_eq!(s.style.variant, Variant::Floating);
         assert_eq!(s.style.side, Side::Right);
         assert!(s.style.badges);
@@ -2247,8 +2201,8 @@ mod tests {
         let mut bare = Sidebar {
             style: Style::default(),
             sections: vec![
-                Section::new("A", Mode::Fixed, vec![Piece::Search]),
-                Section::new("B", Mode::Scroll, vec![Piece::projects()]),
+                Section::new("A", vec![Piece::Search]),
+                Section::new("B", vec![Piece::projects()]),
             ],
             known: View::ALL.to_vec(),
             offered_active: true,
@@ -2274,7 +2228,7 @@ mod tests {
         assert!(!none.place(View::Notes));
         // Only fixed segments: the first still takes it, rather than nothing.
         let mut fixed = Sidebar {
-            sections: vec![Section::new("A", Mode::Fixed, vec![Piece::Search])],
+            sections: vec![Section::new("A", vec![Piece::Search])],
             ..none
         };
         assert!(fixed.place(View::Notes));
@@ -2303,12 +2257,8 @@ mod tests {
         let mut alone = Sidebar {
             style: Style::default(),
             sections: vec![
-                Section::new("A", Mode::Fixed, vec![Piece::Settings]),
-                Section::new(
-                    "B",
-                    Mode::Fixed,
-                    vec![Piece::Search, Piece::view(View::Runs)],
-                ),
+                Section::new("A", vec![Piece::Settings]),
+                Section::new("B", vec![Piece::Search, Piece::view(View::Runs)]),
             ],
             known: View::ALL.to_vec(),
             ..small()
@@ -2319,7 +2269,7 @@ mod tests {
 
     #[test]
     fn inbox_joins_search_only_when_next_to_it() {
-        let sec = |pieces| Section::new("A", Mode::Fixed, pieces);
+        let sec = |pieces| Section::new("A", pieces);
         let inbox = || Piece::view(View::Inbox);
         let runs = || Piece::view(View::Runs);
         assert_eq!(
@@ -2364,13 +2314,6 @@ mod tests {
         assert_eq!(crate::stored::tests::kept(&path).as_deref(), Some("{}"));
         crate::durable::flush();
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_saved_add_project_button_opens_the_new_dialog() {
-        let a: TitleAction = serde_json::from_str("\"add_project\"").unwrap();
-        assert_eq!(a, TitleAction::New);
-        assert_eq!(serde_json::to_string(&a).unwrap(), "\"new\"");
     }
 
     #[test]
@@ -2504,7 +2447,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_from_a_newer_arakun_scrolls() {
+    fn a_mode_from_a_newer_arakun_is_a_list() {
         let json = br#"{"sections":[
             {"title":"A","mode":"orbit","items":[{"type":"projects"}]},
             {"title":"B","mode":"strip","items":[{"type":"sessions"},{"type":"new_session"}]}
@@ -2512,7 +2455,7 @@ mod tests {
         let s = Sidebar::parse(json).unwrap();
         let a = s.sections.iter().find(|x| x.title == "A").unwrap();
         let b = s.sections.iter().find(|x| x.title == "B").unwrap();
-        assert_eq!(a.mode, Mode::Scroll);
+        assert_eq!(a.mode, Mode::List);
         assert_eq!(b.mode, Mode::Strip);
         assert_eq!(b.items.len(), 2);
     }

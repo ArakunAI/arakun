@@ -7,7 +7,7 @@ use gpui::Point;
 
 use super::sidebar_builder::BuilderSel;
 use super::*;
-use crate::sidebar::{Collapse, Item, Mode, Piece, Pin, Section, TitleAction, View};
+use crate::sidebar::{Collapse, Item, Mode, Piece, Pin, Section, View};
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
 /// something waiting on the user keeps its color, with a dot.
@@ -379,14 +379,6 @@ impl Shell {
         }
     }
 
-    fn run_title_action(&mut self, a: TitleAction, window: &mut Window, cx: &mut Context<Self>) {
-        match a {
-            TitleAction::New => self.open_new_dialog(window, cx),
-            TitleAction::NewSession => window.dispatch_action(Box::new(NewSession), cx),
-            TitleAction::NewTerminal => window.dispatch_action(Box::new(NewTerminal), cx),
-        }
-    }
-
     /// A change from the rail itself (folding a segment, hiding a row): it
     /// can be undone in the builder like any other.
     pub(super) fn edit_sidebar(
@@ -428,7 +420,7 @@ impl Shell {
             return false;
         };
         let section = &self.sidebar.sections[s];
-        !self.rail_narrow() && !section.row && !(section.collapsible && section.collapsed)
+        !self.rail_narrow() && !(section.collapsible && section.collapsed)
     }
 
     pub(super) fn rail_section_hidden(&self, section: &Section, cx: &App) -> bool {
@@ -460,7 +452,6 @@ impl Shell {
     /// The segments in the user's order. Fixed ones stay put; scrolling ones
     /// next to each other share one scroll between them.
     pub(super) fn render_rail_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let narrow = self.rail_narrow();
         let mut out: Vec<AnyElement> = Vec::new();
         let mut run: Vec<AnyElement> = Vec::new();
         let flush = |run: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>| {
@@ -481,9 +472,7 @@ impl Shell {
         };
         for (si, section) in self.sidebar.sections.iter().enumerate() {
             // Arranging, no segment hides: its title is how it is reached.
-            if (narrow && section.hide_in_icons)
-                || (!self.arranging() && self.rail_section_hidden(section, cx))
-            {
+            if !self.arranging() && self.rail_section_hidden(section, cx) {
                 continue;
             }
             // The strip is drawn beside the rest (`render_rail_strip`).
@@ -491,18 +480,17 @@ impl Shell {
                 continue;
             }
             let el = self.render_section(si, section, cx);
-            match section.mode {
-                Mode::Scroll => run.push(el),
-                Mode::Fixed | Mode::Strip => {
-                    flush(&mut run, &mut out);
-                    out.push(div().flex_none().child(el).into_any_element());
-                }
+            if section.scrolls() {
+                run.push(el);
+            } else {
+                flush(&mut run, &mut out);
+                out.push(div().flex_none().child(el).into_any_element());
             }
         }
         flush(&mut run, &mut out);
         // Nothing scrolls: the fixed segments still split top from bottom at
         // the first one past the middle, so the last sits at the bottom.
-        if !self.sidebar.sections.iter().any(|s| s.mode == Mode::Scroll) && out.len() > 1 {
+        if !self.sidebar.sections.iter().any(Section::scrolls) && out.len() > 1 {
             let last = out.pop().expect("len > 1");
             out.push(div().flex_1().into_any_element());
             out.push(last);
@@ -551,18 +539,14 @@ impl Shell {
         let narrow = self.rail_narrow();
         let arranging = self.arranging();
         let folded = section.collapsible && section.collapsed && !narrow && !arranging;
-        // Narrowed, the rail is a column of icons already.
-        // Arranging, a row of icons is a list too: every piece can be reached.
-        let in_row = section.row && !narrow && !arranging;
         let mut body = div()
             .flex()
-            .when(in_row, |d| d.flex_row().flex_wrap().items_center())
-            .when(!in_row, |d| d.flex_col())
+            .flex_col()
             .gap(crate::ui::sp(1.))
             .px(crate::ui::sp(8.));
         if !folded {
-            // Narrowed or in a row, every piece is one icon, so Inbox keeps its own.
-            let pair = if narrow || in_row || arranging {
+            // Narrowed, every piece is one icon, so Inbox keeps its own.
+            let pair = if narrow || arranging {
                 None
             } else {
                 section.inbox_by_search()
@@ -580,7 +564,7 @@ impl Shell {
                             )
                         })
                     }
-                    _ => self.render_item((si, ii), item, in_row, cx),
+                    _ => self.render_item((si, ii), item, false, cx),
                 };
                 // Arranging, a piece that draws nothing now (empty, quiet)
                 // still gets a row, so it can be selected and moved.
@@ -590,7 +574,7 @@ impl Shell {
                 });
                 if let Some(el) = el {
                     body = body.child(if arranging {
-                        self.arrange_target(BuilderSel::Item((si, ii)), el, narrow || in_row, cx)
+                        self.arrange_target(BuilderSel::Item((si, ii)), el, narrow, cx)
                     } else {
                         el
                     });
@@ -607,6 +591,7 @@ impl Shell {
                 .items
                 .iter()
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
+        let new_button = section.has_new_button();
         // Arranging, every segment shows its title so it can be selected.
         let title = ((section.show_title || arranging) && !narrow).then(|| {
             let collapsible = section.collapsible;
@@ -623,11 +608,7 @@ impl Shell {
                 .h(px(28.))
                 .mx(px(8.))
                 .pl(crate::ui::sp(8.))
-                .pr(crate::ui::sp(if section.action.is_some() {
-                    3.
-                } else {
-                    8.
-                }))
+                .pr(crate::ui::sp(if new_button { 3. } else { 8. }))
                 .rounded(crate::ui::rad(8.))
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::text_subtle())
@@ -688,13 +669,18 @@ impl Shell {
                 .when(holds_tree, |d| {
                     d.child(self.tree_sort_button("rail-section-sort", cx))
                 })
-                .when_some(section.action, |d, a| {
+                .when(new_button, |d| {
                     d.child(
-                        super::rail::heading_button(("rail-section-action", si), a.label())
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        super::rail::heading_button(
+                            ("rail-section-action", si),
+                            "New session or project",
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.run_title_action(a, window, cx)
-                            })),
+                                this.open_new_dialog(window, cx)
+                            },
+                        )),
                     )
                 })
                 .on_mouse_down(
@@ -722,8 +708,6 @@ impl Shell {
             .flex()
             .flex_col()
             .py(crate::ui::sp(4.))
-            // Space, not a line, between sections.
-            .when(section.line_above, |d| d.mt(crate::ui::sp(10.)))
             // Arranging, each segment shows where it starts and ends.
             .when(arranging, |d| {
                 d.mx(crate::ui::sp(4.))
@@ -1284,29 +1268,6 @@ impl Shell {
                     d.child(self.rail_mascot.clone())
                 })
                 .into_any_element(),
-            Piece::Separator => div()
-                .my(px(5.))
-                .mx(px(8.))
-                .h(px(1.))
-                .bg(theme::stroke())
-                .into_any_element(),
-            Piece::Title { text } => {
-                if narrow {
-                    return None;
-                }
-                div()
-                    .px(crate::ui::sp(8.))
-                    .pt(crate::ui::sp(6.))
-                    .pb(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::text_faint())
-                    .child(text.to_uppercase())
-                    .into_any_element()
-            }
-            // In a row it pushes what follows to the end.
-            Piece::Spacer if in_row => div().flex_1().into_any_element(),
-            Piece::Spacer => div().h(px(16.)).into_any_element(),
         };
         Some(el)
     }
@@ -1631,7 +1592,7 @@ mod tests {
 
     #[test]
     fn a_segment_that_went_is_called_by_its_title() {
-        let mut s = Section::new("Tools", Mode::Scroll, vec![]);
+        let mut s = Section::new("Tools", vec![]);
         assert_eq!(section_gone(&s, "removed"), "Tools removed");
         s.title = " ".into();
         assert_eq!(section_gone(&s, "ungrouped"), "Segment ungrouped");
