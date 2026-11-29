@@ -335,6 +335,9 @@ pub enum ThreadViewEvent {
     /// Inline code naming a file that exists was clicked, with the line it
     /// pointed at (`src/a.rs:42`).
     OpenFile(PathBuf, Option<usize>),
+    /// "Open artifact" on the row of a page the agent wrote in `artifacts/`:
+    /// show it in the Artifacts tab.
+    OpenArtifact(PathBuf),
     /// Selected text was added to the chat with a note (maybe empty).
     AddNote {
         surface: usize,

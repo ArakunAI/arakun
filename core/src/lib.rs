@@ -5,6 +5,7 @@
 pub mod accept;
 pub mod account;
 pub mod agent;
+pub mod artifact;
 pub mod assets;
 pub mod browser;
 pub mod caret;

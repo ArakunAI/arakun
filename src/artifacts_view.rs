@@ -263,6 +263,20 @@ impl ArtifactsView {
         }
     }
 
+    /// Shows the page `file` of the folder. One the agent has not written
+    /// yet shows once it appears.
+    pub fn show_file(&mut self, file: &Path, cx: &mut Context<Self>) {
+        if self.changed_on_disk() {
+            self.reload();
+        }
+        match self.entries.iter().position(|e| e.path() == Some(file)) {
+            Some(i) => self.select(i),
+            None if !self.pending.iter().any(|p| p == file) => self.pending.push(file.into()),
+            None => {}
+        }
+        cx.notify();
+    }
+
     fn dir(&self) -> Option<PathBuf> {
         self.root.as_ref().map(|r| r.join(DIR))
     }
