@@ -43,7 +43,7 @@ assignee.
     only for the website, which lives in its own repository.
   - **Labels:** one type, Bug, Feature or Improvement, plus the `area:` label for
     the code it touches (`area: app`, `area: cloud`, `area: phone`, `area: browser`,
-    `area: iso`). Add `documentation` or `accessibility` when they fit. Leave
+    `area: artifacts`). Add `documentation` or `accessibility` when they fit. Leave
     `Migrated`, `enhancement` and `rust` alone; the GitHub sync sets them.
   - **Priority:** Urgent (`1`) when it is broken for people now: a crash, lost data,
     a security problem or a release blocker. High (`2`) for what comes next, such as a
