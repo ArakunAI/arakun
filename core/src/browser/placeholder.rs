@@ -17,6 +17,8 @@ use super::{BrowserEvent, ConsoleLine, HomeInfo, PageState};
 const NOT_BUILT: &str = "browser tabs are not part of this build";
 
 pub struct BrowserView {
+    /// No toolbar: the view that holds this one draws the controls.
+    bare: bool,
     address: Entity<TextField>,
     focus: FocusHandle,
     url: SharedString,
@@ -33,6 +35,16 @@ impl Focusable for BrowserView {
 
 impl BrowserView {
     pub fn new(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_chrome(url, false, window, cx)
+    }
+
+    /// The page alone, for a view that shows a page of its own. Here that is the note
+    /// and a way to open the page in the desktop's browser.
+    pub fn bare(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_chrome(url, true, window, cx)
+    }
+
+    fn with_chrome(url: String, bare: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let address = cx.new(|cx| TextField::new("Search or enter address", cx));
         let subscription = cx.subscribe_in(&address, window, |this, field, ev, _, cx| {
             if let TextFieldEvent::Submit = ev {
@@ -41,6 +53,7 @@ impl BrowserView {
             }
         });
         let mut view = Self {
+            bare,
             address,
             focus: cx.focus_handle(),
             url: SharedString::default(),
@@ -123,6 +136,9 @@ impl BrowserView {
     }
 
     pub fn focus_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.bare {
+            return;
+        }
         let field = self.address.clone();
         window.focus(&field.focus_handle(cx), cx);
         field.update(cx, |f, cx| f.select_all(cx));
@@ -145,10 +161,14 @@ impl BrowserView {
                         .on_click(move |_, _, cx| cx.open_url(&url)),
                 )
             })
-            .child(
-                chrome::button("browser-link-settings", "Link settings", false)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(BrowserEvent::OpenLinkSettings))),
-            )
+            // Link settings are about links in browser tabs, not a view's own page.
+            .when(!self.bare, |d| {
+                d.child(
+                    chrome::button("browser-link-settings", "Link settings", false).on_click(
+                        cx.listener(|_, _, _, cx| cx.emit(BrowserEvent::OpenLinkSettings)),
+                    ),
+                )
+            })
             .into_any_element()
     }
 }
@@ -168,13 +188,13 @@ impl Render for BrowserView {
         } else {
             "Links you click open in your own browser."
         };
-        div()
-            .key_context("Browser")
-            .flex()
-            .flex_col()
-            .size_full()
-            .track_focus(&self.focus)
-            .child(chrome::toolbar(
+        let (title, detail) = if self.bare {
+            ("This build cannot show pages", why.to_string())
+        } else {
+            ("This build has no browser tabs", format!("{why} {links}"))
+        };
+        let toolbar = (!self.bare).then(|| {
+            chrome::toolbar(
                 Toolbar {
                     can_back: false,
                     can_forward: false,
@@ -189,11 +209,19 @@ impl Render for BrowserView {
                     on_reload: Box::new(|_, _, _| {}),
                 },
                 self.address.clone(),
-            ))
+            )
+        });
+        div()
+            .key_context("Browser")
+            .flex()
+            .flex_col()
+            .size_full()
+            .track_focus(&self.focus)
+            .children(toolbar)
             .child(div().relative().flex_1().child(chrome::notice(
                 "globe",
-                "This build has no browser tabs",
-                Some(format!("{why} {links}").into()),
+                title,
+                Some(detail.into()),
                 Some(self.actions(cx)),
             )))
     }
