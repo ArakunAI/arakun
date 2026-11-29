@@ -36,6 +36,7 @@ use crate::ui::{self, ButtonKind, Tone, Type, icon};
 mod agents;
 mod market;
 mod remote;
+mod signin;
 mod widget_index;
 mod widgets;
 
@@ -87,6 +88,8 @@ enum Fix {
     /// Drop the rejected token and sign in with OAuth.
     UseSignIn,
     ReplaceToken,
+    /// Take it off the folder's list of turned-off servers.
+    TurnOn,
     Approve,
     RunCommand,
     Retry,
@@ -100,6 +103,7 @@ impl Fix {
             Fix::Connect => "Connect",
             Fix::UseSignIn => "Sign in with your account",
             Fix::ReplaceToken => "Replace token",
+            Fix::TurnOn => "Turn back on",
             Fix::Approve => "Approve in Claude",
             Fix::RunCommand => "Run in terminal",
             Fix::Retry => "Check again",
@@ -113,7 +117,7 @@ impl Fix {
             Fix::ReplaceToken => "square-lock02",
             Fix::Approve => "checkmark-circle02",
             Fix::RunCommand => "computer-terminal01",
-            Fix::Retry => "refresh01",
+            Fix::Retry | Fix::TurnOn => "refresh01",
             Fix::Remove => "delete02",
         }
     }
@@ -177,11 +181,12 @@ fn diagnose(s: &Server) -> Option<(String, Vec<Fix>)> {
             "The repo's .mcp.json shares it and nobody approved it yet. Claude asks when it starts in this folder.".into()
         }
         Health::Off => {
-            "Turned off in this folder. Turn it back on from /mcp in Claude Code.".into()
+            fixes.push(Fix::TurnOn);
+            "Turned off in this folder, so Claude doesn't load it here.".into()
         }
         Health::Unknown => {
             fixes.push(Fix::Retry);
-            "Not checked: claude mcp list did not answer in time.".into()
+            "claude mcp list did not answer in time, so its state is unknown.".into()
         }
     };
     if s.editable() && !matches!(s.health, Health::Off | Health::Unknown) {
@@ -228,6 +233,8 @@ pub struct ExtensionsView {
     notice: Option<SharedString>,
     /// Until when to reread now and then: a sign-in runs in a terminal.
     watch_until: Option<Instant>,
+    /// The last sign-in started here, until it is dismissed.
+    sign_in: Option<signin::SignIn>,
     _token: Subscription,
     _poll: Task<()>,
 
@@ -275,6 +282,11 @@ impl ExtensionsView {
             if watching && !this.claude.loading() && this.op.is_none() {
                 this.load_claude(cx);
             }
+            // The wait ran out with no read since: say so, with the last read.
+            if !watching && this.sign_in.as_ref().is_some_and(|s| s.waiting()) {
+                this.update_sign_in();
+                cx.notify();
+            }
         });
         Self {
             cwd: None,
@@ -297,6 +309,7 @@ impl ExtensionsView {
             confirm_remove: None,
             notice: None,
             watch_until: None,
+            sign_in: None,
             _token: token_sub,
             _poll: poll,
             droid: None,
@@ -450,6 +463,7 @@ impl ExtensionsView {
                 };
                 let signed_in = this.claude.data.as_ref().map(waiting) > Some(waiting(&found));
                 this.claude.data = Some(found);
+                this.update_sign_in();
                 if signed_in {
                     cx.emit(ExtensionsEvent::Mirror);
                 }
@@ -546,6 +560,11 @@ impl ExtensionsView {
                     }
                     Err(e) => {
                         this.error = Some(format!("{}: {e:#}", display_name(&name)).into());
+                        // The sign-in that was to follow never started.
+                        if this.signing_in(&name) {
+                            this.sign_in = None;
+                            this.watch_until = None;
+                        }
                         // A job that did part of its work (a package with one
                         // skill that failed) still changed what is installed.
                         this.load_claude(cx);
@@ -564,6 +583,77 @@ impl ExtensionsView {
         self.watch_until = Some(Instant::now() + WATCH_FOR);
     }
 
+    /// Follows a sign-in to `name`, whose URL or command is `target`, from
+    /// its terminal opening to Claude connecting.
+    fn track_sign_in(&mut self, name: &str, target: &str) {
+        self.sign_in = Some(signin::SignIn::new(name, target, Instant::now(), WATCH_FOR));
+        self.watch();
+    }
+
+    /// Runs the sign-in to `name` in a terminal and follows it.
+    fn start_sign_in(&mut self, name: &str, cx: &mut Context<Self>) {
+        let target = self
+            .claude
+            .data
+            .as_ref()
+            .and_then(|x| x.servers.iter().find(|s| s.name == name))
+            .map(|s| s.target.clone())
+            .unwrap_or_default();
+        self.track_sign_in(name, &target);
+        cx.emit(ExtensionsEvent::Run(claude_ext::login_command(name)));
+        cx.notify();
+    }
+
+    /// Checks the sign-in against the last read; an ended one stops the rereads.
+    fn update_sign_in(&mut self) {
+        let Some(sign_in) = &mut self.sign_in else {
+            return;
+        };
+        let servers = self
+            .claude
+            .data
+            .as_ref()
+            .map_or(&[][..], |x| x.servers.as_slice());
+        if sign_in.update(servers, Instant::now()) {
+            self.watch_until = None;
+        }
+    }
+
+    /// Stops following the sign-in. Its terminal stays open.
+    fn drop_sign_in(&mut self, cx: &mut Context<Self>) {
+        if self.sign_in.take().is_some_and(|s| s.waiting()) {
+            self.watch_until = None;
+        }
+        cx.notify();
+    }
+
+    /// The sign-in `name` is in now, if one was started here.
+    fn sign_in_of(&self, name: &str) -> Option<&signin::SignIn> {
+        self.sign_in.as_ref().filter(|s| s.server == name)
+    }
+
+    /// Whether `name`'s sign-in runs now.
+    fn signing_in(&self, name: &str) -> bool {
+        self.sign_in_of(name).is_some_and(signin::SignIn::waiting)
+    }
+
+    /// A server's state in a word, a sign-in running here first.
+    fn server_badge(&self, s: &Server) -> (&'static str, Tone) {
+        if self.signing_in(&s.name) {
+            return ("Signing in…", Tone::Info);
+        }
+        match (&s.health, &s.diagnosis) {
+            (Health::Failed(_), Some(d)) if matches!(d.status, 401 | 403) && d.oauth => {
+                if s.token_header().is_some() {
+                    ("Token rejected", Tone::Danger)
+                } else {
+                    ("Sign-in expired", Tone::Warning)
+                }
+            }
+            _ => health_badge(&s.health),
+        }
+    }
+
     /// Runs a command in a terminal that may change what Claude reaches.
     fn run_and_watch(&mut self, command: String, cx: &mut Context<Self>) {
         self.watch();
@@ -574,7 +664,7 @@ impl ExtensionsView {
         let Some(cwd) = self.cwd.clone() else { return };
         let (name, scope) = (s.name.clone(), s.scope.clone());
         match action {
-            Fix::SignIn | Fix::Connect => self.run_and_watch(claude_ext::login_command(&name), cx),
+            Fix::SignIn | Fix::Connect => self.start_sign_in(&name, cx),
             Fix::Approve => self.run_and_watch("claude".into(), cx),
             Fix::RunCommand => cx.emit(ExtensionsEvent::Run(s.target.clone())),
             Fix::Retry => self.load_claude(cx),
@@ -582,11 +672,22 @@ impl ExtensionsView {
                 let header = s.token_header().unwrap_or("Authorization").to_string();
                 let login = claude_ext::login_command(&name);
                 let n = name.clone();
+                self.track_sign_in(&name, &s.target);
                 self.run_op(
                     name,
                     "now signs in with your account",
                     move || claude_ext::use_sign_in(&cwd, &n, &scope, &header),
                     Some(login),
+                    cx,
+                );
+            }
+            Fix::TurnOn => {
+                let n = name.clone();
+                self.run_op(
+                    name,
+                    "is on again",
+                    move || claude_ext::turn_on(&cwd, &n),
+                    None,
                     cx,
                 );
             }
@@ -1264,7 +1365,7 @@ impl ExtensionsView {
             // Droid picked: its state, not Claude Code's health.
             Some(d) if self.show == Show::Only(Agent::Droid) => droid_server_state(d),
             _ if checking && s.health == Health::Unknown => ("Checking…", Tone::Neutral),
-            _ => health_badge(&s.health),
+            _ => self.server_badge(s),
         };
         let mut tags: Vec<(String, u32)> = vec![(s.transport.to_uppercase(), CAT_BLUE)];
         if s.scope == Scope::ClaudeAi {
@@ -1432,8 +1533,200 @@ impl ExtensionsView {
             )
     }
 
+    /// A sign-in as it goes: three steps that fill in, and Cancel. Once it
+    /// ended, Ready or why it failed, with Try again.
+    fn sign_in_card(&self, sign_in: &signin::SignIn, cx: &mut Context<Self>) -> Div {
+        use signin::{Mark, State};
+        let name = display_name(&sign_in.server);
+        let (title, tone, mark) = match &sign_in.state {
+            State::Waiting => (format!("Signing in to {name}…"), Tone::Info, "user"),
+            State::Done => (
+                format!("Signed in to {name}. It's ready."),
+                Tone::Success,
+                "checkmark-circle02",
+            ),
+            State::Failed(_) => (
+                format!("The sign-in to {name} didn't finish"),
+                Tone::Danger,
+                "alert-circle",
+            ),
+        };
+        let id = |what: &str| SharedString::from(format!("ext-sign-in-{what}-{}", sign_in.server));
+        let mut steps = div().flex().flex_col().gap(crate::ui::sp(6.));
+        for (i, (text, m)) in sign_in.steps().into_iter().enumerate() {
+            let (mark_el, color, word) = match m {
+                Mark::Done => (
+                    icon("checkmark-circle02", 14.)
+                        .text_color(Tone::Success.color())
+                        .into_any_element(),
+                    theme::text(),
+                    "done",
+                ),
+                Mark::Running => (
+                    ui::spinner(14., Tone::Info.color()).into_any_element(),
+                    theme::text(),
+                    "running",
+                ),
+                Mark::Failed => (
+                    icon("alert-circle", 14.)
+                        .text_color(Tone::Danger.color())
+                        .into_any_element(),
+                    theme::text(),
+                    "failed",
+                ),
+                Mark::Waiting => (
+                    div()
+                        .size(px(12.))
+                        .m(px(1.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(theme::border())
+                        .into_any_element(),
+                    theme::text_subtle(),
+                    "waiting",
+                ),
+            };
+            let again = i == 1 && m == Mark::Running;
+            steps = steps.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(8.))
+                    .min_h(px(24.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(14.))
+                            .child(mark_el),
+                    )
+                    .child(
+                        div()
+                            .id(id(&format!("step{i}")))
+                            .flex_1()
+                            .min_w_0()
+                            .ty(Type::Body)
+                            .text_color(color)
+                            .aria_label(SharedString::from(format!("{text}: {word}")))
+                            .child(text),
+                    )
+                    .when(again, |d| {
+                        let server = sign_in.server.clone();
+                        d.child(
+                            ui::button_with(
+                                id("again"),
+                                Some("link-square02"),
+                                "Open the page again",
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.start_sign_in(&server, cx);
+                                },
+                            )),
+                        )
+                    }),
+            );
+        }
+        let mut buttons = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(crate::ui::sp(8.));
+        if let State::Failed(_) = sign_in.state {
+            let server = sign_in.server.clone();
+            buttons = buttons.child(
+                ui::button_with(
+                    id("retry"),
+                    Some("user"),
+                    "Try again",
+                    ButtonKind::Primary,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.start_sign_in(&server, cx);
+                })),
+            );
+        }
+        let (close, close_icon) = if sign_in.waiting() {
+            ("Cancel", "cancel01")
+        } else {
+            ("Close", "checkmark-circle02")
+        };
+        buttons = buttons.child(
+            ui::button_with(
+                id("close"),
+                Some(close_icon),
+                close,
+                ButtonKind::Outline,
+                true,
+            )
+            .when(sign_in.waiting(), |b| {
+                b.tooltip(ui::tip_text(
+                    "Stops following it here. Close its terminal to stop the sign-in itself.",
+                ))
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.drop_sign_in(cx);
+            })),
+        );
+        div()
+            .flex()
+            .gap(crate::ui::sp(12.))
+            .p(crate::ui::sp(14.))
+            .rounded(crate::ui::rad(ui::RADIUS_LG))
+            .border_1()
+            .border_color(tone.color().opacity(0.35))
+            .bg(tone.color().opacity(0.06))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(28.))
+                    .rounded(crate::ui::rad(ui::RADIUS))
+                    .bg(tone.color().opacity(0.16))
+                    .child(icon(mark, 15.).text_color(tone.color())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(crate::ui::sp(10.))
+                    .child(div().ty(Type::Body).text_color(theme::text()).child(title))
+                    .child(steps)
+                    .when_some(
+                        match &sign_in.state {
+                            State::Failed(why) => Some(why.clone()),
+                            _ => None,
+                        },
+                        |d, why| {
+                            d.child(
+                                div()
+                                    .ty(Type::Body)
+                                    .text_color(theme::text_muted())
+                                    .child(why),
+                            )
+                        },
+                    )
+                    .child(buttons),
+            )
+    }
+
     /// Why the server needs you and the buttons that fix it; none when it's fine.
     fn fix_box(&self, s: &Server, cx: &mut Context<Self>) -> Option<Div> {
+        if let Some(sign_in) = self.sign_in_of(&s.name) {
+            return Some(self.sign_in_card(sign_in, cx));
+        }
         let (why, fixes) = diagnose(s)?;
         let (_, tone) = health_badge(&s.health);
         let busy = self.op.as_ref() == Some(&s.name);
@@ -1603,6 +1896,8 @@ impl ExtensionsView {
             .filter(|s| {
                 matches!(s.health, Health::Failed(_) | Health::Pending)
                     || (s.health == Health::NeedsAuth && !s.unused_connector())
+                    // Its sign-in card stays until dismissed, even once it worked.
+                    || self.sign_in_of(&s.name).is_some()
             })
             .collect();
         if needy.is_empty() {
@@ -1610,7 +1905,7 @@ impl ExtensionsView {
         }
         let mut cards = div().flex().flex_col().gap(crate::ui::sp(10.));
         for (i, s) in needy.into_iter().enumerate() {
-            let (word, tone) = health_badge(&s.health);
+            let (word, tone) = self.server_badge(s);
             cards = cards.child(
                 div()
                     .id(("ext-needy", i))
@@ -2670,7 +2965,7 @@ fn health_label(h: &Health) -> &str {
     match h {
         Health::Connected => "connected",
         Health::NeedsAuth => "needs sign-in",
-        Health::Pending => "pending approval",
+        Health::Pending => "waiting for your OK",
         Health::Failed(_) => "failing",
         Health::Off => "off",
         Health::Unknown => "unknown",
@@ -2681,10 +2976,10 @@ fn health_badge(h: &Health) -> (&'static str, Tone) {
     match h {
         Health::Connected => ("Connected", Tone::Success),
         Health::NeedsAuth => ("Needs sign-in", Tone::Warning),
-        Health::Pending => ("Pending approval", Tone::Info),
+        Health::Pending => ("Waiting for your OK", Tone::Info),
         Health::Failed(_) => ("Failing", Tone::Danger),
-        Health::Off => ("Off here", Tone::Neutral),
-        Health::Unknown => ("Not checked", Tone::Neutral),
+        Health::Off => ("Turned off", Tone::Neutral),
+        Health::Unknown => ("No answer", Tone::Neutral),
     }
 }
 
