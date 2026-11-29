@@ -3418,6 +3418,12 @@ impl Shell {
             cx.notify();
             return;
         }
+        // Stepped aside on a tab that is not a session: the toggle shows the
+        // panel at its Sessions tab instead of flipping a panel nobody sees.
+        if self.panel.open && self.session_tab_elsewhere() {
+            self.set_panel_tab(PanelTab::Sessions, cx);
+            return;
+        }
         self.panel.open = !self.panel.open;
         self.save(cx);
         cx.notify();
@@ -3742,7 +3748,19 @@ impl Shell {
     /// Something should sit in the workspace panel's place: the panel of a
     /// project, or Customize, which also shows without one.
     fn panel_wanted(&self) -> bool {
-        self.panel.customize.is_some() || (self.has_projects() && self.panel.open)
+        self.panel.customize.is_some()
+            || (self.has_projects() && self.panel.open && !self.session_tab_elsewhere())
+    }
+
+    /// The panel is on its Session tab (a session's subagents and pull request)
+    /// while the tab in front is not a session: a browser, a file, an image. The
+    /// panel steps aside there and comes back with the session.
+    fn session_tab_elsewhere(&self) -> bool {
+        self.panel.tab == PanelTab::Session
+            && !matches!(
+                self.strip.active().map(|t| &t.kind),
+                Some(TabKind::Session { .. })
+            )
     }
 
     /// The panel's dragged width, or wider while Customize is in it (its
