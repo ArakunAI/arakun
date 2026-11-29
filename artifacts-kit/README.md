@@ -47,7 +47,7 @@ and returns the shapes to draw (arrays in arrays are fine). `t` is the story,
 |---|---|
 | `seconds` | Loop length, default 4. |
 | `steps`, `hold` | A guided scene: the bar gets a Guide mode that stops `hold` (default 0.85) into each of `steps` equal steps. |
-| `look` | `"arakun"` (default) or `"paper"`. `?look=` in the URL and a saved choice win over it. |
+| `look` | A look's name (default `"arakun"`; see [the looks](#the-looks)), or the artifact's own colors, `{ ink, ground, accent }`. `?look=` in the URL and a saved choice win over it. |
 | `style` | `"soft"`: bodies lit with gradients, walls that deepen, contact shadows, quieter outlines. |
 | `render` | `"line"` (default) or `"lit"`. `?render=` in the URL wins. |
 
@@ -120,7 +120,7 @@ places a node by hand. `source` is one of:
 | `direction` | `"TB"`, `"BT"`, `"LR"` or `"RL"`, over what the text says. |
 | `play` | Start playing the steps in a loop instead of holding at the first. |
 | `stepSeconds` | How long a step shows while playing, default 2.4. |
-| `look` | `"arakun"` or `"paper"`, as for scenes. |
+| `look` | A look's name or colors, as for scenes. |
 | `title`, `description` | The drawing's `<title>` and `<desc>`. Default: the page's own. |
 
 ### The Mermaid that is read
@@ -293,7 +293,7 @@ the Markdown itself. With no argument it takes the page's first
 | option | |
 |---|---|
 | `toc` | A table of contents from the headings: beside the text on a wide page, above it on a narrow one. |
-| `look` | `"arakun"` or `"paper"`, as for a scene. |
+| `look` | A look's name or colors, as for a scene. |
 | `mount` | As for a chart. |
 
 The Markdown is a CommonMark subset with GitHub's tables, task lists and
@@ -396,8 +396,41 @@ slide number, the look, full screen and the export menu (PNG of the slide,
 Print). With `prefers-reduced-motion` charts appear without their entrance
 and slides change without a fade.
 
-Looks are CSS variables on `:root`: `--ink` `--ground` `--accent` `--mute`,
-and `--raised` `--line` `--faint` `--on-accent` for surfaces and rules.
+### The looks
+
+The Look button in the bar opens a menu of every look; the reader's choice
+is kept for the next artifact. Eight ship with the kit:
+
+| name | | |
+|---|---|---|
+| `arakun` | dark | The app's Arakun Night: night blue, amber. The default. |
+| `midnight` | dark | Navy, sky blue. |
+| `forest` | dark | Deep green, leaf green. |
+| `blueprint` | dark | Mid blue, yellow. |
+| `contrast` | dark | Black, white, yellow: high contrast. |
+| `paper` | light | White, near-black ink, teal. For documents and marketing. |
+| `sand` | light | Cream, brown ink, terracotta. |
+| `mono` | light | Off-white and near-black, no color. |
+
+**Your own look.** An artifact passes its colors as `look: { ink, ground,
+accent }`, which makes the look `own`, or defines named ones with
+`arakun.defineLook(name, { ink, ground, accent })` (lower-case letters,
+digits and `-`; a built-in name is refused). Each is in the Look menu, and
+`arakun.setLook(name)` switches to it. Colors are `"#rrggbb"`. Whether the
+look is dark follows the ground unless `dark: true` or `false` says. A
+chart takes the accent and five more colors: pass them as `series` (five
+`"#rrggbb"`), or the kit picks five tested ones for a dark or light ground,
+leaving out the one nearest the accent.
+
+**The reader's own look.** "Custom colors…" at the bottom of the menu sets
+the background, text and accent, with a live preview. Save (or a click
+outside the panel) keeps them as the look `custom` for every artifact,
+Cancel or Escape puts the old look back, and Remove forgets them.
+
+`arakun.looks` lists the names, `arakun.look` is the one in use and
+`arakun.onLook(f)` calls `f(name)` on every change. Looks are CSS variables
+on `:root`: `--ink` `--ground` `--accent` `--mute`, and `--raised` `--line`
+`--faint` `--on-accent` for surfaces and rules.
 
 A host reads four things, through the browser:
 
@@ -436,7 +469,7 @@ from: open the scene, export, and commit the file there.
 |---|---|
 | `fps` | Samples of the loop per second, default 30. At each sample the picture is exactly the scene's. Between two it is their tween, except where a thing appears, leaves or changes its outline: that is a cut at the sample. |
 | `width` | Pixels across, default 1000. The height is what the scene needs. The file scales: it has a `viewBox`. |
-| `look` | `"arakun"` or `"paper"`, default the one on screen: the colors the file falls back to. |
+| `look` | A look's name, default the one on screen: the colors the file falls back to. |
 | `ground` | `true` paints the page color behind the drawing. Default: transparent. |
 | `tolerance` | Pixels a tween may stray from a sample before the sample is kept, default 0.05. |
 

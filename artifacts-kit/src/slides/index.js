@@ -12,8 +12,9 @@ import { plainText } from "../doc/markdown.js";
 import { render, sourceText } from "../doc/render.js";
 import { loadFonts, MONO } from "../fonts.js";
 import * as host from "../host.js";
-import { look, onLook, preferLook, setLook } from "../looks.js";
-import { lookLabel, onLayout, prepare, relayout, settle, toggleLook } from "../page.js";
+import { look, preferLook, setLook } from "../looks.js";
+import { lookMenu } from "../lookmenu.js";
+import { onLayout, prepare, relayout, settle } from "../page.js";
 import { snapshot } from "../raster.js";
 
 const [STAGE_W, STAGE_H] = [1280, 720];
@@ -61,7 +62,7 @@ let deck = null;
 /**
  * A deck from Markdown: a line that is exactly `---` starts the next slide.
  * @param {string|Element} [markdown] the text, an element that holds it, or `"#id"` of a `<script type="text/markdown">`
- * @param {{ look?: "arakun"|"paper" }} options
+ * @param {{ look?: string }} options
  * @returns {{ el: HTMLElement, count: number, index: number, go(n: number): void, next(): void, prev(): void }} `go(1)` is the first slide
  */
 export function slides(markdown, options = {}) {
@@ -124,7 +125,6 @@ export function slides(markdown, options = {}) {
     ui.step.set(count ? `${index + 1} / ${count}` : "0 / 0");
     ui.prev.el.toggleAttribute("disabled", index <= 0);
     ui.next.el.toggleAttribute("disabled", index >= count - 1);
-    ui.look.set({ label: lookLabel() });
     ui.full.set({ label: document.fullscreenElement ? "Leave full screen" : "Full screen", pressed: Boolean(document.fullscreenElement) });
   };
 
@@ -155,7 +155,7 @@ export function slides(markdown, options = {}) {
 
   /**
    * A PNG `data:` URL of one slide.
-   * @param {{ width?: number, slide?: number, look?: "arakun"|"paper" }} o `slide` counts from 1; default: the one on screen
+   * @param {{ width?: number, slide?: number, look?: string }} o `slide` counts from 1; default: the one on screen
    */
   const capture = async (o = {}) => {
     const width = Math.max(Math.round(o.width ?? 1600), 16);
@@ -181,7 +181,7 @@ export function slides(markdown, options = {}) {
     ui.step = chrome.readout({ className: "step" });
     ui.next = chrome.button({ label: "Next slide", icon: "next", onClick: () => show(index + 1) });
     chrome.spacer();
-    ui.look = chrome.button({ label: lookLabel(), icon: "look", onClick: toggleLook });
+    lookMenu(chrome);
     ui.full = chrome.button({ label: "Full screen", icon: "full", onClick: toggleFull, narrowHide: true });
     chrome.menu({
       label: "Export",
@@ -206,7 +206,6 @@ export function slides(markdown, options = {}) {
       fit();
       sync();
     });
-    onLook(sync);
     addEventListener("hashchange", () => show(slideFromHash(location.hash, count), { hash: false }));
     addEventListener("keydown", key);
     el.addEventListener("click", click);

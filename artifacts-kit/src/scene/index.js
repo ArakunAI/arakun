@@ -8,7 +8,8 @@ import { createChrome } from "../chrome.js";
 import { Clock } from "../clock.js";
 import { loadFonts, MONO } from "../fonts.js";
 import * as host from "../host.js";
-import { look, onLook, paletteOf, preferLook, setLook } from "../looks.js";
+import { lookMenu } from "../lookmenu.js";
+import { look, onLook, paletteOf, preferLook } from "../looks.js";
 import { animatedSvg } from "./animate.js";
 import { ISO, NO_LENS, Orbit, fit, lens, makeView, mapping, projRest } from "./camera.js";
 import { download, recordLoop } from "./export.js";
@@ -35,7 +36,7 @@ export const theScene = () => current;
 
 /**
  * Starts the page's scene.
- * @param {{ seconds?: number, steps?: number, hold?: number, look?: "arakun"|"paper", style?: "soft", render?: "line"|"lit" }} options
+ * @param {{ seconds?: number, steps?: number, hold?: number, look?: string|object, style?: "soft", render?: "line"|"lit" }} options
  * @param {(clocks: { t: number, tau: number }) => unknown} frame returns the shapes to draw, arrays in arrays allowed
  */
 export function scene(options, frame) {
@@ -185,7 +186,7 @@ class Stage {
        * One loop as one animated SVG document (the line rendering, from the
        * isometric view), themeable with `--iso-ink`, `--iso-ground`,
        * `--iso-accent` and `--iso-dark`.
-       * @param {{ fps?: number, width?: number, look?: "arakun"|"paper", ground?: boolean, tolerance?: number }} [options]
+       * @param {{ fps?: number, width?: number, look?: string|object, ground?: boolean, tolerance?: number }} [options]
        */
       animatedSvg: (options) => stage.animatedSvg(options),
     };
@@ -393,7 +394,7 @@ class Stage {
    * @param {number} [o.height] default: as tall as the scene needs
    * @param {number} [o.t] story time 0..1 (default: where the page is)
    * @param {number} [o.tau] ambient seconds (default: `t` × the loop, or where the page is)
-   * @param {"arakun"|"paper"} [o.look]
+   * @param {string} [o.look]
    * @param {"line"|"lit"} [o.render]
    * @param {number[]} [o.orbit] `[azimuth, elevation]` in degrees (default: the isometric view)
    * @param {number} [o.zoom] closer than the resting view
@@ -518,11 +519,7 @@ class Stage {
       });
       chrome.separator();
     }
-    ui.look = chrome.button({
-      label: "Look",
-      icon: "look",
-      onClick: () => setLook(look() === "arakun" ? "paper" : "arakun", { remember: true }),
-    });
+    lookMenu(chrome);
     ui.render = chrome.button({
       label: "Rendering",
       icon: "line",
@@ -563,8 +560,6 @@ class Stage {
     ui.time.set(`${(clock.t * clock.seconds).toFixed(1)} / ${clock.seconds.toFixed(1)} s`);
     if (guide) ui.step.set(`Step ${clock.step} of ${clock.steps}`);
     ui.mode?.set(clock.mode);
-    const other = look() === "arakun" ? "paper" : "arakun";
-    ui.look.set({ label: `Look: ${look()}. Switch to ${other}` });
     if (this.vector) {
       ui.render.set({ label: "Drawn without WebGL: lines only, no lit rendering", icon: "line" });
       ui.render.el.setAttribute("aria-disabled", "true");

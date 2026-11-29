@@ -8,7 +8,8 @@ import { createChrome } from "../chrome.js";
 import { Clock } from "../clock.js";
 import { fontCss, loadFonts, MONO, SANS } from "../fonts.js";
 import * as host from "../host.js";
-import { look, onLook, preferLook, setLook, variables } from "../looks.js";
+import { lookMenu } from "../lookmenu.js";
+import { look, onLook, preferLook, variables } from "../looks.js";
 import { download } from "../scene/export.js";
 import { embedScene } from "../scene/index.js";
 import { applyStep, buildSvg, captionBlock } from "./flat.js";
@@ -582,7 +583,7 @@ class Diagram {
         });
         chrome.separator();
       }
-      ui.look = chrome.button({ label: "Look", icon: "look", onClick: () => setLook(look() === "arakun" ? "paper" : "arakun", { remember: true }) });
+      lookMenu(chrome);
     }
     ui.iso = chrome.button({
       label: stage ? "Rendering: isometric. Switch to flat" : "Rendering: flat. Switch to isometric",
@@ -615,8 +616,6 @@ class Diagram {
     ui.next?.show(guide);
     if (i !== null) ui.step?.set(`Step ${i + 1} of ${this.steps.length}`);
     ui.mode?.set(guide ? "guide" : "video");
-    const other = look() === "arakun" ? "paper" : "arakun";
-    ui.look.set({ label: `Look: ${look()}. Switch to ${other}` });
   }
 
   key(e) {

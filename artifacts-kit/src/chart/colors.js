@@ -6,20 +6,6 @@
 import { LOOKS, paletteOf } from "../looks.js";
 import { mix, toHex } from "../palette.js";
 
-/**
- * Slots 2 to 6 of each look; slot 1 is the look's accent. They are steps of
- * a tested chart palette, ordered so neighbors differ in lightness as well
- * as hue. Checked with the dataviz validator on each look's ground:
- * neighbors are at least 10.9 apart (arakun) and 16.3 (paper) in OKLab ×100
- * under simulated protanopia and deuteranopia, where 8 is the target. Two
- * marks that are not neighbors can be closer, so lines also differ in dash
- * and marker, and every chart has a legend and a table.
- */
-const SLOTS = {
-  arakun: ["#256abf", "#d55181", "#6da7ec", "#008300", "#9085e9"],
-  paper: ["#6250d6", "#eb6834", "#184f95", "#eda100", "#e87ba4"],
-};
-
 /** How many series get a color of their own. More fall back to gray. */
 export const SLOT_COUNT = 6;
 
@@ -30,11 +16,15 @@ export const MARKERS = ["circle", "square", "diamond", "up", "down", "ring"];
 
 /** The chart variables of a look, by name. */
 export function chartVariables(name) {
-  const look = Object.hasOwn(LOOKS, name) ? name : "arakun";
-  const p = paletteOf(look);
+  // Slots 2 to 6 are the look's `series`, ordered so neighbors differ in
+  // lightness as well as hue (see `looks.js`). Two marks that are not
+  // neighbors can be closer, so lines also differ in dash and marker, and
+  // every chart has a legend and a table.
+  const l = Object.hasOwn(LOOKS, name) ? LOOKS[name] : LOOKS.arakun;
+  const p = paletteOf(name);
   const over = (share) => toHex(mix(p.ink, p.ground, share));
-  const out = { "--ak-s1": LOOKS[look].accent };
-  SLOTS[look].forEach((hex, i) => (out[`--ak-s${i + 2}`] = hex));
+  const out = { "--ak-s1": l.accent };
+  l.series.forEach((hex, i) => (out[`--ak-s${i + 2}`] = hex));
   // Grays for what is not the point: the series beside an emphasized one.
   out["--ak-n1"] = over(p.dark ? 0.5 : 0.42);
   out["--ak-n2"] = over(p.dark ? 0.3 : 0.24);

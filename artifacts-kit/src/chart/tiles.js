@@ -101,7 +101,7 @@ function buildStat(spec) {
 
 /**
  * Lays stats and charts out in a grid.
- * @param {{ title?: string, subtitle?: string, columns?: number, look?: "arakun"|"paper", mount?: Element|string|null }} options
+ * @param {{ title?: string, subtitle?: string, columns?: number, look?: string|object, mount?: Element|string|null }} options
  * @param {(Element|object)[]} items elements from `chart` and `stat`, or their specs
  * @returns {HTMLElement}
  */

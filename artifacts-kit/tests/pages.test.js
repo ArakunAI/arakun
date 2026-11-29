@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chartVariables, seriesColors, SLOT_COUNT } from "../src/chart/colors.js";
+import { LOOKS } from "../src/looks.js";
 import { arcPath, areaPath, bandAt, barPath, extent, fitLabels, flow, foldSlices, linePath, pieSlices, stack, truncate, wrapLines } from "../src/chart/layout.js";
 import { describeDelta, normalize } from "../src/chart/model.js";
 import { axisFormat, decimalsOf, formatCompact, formatExact, formatLabel, group, linear, niceStep, niceTicks, unitParts } from "../src/chart/scale.js";
@@ -274,6 +275,11 @@ test("each look has its own chart colors, led by its accent", () => {
     assert.equal(new Set(slots).size, SLOT_COUNT);
   }
   assert.deepEqual(Object.keys(night), Object.keys(paper));
+  for (const name of Object.keys(LOOKS)) {
+    const vars = chartVariables(name);
+    assert.equal(vars["--ak-s1"], LOOKS[name].accent);
+    assert.deepEqual(Object.keys(vars), Object.keys(night));
+  }
 });
 
 test("a delta has a direction, a sign and a word", () => {

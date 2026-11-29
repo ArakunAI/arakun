@@ -9,6 +9,7 @@ import { createChrome } from "./chrome.js";
 import { addStyle, download, fileName, h } from "./dom.js";
 import { loadFonts, SANS } from "./fonts.js";
 import * as host from "./host.js";
+import { lookMenu } from "./lookmenu.js";
 import { look, onLook, setLook, variables } from "./looks.js";
 import { snapshot } from "./raster.js";
 
@@ -79,10 +80,6 @@ export function settle() {
   });
 }
 
-/** Switches to the other look and remembers it. */
-export const toggleLook = () => setLook(look() === "arakun" ? "paper" : "arakun", { remember: true });
-export const lookLabel = () => `Look: ${look()}. Switch to ${look() === "arakun" ? "paper" : "arakun"}`;
-
 const RANK = { chart: 1, dashboard: 2, doc: 3 };
 let shell = null;
 
@@ -123,7 +120,7 @@ function makeShell() {
    * A PNG `data:` URL of the page without the bar. The page is laid out at
    * `width` (at most 1200 CSS pixels, then scaled up), so the same arguments
    * give the same picture in a window of any size.
-   * @param {{ width?: number, height?: number, look?: "arakun"|"paper" }} o
+   * @param {{ width?: number, height?: number, look?: string }} o
    */
   async function capture(o = {}) {
     const width = Math.max(Math.round(o.width ?? 1600), 16);
@@ -156,7 +153,7 @@ function makeShell() {
     const title = chrome.readout({ narrowHide: true });
     title.set(document.title);
     chrome.spacer();
-    const lookButton = chrome.button({ label: lookLabel(), icon: "look", onClick: toggleLook });
+    lookMenu(chrome);
     const chart = () => (me.charts.includes(me.active) ? me.active : me.charts[0]);
     const menu = chrome.menu({
       label: "Export",
@@ -187,9 +184,7 @@ function makeShell() {
     me.sync = () => {
       // A vector file of one chart is clear; of a page it would be a guess.
       menu.items[1].show(me.kind === "chart" && me.charts.length > 0);
-      lookButton.set({ label: lookLabel() });
     };
-    onLook(me.sync);
     me.sync();
   };
   host.register({
