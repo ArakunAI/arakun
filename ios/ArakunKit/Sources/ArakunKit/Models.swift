@@ -487,6 +487,9 @@ public struct ArtifactPage: Equatable, Sendable {
 
     public let place: String
     public let name: String
+    /// The number of the ask it answers: an app that asked for the page
+    /// again takes only the answer to its last ask.
+    public let id: Int?
     public let content: Content
 
     /// Nil without the place and name it was asked by: nobody waits for it.
@@ -494,6 +497,7 @@ public struct ArtifactPage: Equatable, Sendable {
         guard let place = j["place"].string, let name = j["name"].string else { return nil }
         self.place = place
         self.name = name
+        id = j["id"].int
         if let error = j["error"].string {
             content = .failed(error)
         } else if let html = j["html"].string {

@@ -182,14 +182,16 @@ struct ModelTests {
 
     @Test func readsAnArtifactPage() throws {
         let page = try #require(ArtifactPage(json(#"""
-        {"type":"artifact_page","place":"/w/app","name":"flow.html","title":"The flow","html":"<!doctype html><p>hi</p>"}
+        {"type":"artifact_page","place":"/w/app","name":"flow.html","id":4,"title":"The flow","html":"<!doctype html><p>hi</p>"}
         """#)))
         #expect(page.place == "/w/app")
         #expect(page.name == "flow.html")
+        #expect(page.id == 4)
         #expect(page.content == .page(title: "The flow", html: "<!doctype html><p>hi</p>"))
         // Without a title, the name stands in.
         let untitled = try #require(ArtifactPage(json(#"{"type":"artifact_page","place":"/w/app","name":"a.html","title":"","html":"x"}"#)))
         #expect(untitled.content == .page(title: "a.html", html: "x"))
+        #expect(untitled.id == nil)
         let failed = try #require(ArtifactPage(json(#"{"type":"artifact_page","place":"/w/app","name":"a.html","error":"no such page"}"#)))
         #expect(failed.content == .failed("no such page"))
         let empty = try #require(ArtifactPage(json(#"{"type":"artifact_page","place":"/w/app","name":"a.html"}"#)))

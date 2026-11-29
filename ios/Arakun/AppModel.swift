@@ -32,6 +32,8 @@ final class AppModel {
         let id = UUID()
         let place: String
         let name: String
+        /// The number of its ask, which the answer carries back.
+        let ask: Int
         var state: State
 
         var isLoading: Bool {
@@ -118,6 +120,8 @@ final class AppModel {
     /// The artifact page open over the session. Not the session's: it stays
     /// while the cover is up, whatever the session view does under it.
     private(set) var artifact: ShownArtifact?
+    /// The number of the last artifact page asked for.
+    private var artifactAsks = 0
     var loadingOlderSubagent = false
     /// A message worth a moment on screen.
     var notice: String?
@@ -830,8 +834,10 @@ final class AppModel {
         case "usage":
             planLimits = PlanCard.list(msg)
         case "artifact_page":
+            // Only the answer to the last ask: a late one, also for the same
+            // page, is for an ask given up since.
             guard let page = ArtifactPage(msg), let a = artifact, a.isLoading,
-                  a.place == page.place, a.name == page.name
+                  a.ask == page.id, a.place == page.place, a.name == page.name
             else { return }
             switch page.content {
             case .page(let title, let html):
@@ -903,7 +909,8 @@ final class AppModel {
     func openArtifact(_ name: String) {
         guard let s = session else { return }
         let place = s.place.isEmpty ? (inbox.first(where: { $0.id == s.id })?.place ?? "") : s.place
-        var shown = ShownArtifact(place: place, name: name, state: .loading)
+        artifactAsks += 1
+        var shown = ShownArtifact(place: place, name: name, ask: artifactAsks, state: .loading)
         #if DEBUG
         if Self.isDemo {
             shown.state = .ready(title: "Pairing flow", html: Self.demoArtifact)
@@ -916,7 +923,7 @@ final class AppModel {
         } else if !canSend {
             shown.state = .failed("Could not open the artifact: the computer is not connected.")
         } else {
-            send(["type": "artifact_page", "place": place, "name": name])
+            send(["type": "artifact_page", "place": place, "name": name, "id": shown.ask])
         }
         artifact = shown
     }
