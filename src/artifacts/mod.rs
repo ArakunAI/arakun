@@ -12,8 +12,7 @@ pub mod list;
 pub mod server;
 pub mod starters;
 
-/// The folder of an environment that holds its artifacts.
-pub const DIR: &str = "artifacts";
+pub use crate::artifact::DIR;
 
 /// The file `rel` of `root`, when it is one inside it: no `..`, no absolute
 /// path, no hidden file, and no link that leads out of the folder. A page is

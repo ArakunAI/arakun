@@ -597,6 +597,13 @@ impl ThreadView {
                 }
             })
             .filter(|p| p.is_file());
+        // A page the agent wrote for the Artifacts tab opens there too, once
+        // the write is done: before, the page may be half written.
+        let artifact = file.clone().filter(|f| {
+            tool.kind == "edit"
+                && tool.status == ToolStatus::Completed
+                && crate::artifact::is_page(cwd, f)
+        });
 
         let status_icon = if failed {
             Some(icon("cancel01", 14.).text_color(red()).into_any_element())
@@ -713,6 +720,17 @@ impl ThreadView {
             })
             .child(div().flex_1())
             .when_some(timer, |d, timer| d.child(timer))
+            .when_some(artifact, |d, page| {
+                d.child(row_button(
+                    ("tool-artifact", ix),
+                    "artboard",
+                    "Open artifact",
+                    cx.listener(move |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(ThreadViewEvent::OpenArtifact(page.clone()));
+                    }),
+                ))
+            })
             .when_some(subagent, |d, (id, _)| {
                 d.child(
                     div()
@@ -748,6 +766,30 @@ impl ThreadView {
             })
             .into_any_element()
     }
+}
+
+/// A small labelled button at the end of a tool row.
+fn row_button(
+    id: impl Into<gpui::ElementId>,
+    icon_name: &'static str,
+    label: &'static str,
+    on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    crate::ui::labelled(div().id(id), gpui::Role::Button, label)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .h(px(20.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(4.))
+        .text_size(px(crate::ui::TEXT_SM))
+        .text_color(theme::text_subtle())
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
+        .child(icon(icon_name, 12.).text_color(theme::text_subtle()))
+        .child(label)
+        .on_click(on_click)
 }
 
 /// A tool call as a screen reader says it: "Edited src/main.rs, 3 lines

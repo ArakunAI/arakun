@@ -329,6 +329,9 @@ impl Shell {
                 ThreadViewEvent::OpenFile(file, line) => {
                     this.open_file_beside(&env, file, *line, window, cx)
                 }
+                ThreadViewEvent::OpenArtifact(file) => {
+                    this.open_artifact_beside(&env, file, window, cx)
+                }
                 ThreadViewEvent::OpenSubagent(id) => {
                     this.open_subagent(sid.clone(), id.clone(), window, cx)
                 }
