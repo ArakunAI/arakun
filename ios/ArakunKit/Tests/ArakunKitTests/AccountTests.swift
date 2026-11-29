@@ -97,6 +97,54 @@ struct AccountTests {
         #expect(list == [SignedInDevice(id: "a1", name: "Rik's iPhone", kind: "ios", createdAt: 1763000000, lastUsedAt: 1763856000, current: true)])
     }
 
+    @Test func readsSharedArtifacts() async throws {
+        let host = FakeHost(200, #"""
+        {"shares": [{"id": "abcdefghijklmnopqrstuvwx", "url": "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                     "title": "Quarterly numbers", "size": 1536, "created_at": 1763000000, "new_field": 1}],
+         "limit": 100}
+        """#)
+        let list = try await host.client.sharedArtifacts(session: token)
+        #expect(list == [SharedArtifact(id: "abcdefghijklmnopqrstuvwx", url: "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                                        title: "Quarterly numbers", size: 1536, createdAt: 1763000000)])
+        #expect(list[0].link == URL(string: "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx"))
+        #expect(host.requests.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == ["GET /artifacts/shares"])
+        #expect(host.requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer \(token.value)")
+    }
+
+    @Test func aServiceWithoutSharingHasNoSharedArtifacts() async throws {
+        let older = try await FakeHost(404, #"{"error": "not found"}"#).client.sharedArtifacts(session: token)
+        #expect(older.isEmpty)
+        let unset = try await FakeHost(503, #"{"error": "not set up"}"#).client.sharedArtifacts(session: token)
+        #expect(unset.isEmpty)
+        await #expect(throws: AccountError.signedOut) {
+            try await FakeHost(401, "").client.sharedArtifacts(session: token)
+        }
+    }
+
+    @Test func aSharedArtifactOpensOnlyOverHttps() {
+        func shared(_ url: String, size: Int = 0) -> SharedArtifact {
+            SharedArtifact(id: "a", url: url, title: "x", size: size, createdAt: 0)
+        }
+        #expect(shared("http://artifacts.arakun.dev/a").link == nil)
+        #expect(shared("javascript:alert(1)").link == nil)
+        #expect(shared("https://artifacts.arakun.dev/a", size: 900).sizeText == "900 B")
+        #expect(shared("https://artifacts.arakun.dev/a", size: 1536).sizeText == "2 KB")
+        #expect(shared("https://artifacts.arakun.dev/a", size: 1_572_864).sizeText == "1.5 MB")
+    }
+
+    @Test func stopsSharingAndCountsOneAlreadyGoneAsDone() async throws {
+        let host = FakeHost(204, "")
+        try await host.client.stopSharing(session: token, id: "abcdefghijklmnopqrstuvwx")
+        #expect(host.requests.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == ["DELETE /artifacts/shares/abcdefghijklmnopqrstuvwx"])
+        try await FakeHost(404, #"{"error": "no such shared artifact"}"#).client.stopSharing(session: token, id: "a")
+        await #expect(throws: AccountError.refused("HTTP 500")) {
+            try await FakeHost(500, "").client.stopSharing(session: token, id: "a")
+        }
+        let unsent = FakeHost(204, "")
+        await #expect(throws: AccountError.self) { try await unsent.client.stopSharing(session: token, id: "../me") }
+        #expect(unsent.requests.isEmpty)
+    }
+
     @Test func a401IsSignedOut() async {
         await #expect(throws: AccountError.signedOut) {
             try await FakeHost(401, #"{"error": "not signed in"}"#).client.machines(session: token)

@@ -61,6 +61,8 @@ final class AppModel {
     private(set) var devices: [SignedInDevice] = []
     /// Why the signed-in devices did not load.
     private(set) var devicesError: String?
+    /// The artifacts the account shared by link, under the computers.
+    private(set) var shares: [SharedArtifact] = []
     private(set) var signIn: SignIn?
     /// Why the last sign-in did not work, for the sign-in screen.
     var signInError: String?
@@ -380,6 +382,7 @@ final class AppModel {
         blocked = false
         devices = []
         devicesError = nil
+        shares = []
         accountSaid = nil
         loadFailed = false
         signInError = nil
@@ -512,6 +515,36 @@ final class AppModel {
                 if signedIn == token { notice = "Could not sign out \(device.name). Try again." }
             }
             await loadDevices()
+        }
+    }
+
+    /// The artifacts the account shared by link. A list that does not load
+    /// leaves the one on screen: the group is an extra, not what the screen is for.
+    func loadShares() async {
+        guard let token = signedIn, !Self.isDemoLaunch else { return }
+        do {
+            let list = try await keeper.call { c, t in try await c.sharedArtifacts(session: t) }
+            guard signedIn == token else { return }
+            shares = list
+        } catch {
+            accountFailed(error, token, quiet: true)
+        }
+    }
+
+    /// Stops sharing an artifact: its link stops working for everyone.
+    func stopSharing(_ share: SharedArtifact) {
+        guard let token = signedIn else { return }
+        shares.removeAll { $0.id == share.id }
+        guard !Self.isDemoLaunch else { return }
+        let id = share.id
+        Task {
+            do {
+                try await keeper.call { c, t in try await c.stopSharing(session: t, id: id) }
+            } catch {
+                accountFailed(error, token, quiet: true)
+                if signedIn == token { notice = "Could not stop sharing \(share.title). Try again." }
+            }
+            await loadShares()
         }
     }
 
@@ -1303,6 +1336,10 @@ extension AppModel {
             SignedInDevice(id: "d1", name: "Rik's iPhone", kind: "ios", createdAt: now - 86400, lastUsedAt: now, current: true),
             SignedInDevice(id: "d2", name: "studio", kind: "app", createdAt: now - 864000, lastUsedAt: now - 60, current: false),
             SignedInDevice(id: "d3", name: "build-box", kind: "server", createdAt: now - 864000, lastUsedAt: now - 7200, current: false),
+        ]
+        shares = [
+            SharedArtifact(id: "abcdefghijklmnopqrstuvwx", url: "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                           title: "Quarterly numbers", size: 1_572_864, createdAt: now - 7200),
         ]
         notifying = true
         permission = .granted
