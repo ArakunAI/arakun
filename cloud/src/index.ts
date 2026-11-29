@@ -18,6 +18,7 @@ import { error, type Env } from "./util";
 export { Channel } from "./channel";
 export { GitHubGit } from "./cloud_github";
 export { CloudMachine } from "./cloud_machine";
+export { Events } from "./events";
 export { Relay } from "./relay/relay";
 
 export default {

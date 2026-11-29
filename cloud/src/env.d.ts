@@ -57,6 +57,9 @@ declare namespace Cloudflare {
     GITHUB_APP_PRIVATE_KEY?: string;
     /// One object per channel: its messages and live sockets.
     CHANNEL: DurableObjectNamespace<import("./channel").Channel>;
+    /// One object per team (`team:<id>`) and per user (`user:<id>`): live
+    /// events and each team's channel heads (events.ts).
+    EVENTS: DurableObjectNamespace<import("./events").Events>;
     /// Bearer for /admin, from `wrangler secret put ADMIN_SECRET`; unset = no admin.
     ADMIN_SECRET?: string;
     /// The GitHub OAuth App's client ID (public, in wrangler.toml).
@@ -108,6 +111,6 @@ declare namespace Cloudflare {
   /// The main module's exports, for the type of `ctx.exports`.
   interface GlobalProps {
     mainModule: typeof import("./index");
-    durableNamespaces: "Channel" | "CloudMachine" | "Relay";
+    durableNamespaces: "Channel" | "CloudMachine" | "Events" | "Relay";
   }
 }

@@ -71,6 +71,10 @@ const CLOSE_RECONNECT = 4503;
 /// How many more D1 reads a send makes for sockets admitted while it read.
 /// More than one only when sockets keep arriving during each read.
 const RECHECKS = 3;
+/// How long after a failed report of the channel's head to its team's
+/// events object the next try runs, doubling each time up to HEAD_RETRY_MAX.
+const HEAD_RETRY = 5;
+const HEAD_RETRY_MAX = 10 * 60;
 /// When a check a send needs could not run. Nothing was stored.
 const CHECK_FAILED = "the server could not check the message: send it again";
 
@@ -157,6 +161,15 @@ export class Channel extends DurableObject<Env> {
       this.sql.exec("ALTER TABLE retired_ids ADD COLUMN epoch INTEGER");
       this.sql.exec("DROP TRIGGER IF EXISTS retire_message");
     }
+    // At most one row: a head report that failed, retried by the alarm. SQL,
+    // not the async KV, so a check and its change are one step.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS head_retry (
+      one INTEGER PRIMARY KEY CHECK (one = 1),
+      team_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      wait INTEGER NOT NULL
+    )`);
     this.sql.exec(`CREATE TRIGGER IF NOT EXISTS retire_message BEFORE DELETE ON messages
       BEGIN INSERT OR IGNORE INTO retired_ids (id, epoch) VALUES (OLD.id, json_extract(OLD.message, '$.epoch')); END`);
   }
@@ -210,6 +223,50 @@ export class Channel extends DurableObject<Env> {
     const rows = this.sql.exec<{ seq: number; at: number; message: string }>(query, before ?? after, limit).toArray();
     if (before !== undefined) rows.reverse();
     return rows.map((row) => ({ seq: row.seq, at: row.at, message: JSON.parse(row.message) as WireMessage }));
+  }
+
+  /// The newest message's seq and time, or null for a channel without any.
+  head(): { seq: number; at: number } | null {
+    return this.sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages ORDER BY seq DESC LIMIT 1").toArray()[0] ?? null;
+  }
+
+  /// Tells the team's events object this channel's newest seq, for unread
+  /// counts and live heads. One that fails is tried again by the alarm, with
+  /// the head as it is then, so a quiet channel's count does not stay behind.
+  /// Reports run at once, so each step below reads and writes the retry
+  /// without an await in between: an older report that succeeds late never
+  /// clears the retry of a newer one, and a failure while a retry waits keeps
+  /// its backoff rather than starting it again.
+  private async reportHead(teamId: string, channelId: string, fromAlarm = false): Promise<void> {
+    const head = this.head();
+    if (!head) return;
+    try {
+      await this.env.EVENTS.get(this.env.EVENTS.idFromName(`team:${teamId}`)).head(channelId, head.seq, head.at);
+      // A retry left is for a newer head, and keeps its alarm.
+      this.sql.exec("DELETE FROM head_retry WHERE seq <= ?", head.seq);
+    } catch (e) {
+      console.error("head report failed:", e);
+      const waiting = this.sql.exec<{ wait: number }>("SELECT wait FROM head_retry").toArray()[0];
+      if (waiting && !fromAlarm) {
+        this.sql.exec("UPDATE head_retry SET seq = MAX(seq, ?)", head.seq);
+        return;
+      }
+      const wait = waiting?.wait ?? HEAD_RETRY;
+      this.sql.exec(
+        `INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?1, ?2, ?3, ?4)
+         ON CONFLICT (one) DO UPDATE SET seq = MAX(seq, excluded.seq), wait = excluded.wait`,
+        teamId,
+        channelId,
+        head.seq,
+        Math.min(wait * 2, HEAD_RETRY_MAX),
+      );
+      await this.ctx.storage.setAlarm(Date.now() + wait * 1000);
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const pending = this.sql.exec<{ team_id: string; channel_id: string }>("SELECT team_id, channel_id FROM head_retry").toArray()[0];
+    if (pending) await this.reportHead(pending.team_id, pending.channel_id, true);
   }
 
   /// Whether the channel still keeps a message from this device.
@@ -384,6 +441,7 @@ export class Channel extends DurableObject<Env> {
         // closing
       }
     }
+    this.ctx.waitUntil(this.reportHead(who.teamId, who.channelId));
   }
 
   /// Makes a socket count toward presence (`on`) or not, for a client that

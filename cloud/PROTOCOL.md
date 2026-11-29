@@ -593,6 +593,50 @@ cannot read, but it does check `sig` is a valid signature by that device, so a
 client cannot post as another device. Membership and epoch are read again on
 every `send`, so a removal or rotation applies to the next message.
 
+## Live events
+
+A client learns what changed from two kinds of event socket instead of reading
+everything again on a timer. Both upgrade to a WebSocket with the session in
+`Authorization`; neither needs a device. They carry metadata only: no body, no
+name and not who made the change. The client reads those through the endpoints
+above, with their checks. Clients ignore a frame `type` and a `what` they don't
+know. Nothing is replayed: after opening a socket, the client reads what it
+follows once, then reads again only what a frame names.
+
+- `GET /events` is the caller's own stream. It sends
+  `{ "type": "changed", "what": [...] }` with any of:
+  - `teams`: `GET /teams` changed (the user started, joined or left a team, or
+    was removed);
+  - `invites`: `GET /invites` or `GET /invites/muted` changed;
+  - `pending`: `GET /pending` changed (a request was made, reminded,
+    approved or rejected);
+  - `devices`: the user's devices changed.
+- `GET /teams/<team_id>/events` (any member; `404` otherwise) is a team's
+  stream. It sends:
+  - `{ "type": "head", "channel_id": "<ulid>", "seq": 42, "at": 1795000000 }`
+    when a message is stored: the channel's newest `seq` and when it was
+    stored. Heads only go up; a client keeps the highest it has seen;
+  - `{ "type": "changed", "what": [...] }` with any of `team` (its epoch or
+    `keyed_epoch`), `members` (who is in it and their roles), `channels`
+    (added or sealed again), `invites` and `pending` (the admins' lists),
+    `envelopes` (keys were uploaded: read `GET .../envelopes` and
+    `.../envelopes/stale`), and `devices` (a member added a device that needs
+    the team's keys).
+- `GET /teams/<team_id>/unread` (any member) →
+  `[{ "channel_id": "<ulid>", "seq": 42, "at": 1795000000 }]`: the newest `seq`
+  of every channel of the team in one call, `seq` 0 and `at` null for a
+  channel without messages. A client opens the team's stream first, then reads
+  this, and from then on takes heads from the stream. Its unread count for a
+  channel is the head minus the highest `seq` it has read.
+
+A client may send the text `ping`; the server answers `pong`. It sends nothing
+else. The server closes an event socket with `4403` when its user is removed
+from the team, and when it finds the session ended, the user blocked, or (on a
+team's stream) no longer a member. It checks that before it sends, at most a
+minute after the last check, and every few minutes while the socket is idle. `4503` means the check could not run: the client
+opens a new socket and reads again. An event can be lost when the server fails
+to send it, so a client still reads everything now and then, every few minutes.
+
 ## What the server sees
 
 GitHub IDs and logins of users; team names; who is in which team and with which

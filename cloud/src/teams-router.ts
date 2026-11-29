@@ -24,7 +24,7 @@ import { error, type Env } from "./util";
 
 /// The API's paths: the first segment of each route, so an unknown path under
 /// one stays a JSON 404 and never turns into the page.
-const API = new Set(["auth", "me", "sessions", "machines", "notices", "admin", "cloud", "beta", "healthz", "devices", "users", "teams", "invites", "pending", "_relay", "push", "feedback", "linear", "widgets"]);
+const API = new Set(["auth", "me", "sessions", "machines", "notices", "admin", "cloud", "beta", "healthz", "devices", "events", "users", "teams", "invites", "pending", "_relay", "push", "feedback", "linear", "widgets"]);
 
 export async function teamsFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   // The page and its files are the same for every account, so the assets'
