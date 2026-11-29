@@ -93,10 +93,60 @@ fn taken_path(path: &Path, why: &str) -> PathBuf {
     path.with_file_name(taken)
 }
 
-/// Whether `name` is a draft a removal took and never finished with, because
-/// Arakun quit between the two steps.
-fn is_taken_leftover(name: &str) -> bool {
-    name.starts_with('.') && (name.ends_with(".posted") || name.ends_with(".stale"))
+/// The draft name and the process of a file `taken_path` named, or `None`
+/// when `name` is not one.
+fn parse_taken(name: &str) -> Option<(&str, u32)> {
+    let rest = name.strip_prefix('.')?;
+    let rest = rest
+        .strip_suffix(".posted")
+        .or_else(|| rest.strip_suffix(".stale"))?;
+    let (draft, pid) = rest.rsplit_once('.')?;
+    let pid = pid.parse().ok()?;
+    (draft.ends_with(".json") && !draft.starts_with('.')).then_some((draft, pid))
+}
+
+/// Moves a taken draft back to `path`, or drops it when a newer draft took
+/// the name meanwhile.
+fn put_back(taken: &Path, path: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(taken, path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        // No hard links here (FAT, some network drives): move it back.
+        Err(_) if !path.exists() => return std::fs::rename(taken, path),
+        Err(e) => return Err(e),
+    }
+    std::fs::remove_file(taken)
+}
+
+/// Puts back the drafts a removal took and never finished with, because
+/// Arakun quit between the two steps. The removal had not yet checked them,
+/// so one may be a draft it would have kept: a stale one comes back with its
+/// old time and the age check sees it again. Returns how many were dropped
+/// because a newer draft has the name.
+fn restore_taken_in(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut dropped = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some((draft, pid)) = name.to_str().and_then(parse_taken) else {
+            continue;
+        };
+        // A running Arakun may be in the middle of that removal.
+        if pid == std::process::id() || crate::platform::process_alive(pid) {
+            continue;
+        }
+        if !entry.metadata().is_ok_and(|m| m.is_file()) {
+            continue;
+        }
+        let path = dir.join(draft);
+        let newer = path.exists();
+        if put_back(&entry.path(), &path).is_ok() && newer {
+            dropped += 1;
+        }
+    }
+    dropped
 }
 
 /// Removes the draft only if it is still `posted`. The file is taken first, so
@@ -115,14 +165,7 @@ fn delete_draft_if_in(dir: &Path, posted: &Draft) -> std::io::Result<()> {
         .ok()
         .and_then(|b| serde_json::from_slice::<Draft>(&b).ok());
     if held.as_ref() != Some(posted) {
-        // Back where it was, unless a newer draft took the name meanwhile.
-        match std::fs::hard_link(&taken, &path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            // No hard links here (FAT, some network drives): move it back.
-            Err(_) if !path.exists() => return std::fs::rename(&taken, &path),
-            Err(e) => return Err(e),
-        }
+        return put_back(&taken, &path);
     }
     std::fs::remove_file(&taken)
 }
@@ -177,7 +220,6 @@ fn remove_closed_draft_in(dir: &Path, item: &ItemRef, pull: &Pull) -> bool {
 /// it took, so a draft saved between the check and the removal lands on the
 /// name and is never the one removed.
 fn remove_if_unchanged_for(path: &Path, age: Duration) -> bool {
-    use std::io::ErrorKind;
     // Checked first too, so a recent draft is never moved at all.
     if !unchanged_for(path, age) {
         return false;
@@ -189,19 +231,9 @@ fn remove_if_unchanged_for(path: &Path, age: Duration) -> bool {
     if unchanged_for(&taken, age) {
         return std::fs::remove_file(&taken).is_ok();
     }
-    // A save landed before the take: put it back, unless a newer draft took
-    // the name meanwhile.
-    match std::fs::hard_link(&taken, path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-        // No hard links here (FAT, some network drives): move it back.
-        Err(_) if !path.exists() => {
-            let _ = std::fs::rename(&taken, path);
-            return false;
-        }
-        Err(_) => {}
-    }
-    let _ = std::fs::remove_file(&taken);
+    // A save landed before the take: put it back. If that fails, the next
+    // sweep puts it back.
+    let _ = put_back(&taken, path);
     false
 }
 
@@ -212,11 +244,12 @@ pub fn remove_closed_draft(item: &ItemRef, pull: &Pull) -> bool {
 }
 
 fn sweep_drafts_in(dir: &Path) -> usize {
-    use crate::housekeep::{DAY, remove_old, remove_write_leftovers};
+    use crate::housekeep::remove_write_leftovers;
+    // First, so a draft put back is checked for age like the rest.
+    let mut removed = restore_taken_in(dir);
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
+        return removed;
     };
-    let mut removed = 0;
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
@@ -230,11 +263,12 @@ fn sweep_drafts_in(dir: &Path) -> usize {
             removed += 1;
         }
     }
-    removed + remove_write_leftovers(dir) + remove_old(dir, DAY, is_taken_leftover)
+    removed + remove_write_leftovers(dir)
 }
 
 /// Removes drafts nobody touched for 90 days, whatever their pull request's
-/// state, and the temp files of saves and removals that died. Returns how many went.
+/// state, and the temp files of saves that died. Puts back drafts a removal
+/// took and never checked. Returns how many went.
 pub fn sweep_drafts() -> usize {
     sweep_drafts_in(&drafts_dir())
 }
@@ -584,24 +618,68 @@ mod tests {
             .unwrap()
             .set_modified(then)
             .unwrap();
-        // A removal that died after taking its draft leaves it under a hidden name.
-        let left = dir.join(".arakunhq_arakun#3.json.7.stale");
-        let fresh = dir.join(".arakunhq_arakun#4.json.7.posted");
-        for path in [&left, &fresh] {
-            std::fs::write(path, "{}").unwrap();
-        }
-        std::fs::File::options()
-            .write(true)
-            .open(&left)
-            .unwrap()
-            .set_modified(std::time::SystemTime::now() - Duration::from_secs(2 * 86_400))
-            .unwrap();
-        assert_eq!(sweep_drafts_in(&dir), 2);
+        assert_eq!(sweep_drafts_in(&dir), 1);
         assert!(recent.exists() && !old.exists() && other.exists());
-        assert!(!left.exists() && fresh.exists());
         // No folder yet: nothing to do.
         assert_eq!(sweep_drafts_in(&dir.join("none")), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn drafts_a_removal_left_taken_come_back() {
+        let dir = std::env::temp_dir().join(format!("arakun-drafts-taken-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Above any pid a system hands out, so no process has it.
+        let gone = 99_999_999;
+        // A removal that died after taking its draft leaves it under a hidden
+        // name, before it checked whether the draft should go.
+        let take = |number: u64, days: u64, pid: u32, why: &str| {
+            let path = aged_draft(&dir, number, days);
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            let taken = dir.join(format!(".{name}.{pid}.{why}"));
+            std::fs::rename(&path, &taken).unwrap();
+            (path, taken)
+        };
+        // Not posted after all, or saved during the age check: it comes back.
+        let (kept, kept_taken) = take(1, 2, gone, "posted");
+        let (recent, recent_taken) = take(2, 30, gone, "stale");
+        // Stale indeed: it comes back and the age check removes it.
+        let (stale, stale_taken) = take(3, 91, gone, "stale");
+        // A newer draft took the name: that one stays and the taken one goes.
+        let (_, replaced_taken) = take(4, 2, gone, "posted");
+        let newer = aged_draft(&dir, 4, 0);
+        let newer_bytes = std::fs::read(&newer).unwrap();
+        // A running Arakun may still be checking it.
+        let (_, busy_taken) = take(5, 2, std::process::id(), "posted");
+        assert_eq!(sweep_drafts_in(&dir), 2);
+        assert!(kept.exists() && !kept_taken.exists());
+        assert!(recent.exists() && !recent_taken.exists());
+        assert!(!stale.exists() && !stale_taken.exists());
+        assert!(!replaced_taken.exists());
+        assert_eq!(std::fs::read(&newer).unwrap(), newer_bytes);
+        assert!(busy_taken.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_names_a_removal_gave_count_as_taken() {
+        assert_eq!(
+            parse_taken(".arakunhq_arakun#3.json.7.stale"),
+            Some(("arakunhq_arakun#3.json", 7))
+        );
+        assert_eq!(
+            parse_taken(".arakunhq_arakun#3.json.7.posted"),
+            Some(("arakunhq_arakun#3.json", 7))
+        );
+        for name in [
+            "arakunhq_arakun#3.json.7.stale",
+            ".arakunhq_arakun#3.json.x.stale",
+            ".arakunhq_arakun#3.json.7.tmp",
+            ".notes.txt.7.stale",
+            "..arakunhq_arakun#3.json.7.stale",
+        ] {
+            assert_eq!(parse_taken(name), None, "{name}");
+        }
     }
 
     #[test]
