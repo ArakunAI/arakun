@@ -17,3 +17,6 @@ pub mod manifest;
 pub mod sandbox;
 pub mod state;
 pub mod store;
+
+#[cfg(test)]
+mod examples;

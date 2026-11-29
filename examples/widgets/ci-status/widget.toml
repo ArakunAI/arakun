@@ -1,0 +1,25 @@
+[widget]
+id = "arakun/ci-status"
+name = "CI status"
+about = "The checks on this branch's last commit on GitHub, and how long each took"
+version = "0.1.0"
+license = "MIT"
+blocks = 1
+sizes = ["wide", "small", "tab"]
+every = "30s"
+
+[needs]
+git = true
+
+[[needs.net]]
+host = "api.github.com"
+why = "The check runs of this repository's last commit. Nothing else."
+every = "30s"
+
+[[needs.secret]]
+name = "github"
+label = "GitHub token"
+host = "api.github.com"
+header = "Authorization"
+format = "Bearer {}"
+get_one = "https://github.com/settings/personal-access-tokens/new"

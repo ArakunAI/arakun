@@ -1,0 +1,22 @@
+[widget]
+id = "arakun/linear-cycle"
+name = "Linear cycle"
+about = "Your Linear team's current cycle: days left, issues done, the burn-down and your issues"
+version = "0.1.0"
+license = "MIT"
+blocks = 1
+sizes = ["wide", "small", "tab"]
+every = "120s"
+
+[[needs.net]]
+host = "api.linear.app"
+why = "Your team's current cycle and the issues you have in progress. Nothing is changed."
+every = "120s"
+
+[[needs.secret]]
+name = "linear"
+label = "Linear API key"
+host = "api.linear.app"
+header = "Authorization"
+format = "{}"
+get_one = "https://linear.app/settings/account/security"

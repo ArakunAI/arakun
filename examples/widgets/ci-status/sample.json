@@ -1,0 +1,16 @@
+{
+  "owner": "ArakunHQ",
+  "repo": "arakun",
+  "branch": "feature/widgets",
+  "sha": "3fe213d812181e915e6b96e0edc800df4ffebe83",
+  "pushed": true,
+  "runs": [
+    { "name": "Rust (Linux)", "status": "completed", "conclusion": "success", "secs": 754 },
+    { "name": "Rust (Windows)", "status": "in_progress", "conclusion": "", "secs": null },
+    { "name": "Clippy", "status": "completed", "conclusion": "success", "secs": 312 },
+    { "name": "Cloud", "status": "completed", "conclusion": "failure", "secs": 96 },
+    { "name": "Conventional title", "status": "completed", "conclusion": "success", "secs": 6 },
+    { "name": "macOS", "status": "completed", "conclusion": "skipped", "secs": 0 },
+    { "name": "cargo deny", "status": "queued", "conclusion": "", "secs": null }
+  ]
+}

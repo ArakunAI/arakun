@@ -1,0 +1,13 @@
+{
+  "owner": "ArakunHQ",
+  "repo": "arakun",
+  "total": 6,
+  "prs": [
+    { "number": 1576, "title": "feat: draw installed widgets in the Workspace panel and their own tab", "url": "https://github.com/ArakunHQ/arakun/pull/1576", "draft": false, "review": "REVIEW_REQUIRED", "mergeable": "MERGEABLE", "checks": "SUCCESS", "author": "karlo" },
+    { "number": 1548, "title": "fix(usage): add up the Usage tab once per change, off the main thread", "url": "https://github.com/ArakunHQ/arakun/pull/1548", "draft": false, "review": "APPROVED", "mergeable": "MERGEABLE", "checks": "SUCCESS", "author": "mrvn" },
+    { "number": 1571, "title": "fix(terminal): keep the tab name on resize", "url": "https://github.com/ArakunHQ/arakun/pull/1571", "draft": false, "review": "CHANGES_REQUESTED", "mergeable": "MERGEABLE", "checks": "SUCCESS", "author": "ana" },
+    { "number": 1569, "title": "feat(phone): show every provider's plan limits on Usage", "url": "https://github.com/ArakunHQ/arakun/pull/1569", "draft": false, "review": "APPROVED", "mergeable": "MERGEABLE", "checks": "PENDING", "author": "karlo" },
+    { "number": 1566, "title": "build: bump rhai to 1.27", "url": "https://github.com/ArakunHQ/arakun/pull/1566", "draft": false, "review": "", "mergeable": "MERGEABLE", "checks": "FAILURE", "author": "dependabot" },
+    { "number": 1560, "title": "feat(iso): a scene editor", "url": "https://github.com/ArakunHQ/arakun/pull/1560", "draft": true, "review": "", "mergeable": "UNKNOWN", "checks": "", "author": "mrvn" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "team": "ARAKUN",
+  "team_name": "Arakun",
+  "cycle": 42,
+  "cycle_name": "Widgets",
+  "days": 14,
+  "days_left": 9,
+  "done": 11,
+  "total": 26,
+  "burn": [34, 36, 33, 31, 27, 24],
+  "mine": [
+    { "id": "ARAKUN-493", "title": "Seed the index with Arakun's own widgets", "url": "https://linear.app/arakun/issue/ARAKUN-493", "state": "In Progress", "team": "ARAKUN" },
+    { "id": "ARAKUN-488", "title": "Draw installed widgets in the Workspace panel", "url": "https://linear.app/arakun/issue/ARAKUN-488", "state": "In Review", "team": "ARAKUN" },
+    { "id": "ARAKUN-471", "title": "Choose a cloud environment's run limit", "url": "https://linear.app/arakun/issue/ARAKUN-471", "state": "In Progress", "team": "ARAKUN" }
+  ]
+}

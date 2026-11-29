@@ -1,0 +1,25 @@
+[widget]
+id = "arakun/pr-queue"
+name = "PR queue"
+about = "This repository's open pull requests, the ones ready to merge first"
+version = "0.1.0"
+license = "MIT"
+blocks = 1
+sizes = ["wide", "small", "tab"]
+every = "60s"
+
+[needs]
+git = true
+
+[[needs.net]]
+host = "api.github.com"
+why = "The open pull requests of this repository, with their reviews and checks. Nothing else."
+every = "60s"
+
+[[needs.secret]]
+name = "github"
+label = "GitHub token"
+host = "api.github.com"
+header = "Authorization"
+format = "Bearer {}"
+get_one = "https://github.com/settings/personal-access-tokens/new"
