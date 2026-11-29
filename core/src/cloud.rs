@@ -712,16 +712,25 @@ pub fn cloud_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
 /// Asks the operator for access, with what the account would use it for
 /// (left out when empty). The operator grants the `cloud` flag by hand.
 pub fn ask_cloud_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/cloud/access", reason)
+}
+
+/// Where the account stands with Teams, as `GET /teams/access` answers, in
+/// the shape of cloud access. "granted" also for an account a team took in.
+pub fn teams_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
+    get(base, session, "/teams/access", SMALL_LIMIT)
+}
+
+/// Asks the operator for Teams, as `ask_cloud_access` asks for cloud
+/// environments. The operator grants the `teams` flag by hand.
+pub fn ask_teams_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/teams/access", reason)
+}
+
+fn ask_access(base: &str, session: &str, path: &str, reason: &str) -> Result<CloudAccess, Error> {
     let reason = reason.trim();
     let body = (!reason.is_empty()).then(|| serde_json::json!({ "reason": reason }));
-    let (status, answer) = send(
-        base,
-        "POST",
-        "/cloud/access",
-        Some(session),
-        body,
-        SMALL_LIMIT,
-    )?;
+    let (status, answer) = send(base, "POST", path, Some(session), body, SMALL_LIMIT)?;
     json(status, &answer)
 }
 
@@ -1765,6 +1774,25 @@ mod tests {
         let (base, rx) = serve(201, answer);
         ask_cloud_access(&base, "s", "").unwrap();
         assert!(rx.recv().unwrap().contains("content-length: 0\r\n"));
+    }
+
+    #[test]
+    fn teams_access_is_asked_on_its_own_path() {
+        let answer = r#"{"status": "pending", "requested_at": 5, "decided_at": null, "retry_at": null, "github": true}"#;
+        let (base, rx) = serve(201, answer);
+        assert_eq!(ask_teams_access(&base, "s", "").unwrap().status, "pending");
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("POST /teams/access HTTP/1.1\r\n")
+        );
+        let (base, rx) = serve(200, answer);
+        assert_eq!(teams_access(&base, "s").unwrap().requested_at, Some(5));
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("GET /teams/access HTTP/1.1\r\n")
+        );
     }
 
     #[test]

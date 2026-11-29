@@ -984,8 +984,12 @@ again after a week) in its [data folder](storage-and-env.md).
   your GitHub picture and "Signed in with GitHub", or your address and "Signed in by
   email". An account the server has turned
   Teams on for gets a **Team** row under Search in the sidebar; any other account is
-  signed in all the same, but cannot use Teams. A Team tab left open from
-  before says Teams is not on for the account. Sign out (in the Profile dialog) removes
+  signed in all the same, but cannot use Teams. For that account, the Profile dialog,
+  the sign-in dialog once signed in, and a Team tab left open from before say what
+  Teams is and offer **Request access**, which asks the operator to turn it on; the
+  line then says the request is waiting, or when a declined account may ask again (30
+  days later). Asking needs a GitHub account linked to the Arakun account. An account
+  a team invited or took in has Teams already and doesn't need to ask. Sign out (in the Profile dialog) removes
   the session from the keyring, then asks the server to end it; if the server can't be
   reached, the session there stays valid until it expires (90 days without renewal,
   180 days after sign-in at most). `ARAKUN_TEAMS_URL` points Arakun at another Teams

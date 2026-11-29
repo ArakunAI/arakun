@@ -4769,11 +4769,13 @@ impl Render for TeamsView {
                 None,
             ))
         } else if access == Access::Off {
+            let line = super::request::message(teams.request(), crate::model::unix_now());
+            let ask = super::request::button("teams-request-access", &self.teams, cx);
             Self::centered(ui::empty_state(
                 "user",
                 "Team is not on for this account",
-                "The Teams server has not turned Team on for the account you signed in with.",
-                None,
+                &line,
+                ask.map(|b| b.into_any_element()),
             ))
         } else if !enabled {
             // The tab can stay open after a sign-out, or after the server took

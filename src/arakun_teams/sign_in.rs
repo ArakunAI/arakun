@@ -278,6 +278,10 @@ impl SignInDialog {
         let me = teams.me().cloned();
         let enabled = teams.enabled();
         let error = teams.error().cloned();
+        let request = super::request::message(teams.request(), crate::model::unix_now());
+        let ask = (!enabled)
+            .then(|| super::request::button("signin-request-teams", &self.teams, cx))
+            .flatten();
         let login = me
             .as_ref()
             .map(|m| crate::redact::value(&m.login))
@@ -336,9 +340,9 @@ impl SignInDialog {
                     .text_color(theme::text_subtle())
                     .into_any_element(),
                 if enabled {
-                    "Teams is on for your account. It is in the sidebar now."
+                    "Teams is on for your account. It is in the sidebar now.".to_string()
                 } else {
-                    "Nothing Arakun is trying out is on for this account yet."
+                    request
                 },
             ))
             // Signed in, but something still went wrong: the keyring could
@@ -357,6 +361,7 @@ impl SignInDialog {
                         ui::button("signin-close", "Close", ButtonKind::Ghost, true)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(SignInEvent::Dismissed))),
                     )
+                    .children(ask)
                     .when(enabled, |d| {
                         d.child(
                             ui::button("signin-open-team", "Open Team", ButtonKind::Primary, true)
