@@ -376,6 +376,9 @@ impl ExtensionsView {
         self.droid_at = None;
         self.open = None;
         self.error = None;
+        // A sign-in belongs to the folder it started in.
+        self.sign_in = None;
+        self.watch_until = None;
         cx.notify();
     }
 
@@ -616,6 +619,9 @@ impl ExtensionsView {
             .map_or(&[][..], |x| x.servers.as_slice());
         if sign_in.update(servers, Instant::now()) {
             self.watch_until = None;
+        } else if sign_in.outdated(servers) {
+            // What it ended as is no longer true: the server's own state shows.
+            self.sign_in = None;
         }
     }
 
@@ -672,7 +678,10 @@ impl ExtensionsView {
                 let header = s.token_header().unwrap_or("Authorization").to_string();
                 let login = claude_ext::login_command(&name);
                 let n = name.clone();
-                self.track_sign_in(&name, &s.target);
+                // A busy job means this one won't start.
+                if self.op.is_none() {
+                    self.track_sign_in(&name, &s.target);
+                }
                 self.run_op(
                     name,
                     "now signs in with your account",

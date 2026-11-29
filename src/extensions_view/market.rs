@@ -612,7 +612,11 @@ impl ExtensionsView {
         let at = self.at(ItemKind::Server);
         let n = self.server_name(&n, sign_in);
         let login = claude_ext::login_command(&n);
-        if sign_in && let Install::Remote { url, .. } = &method {
+        // A busy job means this one won't start.
+        if sign_in
+            && self.op.is_none()
+            && let Install::Remote { url, .. } = &method
+        {
             self.track_sign_in(&n, url);
         }
         self.ms.installing = None;
@@ -1342,7 +1346,7 @@ impl ExtensionsView {
                 (matches!(s.health, Health::Failed(_))
                     || (s.health == Health::NeedsAuth && !s.unused_connector()))
                     // Its sign-in card says it already.
-                    && self.sign_in_of(&s.name).is_none()
+                    && !self.signing_in(&s.name)
             })
         })
     }

@@ -769,23 +769,32 @@ fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
     // A file that doesn't parse is never written over: it would be lost.
     let mut doc: Value = serde_json::from_slice(&bytes)
         .map_err(|e| anyhow!("{} is not valid JSON ({e}); fix it first", file.display()))?;
-    let key = cwd.to_string_lossy().trim_end_matches('/').to_string();
-    let projects = doc["projects"].as_object_mut();
-    let entry = projects.and_then(|p| {
-        if p.contains_key(&key) {
-            p.get_mut(&key)
-        } else {
-            let canon = std::fs::canonicalize(cwd).unwrap_or_default();
-            p.get_mut(canon.to_string_lossy().as_ref())
-        }
-    });
+    // The folder as given and as a real path, and Claude Code's project for
+    // it: a worktree's turned-off servers sit under the main checkout.
+    let mut keys = vec![
+        cwd.to_string_lossy().trim_end_matches('/').to_string(),
+        std::fs::canonicalize(cwd)
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+    ];
+    for dir in super::context_fix::project_folders(cwd, &[]) {
+        keys.push(dir.to_string_lossy().into_owned());
+    }
+    keys.sort_unstable();
+    keys.dedup();
     let mut found = false;
-    if let Some(entry) = entry {
-        for list in ["disabledMcpServers", "disabledMcpjsonServers"] {
-            if let Some(names) = entry[list].as_array_mut() {
-                let before = names.len();
-                names.retain(|n| n.as_str() != Some(name));
-                found |= names.len() != before;
+    if let Some(projects) = doc["projects"].as_object_mut() {
+        for key in &keys {
+            let Some(entry) = projects.get_mut(key) else {
+                continue;
+            };
+            for list in ["disabledMcpServers", "disabledMcpjsonServers"] {
+                if let Some(names) = entry[list].as_array_mut() {
+                    let before = names.len();
+                    names.retain(|n| n.as_str() != Some(name));
+                    found |= names.len() != before;
+                }
             }
         }
     }
@@ -1578,6 +1587,32 @@ mod tests {
         assert!(entry["mcpServers"]["local-srv"].is_object());
         // Not on a list of this folder: nothing to take off here.
         assert!(turn_on_in(&home, &repo, "user-srv").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_worktree_turns_a_server_back_on_under_its_main_checkout() {
+        let (root, home, _) = token_fixture("turn-on-worktree");
+        // Claude Code keys a worktree's project by the main checkout.
+        let main = root.join("main");
+        let gitdir = main.join(".git/worktrees/wt");
+        std::fs::create_dir_all(&gitdir).unwrap();
+        std::fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+        let wt = root.join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+        let key = std::fs::canonicalize(&main)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let path = home.join(".claude.json");
+        let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        state["projects"][&key] = json!({"disabledMcpServers": ["sentry"]});
+        std::fs::write(&path, state.to_string()).unwrap();
+
+        turn_on_in(&home, &wt, "sentry").unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(after["projects"][&key]["disabledMcpServers"], json!([]));
         let _ = std::fs::remove_dir_all(root);
     }
 

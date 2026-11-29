@@ -70,6 +70,19 @@ impl SignIn {
         true
     }
 
+    /// Whether an ended sign-in no longer says how the server is: it signed
+    /// in and lost it since, or it came back after the wait ran out.
+    pub fn outdated(&self, servers: &[Server]) -> bool {
+        let connected = servers
+            .iter()
+            .any(|s| s.name == self.server && s.health == Health::Connected);
+        match self.state {
+            State::Waiting => false,
+            State::Done => !connected,
+            State::Failed(_) => connected,
+        }
+    }
+
     /// The card's three lines, each with its mark.
     pub fn steps(&self) -> [(String, Mark); 3] {
         let (browser, claude) = match self.state {
@@ -156,9 +169,11 @@ mod tests {
         assert!(s.update(&[server(Health::Connected)], now));
         assert_eq!(s.state, State::Done);
         assert!(s.steps().iter().all(|(_, m)| *m == Mark::Done));
-        // An ended sign-in stays as it ended.
+        // An ended sign-in stays as it ended, until the server says otherwise.
+        assert!(!s.outdated(&[server(Health::Connected)]));
         assert!(!s.update(&[server(Health::NeedsAuth)], now + WAIT));
         assert_eq!(s.state, State::Done);
+        assert!(s.outdated(&[server(Health::NeedsAuth)]));
     }
 
     #[test]
@@ -169,6 +184,9 @@ mod tests {
         assert!(s.update(&[server(Health::NeedsAuth)], later));
         assert!(matches!(&s.state, State::Failed(w) if w.starts_with("No sign-in came back")));
         assert_eq!(s.steps()[1].1, Mark::Failed);
+        // The sign-in came back after all.
+        assert!(!s.outdated(&[server(Health::NeedsAuth)]));
+        assert!(s.outdated(&[server(Health::Connected)]));
 
         let mut refused = server(Health::Failed("Failed to connect".into()));
         refused.diagnosis = Some(Diagnosis {
