@@ -113,7 +113,7 @@ impl TabViews {
                 this.on_servers_event(ev, window, cx)
             }),
             cx.subscribe_in(&usage, window, |this, _, ev, window, cx| match ev {
-                UsageEvent::OpenAccount => this.open_account(window, cx),
+                UsageEvent::OpenUrl(url) => this.open_url(url.clone(), window, cx),
                 UsageEvent::ClaudeSignIn => {
                     if let Some(cmd) = crate::agent::login_command(AgentKind::Claude) {
                         this.spawn_terminal_command(Some(cmd), true, window, cx);

@@ -305,22 +305,6 @@ impl PlanUsage {
             .collect::<Vec<_>>()
             .join(" · ")
     }
-
-    /// "5h 12% · Weekly 0%", one percentage per window, for compact rows.
-    pub fn windows_summary(&self) -> String {
-        self.windows
-            .iter()
-            .map(|w| {
-                let short = w
-                    .label
-                    .replace("5-hour limit", "5h")
-                    .replace("Weekly · ", "")
-                    .replace("Weekly limit", "Weekly");
-                format!("{short} {}%", w.percent)
-            })
-            .collect::<Vec<_>>()
-            .join(" · ")
-    }
 }
 
 fn now() -> u64 {

@@ -101,7 +101,6 @@ use rail::*;
 use titlebar::*;
 
 use crate::account::Account;
-use crate::account_view::{self, AccountDialog, AccountDialogEvent};
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci};
 #[cfg(feature = "coderlabs")]
@@ -129,6 +128,7 @@ use crate::team_view::{TeamEvent, TeamView};
 use crate::terminal::{Terminal, TerminalEvent, TerminalView};
 use crate::theme;
 use crate::ui::{self, hover_icon, icon, icon_button};
+use crate::usage_card;
 
 gpui::actions!(
     arakun,
@@ -204,7 +204,6 @@ enum Modal {
     CreateEnv(Entity<CreateEnvDialog>),
     DeleteEnv(Entity<DeleteEnvDialog>),
     Command(Entity<crate::dialogs::CommandDialog>),
-    Account(Entity<AccountDialog>),
     /// The rail's User row: the GitHub sign-in and Teams.
     Profile(Entity<crate::profile_dialog::ProfileDialog>),
     Commit(Entity<crate::git_dialogs::CommitDialog>),
@@ -840,10 +839,10 @@ impl Shell {
         theme::set_contrast(layout.contrast);
         theme::set_grays(layout.grays);
         crate::palettes::apply_saved();
-        account_view::set_rail_shows(AgentKind::Claude, layout.rail_usage[0]);
-        account_view::set_rail_shows(AgentKind::Droid, layout.rail_usage[1]);
-        account_view::set_rail_shows(AgentKind::OpenCode, layout.rail_usage[2]);
-        account_view::set_rail_shows(AgentKind::Devin, layout.rail_usage[3]);
+        usage_card::set_rail_shows(AgentKind::Claude, layout.rail_usage[0]);
+        usage_card::set_rail_shows(AgentKind::Droid, layout.rail_usage[1]);
+        usage_card::set_rail_shows(AgentKind::OpenCode, layout.rail_usage[2]);
+        usage_card::set_rail_shows(AgentKind::Devin, layout.rail_usage[3]);
         crate::ui::set_type_scale(layout.type_scale);
         if layout.ui_zoom != crate::ui_zoom::pct() {
             crate::ui_zoom::set_pct(layout.ui_zoom);
@@ -1497,10 +1496,10 @@ impl Shell {
             grays: theme::grays(),
             type_scale: crate::ui::type_scale(),
             rail_usage: [
-                account_view::rail_shows(AgentKind::Claude),
-                account_view::rail_shows(AgentKind::Droid),
-                account_view::rail_shows(AgentKind::OpenCode),
-                account_view::rail_shows(AgentKind::Devin),
+                usage_card::rail_shows(AgentKind::Claude),
+                usage_card::rail_shows(AgentKind::Droid),
+                usage_card::rail_shows(AgentKind::OpenCode),
+                usage_card::rail_shows(AgentKind::Devin),
             ],
             ui_zoom: crate::ui_zoom::pct(),
             window: self.window_state.clone(),
@@ -2929,27 +2928,6 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
-        self.env_menu_open = false;
-        let account = self.account.clone();
-        let dialog = cx.new(|cx| AccountDialog::new(account, window, cx));
-        let sub = cx.subscribe_in(
-            &dialog,
-            window,
-            |this, _, ev: &AccountDialogEvent, window, cx| match ev {
-                AccountDialogEvent::OpenUrl(url) => {
-                    let url = url.clone();
-                    this.close_modal(window, cx);
-                    this.open_url(url, window, cx);
-                }
-                AccountDialogEvent::Dismissed => this.close_modal(window, cx),
-            },
-        );
-        self.modal = Some((Modal::Account(dialog), sub));
-        cx.notify();
-    }
-
     /// A pull request or issue in the GitHub tab when `gh` can read it, else
     /// the page as `open_page` opens it.
     fn open_url(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -3195,7 +3173,7 @@ impl Shell {
             |this, _, ev: &SettingsEvent, window, cx| match ev {
                 SettingsEvent::Switched(id) => this.after_setting(*id, window, cx),
                 SettingsEvent::RailUsage(agent, on) => {
-                    account_view::set_rail_shows(*agent, *on);
+                    usage_card::set_rail_shows(*agent, *on);
                     this.save(cx);
                     cx.notify();
                 }
@@ -3299,10 +3277,6 @@ impl Shell {
                 SettingsEvent::RestartToUpdate => {
                     this.restarting = true;
                     cx.quit();
-                }
-                SettingsEvent::OpenAccount => {
-                    this.close_modal(window, cx);
-                    this.open_account(window, cx);
                 }
                 SettingsEvent::SendFeedback => {
                     // Their own choice goes first, not a notice's earlier request.
@@ -4739,7 +4713,6 @@ impl Modal {
             Modal::CreateEnv(e) => e.clone().into(),
             Modal::DeleteEnv(e) => e.clone().into(),
             Modal::Command(e) => e.clone().into(),
-            Modal::Account(e) => e.clone().into(),
             Modal::Profile(e) => e.clone().into(),
             Modal::Commit(e) => e.clone().into(),
             Modal::GitConfirm(e) => e.clone().into(),
