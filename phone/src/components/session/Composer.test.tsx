@@ -144,9 +144,19 @@ describe("Completions", () => {
     expect(link.sent).toContainEqual({ type: "list_files", place: "/w/app" });
     fireEvent.change(draft(), { target: { value: "look at @mai" } });
     expect(link.sent.filter((m) => (m as { type: string }).type === "list_files")).toHaveLength(1);
-    link.set({ files: { place: "/w/app", files: ["src/main.rs", "README.md"] } });
+    link.set({ files: { place: "/w/app", files: ["src/main.rs", "README.md"], more: false } });
     fireEvent.click(screen.getByRole("option", { name: "src/main.rs" }));
     expect(draft().value).toBe("look at @src/main.rs ");
+  });
+
+  it("says when the computer sent only part of the files", async () => {
+    const link = fakeLink({ session: session(), inbox: [{ id: "a", place: "/w/app" }], files: { place: "/w/app", files: ["src/main.rs"], more: true } });
+    await renderScreen(<SessionScreen />, "/s/a", link);
+    fireEvent.change(draft(), { target: { value: "@mai" } });
+    expect(screen.getByText("Some files are not listed. Type more of the name.")).toBeTruthy();
+    fireEvent.change(draft(), { target: { value: "@zzz" } });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByText("No match among the files listed. Type the path.")).toBeTruthy();
   });
 });
 

@@ -23,6 +23,8 @@ export interface Completion {
   start: number;
   end: number;
   items: Item[];
+  /** Files only: the computer sent part of them, so a file may be missing. */
+  cut?: boolean;
 }
 
 /** The commands of a `commands` message, without the ones that make no sense. */
@@ -82,13 +84,23 @@ export function fileItems(files: string[], query: string): Item[] {
   return scored.slice(0, ROWS).map(([, f]) => ({ label: f, insert: `@${f} ` }));
 }
 
-/** The completion for the draft with the caret at `caret`, or null for none. */
-export function complete(text: string, caret: number, commands: Command[], files: string[] | null): Completion | null {
+/**
+ * The completion for the draft with the caret at `caret`, or null for none.
+ * `cut`: the files are only part of the project's.
+ */
+export function complete(text: string, caret: number, commands: Command[], files: string[] | null, cut = false): Completion | null {
   const w = wants(text, caret);
   if (!w) return null;
-  // A command is one word: a space after it ends the list.
-  const items = w.kind === "command" ? commandItems(commands, w.query) : files ? fileItems(files, w.query) : [];
-  return items.length ? { kind: w.kind, start: w.start, end: caret, items } : null;
+  if (w.kind === "command") {
+    // A command is one word: a space after it ends the list.
+    const items = commandItems(commands, w.query);
+    return items.length ? { kind: "command", start: w.start, end: caret, items } : null;
+  }
+  if (!files) return null;
+  const items = fileItems(files, w.query);
+  // With part of the files, no match is not "no such file": it is said.
+  if (!items.length && !cut) return null;
+  return { kind: "file", start: w.start, end: caret, items, cut };
 }
 
 /** The draft with `item` in place of the word, and where the caret goes after it. */

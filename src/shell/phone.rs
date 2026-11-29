@@ -1940,7 +1940,7 @@ impl Shell {
             let p = place.clone();
             let files = cx
                 .background_spawn(crate::guard::task(async move {
-                    crate::git::ls_files(&p).unwrap_or_default()
+                    crate::git::ls_all_files(&p).unwrap_or_default()
                 }))
                 .await;
             let msg = wire::phone_files_message(&place, files);

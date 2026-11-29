@@ -150,7 +150,10 @@ describe("reduce", () => {
   it("the files @ completes are kept until the session closes", () => {
     let s = opened(0, []);
     s = run(s, { type: "files", place: "/w/app", files: ["a.rs", 3 as never, "b/c.rs"] });
-    expect(s.files).toEqual({ place: "/w/app", files: ["a.rs", "b/c.rs"] });
+    expect(s.files).toEqual({ place: "/w/app", files: ["a.rs", "b/c.rs"], more: false });
+    // A cut list says so, for the composer to tell.
+    s = run(s, { type: "files", place: "/w/app", files: ["a.rs"], more: true });
+    expect(s.files?.more).toBe(true);
     expect(closeSession(s).files).toBeNull();
   });
 

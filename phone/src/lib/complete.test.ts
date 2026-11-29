@@ -34,4 +34,11 @@ describe("complete", () => {
     // No files yet: nothing to show.
     expect(complete("@a", 2, [], null)).toBeNull();
   });
+
+  it("says the files are cut, even when none of them match", () => {
+    expect(complete("@zz", 3, [], ["a.rs"])).toBeNull();
+    const c = complete("@zz", 3, [], ["a.rs"], true);
+    expect(c).toMatchObject({ kind: "file", items: [], cut: true });
+    expect(complete("@a", 2, [], ["a.rs"], true)?.items.map((i) => i.label)).toEqual(["a.rs"]);
+  });
 });

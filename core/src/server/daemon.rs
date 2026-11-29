@@ -3591,7 +3591,9 @@ impl Daemon {
                             let p = place.clone();
                             let files = cx
                                 .background_executor()
-                                .spawn(async move { crate::git::ls_files(&p).unwrap_or_default() })
+                                .spawn(
+                                    async move { crate::git::ls_all_files(&p).unwrap_or_default() },
+                                )
                                 .await;
                             let msg = wire::phone_files_message(&place, files);
                             let _ = this.update(cx, |this, _| this.transport.send(client, msg));

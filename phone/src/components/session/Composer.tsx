@@ -36,11 +36,13 @@ export interface ComposerProps {
   commands: Command[];
   /** Its project's files, for `@`; null until the computer sent them. */
   files: string[] | null;
+  /** The computer sent only part of the files. */
+  filesCut: boolean;
   /** `@` was typed and there are no files yet: ask the computer. */
   onNeedFiles: () => void;
 }
 
-export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmit, onCancel, onTakeBack, onResumeQueue, onOpenCuts, commands, files, onNeedFiles }: ComposerProps) {
+export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmit, onCancel, onTakeBack, onResumeQueue, onOpenCuts, commands, files, filesCut, onNeedFiles }: ComposerProps) {
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [writing, setWriting] = useState(false);
@@ -58,14 +60,14 @@ export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmi
     if (asking) onNeedFiles();
   }, [asking, onNeedFiles]);
   const completion = useMemo<Completion | null>(
-    () => (caret === null || word === dismissed ? null : complete(draft, caret, commands, files)),
-    [caret, draft, commands, files, word, dismissed],
+    () => (caret === null || word === dismissed ? null : complete(draft, caret, commands, files, filesCut)),
+    [caret, draft, commands, files, filesCut, word, dismissed],
   );
   const noteCaret = (ta: HTMLTextAreaElement) => setCaret(ta.selectionStart === ta.selectionEnd ? ta.selectionStart : null);
 
   const pick = (c: Completion, i: number) => {
     const ta = box.current;
-    if (!ta) return;
+    if (!ta || !c.items[i]) return;
     const next = accept(draft, c, c.items[i]);
     ta.value = next.text;
     ta.focus();
@@ -139,7 +141,7 @@ export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmi
             if (ev.key === "Escape" && completion) {
               ev.preventDefault();
               setDismissed(word);
-            } else if (ev.key === "Tab" && completion) {
+            } else if (ev.key === "Tab" && completion?.items.length) {
               // A hardware keyboard: Tab takes the first row, as on the desktop.
               ev.preventDefault();
               pick(completion, 0);
@@ -191,13 +193,18 @@ export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmi
 function Completions({ completion: c, onPick }: { completion: Completion; onPick: (i: number) => void }) {
   return (
     // A tap on the list must not take the keyboard down.
-    <div className={`completions ${c.kind}`} role="listbox" aria-label={c.kind === "command" ? "Commands" : "Files"} onMouseDown={(ev) => ev.preventDefault()}>
-      {c.items.map((item, i) => (
-        <button key={item.label} type="button" role="option" aria-selected={i === 0} className="crow" onClick={() => onPick(i)}>
-          <span className="clabel">{item.label}</span>
-          {item.detail ? <span className="cdetail">{item.detail}</span> : null}
-        </button>
-      ))}
+    <div className={`completions ${c.kind}`} onMouseDown={(ev) => ev.preventDefault()}>
+      {c.cut ? <p className="cnote">{c.items.length ? "Some files are not listed. Type more of the name." : "No match among the files listed. Type the path."}</p> : null}
+      {c.items.length ? (
+        <div className="clist" role="listbox" aria-label={c.kind === "command" ? "Commands" : "Files"}>
+          {c.items.map((item, i) => (
+            <button key={item.label} type="button" role="option" aria-selected={i === 0} className="crow" onClick={() => onPick(i)}>
+              <span className="clabel">{item.label}</span>
+              {item.detail ? <span className="cdetail">{item.detail}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

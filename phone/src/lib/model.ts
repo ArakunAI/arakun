@@ -149,7 +149,7 @@ export interface LinkState {
   // The rest belongs to the open session and goes when it closes.
   commands: unknown[];
   /** The files `@` completes in the open session's folder, once asked for. */
-  files: { place: string; files: string[] } | null;
+  files: { place: string; files: string[]; more: boolean } | null;
   subagents: Subagent[];
   /** The subagent whose transcript is open, kept live by the computer. */
   subagent: SubagentTranscript | null;
@@ -319,7 +319,7 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       return forOpen(s, msg) ? { ...s, commands: msg.commands } : s;
     case "files":
       if (!s.session || !Array.isArray(msg.files)) return s;
-      return { ...s, files: { place: msg.place, files: msg.files.filter((f) => typeof f === "string") } };
+      return { ...s, files: { place: msg.place, files: msg.files.filter((f) => typeof f === "string"), more: msg.more === true } };
     case "subagents":
       return forOpen(s, msg) && Array.isArray(msg.subagents) ? { ...s, subagents: msg.subagents } : s;
     case "subagent_entries": {

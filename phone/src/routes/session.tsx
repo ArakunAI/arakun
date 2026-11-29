@@ -71,7 +71,7 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
   const raw = useLink((st) => st.commands);
   const commands = useMemo(() => readCommands(raw), [raw]);
   const got = useLink((st) => st.files);
-  const files = place && got?.place === place ? got.files : null;
+  const mine = place && got?.place === place ? got : null;
   const asked = useRef<string | null>(null);
   useEffect(() => {
     if (!connected) asked.current = null;
@@ -81,7 +81,7 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
     asked.current = place;
     link.send({ type: "list_files", place });
   }, [link, place, connected]);
-  return { commands, files, onNeedFiles };
+  return { commands, files: mine?.files ?? null, filesCut: mine?.more ?? false, onNeedFiles };
 }
 
 type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | null;
