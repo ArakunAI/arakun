@@ -78,7 +78,9 @@ Usage:
   arakun --version             print the version (needs no running Arakun)
   arakun <dir> | add [dir]     add a project (or switch to it) and show it;
                                starts Arakun when it is not running
-  arakun browse [-s] <url>     open a browser tab (a path opens as file://)
+  arakun browse [-s | -b] <url>
+                               open a browser tab (a path opens as file://); -b
+                               adds it without switching to it
   arakun open [-s] <file[:N]>  open a file tab, at line N
   arakun palette               bring the window up with Ctrl+K open (bind it to
                                a global key, such as Super+K)
