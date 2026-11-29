@@ -141,6 +141,10 @@ pub struct ArtifactsView {
     /// The file name of the artifact `sharing` is about: with another one on
     /// screen, the row closes.
     share_for: String,
+    /// The service and session `sharing` and `access` belong to. Under
+    /// another account, or signed out, both are forgotten.
+    share_session: Option<(String, String)>,
+    _account: Subscription,
     _watch: gpui::Task<()>,
 }
 
@@ -213,6 +217,20 @@ struct Access {
     /// Asking, or reading where it stands.
     busy: bool,
     error: Option<String>,
+}
+
+/// What a call about the Share row was made for. Its answer counts only while
+/// all three still hold: the row was not put in another state, the same
+/// artifact is on screen, and the same account is signed in.
+struct Ticket {
+    turn: u64,
+    file: String,
+    session: (String, String),
+}
+
+/// Whether the answer to `ticket` is still about what is on screen.
+fn holds(ticket: &Ticket, turn: u64, file: &str, session: Option<&(String, String)>) -> bool {
+    ticket.turn == turn && ticket.file == file && session == Some(&ticket.session)
 }
 
 /// What sharing is, for an account that has never used it.
@@ -297,6 +315,12 @@ impl ArtifactsView {
                 }
             }
         });
+        // A link belongs to the account that made it: under another one, or
+        // signed out, the row closes and the request is read again.
+        let account = cx.observe(&teams, |v, teams, cx| {
+            let now = teams.read(cx).session();
+            v.account_changed(now, cx);
+        });
         let mut view = Self {
             entries: Vec::new(),
             selected: 0,
@@ -316,6 +340,8 @@ impl ArtifactsView {
             access: Access::default(),
             share_turn: 0,
             share_for: String::new(),
+            share_session: None,
+            _account: account,
             _watch: watch,
         };
         view.reload();
@@ -616,9 +642,42 @@ impl ArtifactsView {
     /// call started before it answers is dropped.
     fn set_sharing(&mut self, sharing: Sharing, cx: &mut Context<Self>) {
         self.share_turn += 1;
-        self.share_for = (self.entries.get(self.selected)).map_or_else(String::new, Entry::file);
+        self.share_for = self.on_screen();
+        self.share_session = self.teams.read(cx).session();
         self.sharing = sharing;
         cx.notify();
+    }
+
+    /// The file name of the artifact on screen, or nothing.
+    fn on_screen(&self) -> String {
+        (self.entries.get(self.selected)).map_or_else(String::new, Entry::file)
+    }
+
+    /// The account signed in changed, or signed out: what the row shows was
+    /// the other account's.
+    fn account_changed(&mut self, now: Option<(String, String)>, cx: &mut Context<Self>) {
+        if self.share_session == now {
+            return;
+        }
+        self.share_turn += 1;
+        self.share_session = now;
+        self.sharing = Sharing::Idle;
+        self.access = Access::default();
+        cx.notify();
+    }
+
+    /// A ticket for a call made now, with `session`.
+    fn ticket(&self, session: (String, String)) -> Ticket {
+        Ticket {
+            turn: self.share_turn,
+            file: self.on_screen(),
+            session,
+        }
+    }
+
+    fn ticket_holds(&self, ticket: &Ticket, cx: &Context<Self>) -> bool {
+        let session = self.teams.read(cx).session();
+        holds(ticket, self.share_turn, &self.on_screen(), session.as_ref())
     }
 
     /// The Share button: asks first, or says what stands in the way.
@@ -648,7 +707,7 @@ impl ArtifactsView {
             Entry::Starter { starter, .. } => Job::Source(starter.source),
         };
         self.set_sharing(Sharing::Busy, cx);
-        let turn = self.share_turn;
+        let ticket = self.ticket((base.clone(), session.clone()));
         cx.spawn(async move |this, cx| {
             let result = match job.bytes(cx).await {
                 Ok(page) => {
@@ -667,7 +726,21 @@ impl ArtifactsView {
                 Err(e) => Err(cloud::Error::Refused(e)),
             };
             let _ = this.update(cx, |v, cx| {
-                if v.share_turn != turn {
+                if !v.ticket_holds(&ticket, cx) {
+                    // The row closed, another artifact is on screen or
+                    // another account is signed in. Nobody saw this link, so
+                    // it is taken down rather than left open and unlisted.
+                    if let Ok(share) = result {
+                        let (base, session) = ticket.session.clone();
+                        cx.background_spawn(async move {
+                            let _ = cloud::unshare_artifact(&base, &session, &share.id);
+                        })
+                        .detach();
+                    }
+                    // Still this call's row: "Sharing…" must not stay.
+                    if v.share_turn == ticket.turn {
+                        v.set_sharing(Sharing::Idle, cx);
+                    }
                     return;
                 }
                 match result {
@@ -717,14 +790,14 @@ impl ArtifactsView {
         *removing = true;
         *error = None;
         let id = share.id.clone();
-        let turn = self.share_turn;
+        let ticket = self.ticket((base.clone(), session.clone()));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move { cloud::unshare_artifact(&base, &session, &id) })
                 .await;
             let _ = this.update(cx, |v, cx| {
-                if v.share_turn != turn {
+                if !v.ticket_holds(&ticket, cx) {
                     return;
                 }
                 match result {
@@ -758,6 +831,7 @@ impl ArtifactsView {
         self.access.busy = true;
         self.access.error = None;
         cx.notify();
+        let asked = (base.clone(), session.clone());
         cx.spawn(async move |this, cx| {
             let answer = cx
                 .background_spawn(async move {
@@ -779,6 +853,10 @@ impl ArtifactsView {
                 })
                 .await;
             let _ = this.update(cx, |v, cx| {
+                // An answer about another account's request says nothing here.
+                if v.teams.read(cx).session().as_ref() != Some(&asked) {
+                    return;
+                }
                 v.access.busy = false;
                 match answer {
                     Ok(access) => v.access.access = Some(access),
@@ -970,8 +1048,7 @@ impl Render for ArtifactsView {
         }
 
         // The Share row is about one artifact: with another on screen it closes.
-        let on_screen = (self.entries.get(self.selected)).map_or_else(String::new, Entry::file);
-        if !matches!(self.sharing, Sharing::Idle) && self.share_for != on_screen {
+        if !matches!(self.sharing, Sharing::Idle) && self.share_for != self.on_screen() {
             self.share_turn += 1;
             self.sharing = Sharing::Idle;
         }
@@ -1255,6 +1332,28 @@ mod tests {
         let declined = access("declined", Some(100 + 86_400 - 5), true);
         let line = access_line(Some(&declined), 100);
         assert!(line.ends_with("ask again in 1 day."), "{line}");
+    }
+
+    #[test]
+    fn an_answer_counts_only_for_the_row_artifact_and_account_it_was_asked_for() {
+        let me = (
+            "https://app.arakun.dev".to_string(),
+            "session-a".to_string(),
+        );
+        let other = (me.0.clone(), "session-b".to_string());
+        let ticket = Ticket {
+            turn: 3,
+            file: "a.html".into(),
+            session: me.clone(),
+        };
+        assert!(holds(&ticket, 3, "a.html", Some(&me)));
+        // The row was closed or changed since.
+        assert!(!holds(&ticket, 4, "a.html", Some(&me)));
+        // Another artifact is on screen: its row must not get this link.
+        assert!(!holds(&ticket, 3, "b.html", Some(&me)));
+        // Another account signed in, or none.
+        assert!(!holds(&ticket, 3, "a.html", Some(&other)));
+        assert!(!holds(&ticket, 3, "a.html", None));
     }
 
     #[test]
