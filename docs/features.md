@@ -1265,7 +1265,7 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   tile, hides the panel and keeps the strip. Any segment can be such a strip: set it
   to Strip instead of Fixed or Scroll. While this tab is open the sidebar is being arranged: it shows in full,
   every segment opens as a list with its outline and title, and a click on a piece or a title selects it instead of
-  opening it. The tab then shows its options (name, emoji, folding, Fixed, Scroll or Strip,
+  opening it. The tab then shows its options (a segment's or a link's name, folding, Fixed, Scroll or Strip,
   Ungroup, remove) and chips to add a group, a link, a command, a title, a separator,
   a spacer or what the sidebar does not hold yet, into the selected segment with a
   click (with nothing selected, into the segment that holds the most views), and selects what it added. The pieces among them (not Group, Link, Command or Title, which ask for more

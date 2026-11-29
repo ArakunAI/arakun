@@ -11,9 +11,7 @@ use gpui::Point;
 use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
-use crate::sidebar::{
-    BadgeMode, Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar, TitleAction,
-};
+use crate::sidebar::{Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar, TitleAction};
 
 /// What the right column is about.
 #[derive(Clone, Copy, PartialEq)]
@@ -25,8 +23,8 @@ pub(super) enum BuilderSel {
 /// The text fields of the right column, made for the current selection.
 pub(super) struct BuilderInputs {
     pub(super) sel: BuilderSel,
+    /// A segment's title, or a pin's.
     name: Entity<TextInput>,
-    emoji: Entity<TextInput>,
     /// A pin's URL, command or path.
     target: Option<Entity<TextInput>>,
     _subs: Vec<Subscription>,
@@ -139,7 +137,6 @@ const UNDO_KEEP: usize = 100;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Field {
     Name,
-    Emoji,
     /// A pin's URL, command or path, or a title's text.
     Target,
 }
@@ -350,7 +347,7 @@ impl Shell {
         self.builder.sel = Some(sel);
         self.builder.prompt = None;
         self.builder.history.settle();
-        let (name, emoji, target) = match sel {
+        let (name, target) = match sel {
             BuilderSel::Item(p) => {
                 let Some(item) = self.sidebar.get(p) else {
                     return;
@@ -368,27 +365,22 @@ impl Shell {
                     Piece::Title { text } => Some(text.clone()),
                     _ => None,
                 };
-                (
-                    item.label.clone().unwrap_or_default(),
-                    item.emoji.clone().unwrap_or_default(),
-                    target,
-                )
+                let name = match &item.piece {
+                    Piece::Pin { pin } => pin.title().to_string(),
+                    _ => String::new(),
+                };
+                (name, target)
             }
             BuilderSel::Section(s) => {
                 let Some(sec) = self.sidebar.sections.get(s) else {
                     return;
                 };
-                (sec.title.clone(), String::new(), None)
+                (sec.title.clone(), None)
             }
         };
         let name_input = cx.new(|cx| {
             let mut t = TextInput::new("Its own name", cx);
             t.set_text(name, cx);
-            t
-        });
-        let emoji_input = cx.new(|cx| {
-            let mut t = TextInput::new("An emoji, like 📌", cx);
-            t.set_text(emoji, cx);
             t
         });
         let target_input = target.map(|t| {
@@ -404,24 +396,19 @@ impl Shell {
                     let text = input.read(cx).text().to_string();
                     this.typed_edit(Field::Name, cx, |s| match sel {
                         BuilderSel::Item(p) => {
-                            if let Some(i) = s.get_mut(p) {
-                                i.label = Some(text).filter(|t| !t.trim().is_empty());
+                            if let Some(Item {
+                                piece: Piece::Pin { pin },
+                            }) = s.get_mut(p)
+                                // An empty title leaves nothing to click.
+                                && !text.trim().is_empty()
+                            {
+                                pin.set_title(text);
                             }
                         }
                         BuilderSel::Section(si) => {
                             if let Some(sec) = s.sections.get_mut(si) {
                                 sec.title = text;
                             }
-                        }
-                    });
-                }
-            }),
-            cx.subscribe(&emoji_input, move |this, input, ev: &InputEvent, cx| {
-                if let (InputEvent::Changed, BuilderSel::Item(p)) = (ev, sel) {
-                    let text = input.read(cx).text().trim().to_string();
-                    this.typed_edit(Field::Emoji, cx, |s| {
-                        if let Some(i) = s.get_mut(p) {
-                            i.emoji = Some(text).filter(|t| !t.is_empty());
                         }
                     });
                 }
@@ -460,7 +447,6 @@ impl Shell {
         self.builder.inputs = Some(BuilderInputs {
             sel,
             name: name_input,
-            emoji: emoji_input,
             target: target_input,
             _subs: subs,
         });
@@ -623,10 +609,10 @@ impl Shell {
             .flex()
             .flex_col()
             .child(panel_title(&item.piece.label()))
-            .child(field_label("Name"))
-            .child(ui::field().child(inputs.name.clone()))
-            .child(field_label("Emoji instead of the icon"))
-            .child(ui::field().child(inputs.emoji.clone()));
+            .when(matches!(item.piece, Piece::Pin { .. }), |d| {
+                d.child(field_label("Name"))
+                    .child(ui::field().child(inputs.name.clone()))
+            });
         if let Some(target) = &inputs.target {
             let label = match item.piece {
                 Piece::Pin {
@@ -643,40 +629,6 @@ impl Shell {
             out = out
                 .child(field_label(label))
                 .child(ui::field().child(target.clone()));
-        }
-        if let Piece::View { .. } = item.piece {
-            let mut seg = ui::segmented();
-            for (i, (mode, label)) in [
-                (BadgeMode::Count, "Count"),
-                (BadgeMode::Dot, "Dot"),
-                (BadgeMode::Urgent, "Urgent"),
-                (BadgeMode::Off, "Off"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                seg = seg.child(
-                    ui::segment(("sb-badge", i), None, label, item.badge == mode).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                if let Some(i) = s.get_mut(p) {
-                                    i.badge = mode;
-                                }
-                            })
-                        }),
-                    ),
-                );
-            }
-            out = out.child(field_label("Counter")).child(seg).child(
-                ui::switch_row("sb-busy", "Only when it has something", item.only_when_busy)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(i) = s.get_mut(p) {
-                                i.only_when_busy = !i.only_when_busy;
-                            }
-                        })
-                    })),
-            );
         }
         if let Piece::Projects {
             envs,
@@ -970,8 +922,8 @@ mod tests {
     fn typing_in_another_field_is_its_own_step() {
         let mut h = History::default();
         h.record_typed(titled("A"), Field::Name);
-        h.record_typed(titled("B"), Field::Emoji);
-        h.record_typed(titled("C"), Field::Emoji);
+        h.record_typed(titled("B"), Field::Target);
+        h.record_typed(titled("C"), Field::Target);
         // Back in the first field, a step again.
         h.record_typed(titled("D"), Field::Name);
         let titles: Vec<_> = std::iter::from_fn(|| h.step(false, &titled("now")))

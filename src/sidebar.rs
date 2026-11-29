@@ -209,6 +209,14 @@ impl Pin {
         }
     }
 
+    pub fn set_title(&mut self, text: String) {
+        match self {
+            Pin::Url { title, .. } | Pin::File { title, .. } | Pin::Command { title, .. } => {
+                *title = text
+            }
+        }
+    }
+
     pub fn icon(&self) -> &'static str {
         match self {
             Pin::Url { .. } => "globe",
@@ -463,58 +471,21 @@ impl Piece {
     }
 }
 
-/// How a row shows its count.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BadgeMode {
-    /// The number, whenever there is one.
-    #[default]
-    Count,
-    /// A dot instead of the number.
-    Dot,
-    /// Only when it is urgent (a failure, something waiting).
-    Urgent,
-    Off,
-}
-
-/// A piece where the user put it, with how they want it to look.
+/// A piece where the user put it. Layouts saved before had a name, an
+/// emoji, a counter style and "only when busy" per item; they load without.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     #[serde(flatten)]
     pub piece: Piece,
-    /// Shown instead of the piece's own name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    /// An emoji shown instead of the piece's icon.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub emoji: Option<String>,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub badge: BadgeMode,
-    /// Shown only while it has something to say (a count).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub only_when_busy: bool,
-}
-
-fn is_default<T: Default + PartialEq>(v: &T) -> bool {
-    *v == T::default()
 }
 
 impl Item {
     pub fn new(piece: Piece) -> Self {
-        Item {
-            piece,
-            label: None,
-            emoji: None,
-            badge: BadgeMode::Count,
-            only_when_busy: false,
-        }
+        Item { piece }
     }
 
     pub fn name(&self) -> String {
-        self.label
-            .clone()
-            .filter(|l| !l.trim().is_empty())
-            .unwrap_or_else(|| self.piece.label())
+        self.piece.label()
     }
 }
 
@@ -2157,7 +2128,18 @@ mod tests {
         assert_eq!(after(|s| s.truncate(s.len() - 1)), None);
         assert_eq!(after(|s| s[1].collapsible = false), None);
         assert_eq!(after(|s| s[0].items.swap(0, 1)), None);
-        assert_eq!(after(|s| s[0].items[0].label = Some("Mine".into())), None);
+    }
+
+    #[test]
+    fn an_item_saved_with_a_name_emoji_or_counter_loads_as_the_piece() {
+        let json = br#"{"sections": [{"items": [
+            {"type": "view", "view": "runs", "label": "Mine", "emoji": "x",
+             "badge": "dot", "only_when_busy": true}
+        ]}]}"#;
+        let s = Sidebar::parse(json).expect("parses");
+        let at = s.find(&Piece::view(View::Runs)).expect("kept");
+        assert_eq!(s.get(at), Some(&Item::new(Piece::view(View::Runs))));
+        assert_eq!(s.get(at).map(Item::name).as_deref(), Some("Runs"));
     }
 
     #[test]

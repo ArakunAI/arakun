@@ -869,7 +869,7 @@ impl Shell {
                 window,
                 |this, _, ev: &crate::arakun_teams::view::TeamsViewEvent, window, cx| match ev {
                     crate::arakun_teams::view::TeamsViewEvent::OpenProfile => {
-                        this.open_profile(None, window, cx);
+                        this.open_profile(window, cx);
                     }
                 },
             ),
@@ -2892,14 +2892,8 @@ impl Shell {
         cx.notify();
     }
 
-    /// The Profile dialog, with the name the rail's User row shows when
-    /// Customize set one.
-    pub(super) fn open_profile(
-        &mut self,
-        label: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// The Profile dialog.
+    pub(super) fn open_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::profile_dialog::{ProfileDialog, ProfileEvent};
         if self.modal_busy(cx) {
             return;
@@ -2908,7 +2902,7 @@ impl Shell {
         self.env_menu_open = false;
         let teams = self.teams.clone();
         let git = rail_blocks::git_identity().clone();
-        let dialog = cx.new(|cx| ProfileDialog::new(teams, label, git, window, cx));
+        let dialog = cx.new(|cx| ProfileDialog::new(teams, git, window, cx));
         let sub = cx.subscribe_in(
             &dialog,
             window,
@@ -3291,7 +3285,7 @@ impl Shell {
                 }
                 SettingsEvent::OpenProfile => {
                     this.close_modal(window, cx);
-                    this.open_profile(None, window, cx);
+                    this.open_profile(window, cx);
                 }
                 SettingsEvent::OpenPilot => {
                     this.close_modal(window, cx);
