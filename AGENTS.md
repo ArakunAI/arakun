@@ -43,7 +43,7 @@ assignee.
     only for the website, which lives in its own repository.
   - **Labels:** one type, Bug, Feature or Improvement, plus the `area:` label for
     the code it touches (`area: app`, `area: cloud`, `area: phone`, `area: browser`,
-    `area: iso`). Add `documentation` or `accessibility` when they fit. Leave
+    `area: artifacts`). Add `documentation` or `accessibility` when they fit. Leave
     `Migrated`, `enhancement` and `rust` alone; the GitHub sync sets them.
   - **Priority:** Urgent (`1`) when it is broken for people now: a crash, lost data,
     a security problem or a release blocker. High (`2`) for what comes next, such as a
@@ -109,8 +109,8 @@ Every commit message and pull request title follows
   `tools/conventional-commits.sh title "<title>"`.
 - One logical change per commit, and one fix or feature per pull request. Put unrelated
   cleanups in their own commit or pull request.
-- Fill in `.github/pull_request_template.md`. Under "How did you test this?", list the
-  commands you actually ran. Leave a checklist item unchecked if you did not run it.
+- Fill in `.github/pull_request_template.md`. Under "How did you test this?", list
+  only the commands you actually ran; CI runs the rest.
 - Always open a pull request as a draft: `gh pr create --draft --body-file -`. Run the
   checks below, wait for the checks it needs with `tools/wait-checks.sh`, then mark it
   ready with `gh pr ready`, never before. That script waits for the required checks, for

@@ -70,7 +70,7 @@ fn droid_readings(account: &Account, now: u64) -> Vec<Reading> {
                     who: "Droid",
                     label: format!("{name} · {label}"),
                     pct: b.current(now),
-                    reset: Some(account_view::reset_label(&b, now)),
+                    reset: Some(usage_card::reset_label(&b, now)),
                 })
         })
         .collect()
@@ -113,7 +113,7 @@ impl Shell {
     pub(super) fn check_limit_alerts(&mut self, cx: &mut Context<Self>) {
         let now = crate::account::unix_now();
         let mut readings = Vec::new();
-        if account_view::rail_shows(AgentKind::Claude) {
+        if usage_card::rail_shows(AgentKind::Claude) {
             if let Some(plan) = plan::latest() {
                 readings.extend(plan_readings(&plan, "Claude Code", now));
             }
@@ -126,15 +126,15 @@ impl Shell {
                 readings.extend(plan_readings(&borrowed, "Borrowed Claude seat", now));
             }
         }
-        if account_view::rail_shows(AgentKind::Droid) {
+        if usage_card::rail_shows(AgentKind::Droid) {
             readings.extend(droid_readings(self.account.read(cx), now));
         }
-        if account_view::rail_shows(AgentKind::OpenCode)
+        if usage_card::rail_shows(AgentKind::OpenCode)
             && let Some(go) = opencode_plan::latest()
         {
             readings.extend(plan_readings(&go, "OpenCode Go", now));
         }
-        if account_view::rail_shows(AgentKind::Devin)
+        if usage_card::rail_shows(AgentKind::Devin)
             && let Some(devin) = crate::agent::devin_plan::latest()
         {
             readings.extend(plan_readings(&devin, "Devin", now));

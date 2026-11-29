@@ -882,20 +882,23 @@ fn workdir(cwd: &Path) -> PathBuf {
 
 /// Blocking: the `market` message a server answers with. It holds the plugins
 /// its marketplaces offer, each saying whether it is installed, and the names
-/// of the MCP servers Claude has there. When the list cannot be read, it holds
-/// the last one read and says why.
+/// of the MCP servers Claude has there, with the health each had when last
+/// checked. When the list cannot be read, it holds the last one read and says
+/// why.
 pub fn report() -> Value {
     let home = launch::home();
     let (plugins, error) = match plugins(&home) {
         Ok(list) => (list, None),
         Err(e) => (cached_plugins().unwrap_or_default(), Some(format!("{e:#}"))),
     };
-    let servers: Vec<String> = super::claude_ext::load_quick(&home)
-        .servers
-        .into_iter()
-        .map(|s| s.name)
+    let listed = super::claude_ext::load_quick(&home).servers;
+    let servers: Vec<&str> = listed.iter().map(|s| s.name.as_str()).collect();
+    // From the last check there; older apps read only the names.
+    let health: Vec<Value> = listed
+        .iter()
+        .map(super::claude_ext::health_report)
         .collect();
-    json!({ "type": "market", "plugins": plugins, "servers": servers, "error": error })
+    json!({ "type": "market", "plugins": plugins, "servers": servers, "health": health, "error": error })
 }
 
 /// Blocking: installs a plugin on this machine, and says how it went (`market_done`).

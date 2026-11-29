@@ -258,9 +258,10 @@ sees the project's skills.
   answers. The agent gets a `secret-ref:` handle per field, never the value, and the
   transcript records only whether you saved, declined or the request was cancelled.
   A request is cancelled when you stop the run, send a new message, the turn ends,
-  or 10 minutes pass. Claude Code, Codex and Droid sessions on this computer have it
-  through Arakun's MCP server (`arakun mcp`, which Arakun starts for each session);
-  the phone and sessions on a server don't show the card yet. Saved values wait in
+  or 10 minutes pass. Claude Code, Codex and Droid sessions have it, on this computer
+  and on a server, through Arakun's MCP server (`arakun mcp`, which Arakun starts for
+  each session). The phone page and the iOS and Android apps show the card too, and
+  send what you type only over an encrypted connection. Saved values wait in
   the keyring for 24 hours or until a handle is used. Only Arakun's own tool
   `run_with_secrets` redeems a handle: it sets the value as an environment variable
   for one command and masks it in the output. A handle works once, in the project it
@@ -553,6 +554,19 @@ again after a week) in its [data folder](storage-and-env.md).
   Charts and diagrams in a reply (` ```chart ` and ` ```mermaid ` blocks) are drawn
   on the phone as they are in the app. **Code** shows the block's text, and **Open**
   shows the drawing full screen.
+  Pictures show where they belong: the photos in a prompt and the images in the
+  agent's replies on every phone, and on the page also the images a tool returned,
+  such as a screenshot. A tap opens one full screen. The iOS and Android apps render
+  a reply's headings, lists, quotes, code blocks and tables, and show a chart or
+  diagram as its code.
+  The page's box completes as the desktop's does: `/` as the first word lists the
+  session's commands, and `@` in any word the files of its project. When a project
+  has more files than fit, the list says some are missing.
+  On the page, a subagent's Task or Agent call shows as a card with its name, task,
+  state, run time and latest step. A tap opens its transcript, read-only, and a line
+  over the box says how many run on in the background.
+  The iOS and Android apps don't yet show subagents, a tool's images or charts, or
+  complete commands and files.
 
 ## More tabs
 
@@ -857,7 +871,7 @@ again after a week) in its [data folder](storage-and-env.md).
   server.codeium.com, the server `devin auth login` signed in with. It only reads that sign-in and
   never changes it. It sends it only to that provider's own host over https, never to
   a gateway set in `ANTHROPIC_BASE_URL`. Droid can also use a Factory API key you
-  connect in Arakun (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
+  connect in the Usage tab's Droid section (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
   to api.factory.ai. When Claude Code runs on CLIProxyAPI, add the proxy's management key in the
   tab to see the 5-hour and weekly limits of every Claude and Codex account behind it,
   how many still have room, and which ones the proxy holds back (cooling down, or
@@ -913,6 +927,9 @@ again after a week) in its [data folder](storage-and-env.md).
   details fills in three steps (the page opened, waiting for you in the browser, Claude
   Code gets the sign-in), with Open the page again and Cancel. It ends as Ready, or says
   why it failed with Try again. A server turned off in the folder has Turn back on.
+  With paired Computers, an MCP server's details list "Where your agents run": This
+  computer and each paired Computer, with the server's state there from its last check.
+  Arakun asks only the Computers that are connected; the others say Not connected.
   Browse › MCP servers
   also lists Arakun's own picks (Linear, Notion, Sentry and others), and a server found
   both there and in the MCP Registry, or added under another name for the same URL,
@@ -1249,18 +1266,18 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   Beside it a panel holds only the sessions, the full height, with New session at its
   foot. Point at a tile to see its name and a live line under it (Usage: 5h 46% · 7d
   21%; Sessions and Inbox: how many need you, failed or work). Ctrl+B, or the Sessions
-  tile, hides the panel and keeps the strip. Any segment can be such a strip: set it
-  to Strip instead of Fixed or Scroll. While this tab is open the sidebar is being arranged: it shows in full,
+  tile, hides the panel and keeps the strip. Any segment can be such a strip: turn on
+  "Tiles at the window's edge" in its options. While this tab is open the sidebar is being arranged: it shows in full,
   every segment opens as a list with its outline and title, and a click on a piece or a title selects it instead of
-  opening it. The tab then shows its options (name, emoji, folding, Fixed, Scroll or Strip,
-  Ungroup, remove) and chips to add a group, a title, a separator, a spacer or what the
-  sidebar does not hold yet, into the selected segment with a click (with nothing
-  selected, into the segment that holds the most views), and selects what it added.
+  opening it. The tab then shows its options (a segment's name, folding, tiles at the
+  window's edge, Ungroup, remove) and chips to add a group or what the sidebar does not
+  hold yet, into the selected segment with a click (with nothing selected, into the
+  segment that holds the most views), and selects what it added.
   Link…, Command… and This tab (the page or file on screen) pin it instead: pins show in
   the Pinned list at the top of the sidebar, with what you pinned in the palette (`Alt+P`),
   and are kept in `pins.json`. Right-click a pin there to move it or unpin it. A command
-  pin runs in a new terminal of the open environment. The pieces among them (not Group or
-  Title, which ask for more first) can also be dragged onto the sidebar where they should go. Pieces and segment
+  pin runs in a new terminal of the open environment. The pieces among them (not Group,
+  which asks for a name first) can also be dragged onto the sidebar where they should go. Pieces and segment
   titles drag into another order on the sidebar itself. The panel's header has undo
   and redo for these changes; what is typed into one field is one step. Done closes the panel, and "Customize sidebar…" in the
   palette or the sidebar's right-click menu opens this tab. After that menu hides a piece, ungroups

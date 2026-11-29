@@ -1282,14 +1282,6 @@ impl Shell {
             Target::Tasks,
         );
         add(
-            "account",
-            "gauge",
-            "Factory account and usage",
-            &[],
-            "Plan, usage and limits of the signed-in agents.",
-            Target::Account,
-        );
-        add(
             "customize",
             "paint-board",
             "Customize",
@@ -1550,7 +1542,6 @@ impl Shell {
             Target::ToggleFullScreen => window.toggle_fullscreen(),
             Target::Quit => cx.quit(),
             Target::ToggleSubagents => self.toggle_subagents(cx),
-            Target::Account => self.open_account(window, cx),
             Target::Settings => self.open_settings(window, cx),
             Target::SendFeedback => self.send_feedback(window, cx),
             #[cfg(feature = "coderlabs")]

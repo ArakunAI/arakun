@@ -7,7 +7,7 @@ use gpui::Point;
 
 use super::sidebar_builder::BuilderSel;
 use super::*;
-use crate::sidebar::{BadgeMode, Collapse, Item, Mode, Piece, Section, TitleAction, View};
+use crate::sidebar::{Collapse, Item, Mode, Piece, Section, View};
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
 /// something waiting on the user keeps its color, with a dot.
@@ -48,25 +48,18 @@ fn sessions_line(waiting: usize, failed: usize, working: usize, notices: usize) 
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn badge_pill(b: Badge, mode: BadgeMode) -> Option<gpui::Div> {
+fn badge_pill(b: Badge) -> gpui::Div {
     let dot = || div().flex_none().size(px(6.)).rounded_full().bg(b.color());
-    match mode {
-        BadgeMode::Off => None,
-        BadgeMode::Urgent if !b.urgent => None,
-        BadgeMode::Dot => Some(dot()),
-        _ => Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(crate::ui::sp(5.))
-                .when(b.color.is_some(), |d| d.child(dot()))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(ui::TEXT_XS))
-                .text_color(b.color())
-                .child(b.count.to_string()),
-        ),
-    }
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(5.))
+        .when(b.color.is_some(), |d| d.child(dot()))
+        .font_family(theme::FONT_MONO)
+        .text_size(px(ui::TEXT_XS))
+        .text_color(b.color())
+        .child(b.count.to_string())
 }
 
 /// The number on the Inbox button. Two characters at most fit its corner.
@@ -220,7 +213,7 @@ impl Shell {
         let line = match piece {
             Piece::Usage { .. } | Piece::View { view: View::Usage } => {
                 let seats = crate::agent::plan::latest_seats();
-                account_view::usage_summary(
+                usage_card::usage_summary(
                     self.account.read(cx),
                     seats.as_ref(),
                     crate::agent::opencode_plan::latest().as_ref(),
@@ -365,14 +358,6 @@ impl Shell {
         }
     }
 
-    fn run_title_action(&mut self, a: TitleAction, window: &mut Window, cx: &mut Context<Self>) {
-        match a {
-            TitleAction::New => self.open_new_dialog(window, cx),
-            TitleAction::NewSession => window.dispatch_action(Box::new(NewSession), cx),
-            TitleAction::NewTerminal => window.dispatch_action(Box::new(NewTerminal), cx),
-        }
-    }
-
     /// A change from the rail itself (folding a segment, hiding a row): it
     /// can be undone in the builder like any other.
     pub(super) fn edit_sidebar(
@@ -414,7 +399,7 @@ impl Shell {
             return false;
         };
         let section = &self.sidebar.sections[s];
-        !self.rail_narrow() && !section.row && !(section.collapsible && section.collapsed)
+        !self.rail_narrow() && !(section.collapsible && section.collapsed)
     }
 
     pub(super) fn rail_section_hidden(&self, section: &Section, cx: &App) -> bool {
@@ -446,7 +431,6 @@ impl Shell {
     /// The segments in the user's order. Fixed ones stay put; scrolling ones
     /// next to each other share one scroll between them.
     pub(super) fn render_rail_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let narrow = self.rail_narrow();
         let mut out: Vec<AnyElement> = Vec::new();
         let mut run: Vec<AnyElement> = Vec::new();
         let flush = |run: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>| {
@@ -467,9 +451,7 @@ impl Shell {
         };
         for (si, section) in self.sidebar.sections.iter().enumerate() {
             // Arranging, no segment hides: its title is how it is reached.
-            if (narrow && section.hide_in_icons)
-                || (!self.arranging() && self.rail_section_hidden(section, cx))
-            {
+            if !self.arranging() && self.rail_section_hidden(section, cx) {
                 continue;
             }
             // The strip is drawn beside the rest (`render_rail_strip`).
@@ -477,18 +459,17 @@ impl Shell {
                 continue;
             }
             let el = self.render_section(si, section, cx);
-            match section.mode {
-                Mode::Scroll => run.push(el),
-                Mode::Fixed | Mode::Strip => {
-                    flush(&mut run, &mut out);
-                    out.push(div().flex_none().child(el).into_any_element());
-                }
+            if section.scrolls() {
+                run.push(el);
+            } else {
+                flush(&mut run, &mut out);
+                out.push(div().flex_none().child(el).into_any_element());
             }
         }
         flush(&mut run, &mut out);
         // Nothing scrolls: the fixed segments still split top from bottom at
         // the first one past the middle, so the last sits at the bottom.
-        if !self.sidebar.sections.iter().any(|s| s.mode == Mode::Scroll) && out.len() > 1 {
+        if !self.sidebar.sections.iter().any(Section::scrolls) && out.len() > 1 {
             let last = out.pop().expect("len > 1");
             out.push(div().flex_1().into_any_element());
             out.push(last);
@@ -513,7 +494,7 @@ impl Shell {
         let badges: Vec<Badge> = shown
             .iter()
             .filter_map(|i| match i.piece {
-                Piece::View { view } if i.badge != BadgeMode::Off => self.view_badge(view, cx),
+                Piece::View { view } => self.view_badge(view, cx),
                 _ => None,
             })
             .filter(|b| b.count > 0)
@@ -537,18 +518,14 @@ impl Shell {
         let narrow = self.rail_narrow();
         let arranging = self.arranging();
         let folded = section.collapsible && section.collapsed && !narrow && !arranging;
-        // Narrowed, the rail is a column of icons already.
-        // Arranging, a row of icons is a list too: every piece can be reached.
-        let in_row = section.row && !narrow && !arranging;
         let mut body = div()
             .flex()
-            .when(in_row, |d| d.flex_row().flex_wrap().items_center())
-            .when(!in_row, |d| d.flex_col())
+            .flex_col()
             .gap(crate::ui::sp(1.))
             .px(crate::ui::sp(8.));
         if !folded {
-            // Narrowed or in a row, every piece is one icon, so Inbox keeps its own.
-            let pair = if narrow || in_row || arranging {
+            // Narrowed, every piece is one icon, so Inbox keeps its own.
+            let pair = if narrow || arranging {
                 None
             } else {
                 section.inbox_by_search()
@@ -566,7 +543,7 @@ impl Shell {
                             )
                         })
                     }
-                    _ => self.render_item((si, ii), item, in_row, cx),
+                    _ => self.render_item((si, ii), item, false, cx),
                 };
                 // Arranging, a piece that draws nothing now (empty, quiet)
                 // still gets a row, so it can be selected and moved.
@@ -576,7 +553,7 @@ impl Shell {
                 });
                 if let Some(el) = el {
                     body = body.child(if arranging {
-                        self.arrange_target(BuilderSel::Item((si, ii)), el, narrow || in_row, cx)
+                        self.arrange_target(BuilderSel::Item((si, ii)), el, narrow, cx)
                     } else {
                         el
                     });
@@ -593,6 +570,7 @@ impl Shell {
                 .items
                 .iter()
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
+        let new_button = section.has_new_button();
         // Arranging, every segment shows its title so it can be selected.
         let title = ((section.show_title || arranging) && !narrow).then(|| {
             let collapsible = section.collapsible;
@@ -609,11 +587,7 @@ impl Shell {
                 .h(px(28.))
                 .mx(px(8.))
                 .pl(crate::ui::sp(8.))
-                .pr(crate::ui::sp(if section.action.is_some() {
-                    3.
-                } else {
-                    8.
-                }))
+                .pr(crate::ui::sp(if new_button { 3. } else { 8. }))
                 .rounded(crate::ui::rad(8.))
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::text_subtle())
@@ -674,13 +648,18 @@ impl Shell {
                 .when(holds_tree, |d| {
                     d.child(self.tree_sort_button("rail-section-sort", cx))
                 })
-                .when_some(section.action, |d, a| {
+                .when(new_button, |d| {
                     d.child(
-                        super::rail::heading_button(("rail-section-action", si), a.label())
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        super::rail::heading_button(
+                            ("rail-section-action", si),
+                            "New session or project",
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.run_title_action(a, window, cx)
-                            })),
+                                this.open_new_dialog(window, cx)
+                            },
+                        )),
                     )
                 })
                 .on_mouse_down(
@@ -708,8 +687,6 @@ impl Shell {
             .flex()
             .flex_col()
             .py(crate::ui::sp(4.))
-            // Space, not a line, between sections.
-            .when(section.line_above, |d| d.mt(crate::ui::sp(10.)))
             // Arranging, each segment shows where it starts and ends.
             .when(arranging, |d| {
                 d.mx(crate::ui::sp(4.))
@@ -783,28 +760,9 @@ impl Shell {
             Piece::View { view } => self.subnav_view() == Some(view),
             _ => false,
         };
-        // Arranging, a quiet piece still shows, so it can be selected and
-        // moved; open, it shows too.
-        if item.only_when_busy
-            && badge.is_none()
-            && matches!(item.piece, Piece::View { .. })
-            && !self.arranging()
-            && !open
-        {
-            return None;
-        }
         let name = item.name();
-        let lead: AnyElement = match &item.emoji {
-            Some(e) => div()
-                .w(px(16.))
-                .text_size(px(ui::TEXT_MD))
-                .child(e.clone())
-                .into_any_element(),
-            // The chrome stays a step under the content: small, faint icons.
-            None => icon(item.piece.icon(), 15.)
-                .text_color(theme::text_faint())
-                .into_any_element(),
-        };
+        // The chrome stays a step under the content: small, faint icons.
+        let lead = icon(item.piece.icon(), 15.).text_color(theme::text_faint());
         let row_id = SharedString::from(match &item.piece {
             Piece::View { view } => view_id(*view).to_string(),
             _ => format!("rail-item-{}-{}", path.0, path.1),
@@ -895,7 +853,7 @@ impl Shell {
         let el = match &item.piece {
             Piece::View { view } => {
                 let view = *view;
-                let pill = badge.and_then(|b| badge_pill(b, item.badge));
+                let pill = badge.map(badge_pill);
                 let row = row(pill.map(|p| p.into_any_element()))
                     // Narrowed, a count shows as a dot on the icon.
                     .when(narrow && badge.is_some(), |d| {
@@ -1062,15 +1020,7 @@ impl Shell {
                     .picture(&login)
                     .filter(|_| !redacted)
                     .map(|p| p.to_path_buf());
-                // A name set in Customize wins over the login, as over the git name.
-                let shown = if redacted {
-                    "You".to_string()
-                } else {
-                    item.label
-                        .clone()
-                        .filter(|l| !l.is_empty())
-                        .unwrap_or(login)
-                };
+                let shown = if redacted { "You".to_string() } else { login };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
                     .map(|d| ui::labelled(d, gpui::Role::Button, shown.clone()))
@@ -1116,12 +1066,7 @@ impl Shell {
                         )
                         .child(icon("unfold-more", 12.).text_color(theme::text_subtle()))
                     })
-                    .on_click({
-                        let label = item.label.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_profile(label.clone(), window, cx)
-                        })
-                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1139,19 +1084,10 @@ impl Shell {
                 let (git_name, email) = git_identity();
                 let email = crate::redact::value(email);
                 // The avatar's letter would give the name away too.
-                let shown: String = if crate::redact::on() {
+                let shown: String = if crate::redact::on() || git_name.is_empty() {
                     "You".into()
                 } else {
-                    item.label
-                        .clone()
-                        .filter(|l| !l.is_empty())
-                        .unwrap_or_else(|| {
-                            if git_name.is_empty() {
-                                "You".into()
-                            } else {
-                                git_name.clone()
-                            }
-                        })
+                    git_name.clone()
                 };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
@@ -1195,12 +1131,7 @@ impl Shell {
                                 }),
                         )
                     })
-                    .on_click({
-                        let label = item.label.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_profile(label.clone(), window, cx)
-                        })
-                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1308,29 +1239,6 @@ impl Shell {
                     d.child(self.rail_mascot.clone())
                 })
                 .into_any_element(),
-            Piece::Separator => div()
-                .my(px(5.))
-                .mx(px(8.))
-                .h(px(1.))
-                .bg(theme::stroke())
-                .into_any_element(),
-            Piece::Title { text } => {
-                if narrow {
-                    return None;
-                }
-                div()
-                    .px(crate::ui::sp(8.))
-                    .pt(crate::ui::sp(6.))
-                    .pb(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::text_faint())
-                    .child(text.to_uppercase())
-                    .into_any_element()
-            }
-            // In a row it pushes what follows to the end.
-            Piece::Spacer if in_row => div().flex_1().into_any_element(),
-            Piece::Spacer => div().h(px(16.)).into_any_element(),
         };
         Some(el)
     }
@@ -1367,9 +1275,6 @@ impl Shell {
         } else {
             None
         };
-        if item.only_when_busy && badge.is_none() && !self.arranging() {
-            return None;
-        }
         let open = matches!(
             self.menu,
             Some(ContextMenu {
@@ -1377,20 +1282,12 @@ impl Shell {
                 ..
             })
         );
-        let lead: AnyElement = match &item.emoji {
-            Some(e) => div()
-                .text_size(px(ui::TEXT_MD))
-                .child(e.clone())
-                .into_any_element(),
-            None => icon(item.piece.icon(), 15.)
-                .text_color(if open {
-                    theme::content()
-                } else {
-                    theme::text_subtle()
-                })
-                .into_any_element(),
-        };
-        let mark = badge.and_then(|b| self.inbox_mark(b, item.badge));
+        let lead = icon(item.piece.icon(), 15.).text_color(if open {
+            theme::content()
+        } else {
+            theme::text_subtle()
+        });
+        let mark = badge.map(|b| self.inbox_mark(b));
         Some(
             div()
                 .id(view_id(View::Inbox))
@@ -1434,7 +1331,7 @@ impl Shell {
 
     /// The Inbox button's badge: a filled count on its top-right corner,
     /// ringed in the rail's ground so it stands off the button.
-    fn inbox_mark(&self, b: Badge, mode: BadgeMode) -> Option<gpui::Div> {
+    fn inbox_mark(&self, b: Badge) -> gpui::Div {
         let ground = self.rail_ground();
         let mark = div()
             .absolute()
@@ -1442,30 +1339,23 @@ impl Shell {
             .border_2()
             .border_color(ground)
             .bg(b.color());
-        match mode {
-            BadgeMode::Off => None,
-            BadgeMode::Urgent if !b.urgent => None,
-            BadgeMode::Dot => Some(mark.top(px(-2.)).right(px(-2.)).size(px(10.))),
-            _ => Some(
-                mark.top(px(-5.))
-                    .right(px(-5.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(px(17.))
-                    .min_w(px(17.))
-                    .px(crate::ui::sp(3.))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if b.color == Some(theme::needs_you()) {
-                        theme::on_accent()
-                    } else {
-                        theme::background()
-                    })
-                    .child(inbox_count_label(b.count)),
-            ),
-        }
+        mark.top(px(-5.))
+            .right(px(-5.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(17.))
+            .min_w(px(17.))
+            .px(crate::ui::sp(3.))
+            .font_family(theme::FONT_MONO)
+            .text_size(px(ui::TEXT_XS))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if b.color == Some(theme::needs_you()) {
+                theme::on_accent()
+            } else {
+                theme::background()
+            })
+            .child(inbox_count_label(b.count))
     }
 
     /// The rail's own color, which a mark on a corner is ringed in.
@@ -1478,7 +1368,7 @@ impl Shell {
 
     pub(super) fn render_usage_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
-        account_view::rail_card(
+        usage_card::rail_card(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
@@ -1498,7 +1388,7 @@ impl Shell {
     /// Plan usage as one row, for beside Settings.
     fn render_usage_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
-        account_view::rail_line(
+        usage_card::rail_line(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
@@ -1536,7 +1426,7 @@ impl Shell {
             let pill = self
                 .view_badge(view, cx)
                 .filter(|_| self.sidebar.style.badges)
-                .and_then(|b| badge_pill(b, BadgeMode::Count));
+                .map(badge_pill);
             panel = panel.child(
                 ui::menu_item(
                     SharedString::from(format!("more-{}", view_id(view))),
@@ -1673,7 +1563,7 @@ mod tests {
 
     #[test]
     fn a_segment_that_went_is_called_by_its_title() {
-        let mut s = Section::new("Tools", Mode::Scroll, vec![]);
+        let mut s = Section::new("Tools", vec![]);
         assert_eq!(section_gone(&s, "removed"), "Tools removed");
         s.title = " ".into();
         assert_eq!(section_gone(&s, "ungrouped"), "Segment ungrouped");

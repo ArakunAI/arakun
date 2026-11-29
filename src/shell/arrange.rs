@@ -293,7 +293,6 @@ impl Shell {
                 .map(Piece::view)
                 .filter(|p| self.rail_shows(p, cx)),
         );
-        pieces.extend([Piece::Separator, Piece::Spacer]);
         let chip = |id: SharedString, icon_name: &'static str, label: SharedString| {
             div()
                 .id(id)
@@ -338,11 +337,6 @@ impl Shell {
             .child(
                 chip("arr-cmd".into(), "computer-terminal01", "Command…".into()).on_click(
                     cx.listener(|this, _, window, cx| this.ask_pin(PinAsk::Command, window, cx)),
-                ),
-            )
-            .child(
-                chip("arr-title".into(), "pencil-edit01", "Title…".into()).on_click(
-                    cx.listener(|this, _, window, cx| this.ask_pin(PinAsk::Title, window, cx)),
                 ),
             );
         // "This tab" needs a project: with none there is no tab to pin.
@@ -408,7 +402,7 @@ impl Shell {
             });
         let selected: AnyElement = match (self.builder.sel, &self.builder.inputs) {
             (Some(BuilderSel::Item(p)), Some(inputs)) if inputs.sel == BuilderSel::Item(p) => {
-                self.render_item_options(p, inputs, cx).into_any_element()
+                self.render_item_options(p, cx).into_any_element()
             }
             (Some(BuilderSel::Section(s)), Some(inputs))
                 if inputs.sel == BuilderSel::Section(s) =>
@@ -426,7 +420,7 @@ impl Shell {
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_subtle())
                         .child(
-                            "Click a piece or a group's title in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Group, Link, Command and Title are added with a click.",
+                            "Click a piece or a group's title in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Group, Link and Command are added with a click.",
                         ),
                 )
                 .into_any_element(),

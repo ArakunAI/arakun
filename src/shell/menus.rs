@@ -370,7 +370,7 @@ impl Shell {
                 self.switch_agent(agent, window, cx);
             }
             MenuKey::Rail(agent) => {
-                account_view::set_rail_shows(agent, !account_view::rail_shows(agent));
+                usage_card::set_rail_shows(agent, !usage_card::rail_shows(agent));
                 self.save(cx);
             }
             MenuKey::OpenUsage => {
@@ -561,7 +561,7 @@ impl Shell {
                         ui::switch_row(
                             ("rail-usage-opt", i),
                             agent.label(),
-                            account_view::rail_shows(agent),
+                            usage_card::rail_shows(agent),
                         )
                         .when(self.menu_focus(i), |d| d.bg(theme::fill_hover()))
                         .on_click(cx.listener(

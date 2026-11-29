@@ -40,7 +40,6 @@ pub enum Target {
     MaximizeWindow,
     ToggleFullScreen,
     Quit,
-    Account,
     Settings,
     SendFeedback,
     #[cfg(feature = "coderlabs")]

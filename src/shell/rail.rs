@@ -554,10 +554,11 @@ impl Shell {
             if section.mode != crate::sidebar::Mode::Strip {
                 continue;
             }
+            // Usage, Settings and the account sit at the strip's foot.
+            let foot = section.items.iter().position(|i| i.piece.at_foot());
             for (ii, item) in section.items.iter().enumerate() {
-                if item.piece == crate::sidebar::Piece::Spacer {
+                if Some(ii) == foot {
                     col = col.child(div().flex_1().min_h(px(8.)));
-                    continue;
                 }
                 col = col.children(self.render_item((si, ii), item, true, cx));
             }

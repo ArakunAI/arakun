@@ -102,7 +102,6 @@ pub enum SettingsEvent {
     },
     /// Quit and start again, which installs the downloaded update.
     RestartToUpdate,
-    OpenAccount,
     /// Close Settings and open the feedback form.
     SendFeedback,
     /// Close Settings and open the Profile dialog, which has the GitHub sign-in.
@@ -1541,7 +1540,7 @@ impl SettingsDialog {
                 ));
                 let mut chips = div().flex().flex_wrap().items_center().gap(crate::ui::sp(6.));
                 for (i, agent) in AgentKind::WITH_PLAN.into_iter().enumerate() {
-                    let on = crate::account_view::rail_shows(agent);
+                    let on = crate::usage_card::rail_shows(agent);
                     chips = chips.child(
                         ui::chip((reg::entry(Id::UsageCard).key, i), agent.label(), on).on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(SettingsEvent::RailUsage(agent, !on));
@@ -1724,16 +1723,11 @@ impl SettingsDialog {
                         .into_any_element(),
                     );
                 }
-                if let Some(p) = &self.claude {
-                    let windows = p.windows_summary();
+                if self.claude.is_some() {
                     rows.push(
                         row(
                             "Plan limits",
-                            if windows.is_empty() {
-                                "No usage windows reported yet. The Usage tab keeps them live.".to_string()
-                            } else {
-                                format!("{windows} used. The Usage tab keeps them live, with reset times.")
-                            },
+                            "The Usage tab shows the 5-hour and weekly limits, with reset times.",
                             ui::button("set-claude-usage", "Open Usage", ButtonKind::Outline, true)
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenUsage)))
                                 .into_any_element(),
@@ -1862,12 +1856,12 @@ impl SettingsDialog {
                         row(
                             "Plan usage",
                             if self.droid {
-                                "Credits used this period, and the API key Arakun reads them with."
+                                "The Usage tab shows what the plan has left, and the API key Arakun reads it with."
                             } else {
-                                "Connect a Factory API key to see what your plan has left."
+                                "Connect a Factory API key in the Usage tab to see what your plan has left."
                             },
-                            ui::button("set-account", "Open", ButtonKind::Outline, true)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenAccount)))
+                            ui::button("set-droid-usage", "Open Usage", ButtonKind::Outline, true)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenUsage)))
                                 .into_any_element(),
                         )
                         .into_any_element(),

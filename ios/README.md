@@ -140,8 +140,14 @@ A pairing link opened from another app asks before it opens anything.
 - A session, live: messages, tool calls with their output, plans, thinking.
 - The photos in your prompts and the images the agent shows. Tap one to see it
   full screen, zoom in and share it.
+- Replies with their markdown: headings, lists, quotes, rules, code blocks (with a
+  copy button) and tables. A chart or diagram shows as its code.
 - Send a prompt (queued while the agent works), Stop, allow or deny a permission,
-  answer the agent's questions, load older entries.
+  answer the agent's questions, load older entries. With something written, Stop
+  becomes Stop and send. Queued prompts show over the box, each with Take back, and
+  Stop pauses them until Resume.
+- Give a secret the agent asks for, on its card: masked, and only over an encrypted
+  connection; otherwise only Decline.
 - Start a session in any place the computer offers, with the agent, model and
   reasoning you pick. The models and reasoning on offer are the ones the computer
   says that agent has there.
@@ -155,6 +161,9 @@ A pairing link opened from another app asks before it opens anything.
 - The files a session changed, turn by turn, and each diff.
 - Attach photos to a prompt or a new session, from the library or the camera.
   Each is sent at 1568 pixels on its longest side, as JPEG; up to 10 a prompt.
+
+Not yet: subagents, the images a tool returned, and completing `/` commands and
+`@` files in the box. The phone page has them.
 
 
 ## Notifications

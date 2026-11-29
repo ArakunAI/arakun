@@ -101,7 +101,6 @@ use rail::*;
 use titlebar::*;
 
 use crate::account::Account;
-use crate::account_view::{self, AccountDialog, AccountDialogEvent};
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci};
 #[cfg(feature = "coderlabs")]
@@ -110,6 +109,7 @@ use crate::customize_view::{CustomizeEvent, CustomizeTab, CustomizeView};
 use crate::dialogs::{CreateEnvDialog, DeleteEnvDialog, DialogEvent};
 use crate::explorer;
 use crate::git;
+use crate::git_watch;
 use crate::github::GitHub;
 use crate::highlight;
 use crate::input::{InputEvent, TextInput};
@@ -128,6 +128,7 @@ use crate::team_view::{TeamEvent, TeamView};
 use crate::terminal::{Terminal, TerminalEvent, TerminalView};
 use crate::theme;
 use crate::ui::{self, hover_icon, icon, icon_button};
+use crate::usage_card;
 
 gpui::actions!(
     arakun,
@@ -203,7 +204,6 @@ enum Modal {
     CreateEnv(Entity<CreateEnvDialog>),
     DeleteEnv(Entity<DeleteEnvDialog>),
     Command(Entity<crate::dialogs::CommandDialog>),
-    Account(Entity<AccountDialog>),
     /// The rail's User row: the GitHub sign-in and Teams.
     Profile(Entity<crate::profile_dialog::ProfileDialog>),
     Commit(Entity<crate::git_dialogs::CommitDialog>),
@@ -411,6 +411,12 @@ pub struct Shell {
     menu: Option<ContextMenu>,
     /// Polls `git status` of the visible environment while the window is active.
     poll: Option<Task<()>>,
+    /// Where the visible environment's watch sends its changes; set while `poll` runs.
+    git_watch_tx: Option<futures::channel::mpsc::UnboundedSender<git_watch::Signal>>,
+    /// Watches the visible environment, so `poll` reads its status only when it changed.
+    git_watch: Option<git_watch::GitWatch>,
+    /// The watch being set up in the background, and for which folder.
+    git_watch_start: Option<(std::path::PathBuf, Task<()>)>,
     /// When the last background `git fetch` ended, so the network is asked rarely.
     last_fetch: Option<Instant>,
     /// A background `git fetch` is running; one at a time.
@@ -767,6 +773,14 @@ enum SideDrag {
 }
 const POLL: Duration = Duration::from_secs(3);
 const POLL_IDLE: Duration = Duration::from_secs(15);
+/// With a working watch, the status is still read this often: it misses a chmod,
+/// and a filesystem may drop events.
+const POLL_WATCHED: Duration = Duration::from_secs(30);
+/// Changes come in bursts (a save, a checkout): read the status once they settle.
+const WATCH_SETTLE: Duration = Duration::from_millis(250);
+/// The least time between two status reads that the watch asks for, so an agent
+/// writing all the time does not keep git running.
+const WATCH_GAP: Duration = Duration::from_secs(1);
 /// A `git fetch` of the visible environment at most this often while the window is
 /// active, so the pull count notices commits pushed elsewhere.
 const FETCH_EVERY: Duration = Duration::from_secs(120);
@@ -827,10 +841,10 @@ impl Shell {
         theme::set_contrast(layout.contrast);
         theme::set_grays(layout.grays);
         crate::palettes::apply_saved();
-        account_view::set_rail_shows(AgentKind::Claude, layout.rail_usage[0]);
-        account_view::set_rail_shows(AgentKind::Droid, layout.rail_usage[1]);
-        account_view::set_rail_shows(AgentKind::OpenCode, layout.rail_usage[2]);
-        account_view::set_rail_shows(AgentKind::Devin, layout.rail_usage[3]);
+        usage_card::set_rail_shows(AgentKind::Claude, layout.rail_usage[0]);
+        usage_card::set_rail_shows(AgentKind::Droid, layout.rail_usage[1]);
+        usage_card::set_rail_shows(AgentKind::OpenCode, layout.rail_usage[2]);
+        usage_card::set_rail_shows(AgentKind::Devin, layout.rail_usage[3]);
         crate::ui::set_type_scale(layout.type_scale);
         if layout.ui_zoom != crate::ui_zoom::pct() {
             crate::ui_zoom::set_pct(layout.ui_zoom);
@@ -857,7 +871,7 @@ impl Shell {
                 window,
                 |this, _, ev: &crate::arakun_teams::view::TeamsViewEvent, window, cx| match ev {
                     crate::arakun_teams::view::TeamsViewEvent::OpenProfile => {
-                        this.open_profile(None, window, cx);
+                        this.open_profile(window, cx);
                     }
                 },
             ),
@@ -1001,6 +1015,9 @@ impl Shell {
             repo_slugs_read: None,
             menu: None,
             poll: None,
+            git_watch_tx: None,
+            git_watch: None,
+            git_watch_start: None,
             last_fetch: None,
             fetching: false,
             git_reads: Default::default(),
@@ -1492,10 +1509,10 @@ impl Shell {
             grays: theme::grays(),
             type_scale: crate::ui::type_scale(),
             rail_usage: [
-                account_view::rail_shows(AgentKind::Claude),
-                account_view::rail_shows(AgentKind::Droid),
-                account_view::rail_shows(AgentKind::OpenCode),
-                account_view::rail_shows(AgentKind::Devin),
+                usage_card::rail_shows(AgentKind::Claude),
+                usage_card::rail_shows(AgentKind::Droid),
+                usage_card::rail_shows(AgentKind::OpenCode),
+                usage_card::rail_shows(AgentKind::Devin),
             ],
             ui_zoom: crate::ui_zoom::pct(),
             window: self.window_state.clone(),
@@ -1666,6 +1683,7 @@ impl Shell {
         if !self.has_projects() {
             return;
         }
+        self.sync_git_watch(cx);
         let path = self.env().path.clone();
         self.refresh_status(&path, cx);
         if self.panel.tab == PanelTab::Explorer {
@@ -1677,6 +1695,8 @@ impl Shell {
     fn sync_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !window.is_window_active() || !self.has_projects() {
             self.poll = None;
+            self.git_watch_tx = None;
+            self.sync_git_watch(cx);
             return;
         }
         if self.poll.is_some() {
@@ -1684,7 +1704,13 @@ impl Shell {
         }
         self.maybe_fetch(cx);
         self.refresh_running(false, cx);
+        let (tx, mut changed) = futures::channel::mpsc::unbounded();
+        self.git_watch_tx = Some(tx);
+        self.sync_git_watch(cx);
         self.poll = Some(cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            use futures::future::Either;
+            let mut last_status = Instant::now();
             loop {
                 let wait = this
                     .update(cx, |this, _| {
@@ -1696,7 +1722,38 @@ impl Shell {
                         if busy { POLL } else { POLL_IDLE }
                     })
                     .unwrap_or(POLL_IDLE);
-                cx.background_executor().timer(wait).await;
+                let timer = cx.background_executor().timer(wait);
+                match futures::future::select(timer, changed.next()).await {
+                    Either::Left(_) => {}
+                    Either::Right((None, _)) => break,
+                    Either::Right((Some(first), _)) => {
+                        cx.background_executor().timer(WATCH_SETTLE).await;
+                        let gap = WATCH_GAP.saturating_sub(last_status.elapsed());
+                        if !gap.is_zero() {
+                            cx.background_executor().timer(gap).await;
+                        }
+                        let mut rescan = first == git_watch::Signal::Rescan;
+                        while let Ok(s) = changed.try_recv() {
+                            rescan |= s == git_watch::Signal::Rescan;
+                        }
+                        last_status = Instant::now();
+                        let alive = this.update(cx, |this, cx| {
+                            if rescan {
+                                this.git_watch = None;
+                                this.git_watch_start = None;
+                                this.sync_git_watch(cx);
+                            }
+                            if this.has_projects() {
+                                let path = this.env().path.clone();
+                                this.refresh_status(&path, cx);
+                            }
+                        });
+                        if alive.is_err() {
+                            break;
+                        }
+                        continue;
+                    }
+                }
                 let Some(path) = this
                     .update(cx, |this, _| {
                         this.has_projects().then(|| this.env().path.clone())
@@ -1707,7 +1764,16 @@ impl Shell {
                 };
                 if let Some(path) = path {
                     let _ = this.update(cx, |this, cx| {
-                        this.refresh_status(&path, cx);
+                        // In case the visible environment changed some other way.
+                        this.sync_git_watch(cx);
+                        let watched = this
+                            .git_watch
+                            .as_ref()
+                            .is_some_and(|w| w.dir == path && w.healthy());
+                        if !watched || last_status.elapsed() >= POLL_WATCHED {
+                            last_status = Instant::now();
+                            this.refresh_status(&path, cx);
+                        }
                         this.maybe_fetch(cx);
                         this.refresh_home(cx);
                         this.refresh_running(false, cx);
@@ -1715,6 +1781,49 @@ impl Shell {
                 }
             }
         }));
+    }
+
+    /// Points the watch at the visible environment, or stops it when the poll
+    /// is off or the environment is on a server, which watches nothing here.
+    fn sync_git_watch(&mut self, cx: &mut Context<Self>) {
+        let want = self
+            .git_watch_tx
+            .as_ref()
+            .filter(|_| self.has_projects())
+            .map(|_| self.env())
+            .filter(|e| e.remote.is_none() && !crate::model::Remote::is_path(&e.path))
+            .map(|e| e.path.clone());
+        if self.git_watch.as_ref().map(|w| &w.dir) == want.as_ref()
+            && self.git_watch_start.is_none()
+        {
+            return;
+        }
+        if want.is_some() && self.git_watch_start.as_ref().map(|(p, _)| p) == want.as_ref() {
+            return;
+        }
+        self.git_watch = None;
+        self.git_watch_start = None;
+        let (Some(dir), Some(tx)) = (want, self.git_watch_tx.clone()) else {
+            return;
+        };
+        let d = dir.clone();
+        let at = dir.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let watch = cx
+                .background_spawn(crate::guard::task(async move {
+                    git_watch::GitWatch::start(&d, tx)
+                }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.git_watch_start = None;
+                // Without one (a network share, too many folders) the poll
+                // keeps its old pace.
+                this.git_watch = watch.ok();
+                // What changed while the watch was set up.
+                this.refresh_status(&at, cx);
+            });
+        });
+        self.git_watch_start = Some((dir, task));
     }
 
     /// Fetches the visible environment's remotes in the background when the last
@@ -2796,14 +2905,8 @@ impl Shell {
         cx.notify();
     }
 
-    /// The Profile dialog, with the name the rail's User row shows when
-    /// Customize set one.
-    pub(super) fn open_profile(
-        &mut self,
-        label: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// The Profile dialog.
+    pub(super) fn open_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::profile_dialog::{ProfileDialog, ProfileEvent};
         if self.modal_busy(cx) {
             return;
@@ -2812,7 +2915,7 @@ impl Shell {
         self.env_menu_open = false;
         let teams = self.teams.clone();
         let git = rail_blocks::git_identity().clone();
-        let dialog = cx.new(|cx| ProfileDialog::new(teams, label, git, window, cx));
+        let dialog = cx.new(|cx| ProfileDialog::new(teams, git, window, cx));
         let sub = cx.subscribe_in(
             &dialog,
             window,
@@ -2829,27 +2932,6 @@ impl Shell {
             },
         );
         self.modal = Some((Modal::Profile(dialog), sub));
-        cx.notify();
-    }
-
-    fn open_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
-        self.env_menu_open = false;
-        let account = self.account.clone();
-        let dialog = cx.new(|cx| AccountDialog::new(account, window, cx));
-        let sub = cx.subscribe_in(
-            &dialog,
-            window,
-            |this, _, ev: &AccountDialogEvent, window, cx| match ev {
-                AccountDialogEvent::OpenUrl(url) => {
-                    let url = url.clone();
-                    this.close_modal(window, cx);
-                    this.open_url(url, window, cx);
-                }
-                AccountDialogEvent::Dismissed => this.close_modal(window, cx),
-            },
-        );
-        self.modal = Some((Modal::Account(dialog), sub));
         cx.notify();
     }
 
@@ -3098,7 +3180,7 @@ impl Shell {
             |this, _, ev: &SettingsEvent, window, cx| match ev {
                 SettingsEvent::Switched(id) => this.after_setting(*id, window, cx),
                 SettingsEvent::RailUsage(agent, on) => {
-                    account_view::set_rail_shows(*agent, *on);
+                    usage_card::set_rail_shows(*agent, *on);
                     this.save(cx);
                     cx.notify();
                 }
@@ -3203,10 +3285,6 @@ impl Shell {
                     this.restarting = true;
                     cx.quit();
                 }
-                SettingsEvent::OpenAccount => {
-                    this.close_modal(window, cx);
-                    this.open_account(window, cx);
-                }
                 SettingsEvent::SendFeedback => {
                     // Their own choice goes first, not a notice's earlier request.
                     this.survey.pending = None;
@@ -3220,7 +3298,7 @@ impl Shell {
                 }
                 SettingsEvent::OpenProfile => {
                     this.close_modal(window, cx);
-                    this.open_profile(None, window, cx);
+                    this.open_profile(window, cx);
                 }
                 SettingsEvent::OpenPilot => {
                     this.close_modal(window, cx);
@@ -4646,7 +4724,6 @@ impl Modal {
             Modal::CreateEnv(e) => e.clone().into(),
             Modal::DeleteEnv(e) => e.clone().into(),
             Modal::Command(e) => e.clone().into(),
-            Modal::Account(e) => e.clone().into(),
             Modal::Profile(e) => e.clone().into(),
             Modal::Commit(e) => e.clone().into(),
             Modal::GitConfirm(e) => e.clone().into(),
