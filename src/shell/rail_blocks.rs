@@ -7,7 +7,7 @@ use gpui::Point;
 
 use super::sidebar_builder::BuilderSel;
 use super::*;
-use crate::sidebar::{Collapse, Item, Mode, Piece, Pin, Section, View};
+use crate::sidebar::{Collapse, Item, Mode, Piece, Section, View};
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
 /// something waiting on the user keeps its color, with a dot.
@@ -355,27 +355,6 @@ impl Shell {
                 });
                 cx.notify();
             }
-        }
-    }
-
-    pub(super) fn open_pin(&mut self, pin: Pin, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.has_projects() {
-            self.open_picker(window, cx);
-            return;
-        }
-        match pin {
-            // An edited pin keeps its text as typed: give it a scheme as the
-            // address bar would, for the desktop's browser.
-            Pin::Url { url, .. } => {
-                self.open_url(crate::browser::url::from_input(&url), window, cx)
-            }
-            Pin::File { path, .. } => self.open_doc_tab(TabKind::File { path }, window, cx),
-            Pin::Command { command, .. } => self.spawn_terminal_command(
-                Some(crate::platform::run_then_shell(&command)),
-                true,
-                window,
-                cx,
-            ),
         }
     }
 
@@ -895,14 +874,6 @@ impl Shell {
                         this.open_view(view, ev.position(), window, cx)
                     }));
                 row.into_any_element()
-            }
-            Piece::Pin { pin } => {
-                let open = pin.clone();
-                row(None)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_pin(open.clone(), window, cx)
-                    }))
-                    .into_any_element()
             }
             // A menu button: named for screen readers, which never see the
             // icon-only rail's text, and reached with Tab.

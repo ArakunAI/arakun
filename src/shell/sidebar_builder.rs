@@ -11,7 +11,8 @@ use gpui::Point;
 use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
-use crate::sidebar::{Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar};
+use crate::palette::pins::Pin;
+use crate::sidebar::{Item, Mode, Path as ItemPath, Piece, Preset, Sidebar};
 
 /// What the right column is about.
 #[derive(Clone, Copy, PartialEq)]
@@ -23,10 +24,8 @@ pub(super) enum BuilderSel {
 /// The text fields of the right column, made for the current selection.
 pub(super) struct BuilderInputs {
     pub(super) sel: BuilderSel,
-    /// A segment's title, or a pin's.
+    /// A segment's title.
     name: Entity<TextInput>,
-    /// A pin's URL, command or path.
-    target: Option<Entity<TextInput>>,
     _subs: Vec<Subscription>,
 }
 
@@ -136,8 +135,6 @@ const UNDO_KEEP: usize = 100;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Field {
     Name,
-    /// A pin's URL, command or path, or a title's text.
-    Target,
 }
 
 /// The layouts to go back and forward to.
@@ -346,34 +343,18 @@ impl Shell {
         self.builder.sel = Some(sel);
         self.builder.prompt = None;
         self.builder.history.settle();
-        let (name, target) = match sel {
+        let name = match sel {
             BuilderSel::Item(p) => {
-                let Some(item) = self.sidebar.get(p) else {
+                if self.sidebar.get(p).is_none() {
                     return;
-                };
-                let target = match &item.piece {
-                    Piece::Pin {
-                        pin: Pin::Url { url, .. },
-                    } => Some(url.clone()),
-                    Piece::Pin {
-                        pin: Pin::Command { command, .. },
-                    } => Some(command.clone()),
-                    Piece::Pin {
-                        pin: Pin::File { path, .. },
-                    } => Some(path.display().to_string()),
-                    _ => None,
-                };
-                let name = match &item.piece {
-                    Piece::Pin { pin } => pin.title().to_string(),
-                    _ => String::new(),
-                };
-                (name, target)
+                }
+                String::new()
             }
             BuilderSel::Section(s) => {
                 let Some(sec) = self.sidebar.sections.get(s) else {
                     return;
                 };
-                (sec.title.clone(), None)
+                sec.title.clone()
             }
         };
         let name_input = cx.new(|cx| {
@@ -381,28 +362,12 @@ impl Shell {
             t.set_text(name, cx);
             t
         });
-        let target_input = target.map(|t| {
-            cx.new(|cx| {
-                let mut i = TextInput::new("", cx);
-                i.set_text(t, cx);
-                i
-            })
-        });
-        let mut subs = vec![
+        let subs = vec![
             cx.subscribe(&name_input, move |this, input, ev: &InputEvent, cx| {
                 if matches!(ev, InputEvent::Changed) {
                     let text = input.read(cx).text().to_string();
                     this.typed_edit(Field::Name, cx, |s| match sel {
-                        BuilderSel::Item(p) => {
-                            if let Some(Item {
-                                piece: Piece::Pin { pin },
-                            }) = s.get_mut(p)
-                                // An empty title leaves nothing to click.
-                                && !text.trim().is_empty()
-                            {
-                                pin.set_title(text);
-                            }
-                        }
+                        BuilderSel::Item(_) => {}
                         BuilderSel::Section(si) => {
                             if let Some(sec) = s.sections.get_mut(si) {
                                 sec.title = text;
@@ -412,39 +377,9 @@ impl Shell {
                 }
             }),
         ];
-        if let (Some(t), BuilderSel::Item(p)) = (&target_input, sel) {
-            subs.push(cx.subscribe(t, move |this, input, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Changed) {
-                    let text = input.read(cx).text().to_string();
-                    this.typed_edit(Field::Target, cx, |s| {
-                        if let Some(i) = s.get_mut(p) {
-                            match &mut i.piece {
-                                Piece::Pin {
-                                    pin: Pin::Url { url, title },
-                                } => {
-                                    *url = text.clone();
-                                    *title = url_title(&text);
-                                }
-                                Piece::Pin {
-                                    pin: Pin::Command { command, title },
-                                } => {
-                                    *command = text.clone();
-                                    *title = text.clone();
-                                }
-                                Piece::Pin {
-                                    pin: Pin::File { path, .. },
-                                } => *path = text.clone().into(),
-                                _ => {}
-                            }
-                        }
-                    });
-                }
-            }));
-        }
         self.builder.inputs = Some(BuilderInputs {
             sel,
             name: name_input,
-            target: target_input,
             _subs: subs,
         });
         cx.notify();
@@ -481,28 +416,17 @@ impl Shell {
                 let text = input.read(cx).text().trim().to_string();
                 this.builder.prompt = None;
                 if !text.is_empty() {
-                    let piece = match ask {
+                    match ask {
                         PinAsk::Url => {
                             let url = if text.contains("://") {
                                 text
                             } else {
                                 format!("https://{text}")
                             };
-                            Piece::Pin {
-                                pin: Pin::Url {
-                                    title: url_title(&url),
-                                    url,
-                                },
-                            }
+                            this.add_pin(Pin::url(url_title(&url), url), cx);
                         }
-                        PinAsk::Command => Piece::Pin {
-                            pin: Pin::Command {
-                                title: text.clone(),
-                                command: text,
-                            },
-                        },
-                    };
-                    this.add_piece(piece, cx);
+                        PinAsk::Command => this.add_pin(Pin::shell(text.clone(), text), cx),
+                    }
                 }
                 cx.notify();
             }
@@ -548,22 +472,39 @@ impl Shell {
         self.select(BuilderSel::Item((s, last)), cx);
     }
 
+    /// Pins a link, command or tab from the builder: to `pins.json` with
+    /// the palette's pins, drawn in the sidebar's Pinned block.
+    pub(super) fn add_pin(&mut self, pin: Pin, cx: &mut Context<Self>) {
+        let label = pin.label.clone();
+        let note = if self.pins.has(&pin.key()) {
+            format!("“{label}” is pinned already")
+        } else if self.pins.items.len() >= crate::palette::pins::MAX {
+            "Nine pins at most: unpin one first".into()
+        } else {
+            self.edit_pins(cx, |p| {
+                p.add(pin);
+            });
+            format!("Pinned “{label}” in the sidebar")
+        };
+        self.builder.flash = Some(note.into());
+        cx.notify();
+    }
+
     /// The tab on screen as a pin, when it is a page or a file.
     pub(super) fn tab_pin(&self) -> Option<Pin> {
         let env = self.env();
         let tab = self.strip.active().filter(|t| t.is_in(&env.path))?;
         match &tab.kind {
-            TabKind::Browser { url } if !url.is_empty() => Some(Pin::Url {
-                title: url_title(url),
-                url: url.to_string(),
-            }),
-            TabKind::File { path } => Some(Pin::File {
-                title: path.file_name().map_or_else(
+            TabKind::Browser { url } if !url.is_empty() => {
+                Some(Pin::url(url_title(url), url.to_string()))
+            }
+            TabKind::File { path } => Some(Pin::file(
+                path.file_name().map_or_else(
                     || path.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
                 ),
-                path: path.clone(),
-            }),
+                path,
+            )),
             _ => None,
         }
     }
@@ -594,7 +535,6 @@ impl Shell {
     pub(super) fn render_item_options(
         &self,
         p: ItemPath,
-        inputs: &BuilderInputs,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let Some(item) = self.sidebar.get(p).cloned() else {
@@ -603,28 +543,7 @@ impl Shell {
         let mut out = div()
             .flex()
             .flex_col()
-            .child(panel_title(&item.piece.label()))
-            .when(matches!(item.piece, Piece::Pin { .. }), |d| {
-                d.child(field_label("Name"))
-                    .child(ui::field().child(inputs.name.clone()))
-            });
-        if let Some(target) = &inputs.target {
-            let label = match item.piece {
-                Piece::Pin {
-                    pin: Pin::Url { .. },
-                } => "Opens",
-                Piece::Pin {
-                    pin: Pin::Command { .. },
-                } => "Runs",
-                Piece::Pin {
-                    pin: Pin::File { .. },
-                } => "File",
-                _ => "Text",
-            };
-            out = out
-                .child(field_label(label))
-                .child(ui::field().child(target.clone()));
-        }
+            .child(panel_title(&item.piece.label()));
         if let Piece::Projects {
             envs,
             changes,
@@ -863,20 +782,6 @@ mod tests {
             .map(|s| s.sections[0].title.clone())
             .collect();
         assert_eq!(titles, ["D", "C", "B", "A"]);
-    }
-
-    #[test]
-    fn typing_in_another_field_is_its_own_step() {
-        let mut h = History::default();
-        h.record_typed(titled("A"), Field::Name);
-        h.record_typed(titled("B"), Field::Target);
-        h.record_typed(titled("C"), Field::Target);
-        // Back in the first field, a step again.
-        h.record_typed(titled("D"), Field::Name);
-        let titles: Vec<_> = std::iter::from_fn(|| h.step(false, &titled("now")))
-            .map(|s| s.sections[0].title.clone())
-            .collect();
-        assert_eq!(titles, ["D", "B", "A"]);
     }
 
     #[test]

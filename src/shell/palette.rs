@@ -381,21 +381,25 @@ impl Shell {
         let Some(pin) = self.pins.items.get(n).cloned() else {
             return;
         };
-        if pin.kind == "file" {
-            self.run_palette_target(
-                Target::File {
-                    path: PathBuf::from(&pin.id),
-                    line: None,
-                },
-                window,
-                cx,
-            );
+        if let Some(target) = pin.target() {
+            self.run_palette_target(target, window, cx);
             return;
         }
         let key = pin.key();
         if let Some(item) = self.palette_items(cx).into_iter().find(|i| i.key == key) {
             self.run_palette_target(item.target, window, cx);
         }
+    }
+
+    /// A change to the pins from outside the palette: saved, and drawn.
+    pub(super) fn edit_pins(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut palette::pins::Pins),
+    ) {
+        f(&mut self.pins);
+        self.pins.save();
+        cx.notify();
     }
 
     pub(super) fn palette_seed(&self, cx: &App) -> Seed {
@@ -1578,6 +1582,14 @@ impl Shell {
                 self.save(cx);
             }
             Target::Url(url) => self.open_url(url, window, cx),
+            // A terminal needs an environment to run in.
+            Target::Shell(_) if !self.has_projects() => self.open_picker(window, cx),
+            Target::Shell(command) => self.spawn_terminal_command(
+                Some(crate::platform::run_then_shell(&command)),
+                true,
+                window,
+                cx,
+            ),
             Target::Setting(s) => self.flip_setting(s, window, cx),
             Target::OpenSetting(id) => {
                 crate::settings_view::start_on_setting(id);
@@ -2152,10 +2164,10 @@ impl Shell {
                         .iter()
                         .find(|v| v.label().eq_ignore_ascii_case(&p.id));
                     let icon = match p.kind.as_str() {
+                        _ if p.own_icon().is_some() => p.own_icon().unwrap_or("pin"),
                         "view" if view.is_some() => view.map_or("pin", |v| v.icon()),
                         "session" => "message01",
                         "pull" => "git-pull-request",
-                        "file" => "folder01",
                         "view" => "dashboard-square01",
                         "branch" => "git-branch",
                         "project" => "folder01",
@@ -2165,7 +2177,7 @@ impl Shell {
                         "person" => "user",
                         _ => "pin",
                     };
-                    div()
+                    let row = div()
                         .id(("rail-pin", n))
                         .flex()
                         .items_center()
@@ -2191,6 +2203,17 @@ impl Shell {
                         })
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.open_pinned(n, window, cx)),
+                        );
+                    crate::ui::labelled(row, gpui::Role::Button, p.label.clone())
+                        .on_mouse_down(
+                            gpui::MouseButton::Right,
+                            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                this.menu = Some(ContextMenu {
+                                    target: MenuTarget::Pin(n),
+                                    at: ev.position,
+                                });
+                                cx.notify();
+                            }),
                         )
                         .into_any_element()
                 }))

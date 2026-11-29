@@ -96,13 +96,6 @@ pub enum TabKind {
     Team,
 }
 
-/// A mono: a canned prompt that starts a new session.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub struct Snippet {
-    pub name: String,
-    pub body: String,
-}
-
 /// A saved task of a project: a shell command run in a terminal, or a prompt
 /// an agent works on in a new session; by hand or on a schedule.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -1452,9 +1445,6 @@ pub struct Project {
     pub base: Option<String>,
     /// Scratch notes, shown by the Notes tab.
     pub notes: Vec<String>,
-    /// Canned prompts. Nothing shows them for now; they stay in the saved
-    /// state so they come back when the feature does.
-    pub monos: Vec<Snippet>,
     pub automations: Vec<Automation>,
     /// The order the user dragged its sessions into in the sidebar's tree
     /// (`tab_layout::Sort::Manual`), by id. A session not in it goes first.

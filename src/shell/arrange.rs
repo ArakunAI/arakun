@@ -343,11 +343,12 @@ impl Shell {
         if self.has_projects()
             && let Some(pin) = self.tab_pin()
         {
-            let piece = Piece::Pin { pin };
-            chips = chips.child(
-                chip("arr-tab".into(), piece.icon(), "This tab".into())
-                    .on_click(cx.listener(move |this, _, _, cx| this.add_piece(piece.clone(), cx))),
-            );
+            let icon = pin.own_icon().unwrap_or("pin");
+            chips =
+                chips
+                    .child(chip("arr-tab".into(), icon, "This tab".into()).on_click(
+                        cx.listener(move |this, _, _, cx| this.add_pin(pin.clone(), cx)),
+                    ));
         }
         for (i, piece) in pieces.into_iter().enumerate() {
             let label: SharedString = piece.label().into();
@@ -401,7 +402,7 @@ impl Shell {
             });
         let selected: AnyElement = match (self.builder.sel, &self.builder.inputs) {
             (Some(BuilderSel::Item(p)), Some(inputs)) if inputs.sel == BuilderSel::Item(p) => {
-                self.render_item_options(p, inputs, cx).into_any_element()
+                self.render_item_options(p, cx).into_any_element()
             }
             (Some(BuilderSel::Section(s)), Some(inputs))
                 if inputs.sel == BuilderSel::Section(s) =>

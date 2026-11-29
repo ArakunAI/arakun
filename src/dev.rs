@@ -348,7 +348,7 @@ fn start(args: &[String]) -> Result<String, String> {
     let path = project.display().to_string();
     let state = serde_json::json!({
         "projects": [{
-            "path": path, "logo": 4906624, "art": 1, "setup": null, "notes": [], "monos": [],
+            "path": path, "logo": 4906624, "art": 1, "setup": null, "notes": [],
             "automations": [], "active_env": path,
             "envs": [{"path": path, "branch": "main", "is_main": true, "agent": "droid",
                       "settings": [], "sessions": []}],

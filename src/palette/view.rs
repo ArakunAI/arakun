@@ -735,7 +735,7 @@ impl Palette {
                             }
                             Some(Lead::Avatar(..)) => ("user", Tint::Neutral),
                             None if p.kind == "file" => ("folder01", Tint::Blue),
-                            None => ("pin", Tint::Neutral),
+                            None => (p.own_icon().unwrap_or("pin"), Tint::Neutral),
                         };
                         kit::pin_chip(
                             ElementId::NamedInteger("palette-pin".into(), i as u64),

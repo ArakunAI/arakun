@@ -1048,8 +1048,18 @@ impl Palette {
             .find(|i| i.key == pin.key())
             .cloned()
             .or_else(|| {
-                // Files pin by path; they are not in the seed.
-                (pin.kind == "file").then(|| file_item(Path::new(&pin.id), pin.label.clone(), None))
+                // Files, links and commands pin by what they open; they are
+                // not in the seed.
+                if pin.kind == "file" {
+                    return Some(file_item(Path::new(&pin.id), pin.label.clone(), None));
+                }
+                let target = pin.target()?;
+                Some(Item::new(
+                    pin.key(),
+                    Kind::Command,
+                    pin.label.clone(),
+                    target,
+                ))
             })
     }
 

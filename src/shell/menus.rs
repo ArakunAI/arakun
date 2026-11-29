@@ -1397,6 +1397,35 @@ impl Shell {
                         )),
                     );
             }
+            MenuTarget::Pin(n) => {
+                let last = self.pins.items.len().saturating_sub(1);
+                let key = self.pins.items.get(n).map(|p| p.key()).unwrap_or_default();
+                for (id, icon, label, delta, shown) in [
+                    ("cm-pin-up", "arrow-up01", "Move up", -1, n > 0),
+                    ("cm-pin-down", "arrow-down01", "Move down", 1, n < last),
+                ] {
+                    if !shown {
+                        continue;
+                    }
+                    let key = key.clone();
+                    panel = panel.child(ui::menu_item(id, icon, label, false, true).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.menu = None;
+                            this.edit_pins(cx, |p| {
+                                p.nudge(&key, delta);
+                            });
+                        }),
+                    ));
+                }
+                panel = panel.child(
+                    ui::menu_item("cm-pin-off", "pin-off", "Unpin", false, true).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.menu = None;
+                            this.edit_pins(cx, |p| p.items.retain(|x| x.key() != key));
+                        }),
+                    ),
+                );
+            }
             MenuTarget::Automations => {
                 if self.has_projects() {
                     let count = self.project().automations.len();
