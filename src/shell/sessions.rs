@@ -551,10 +551,11 @@ impl Shell {
             }
         };
         let id = strip.tabs[index].id;
-        let root = env_path.to_path_buf();
+        let (root, on_server) = self.artifacts_root(env_path);
+        let file = self.artifact_in_tab(env_path, file);
         self.views.artifacts.update(cx, |v, cx| {
-            v.set_root(root, cx);
-            v.show_file(file, cx);
+            v.set_root(root, on_server, cx);
+            v.show_file(&file, cx);
         });
         self.show_beside(env_path, id, window, cx);
         cx.notify();

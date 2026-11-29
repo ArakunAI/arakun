@@ -104,6 +104,7 @@ files! {
     own file PHONE = "phone.json", "The Phone tab's settings and pairings (the private keys are in the keyring)";
     own file SERVERS = "servers.json", "Servers the app is paired with or reaches through your account (Computers tab)";
     own file SERVERS_INBOX = "servers-inbox.json", "What each paired server listed last";
+    own folder SERVER_ARTIFACTS = "server-artifacts", "Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab";
     own file GITHUB = "github.json", "GitHub tab settings";
     own folder GITHUB_DRAFTS = "github/drafts", "Review drafts (GitHub tab)";
     own file PILOT = "pilot.json", "The PR agent's cards you saw and dealt with (arakun-pilot)";

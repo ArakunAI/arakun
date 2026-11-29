@@ -40,6 +40,7 @@ use crate::servers_view::{
 };
 
 mod account;
+mod artifacts;
 pub(super) use account::fixture_machines;
 mod cloud;
 mod files;
@@ -290,6 +291,8 @@ pub(super) struct ServersLink {
     error: Option<String>,
     /// The terminals open in servers' environments.
     terms: terms::Terms,
+    /// The copies of servers' `artifacts/` folders, for the Artifacts tab.
+    artifacts: artifacts::Copies,
     /// Whether new environments are spread across machines, and each one's preference.
     balance: Balance,
     /// Git asked of servers for their environments' Changes panels.
@@ -1228,6 +1231,7 @@ impl Shell {
             pair_sign_ins: false,
             error: None,
             terms: terms::Terms::new(window, cx),
+            artifacts: Default::default(),
             balance: balance::load(),
             git_asks: Default::default(),
             machines: Default::default(),
@@ -3433,7 +3437,9 @@ impl Shell {
                 if kind == "error" && link.git_asks.refused(id, &text(&msg, "message")) {
                     return;
                 }
-                if self.server_term_message(id, &msg, cx) || self.server_files_message(id, &msg, cx)
+                if self.server_term_message(id, &msg, cx)
+                    || self.server_files_message(id, &msg, cx)
+                    || self.server_artifacts_message(id, &msg, cx)
                 {
                     return;
                 }

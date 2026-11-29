@@ -3583,6 +3583,34 @@ impl Daemon {
                     }
                 }
             }
+            ClientMsg::ListArtifacts { place } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => {
+                        self.answer_off_thread(client, move || files::list_artifacts(&place), cx)
+                    }
+                    Err(e) => {
+                        let msg = json!({ "type": "artifacts", "place": place, "error": e });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
+            ClientMsg::ReadArtifact { place, path } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => self.answer_off_thread(
+                        client,
+                        move || files::read_artifact(&place, &path),
+                        cx,
+                    ),
+                    Err(e) => {
+                        let msg = json!({
+                            "type": "artifact_file", "place": place, "path": path, "error": e,
+                        });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
             ClientMsg::ListFiles { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
