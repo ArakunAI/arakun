@@ -160,6 +160,8 @@ pub struct TabState {
     favicon_page: RefCell<String>,
     /// Counts the page's icon lists: a download for an older list is ignored.
     favicon_round: Cell<u64>,
+    /// The page's accessibility tree, while a screen reader is on.
+    pub a11y: RefCell<super::a11y::PageTree>,
 }
 
 pub type Tab = Rc<TabState>;
@@ -190,6 +192,7 @@ impl TabState {
             favicon_queue: RefCell::new(VecDeque::new()),
             favicon_page: RefCell::new(String::new()),
             favicon_round: Cell::new(0),
+            a11y: RefCell::new(super::a11y::PageTree::default()),
         })
     }
 
@@ -542,12 +545,46 @@ pub struct Page {
     tab: Tab,
 }
 
-wrap_render_handler! {
-    pub struct RenderHandlerBuilder {
+wrap_accessibility_handler! {
+    pub struct AccessibilityHandlerBuilder {
         page: Page,
     }
 
+    impl AccessibilityHandler {
+        fn on_accessibility_tree_change(&self, value: Option<&mut cef::Value>) {
+            if let Some(json) = value.and_then(to_json) {
+                self.page.tab.a11y.borrow_mut().apply_tree_change(&json);
+                self.page.tab.dirty.set(true);
+            }
+        }
+
+        fn on_accessibility_location_change(&self, value: Option<&mut cef::Value>) {
+            if let Some(json) = value.and_then(to_json) {
+                self.page.tab.a11y.borrow_mut().apply_location_change(&json);
+                self.page.tab.dirty.set(true);
+            }
+        }
+    }
+}
+
+/// A CEF value as JSON, to read the accessibility handler's values without walking
+/// CEF's dictionaries one call at a time.
+fn to_json(value: &mut cef::Value) -> Option<Value> {
+    let text = userfree(write_json(Some(value), JsonWriterOptions::default()));
+    serde_json::from_str(&text).ok()
+}
+
+wrap_render_handler! {
+    pub struct RenderHandlerBuilder {
+        page: Page,
+        accessibility: AccessibilityHandler,
+    }
+
     impl RenderHandler {
+        fn accessibility_handler(&self) -> Option<AccessibilityHandler> {
+            Some(self.accessibility.clone())
+        }
+
         fn view_rect(&self, _browser: Option<&mut Browser>, rect: Option<&mut Rect>) {
             if let Some(rect) = rect {
                 let (w, h) = self.page.tab.view_size.get();
@@ -1297,7 +1334,7 @@ pub fn create_browser(url: &str, tab: &Tab) -> Option<Browser> {
     };
     let page = Page { tab: tab.clone() };
     let mut client = ClientBuilder::new(
-        RenderHandlerBuilder::new(page.clone()),
+        RenderHandlerBuilder::new(page.clone(), AccessibilityHandlerBuilder::new(page.clone())),
         DisplayHandlerBuilder::new(page.clone()),
         LifeSpanHandlerBuilder::new(page.clone()),
         LoadHandlerBuilder::new(page.clone()),
