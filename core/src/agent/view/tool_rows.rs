@@ -597,10 +597,13 @@ impl ThreadView {
                 }
             })
             .filter(|p| p.is_file());
-        // A page the agent wrote for the Artifacts tab opens there too.
-        let artifact = file
-            .clone()
-            .filter(|f| tool.kind == "edit" && !failed && crate::artifact::is_page(cwd, f));
+        // A page the agent wrote for the Artifacts tab opens there too, once
+        // the write is done: before, the page may be half written.
+        let artifact = file.clone().filter(|f| {
+            tool.kind == "edit"
+                && tool.status == ToolStatus::Completed
+                && crate::artifact::is_page(cwd, f)
+        });
 
         let status_icon = if failed {
             Some(icon("cancel01", 14.).text_color(red()).into_any_element())
