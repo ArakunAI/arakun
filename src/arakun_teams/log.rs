@@ -47,6 +47,7 @@ impl Kind {
 
 /// One entry, as it goes over the wire.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Entry {
     pub v: u8,
     pub team_id: String,
@@ -69,6 +70,10 @@ pub struct Entry {
     /// The subject's first device, for `create` and `add`.
     #[serde(default)]
     pub first_device: Option<String>,
+    /// That device's `enc_pub`, which its ID does not cover: pinning it
+    /// keeps a server from sealing team keys to a key of its own.
+    #[serde(default)]
+    pub first_enc_pub: Option<String>,
     pub sig: String,
 }
 
@@ -76,7 +81,7 @@ impl Entry {
     /// What the device signs, and what the next entry's `prev` hashes.
     pub fn signed(&self) -> String {
         format!(
-            "{PREFIX}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{PREFIX}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
             self.team_id,
             self.seq,
             self.prev,
@@ -87,6 +92,7 @@ impl Entry {
             self.subject,
             self.role.map_or("", role_word),
             self.first_device.as_deref().unwrap_or(""),
+            self.first_enc_pub.as_deref().unwrap_or(""),
         )
     }
 
@@ -106,13 +112,33 @@ fn role_word(role: Role) -> &'static str {
     }
 }
 
+/// A member's first device as the log pins it: both keys, since the ID
+/// derives from the `sig` key alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstDevice {
+    pub device_id: String,
+    pub enc_pub: String,
+}
+
+impl FirstDevice {
+    pub fn of(row: &DeviceRow) -> FirstDevice {
+        FirstDevice {
+            device_id: row.device_id.clone(),
+            enc_pub: row.enc_pub.clone(),
+        }
+    }
+}
+
 /// A change to sign, before it is an [`Entry`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     /// The signer starts the team, as its owner.
-    Create { first_device: String },
+    Create { first_device: FirstDevice },
     /// An admin approves a request: `subject` becomes a member.
-    Add { subject: u64, first_device: String },
+    Add {
+        subject: u64,
+        first_device: FirstDevice,
+    },
     /// An admin removes another member.
     Remove { subject: u64 },
     /// The signer leaves.
@@ -136,13 +162,24 @@ impl Change {
     fn of(e: &Entry) -> Result<Change, LogError> {
         let bad = |what| LogError::Malformed(e.seq, what);
         let device = || {
-            e.first_device
+            let device_id = e
+                .first_device
                 .clone()
                 .filter(|d| crypto::is_device_id(d))
-                .ok_or(bad("first_device"))
+                .ok_or(bad("first_device"))?;
+            let enc_pub = e
+                .first_enc_pub
+                .clone()
+                .filter(|k| {
+                    crypto::unb64(k).is_some_and(|p| {
+                        p.len() == 65 && p256::PublicKey::from_sec1_bytes(&p).is_ok()
+                    })
+                })
+                .ok_or(bad("first_enc_pub"))?;
+            Ok(FirstDevice { device_id, enc_pub })
         };
         let none = |c: Change| {
-            if e.first_device.is_some() {
+            if e.first_device.is_some() || e.first_enc_pub.is_some() {
                 Err(bad("first_device"))
             } else {
                 Ok(c)
@@ -172,7 +209,7 @@ impl Change {
 pub struct Member {
     pub role: Role,
     /// The first device the `create` or `add` that let them in named.
-    pub first_device: String,
+    pub first_device: FirstDevice,
 }
 
 /// The newest entry a client has checked: it keeps this and refuses a log
@@ -350,7 +387,7 @@ impl State {
 
     /// The signer's first device: the one this entry names for a `create`,
     /// else the one the log pinned for them.
-    fn root_of(&self, by: u64, change: &Change) -> Option<String> {
+    fn root_of(&self, by: u64, change: &Change) -> Option<FirstDevice> {
         match change {
             Change::Create { first_device } => Some(first_device.clone()),
             _ => self.member(by).map(|m| m.first_device.clone()),
@@ -384,7 +421,7 @@ impl State {
         let root = self.root_of(entry.by, &change);
         let rows = devices.get(&entry.by).map_or(&[][..], Vec::as_slice);
         let key = root
-            .map(|root| trusted_devices_from(entry.by, rows, &root))
+            .map(|root| trusted_devices_from(entry.by, rows, &root.device_id, &root.enc_pub))
             .and_then(|t| t.into_iter().find(|d| d.device_id == entry.device))
             .and_then(|d| crypto::unb64(&d.sig_pub));
         if !key.is_some_and(|k| crypto::verify(&k, &entry.signed(), &entry.sig)) {
@@ -411,7 +448,7 @@ impl State {
         let seq = self.next_seq();
         self.allows(seq, by, &change)?;
         let kind = change.kind();
-        let (subject, role, first_device) = match change {
+        let (subject, role, first) = match change {
             Change::Create { first_device } => (by, Some(Role::Owner), Some(first_device)),
             Change::Add {
                 subject,
@@ -420,6 +457,10 @@ impl State {
             Change::Remove { subject } => (subject, None, None),
             Change::Leave => (by, None, None),
             Change::Role { subject, role } => (subject, Some(role), None),
+        };
+        let (first_device, first_enc_pub) = match first {
+            Some(f) => (Some(f.device_id), Some(f.enc_pub)),
+            None => (None, None),
         };
         let mut entry = Entry {
             v: crypto::V,
@@ -437,6 +478,7 @@ impl State {
             subject,
             role,
             first_device,
+            first_enc_pub,
             sig: String::new(),
         };
         entry.sig = device.sign(&entry.signed());
@@ -520,7 +562,7 @@ mod tests {
                 devices: HashMap::new(),
             };
             team.know(owner);
-            let first_device = owner.first.id().into();
+            let first_device = FirstDevice::of(&owner.rows[0]);
             team.ok(owner, Change::Create { first_device });
             team
         }
@@ -551,7 +593,7 @@ mod tests {
 
         fn add(&mut self, admin: &Person, p: &Person) {
             self.know(p);
-            let first_device = p.first.id().into();
+            let first_device = FirstDevice::of(&p.rows[0]);
             self.ok(
                 admin,
                 Change::Add {
@@ -595,7 +637,7 @@ mod tests {
             &later,
             Change::Add {
                 subject: m.id,
-                first_device: m.first.id().into(),
+                first_device: FirstDevice::of(&m.rows[0]),
             },
         )
         .unwrap();
@@ -608,7 +650,10 @@ mod tests {
         assert_eq!(state.role(a.id), Some(Role::Admin));
         assert_eq!(state.role(m.id), None);
         assert_eq!(state.members().len(), 2);
-        assert_eq!(state.member(a.id).unwrap().first_device, a.first.id());
+        assert_eq!(
+            state.member(a.id).unwrap().first_device,
+            FirstDevice::of(&a.rows[0])
+        );
         assert_eq!(state.head().unwrap().seq, 4);
         // The wire form reads back as the same entries.
         let json = serde_json::to_string(&t.entries).unwrap();
@@ -631,21 +676,23 @@ mod tests {
             subject: 9002,
             role: Some(Role::Member),
             first_device: Some("BBBBBBBBBBBBBBBBBBBBBB".into()),
+            first_enc_pub: Some("BAAA".into()),
             sig: String::new(),
         };
         assert_eq!(
             e.signed(),
             "arakun-teams/v1/log|01JTEAM0000000000000000000|1|cHJldg|1795000000|9001|\
-             AAAAAAAAAAAAAAAAAAAAAA|add|9002|member|BBBBBBBBBBBBBBBBBBBBBB"
+             AAAAAAAAAAAAAAAAAAAAAA|add|9002|member|BBBBBBBBBBBBBBBBBBBBBB|BAAA"
         );
         let leave = Entry {
             kind: Kind::Leave,
             subject: 9001,
             role: None,
             first_device: None,
+            first_enc_pub: None,
             ..e.clone()
         };
-        assert!(leave.signed().ends_with("|leave|9001||"));
+        assert!(leave.signed().ends_with("|leave|9001|||"));
         // The hash is of the text alone, so another signature keeps it.
         let other = Entry {
             sig: "x".into(),
@@ -663,7 +710,7 @@ mod tests {
         t.know(&x);
         let add_x = Change::Add {
             subject: x.id,
-            first_device: x.first.id().into(),
+            first_device: FirstDevice::of(&x.rows[0]),
         };
         assert_eq!(
             refused(t.try_(&m, add_x.clone())),
@@ -675,7 +722,7 @@ mod tests {
         );
         let add_m = Change::Add {
             subject: m.id,
-            first_device: m.first.id().into(),
+            first_device: FirstDevice::of(&m.rows[0]),
         };
         assert_eq!(refused(t.try_(&o, add_m)), "already a member");
         assert_eq!(
@@ -694,7 +741,7 @@ mod tests {
             refused(t.try_(
                 &o,
                 Change::Create {
-                    first_device: o.first.id().into()
+                    first_device: FirstDevice::of(&o.rows[0])
                 }
             )),
             "only the first entry creates the team"
@@ -750,6 +797,20 @@ mod tests {
         let (o, a) = (person(1), person(2));
         let mut t = Team::new(&o);
         t.add(&o, &a);
+        // The server serves the pinned first device with another `enc`
+        // key: its ID still matches, but it is not the device the log pinned.
+        let mut swapped = o.rows.clone();
+        swapped[0].enc_pub = Device::generate().enc_pub().into();
+        let entry = t
+            .state
+            .sign(&o.first, o.id, 1, Change::Remove { subject: a.id })
+            .unwrap();
+        let served = HashMap::from([(o.id, swapped.clone())]);
+        assert_eq!(
+            t.state.apply(&entry, &served),
+            Err(LogError::BadSignature(2))
+        );
+        assert!(trusted_devices_from(o.id, &swapped, o.first.id(), o.first.enc_pub()).is_empty());
         // The server lists a second unendorsed device for the owner, and
         // has it sign: it is not the first device the log pinned.
         let fake = Device::generate();
@@ -819,6 +880,18 @@ mod tests {
             t.state.apply(&e, &t.devices),
             Err(LogError::Malformed(2, "first_device"))
         );
+        let mut e = t.entries[1].clone();
+        e.first_enc_pub = Some(crypto::b64([4u8; 65]));
+        let mut after_create = State::new(TEAM);
+        after_create.apply(&t.entries[0], &t.devices).unwrap();
+        assert_eq!(
+            after_create.apply(&e, &t.devices),
+            Err(LogError::Malformed(1, "first_enc_pub"))
+        );
+        // A field the protocol does not have is refused, not ignored.
+        let mut json = serde_json::to_value(&t.entries[1]).unwrap();
+        json["note"] = "hi".into();
+        assert!(serde_json::from_value::<Entry>(json).is_err());
         // A log must start with create.
         let mut first = t.entries[1].clone();
         first.seq = 0;

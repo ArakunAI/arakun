@@ -352,7 +352,8 @@ An entry:
 ```json
 { "v": 1, "team_id": "...", "seq": 4, "prev": "<hash of entry 3>", "at": 1795000000,
   "by": <github_id>, "device": "<device_id>", "kind": "add", "subject": <github_id>,
-  "role": "member", "first_device": "<device_id>", "sig": "..." }
+  "role": "member", "first_device": "<device_id>", "first_enc_pub": "...",
+  "sig": "..." }
 ```
 
 - `seq` is 0 for the first entry and one more for each entry after it. `prev` is
@@ -363,16 +364,21 @@ An entry:
 - `by` is the signer's `github_id` and `device` the signing device. `at` is the
   signer's clock, for display only.
 - `sig` = ECDSA by `device` over the UTF-8 bytes of
-  `arakun-teams/v1/log|<team_id>|<seq>|<prev>|<at>|<by>|<device>|<kind>|<subject>|<role>|<first_device>`,
-  with an empty string for a `role` or `first_device` the entry has none of.
+  `arakun-teams/v1/log|<team_id>|<seq>|<prev>|<at>|<by>|<device>|<kind>|<subject>|<role>|<first_device>|<first_enc_pub>`,
+  with an empty string for a field the entry has none of.
+- `first_device` and `first_enc_pub` pin the subject's first device by both its
+  keys. Its ID covers only its `sig` key, and nothing else signs a first device's
+  `enc` key, so without `first_enc_pub` a server could list the pinned device
+  with an `enc` key of its own and receive the team keys sealed to it.
 - `device` must be a device of `by` that chains by endorsement (see Devices) to
   `by`'s first device as the log pinned it: the `first_device` of the `create` or
-  `add` that let them in. For a `create`, it is the entry's own `first_device`.
-  A first device listed by the server but not pinned by the log does not count.
+  `add` that let them in, with the pinned `enc_pub`. For a `create`, it is the
+  entry's own first device. A first device listed by the server but not pinned
+  by the log, or listed with another `enc_pub`, does not count.
 
 The kinds, and what each needs of the team as the entries before it leave it:
 
-| `kind` | `subject` | `role` | `first_device` | Who signs, and when |
+| `kind` | `subject` | `role` | `first_device`, `first_enc_pub` | Who signs, and when |
 |---|---|---|---|---|
 | `create` | the signer | `owner` | the signer's | only entry 0, which every log starts with |
 | `add` | not a member | `member` | the new member's | an owner or admin; an approval |
@@ -380,13 +386,23 @@ The kinds, and what each needs of the team as the entries before it leave it:
 | `leave` | the signer | none | none | any member but the last owner |
 | `role` | a member, the signer included | any | none | an owner; the team keeps an owner |
 
-An entry with another field, or without one the table asks for, is refused.
+An entry without a field the table asks for, with one it says none of, or with
+any field not shown above, is refused: nothing outside the signed text may ride
+along.
 
 A client keeps the head it last checked (`seq` and hash) for each team and
 refuses a log that does not hold it: one that ends before it was rolled back, and
 one whose entry at that `seq` has another hash was forked. It shows either as an
-error on the team, not as a change of members. A client that joins later reads the
-whole log: a team has at most 25 members, so it stays short.
+error on the team, not as a change of members.
+
+The 25-member cap does not bound the log: every role change, and every member who
+leaves and comes back, adds an entry. So a team's log holds at most 10,000
+entries, and a change that would add one more is refused (`409`) until a later
+version adds checkpoints signed by an owner. An entry is about 400 bytes, so a
+full log is about 4 MB. A client reads it in pages of entries after a `seq`, keeps
+the state it replayed with the pinned head, and reads only what came after that
+head. Only a client that joins, or one that lost its local state, replays the
+whole log.
 
 Devices stay outside the log. A member's later devices chain to the first device
 the log pinned, as before; revoking a device
