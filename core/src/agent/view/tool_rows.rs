@@ -410,7 +410,7 @@ impl ThreadView {
     }
 
     /// The pictures a tool returned, such as a screenshot, as thumbnails
-    /// under its row; a click opens one full size. A server's session shows
+    /// under its row; a click opens one in the image viewer or beside. A server's session shows
     /// the copies that came, by the path the server named.
     fn tool_images(&self, ix: usize, tool: &ToolCall, cx: &Context<Self>) -> Option<AnyElement> {
         if tool.images.is_empty() {
@@ -469,9 +469,10 @@ impl ThreadView {
                             .into_any_element()
                     }),
             )
-            .on_click(cx.listener(move |_, _, _, cx| {
+            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                 cx.stop_propagation();
-                cx.emit(ThreadViewEvent::OpenFile(open.clone(), None));
+                let image = crate::image_viewer::ViewerImage::file(open.clone());
+                this.click_image(image, &ev.modifiers(), window, cx);
             }))
         });
         Some(

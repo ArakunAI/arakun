@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClipboardItem, ElementId, FontStyle, FontWeight, Hsla,
+    AnyElement, App, ClickEvent, ClipboardItem, ElementId, FontStyle, FontWeight, Hsla,
     InteractiveElement as _, InteractiveText, IntoElement, ObjectFit, ParentElement as _,
     RenderOnce, SharedString, StatefulInteractiveElement as _, StrikethroughStyle, Styled as _,
     StyledImage as _, StyledText, TextRun, UnderlineStyle, Window, div, font, img, px,
@@ -1214,6 +1214,8 @@ struct Ctx<'a> {
     untrusted: bool,
     /// A chat: secrets in it are hidden until clicked, outside redacted mode too.
     chat: bool,
+    /// What a click on an image does; `None` opens it alone in the viewer.
+    on_image: Option<ImageClick>,
     selection: Option<Range<usize>>,
     /// Annotated ranges, highlighted until their note is sent or removed.
     marks: &'a [Range<usize>],
@@ -1527,8 +1529,9 @@ impl Ctx<'_> {
     }
 
     /// The image at its natural size up to the column width and 560 px tall.
-    /// Ctrl+wheel zooms it in place, a click opens it full screen, and dragging
-    /// a local one drops it beside the chat. One that cannot be loaded is a link.
+    /// Ctrl+wheel zooms it in place, a click opens it in the image viewer or
+    /// beside (`on_image`), and dragging a local one drops it beside the chat.
+    /// One that cannot be loaded is a link.
     fn image(&self, ix: usize, url: &str, alt: &str, st: MdStyle) -> AnyElement {
         let label = if alt.trim().is_empty() {
             url.to_string()
@@ -1586,8 +1589,9 @@ impl Ctx<'_> {
                     )
                     .child(div().absolute().inset_0().child(InlineImage {
                         id: SharedString::from(format!("zoom-inline-{ix}-{key}")),
-                        source,
+                        image: crate::image_viewer::ViewerImage::new(source, Some(alt)),
                         file,
+                        on_image: self.on_image.clone(),
                     })),
             )
             .when(!alt.trim().is_empty(), |d| {
@@ -1867,6 +1871,7 @@ pub fn render(
     fade: Option<&Fade>,
     find: Option<Find>,
     chat: bool,
+    on_image: Option<ImageClick>,
 ) -> AnyElement {
     map.clear();
     lay_out(
@@ -1885,6 +1890,7 @@ pub fn render(
             fetched,
             untrusted: false,
             chat,
+            on_image,
             selection,
             next: Cell::new(0),
         },
@@ -1910,6 +1916,7 @@ pub fn render_untrusted(id: impl Into<ElementId>, blocks: &[Block], st: MdStyle)
             fetched: None,
             untrusted: true,
             chat: false,
+            on_image: None,
             selection: None,
             next: Cell::new(0),
         },
@@ -1955,7 +1962,7 @@ pub fn pieces<'a>(blocks: &'a [Block], out: &mut Vec<&'a str>) {
 /// For a session on a server, `fetched` holds the copies of its files, by the
 /// url as written: a file at the same path here is another one. `None` for a
 /// path with no file (yet).
-fn image_source(
+pub(crate) fn image_source(
     url: &str,
     base: Option<&Path>,
     fetched: Option<&HashMap<String, PathBuf>>,
@@ -2030,28 +2037,49 @@ impl From<ImageRef> for gpui::ImageSource {
     }
 }
 
+/// What a click on an image in rendered Markdown does, given the image and
+/// the click (its modifiers pick viewer or beside).
+pub type ImageClick =
+    Rc<dyn Fn(&crate::image_viewer::ViewerImage, &ClickEvent, &mut Window, &mut App)>;
+
 /// A chat image you can zoom in place (it needs the window, so it renders late).
 #[derive(IntoElement)]
 struct InlineImage {
     id: SharedString,
-    source: ImageRef,
+    image: crate::image_viewer::ViewerImage,
     file: Option<PathBuf>,
+    on_image: Option<ImageClick>,
 }
 
 impl RenderOnce for InlineImage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let open = self.source.clone();
+        let image = self.image.clone();
+        let on_image = self.on_image;
         crate::zoom::zoom_image_inline(
             self.id,
-            self.source,
+            self.image.source,
             self.file,
-            Some(Rc::new(move |window: &mut Window, _: &mut App| {
-                open_preview(open.clone(), window)
-            })),
+            Some(Rc::new(
+                move |ev: &ClickEvent, window: &mut Window, cx: &mut App| match &on_image {
+                    Some(f) => f(&image, ev, window, cx),
+                    None => open_alone(image.clone(), window, cx),
+                },
+            )),
             window,
             cx,
         )
     }
+}
+
+/// Opens `image` by itself in the image viewer, for Markdown outside a session.
+fn open_alone(image: crate::image_viewer::ViewerImage, window: &mut Window, cx: &mut App) {
+    window.dispatch_action(
+        Box::new(crate::image_viewer::ViewImages {
+            images: vec![image],
+            index: 0,
+        }),
+        cx,
+    );
 }
 
 fn image_link(url: &str, label: &str, untrusted: bool) -> gpui::Div {
@@ -2082,90 +2110,6 @@ fn image_link(url: &str, label: &str, untrusted: bool) -> gpui::Div {
                 }
             }),
     )
-}
-
-thread_local! {
-    /// The image shown full screen over the window, if any.
-    static PREVIEW: RefCell<Option<ImageRef>> = const { RefCell::new(None) };
-}
-
-pub fn open_preview(image: ImageRef, window: &mut Window) {
-    PREVIEW.with(|p| *p.borrow_mut() = Some(image));
-    window.refresh();
-}
-
-pub fn close_preview(window: &mut Window) -> bool {
-    let was = PREVIEW.with(|p| p.borrow_mut().take()).is_some();
-    if was {
-        window.refresh();
-    }
-    was
-}
-
-pub fn preview() -> Option<ImageRef> {
-    PREVIEW.with(|p| p.borrow().clone())
-}
-
-/// The full-screen image: dimmed backdrop, the image fit inside the window.
-/// The wheel zooms it; a click closes it while it isn't zoomed, and Esc always
-/// does (handled by the window root).
-pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> AnyElement {
-    let name = match &image {
-        ImageRef::File(p) => p.display().to_string(),
-        ImageRef::Web(u) => u.to_string(),
-    };
-    div()
-        .id("image-preview")
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(crate::ui::sp(10.))
-        .p(crate::ui::sp(32.))
-        .bg(gpui::black().opacity(0.82))
-        .occlude()
-        .cursor_pointer()
-        .on_click(|_, window, _| {
-            close_preview(window);
-        })
-        .child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .child(crate::zoom::zoom_image(
-                    SharedString::from(format!("zoom-preview-{name}")),
-                    image.clone(),
-                    match &image {
-                        ImageRef::File(p) => Some(p.clone()),
-                        ImageRef::Web(_) => None,
-                    },
-                    Some(Rc::new(|window: &mut Window, _: &mut App| {
-                        close_preview(window);
-                    })),
-                    window,
-                    cx,
-                )),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(crate::ui::sp(8.))
-                .text_size(px(crate::ui::TEXT_SM))
-                .text_color(gpui::white().opacity(0.6))
-                .child(div().max_w(px(600.)).truncate().child(name))
-                .child("·")
-                .child("Scroll to zoom, drag to move")
-                .child("·")
-                .child("Esc to close"),
-        )
-        .map(|d| crate::ui::motion::fade_in(d, "image-preview-in", crate::ui::motion::FAST))
-        .into_any_element()
 }
 
 /// First line of `text` with markdown punctuation stripped, for one-line summaries.

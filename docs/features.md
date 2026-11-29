@@ -234,6 +234,15 @@ sees the project's skills.
   the state file (the `ARAKUN_STATE` file when that is set), and never deletes a file
   whose session it hasn't seen listed. A headless session keeps its file while its folder
   under `headless/` in Arakun's data folder is there.
+- **Images in a session.** A click on an image in a session (one you attached, one a
+  tool returned, or one a reply shows with `![caption](path)`) opens it in the image
+  viewer over the window. The wheel, a pinch or `+` / `-` zoom it and `0` fits it again;
+  drag to move a zoomed image. `Left` / `Right` step through the session's images in
+  order, and `Esc` or a click beside the image closes the viewer. Under the image are its
+  caption, file name and size; the toolbar copies it, saves a copy, opens it beside the
+  chat or shows it in its folder. `Ctrl+click` (`Cmd+click` on macOS) opens the image
+  beside the chat as a tab instead. Settings › General › Open images swaps the two: with
+  Beside, as a tab, a plain click opens the tab and `Ctrl+click` the viewer.
 - **Project check.** A per-project command (`cargo test`, `npm test`...) runs after each
   turn that edits files; on failure the tail of the output goes back to the agent, up to
   three times in a row. Checks run one at a time across all sessions, at low priority and
