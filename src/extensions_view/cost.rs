@@ -108,6 +108,10 @@ pub(super) struct CostState {
 }
 
 impl CostState {
+    pub(super) fn clear_confirm(&mut self) {
+        self.confirm = None;
+    }
+
     pub(super) fn get(&self) -> Option<&Costs> {
         self.costs.data.as_ref()
     }

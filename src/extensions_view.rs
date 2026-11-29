@@ -358,6 +358,8 @@ impl ExtensionsView {
             return;
         }
         self.cwd = Some(cwd);
+        // A Turn off asked in the last folder must not apply in this one.
+        self.cs.clear_confirm();
         self.ms.repo_has = None;
         self.load_repo_has(cx);
         // The last folder's read would be dropped when it came; this one starts now.
