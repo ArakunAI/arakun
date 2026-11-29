@@ -1122,9 +1122,11 @@ access there.
 - **Users.** `arakun` runs the server; `agent` runs the agents and the
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
-  the agents' to change. That terminal has the agents' model credentials in its
-  environment, as an agent does, and the server can type into it: the server's
-  own files and environment still never hold them. Tried on a Cloudflare container:
+  the agents' to change. The server reads all a terminal prints, so its
+  environment gets no model credentials; `claude` and `codex` there use the plan
+  sign-in. It runs as `agent`, though, so it can read the environment of an
+  agent's processes, as any agent can: the key stays as safe as what the owner
+  lets an agent do. Tried on a Cloudflare container:
   the server runs without capabilities, and a process started the way
   `machine/as-agent` starts the adapter has none, cannot get them back and cannot
   read the server's sign-in or key. Only what the object starts with `exec` has
