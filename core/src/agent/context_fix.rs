@@ -554,12 +554,16 @@ enum Where {
 fn scope_of(file: &Path, home: &Path, cwd: &Path, name: &str) -> Option<Where> {
     let state: Value = crate::durable::load_json(file).unwrap_or(Value::Null);
     if let Some(projects) = state["projects"].as_object() {
-        let key = project_key(projects, cwd);
-        if projects
-            .get(&key)
-            .is_some_and(|p| !p["mcpServers"][name].is_null())
-        {
-            return Some(Where::Local(key));
+        // The key Claude Code reads now (the main checkout), then the folder's own,
+        // which older versions wrote.
+        for dir in [claude_project(cwd), cwd.to_path_buf()] {
+            let key = project_key(projects, &dir);
+            if projects
+                .get(&key)
+                .is_some_and(|p| !p["mcpServers"][name].is_null())
+            {
+                return Some(Where::Local(key));
+            }
         }
     }
     let real = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
@@ -968,6 +972,21 @@ mod tests {
 
         f.env().undo(&r.id).unwrap();
         assert_eq!(String::from_utf8(f.config()).unwrap(), text);
+
+        // A local server of the project is found from a worktree, under the main checkout.
+        let state = json!({
+            "mcpServers": {"srv": {"command": "user"}},
+            "projects": {main.to_string_lossy(): {"mcpServers": {"srv": {"command": "local"}}}},
+        });
+        std::fs::write(f.home.join(CONFIG), state.to_string()).unwrap();
+        env.apply(&server("srv", None), &env_b, Reach::Everywhere, &[])
+            .unwrap();
+        let s = f.state();
+        assert!(s["projects"][main.to_string_lossy().as_ref()]["mcpServers"]["srv"].is_null());
+        assert_eq!(
+            s["mcpServers"]["srv"]["command"], "user",
+            "the user one stays"
+        );
     }
 
     #[test]
