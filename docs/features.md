@@ -563,7 +563,7 @@ again after a week) in its [data folder](storage-and-env.md).
   the iOS and Android apps: the page opens full screen, as one file with its scripts,
   styles and pictures written in, sent by the computer the session runs on. It runs
   apart from the phone page and the app, with no access to their sign-in or storage.
-  A page that fetches its data at run time shows without it. The computer needs a
+  A page that fetches its data at run time may show without it. The computer needs a
   version that sends artifacts.
   The page's box completes as the desktop's does: `/` as the first word lists the
   session's commands, and `@` in any word the files of its project. When a project
