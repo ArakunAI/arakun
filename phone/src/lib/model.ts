@@ -125,13 +125,15 @@ export type ServerMessage =
   /** The prompt this phone sent as `sent` did not reach session `id`. */
   | { type: "unsent"; id: string; sent: string; message: string }
   /** Page `name` of folder `place`'s artifacts/ as one file, or why not. */
-  | { type: "artifact_page"; place: string; name: string; title?: string; html?: string; error?: string }
+  | { type: "artifact_page"; place: string; name: string; id?: number; title?: string; html?: string; error?: string }
   | { type: "error"; message: string };
 
 /** An artifact page asked for: loading until `html` or `error` comes. */
 export interface ArtifactPage {
   place: string;
   name: string;
+  /** The ask's number, which its answer carries back. */
+  id: number;
   title?: string;
   html?: string;
   error?: string;
@@ -222,9 +224,9 @@ function sessionParts() {
   return { commands: [], files: null, artifact: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, settings: null };
 }
 
-/** Page `name` of folder `place`'s artifacts/ asked for: loading until the computer sends it. */
-export function askArtifact(s: LinkState, place: string, name: string): LinkState {
-  return { ...s, artifact: { place, name } };
+/** Page `name` of folder `place`'s artifacts/ asked for as ask `id`: loading until the computer sends it. */
+export function askArtifact(s: LinkState, place: string, name: string, id: number): LinkState {
+  return { ...s, artifact: { place, name, id } };
 }
 
 /** Subagent `id`'s transcript opened (null: closed), empty until the computer sends it. */
@@ -342,9 +344,10 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       if (!s.session || !Array.isArray(msg.files)) return s;
       return { ...s, files: { place: msg.place, files: msg.files.filter((f) => typeof f === "string"), more: msg.more === true } };
     case "artifact_page": {
-      // Only the one asked for last: an older answer is for a page closed since.
+      // Only the one asked for last: an older answer, also for the same
+      // page, is for an ask given up since.
       const want = s.artifact;
-      if (!want || want.place !== msg.place || want.name !== msg.name) return s;
+      if (!want || want.id !== msg.id || want.place !== msg.place || want.name !== msg.name) return s;
       if (typeof msg.html === "string") return { ...s, artifact: { ...want, title: msg.title || msg.name, html: msg.html } };
       return { ...s, artifact: { ...want, error: msg.error || "The computer did not send the artifact." } };
     }

@@ -32,15 +32,18 @@ type Stamp = (u64, u64);
 /// may have dropped the answer.
 const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// A phone waiting for a page: the environment it asked about, and the
+/// number of its ask.
+type PageAsk = (ClientId, PathBuf, Option<u64>);
+
 /// The copies of servers' `artifacts/` folders, and the pages phones asked
 /// servers for.
 #[derive(Default)]
 pub(super) struct Copies {
     /// By server and place.
     folders: HashMap<(String, String), Copy>,
-    /// The phones waiting for a page, by server, place and page, each with
-    /// the environment it asked about.
-    pages: HashMap<(String, String, String), Vec<(ClientId, PathBuf)>>,
+    /// The phones waiting for a page, by server, place and page.
+    pages: HashMap<(String, String, String), Vec<PageAsk>>,
 }
 
 #[derive(Default)]
@@ -119,13 +122,14 @@ impl Shell {
     }
 
     /// Asks the server of environment `env_path` for its page `name` as
-    /// one file, for phone `client`. False when it is not a connected
-    /// server's: then the copy here is all there is.
+    /// one file, for phone `client`'s ask `id`. False when it is not a
+    /// connected server's: then the copy here is all there is.
     pub(in crate::shell) fn servers_artifact_page(
         &mut self,
         env_path: &Path,
         name: &str,
         client: ClientId,
+        id: Option<u64>,
     ) -> bool {
         let Some(remote) = self.find_env(env_path).and_then(|e| e.remote.clone()) else {
             return false;
@@ -137,9 +141,9 @@ impl Shell {
         if let Some(link) = &mut self.servers {
             let key = (remote.server, remote.place, name.to_string());
             let waiting = link.artifacts.pages.entry(key).or_default();
-            if !waiting.iter().any(|(c, p)| *c == client && p == env_path) {
-                waiting.push((client, env_path.to_path_buf()));
-            }
+            // Its last ask is the one it waits for.
+            waiting.retain(|(c, p, _)| !(*c == client && p == env_path));
+            waiting.push((client, env_path.to_path_buf(), id));
         }
         true
     }
@@ -181,9 +185,10 @@ impl Shell {
             return;
         };
         let waiting = link.artifacts.pages.remove(&key).unwrap_or_default();
-        for (client, env_path) in waiting {
+        for (client, env_path, id) in waiting {
             let mut reply = msg.clone();
             reply["place"] = json!(env_path);
+            reply["id"] = json!(id);
             self.phone_send(client, reply.to_string());
         }
     }
@@ -199,12 +204,12 @@ impl Shell {
             if s != server {
                 return true;
             }
-            failed.extend(waiting.drain(..).map(|(c, p)| (c, p, name.clone())));
+            failed.extend(waiting.drain(..).map(|(c, p, id)| (c, p, id, name.clone())));
             false
         });
-        for (client, env_path, name) in failed {
+        for (client, env_path, id, name) in failed {
             let msg = json!({
-                "type": "artifact_page", "place": env_path, "name": name, "error": why,
+                "type": "artifact_page", "place": env_path, "name": name, "id": id, "error": why,
             });
             self.phone_send(client, msg.to_string());
         }

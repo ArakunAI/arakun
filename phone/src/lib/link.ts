@@ -79,6 +79,8 @@ export function createLink(opts: LinkOptions): Link {
   // The session a notification tap opened, until the computer answers for it.
   let noticeOpen = "";
   let ended = false;
+  // The number of the last artifact page asked for.
+  let artifactAsks = 0;
 
   const set = (next: LinkState) => {
     if (next === state) return;
@@ -305,7 +307,11 @@ export function createLink(opts: LinkOptions): Link {
       } else if (msg.type === "subagent") {
         set(watchSubagent(state, typeof msg.subagent === "string" ? msg.subagent : null));
       } else if (msg.type === "artifact_page" && typeof msg.place === "string" && typeof msg.name === "string") {
-        set(askArtifact(state, msg.place, msg.name));
+        // Numbered, so a late answer to an earlier ask of the same page is not taken for this one.
+        const id = ++artifactAsks;
+        set(askArtifact(state, msg.place, msg.name, id));
+        raw({ ...msg, id });
+        return;
       }
       raw(msg);
     },

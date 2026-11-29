@@ -478,10 +478,14 @@ pub enum ClientMsg {
         path: String,
     },
     /// The page `name` of place `place`'s `artifacts/` folder as one HTML
-    /// file, for a phone to show. Answered with `artifact_page`.
+    /// file, for a phone to show. Answered with `artifact_page`, which
+    /// carries `id` back: a phone that asked for the page again takes only
+    /// the answer to its last ask.
     ArtifactPage {
         place: String,
         name: String,
+        #[serde(default)]
+        id: Option<u64>,
     },
     Ping,
 }
@@ -2391,6 +2395,27 @@ mod tests {
             ClientMsg::Subagent {
                 session: "s1".into(),
                 subagent: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_phone_numbers_its_asks_for_an_artifact_page() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        assert_eq!(
+            read(r#"{"type":"artifact_page","place":"/w","name":"a.html","id":3}"#),
+            ClientMsg::ArtifactPage {
+                place: "/w".into(),
+                name: "a.html".into(),
+                id: Some(3),
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"artifact_page","place":"/w","name":"a.html"}"#),
+            ClientMsg::ArtifactPage {
+                place: "/w".into(),
+                name: "a.html".into(),
+                id: None,
             }
         );
     }

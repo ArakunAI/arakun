@@ -83,9 +83,9 @@ pub fn read_artifact(place: &Path, path: &str) -> Value {
 }
 
 /// The page `name` of `place`'s `artifacts/` folder as one file, as `html`
-/// with its `title`, or an `error`.
-pub fn artifact_page(place: &Path, name: &str) -> Value {
-    let mut msg = json!({ "type": "artifact_page", "place": place, "name": name });
+/// with its `title`, or an `error`, for the ask `id`.
+pub fn artifact_page(place: &Path, name: &str, id: Option<u64>) -> Value {
+    let mut msg = json!({ "type": "artifact_page", "place": place, "name": name, "id": id });
     match artifact::page(place, name) {
         Ok(html) => {
             let (title, _) = artifact::meta(&html);

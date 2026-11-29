@@ -160,13 +160,14 @@ describe("reduce", () => {
   });
 
   it("an artifact page asked for comes as one file, or says why not", () => {
-    let s = askArtifact(opened(0, []), "/w/app", "flow.html");
-    expect(s.artifact).toEqual({ place: "/w/app", name: "flow.html" });
-    // An answer for another page, asked for before, is not this one's.
-    expect(run(s, { type: "artifact_page", place: "/w/app", name: "old.html", html: "<p>" })).toBe(s);
-    const got = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", title: "Flow", html: "<p>hi" });
-    expect(got.artifact).toEqual({ place: "/w/app", name: "flow.html", title: "Flow", html: "<p>hi" });
-    const failed = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", error: "gone" });
+    let s = askArtifact(opened(0, []), "/w/app", "flow.html", 2);
+    expect(s.artifact).toEqual({ place: "/w/app", name: "flow.html", id: 2 });
+    // An answer for another page, or for an earlier ask of this one, is not this ask's.
+    expect(run(s, { type: "artifact_page", place: "/w/app", name: "old.html", id: 2, html: "<p>" })).toBe(s);
+    expect(run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 1, html: "<p>" })).toBe(s);
+    const got = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 2, title: "Flow", html: "<p>hi" });
+    expect(got.artifact).toEqual({ place: "/w/app", name: "flow.html", id: 2, title: "Flow", html: "<p>hi" });
+    const failed = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 2, error: "gone" });
     expect(failed.artifact?.error).toBe("gone");
     // A computer from before artifacts refuses the ask by its name.
     const old = run(s, { type: "error", message: "bad message: unknown variant `artifact_page`, expected one of …" });

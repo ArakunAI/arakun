@@ -3611,17 +3611,18 @@ impl Daemon {
                     }
                 }
             }
-            ClientMsg::ArtifactPage { place, name } => {
+            ClientMsg::ArtifactPage { place, name, id } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
                     Ok(()) => self.answer_off_thread(
                         client,
-                        move || files::artifact_page(&place, &name),
+                        move || files::artifact_page(&place, &name, id),
                         cx,
                     ),
                     Err(e) => {
                         let msg = json!({
-                            "type": "artifact_page", "place": place, "name": name, "error": e,
+                            "type": "artifact_page", "place": place, "name": name, "id": id,
+                            "error": e,
                         });
                         self.transport.send(client, msg.to_string());
                     }

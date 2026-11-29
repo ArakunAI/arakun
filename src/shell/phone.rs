@@ -1755,8 +1755,8 @@ impl Shell {
                 self.phone_send(client, wire::error("terminals open on servers only"));
             }
             ClientMsg::ListFiles { place } => self.phone_list_files(client, place, cx),
-            ClientMsg::ArtifactPage { place, name } => {
-                self.phone_artifact_page(client, place, name, cx)
+            ClientMsg::ArtifactPage { place, name, id } => {
+                self.phone_artifact_page(client, place, name, id, cx)
             }
             // What the app asks of a server for the files of its environments.
             ClientMsg::ListDir { .. }
@@ -1963,25 +1963,26 @@ impl Shell {
         client: ClientId,
         place: String,
         name: String,
+        id: Option<u64>,
         cx: &mut Context<Self>,
     ) {
         let place = PathBuf::from(place);
         if self.find_env(&place).is_none() {
             let msg = json!({
-                "type": "artifact_page", "place": place, "name": name,
+                "type": "artifact_page", "place": place, "name": name, "id": id,
                 "error": "that folder is not one of this computer's",
             });
             self.phone_send(client, msg.to_string());
             return;
         }
-        if self.servers_artifact_page(&place, &name, client) {
+        if self.servers_artifact_page(&place, &name, client, id) {
             return;
         }
         let (root, _) = self.artifacts_root(&place);
         cx.spawn(async move |this, cx| {
             let msg = cx
                 .background_spawn(crate::guard::task(async move {
-                    let mut msg = crate::server::files::artifact_page(&root, &name);
+                    let mut msg = crate::server::files::artifact_page(&root, &name, id);
                     // Named by the environment, not by where the copy is.
                     msg["place"] = json!(place);
                     msg.to_string()
