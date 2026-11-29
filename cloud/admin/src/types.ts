@@ -68,11 +68,12 @@ export interface UserDetail {
   machines: Omit<MachineRow, "account_id" | "github_id" | "login">[];
   cloud_request: AccessRequest | null;
   teams_request: AccessRequest | null;
+  artifacts_request: AccessRequest | null;
   notices: NoticeRow[];
 }
 
 /// What an account can ask for: the first segment of its admin paths.
-export type AccessKind = "cloud" | "teams";
+export type AccessKind = "cloud" | "teams" | "artifacts";
 
 /// A row of GET /admin/<kind>/requests, and the answer of a grant or a decline:
 /// `requestJson` in cloud/src/access_requests.ts.
@@ -160,6 +161,9 @@ export type LogAction =
   | "cloud.decline"
   | "teams.grant"
   | "teams.decline"
+  | "artifacts.grant"
+  | "artifacts.decline"
+  | "artifacts.share.remove"
   | "cloud.machine.sleep"
   | "cloud.stop_all"
   | "cloud.resume_all"

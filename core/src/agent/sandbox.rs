@@ -990,6 +990,76 @@ fn paths(ps: &[PathBuf]) -> Vec<&Path> {
     ps.iter().map(PathBuf::as_path).collect()
 }
 
+/// The pid in a session folder's name (`<agent>-<pid>-<n>`, as
+/// [`Session::new`] makes it), or `None` for any other name.
+fn folder_pid(name: &str) -> Option<u32> {
+    let mut parts = name.rsplitn(3, '-');
+    let (n, pid, agent) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(n) || !digits(pid) || !AgentKind::ALL.iter().any(|k| k.id() == agent) {
+        return None;
+    }
+    pid.parse().ok()
+}
+
+/// Whether `pid` is an Arakun (the app or `arakun-server`) that is running,
+/// so its session folders may be in use. Unsure counts as yes.
+fn arakun_running(pid: u32) -> bool {
+    if !crate::platform::process_alive(pid) {
+        return false;
+    }
+    let named_arakun = |path: &Path| {
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("arakun"))
+    };
+    #[cfg(target_os = "linux")]
+    {
+        // A binary replaced by an update reads "arakun (deleted)", still ours.
+        std::fs::read_link(format!("/proc/{pid}/exe")).map_or(true, |exe| named_arakun(&exe))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: the buffer is as long as the size passed with it.
+        let n = unsafe {
+            libc::proc_pidpath(
+                pid as libc::c_int,
+                buf.as_mut_ptr().cast(),
+                buf.len() as u32,
+            )
+        };
+        n <= 0 || named_arakun(Path::new(std::ffi::OsStr::from_bytes(&buf[..n as usize])))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = named_arakun;
+        true
+    }
+}
+
+/// Removes the session folders an Arakun that crashed or was killed left in
+/// `sandboxes/`: its pid is gone or now another program's, and the folder has
+/// been quiet for a day. Returns how many went.
+pub fn remove_leftovers() -> usize {
+    remove_leftovers_in(
+        &crate::paths::shared(crate::paths::SANDBOXES),
+        crate::housekeep::DAY,
+        arakun_running,
+    )
+}
+
+fn remove_leftovers_in(
+    dir: &Path,
+    age: std::time::Duration,
+    running: impl Fn(u32) -> bool,
+) -> usize {
+    crate::housekeep::remove_old_dirs(dir, age, |name| {
+        folder_pid(name).is_some_and(|pid| !running(pid))
+    })
+}
+
 /// The tests that set the project list, one at a time: it is the process's.
 #[cfg(test)]
 pub(crate) fn projects_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -1002,6 +1072,59 @@ mod tests {
     use super::*;
 
     use super::projects_lock;
+
+    #[test]
+    fn session_folders_are_told_by_their_name() {
+        assert_eq!(folder_pid("claude-123-0"), Some(123));
+        assert_eq!(folder_pid("workers-ai-9-12"), Some(9));
+        assert_eq!(folder_pid("claude-123"), None);
+        assert_eq!(folder_pid("nobody-123-0"), None);
+        assert_eq!(folder_pid("claude-12a-0"), None);
+        assert_eq!(folder_pid("claude--0"), None);
+        assert_eq!(folder_pid("claude-1-"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pid_another_program_now_has_is_not_arakun() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let running = arakun_running(child.id());
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(!running);
+    }
+
+    #[test]
+    fn a_dead_arakuns_folder_goes_and_a_running_ones_stays() {
+        let dir = std::env::temp_dir().join(format!("arakun-sandboxes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let me = std::process::id();
+        // A made-up pid no process has: past the highest Linux and macOS give,
+        // and still positive as a C pid.
+        let dead = i32::MAX as u32 - 7;
+        assert!(!arakun_running(dead));
+        let gone = dir.join(format!("claude-{dead}-0"));
+        let live = dir.join(format!("claude-{me}-0"));
+        let other = dir.join(format!("notes-{dead}-0"));
+        for d in [&gone, &live, &other] {
+            std::fs::create_dir_all(d.join("tmp")).unwrap();
+            std::fs::write(d.join("tmp/left"), b"x").unwrap();
+        }
+        // An age of zero stands in for a day gone by.
+        let running = |pid: u32| pid == me;
+        assert_eq!(
+            remove_leftovers_in(&dir, std::time::Duration::ZERO, running),
+            1
+        );
+        assert!(!gone.exists());
+        assert!(live.join("tmp/left").exists());
+        assert!(other.is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn folder(path: &Path, sandbox: bool) -> ProjectFolder {
         ProjectFolder {

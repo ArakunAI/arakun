@@ -174,6 +174,7 @@ mod linux {
         cef_string_utf16_to_utf8,
         cef_string_utf8_clear,
         cef_string_utf8_to_utf16,
+        cef_write_json,
     );
 
     /// Loads libcef.so once per process; later calls return the first result.

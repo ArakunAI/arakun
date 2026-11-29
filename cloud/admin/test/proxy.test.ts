@@ -83,12 +83,14 @@ describe("forwarding", () => {
   });
 
   it("puts the operator's login in by, whatever the body said", async () => {
-    for (const action of ["grant", "decline"]) {
-      seen = [];
-      const res = await api(`/api/cloud/requests/7/${action}`, { ...change, method: "PUT", body: JSON.stringify({ by: "someone" }) });
-      expect(res.status).toBe(200);
-      expect(seen[0]!.url).toBe(`https://cloud.test/admin/cloud/requests/7/${action}`);
-      expect(JSON.parse(seen[0]!.body)).toEqual({ by: "octocat" });
+    for (const kind of ["cloud", "teams", "artifacts"]) {
+      for (const action of ["grant", "decline"]) {
+        seen = [];
+        const res = await api(`/api/${kind}/requests/7/${action}`, { ...change, method: "PUT", body: JSON.stringify({ by: "someone" }) });
+        expect(res.status).toBe(200);
+        expect(seen[0]!.url).toBe(`https://cloud.test/admin/${kind}/requests/7/${action}`);
+        expect(JSON.parse(seen[0]!.body)).toEqual({ by: "octocat" });
+      }
     }
   });
 

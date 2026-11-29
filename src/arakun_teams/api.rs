@@ -342,6 +342,14 @@ pub struct PendingRow {
     pub reminded_at: Option<u64>,
 }
 
+/// A channel's newest `seq` (`GET /teams/<id>/unread`, and a team stream's
+/// `head` frame), 0 for a channel without messages.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Head {
+    pub channel_id: String,
+    pub seq: u64,
+}
+
 /// A team this user asked to join, waiting for an admin (`GET /pending`).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct WaitingRow {
@@ -700,6 +708,12 @@ impl Call<'_> {
         json(status, &body)
     }
 
+    /// The newest `seq` of every channel of the team, in one call. An older
+    /// server answers 404: then ask each channel with [`Call::newest`].
+    pub fn heads(&self, team_id: &str) -> Result<Vec<Head>, ApiError> {
+        self.get(&format!("/teams/{team_id}/unread"))
+    }
+
     /// The `seq` of a channel's newest message, 0 when it has none: one
     /// small read that tells whether anything came since.
     pub fn newest(&self, team_id: &str, channel_id: &str) -> Result<u64, ApiError> {
@@ -724,16 +738,28 @@ fn people_path(users: Option<&[u64]>) -> String {
 /// The header that says which of the user's devices makes a call.
 pub const DEVICE_HEADER: &str = "X-Arakun-Device";
 
-/// The channel's socket, at the server's address with `ws` for `http`.
-pub fn socket_url(base: &str, team_id: &str, channel_id: &str) -> String {
-    let ws = if let Some(rest) = base.strip_prefix("https://") {
+/// The server's address with `ws` for `http`.
+fn ws_base(base: &str) -> String {
+    if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
     } else if let Some(rest) = base.strip_prefix("http://") {
         format!("ws://{rest}")
     } else {
         base.to_string()
-    };
-    format!("{ws}/teams/{team_id}/channels/{channel_id}/ws")
+    }
+}
+
+/// The channel's socket.
+pub fn socket_url(base: &str, team_id: &str, channel_id: &str) -> String {
+    format!("{}/teams/{team_id}/channels/{channel_id}/ws", ws_base(base))
+}
+
+/// An event socket: the user's own stream without a team, else the team's.
+pub fn events_url(base: &str, team_id: Option<&str>) -> String {
+    match team_id {
+        None => format!("{}/events", ws_base(base)),
+        Some(team_id) => format!("{}/teams/{team_id}/events", ws_base(base)),
+    }
 }
 
 fn remind_answer(status: u16, body: &str) -> Result<Remind, ApiError> {
@@ -850,6 +876,22 @@ pub(super) use crate::cloud::ipv4_first;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn event_sockets_are_at_the_servers_address() {
+        assert_eq!(
+            events_url("https://teams.arakun.dev", None),
+            "wss://teams.arakun.dev/events"
+        );
+        assert_eq!(
+            events_url("http://localhost:8787", Some("T1")),
+            "ws://localhost:8787/teams/T1/events"
+        );
+        assert_eq!(
+            socket_url("https://teams.arakun.dev", "T1", "C1"),
+            "wss://teams.arakun.dev/teams/T1/channels/C1/ws"
+        );
+    }
 
     #[test]
     fn asks_for_everyone_or_the_users_named() {

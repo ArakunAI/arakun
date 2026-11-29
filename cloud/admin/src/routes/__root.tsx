@@ -24,6 +24,7 @@ export interface RouterContext {
 export const NAV: { to: LinkProps["to"]; label: string }[] = [
   { to: "/", label: "Cloud access" },
   { to: "/teams", label: "Teams access" },
+  { to: "/artifacts", label: "Artifact sharing" },
   { to: "/beta", label: "Phone betas" },
   { to: "/users", label: "Users" },
   { to: "/machines", label: "Machines" },

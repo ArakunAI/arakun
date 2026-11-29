@@ -32,6 +32,7 @@ function makeDetail(): UserDetail {
     machines: [{ label: "m-1", name: "Studio", kind: "server", created_at: NOW - 100, last_seen_at: NOW - 10 }],
     cloud_request: null,
     teams_request: null,
+    artifacts_request: null,
     notices: [{ id: "n1", account_id: 1002, login: "octocat", text: "Hello there", url: "https://example.com/x", created_at: NOW - 30, expires_at: null, reads: 2 }],
   };
 }
