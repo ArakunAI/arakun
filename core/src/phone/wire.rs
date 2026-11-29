@@ -372,18 +372,21 @@ pub fn entry(e: &Entry, scope: &Scope) -> Value {
             }
             // A page it wrote for the Artifacts tab, by its name there, so a
             // phone offers to open it. Only once written: before, it may be
-            // half done.
-            let written = t.kind == "edit" && t.status == ToolStatus::Completed;
-            let page = t.locations.first().or_else(|| {
-                t.content.iter().find_map(|c| match c {
+            // half done. Not for a call marked secret, whose output the phone
+            // does not get either.
+            let written =
+                t.kind == "edit" && t.status == ToolStatus::Completed && t.secret.is_none();
+            let page = || {
+                let diffs = t.content.iter().filter_map(|c| match c {
                     ToolContent::Diff { path, .. } => Some(path),
                     _ => None,
-                })
-            });
-            if let Some(name) = page
-                .filter(|_| written)
-                .and_then(|p| crate::artifact::name_of(&scope.cwd, p))
-            {
+                });
+                t.locations
+                    .iter()
+                    .chain(diffs)
+                    .find_map(|p| crate::artifact::name_of(&scope.cwd, p))
+            };
+            if let Some(name) = written.then(page).flatten() {
                 v["artifact"] = json!(name);
             }
             // What the tool returned as pictures, linked as a prompt's are.
@@ -2002,6 +2005,22 @@ mod tests {
             "/srv/notes/artifacts/flow.html",
         );
         assert_eq!(entry(&Entry::Tool(page), &scope)["artifact"], "flow.html");
+        // The page need not be the first file it names.
+        let mut both = write("edit", ToolStatus::Completed, "/srv/notes/src/app.rs");
+        both.locations.push("/srv/notes/artifacts/flow.html".into());
+        assert_eq!(entry(&Entry::Tool(both), &scope)["artifact"], "flow.html");
+        // A call marked secret offers nothing to open.
+        let mut secret = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        secret.secret = Some(".env".into());
+        assert!(
+            entry(&Entry::Tool(secret), &scope)
+                .get("artifact")
+                .is_none()
+        );
         // Half written, read, or not a page of the folder: nothing to open.
         for tool in [
             write(
