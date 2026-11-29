@@ -435,9 +435,9 @@ adapter is installed, Arakun updates it to the pinned version without asking.
 Arakun reads GitHub in the background only after you open the tab once, and stops while
 `gh` is missing or signed out. It keeps the watch list, the filter choice, the comment order and whether you
 opened the tab, the review drafts, and the profile pictures it shows (each downloaded
-again after a week) in its [data folder](storage-and-env.md). The draft of a merged or
-closed pull request goes once it has not changed for two weeks, and any draft goes once
-it has not changed for 90 days.
+again after a week) in its [data folder](storage-and-env.md). When the tab next opens a
+merged or closed pull request, its draft goes if it has not changed for two weeks. When
+Arakun starts, any draft that has not changed for 90 days goes.
 
 </details>
 

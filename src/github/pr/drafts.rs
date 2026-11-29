@@ -84,16 +84,28 @@ fn delete_draft_in(dir: &Path, item: &ItemRef) -> std::io::Result<()> {
     }
 }
 
+/// The hidden name a draft is moved to while it is checked before removal:
+/// `.<name>.<pid>.<why>`.
+fn taken_path(path: &Path, why: &str) -> PathBuf {
+    let mut taken = std::ffi::OsString::from(".");
+    taken.push(path.file_name().unwrap_or_default());
+    taken.push(format!(".{}.{why}", std::process::id()));
+    path.with_file_name(taken)
+}
+
+/// Whether `name` is a draft a removal took and never finished with, because
+/// Arakun quit between the two steps.
+fn is_taken_leftover(name: &str) -> bool {
+    name.starts_with('.') && (name.ends_with(".posted") || name.ends_with(".stale"))
+}
+
 /// Removes the draft only if it is still `posted`. The file is taken first, so
 /// checking and removing are one step: a draft saved meanwhile lands on the
 /// name, not on the file taken, and one taken by mistake goes back.
 fn delete_draft_if_in(dir: &Path, posted: &Draft) -> std::io::Result<()> {
     use std::io::ErrorKind;
     let path = draft_file(dir, &posted.repo, posted.number);
-    let mut taken = std::ffi::OsString::from(".");
-    taken.push(path.file_name().unwrap_or_default());
-    taken.push(format!(".{}.posted", std::process::id()));
-    let taken = dir.join(taken);
+    let taken = taken_path(&path, "posted");
     match std::fs::rename(&path, &taken) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
@@ -157,8 +169,40 @@ fn remove_closed_draft_in(dir: &Path, item: &ItemRef, pull: &Pull) -> bool {
     if !matches!(pull.state.as_str(), "MERGED" | "CLOSED") {
         return false;
     }
-    let path = draft_file(dir, &item.repo, item.number);
-    unchanged_for(&path, CLOSED_DRAFT_AGE) && std::fs::remove_file(&path).is_ok()
+    remove_if_unchanged_for(&draft_file(dir, &item.repo, item.number), CLOSED_DRAFT_AGE)
+}
+
+/// Removes the draft at `path` if it has not changed for `age`. Like
+/// `delete_draft_if_in`, it takes the file first and checks the age of what
+/// it took, so a draft saved between the check and the removal lands on the
+/// name and is never the one removed.
+fn remove_if_unchanged_for(path: &Path, age: Duration) -> bool {
+    use std::io::ErrorKind;
+    // Checked first too, so a recent draft is never moved at all.
+    if !unchanged_for(path, age) {
+        return false;
+    }
+    let taken = taken_path(path, "stale");
+    if std::fs::rename(path, &taken).is_err() {
+        return false;
+    }
+    if unchanged_for(&taken, age) {
+        return std::fs::remove_file(&taken).is_ok();
+    }
+    // A save landed before the take: put it back, unless a newer draft took
+    // the name meanwhile.
+    match std::fs::hard_link(&taken, path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+        // No hard links here (FAT, some network drives): move it back.
+        Err(_) if !path.exists() => {
+            let _ = std::fs::rename(&taken, path);
+            return false;
+        }
+        Err(_) => {}
+    }
+    let _ = std::fs::remove_file(&taken);
+    false
 }
 
 /// Removes the draft of a merged or closed pull request once it has not
@@ -168,12 +212,29 @@ pub fn remove_closed_draft(item: &ItemRef, pull: &Pull) -> bool {
 }
 
 fn sweep_drafts_in(dir: &Path) -> usize {
-    use crate::housekeep::{remove_old, remove_write_leftovers};
-    remove_old(dir, DRAFT_AGE, |n| n.ends_with(".json")) + remove_write_leftovers(dir)
+    use crate::housekeep::{DAY, remove_old, remove_write_leftovers};
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.starts_with('.') || !name.ends_with(".json") {
+            continue;
+        }
+        // `DirEntry::metadata` does not follow a link, so a link is not a draft here.
+        if entry.metadata().is_ok_and(|m| m.is_file())
+            && remove_if_unchanged_for(&entry.path(), DRAFT_AGE)
+        {
+            removed += 1;
+        }
+    }
+    removed + remove_write_leftovers(dir) + remove_old(dir, DAY, is_taken_leftover)
 }
 
 /// Removes drafts nobody touched for 90 days, whatever their pull request's
-/// state, and the temp files of saves that died. Returns how many went.
+/// state, and the temp files of saves and removals that died. Returns how many went.
 pub fn sweep_drafts() -> usize {
     sweep_drafts_in(&drafts_dir())
 }
@@ -523,8 +584,21 @@ mod tests {
             .unwrap()
             .set_modified(then)
             .unwrap();
-        assert_eq!(sweep_drafts_in(&dir), 1);
+        // A removal that died after taking its draft leaves it under a hidden name.
+        let left = dir.join(".arakunhq_arakun#3.json.7.stale");
+        let fresh = dir.join(".arakunhq_arakun#4.json.7.posted");
+        for path in [&left, &fresh] {
+            std::fs::write(path, "{}").unwrap();
+        }
+        std::fs::File::options()
+            .write(true)
+            .open(&left)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(2 * 86_400))
+            .unwrap();
+        assert_eq!(sweep_drafts_in(&dir), 2);
         assert!(recent.exists() && !old.exists() && other.exists());
+        assert!(!left.exists() && fresh.exists());
         // No folder yet: nothing to do.
         assert_eq!(sweep_drafts_in(&dir.join("none")), 0);
         let _ = std::fs::remove_dir_all(&dir);
