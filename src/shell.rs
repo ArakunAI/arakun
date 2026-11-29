@@ -224,6 +224,8 @@ enum Modal {
     Pilot(Entity<crate::github_view::connect::PilotDialog>),
     /// A PostHog survey, drawn natively (`survey_dialog`).
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
+    /// Where the composer's session's context goes, from its "N% context".
+    Context(Entity<composer::ContextDialog>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -592,6 +594,8 @@ pub struct Shell {
     dropping: std::collections::HashMap<std::path::PathBuf, usize>,
     /// The agent whose models the model menu shows; `None` is the composer's.
     menu_agent: Option<AgentKind>,
+    /// Where the composer's session's context goes, as read last.
+    coach: composer::Coach,
     /// The row the arrow keys are on, in `menu_keys` order.
     menu_cursor: Option<usize>,
     /// The reasoning level under the pointer, by its id: the meter shows it
@@ -1087,6 +1091,7 @@ impl Shell {
             drop_menu: None,
             dropping: std::collections::HashMap::new(),
             menu_agent: None,
+            coach: composer::Coach::default(),
             menu_cursor: None,
             effort_hover: None,
             menu_scroll: ScrollHandle::new(),
@@ -4623,6 +4628,7 @@ impl Modal {
             Modal::Pilot(e) => e.clone().into(),
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
+            Modal::Context(e) => e.clone().into(),
         }
     }
 }

@@ -63,6 +63,8 @@ struct Session {
     peak: u64,
     /// Context tokens of every response together.
     context: u64,
+    /// Context tokens of each response, in order, thinned to [`CURVE`] points.
+    curve: Vec<u64>,
     /// Bytes of each piece of setup that loaded, keyed by kind and name.
     loaded: BTreeMap<(Kind, String), u64>,
     /// Calls to each skill or server.
@@ -276,6 +278,7 @@ fn read_session(path: &Path) -> Option<Session> {
                 s.responses += 1;
                 s.peak = s.peak.max(context);
                 s.context += context;
+                s.curve.push(context);
                 s.model = model.to_string();
             }
             "user" => {
@@ -302,7 +305,25 @@ fn read_session(path: &Path) -> Option<Session> {
         return None;
     }
     s.title = custom.or(ai).unwrap_or_default();
+    s.curve = thin(&s.curve, CURVE);
     Some(s)
+}
+
+/// Points a session's context curve keeps: enough for a sparkline.
+const CURVE: usize = 64;
+
+/// `v` in at most `n` points, each the largest of its stretch, so a peak
+/// stays in.
+fn thin(v: &[u64], n: usize) -> Vec<u64> {
+    if v.len() <= n || n == 0 {
+        return v.to_vec();
+    }
+    (0..n)
+        .map(|i| {
+            let (from, to) = (i * v.len() / n, (i + 1) * v.len() / n);
+            v[from..to.max(from + 1)].iter().copied().max().unwrap_or(0)
+        })
+        .collect()
 }
 
 /// A skill run as a slash command (`/ship-pr`) is a use too.
@@ -1148,6 +1169,11 @@ pub struct SessionReport {
     pub window: u64,
     /// The tool results that filled its context, largest first.
     pub tools: Vec<Tool>,
+    /// Tokens of all its tool results, listed in `tools` or not.
+    pub tools_total: u64,
+    /// Context tokens of its responses in order, thinned to a few dozen
+    /// points: how it grew.
+    pub curve: Vec<u64>,
 }
 
 /// Tool results a session report lists.
@@ -1168,6 +1194,7 @@ fn session_of(s: &Session, installed: Installed) -> SessionReport {
     }
     let r = report([s], installed, SESSION_WORTH);
     let mut tools = r.tools;
+    let tools_total = tools.iter().map(|t| t.tokens).sum();
     tools.truncate(SESSION_TOOLS);
     SessionReport {
         session: s.id.clone(),
@@ -1183,6 +1210,8 @@ fn session_of(s: &Session, installed: Installed) -> SessionReport {
         peak: s.peak,
         window: window(&s.model, s.peak),
         tools,
+        tools_total,
+        curve: s.curve.clone(),
     }
 }
 
@@ -1681,6 +1710,21 @@ mod tests {
             "{:?}",
             r.findings
         );
+        // Its context per response, in order, ending at the peak.
+        assert_eq!(r.curve, vec![30_010, 600_105]);
+        assert_eq!(r.tools_total, r.tools.iter().map(|t| t.tokens).sum::<u64>());
+    }
+
+    #[test]
+    fn a_long_curve_is_thinned_and_keeps_its_peaks() {
+        let v: Vec<u64> = (0..200).collect();
+        let t = thin(&v, 50);
+        assert_eq!(t.len(), 50);
+        assert_eq!((t[0], t[49]), (3, 199));
+        assert_eq!(thin(&[5, 9], 64), vec![5, 9]);
+        let mut spike = vec![1; 100];
+        spike[42] = 900;
+        assert!(thin(&spike, 10).contains(&900));
     }
 
     #[test]
