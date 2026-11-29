@@ -868,6 +868,23 @@ impl ExtensionsView {
         item_status(self.installed(item), off, self.installed_servers(item))
     }
 
+    /// What an installed item costs, as the report names it: a plugin by its
+    /// id, a server by the name it was added under, a skill by its folder.
+    fn market_cost(&self, item: &Item) -> Option<&crate::usage_where::ItemCost> {
+        if self.targets.target.is_some() {
+            return None;
+        }
+        let costs = self.cs.get()?;
+        match item {
+            Item::Plugin(p) => costs.plugin(&p.id),
+            Item::Server(_) => self
+                .installed_servers(item)
+                .into_iter()
+                .find_map(|s| costs.server(&s.name)),
+            Item::Skill(k) => costs.skill(&k.skill_id),
+        }
+    }
+
     /// Runs the server's sign-in in a terminal, and rereads until it is done.
     fn sign_in(&mut self, name: &str, cx: &mut Context<Self>) {
         self.run_and_watch(claude_ext::login_command(name), cx);
@@ -1311,12 +1328,14 @@ impl ExtensionsView {
     fn top_signature(&self) -> Option<u64> {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let first = self.needy().next();
-        if self.error.is_none() && self.notice.is_none() && first.is_none() {
+        let undo = self.undo_key();
+        if self.error.is_none() && self.notice.is_none() && first.is_none() && undo.is_none() {
             return None;
         }
         let mut h = DefaultHasher::new();
         self.error.hash(&mut h);
         self.notice.hash(&mut h);
+        undo.hash(&mut h);
         first
             .map(|s| (&s.name, health_label(&s.health)))
             .hash(&mut h);
@@ -1349,6 +1368,7 @@ impl ExtensionsView {
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(16.))
             .children(self.render_notes())
+            .children(self.render_undo(cx))
             .when_some(first, |d, s| {
                 let warn = Tone::Warning.color();
                 let name = display_name(&s.name);
@@ -1905,6 +1925,11 @@ impl ExtensionsView {
             panel = panel.child(picker);
         }
         panel = panel.children(self.render_fixes(&item, cx));
+        // Before an install there is nothing to estimate.
+        if installed {
+            let off = status == ItemStatus::Off;
+            panel = panel.children(self.render_cost(self.market_cost(&item), off, cx));
+        }
         match &item {
             Item::Plugin(p) => {
                 let busy = self.op.as_ref() == Some(&p.name);
