@@ -2,6 +2,7 @@ package com.arakun.kit
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -102,6 +103,54 @@ class ModelTest {
         assertEquals("task1", (under as Entry.Tool).parent)
         val alone = Entry.of(json("""{"type":"tool","id":"t","title":"x","kind":"read","status":"completed"}"""))
         assertNull((alone as Entry.Tool).parent)
+    }
+
+    @Test
+    fun aToolNamesTheArtifactPageItWrote() {
+        val page = Entry.of(json("""{"type":"tool","id":"t","title":"Write artifacts/flow.html","kind":"edit","status":"completed","artifact":"flow.html"}"""))
+        assertEquals("flow.html", (page as Entry.Tool).artifact)
+        // An older computer sends none.
+        val plain = Entry.of(json("""{"type":"tool","id":"t","title":"x","kind":"edit","status":"completed"}"""))
+        assertNull((plain as Entry.Tool).artifact)
+        val empty = Entry.of(json("""{"type":"tool","id":"t","title":"x","kind":"edit","status":"completed","artifact":""}"""))
+        assertNull((empty as Entry.Tool).artifact)
+    }
+
+    @Test
+    fun readsAnArtifactPage() {
+        val page = assertNotNull(
+            ArtifactPage.of(
+                json("""{"type":"artifact_page","place":"/w/app","name":"flow.html","title":"Flow","html":"<!doctype html><p>hi</p>"}"""),
+            ),
+        )
+        assertEquals("/w/app", page.place)
+        assertEquals("flow.html", page.name)
+        assertEquals("Flow", page.title)
+        assertEquals("<!doctype html><p>hi</p>", page.html)
+        assertNull(page.error)
+
+        val failed = assertNotNull(
+            ArtifactPage.of(json("""{"type":"artifact_page","place":"/w/app","name":"gone.html","error":"no such page"}""")),
+        )
+        assertEquals("no such page", failed.error)
+        assertNull(failed.html)
+        // The file name stands in for a title it did not send.
+        assertEquals("gone", failed.title)
+
+        // Neither a page nor why: said as an error, not shown blank.
+        assertNotNull(ArtifactPage.of(json("""{"type":"artifact_page","place":"/w/app","name":"a.html"}"""))?.error)
+        assertNull(ArtifactPage.of(json("""{"type":"artifact_page","place":"/w/app","html":"x"}""")))
+    }
+
+    @Test
+    fun anOlderComputerDoesNotKnowArtifactPages() {
+        assertTrue(
+            ArtifactPage.isOldComputer(
+                "bad message: unknown variant `artifact_page`, expected one of `open`, `close` at line 1 column 22",
+            ),
+        )
+        assertFalse(ArtifactPage.isOldComputer("bad message: missing field `name`"))
+        assertFalse(ArtifactPage.isOldComputer(null))
     }
 
     @Test

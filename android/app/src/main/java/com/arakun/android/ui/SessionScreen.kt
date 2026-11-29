@@ -84,6 +84,14 @@ fun SessionScreen(model: AppModel, id: String) {
     // The session's changes or one of its diffs, over everything else here.
     var sheet by remember { mutableStateOf<ChangesSheet?>(null) }
     val focus = LocalFocusManager.current
+    // One lambda for the screen's life, so the rows that read it are not redrawn for a new one.
+    val openArtifact = remember(model, focus) {
+        { name: String ->
+            // The keyboard would stay up over the page.
+            focus.clearFocus()
+            model.openArtifact(name)
+        }
+    }
     val lastIndex = (s?.let { 1 + (if (it.from > 0) 1 else 0) + it.entries.size + 1 }) ?: 1
 
     val working = s?.status == SessionStatus.WORKING && s.turnStarted != null
@@ -103,7 +111,10 @@ fun SessionScreen(model: AppModel, id: String) {
         }
     }
 
-    CompositionLocalProvider(LocalPictures provides PictureSource(model.pictures, model.connection == AppModel.Connection.Connected)) {
+    CompositionLocalProvider(
+        LocalPictures provides PictureSource(model.pictures, model.connection == AppModel.Connection.Connected),
+        LocalOpenArtifact provides openArtifact,
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -255,6 +266,8 @@ fun SessionScreen(model: AppModel, id: String) {
         // Back leaves a diff for the list, and the list for the session.
         BackHandler { sheet = if (over is ChangesSheet.Diff) ChangesSheet.Files else null }
     }
+    // Over the sheet too; back, as the close button, closes it.
+    model.artifact?.let { ArtifactView(model, it, model::closeArtifact) }
 }
 
 private fun sessionMood(model: AppModel, s: LiveSession?): Mood {

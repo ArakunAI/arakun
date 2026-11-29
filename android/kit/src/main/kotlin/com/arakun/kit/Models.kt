@@ -111,6 +111,12 @@ sealed interface Entry {
         val diffs: List<Diff>,
         /** The subagent it ran under (OpenCode's and Droid's Task call), if any. */
         val parent: String? = null,
+        /**
+         * The page it wrote, by its file name in the session folder's
+         * `artifacts/`: only a completed edit that wrote one has it, and only
+         * from a computer that knows artifact pages.
+         */
+        val artifact: String? = null,
     ) : Entry
 
     data class Diff(val path: String, val added: Int, val removed: Int)
@@ -141,6 +147,7 @@ sealed interface Entry {
                 added = j["added"].int ?: 0, removed = j["removed"].int ?: 0,
                 diffs = j["diffs"].array.map { Diff(it["path"].str, it["added"].int ?: 0, it["removed"].int ?: 0) },
                 parent = j["parent"].string,
+                artifact = j["artifact"].string?.takeIf { it.isNotEmpty() },
             )
             "plan" -> Plan(j["entries"].array.map { PlanItem(it["content"].str, it["status"].str) })
             "notice" -> Notice(j["text"].str, j["error"].bool)
@@ -453,5 +460,44 @@ data class SubagentTranscript(
         if (j["id"].str != session || j["subagent"].str != id) return this
         val (newFrom, newEntries) = page(from, entries, j)
         return copy(from = newFrom, entries = newEntries, count = j["count"].int ?: count)
+    }
+}
+
+/**
+ * An `artifact_page` message: page `name` of `place`'s `artifacts/` folder as
+ * one self-contained HTML file, or why it could not be read.
+ */
+data class ArtifactPage(
+    val place: String,
+    val name: String,
+    val title: String,
+    /** Null when there is an [error]. */
+    val html: String?,
+    val error: String?,
+) {
+    companion object {
+        /** What a computer from before artifact pages makes the phone say. */
+        const val OLD_COMPUTER = "Update Arakun on the computer to open artifacts here."
+
+        /** Null without the name it was asked by: there is nowhere to show it. */
+        fun of(j: JsonElement): ArtifactPage? {
+            val name = j["name"].string?.takeIf { it.isNotEmpty() } ?: return null
+            val html = j["html"].string
+            val error = j["error"].string ?: if (html == null) "The computer sent no page." else null
+            return ArtifactPage(
+                place = j["place"].str,
+                name = name,
+                title = j["title"].string?.takeIf { it.isNotEmpty() } ?: name.removeSuffix(".html"),
+                html = if (error == null) html else null,
+                error = error,
+            )
+        }
+
+        /**
+         * An `error` message's text, when it says the computer does not know
+         * `artifact_page`: it is from before artifact pages.
+         */
+        fun isOldComputer(message: String?): Boolean =
+            message?.startsWith("bad message: unknown variant `artifact_page`") == true
     }
 }
