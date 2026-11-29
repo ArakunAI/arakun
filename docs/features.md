@@ -892,9 +892,14 @@ again after a week) in its [data folder](storage-and-env.md).
   it, a switch that turns the item off for that agent only. Browse installs for Claude
   Code. Each item there has one card and one details pane, whether you have it or not.
   The card ends with Install or the item's state, a dot and a word: Ready, Needs
-  sign-in, Needs approval, Off, or Broken with the reason ("Broken: can't be reached").
-  It shows the worst state of the item's servers. The details pane says the same state
-  and holds the fix, with the buttons the MCP servers list has. Browse › MCP servers
+  sign-in, Sign-in expired, Signing in…, Waiting for your OK, Off, or Broken with the
+  reason ("Broken: can't be reached"). It shows the worst state of the item's servers.
+  The details pane says the same state and holds the fix, with the buttons the MCP
+  servers list has. A sign-in runs in a terminal and opens your browser; its card in the
+  details fills in three steps (the page opened, waiting for you in the browser, Claude
+  Code gets the sign-in), with Open the page again and Cancel. It ends as Ready, or says
+  why it failed with Try again. A server turned off in the folder has Turn back on.
+  Browse › MCP servers
   also lists Arakun's own picks (Linear, Notion, Sentry and others), and a server found
   both there and in the MCP Registry, or added under another name for the same URL,
   shows once. Browse › Skills searches

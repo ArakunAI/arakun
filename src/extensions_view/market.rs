@@ -612,6 +612,13 @@ impl ExtensionsView {
         let at = self.at(ItemKind::Server);
         let n = self.server_name(&n, sign_in);
         let login = claude_ext::login_command(&n);
+        // A busy job means this one won't start.
+        if sign_in
+            && self.op.is_none()
+            && let Install::Remote { url, .. } = &method
+        {
+            self.track_sign_in(&n, url);
+        }
         self.ms.installing = None;
         self.run_op(
             n.clone(),
@@ -865,13 +872,11 @@ impl ExtensionsView {
             }
             _ => false,
         };
-        item_status(self.installed(item), off, self.installed_servers(item))
-    }
-
-    /// Runs the server's sign-in in a terminal, and rereads until it is done.
-    fn sign_in(&mut self, name: &str, cx: &mut Context<Self>) {
-        self.run_and_watch(claude_ext::login_command(name), cx);
-        cx.notify();
+        let servers = self.installed_servers(item);
+        if self.installed(item) && servers.iter().any(|s| self.signing_in(&s.name)) {
+            return ItemStatus::SigningIn;
+        }
+        item_status(self.installed(item), off, servers)
     }
 
     /// In the details of an installed item: each of its servers that needs
@@ -881,7 +886,9 @@ impl ExtensionsView {
         let boxes: Vec<Div> = self
             .installed_servers(item)
             .into_iter()
-            .filter(|s| !matches!(s.health, Health::Connected | Health::Off))
+            .filter(|s| {
+                !matches!(s.health, Health::Connected) || self.sign_in_of(&s.name).is_some()
+            })
             .filter_map(|s| self.fix_box(s, cx))
             .collect();
         (!boxes.is_empty()).then(|| {
@@ -1311,10 +1318,16 @@ impl ExtensionsView {
     fn top_signature(&self) -> Option<u64> {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let first = self.needy().next();
-        if self.error.is_none() && self.notice.is_none() && first.is_none() {
+        // Its height changes as it fills in, and with why it failed.
+        let sign_in = self
+            .top_sign_in()
+            .and(self.sign_in.as_ref())
+            .map(|s| (&s.server, format!("{:?}", s.state)));
+        if self.error.is_none() && self.notice.is_none() && first.is_none() && sign_in.is_none() {
             return None;
         }
         let mut h = DefaultHasher::new();
+        sign_in.hash(&mut h);
         self.error.hash(&mut h);
         self.notice.hash(&mut h);
         first
@@ -1330,10 +1343,34 @@ impl ExtensionsView {
         let here = self.targets.target.is_none();
         self.claude.data.iter().filter(move |_| here).flat_map(|x| {
             x.servers.iter().filter(|s| {
-                matches!(s.health, Health::Failed(_))
-                    || (s.health == Health::NeedsAuth && !s.unused_connector())
+                (matches!(s.health, Health::Failed(_))
+                    || (s.health == Health::NeedsAuth && !s.unused_connector()))
+                    // Its sign-in card says it already.
+                    && !self.signing_in(&s.name)
             })
         })
+    }
+
+    /// The sign-in card above the store, when the open details don't hold it:
+    /// an install from the registry closes them as its sign-in starts.
+    fn top_sign_in(&self) -> Option<&Server> {
+        let name = &self.sign_in.as_ref()?.server;
+        if self.targets.target.is_some() {
+            return None;
+        }
+        let server = self
+            .claude
+            .data
+            .as_ref()?
+            .servers
+            .iter()
+            .find(|s| &s.name == name)?;
+        let in_detail = self.detail_item().is_some_and(|item| {
+            self.installed_servers(&item)
+                .iter()
+                .any(|s| &s.name == name)
+        });
+        (!in_detail).then_some(server)
     }
 
     /// Above the store: the last error or notice, and a server that needs you.
@@ -1349,6 +1386,7 @@ impl ExtensionsView {
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(16.))
             .children(self.render_notes())
+            .children(self.top_sign_in().and_then(|s| self.fix_box(s, cx)))
             .when_some(first, |d, s| {
                 let warn = Tone::Warning.color();
                 let name = display_name(&s.name);
@@ -1396,7 +1434,7 @@ impl ExtensionsView {
                                     move |this, _, _, cx| {
                                         // Not the banner's own click, which opens Installed.
                                         cx.stop_propagation();
-                                        this.sign_in(&name, cx);
+                                        this.start_sign_in(&name, cx);
                                     },
                                 )),
                             )
@@ -1779,9 +1817,10 @@ impl ExtensionsView {
     }
 
     /// The picked item: what it is, who makes it, and how to install it.
-    fn render_detail(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The item whose details are open.
+    fn detail_item(&self) -> Option<Item> {
         let key = self.ms.selected.as_ref()?;
-        let item = match self.market {
+        Some(match self.market {
             Market::Plugins => Item::Plugin(
                 self.plugin_catalog()?
                     .iter()
@@ -1800,7 +1839,11 @@ impl ExtensionsView {
                     .find(|k| &k.id == key)?
                     .clone(),
             ),
-        };
+        })
+    }
+
+    fn render_detail(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let item = self.detail_item()?;
         let installed = self.installed(&item);
         let status = self.status(&item);
         let (by, verified) = item.by();
@@ -2576,6 +2619,10 @@ pub(super) enum ItemStatus {
     /// The repository's `.mcp.json` shares it and nobody approved it yet.
     NeedsApproval,
     NeedsSignIn,
+    /// A sign-in started here runs now.
+    SigningIn,
+    /// The server refused the sign-in Claude has.
+    SignInExpired,
     /// The word says why.
     Broken(&'static str),
 }
@@ -2586,8 +2633,10 @@ impl ItemStatus {
             ItemStatus::NotInstalled => "Not installed".into(),
             ItemStatus::Ready => "Ready".into(),
             ItemStatus::Off => "Off".into(),
-            ItemStatus::NeedsApproval => "Needs approval".into(),
+            ItemStatus::NeedsApproval => "Waiting for your OK".into(),
             ItemStatus::NeedsSignIn => "Needs sign-in".into(),
+            ItemStatus::SigningIn => "Signing in…".into(),
+            ItemStatus::SignInExpired => "Sign-in expired".into(),
             ItemStatus::Broken(why) => format!("Broken: {why}"),
         }
     }
@@ -2596,8 +2645,8 @@ impl ItemStatus {
         match self {
             ItemStatus::NotInstalled | ItemStatus::Off => Tone::Neutral,
             ItemStatus::Ready => Tone::Success,
-            ItemStatus::NeedsApproval => Tone::Info,
-            ItemStatus::NeedsSignIn => Tone::Warning,
+            ItemStatus::NeedsApproval | ItemStatus::SigningIn => Tone::Info,
+            ItemStatus::NeedsSignIn | ItemStatus::SignInExpired => Tone::Warning,
             ItemStatus::Broken(_) => Tone::Danger,
         }
     }
@@ -2610,7 +2659,9 @@ impl ItemStatus {
             ItemStatus::Off => 2,
             ItemStatus::NeedsApproval => 3,
             ItemStatus::NeedsSignIn => 4,
-            ItemStatus::Broken(_) => 5,
+            ItemStatus::SignInExpired => 5,
+            ItemStatus::SigningIn => 6,
+            ItemStatus::Broken(_) => 7,
         }
     }
 }
@@ -2624,7 +2675,10 @@ fn server_status(s: &Server) -> ItemStatus {
         Health::Pending => ItemStatus::NeedsApproval,
         Health::NeedsAuth => ItemStatus::NeedsSignIn,
         Health::Failed(_) => ItemStatus::Broken(match &s.diagnosis {
-            Some(d) if matches!(d.status, 401 | 403) => "sign-in refused",
+            Some(d) if matches!(d.status, 401 | 403) && s.token_header().is_none() => {
+                return ItemStatus::SignInExpired;
+            }
+            Some(d) if matches!(d.status, 401 | 403) => "token refused",
             Some(d) if d.status == 0 => "can't be reached",
             Some(_) => "server error",
             None if s.transport == "stdio" => "won't start",
