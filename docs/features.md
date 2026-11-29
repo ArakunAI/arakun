@@ -1248,10 +1248,22 @@ Breakdown, as "Where tokens go", each with a button that opens the file, or the
 Marketplace tab's installed MCP servers, plugins or skills, where you change it.
 
 In a Claude Code session on this computer, click "N% context" under the composer to open a
-dialog of where that session's context goes: a bar of its setup, messages and tool results,
-the setup each message carries by kind (skills, MCP servers, `CLAUDE.md` files, hooks)
-with the largest items, the largest tool results, and the session's findings. A finding
-Arakun can fix has a button that turns the plugin, MCP server (in that project) or skills
-off after you confirm, and Undo puts it back. Past half the window "N% context" turns
-amber, and the dialog offers to start a new session in the same project. Other agents
-show the percentage only, and so do sessions on a server.
+dialog of where that session's context goes. Every number in it is an estimate.
+
+- **Overview** shows how much is in the context (with how it grew, turn by turn), what is
+  sent with every message and how much of that was never used, and what tool results
+  added. "The window" draws the whole context window as 200 squares: setup, setup never
+  used (hatched), messages, tool results and free space, with a dashed line at half.
+  "Fix first" lists what can be turned off, largest saving per message first.
+- **Every message** draws what rides along with each message as blocks by size: MCP
+  servers, claude.ai connectors, plugins, skills, `CLAUDE.md` files and hooks. Hatched
+  blocks were never used in the session. Click one to see what it is, what it costs per
+  message and over as many turns again, and its fix.
+
+A fix turns a plugin off for you, an MCP server or connector off in that project and its
+environments, or skills off (yours in every project, a project's only there; a plugin's
+skills only go with their plugin). It asks to confirm first, the session keeps what it
+already has, and Undo puts it back. The footer says what each message would carry with
+every fix. Past half the window "N% context" turns amber, and the dialog offers to start a
+new session in the same project. Other agents show the percentage only, and so do sessions
+on a server.

@@ -1,30 +1,50 @@
 //! Where a session's context goes, from the composer's "N% context": a
-//! dialog with its setup by kind, the tool results that filled it, and its
-//! findings, each with a fix that can be undone. Claude Code sessions only,
-//! as only their transcripts are read (`usage_where::session_report`).
+//! dialog with two views. Overview: three numbers, the window as a grid of
+//! squares and the fixes worth the most per message. Every message: what
+//! rides along with each message as blocks by size, with an inspector for
+//! the one picked. Each fix asks to confirm, runs off the main thread and can
+//! be undone. Claude Code sessions only, as only their transcripts are read
+//! (`usage_where::session_report`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui::{BorderStyle, PathBuilder};
+
 use super::*;
 use crate::agent::context_fix::{self, Fix, FixRecord, Reach, SkillScope};
-use crate::ui::{Tint, Type};
-use crate::usage_where::{Finding, Kind, SessionReport, count};
+use crate::ui::Type;
+use crate::usage_where::{Kind, SessionReport, count};
 
 /// Past this share of the window the context gets the attention color and
 /// a new session is offered: each message sends all of it again.
 const ATTENTION_PERCENT: u64 = 50;
 
-/// Setup items named under each kind.
-const TOP_ITEMS: usize = 3;
-/// Tool results listed.
-const TOP_TOOLS: usize = 6;
-/// From this window width the dialog sets its two lists side by side.
-const TWO_COLUMNS_FROM: f32 = 920.;
-const WIDE: f32 = 820.;
-const NARROW: f32 = 520.;
+/// The dialog's size on a roomy window; it never outgrows a short one.
+const WIDTH: f32 = 780.;
+const MAX_HEIGHT: f32 = 552.;
+/// Below this panel width the two columns stack and the body scrolls.
+const TWO_COLUMNS_FROM: f32 = 720.;
+
+/// The window grid: 20 by 10 squares, each a 200th of the window.
+const GRID_COLS: usize = 20;
+const GRID_ROWS: usize = 10;
+const CELL: f32 = 12.;
+/// The gap between squares and between blocks: enough to tell pastel
+/// neighbours apart without leaning on their color.
+const GAP: f32 = 2.;
+
+/// Fix cards the Overview shows; one fewer when one is open to confirm.
+const FIX_CARDS: usize = 4;
+/// Blocks the Every message view draws before it folds the rest into one.
+const BLOCKS: usize = 6;
+/// What the Every message view takes besides its treemap: the header,
+/// the tabs, the line above it, the footer and the gaps.
+const AROUND_TREEMAP: f32 = 200.;
+const TREEMAP_MIN_H: f32 = 160.;
+const INSPECTOR_W: f32 = 260.;
 
 pub(in crate::shell) fn past_half(percent: u64) -> bool {
     percent > ATTENTION_PERCENT
@@ -74,43 +94,6 @@ fn fix_folders(fix: &Fix, cwd: &Path, root: Option<&Path>) -> (PathBuf, Vec<Path
     }
 }
 
-/// What turning these skills off reaches: "2 are yours and turn off in every
-/// project; 1 only here; plugin skills: turn the plugin off".
-fn scope_note(scopes: &[(String, SkillScope)]) -> Option<String> {
-    let n = |want: SkillScope| scopes.iter().filter(|(_, s)| *s == want).count();
-    let (user, project, plugin, unknown) = (
-        n(SkillScope::User),
-        n(SkillScope::Project),
-        n(SkillScope::Plugin),
-        n(SkillScope::Unknown),
-    );
-    let mut parts = Vec::new();
-    if user > 0 {
-        parts.push(if user == 1 {
-            "1 is yours and turns off in every project".to_string()
-        } else {
-            format!("{user} are yours and turn off in every project")
-        });
-    }
-    if project > 0 {
-        parts.push(format!("{project} only here"));
-    }
-    if plugin > 0 {
-        parts.push("plugin skills: turn the plugin off".to_string());
-    }
-    if unknown > 0 {
-        parts.push(format!("{unknown} can't be turned off here"));
-    }
-    let note = parts.join("; ");
-    (!note.is_empty()).then(|| {
-        let mut c = note.chars();
-        c.next()
-            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-            .unwrap_or_default()
-            + "."
-    })
-}
-
 /// The reports read so far, by Claude Code session id. The shell keeps them
 /// across dialogs, so one opened again shows the last report at once while
 /// it is read again; `session_report` only reads a changed transcript.
@@ -127,10 +110,12 @@ fn tick(clock: &Cell<u64>) -> u64 {
     n
 }
 
-/// The context split into what the bar shows, in tokens.
+/// The context split into what the grid shows, in tokens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Split {
     setup: u64,
+    /// Of `setup`, what was never called.
+    unused: u64,
     messages: u64,
     tools: u64,
     free: u64,
@@ -139,68 +124,570 @@ struct Split {
 /// `used` of `size` split into setup, tool results and the messages around
 /// them. The report's numbers are estimates over the whole session, so each
 /// is held to what is left of `used`.
-fn split(used: u64, size: u64, setup: u64, tools: u64) -> Split {
+fn split(used: u64, size: u64, setup: u64, unused: u64, tools: u64) -> Split {
     let setup = setup.min(used);
     let tools = tools.min(used - setup);
     Split {
         setup,
+        unused: unused.min(setup),
         messages: used - setup - tools,
         tools,
         free: size.saturating_sub(used),
     }
 }
 
-/// What a fix's button says.
-fn fix_label(fix: &Fix) -> Option<String> {
-    Some(match fix {
-        Fix::PluginOff { .. } => "Turn plugin off".into(),
-        Fix::ServerOff { .. } => "Turn server off in this project".into(),
-        Fix::SkillsOff { names } if names.len() == 1 => "Turn skill off".into(),
-        Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
-        Fix::None => return None,
-    })
+/// How many of the grid's squares each part takes, in order: rounded on the
+/// running total, so the parts never add up to more squares than there are.
+fn squares(parts: &[u64], size: u64) -> Vec<usize> {
+    let cells = (GRID_COLS * GRID_ROWS) as u64;
+    if size == 0 {
+        return vec![0; parts.len()];
+    }
+    let mut out = Vec::with_capacity(parts.len());
+    let (mut sum, mut last) = (0u64, 0usize);
+    for p in parts {
+        sum += p;
+        let edge = ((sum * cells + size / 2) / size).min(cells) as usize;
+        out.push(edge - last);
+        last = edge;
+    }
+    out
 }
 
-fn kind_label(kind: &Kind) -> &'static str {
-    match kind {
-        Kind::Skill => "Skills",
-        Kind::Server => "MCP servers",
-        Kind::File => "CLAUDE.md files",
-        Kind::Hook => "Hooks",
+/// What kind of thing a block is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum What {
+    Server,
+    /// A server from the person's Claude account (`claude.ai Gmail`).
+    Connector,
+    Plugin,
+    Skills,
+    File,
+    Hooks,
+    /// The small ones, folded together.
+    More,
+}
+
+impl What {
+    fn icon(self) -> &'static str {
+        match self {
+            What::Server => "server",
+            What::Connector => "globe",
+            What::Plugin => "cube",
+            What::Skills => "magic-wand01",
+            What::File => "file01",
+            What::Hooks => "flash",
+            What::More => "more-horizontal",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            What::Server => "MCP server",
+            What::Connector => "claude.ai connector",
+            What::Plugin => "Plugin",
+            What::Skills => "Skills",
+            What::File => "Instructions",
+            What::Hooks => "Hooks",
+            What::More => "Smaller items",
+        }
     }
 }
 
-/// The largest items of one kind, name and tokens. Hooks are one item,
-/// already named by their line.
-fn top_items(report: &SessionReport, kind: &Kind, home: &Path) -> Vec<(String, u64)> {
-    if *kind == Kind::Hook {
-        return Vec::new();
+/// One thing that rides along with every message.
+#[derive(Clone, Debug, PartialEq)]
+struct Block {
+    what: What,
+    name: String,
+    /// Tokens it adds to every message.
+    tokens: u64,
+    /// Nothing in it was called this session.
+    unused: bool,
+    /// Calls to it this session (servers).
+    calls: u64,
+    /// Skills it holds, or items folded into `More`.
+    count: usize,
+    /// The finding whose fix turns it off.
+    finding: Option<usize>,
+    /// A server's or plugin's own name (for its logo), a file's path, or
+    /// the names folded into `More`.
+    detail: Vec<String>,
+}
+
+/// The plugin a `PluginOff` id names: `posthog@claude-plugins-official`.
+fn plugin_short(id: &str) -> &str {
+    id.split('@').next().unwrap_or(id)
+}
+
+/// What a server is called in the dialog: a plugin's by its own name, a
+/// connector without its prefix.
+fn server_name(name: &str) -> String {
+    if let Some(rest) = name.strip_prefix("claude.ai ") {
+        return rest.to_string();
     }
-    let mut items: Vec<_> = report.items.iter().filter(|s| &s.kind == kind).collect();
-    items.sort_by_key(|s| std::cmp::Reverse(s.tokens));
-    items
+    match name.strip_prefix("plugin:").and_then(|r| r.split_once(':')) {
+        Some((_, server)) => server.to_string(),
+        None => name.to_string(),
+    }
+}
+
+/// Everything that rides along with every message, largest first: a block
+/// for each plugin turned off as a whole, each other server and file, the
+/// skills never called, the skills called, and hooks.
+fn blocks(report: &SessionReport) -> Vec<Block> {
+    let mut out = Vec::new();
+    let mut plugins_off: Vec<&str> = Vec::new();
+    for (i, f) in report.findings.iter().enumerate() {
+        if let Fix::PluginOff { id } = &f.fix {
+            let p = plugin_short(id);
+            plugins_off.push(p);
+            let tokens = report
+                .items
+                .iter()
+                .filter(|s| s.plugin.as_deref() == Some(p))
+                .map(|s| s.tokens)
+                .sum();
+            out.push(Block {
+                what: What::Plugin,
+                name: p.to_string(),
+                tokens,
+                unused: true,
+                calls: 0,
+                count: 0,
+                finding: Some(i),
+                detail: vec![p.to_string()],
+            });
+        }
+    }
+    let finding_of =
+        |want: &dyn Fn(&Fix) -> bool| report.findings.iter().position(|f| want(&f.fix));
+    let (mut unused, mut used) = ((0u64, 0usize), (0u64, 0usize));
+    let mut hooks = 0;
+    for s in &report.items {
+        if s.plugin
+            .as_deref()
+            .is_some_and(|p| plugins_off.contains(&p))
+        {
+            continue;
+        }
+        match s.kind {
+            Kind::Server => out.push(Block {
+                what: if s.name.starts_with("claude.ai ") {
+                    What::Connector
+                } else {
+                    What::Server
+                },
+                name: server_name(&s.name),
+                tokens: s.tokens,
+                unused: s.unused(),
+                calls: s.calls,
+                count: 0,
+                finding: finding_of(
+                    &|f| matches!(f, Fix::ServerOff { name, .. } if *name == s.name),
+                ),
+                detail: vec![s.name.clone()],
+            }),
+            Kind::Skill if s.unused() => {
+                unused.0 += s.tokens;
+                unused.1 += 1;
+            }
+            Kind::Skill => {
+                used.0 += s.tokens;
+                used.1 += 1;
+            }
+            Kind::File => out.push(Block {
+                what: What::File,
+                name: Path::new(&s.name)
+                    .file_name()
+                    .map_or(s.name.clone(), |n| n.to_string_lossy().into_owned()),
+                tokens: s.tokens,
+                unused: false,
+                calls: 0,
+                count: 0,
+                finding: None,
+                detail: vec![s.name.clone()],
+            }),
+            Kind::Hook => hooks += s.tokens,
+        }
+    }
+    let skills = |(tokens, n): (u64, usize), unused: bool, finding| Block {
+        what: What::Skills,
+        name: if n == 1 {
+            "1 skill".to_string()
+        } else {
+            format!("{n} skills")
+        },
+        tokens,
+        unused,
+        calls: 0,
+        count: n,
+        finding,
+        detail: Vec::new(),
+    };
+    if unused.1 > 0 {
+        out.push(skills(
+            unused,
+            true,
+            finding_of(&|f| matches!(f, Fix::SkillsOff { .. })),
+        ));
+    }
+    if used.1 > 0 {
+        out.push(skills(used, false, None));
+    }
+    if hooks > 0 {
+        out.push(Block {
+            what: What::Hooks,
+            name: "Hooks".into(),
+            tokens: hooks,
+            unused: false,
+            calls: 0,
+            count: 0,
+            finding: None,
+            detail: Vec::new(),
+        });
+    }
+    out.retain(|b| b.tokens > 0);
+    out.sort_by(|a, b| b.tokens.cmp(&a.tokens).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
+/// `blocks` with all but the `keep - 1` largest folded into one, so each
+/// block left is big enough to name.
+fn fold(mut blocks: Vec<Block>, keep: usize) -> Vec<Block> {
+    if blocks.len() <= keep {
+        return blocks;
+    }
+    let rest = blocks.split_off(keep.saturating_sub(1));
+    blocks.push(Block {
+        what: What::More,
+        name: format!("+{} more", rest.len()),
+        tokens: rest.iter().map(|b| b.tokens).sum(),
+        unused: rest.iter().all(|b| b.unused),
+        calls: 0,
+        count: rest.len(),
+        finding: None,
+        detail: rest.iter().map(|b| b.name.clone()).collect(),
+    });
+    blocks
+}
+
+/// Tokens a fix takes off every message: what it turns off.
+fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
+    report
+        .items
         .iter()
-        .take(TOP_ITEMS)
-        .map(|s| {
-            let name = match kind {
-                Kind::File => short_path(&s.name, &report.cwd, home),
-                _ => s.name.clone(),
-            };
-            (name, s.tokens)
+        .filter(|s| match fix {
+            Fix::ServerOff { name, .. } => s.kind == Kind::Server && s.name == *name,
+            Fix::PluginOff { id } => s.plugin.as_deref() == Some(plugin_short(id)),
+            Fix::SkillsOff { names } => s.kind == Kind::Skill && names.contains(&s.name),
+            Fix::None => false,
         })
-        .collect()
+        .map(|s| s.tokens)
+        .sum()
 }
 
-/// A CLAUDE.md's path from the session's folder, or from home with `~`.
-fn short_path(path: &str, cwd: &Path, home: &Path) -> String {
-    let p = Path::new(path);
-    if let Ok(rest) = p.strip_prefix(cwd) {
-        return rest.display().to_string();
+/// Where a skills fix's skills live, in a few words: "53 yours · 3 here ·
+/// 4 plugins". `plugins`: the unused plugin skills, which it leaves.
+fn skills_reach(scopes: &[(String, SkillScope)], plugins: usize) -> String {
+    let n = |want: SkillScope| scopes.iter().filter(|(_, s)| *s == want).count();
+    let mut parts = Vec::new();
+    for (k, word) in [
+        (n(SkillScope::User), "yours"),
+        (n(SkillScope::Project), "here"),
+        (n(SkillScope::Plugin) + plugins, "plugins"),
+        (n(SkillScope::Unknown), "built in"),
+    ] {
+        if k > 0 {
+            parts.push(format!("{k} {word}"));
+        }
     }
-    match p.strip_prefix(home) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => path.to_string(),
+    parts.join(" · ")
+}
+
+/// What turning skills off reaches, as a sentence for the confirmation.
+fn skills_sentence(scopes: &[(String, SkillScope)], plugins: usize) -> String {
+    let n = |want: SkillScope| scopes.iter().filter(|(_, s)| *s == want).count();
+    let (user, project) = (n(SkillScope::User), n(SkillScope::Project));
+    let mut parts = Vec::new();
+    if user > 0 {
+        parts.push(format!("{user} of yours go off in every project"));
     }
+    if project > 0 {
+        parts.push(format!("{project} only here"));
+    }
+    let plugins = plugins + n(SkillScope::Plugin);
+    if plugins > 0 {
+        parts.push(format!(
+            "{plugins} from plugins stay (turn the plugin off instead)"
+        ));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    let mut s = parts.join("; ");
+    if let Some(first) = s.get(..1) {
+        s = first.to_uppercase() + &s[1..];
+    }
+    s + "."
+}
+
+/// What the fix's button says, short, in a card: `Turn off`, `Turn 56 off`,
+/// `Turn off here` for a connector.
+fn fix_button(what: What, fix: &Fix, total: usize) -> String {
+    match fix {
+        Fix::SkillsOff { names } if names.len() != total => format!("Turn {} off", names.len()),
+        _ if what == What::Connector => "Turn off here".into(),
+        _ => "Turn off".into(),
+    }
+}
+
+/// What the fix's button says in the inspector, where there is room to say
+/// how far it goes.
+fn fix_button_long(fix: &Fix, project: &str) -> String {
+    match fix {
+        Fix::ServerOff { .. } => format!("Turn off in {project}"),
+        Fix::PluginOff { .. } => "Turn the plugin off".into(),
+        Fix::SkillsOff { names } if names.len() == 1 => "Turn the skill off".into(),
+        Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
+        Fix::None => String::new(),
+    }
+}
+
+/// The confirmation's button: names what goes.
+fn confirm_button(block: &Block, fix: &Fix) -> String {
+    match fix {
+        Fix::SkillsOff { names } if names.len() == 1 => "Turn the skill off".into(),
+        Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
+        _ => format!("Turn {} off", block.name),
+    }
+}
+
+/// What a fix does, said before it runs.
+fn confirm_text(block: &Block, fix: &Fix, project: &str, reach: &str) -> String {
+    match (block.what, fix) {
+        (What::Connector, _) => format!(
+            "Off in {project} and its environments only; claude.ai settings remove it \
+             everywhere. This session keeps it; the next one starts without it."
+        ),
+        (_, Fix::ServerOff { .. }) => format!(
+            "Off for {project} and its environments. This session keeps it; the next one \
+             starts without it."
+        ),
+        (_, Fix::PluginOff { .. }) => "Off for you in every project, as claude plugin disable \
+                                       does. This session keeps it."
+            .into(),
+        (_, Fix::SkillsOff { .. }) => {
+            format!("{reach} This session keeps them; the next one starts without them.")
+                .trim_start()
+                .to_string()
+        }
+        _ => String::new(),
+    }
+}
+
+/// What the inspector says about a block.
+fn describe(block: &Block, project: &str, reach: &str) -> String {
+    let calls = if block.calls == 1 {
+        "Called once in this session.".to_string()
+    } else {
+        format!("Called {} times in this session.", block.calls)
+    };
+    match block.what {
+        What::Server if block.unused => "Its instructions and tools ride along with every \
+                                         message. No call in this session."
+            .into(),
+        What::Server => {
+            format!("Its instructions and tools ride along with every message. {calls}")
+        }
+        What::Connector => {
+            let used = if block.unused {
+                "No call in this session.".to_string()
+            } else {
+                calls
+            };
+            format!(
+                "A connector from your Claude account. {used} Arakun can turn it off in \
+                 {project} only; claude.ai settings remove it everywhere."
+            )
+        }
+        What::Plugin => {
+            "Its skills, servers and hooks ride along with every message. Nothing of it was \
+             used in this session."
+                .into()
+        }
+        What::Skills if block.unused => format!(
+            "{} listed in every message, none called in this session. {reach}",
+            block.name
+        )
+        .trim_end()
+        .to_string(),
+        What::Skills => format!(
+            "{} this session called. They stay listed in every message.",
+            block.name
+        ),
+        What::File => format!(
+            "{} is sent with every message. Keep what every task needs in it, and move the \
+             rest to files the agent reads when it needs them.",
+            block
+                .detail
+                .first()
+                .map_or(block.name.as_str(), |p| p.as_str())
+        ),
+        What::Hooks => "What hooks added to the session. Check which plugin's hook adds it, \
+                        and turn that plugin off if you don't need it."
+            .into(),
+        What::More => format!("Smaller items: {}.", block.detail.join(", ")),
+    }
+}
+
+/// Rectangles for `weights` in a `w` by `h` box, each about as square as it
+/// can be: the list splits where its weight halves, along the longer side.
+fn treemap(weights: &[f32], x: f32, y: f32, w: f32, h: f32) -> Vec<(f32, f32, f32, f32)> {
+    match weights.len() {
+        0 => return Vec::new(),
+        1 => return vec![(x, y, w, h)],
+        _ => {}
+    }
+    let total: f32 = weights.iter().sum::<f32>().max(f32::MIN_POSITIVE);
+    let mut acc = 0.;
+    let mut k = 1;
+    for (i, v) in weights.iter().enumerate() {
+        acc += v;
+        if acc >= total / 2. || i + 2 == weights.len() {
+            k = i + 1;
+            break;
+        }
+    }
+    let share = weights[..k].iter().sum::<f32>() / total;
+    let mut out = if w >= h {
+        let a = w * share;
+        let mut v = treemap(&weights[..k], x, y, a, h);
+        v.extend(treemap(&weights[k..], x + a, y, w - a, h));
+        v
+    } else {
+        let a = h * share;
+        let mut v = treemap(&weights[..k], x, y, w, a);
+        v.extend(treemap(&weights[k..], x, y + a, w, h - a));
+        v
+    };
+    out.truncate(weights.len());
+    out
+}
+
+/// Diagonal lines over `bounds`, `/` every few pixels: "never used, can go",
+/// told apart without its color.
+fn paint_hatch(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+    let (w, h) = (bounds.size.width.as_f32(), bounds.size.height.as_f32());
+    let o = bounds.origin;
+    let step = 4.;
+    let mut k = step / 2.;
+    while k < w + h {
+        // The points with x + y = k, held to the box.
+        let (x0, y0) = ((k - h).max(0.), k.min(h));
+        let (x1, y1) = (k.min(w), (k - w).max(0.));
+        let mut p = PathBuilder::stroke(px(1.));
+        p.move_to(point(o.x + px(x0), o.y + px(y0)));
+        p.line_to(point(o.x + px(x1), o.y + px(y1)));
+        if let Ok(path) = p.build() {
+            window.paint_path(path, color);
+        }
+        k += step;
+    }
+}
+
+/// An element that hatches the box it is put in.
+fn hatch(color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b: Bounds<Pixels>, _, window: &mut Window, _: &mut App| paint_hatch(b, color, window),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The data colors, from the theme's category hues.
+fn setup_color() -> Hsla {
+    gpui::rgb(theme::CATEGORY[0]).into()
+}
+fn messages_color() -> Hsla {
+    gpui::rgb(theme::CATEGORY[2]).into()
+}
+fn tools_color() -> Hsla {
+    gpui::rgb(theme::CATEGORY[3]).into()
+}
+
+/// One square of the window grid.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Cell2 {
+    Setup,
+    Unused,
+    Messages,
+    Tools,
+    Free,
+}
+
+/// The window, a square for each 200th of it, with a dashed line at half.
+fn window_grid(cells: Vec<Cell2>) -> impl IntoElement {
+    let (setup, messages, tools) = (setup_color(), messages_color(), tools_color());
+    let free = theme::border();
+    let line = theme::text_subtle();
+    let w = GRID_COLS as f32 * (CELL + GAP) - GAP;
+    let h = GRID_ROWS as f32 * (CELL + GAP) - GAP;
+    canvas(
+        |_, _, _| {},
+        move |b: Bounds<Pixels>, _, window: &mut Window, _: &mut App| {
+            let o = b.origin;
+            for (i, c) in cells.iter().enumerate() {
+                let (col, row) = (i % GRID_COLS, i / GRID_COLS);
+                let at = point(
+                    o.x + px(col as f32 * (CELL + GAP)),
+                    o.y + px(row as f32 * (CELL + GAP)),
+                );
+                let cell = Bounds::new(at, size(px(CELL), px(CELL)));
+                let r = px(2.);
+                match c {
+                    Cell2::Setup | Cell2::Messages | Cell2::Tools => {
+                        let color = match c {
+                            Cell2::Setup => setup,
+                            Cell2::Messages => messages,
+                            _ => tools,
+                        };
+                        window.paint_quad(fill(cell, color).corner_radii(r));
+                    }
+                    Cell2::Unused => {
+                        window.paint_quad(fill(cell, setup.opacity(0.22)).corner_radii(r));
+                        paint_hatch(cell, setup, window);
+                    }
+                    Cell2::Free => window.paint_quad(gpui::quad(
+                        cell,
+                        r,
+                        gpui::transparent_black(),
+                        px(1.),
+                        free,
+                        BorderStyle::Solid,
+                    )),
+                }
+            }
+            // Past this line each message resends more than half a window.
+            let y = o.y.as_f32() + (GRID_ROWS / 2) as f32 * (CELL + GAP) - GAP / 2.;
+            let mut x = o.x.as_f32() - 4.;
+            let end = o.x.as_f32() + b.size.width.as_f32() + 4.;
+            while x < end {
+                let mut p = PathBuilder::stroke(px(1.));
+                p.move_to(point(px(x), px(y)));
+                p.line_to(point(px((x + 3.).min(end)), px(y)));
+                if let Ok(path) = p.build() {
+                    window.paint_path(path, line);
+                }
+                x += 6.;
+            }
+        },
+    )
+    .w(px(w))
+    .h(px(h))
+    .flex_none()
 }
 
 /// Figures that line up in a column.
@@ -208,52 +695,71 @@ fn tabular(d: gpui::Div) -> gpui::Div {
     d.font_features(gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
 }
 
-/// A name and its number, the number right-aligned.
-fn row(name: impl Into<SharedString>, value: impl Into<SharedString>, strong: bool) -> gpui::Div {
-    let (t, color) = if strong {
-        (Type::Body, theme::text())
-    } else {
-        (Type::Caption, theme::text_muted())
-    };
-    div()
-        .flex()
-        .items_baseline()
-        .gap(crate::ui::sp(12.))
-        .child(ui::text(t, color, name).flex_1().min_w_0().truncate())
-        .child(tabular(ui::text(t, color, value)).flex_none())
-}
-
-/// A column's heading with its total on the right.
-fn section_head(title: &'static str, total: Option<String>) -> gpui::Div {
-    div()
-        .flex()
-        .items_baseline()
-        .justify_between()
-        .gap(crate::ui::sp(12.))
-        .pb(crate::ui::sp(4.))
-        .child(ui::text(Type::Heading, theme::text(), title))
-        .when_some(total, |d, t| {
-            d.child(tabular(ui::text(Type::Label, theme::text_muted(), t)))
-        })
-}
-
-/// A column of the dialog: a quiet card.
-fn card() -> gpui::Div {
+/// A quiet card: the stat cards, the window, the fixes.
+fn panel() -> gpui::Div {
     div()
         .flex()
         .flex_col()
-        .gap(crate::ui::sp(8.))
-        .p(crate::ui::sp(16.))
         .rounded(crate::ui::rad(ui::RADIUS_LG))
         .border_1()
         .border_color(theme::border_subtle())
         .bg(theme::fill_raised())
 }
 
+/// A legend's swatch: a square, hatched or outlined where the grid is.
+fn swatch(color: Hsla, hatched: bool, outlined: bool) -> gpui::Div {
+    div()
+        .relative()
+        .flex_none()
+        .size(px(8.))
+        .rounded(crate::ui::rad(2.))
+        .overflow_hidden()
+        .when(!hatched && !outlined, |d| d.bg(color))
+        .when(hatched, |d| d.bg(color.opacity(0.22)).child(hatch(color)))
+        .when(outlined, |d| d.border_1().border_color(theme::border()))
+}
+
+/// The icon of an item, in a small tile.
+fn tile(what: What, size_px: f32) -> gpui::Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size_px))
+        .rounded(crate::ui::rad(ui::RADIUS_SM))
+        .bg(theme::fill_selected())
+        .child(icon(what.icon(), size_px * 0.58).text_color(theme::text_muted()))
+}
+
+/// A block's mark: a server's, connector's or plugin's logo, or the icon
+/// of its kind. Connectors without a brand of their own are Claude's.
+fn block_tile(b: &Block, size_px: f32) -> gpui::Div {
+    use crate::logos::{Mark, mark, tile as logo};
+    let name = b.detail.first().map_or(b.name.as_str(), |n| n.as_str());
+    match b.what {
+        What::Server | What::Plugin => logo(mark(name, ""), size_px),
+        What::Connector => logo(
+            match mark(name, "") {
+                Mark::Letter { .. } => mark("claude", ""),
+                m => m,
+            },
+            size_px,
+        ),
+        _ => tile(b.what, size_px),
+    }
+}
+
 /// What the dialog asks of the shell.
 pub(in crate::shell) enum ContextEvent {
     Dismissed,
     NewSession,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Overview,
+    EveryMessage,
 }
 
 /// Where one session's context goes.
@@ -266,10 +772,16 @@ pub(in crate::shell) struct ContextDialog {
     reads: Rc<RefCell<HashMap<String, Read>>>,
     clock: Rc<Cell<u64>>,
     loading: bool,
+    view: View,
+    /// The block the Every message view inspects, by kind and name, so it
+    /// stays picked when the report is read again.
+    picked: Option<(What, String)>,
     /// The finding whose fix waits for its second click.
     confirm: Option<usize>,
     /// The finding whose fix is being applied or undone.
     working: Option<usize>,
+    /// The finding last turned off here, which the footer offers to undo.
+    last: Option<usize>,
     /// Why the last fix or undo failed, under its finding.
     error: Option<(usize, SharedString)>,
     _thread: Subscription,
@@ -281,6 +793,26 @@ impl Focusable for ContextDialog {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
+}
+
+/// What the views need from the report, worked out once a frame.
+struct Facts {
+    report: Arc<SessionReport>,
+    /// Every block, largest first, before folding.
+    blocks: Vec<Block>,
+    /// The record of each finding's fix, when it is applied.
+    applied: HashMap<usize, String>,
+    /// The project server fixes reach, by its folder's name.
+    project: String,
+    /// What a skills fix reaches: short, and as a sentence.
+    reach: (String, String),
+    /// Setup tokens a message, the part never used, and what each message
+    /// still carries now that the applied fixes are off.
+    setup: u64,
+    unused: u64,
+    now: u64,
+    /// `now` with every fix still offered.
+    best: u64,
 }
 
 impl ContextDialog {
@@ -299,8 +831,11 @@ impl ContextDialog {
             reads: coach.reads.clone(),
             clock: coach.clock.clone(),
             loading: false,
+            view: View::Overview,
+            picked: None,
             confirm: None,
             working: None,
+            last: None,
             error: None,
             _thread: sub,
         };
@@ -382,6 +917,78 @@ impl ContextDialog {
         .detach();
     }
 
+    fn facts(&self, read: &Read) -> Option<Facts> {
+        let report = read.report.clone()?;
+        let blocks = blocks(&report);
+        let applied: HashMap<usize, String> = report
+            .findings
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| {
+                let at = fix_folders(&f.fix, &report.cwd, read.root.as_deref()).0;
+                read.applied
+                    .iter()
+                    .find(|r| r.fix == f.fix && r.cwd == at)
+                    .map(|r| (i, r.id.clone()))
+            })
+            .collect();
+        let project = read
+            .root
+            .as_deref()
+            .unwrap_or(&report.cwd)
+            .file_name()
+            .map_or("this project".to_string(), |n| {
+                n.to_string_lossy().into_owned()
+            });
+        let plugin_skills = report
+            .items
+            .iter()
+            .filter(|s| {
+                s.kind == Kind::Skill
+                    && s.unused()
+                    && s.plugin.is_some()
+                    && !blocks.iter().any(|b| {
+                        b.what == What::Plugin && Some(b.name.as_str()) == s.plugin.as_deref()
+                    })
+            })
+            .count();
+        let scopes = report
+            .findings
+            .iter()
+            .position(|f| matches!(f.fix, Fix::SkillsOff { .. }))
+            .and_then(|i| read.scopes.get(&i))
+            .cloned()
+            .unwrap_or_default();
+        let reach = (
+            skills_reach(&scopes, plugin_skills),
+            skills_sentence(&scopes, plugin_skills),
+        );
+        let setup = report.setup.total();
+        let unused = blocks.iter().filter(|b| b.unused).map(|b| b.tokens).sum();
+        let saved = |on: bool| -> u64 {
+            report
+                .findings
+                .iter()
+                .enumerate()
+                .filter(|(i, f)| f.fix != Fix::None && applied.contains_key(i) == on)
+                .map(|(_, f)| per_message(&report, &f.fix))
+                .sum()
+        };
+        let now = setup.saturating_sub(saved(true));
+        let best = now.saturating_sub(saved(false));
+        Some(Facts {
+            report,
+            blocks,
+            applied,
+            project,
+            reach,
+            setup,
+            unused,
+            now,
+            best,
+        })
+    }
+
     /// The first click on a fix asks again; the second applies it off the
     /// main thread.
     fn fix(&mut self, finding: usize, cx: &mut Context<Self>) {
@@ -426,6 +1033,7 @@ impl ContextDialog {
                             read.applied.insert(0, record);
                             read.stamp = tick(&this.clock);
                         }
+                        this.last = Some(finding);
                     }
                     Err(e) => this.error = Some((finding, e.into())),
                 }
@@ -460,6 +1068,9 @@ impl ContextDialog {
                             read.applied.retain(|r| r.id != record);
                             read.stamp = tick(&this.clock);
                         }
+                        if this.last == Some(finding) {
+                            this.last = None;
+                        }
                     }
                     Err(e) => this.error = Some((finding, e.into())),
                 }
@@ -469,110 +1080,788 @@ impl ContextDialog {
         .detach();
     }
 
-    fn render_finding(
+    fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.confirm = None;
+        cx.notify();
+    }
+
+    /// The fix's buttons where it is offered: its button, or confirm and
+    /// cancel, or what it did and Undo.
+    fn fix_actions(
         &self,
+        id: &'static str,
         i: usize,
-        f: &Finding,
+        label: String,
+        confirm: String,
         record: Option<String>,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::Div {
         let working = self.working == Some(i);
         let busy = self.working.is_some();
-        let action = fix_label(&f.fix).map(|label| {
-            let actions = div().flex().items_center().gap(crate::ui::sp(8.));
-            match record {
-                Some(id) => actions
-                    .child(ui::text(
-                        Type::Caption,
-                        theme::success().into(),
-                        "Turned off",
-                    ))
-                    .child(
-                        ui::button(
-                            ("context-undo", i),
-                            if working { "Undoing…" } else { "Undo" },
-                            ui::ButtonKind::Outline,
-                            !busy,
-                        )
-                        .when(!busy, |d| {
-                            d.on_click(
-                                cx.listener(move |this, _, _, cx| this.undo(i, id.clone(), cx)),
-                            )
-                        }),
-                    ),
-                None if self.confirm == Some(i) => actions
-                    .child(
-                        ui::button(
-                            ("context-confirm", i),
-                            format!("Confirm: {}", label.to_lowercase()),
-                            ui::ButtonKind::Danger,
-                            true,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx))),
-                    )
-                    .child(
-                        ui::button(("context-cancel", i), "Cancel", ui::ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.confirm = None;
-                                cx.notify();
-                            })),
-                    ),
-                None => actions.child(
-                    ui::button(
-                        ("context-fix", i),
-                        if working {
-                            "Applying…".to_string()
-                        } else {
-                            label
-                        },
-                        ui::ButtonKind::Outline,
+        let actions = div().flex().items_center().gap(crate::ui::sp(8.));
+        match record {
+            Some(rid) => actions
+                .child(ui::text(
+                    Type::Caption,
+                    theme::success().into(),
+                    "Turned off",
+                ))
+                .child(
+                    ui::button_with(
+                        (id, i * 4),
+                        Some("undo"),
+                        if working { "Undoing…" } else { "Undo" },
+                        ui::ButtonKind::Ghost,
                         !busy,
                     )
                     .when(!busy, |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx)))
+                        d.on_click(cx.listener(move |this, _, _, cx| this.undo(i, rid.clone(), cx)))
                     }),
                 ),
-            }
-        });
-        let scope = self
-            .read()
-            .and_then(|r| r.scopes.get(&i).and_then(|s| scope_note(s)));
-        let error = self
-            .error
+            None if self.confirm == Some(i) => actions
+                .child(
+                    ui::button((id, i * 4 + 1), confirm, ui::ButtonKind::Danger, true)
+                        .on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx))),
+                )
+                .child(
+                    ui::button((id, i * 4 + 2), "Cancel", ui::ButtonKind::Ghost, true)
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
+                ),
+            None => actions.child(
+                ui::button(
+                    (id, i * 4 + 3),
+                    if working {
+                        "Turning off…".to_string()
+                    } else {
+                        label
+                    },
+                    ui::ButtonKind::Outline,
+                    !busy,
+                )
+                .when(!busy, |d| {
+                    d.on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx)))
+                }),
+            ),
+        }
+    }
+
+    fn error_for(&self, i: usize) -> Option<SharedString> {
+        self.error
             .as_ref()
             .filter(|(at, _)| *at == i)
-            .map(|(_, e)| e.clone());
+            .map(|(_, e)| e.clone())
+    }
+
+    /// A stat card: what it counts, the number, and a line under it.
+    fn stat(
+        label: &'static str,
+        value: String,
+        under: String,
+        spark: Option<AnyElement>,
+    ) -> gpui::Div {
+        panel()
+            .flex_1()
+            .min_w_0()
+            .gap(crate::ui::sp(2.))
+            .px(crate::ui::sp(12.))
+            .py(crate::ui::sp(10.))
+            .child(ui::text(Type::Caption, theme::text_muted(), label))
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .gap(crate::ui::sp(8.))
+                    .child(tabular(ui::text(Type::Title, theme::text(), value)))
+                    .when_some(spark, |d, s| d.child(div().pb(crate::ui::sp(6.)).child(s))),
+            )
+            .child(tabular(ui::text(Type::Caption, theme::text_subtle(), under)).truncate())
+    }
+
+    fn render_stats(&self, f: &Facts, used: u64, size: u64, percent: u64) -> gpui::Div {
+        let r = &f.report;
+        let turns = if r.messages == 1 {
+            "1 turn".to_string()
+        } else {
+            format!("{} turns", r.messages)
+        };
+        let spark = (r.curve.len() >= 2).then(|| {
+            let color: Hsla = if past_half(percent) {
+                theme::attention().into()
+            } else {
+                theme::text_muted()
+            };
+            ui::sparkline(r.curve.iter().map(|v| *v as f64).collect(), color, 72., 22.)
+                .into_any_element()
+        });
+        let top = r
+            .tools
+            .first()
+            .map_or("No tool results yet".to_string(), |t| {
+                let calls = if t.calls == 1 {
+                    "1 call".to_string()
+                } else {
+                    format!("{} calls", t.calls)
+                };
+                format!("{}: {} in {calls}", t.tool, count(t.tokens))
+            });
         div()
             .flex()
-            .flex_col()
-            .gap(crate::ui::sp(6.))
-            .p(crate::ui::sp(14.))
-            .rounded(crate::ui::rad(ui::RADIUS_LG))
-            .border_1()
-            .border_color(theme::border_subtle())
+            .gap(crate::ui::sp(8.))
+            .child(Self::stat(
+                "In context",
+                count(used),
+                format!("{percent}% of {} · {turns}", count(size)),
+                spark,
+            ))
+            .child(Self::stat(
+                "Sent with every message",
+                count(f.setup),
+                if f.unused > 0 {
+                    format!("{} of it never used", count(f.unused))
+                } else {
+                    "All of it used".to_string()
+                },
+                None,
+            ))
+            .child(Self::stat("Tool results", count(r.tools_total), top, None))
+    }
+
+    fn render_window(&self, parts: Split, size: u64) -> gpui::Div {
+        let n = squares(
+            &[
+                parts.setup - parts.unused,
+                parts.unused,
+                parts.messages,
+                parts.tools,
+            ],
+            size,
+        );
+        let mut cells = Vec::with_capacity(GRID_COLS * GRID_ROWS);
+        for (kind, k) in [
+            (Cell2::Setup, n[0]),
+            (Cell2::Unused, n[1]),
+            (Cell2::Messages, n[2]),
+            (Cell2::Tools, n[3]),
+        ] {
+            cells.extend(std::iter::repeat_n(kind, k));
+        }
+        cells.resize(GRID_COLS * GRID_ROWS, Cell2::Free);
+        let row = |sw: gpui::Div, name: &'static str, value: u64| {
+            div()
+                .flex()
+                .items_center()
+                .gap(crate::ui::sp(8.))
+                .child(sw)
+                .child(ui::text(Type::Caption, theme::text_muted(), name).flex_1())
+                .child(tabular(ui::text(
+                    Type::Caption,
+                    theme::text_muted(),
+                    count(value),
+                )))
+        };
+        let unit = size / (GRID_COLS * GRID_ROWS) as u64;
+        panel()
+            .flex_none()
+            .gap(crate::ui::sp(8.))
+            .p(crate::ui::sp(12.))
             .child(
                 div()
                     .flex()
                     .items_baseline()
-                    .gap(crate::ui::sp(12.))
-                    .child(ui::text(Type::Label, theme::text(), f.title.clone()).flex_1())
+                    .justify_between()
+                    .child(ui::text(Type::Label, theme::text(), "The window"))
                     .child(tabular(ui::text(
                         Type::Caption,
                         theme::text_subtle(),
-                        format!("{} tokens", count(f.tokens)),
+                        format!("1 square = {}", count(unit)),
                     ))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(6.))
+                    .child(window_grid(cells))
+                    .child(ui::text(Type::Caption, theme::text_subtle(), "half")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(3.))
+                    .pt(crate::ui::sp(2.))
+                    .child(row(
+                        swatch(setup_color(), false, false),
+                        "Setup, every message",
+                        parts.setup,
+                    ))
+                    .child(row(
+                        swatch(setup_color(), true, false),
+                        "…never used, can go",
+                        parts.unused,
+                    ))
+                    .child(row(
+                        swatch(messages_color(), false, false),
+                        "Messages",
+                        parts.messages,
+                    ))
+                    .child(row(
+                        swatch(tools_color(), false, false),
+                        "Tool results",
+                        parts.tools,
+                    ))
+                    .child(row(
+                        swatch(theme::border(), false, true),
+                        "Free",
+                        parts.free,
+                    )),
+            )
+    }
+
+    /// The fixes worth the most per message, as cards.
+    fn render_fixes(&self, f: &Facts, cx: &mut Context<Self>) -> gpui::Div {
+        let fixes: Vec<&Block> = {
+            let mut v: Vec<&Block> = f
+                .blocks
+                .iter()
+                .filter(|b| {
+                    b.finding
+                        .is_some_and(|i| f.report.findings[i].fix != Fix::None)
+                })
+                .collect();
+            v.sort_by_key(|b| {
+                std::cmp::Reverse(per_message(
+                    &f.report,
+                    &f.report.findings[b.finding.unwrap_or(0)].fix,
+                ))
+            });
+            v
+        };
+        let pending: u64 = fixes
+            .iter()
+            .filter_map(|b| b.finding)
+            .filter(|i| !f.applied.contains_key(i))
+            .map(|i| per_message(&f.report, &f.report.findings[i].fix))
+            .sum();
+        let open = |b: &&Block| {
+            b.finding
+                .is_some_and(|i| self.confirm == Some(i) || self.error_for(i).is_some())
+        };
+        let shown = if fixes.iter().take(FIX_CARDS).any(open) {
+            FIX_CARDS - 1
+        } else {
+            FIX_CARDS
+        };
+        let more = fixes.len().saturating_sub(shown);
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .gap(crate::ui::sp(6.))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(crate::ui::sp(6.))
+                    .child(ui::text(Type::Label, theme::text(), "Fix first"))
+                    .when(pending > 0, |d| {
+                        d.child(tabular(ui::text(
+                            Type::Caption,
+                            theme::text_muted(),
+                            format!("−{} on every message", count(pending)),
+                        )))
+                    })
+                    .child(div().flex_1())
+                    .when(more > 0, |d| {
+                        d.child(
+                            ui::button(
+                                "context-more-fixes",
+                                format!("{more} more"),
+                                ui::ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.view = View::EveryMessage;
+                                cx.notify();
+                            })),
+                        )
+                    }),
+            );
+        if fixes.is_empty() {
+            return col.child(ui::text(
+                Type::Caption,
+                theme::text_subtle(),
+                "Nothing to turn off: what rides along was used this session.",
+            ));
+        }
+        for b in fixes.into_iter().take(shown) {
+            let Some(i) = b.finding else { continue };
+            let fix = &f.report.findings[i].fix;
+            let per = per_message(&f.report, fix);
+            let total = if b.what == What::Skills { b.count } else { 1 };
+            let note = match b.what {
+                What::Skills if !f.reach.0.is_empty() => f.reach.0.clone(),
+                What::Server | What::Connector if b.unused => {
+                    format!("{} · never called", b.what.label())
+                }
+                What::Plugin => "Plugin · never used".into(),
+                _ => b.what.label().to_string(),
+            };
+            let record = f.applied.get(&i).cloned();
+            let confirming = self.confirm == Some(i) && record.is_none();
+            let error = self.error_for(i);
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(8.))
+                    .px(crate::ui::sp(10.))
+                    .py(crate::ui::sp(8.))
+                    .rounded(crate::ui::rad(ui::RADIUS_LG))
+                    .border_1()
+                    .border_color(if confirming {
+                        theme::border_strong()
+                    } else {
+                        theme::border_subtle()
+                    })
+                    .bg(theme::fill_raised())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(10.))
+                            .child(block_tile(b, 24.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        ui::text(Type::Label, theme::text(), b.name.clone())
+                                            .truncate(),
+                                    )
+                                    .child(
+                                        ui::text(Type::Caption, theme::text_subtle(), note)
+                                            .truncate(),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_baseline()
+                                    .gap(crate::ui::sp(3.))
+                                    .child(tabular(ui::text(
+                                        Type::Body,
+                                        theme::text(),
+                                        format!("−{}", count(per)),
+                                    )))
+                                    .child(ui::text(Type::Caption, theme::text_subtle(), "/msg")),
+                            )
+                            .when(!confirming, |d| {
+                                d.child(self.fix_actions(
+                                    "context-card",
+                                    i,
+                                    fix_button(b.what, fix, total),
+                                    confirm_button(b, fix),
+                                    record.clone(),
+                                    cx,
+                                ))
+                            }),
+                    )
+                    .when(confirming, |d| {
+                        d.child(ui::text(
+                            Type::Caption,
+                            theme::text_muted(),
+                            confirm_text(b, fix, &f.project, &f.reach.1),
+                        ))
+                        .child(self.fix_actions(
+                            "context-card",
+                            i,
+                            String::new(),
+                            confirm_button(b, fix),
+                            None,
+                            cx,
+                        ))
+                    })
+                    .when_some(error, |d, e| {
+                        d.child(ui::text(Type::Caption, theme::error().into(), e))
+                    }),
+            );
+        }
+        col
+    }
+
+    fn render_overview(
+        &self,
+        f: &Facts,
+        parts: Split,
+        size: u64,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        div()
+            .flex()
+            .when(!wide, |d| d.flex_col())
+            .items_start()
+            .gap(crate::ui::sp(12.))
+            .child(self.render_window(parts, size))
+            .child(self.render_fixes(f, cx).when(!wide, |d| d.w_full()))
+    }
+
+    fn render_every_message(
+        &self,
+        f: &Facts,
+        inner: f32,
+        map_h: f32,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let shown = fold(f.blocks.clone(), BLOCKS);
+        let picked = self
+            .picked
+            .as_ref()
+            .and_then(|(w, n)| shown.iter().position(|b| b.what == *w && b.name == *n))
+            .or_else(|| {
+                shown
+                    .iter()
+                    .position(|b| b.finding.is_some_and(|i| !f.applied.contains_key(&i)))
+            })
+            .unwrap_or(0);
+        let map_w = if wide {
+            inner - INSPECTOR_W - 12.
+        } else {
+            inner
+        };
+        let weights: Vec<f32> = shown.iter().map(|b| b.tokens as f32).collect();
+        let rects = treemap(&weights, 0., 0., map_w, map_h);
+        let setup = setup_color();
+        let mut map = div().relative().flex_none().w(px(map_w)).h(px(map_h));
+        for (k, (b, (x, y, w, h))) in shown.iter().zip(rects).enumerate() {
+            let applied = b.finding.is_some_and(|i| f.applied.contains_key(&i));
+            let on = k == picked;
+            let (bw, bh) = ((w - GAP).max(0.), (h - GAP).max(0.));
+            let roomy = bw >= 64. && bh >= 44.;
+            let label = format!("{}, {} a message", b.name, count(b.tokens));
+            let what = b.what;
+            let name = b.name.clone();
+            let block = div()
+                .id(("context-block", k))
+                // One of a few that exclude each other: picks what the inspector shows.
+                .map(|d| ui::labelled(d, gpui::Role::RadioButton, label))
+                .aria_toggled(ui::toggled(on))
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px(bw))
+                .h(px(bh))
+                .rounded(crate::ui::rad(ui::RADIUS))
+                .overflow_hidden()
+                .cursor_pointer()
+                .map(ui::focusable)
+                .when(!applied && b.unused, |d| d.bg(setup.opacity(0.18)))
+                .when(!applied && !b.unused, |d| d.bg(theme::fill_selected()))
+                .when(applied, |d| {
+                    d.border_1()
+                        .border_dashed()
+                        .border_color(theme::border_strong())
+                })
+                .when(on && !applied, |d| d.border_2().border_color(theme::text()))
+                .when(on && applied, |d| d.border_color(theme::text()))
+                .when(!applied && b.unused, |d| {
+                    d.child(hatch(setup.opacity(0.45)))
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.picked = Some((what, name.clone()));
+                    cx.notify();
+                }));
+            let content = div()
+                .relative()
+                .size_full()
+                .flex()
+                .flex_col()
+                .justify_between()
+                .p(crate::ui::sp(8.));
+            let content = if applied {
+                content.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            ui::text(Type::Caption, theme::text_subtle(), b.name.clone())
+                                .line_through()
+                                .truncate(),
+                        )
+                        .child(tabular(ui::text(
+                            Type::Caption,
+                            theme::success().into(),
+                            format!("turned off · −{}", count(b.tokens)),
+                        ))),
+                )
+            } else if roomy {
+                content.child(block_tile(b, 20.)).child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .child(ui::text(Type::Label, theme::text(), b.name.clone()).truncate())
+                        .child(
+                            div()
+                                .flex()
+                                .gap(crate::ui::sp(6.))
+                                .child(tabular(ui::text(
+                                    Type::Caption,
+                                    theme::text_muted(),
+                                    count(b.tokens),
+                                )))
+                                .when(b.unused && bw >= 110., |d| {
+                                    d.child(ui::text(
+                                        Type::Caption,
+                                        theme::text_subtle(),
+                                        "never used",
+                                    ))
+                                }),
+                        ),
+                )
+            } else {
+                content
+            };
+            map = map.child(block.child(content));
+        }
+        let inspector = shown.get(picked).map(|b| self.render_inspector(f, b, cx));
+        div()
+            .flex()
+            .when(!wide, |d| d.flex_col())
+            .items_start()
+            .gap(crate::ui::sp(12.))
+            .child(map)
+            .when_some(inspector, |d, i| {
+                d.child(
+                    i.when(wide, |d| d.w(px(INSPECTOR_W)).h(px(map_h - GAP)))
+                        .when(!wide, |d| d.w_full()),
+                )
+            })
+    }
+
+    fn render_inspector(&self, f: &Facts, b: &Block, cx: &mut Context<Self>) -> gpui::Div {
+        let fix = b
+            .finding
+            .map(|i| (i, f.report.findings[i].fix.clone()))
+            .filter(|(_, fix)| *fix != Fix::None);
+        let per = fix
+            .as_ref()
+            .map_or(b.tokens, |(_, fix)| per_message(&f.report, fix));
+        let turns = f.report.messages;
+        let mut card = panel()
+            .flex_none()
+            .gap(crate::ui::sp(10.))
+            .p(crate::ui::sp(12.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(8.))
+                    .child(block_tile(b, 22.))
+                    .child(ui::text(Type::Label, theme::text(), b.name.clone()).truncate())
+                    .child(ui::tag(b.what.label(), theme::text_muted())),
             )
             .child(ui::text(
                 Type::Caption,
                 theme::text_muted(),
-                f.suggestion.clone(),
+                describe(b, &f.project, &f.reach.1),
             ))
-            .when_some(scope, |d, note| {
-                d.child(ui::text(Type::Caption, theme::text_subtle(), note))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(ui::text(Type::Caption, theme::text_subtle(), "Per message"))
+                    .child(tabular(ui::text(
+                        Type::Title,
+                        theme::text(),
+                        if fix.is_some() {
+                            format!("−{}", count(per))
+                        } else {
+                            count(per)
+                        },
+                    )))
+                    .when(fix.is_some() && turns > 0, |d| {
+                        d.child(tabular(ui::text(
+                            Type::Caption,
+                            theme::text_subtle(),
+                            format!(
+                                "≈{} over the next {turns} turns",
+                                count(per.saturating_mul(turns))
+                            ),
+                        )))
+                    }),
+            )
+            .child(div().flex_1());
+        if let Some((i, fix)) = fix {
+            let record = f.applied.get(&i).cloned();
+            card = card
+                .when(self.confirm == Some(i) && record.is_none(), |d| {
+                    d.child(ui::text(
+                        Type::Caption,
+                        theme::text_muted(),
+                        confirm_text(b, &fix, &f.project, &f.reach.1),
+                    ))
+                })
+                .child(self.fix_actions(
+                    "context-inspect",
+                    i,
+                    fix_button_long(&fix, &f.project),
+                    confirm_button(b, &fix),
+                    record,
+                    cx,
+                ))
+                .child(ui::text(
+                    Type::Caption,
+                    theme::text_subtle(),
+                    "This session keeps it. Undo any time.",
+                ))
+                .when_some(self.error_for(i), |d, e| {
+                    d.child(ui::text(Type::Caption, theme::error().into(), e))
+                });
+        }
+        card
+    }
+
+    /// The line at the bottom: what a message carries now and with every
+    /// fix, what was just turned off with Undo, or, past half the window, a
+    /// new session; and the hatching's legend.
+    fn render_footer(
+        &self,
+        facts: Option<&Facts>,
+        used: u64,
+        percent: u64,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let half = past_half(percent);
+        let last = facts.zip(self.last).and_then(|(f, i)| {
+            let record = f.applied.get(&i)?.clone();
+            let name = f
+                .blocks
+                .iter()
+                .find(|b| b.finding == Some(i))
+                .map_or("Fix".to_string(), |b| b.name.clone());
+            Some((f, i, record, name))
+        });
+        let mut left = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(crate::ui::sp(8.));
+        if let Some((f, i, record, name)) = last {
+            let busy = self.working.is_some();
+            left = left
+                .child(icon("checkmark-circle02", 14.).text_color(theme::success()))
+                .child(ui::text(
+                    Type::Caption,
+                    theme::success().into(),
+                    format!("{name} turned off"),
+                ))
+                .child(tabular(ui::text(
+                    Type::Caption,
+                    theme::text_muted(),
+                    format!("Each message now {} · was {}", count(f.now), count(f.setup)),
+                )))
+                .child(
+                    ui::button_with(
+                        "context-footer-undo",
+                        Some("undo"),
+                        "Undo",
+                        ui::ButtonKind::Ghost,
+                        !busy,
+                    )
+                    .when(!busy, |d| {
+                        d.on_click(
+                            cx.listener(move |this, _, _, cx| this.undo(i, record.clone(), cx)),
+                        )
+                    }),
+                );
+        } else if half {
+            let after = facts.filter(|f| f.best < f.now).map_or(String::new(), |f| {
+                format!(", or {} after these fixes", count(f.best))
+            });
+            let start = facts.map_or(String::new(), |f| {
+                format!(" A new session starts at {}{after}.", count(f.now))
+            });
+            left = left
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(6.))
+                        .rounded_full()
+                        .bg(theme::attention()),
+                )
+                .child(
+                    ui::text(
+                        Type::Caption,
+                        theme::text_muted(),
+                        format!(
+                            "Past half: each message resends all {}.{start}",
+                            count(used)
+                        ),
+                    )
+                    .flex_1()
+                    .min_w_0(),
+                );
+        } else if let Some(f) = facts {
+            left = left
+                .child(ui::text(
+                    Type::Caption,
+                    theme::text_muted(),
+                    "Each message now",
+                ))
+                .child(tabular(ui::text(Type::Label, theme::text(), count(f.now))))
+                .when(f.best < f.now, |d| {
+                    d.child(ui::text(Type::Caption, theme::text_subtle(), "→"))
+                        .child(tabular(ui::text(Type::Label, theme::text(), count(f.best))))
+                        .child(ui::text(
+                            Type::Caption,
+                            theme::text_muted(),
+                            "with every fix",
+                        ))
+                });
+        }
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(crate::ui::sp(12.))
+            .px(crate::ui::sp(16.))
+            .py(crate::ui::sp(10.))
+            .border_t_1()
+            .border_color(theme::border_subtle())
+            .child(left)
+            .when(half, |d| {
+                d.child(
+                    ui::button(
+                        "context-new-session",
+                        "Start a new session",
+                        ui::ButtonKind::Primary,
+                        true,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::NewSession))),
+                )
             })
-            .when_some(action, |d, a| d.child(div().pt(crate::ui::sp(4.)).child(a)))
-            .when_some(error, |d, e| {
-                d.child(ui::text(Type::Caption, theme::error().into(), e))
+            .when(!half && self.view == View::EveryMessage, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(crate::ui::sp(6.))
+                        .child(swatch(setup_color(), true, false))
+                        .child(ui::text(Type::Caption, theme::text_subtle(), "never used"))
+                        .child(div().w(px(6.)))
+                        .child(swatch(theme::fill_selected(), false, false))
+                        .child(ui::text(Type::Caption, theme::text_subtle(), "used")),
+                )
             })
     }
 }
@@ -584,7 +1873,8 @@ impl Render for ContextDialog {
             (t.title(), t.usage().clone())
         };
         let read = self.read();
-        let report = read.as_ref().and_then(|r| r.report.clone());
+        let facts = read.as_ref().and_then(|r| self.facts(r));
+        let report = facts.as_ref().map(|f| f.report.clone());
         let size = usage
             .context_size
             .or(report.as_ref().map(|r| r.window))
@@ -597,107 +1887,28 @@ impl Render for ContextDialog {
         let percent = usage
             .context_percent()
             .unwrap_or_else(|| (used * 100).checked_div(size).unwrap_or(0));
-        let (setup, tools) = report.as_ref().map_or((0, 0), |r| {
-            (r.setup.total(), r.tools.iter().map(|t| t.tokens).sum())
-        });
-        let parts = split(used, size, setup, tools);
-        let (blue, violet) = (Tint::Blue.color(), Tint::Violet.color());
-        let messages = theme::text_faint();
-        let vw = window.viewport_size().width.as_f32();
-        let wide = vw >= TWO_COLUMNS_FROM;
-
-        // The number first, then where it goes.
-        let mut summary = div()
-            .flex()
-            .flex_col()
-            .gap(crate::ui::sp(10.))
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(crate::ui::sp(8.))
-                    .child(tabular(ui::text(Type::Display, theme::text(), count(used))))
-                    .child(tabular(ui::text(
-                        Type::Body,
-                        theme::text_muted(),
-                        format!("of {} · {percent}%", count(size)),
-                    ))),
-            )
-            .child(ui::segment_bar(
-                &[
-                    (parts.setup as f32, blue),
-                    (parts.messages as f32, messages),
-                    (parts.tools as f32, violet),
-                    (parts.free as f32, theme::fill_selected()),
-                ],
-                8.,
-            ));
-        if report.is_some() {
-            summary = summary.child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(crate::ui::sp(16.))
-                    .child(ui::legend(format!("Setup {}", count(parts.setup)), blue))
-                    .child(ui::legend(
-                        format!("Messages {}", count(parts.messages)),
-                        messages,
-                    ))
-                    .child(ui::legend(
-                        format!("Tool results {}", count(parts.tools)),
-                        violet,
-                    ))
-                    .child(ui::legend(
-                        format!("Free {}", count(parts.free)),
-                        theme::fill_selected(),
-                    )),
-            );
-        }
+        let parts = split(
+            used,
+            size,
+            facts.as_ref().map_or(0, |f| f.setup),
+            facts.as_ref().map_or(0, |f| f.unused),
+            report.as_ref().map_or(0, |r| r.tools_total),
+        );
+        let vp = window.viewport_size();
+        let width = WIDTH.min(vp.width.as_f32() - 24.);
+        let height = MAX_HEIGHT.min(vp.height.as_f32() - 48.);
+        let wide = width >= TWO_COLUMNS_FROM;
+        // The panel's border and the body's padding.
+        let inner = width - 2. - 32.;
 
         let mut body = div()
             .flex()
             .flex_col()
-            .flex_none()
-            .gap(crate::ui::sp(20.))
-            .px(crate::ui::sp(20.))
-            .pt(crate::ui::sp(16.))
-            .pb(crate::ui::sp(20.));
-        if past_half(percent) {
-            body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(crate::ui::sp(12.))
-                    .p(crate::ui::sp(12.))
-                    .rounded(crate::ui::rad(ui::RADIUS_LG))
-                    .border_1()
-                    .border_color(theme::border_subtle())
-                    .bg(theme::fill_hover())
-                    .child(icon("alert-circle", 16.).text_color(theme::attention()))
-                    .child(
-                        ui::text(
-                            Type::Body,
-                            theme::text_muted(),
-                            "Past half the window, every message sends all of this again. A new \
-                             session starts with only the setup.",
-                        )
-                        .flex_1()
-                        .min_w_0(),
-                    )
-                    .child(
-                        ui::button(
-                            "context-new-session",
-                            "Start a new session",
-                            ui::ButtonKind::Primary,
-                            true,
-                        )
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::NewSession))),
-                    ),
-            );
-        }
-        body = body.child(summary);
-
-        match &report {
+            .gap(crate::ui::sp(12.))
+            .px(crate::ui::sp(16.))
+            .pt(crate::ui::sp(12.))
+            .pb(crate::ui::sp(14.));
+        match &facts {
             None => {
                 let why = if self.loading || read.is_none() {
                     "Reading this session's transcript…"
@@ -706,140 +1917,106 @@ impl Render for ContextDialog {
                 } else {
                     "This session's transcript is not on this computer yet."
                 };
-                body = body.child(ui::text(Type::Body, theme::text_subtle(), why));
+                body = body
+                    .child(div().flex().child(Self::stat(
+                        "In context",
+                        count(used),
+                        format!("{percent}% of {}", count(size)),
+                        None,
+                    )))
+                    .child(ui::text(Type::Body, theme::text_subtle(), why));
             }
-            Some(report) => {
-                let home = crate::platform::home();
-                let mut loaded = card().child(section_head(
-                    "Loaded with every message",
-                    Some(count(setup)),
-                ));
-                for (kind, tokens) in [
-                    (Kind::Skill, report.setup.skills),
-                    (Kind::Server, report.setup.servers),
-                    (Kind::File, report.setup.files),
-                    (Kind::Hook, report.setup.hooks),
-                ] {
-                    if tokens == 0 {
-                        continue;
-                    }
-                    loaded = loaded.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(crate::ui::sp(2.))
-                            .pt(crate::ui::sp(4.))
-                            .child(row(kind_label(&kind), count(tokens), true))
-                            .children(top_items(report, &kind, &home).into_iter().map(
-                                |(name, tokens)| {
-                                    row(name, count(tokens), false).pl(crate::ui::sp(12.))
-                                },
-                            )),
-                    );
-                }
-                let mut filled = card().child(section_head(
-                    "What filled this session",
-                    (tools > 0).then(|| count(tools)),
-                ));
-                if report.tools.is_empty() {
-                    filled = filled.child(ui::text(
+            Some(f) => {
+                body = body.child(match self.view {
+                    View::Overview => self
+                        .render_stats(f, used, size, percent)
+                        .when(!wide, |d| d.flex_wrap())
+                        .into_any_element(),
+                    View::EveryMessage => ui::text(
                         Type::Caption,
-                        theme::text_subtle(),
-                        "No tool results yet.",
-                    ));
-                }
-                for t in report.tools.iter().take(TOP_TOOLS) {
-                    let calls = if t.calls == 1 {
-                        "1 call".to_string()
-                    } else {
-                        format!("{} calls", t.calls)
-                    };
-                    filled = filled.child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap(crate::ui::sp(12.))
-                            .pt(crate::ui::sp(4.))
-                            .child(
-                                ui::text(Type::Body, theme::text(), t.tool.clone())
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate(),
-                            )
-                            .child(tabular(ui::text(
-                                Type::Caption,
-                                theme::text_subtle(),
-                                calls,
-                            )))
-                            .child(
-                                tabular(ui::text(Type::Body, theme::text(), count(t.tokens)))
-                                    .w(px(48.))
-                                    .flex_none()
-                                    .flex()
-                                    .justify_end(),
-                            ),
-                    );
-                }
-                body = body.child(
-                    div()
-                        .flex()
-                        .when(!wide, |d| d.flex_col())
-                        .items_start()
-                        .gap(crate::ui::sp(16.))
-                        .child(loaded.flex_1().min_w_0().when(!wide, |d| d.w_full()))
-                        .child(filled.flex_1().min_w_0().when(!wide, |d| d.w_full())),
-                );
-                if !report.findings.is_empty() {
-                    let applied = read.as_ref().map(|r| r.applied.clone()).unwrap_or_default();
-                    let root = read.as_ref().and_then(|r| r.root.clone());
-                    let mut fixes = div()
-                        .flex()
-                        .flex_col()
-                        .gap(crate::ui::sp(10.))
-                        .child(section_head("To fix", None));
-                    for (i, f) in report.findings.iter().enumerate() {
-                        let at = fix_folders(&f.fix, &report.cwd, root.as_deref()).0;
-                        let record = applied
-                            .iter()
-                            .find(|r| r.fix == f.fix && r.cwd == at)
-                            .map(|r| r.id.clone());
-                        fixes = fixes.child(self.render_finding(i, f, record, cx));
+                        theme::text_muted(),
+                        "What rides along with each of your messages, by size.",
+                    )
+                    .into_any_element(),
+                });
+                body = body.child(match self.view {
+                    View::Overview => self.render_overview(f, parts, size, wide, cx),
+                    View::EveryMessage => {
+                        let map_h = if wide {
+                            (height - AROUND_TREEMAP).max(TREEMAP_MIN_H)
+                        } else {
+                            TREEMAP_MIN_H + 80.
+                        };
+                        self.render_every_message(f, inner, map_h, wide, cx)
                     }
-                    body = body.child(fixes);
-                }
+                });
             }
         }
 
-        ui::modal_panel(
-            "context-dialog",
-            if wide { WIDE } else { NARROW.min(vw - 24.) },
-            "Where this session's context goes",
-        )
-        .track_focus(&self.focus)
-        .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
-            if ev.keystroke.key == "escape" {
-                cx.emit(ContextEvent::Dismissed)
-            }
-        }))
-        .child(
-            ui::modal_header(
+        let tabs = ui::segmented()
+            .child(
+                ui::segment(
+                    "context-view-overview",
+                    None,
+                    "Overview",
+                    self.view == View::Overview,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.view = View::Overview;
+                    cx.notify();
+                })),
+            )
+            .child(
+                ui::segment(
+                    "context-view-every",
+                    None,
+                    "Every message",
+                    self.view == View::EveryMessage,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.view = View::EveryMessage;
+                    cx.notify();
+                })),
+            );
+
+        ui::modal_panel("context-dialog", width, "Where this session's context goes")
+            .h(px(height))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    // Escape steps out of a confirmation first.
+                    if this.confirm.is_some() {
+                        this.cancel(cx);
+                    } else {
+                        cx.emit(ContextEvent::Dismissed)
+                    }
+                }
+            }))
+            .child(ui::modal_header(
                 title,
-                Some("Where this session's context goes. Every number is an estimate.".into()),
+                Some("Where this session's context goes · estimates".into()),
                 ui::close_button("context-dialog-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::Dismissed))),
+            ))
+            .when(facts.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .px(crate::ui::sp(16.))
+                        .pt(crate::ui::sp(12.))
+                        .child(tabs),
+                )
+            })
+            .child(
+                div()
+                    .id("context-dialog-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(body),
             )
-            .pb(crate::ui::sp(12.))
-            .border_b_1()
-            .border_color(theme::border_subtle()),
-        )
-        .child(
-            div()
-                .id("context-dialog-body")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(body),
-        )
+            .child(self.render_footer(facts.as_ref(), used, percent, cx))
     }
 }
 
@@ -874,6 +2051,7 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::usage_where::{Finding, Place, Setup, SetupTokens};
 
     #[test]
     fn the_context_wants_attention_past_half_the_window() {
@@ -892,9 +2070,10 @@ mod tests {
     #[test]
     fn the_split_never_counts_more_than_is_used() {
         assert_eq!(
-            split(100_000, 200_000, 20_000, 30_000),
+            split(100_000, 200_000, 20_000, 5_000, 30_000),
             Split {
                 setup: 20_000,
+                unused: 5_000,
                 messages: 50_000,
                 tools: 30_000,
                 free: 100_000,
@@ -902,26 +2081,27 @@ mod tests {
         );
         // Compacted: the session's tool results are more than its context holds now.
         assert_eq!(
-            split(40_000, 200_000, 25_000, 90_000),
+            split(40_000, 200_000, 25_000, 30_000, 90_000),
             Split {
                 setup: 25_000,
+                unused: 25_000,
                 messages: 0,
                 tools: 15_000,
                 free: 160_000,
             }
         );
-        assert_eq!(split(10, 5, 50, 0).free, 0);
+        assert_eq!(split(10, 5, 50, 0, 0).free, 0);
     }
 
     #[test]
-    fn instruction_files_are_named_from_the_session_folder_or_home() {
-        let (cwd, home) = (Path::new("/w/app"), Path::new("/h"));
-        assert_eq!(short_path("/w/app/CLAUDE.md", cwd, home), "CLAUDE.md");
-        assert_eq!(
-            short_path("/h/.claude/CLAUDE.md", cwd, home),
-            "~/.claude/CLAUDE.md"
-        );
-        assert_eq!(short_path("/etc/CLAUDE.md", cwd, home), "/etc/CLAUDE.md");
+    fn the_grid_rounds_on_the_running_total() {
+        // 612k of 1M: 47k setup (42k unused), 148k messages, 417k tools.
+        let n = squares(&[5_000, 42_000, 148_000, 417_000], 1_000_000);
+        assert_eq!(n.iter().sum::<usize>(), 122);
+        assert_eq!(n, vec![1, 8, 30, 83]);
+        // Never more squares than the grid has.
+        assert_eq!(squares(&[900, 900], 1_000).iter().sum::<usize>(), 200);
+        assert_eq!(squares(&[5], 0), vec![0]);
     }
 
     #[test]
@@ -952,37 +2132,174 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_skills_card_says_how_far_each_skill_turns_off() {
-        let of = |s: &[SkillScope]| -> Vec<(String, SkillScope)> {
-            s.iter().map(|s| ("x".to_string(), *s)).collect()
-        };
-        use SkillScope::*;
-        assert_eq!(
-            scope_note(&of(&[User, User, Project, Plugin])).as_deref(),
-            Some(
-                "2 are yours and turn off in every project; 1 only here; plugin skills: turn \
-                 the plugin off."
-            )
-        );
-        assert_eq!(
-            scope_note(&of(&[User])).as_deref(),
-            Some("1 is yours and turns off in every project.")
-        );
-        assert_eq!(
-            scope_note(&of(&[Unknown])).as_deref(),
-            Some("1 can't be turned off here.")
-        );
-        assert_eq!(scope_note(&[]), None);
+    fn item(kind: Kind, name: &str, tokens: u64, calls: u64) -> Setup {
+        Setup {
+            kind: kind.clone(),
+            name: name.into(),
+            plugin: match kind {
+                Kind::Skill => name.split_once(':').map(|(p, _)| p.to_string()),
+                Kind::Server => name
+                    .strip_prefix("plugin:")
+                    .and_then(|r| r.split_once(':'))
+                    .map(|(p, _)| p.to_string()),
+                _ => None,
+            },
+            tokens,
+            sessions: 1,
+            used_in: u64::from(calls > 0),
+            calls,
+            total: tokens * 10,
+            last_used: None,
+            projects: Vec::new(),
+        }
+    }
+
+    fn finding(fix: Fix) -> Finding {
+        Finding {
+            title: String::new(),
+            suggestion: String::new(),
+            place: Place::Nothing,
+            tokens: 1,
+            fix,
+            projects: Vec::new(),
+        }
+    }
+
+    fn report() -> SessionReport {
+        SessionReport {
+            session: "s".into(),
+            title: "t".into(),
+            cwd: "/w/app".into(),
+            model: "claude-opus-5-5".into(),
+            at: 0,
+            messages: 186,
+            first: 47_000,
+            setup: SetupTokens::default(),
+            items: vec![
+                item(Kind::Server, "runpod", 22_000, 0),
+                item(Kind::Server, "claude.ai Gmail", 6_000, 0),
+                item(Kind::Server, "doop", 3_000, 4),
+                item(Kind::Server, "plugin:posthog:posthog", 2_000, 0),
+                item(Kind::Skill, "posthog:query", 1_000, 0),
+                item(Kind::Skill, "ship-pr", 500, 0),
+                item(Kind::Skill, "loop", 300, 0),
+                item(Kind::Skill, "superpowers:tdd", 200, 0),
+                item(Kind::Skill, "release-notes", 400, 2),
+                item(Kind::File, "/w/app/AGENTS.md", 4_500, 0),
+                item(Kind::Hook, "hooks", 100, 0),
+            ],
+            findings: vec![
+                finding(Fix::ServerOff {
+                    name: "runpod".into(),
+                    plugin: None,
+                }),
+                finding(Fix::PluginOff {
+                    id: "posthog@official".into(),
+                }),
+                finding(Fix::SkillsOff {
+                    names: vec!["ship-pr".into(), "loop".into()],
+                }),
+                finding(Fix::ServerOff {
+                    name: "claude.ai Gmail".into(),
+                    plugin: None,
+                }),
+            ],
+            peak: 612_000,
+            window: 1_000_000,
+            tools: Vec::new(),
+            tools_total: 0,
+            curve: Vec::new(),
+        }
     }
 
     #[test]
-    fn each_fix_says_what_it_turns_off() {
+    fn what_rides_along_is_one_block_per_thing_to_turn_off() {
+        let r = report();
+        let b = blocks(&r);
+        let names: Vec<(&str, What, bool, Option<usize>)> = b
+            .iter()
+            .map(|b| (b.name.as_str(), b.what, b.unused, b.finding))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("runpod", What::Server, true, Some(0)),
+                ("Gmail", What::Connector, true, Some(3)),
+                ("AGENTS.md", What::File, false, None),
+                ("doop", What::Server, false, None),
+                ("posthog", What::Plugin, true, Some(1)),
+                ("3 skills", What::Skills, true, Some(2)),
+                ("1 skill", What::Skills, false, None),
+                ("Hooks", What::Hooks, false, None),
+            ]
+        );
+        // The plugin's server and skill are inside its block, not their own.
+        assert_eq!(b[4].tokens, 3_000);
+        let folded = fold(b, 6);
+        assert_eq!(folded.len(), 6);
+        assert_eq!(folded[5].name, "+3 more");
+        assert_eq!(folded[5].tokens, 1_000 + 400 + 100);
+        assert!(!folded[5].unused);
+    }
+
+    #[test]
+    fn a_fix_saves_what_it_turns_off_on_every_message() {
+        let r = report();
+        assert_eq!(per_message(&r, &r.findings[0].fix), 22_000);
+        assert_eq!(per_message(&r, &r.findings[1].fix), 3_000);
+        // Only the skills it moves: a plugin's stays.
+        assert_eq!(per_message(&r, &r.findings[2].fix), 800);
+        assert_eq!(per_message(&r, &Fix::None), 0);
+    }
+
+    #[test]
+    fn skills_say_how_far_they_turn_off() {
+        use SkillScope::*;
+        let of = |s: &[SkillScope]| -> Vec<(String, SkillScope)> {
+            s.iter().map(|s| ("x".to_string(), *s)).collect()
+        };
+        assert_eq!(
+            skills_reach(&of(&[User, User, Project]), 4),
+            "2 yours · 1 here · 4 plugins"
+        );
+        assert_eq!(skills_reach(&of(&[Unknown]), 0), "1 built in");
+        assert_eq!(
+            skills_sentence(&of(&[User, User, Project]), 1),
+            "2 of yours go off in every project; 1 only here; 1 from plugins stay (turn the \
+             plugin off instead)."
+        );
+        assert_eq!(skills_sentence(&[], 0), "");
+    }
+
+    #[test]
+    fn each_fix_button_says_how_far_it_goes() {
         let skills = |n: usize| Fix::SkillsOff {
             names: (0..n).map(|i| format!("s{i}")).collect(),
         };
-        assert_eq!(fix_label(&skills(1)).as_deref(), Some("Turn skill off"));
-        assert_eq!(fix_label(&skills(3)).as_deref(), Some("Turn 3 skills off"));
-        assert_eq!(fix_label(&Fix::None), None);
+        let server = Fix::ServerOff {
+            name: "runpod".into(),
+            plugin: None,
+        };
+        assert_eq!(fix_button(What::Skills, &skills(56), 60), "Turn 56 off");
+        assert_eq!(fix_button(What::Skills, &skills(3), 3), "Turn off");
+        assert_eq!(fix_button(What::Server, &server, 1), "Turn off");
+        assert_eq!(fix_button(What::Connector, &server, 1), "Turn off here");
+        assert_eq!(fix_button_long(&server, "arakunhq"), "Turn off in arakunhq");
+        assert_eq!(fix_button_long(&skills(1), "x"), "Turn the skill off");
+    }
+
+    #[test]
+    fn the_treemap_fills_its_box_without_overlap() {
+        let r = treemap(&[22., 8., 6., 4.5, 3.2, 3.5], 0., 0., 476., 290.);
+        assert_eq!(r.len(), 6);
+        let area: f32 = r.iter().map(|(_, _, w, h)| w * h).sum();
+        assert!((area - 476. * 290.).abs() < 1.);
+        // The largest takes about its share.
+        let share = r[0].2 * r[0].3 / (476. * 290.);
+        assert!((share - 22. / 47.2).abs() < 0.01, "{share}");
+        for (x, y, w, h) in &r {
+            assert!(*x >= 0. && *y >= 0. && x + w <= 476.01 && y + h <= 290.01);
+        }
+        assert!(treemap(&[], 0., 0., 1., 1.).is_empty());
     }
 }
