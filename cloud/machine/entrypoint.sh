@@ -93,12 +93,14 @@ unset ARAKUN_CLOUD_MODEL ARAKUN_CLOUD_VERTEX ARAKUN_CLOUD_SIGNIN_KEY
 unset ARAKUN_CLOUD_SESSION ARAKUN_CLOUD_SESSION_ID ARAKUN_CLOUD_IDENTITY ARAKUN_CLOUD_IDENTITY_PUBLIC
 
 # As `arakun`, with an environment of its own: nothing of this one, the
-# session above least of all. HOSTNAME is the name the relay shows.
+# session above least of all. HOSTNAME is the name the relay shows. Terminals
+# start through machine/run as `agent` (ARAKUN_SERVER_TERMINAL), in bash.
 as_arakun() {
   setpriv --reuid=arakun --regid=arakun --init-groups -- env -i \
-    PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER=arakun LOGNAME=arakun LANG=C.UTF-8 \
+    PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER=arakun LOGNAME=arakun LANG=C.UTF-8 SHELL=/bin/bash \
     HOSTNAME="$name" ARAKUN_TEAMS_URL="$base" ARAKUN_SERVER_DIR="$dir" \
     ARAKUN_CLAUDE_ACP=/opt/arakun/bin/claude-acp ARAKUN_CODEX_ACP=/opt/arakun/bin/codex-acp \
+    ARAKUN_SERVER_TERMINAL=/opt/arakun/bin/terminal \
     sh -c 'umask 002 && exec "$@"' sh "$@"
 }
 

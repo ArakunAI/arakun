@@ -1061,8 +1061,9 @@ access there.
     Claude plan (Pro, Max, Team) for Claude Code, a ChatGPT plan for Codex. Open a
     terminal on the machine and run `claude`, then `/login`, or run
     `codex login` (which asks for a device code here); open the link it prints and enter the code.
-    `claude` and `codex` there are `machine/run`, which runs the CLI as `agent`,
-    so the sign-in lands in that user's home folder, where the sessions find it.
+    The terminal runs as `agent` (`machine/run`), and so do `claude` and `codex`
+    there, so the sign-in lands in that user's home folder, where the sessions
+    find it. "Sign in in a terminal" on a session opens one with that line.
     The token goes from the provider to the machine's disk: the Worker never sees
     it, and no route takes one. A snapshot holds it only sealed: before each
     one, `model-env forget` seals the two sign-in files under a new key and
@@ -1118,8 +1119,14 @@ access there.
   activity to Cloudflare. After 15 minutes of neither, it snapshots the disk and
   stops the container. Taking the `cloud` flag or blocking the account stops the
   machine at the next check and refuses the next wake.
-- **Users.** `arakun` runs the server; `agent` runs the agents, without
-  capabilities, through `machine/run`. Tried on a Cloudflare container:
+- **Users.** `arakun` runs the server; `agent` runs the agents and the
+  terminals, without capabilities, through `machine/run`. The server starts a
+  terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
+  the agents' to change. The server reads all a terminal prints, so its
+  environment gets no model credentials; `claude` and `codex` there use the plan
+  sign-in. It runs as `agent`, though, so it can read the environment of an
+  agent's processes, as any agent can: the key stays as safe as what the owner
+  lets an agent do. Tried on a Cloudflare container:
   the server runs without capabilities, and a process started the way
   `machine/as-agent` starts the adapter has none, cannot get them back and cannot
   read the server's sign-in or key. Only what the object starts with `exec` has

@@ -8,7 +8,8 @@
 # Two users. `arakun` runs the server and holds its sign-in and relay key.
 # `agent` runs the agents: the server starts an adapter through
 # /opt/arakun/bin/claude-acp or codex-acp, which may only become `agent`, with
-# no capabilities, and only to run an adapter or an agent's CLI. Both are in the group `work`,
+# no capabilities, and only to run an adapter, an agent's CLI or a terminal
+# (/opt/arakun/bin/terminal), so what a terminal makes is the agents'. Both are in the group `work`,
 # which owns /work, where sessions start.
 #
 # The release binary, not a build from source: deploys happen on a release
@@ -75,14 +76,15 @@ RUN package=$(sed -n 's/^pub const CLAUDE_ACP_PACKAGE: &str = "\(.*\)";$/\1/p' /
     && /opt/arakun/codex/node_modules/.bin/codex --version \
     && rm /tmp/launch.rs
 
-# machine/run under the four names it answers to: the adapters for the server,
-# the CLIs on the PATH for the owner's sign-in.
+# machine/run under the five names it answers to: the adapters and the
+# terminals for the server, the CLIs on the PATH for the owner's sign-in.
 COPY cloud/machine/entrypoint.sh cloud/machine/run cloud/machine/as-agent cloud/machine/model-env /opt/arakun/bin/
 COPY cloud/machine/sudoers /etc/sudoers.d/arakun
 RUN chown root:root /opt/arakun/bin/* /etc/sudoers.d/arakun \
     && chmod 755 /opt/arakun/bin/* \
     && ln -s run /opt/arakun/bin/claude-acp \
     && ln -s run /opt/arakun/bin/codex-acp \
+    && ln -s run /opt/arakun/bin/terminal \
     && ln -s /opt/arakun/bin/run /usr/local/bin/claude \
     && ln -s /opt/arakun/bin/run /usr/local/bin/codex \
     && chmod 440 /etc/sudoers.d/arakun \
