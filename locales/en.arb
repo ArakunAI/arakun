@@ -7220,7 +7220,7 @@
   "@keymap-workspace-session-tab": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
-  "keymap-search-session": "Search the session",
+  "keymap-search-session": "Search the session, or the Marketplace",
   "@keymap-search-session": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
