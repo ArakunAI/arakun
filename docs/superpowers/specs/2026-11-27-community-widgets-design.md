@@ -70,7 +70,8 @@ preview needs no permission and touches nothing.
 ### Why Rhai and blocks, not a web page
 
 - Rhai is already in the app (the Isometric scenes, `src/iso/script.rs`), so there
-  is no new runtime.
+  is no new runtime. (Those scenes have since moved to the Artifacts tab and
+  `src/iso` is gone; widgets are what Rhai is here for now.)
 - The browser is optional, and CI builds without it.
 - Blocks follow the theme and the design tokens by themselves.
 - Most important: the script has no network, disk or process of its own. Rhai has
@@ -340,7 +341,8 @@ Where the spec left room, the Marketplace decides:
 
 ## Code this builds on
 
-- `src/iso/script.rs`: the Rhai engine and `set_max_operations`.
+- `src/iso/script.rs`: the Rhai engine and `set_max_operations` (removed with the
+  Isometric tab; `core/src/widget/sandbox.rs` has its own).
 - `src/update.rs`: minisign checks.
 - `core/src/platform.rs`: the keyring.
 - `core/src/secrets.rs`: `secret_path`, the secret file check.

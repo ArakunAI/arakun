@@ -19,6 +19,9 @@
 //   GET    /admin/cloud/requests                  → requests for cloud access, pending first
 //   PUT    /admin/cloud/requests/<account_id>/grant   → grants one and the `cloud` flag, { by? }
 //   PUT    /admin/cloud/requests/<account_id>/decline → declines a pending one, { by? }
+//   GET    /admin/teams/requests                  → requests for Teams, the same way
+//   PUT    /admin/teams/requests/<account_id>/grant   → grants one and the `teams` flag, { by? }
+//   PUT    /admin/teams/requests/<account_id>/decline → declines a pending one, { by? }
 //   GET    /admin/cloud/machines                  → every cloud machine, its owner and whether it runs (cloud_machines.ts)
 //   POST   /admin/cloud/machines/<label>/sleep    → stops one now, after a snapshot
 //   PUT    /admin/cloud/stop                      → stops every cloud machine until DELETE, { reason? } (cloud_machines.ts)
@@ -38,8 +41,8 @@
 // The flag routes answer { account_id, flags } with the user's flags after the
 // change; the sessions route answers { account_id, closed } with how many ended.
 // Block, plan and notice delete answer 204; a new notice answers { id }. Each of them, and the sessions route, makes the
-// account's machine objects recheck their sockets at once. The cloud request
-// routes answer with the request (cloud_access.ts), the beta routes with the
+// account's machine objects recheck their sockets at once. The cloud and Teams
+// request routes answer with the request (access_requests.ts), the beta routes with the
 // sign-up (beta.ts).
 //
 // Every route that changes something writes one row to the log, with the
@@ -48,7 +51,7 @@
 import { listLog, operator, record, type Operator } from "./admin_log";
 import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
 import { decideSignup, listSignups } from "./beta";
-import { decideRequest, listRequests } from "./cloud_access";
+import { decideRequest, kindOf, listRequests } from "./access_requests";
 import { holdAccount, listAllMachines, releaseAccount, resumeEveryone, sleepMachine, stopEveryone } from "./cloud_machines";
 import { accountFor, GITHUB_ACCOUNT } from "./auth";
 import { recheckAccount } from "./machines";
@@ -87,9 +90,10 @@ export async function admin(request: Request, env: Env, url: URL): Promise<Respo
   if (path === "/admin/notices" && request.method === "GET") return listNotices(env);
   if (path === "/admin/plans" && request.method === "GET") return listPlans(env);
   if (path === "/admin/log" && request.method === "GET") return listLog(env, url);
-  if (path === "/admin/cloud/requests" && request.method === "GET") return listRequests(env, url);
-  const decide = /^\/admin\/cloud\/requests\/([^/]+)\/(grant|decline)$/.exec(path);
-  if (decide && request.method === "PUT") return decideRequest(request, env, decide[1]!, decide[2] as "grant" | "decline", op);
+  const requests = /^\/admin\/(cloud|teams)\/requests$/.exec(path);
+  if (requests && request.method === "GET") return listRequests(env, kindOf(requests[1]!)!, url);
+  const decide = /^\/admin\/(cloud|teams)\/requests\/([^/]+)\/(grant|decline)$/.exec(path);
+  if (decide && request.method === "PUT") return decideRequest(request, env, kindOf(decide[1]!)!, decide[2]!, decide[3] as "grant" | "decline", op);
   if (path === "/admin/cloud/machines" && request.method === "GET") return listAllMachines(env);
   const cloudMachine = /^\/admin\/cloud\/machines\/([a-z2-7]{16})\/sleep$/.exec(path);
   if (cloudMachine && request.method === "POST") return sleepMachine(env, op, cloudMachine[1]!);
@@ -157,7 +161,8 @@ async function setFlag(method: "PUT" | "DELETE", env: Env, op: Operator, idText:
 }
 
 /// Ends every session of the user, as when a session token may have leaked.
-/// The user can sign in again; take their flags away to keep them out.
+/// The user can sign in again; block the account to keep them out. Taking a
+/// flag away is not enough for Teams, which a team or an invite also gives.
 async function closeSessions(env: Env, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
@@ -169,8 +174,8 @@ async function closeSessions(env: Env, op: Operator, idText: string): Promise<Re
 
 /// Keeps the account off the relay and out of Teams: its relay sockets close
 /// now and new ones are refused, the teams API answers it 403, and a channel
-/// closes its socket at the next message or presence check, as for a lost
-/// flag. It can still sign in; `GET /machines` answers it 403 with
+/// closes its socket at the next message or presence check, as for a removed
+/// member. It can still sign in; `GET /machines` answers it 403 with
 /// `{ error: "blocked", reason }`, which is how it learns why.
 async function setBlock(request: Request, env: Env, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);

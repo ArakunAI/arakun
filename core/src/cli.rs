@@ -327,9 +327,10 @@ pub const COMMANDS: &[Command] = &[
          (arakun mem help)",
     ),
     user(
-        "iso",
-        "iso …",
-        "isometric scenes (.rhai): render, svg, anim, check, docs, example (arakun iso help)",
+        "artifact",
+        "artifact …",
+        "artifacts (HTML pages in artifacts/): list, check, url, export, docs, example \
+         (arakun artifact help)",
     ),
     user(
         "peer-review",

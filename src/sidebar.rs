@@ -31,7 +31,10 @@ pub enum View {
     Doop,
     #[cfg(feature = "coderlabs")]
     Site,
-    Isometric,
+    /// Pages an agent made to look at, keep and share. The Isometric tab
+    /// became this one, so a layout saved with it opens Artifacts.
+    #[serde(alias = "isometric")]
+    Artifacts,
     #[cfg(feature = "coderlabs")]
     Canvas,
     Phone,
@@ -63,7 +66,7 @@ impl View {
         View::Doop,
         #[cfg(feature = "coderlabs")]
         View::Site,
-        View::Isometric,
+        View::Artifacts,
         #[cfg(feature = "coderlabs")]
         View::Canvas,
         View::Phone,
@@ -85,7 +88,7 @@ impl View {
         View::PostHog,
         View::Linear,
         View::Doop,
-        View::Isometric,
+        View::Artifacts,
         View::Phone,
         View::Servers,
         View::Automations,
@@ -113,7 +116,7 @@ impl View {
             View::Doop => "Doop",
             #[cfg(feature = "coderlabs")]
             View::Site => "arakun.dev",
-            View::Isometric => "Isometric",
+            View::Artifacts => "Artifacts",
             #[cfg(feature = "coderlabs")]
             View::Canvas => "Canvas",
             View::Phone => "Phone",
@@ -143,7 +146,7 @@ impl View {
             View::Doop => "paint-board",
             #[cfg(feature = "coderlabs")]
             View::Site => "globe",
-            View::Isometric => "cube",
+            View::Artifacts => "artboard",
             #[cfg(feature = "coderlabs")]
             View::Canvas => "artboard",
             View::Phone => "signal-full02",
@@ -174,7 +177,7 @@ impl View {
             View::Doop => "Design canvases and their frames",
             #[cfg(feature = "coderlabs")]
             View::Site => "Your arakun.dev account",
-            View::Isometric => "Animated isometric scenes",
+            View::Artifacts => "Pages an agent made for you: to look at, keep and share",
             #[cfg(feature = "coderlabs")]
             View::Canvas => "Design frames, drawn natively",
             View::Phone => "Arakun on your phone",
@@ -732,7 +735,7 @@ impl Preset {
             View::Doop,
             #[cfg(feature = "coderlabs")]
             View::Site,
-            View::Isometric,
+            View::Artifacts,
             View::Phone,
             View::Servers,
             View::Automations,
@@ -1050,7 +1053,7 @@ fn icon_grid_switcher() -> Vec<Section> {
         View::Doop,
         #[cfg(feature = "coderlabs")]
         View::Site,
-        View::Isometric,
+        View::Artifacts,
         View::Phone,
         View::Servers,
         View::Automations,
@@ -1659,13 +1662,16 @@ impl OptionalTabs {
     /// Skips views this version does not know.
     fn parse(bytes: &[u8]) -> Option<Self> {
         let v: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-        let on = v
-            .get("on")?
-            .as_array()?
-            .iter()
-            .filter_map(|x| serde_json::from_value::<View>(x.clone()).ok())
-            .filter(|v| v.is_optional())
-            .collect();
+        let mut on: Vec<View> = Vec::new();
+        for x in v.get("on")?.as_array()? {
+            let Ok(view) = serde_json::from_value::<View>(x.clone()) else {
+                continue;
+            };
+            // Once each: "isometric" reads as Artifacts, which may be on too.
+            if view.is_optional() && !on.contains(&view) {
+                on.push(view);
+            }
+        }
         Some(OptionalTabs { on })
     }
 
@@ -2181,6 +2187,30 @@ mod tests {
         assert!(new.on.is_empty());
         assert!(View::OPTIONAL.iter().all(|v| !new.shows(*v)));
         assert!(new.shows(View::Marketplace));
+    }
+
+    #[test]
+    fn a_layout_with_the_isometric_tab_opens_artifacts() {
+        // What a version with the Isometric tab saved: the view in a section,
+        // in `known`, and turned on.
+        let old = br#"{"sections":[{"title":"Views","items":[
+            {"type":"view","view":"runs"},
+            {"type":"view","view":"isometric"},
+            {"type":"view","view":"artifacts"}
+        ]}],"known":["runs","isometric"]}"#;
+        let s = Sidebar::parse(old).expect("the old layout still loads");
+        // Both views were in the rail: Artifacts stays, once.
+        assert_eq!(names(&s).join(" ").matches("Artifacts").count(), 1);
+        assert!(s.has(&Piece::view(View::Artifacts)));
+        assert!(s.known.contains(&View::Artifacts));
+        // Saved again, it says artifacts.
+        assert!(!s.to_json().contains("isometric"));
+
+        let on = OptionalTabs::parse(br#"{"on":["isometric","linear"]}"#).unwrap();
+        assert_eq!(on.on, [View::Artifacts, View::Linear]);
+        // Both were on: Artifacts stays on, once.
+        let both = OptionalTabs::parse(br#"{"on":["isometric","artifacts"]}"#).unwrap();
+        assert_eq!(both.on, [View::Artifacts]);
     }
 
     #[test]

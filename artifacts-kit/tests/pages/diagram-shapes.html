@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every shape and edge</title>
+<meta name="description" content="A stress page: each node shape and each kind of edge the diagram reads.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  rect[Rectangle] --> round(Rounded)
+  rect --- stadium([Stadium])
+  rect -.-> db[(Database)]
+  rect ==> circle((Circle))
+  round --o diamond{Diamond}
+  stadium --x hex{{Hexagon}}
+  db <--> para[/Parallelogram/]
+  circle -->|a label| flag>Flag]
+  diamond -- text in the link --> sub[[Subroutine]]
+  hex -. dotted text .-> trap[/Trapezoid\]
+  para == thick text ==> alt[\Other way\]
+  flag ----> far[Three ranks down]
+  sub --> end1(((Double circle)))
+  trap o--o both[Circle at both ends]
+  alt x--x cross[Cross at both ends]
+  accent[Accent node]:::accent --> end1
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

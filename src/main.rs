@@ -1,15 +1,18 @@
 // The code shared with `arakun-server` and the examples (core/), named as if it were here.
 use arakun_core::{
-    accept, account, agent, assets, browser, caret, cli, clone_source, cloud, durable, explorer,
-    fetch, frame_timer, git, git_call, guard, highlight, housekeep, input, island, mascot,
-    password_manager, paths, phone, platform, poll, private_socket, redact, schedule, secret,
-    secret_store, secrets, server, settings, signals, terminal, theme, ui, when, widget, zoom,
+    accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
+    explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input, island,
+    mascot, password_manager, paths, phone, platform, poll, private_socket, redact, schedule,
+    secret, secret_store, secrets, server, settings, signals, terminal, theme, ui, when, widget,
+    zoom,
 };
 #[cfg(test)]
 mod a11y_lint;
 mod account_view;
 mod app_menu;
 mod arakun_teams;
+mod artifacts;
+mod artifacts_view;
 mod ascii_face;
 mod automations_view;
 mod background;
@@ -49,8 +52,6 @@ mod history;
 mod http;
 mod idle;
 mod island_host;
-mod iso;
-mod iso_view;
 mod keymap;
 #[cfg(feature = "coderlabs")]
 mod lab;

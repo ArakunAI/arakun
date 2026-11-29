@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop architecture</title>
+<meta name="description" content="The services behind the shop, and the path an order takes through them.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  shopper((Shopper)) --> cdn[CDN]
+  admin((Staff)) --> backoffice[Back office]
+  cdn --> web[Web app]:::accent
+  web --> gateway[API gateway]:::accent
+  backoffice --> gateway
+
+  subgraph platform [Platform]
+    gateway --> auth[Auth]
+    gateway --> catalog[Catalog]
+    gateway --> orders[Orders]:::accent
+    subgraph data [Data]
+      users[(Users)]
+      products[(Products)]
+      orderdb[(Orders)]:::accent
+      cache[(Cache)]
+    end
+    auth --> users
+    catalog --> products
+    catalog --> cache
+    orders --> orderdb
+    orders --> queue[/Order events/]:::accent
+    subgraph workers [Workers]
+      billing[Billing]:::accent
+      shipping[Shipping]
+      mailer[Mailer]
+    end
+    queue --> billing & shipping & mailer
+  end
+
+  billing --> bank>Payment provider]:::accent
+  shipping --> carrier>Carrier]
+  mailer --> smtp>Mail service]
+  billing -. receipt .-> mailer
+</script>
+<script type="module">
+arakun.diagram("#graph", { flow: true });
+</script>

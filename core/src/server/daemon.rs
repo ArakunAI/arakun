@@ -1654,6 +1654,7 @@ impl Daemon {
                 removed: 0,
                 meta: None,
                 failed: false,
+                settled: false,
                 status: Status::Working,
             },
         );
@@ -2111,6 +2112,7 @@ impl Daemon {
                 removed: 0,
                 meta: Some(meta),
                 failed: false,
+                settled: false,
                 status: Status::Idle,
             },
         );
@@ -2250,6 +2252,7 @@ impl Daemon {
                     removed: old.removed,
                     meta: None,
                     failed: false,
+                    settled: false,
                     status: Status::Idle,
                 };
                 if let Err(e) = this.store.save() {
@@ -2843,6 +2846,7 @@ impl Daemon {
                         .live
                         .get(&s.id)
                         .and_then(|l| wire::asks(l.thread.read(cx))),
+                    settled: s.settled,
                 })
             })
             .collect();
@@ -3581,6 +3585,21 @@ impl Daemon {
             ClientMsg::ListFiles { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
+                    // A phone takes no `part`s: its list fits one frame.
+                    Ok(()) if self.is_phone(client) => {
+                        cx.spawn(async move |this, cx| {
+                            let p = place.clone();
+                            let files = cx
+                                .background_executor()
+                                .spawn(
+                                    async move { crate::git::ls_all_files(&p).unwrap_or_default() },
+                                )
+                                .await;
+                            let msg = wire::phone_files_message(&place, files);
+                            let _ = this.update(cx, |this, _| this.transport.send(client, msg));
+                        })
+                        .detach();
+                    }
                     Ok(()) => self.answer_off_thread(client, move || files::list_files(&place), cx),
                     Err(_) => {
                         let msg = json!({ "type": "files", "place": place, "files": [] });
@@ -3590,8 +3609,8 @@ impl Daemon {
             }
             ClientMsg::Usage => {
                 // Fresh numbers follow through `usage_changed` once the reads land.
-                // Claude's are read here, off the main thread: there is no Usage
-                // tab on a server to have read them already.
+                // Claude's and the other plans are read here, off the main thread:
+                // there is no Usage tab on a server to have read them already.
                 self.account
                     .update(cx, |a, cx| a.refresh_if_stale(Duration::from_secs(60), cx));
                 cx.spawn(async move |this, cx| {
@@ -3601,6 +3620,7 @@ impl Daemon {
                             // How Claude Code is signed in on this machine: a
                             // key or an endpoint has no plan limits to show.
                             agent::claude_auth::access();
+                            wire::OtherPlans::refresh();
                         })
                         .await;
                     let _ = this.update(cx, |this, cx| this.usage_changed(cx));
@@ -3803,6 +3823,30 @@ impl Daemon {
                 self.settle_place(&place, cx);
                 self.sync_inbox(cx);
             }
+            ClientMsg::ArchiveSessions { place, ids } => {
+                let place = PathBuf::from(place);
+                if self.store.place(&place).is_none() {
+                    self.transport.send(
+                        client,
+                        wire::error("that folder is not one of this server's"),
+                    );
+                    return;
+                }
+                self.settle_sessions(&place, &ids, cx);
+                self.sync_inbox(cx);
+            }
+            ClientMsg::RestoreSessions { place, ids } => {
+                let place = PathBuf::from(place);
+                if self.store.place(&place).is_none() {
+                    self.transport.send(
+                        client,
+                        wire::error("that folder is not one of this server's"),
+                    );
+                    return;
+                }
+                self.restore_sessions(&place, &ids);
+                self.sync_inbox(cx);
+            }
             ClientMsg::DeleteEnv {
                 place,
                 delete_branch,
@@ -3972,16 +4016,29 @@ impl Daemon {
         .detach();
     }
 
-    /// The place's sessions stop asking for attention, as the app settles an
-    /// environment's: they go idle and their agents stop. A turn still running
-    /// is left alone, and so is a question on a device's screen: it is the
-    /// user's to answer.
+    /// The place's sessions are archived, as the app archives an
+    /// environment's: see [`Self::settle_sessions`].
     fn settle_place(&mut self, place: &Path, cx: &mut Context<Self>) {
         let ids: Vec<String> = self
             .store
             .sessions
             .iter()
             .filter(|s| s.place == place)
+            .map(|s| s.id.clone())
+            .collect();
+        self.settle_sessions(place, &ids, cx);
+    }
+
+    /// The sessions `ids` at `place` are archived and stop asking for
+    /// attention: they go idle, leave the app's lists, and their agents stop.
+    /// A turn still running is left alone, and so is a question on a device's
+    /// screen: it is the user's to answer.
+    fn settle_sessions(&mut self, place: &Path, ids: &[String], cx: &mut Context<Self>) {
+        let ids: Vec<String> = self
+            .store
+            .sessions
+            .iter()
+            .filter(|s| s.place == place && ids.contains(&s.id))
             .map(|s| s.id.clone())
             .collect();
         for id in ids {
@@ -3999,6 +4056,7 @@ impl Daemon {
             };
             if let Some(s) = self.store.session_mut(&id) {
                 s.status = Status::Idle;
+                s.settled = true;
             }
             // Its agent waits on an answer nobody will give, or failed: it
             // stops now, as the app's does, and a device sees it idle.
@@ -4007,6 +4065,21 @@ impl Daemon {
             } else {
                 self.retire_if_unwatched(&id, cx);
             }
+        }
+        self.save_store();
+        self.inbox_dirty = true;
+    }
+
+    /// The archived sessions `ids` at `place` come back into the lists; all
+    /// of the place's when `ids` is empty.
+    fn restore_sessions(&mut self, place: &Path, ids: &[String]) {
+        for s in self
+            .store
+            .sessions
+            .iter_mut()
+            .filter(|s| s.place == place && (ids.is_empty() || ids.contains(&s.id)))
+        {
+            s.settled = false;
         }
         self.save_store();
         self.inbox_dirty = true;
@@ -4320,12 +4393,14 @@ impl Daemon {
         });
         if let Some(s) = self.store.session_mut(id) {
             s.updated = unix_now();
+            // Used again: it is back in the lists, as in the app.
+            s.settled = false;
         }
         self.inbox_changed(cx);
         Ok(())
     }
 
-    /// Both agents' plan limits, as `wire::plan_usage` puts them.
+    /// Every agent's plan limits, as `wire::plan_usage` puts them.
     fn usage(&self, cx: &App) -> String {
         let plan = agent::plan::latest();
         let account = self.account.read(cx);
@@ -4341,6 +4416,7 @@ impl Daemon {
             plan.as_ref(),
             access.as_deref(),
             &droid,
+            &wire::OtherPlans::latest(),
             crate::account::unix_now(),
         );
         // It saves any file a prompt carries (`file` on an upload): a desktop

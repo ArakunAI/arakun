@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly active teams</title>
+<meta name="description" content="Teams active each week this quarter, on the desktop app and in the cloud.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+// One chart is the whole page. Hover or use the arrow keys for exact values;
+// the export menu in the bar saves it as PNG or SVG.
+arakun.chart({
+  type: "line",
+  title: "Weekly active teams",
+  subtitle: "Teams with at least one agent session in the week, Q3",
+  labels: ["Jul 7", "Jul 14", "Jul 21", "Jul 28", "Aug 4", "Aug 11", "Aug 18", "Aug 25", "Sep 1", "Sep 8", "Sep 15", "Sep 22"],
+  series: [
+    { name: "Desktop", data: [1840, 1910, 1985, 2040, 2120, 2090, 2210, 2330, 2395, 2480, 2610, 2745] },
+    { name: "Cloud", data: [420, 465, 520, 610, 690, 760, 815, 930, 1040, 1180, 1290, 1425] },
+  ],
+});
+</script>

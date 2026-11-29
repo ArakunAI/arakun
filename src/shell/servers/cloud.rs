@@ -60,13 +60,7 @@ fn read(base: &str, token: &str) -> Result<CloudState, cloud::Error> {
 /// A made-up environment for the test fixture, stopped at the task cap.
 fn fixture() -> CloudState {
     CloudState::Ready {
-        machine: Some(cloud::CloudMachine {
-            label: "cloudcloudcloud2".into(),
-            name: "Cloud".into(),
-            running: false,
-            snapshot: true,
-            stopped: Some("task_cap".into()),
-        }),
+        machine: Some(fixture_machine(Some(120), true)),
         usage: Some(cloud::CloudUsage {
             allowance_ms: 20 * 3_600_000,
             left_ms: 13 * 3_600_000 + 1_800_000,
@@ -74,6 +68,31 @@ fn fixture() -> CloudState {
             stopped: None,
             message: None,
         }),
+    }
+}
+
+/// The fixture's environment with a run limit, as the service answers it.
+fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
+    cloud::CloudMachine {
+        label: "cloudcloudcloud2".into(),
+        name: "Cloud".into(),
+        running: false,
+        snapshot: true,
+        stopped: Some("task_cap".into()),
+        run_limit_minutes: Some(minutes),
+        run_limit_default: plan,
+    }
+}
+
+/// Puts the environment the service answered on the card, keeping the
+/// hours: it is the one the card shows, with its new run limit.
+fn answered(state: &mut CloudState, answer: cloud::CloudMachine) {
+    if let CloudState::Ready {
+        machine: Some(m), ..
+    } = state
+        && m.label == answer.label
+    {
+        *m = answer;
     }
 }
 
@@ -183,6 +202,10 @@ impl Shell {
         if link.cloud.row.busy {
             return;
         }
+        if let ServersEvent::CloudRunLimit { label, minutes } = ev {
+            self.servers_cloud_run_limit(base, token, label.clone(), *minutes, window, cx);
+            return;
+        }
         // Whether the list of servers changes with it.
         let listed = matches!(
             ev,
@@ -236,6 +259,57 @@ impl Shell {
         })
         .detach();
     }
+
+    /// Chooses how long one task may run, and shows the environment the
+    /// service answers. Nothing else changes, so the account is not asked
+    /// again.
+    fn servers_cloud_run_limit(
+        &mut self,
+        base: String,
+        token: String,
+        label: String,
+        minutes: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        link.cloud.row.busy = true;
+        link.cloud.row.error = None;
+        let asked = link.cloud.asked.clone();
+        self.sync_servers_view(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let done = if crate::arakun_teams::fixture().is_some() {
+                Ok(fixture_machine(minutes, false))
+            } else {
+                cx.background_spawn(async move {
+                    cloud::set_cloud_run_limit(&base, &token, &label, minutes)
+                })
+                .await
+            };
+            let _ = this.update_in(cx, |this, _, cx| {
+                let Some(link) = &mut this.servers else {
+                    return;
+                };
+                // Signed in again as someone else meanwhile: not their card.
+                if link.cloud.asked != asked {
+                    return;
+                }
+                link.cloud.row.busy = false;
+                match done {
+                    Ok(machine) => answered(&mut link.cloud.row.state, machine),
+                    Err(cloud::Error::SignedOut) => {
+                        this.teams.update(cx, |t, cx| t.session_ended(cx));
+                        return;
+                    }
+                    Err(e) => link.cloud.row.error = Some(e.to_string()),
+                }
+                this.sync_servers_view(cx);
+            });
+        })
+        .detach();
+    }
 }
 
 #[cfg(test)]
@@ -250,9 +324,46 @@ mod tests {
                 running,
                 snapshot,
                 stopped: stopped.map(str::to_string),
+                run_limit_minutes: Some(Some(120)),
+                run_limit_default: true,
             }),
             usage: None,
         }
+    }
+
+    #[test]
+    fn a_run_limit_answer_replaces_the_environment_on_the_card() {
+        let mut state = machine(false, true, Some("task_cap"));
+        let answer = cloud::CloudMachine {
+            label: "abcdefghijklmnop".into(),
+            ..fixture_machine(None, false)
+        };
+        answered(&mut state, answer);
+        let CloudState::Ready {
+            machine: Some(m), ..
+        } = &state
+        else {
+            panic!("{state:?}");
+        };
+        assert_eq!(m.run_limit_minutes, Some(None));
+        assert!(!m.run_limit_default);
+
+        // An answer for another environment, or with none shown, changes nothing.
+        let mut other = machine(false, true, None);
+        answered(&mut other, fixture_machine(Some(60), false));
+        assert_eq!(other, machine(false, true, None));
+        let mut empty = CloudState::Ready {
+            machine: None,
+            usage: None,
+        };
+        answered(&mut empty, fixture_machine(Some(60), false));
+        assert_eq!(
+            empty,
+            CloudState::Ready {
+                machine: None,
+                usage: None
+            }
+        );
     }
 
     #[test]

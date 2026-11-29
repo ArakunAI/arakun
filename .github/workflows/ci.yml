@@ -111,6 +111,9 @@ jobs:
               # The app embeds phone/dist (rust_embed) and tests against its vectors,
               # as the iOS and Android apps' protocol tests do.
               phone/*) rust=true cloud=true ios=true android=true ;;
+              # The app embeds artifacts-kit/dist; the cloud job runs the kit's
+              # tests and checks the built copy.
+              artifacts-kit/*) rust=true cloud=true ;;
               # The iOS app alone: nothing the Rust build reads.
               ios/*) ios=true ;;
               # The Android app alone: nothing the Rust build reads.
@@ -125,9 +128,11 @@ jobs:
               tools/check-server-libs.sh) rust=true ;;
               # A test in src/design_lint.rs checks the layout audit against its fixtures.
               tools/layout_audit.py | tools/layout-audit-fixtures/*) rust=true ;;
+              # `arakun artifact docs` prints this skill (src/artifacts/cli.rs).
+              .claude/skills/arakun-artifacts/*) rust=true ;;
               # Nothing the Rust build or its tests read. Anything not listed
               # here, such as a new top-level folder, runs the Rust jobs.
-              docs/* | iso/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | cubic.yaml) ;;
+              docs/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | cubic.yaml) ;;
               */*) rust=true ;;
               *.md) ;;
               *) rust=true ;;
@@ -450,6 +455,7 @@ jobs:
             cloud/package-lock.json
             cloud/admin/package-lock.json
             phone/package-lock.json
+            artifacts-kit/package-lock.json
 
       - run: npm ci
       - run: npx tsc --noEmit
@@ -476,6 +482,12 @@ jobs:
       - name: phone tests and dist
         working-directory: phone
         run: npm ci && npm test && tools/check-dist.sh
+
+      # The artifact kit's helpers, and the committed artifacts-kit/dist
+      # against a fresh build: the app embeds that copy.
+      - name: artifact kit tests and dist
+        working-directory: artifacts-kit
+        run: npm ci && npm test && npm run check
 
   # The iOS app (ios/): its protocol package's tests, which check the Swift
   # crypto against phone/test/vectors, and an unsigned build for the

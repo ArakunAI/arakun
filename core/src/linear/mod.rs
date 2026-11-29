@@ -15,9 +15,11 @@ pub mod issues;
 pub mod outbox;
 pub mod pr;
 pub mod prompt;
+pub mod ready;
 pub mod remote;
 pub mod runs;
 pub mod start;
+pub mod task;
 pub mod uploads;
 pub mod watch;
 

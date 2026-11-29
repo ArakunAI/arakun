@@ -1,6 +1,7 @@
 //! Removing what is no longer needed. Old environments by themselves: once an environment's pull request
-//! is merged or closed and nobody used it for a while, its worktree goes. The
-//! branch stays. Off until the user picks a number of days in Settings >
+//! is merged or closed and nobody used it for a while, its worktree goes. When
+//! the pull request was merged, its local branch goes too, unless the user
+//! turned that off or the branch has commits the pull request lacks. Off until the user picks a number of days in Settings >
 //! Branches or during the setup; the shell (`shell::cleanup`) watches and
 //! removes.
 //!
@@ -45,6 +46,15 @@ pub fn set_suggested() {
     if choice() == Choice::Unset {
         set(Choice::Suggested);
     }
+}
+
+/// Whether removing a merged environment deletes its branch too.
+pub fn delete_branches() -> bool {
+    crate::settings::read(|s| s.branches.delete_merged_branches)
+}
+
+pub fn set_delete_branches(on: bool) -> crate::settings::Saving {
+    crate::settings::change(|s| s.branches.delete_merged_branches = on)
 }
 
 fn set(c: Choice) {
@@ -100,6 +110,12 @@ impl Pr {
     pub fn done(&self) -> bool {
         matches!(self.state, PrState::Merged | PrState::Closed)
     }
+
+    /// A closed pull request that wasn't merged may be worked on again, so
+    /// only a merged one lets the branch go.
+    pub fn merged(&self) -> bool {
+        self.state == PrState::Merged
+    }
 }
 
 /// A `gh` that hangs must not hold up the next check.
@@ -121,14 +137,18 @@ fn head_in(dir: &Path, pr_head: &str) -> bool {
     let Ok(head) = crate::git::read(dir, &["rev-parse", "HEAD"]) else {
         return false;
     };
-    let head = head.trim();
-    if head.is_empty() || pr_head.is_empty() {
+    contains(dir, head.trim(), pr_head)
+}
+
+/// `commit` is `pr_head` or one of its ancestors.
+fn contains(dir: &Path, commit: &str, pr_head: &str) -> bool {
+    if commit.is_empty() || pr_head.is_empty() {
         return false;
     }
-    head == pr_head
+    commit == pr_head
         // Someone pushed more to the pull request after the last pull. A
         // commit this clone doesn't have fails the check, which is safe.
-        || crate::git::read(dir, &["merge-base", "--is-ancestor", head, pr_head]).is_ok()
+        || crate::git::read(dir, &["merge-base", "--is-ancestor", commit, pr_head]).is_ok()
 }
 
 /// Ignored folders a build or package manager makes again, so losing them is
@@ -190,23 +210,82 @@ fn ignored_files_kept(dir: &Path) -> bool {
 /// Asks git and GitHub whether the environment at `dir` can go: its pull
 /// request is merged or closed, nothing is uncommitted, no ignored file other
 /// than build output would be lost, and every commit is in the pull request.
-/// Slow: runs git and gh.
-pub fn removable(dir: &Path) -> bool {
+/// Returns that pull request when it can go. Slow: runs git and gh.
+pub fn removable(dir: &Path) -> Option<Pr> {
     if !crate::git::status(dir).is_ok_and(|c| c.is_empty()) {
-        return false;
+        return None;
     }
     if ignored_files_kept(dir) {
-        return false;
+        return None;
     }
-    pr_of(dir).is_some_and(|pr| pr.done() && head_in(dir, &pr.head))
+    pr_of(dir).filter(|pr| pr.done() && head_in(dir, &pr.head))
 }
 
 /// Removes the environment at `dir` once `removable` said it can go. The pull
 /// request lookup can be slow, and `git worktree remove` deletes an ignored
 /// file created since without a word, so look for one again first.
-pub fn remove_clean_worktree(repo: &Path, dir: &Path) -> anyhow::Result<()> {
+///
+/// With `branch_in`, the last commit of a merged pull request, the branch
+/// that was checked out goes too, when it may (`delete_merged_branch`).
+/// Returns whether it went.
+pub fn remove_clean_worktree(
+    repo: &Path,
+    dir: &Path,
+    branch_in: Option<&str>,
+) -> anyhow::Result<bool> {
     anyhow::ensure!(!ignored_files_kept(dir), "the environment has local files");
-    crate::git::remove_clean_worktree(repo, dir)
+    // Read before the folder goes. The tip is the commit `removable` checked
+    // against the pull request, unless git refuses the removal below.
+    let branch = crate::git::current_branch(dir);
+    let tip = crate::git::read(dir, &["rev-parse", "HEAD"])
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
+    crate::git::remove_clean_worktree(repo, dir)?;
+    Ok(match (branch_in, branch) {
+        (Some(pr_head), Some(branch)) => delete_merged_branch(repo, &branch, &tip, pr_head),
+        _ => false,
+    })
+}
+
+/// Deletes the local `branch` of a removed environment when nothing on it
+/// can be lost: its tip is still `tip` and in the pull request's last
+/// commit, it isn't the default branch, and no other worktree has it.
+/// Squash merges make `git branch -d` refuse, so this checks by itself.
+fn delete_merged_branch(repo: &Path, branch: &str, tip: &str, pr_head: &str) -> bool {
+    if is_default_branch(repo, branch) || checked_out(repo, branch) {
+        return false;
+    }
+    if crate::git::branch_tip(repo, branch).as_deref() != Some(tip) || !contains(repo, tip, pr_head)
+    {
+        return false;
+    }
+    // Deletes only while the tip is still `tip`.
+    match crate::git::delete_branch_at(repo, branch, tip) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("arakun: kept the branch {branch}: {e}");
+            false
+        }
+    }
+}
+
+/// The branch origin calls its default, or main or master.
+fn is_default_branch(repo: &Path, branch: &str) -> bool {
+    if matches!(branch, "main" | "master") {
+        return true;
+    }
+    crate::git::read(
+        repo,
+        &["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"],
+    )
+    .is_ok_and(|head| head.trim().strip_prefix("origin/") == Some(branch))
+}
+
+/// A worktree has `branch` checked out; true when git can't say.
+fn checked_out(repo: &Path, branch: &str) -> bool {
+    crate::git::worktrees(repo).map_or(true, |w| {
+        w.iter().any(|w| w.branch.as_deref() == Some(branch))
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -526,11 +605,74 @@ mod tests {
         git(&["worktree", "add", "-q", "-b", "env", env.to_str().unwrap()]);
         // Written after the environment was found removable.
         std::fs::write(env.join(".env"), "TOKEN=1").unwrap();
-        assert!(remove_clean_worktree(&repo, &env).is_err());
+        assert!(remove_clean_worktree(&repo, &env, None).is_err());
         assert!(env.join(".env").exists());
         std::fs::remove_file(env.join(".env")).unwrap();
-        remove_clean_worktree(&repo, &env).unwrap();
+        assert!(!remove_clean_worktree(&repo, &env, None).unwrap());
         assert!(!env.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_merged_branch_goes_only_when_nothing_on_it_is_lost() {
+        let root = std::env::temp_dir().join(format!("arakun-cleanup-br-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |dir: &Path, args: &[&str]| {
+            let out = crate::git::git(dir).args(args).output().unwrap();
+            assert!(out.status.success(), "git {args:?}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let exists = |branch: &str| crate::git::branch_tip(&repo, branch).is_some();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["config", "user.email", "t@example.com"]);
+        git(&repo, &["config", "user.name", "t"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let env = |name: &str| {
+            let dir = root.join(name);
+            git(
+                &repo,
+                &["worktree", "add", "-q", "-b", name, dir.to_str().unwrap()],
+            );
+            git(&dir, &["commit", "-q", "--allow-empty", "-m", name]);
+            let tip = git(&dir, &["rev-parse", "HEAD"]);
+            (dir, tip)
+        };
+
+        // Merged, and every commit is in the pull request.
+        let (dir, tip) = env("merged");
+        git(&repo, &["config", "branch.merged.remote", "origin"]);
+        assert!(remove_clean_worktree(&repo, &dir, Some(&tip)).unwrap());
+        assert!(!dir.exists());
+        assert!(!exists("merged"));
+        assert!(crate::git::read(&repo, &["config", "branch.merged.remote"]).is_err());
+
+        // Without the switch, or for a closed pull request, it stays.
+        let (dir, _) = env("closed");
+        assert!(!remove_clean_worktree(&repo, &dir, None).unwrap());
+        assert!(!dir.exists());
+        assert!(exists("closed"));
+
+        // A commit the pull request doesn't have keeps the branch.
+        let (dir, pr_head) = env("ahead");
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "more"]);
+        assert!(!remove_clean_worktree(&repo, &dir, Some(&pr_head)).unwrap());
+        assert!(exists("ahead"));
+
+        // So does a commit made after the worktree went.
+        let (dir, tip) = env("later");
+        git(&repo, &["worktree", "remove", dir.to_str().unwrap()]);
+        git(&repo, &["branch", "-f", "later", "main"]);
+        assert!(!delete_merged_branch(&repo, "later", &tip, &tip));
+        assert!(exists("later"));
+
+        // Checked out elsewhere, or the default branch: kept.
+        let main = git(&repo, &["rev-parse", "main"]);
+        assert!(!delete_merged_branch(&repo, "main", &main, &main));
+        let (dir, tip) = env("elsewhere");
+        assert!(!delete_merged_branch(&repo, "elsewhere", &tip, &tip));
+        assert!(dir.exists() && exists("elsewhere"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A tree</title>
+<meta name="description" content="A stress page: a tree four levels deep.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  root[Company] --> eng[Engineering] & ops[Operations] & sales[Sales]
+  eng --> web[Web] & mobile[Mobile] & infra[Infrastructure]
+  ops --> support[Support] & finance[Finance]
+  sales --> emea[EMEA] & amer[Americas] & apac[APAC]
+  web --> fe[Front end] & be[Back end]
+  infra --> sre[SRE] & sec[Security] & data[Data]
+  emea --> uk[UK] & de[Germany]
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

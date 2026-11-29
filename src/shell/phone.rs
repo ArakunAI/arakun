@@ -1434,6 +1434,7 @@ impl Shell {
                     if let Some(link) = &mut this.phone {
                         link.last_brief.insert(client, brief);
                     }
+                    this.phone_send_commands(client, &path, &sid, &pid, cx);
                 });
             }
             ClientMsg::Close { .. } => self.phone_stop_watching(client, cx),
@@ -1753,11 +1754,15 @@ impl Shell {
             | ClientMsg::TermClose { .. } => {
                 self.phone_send(client, wire::error("terminals open on servers only"));
             }
+            ClientMsg::ListFiles { place } => self.phone_list_files(client, place, cx),
             // What the app asks of a server for the files of its environments.
-            ClientMsg::ListDir { .. } | ClientMsg::ReadFile { .. } | ClientMsg::ListFiles { .. } => {
+            ClientMsg::ListDir { .. } | ClientMsg::ReadFile { .. } => {
                 self.phone_send(client, wire::error("files are browsed on servers only"));
             }
-            ClientMsg::SettleEnv { .. } | ClientMsg::DeleteEnv { .. } => self.phone_send(
+            ClientMsg::SettleEnv { .. }
+            | ClientMsg::ArchiveSessions { .. }
+            | ClientMsg::RestoreSessions { .. }
+            | ClientMsg::DeleteEnv { .. } => self.phone_send(
                 client,
                 wire::error("settle or delete this computer's environments in Arakun itself"),
             ),
@@ -1783,7 +1788,7 @@ impl Shell {
         }
     }
 
-    /// Both agents' plan limits here, as `wire::plan_usage` puts them.
+    /// Every agent's plan limits here, as `wire::plan_usage` puts them.
     pub(super) fn local_usage(&self, cx: &App) -> serde_json::Value {
         let plan = crate::agent::plan::latest();
         let account = self.account.read(cx);
@@ -1794,10 +1799,12 @@ impl Shell {
             fetched_at: account.fetched_at(),
         };
         let access = crate::agent::claude_auth::latest().map(|a| a.label());
+        // The Usage tab keeps these fresh while the app runs.
         wire::plan_usage(
             plan.as_ref(),
             access.as_deref(),
             &droid,
+            &wire::OtherPlans::latest(),
             crate::account::unix_now(),
         )
     }
@@ -1856,6 +1863,90 @@ impl Shell {
         if let Some(link) = &self.phone {
             link.server.send(client, text);
         }
+    }
+
+    /// The slash commands of session `id` (`pid` to phones), for the `/` of a
+    /// phone's composer: what its agent said it has, or else, as the desktop's
+    /// composer shows, the skills of its folder where its agent reads them.
+    fn phone_send_commands(
+        &mut self,
+        client: ClientId,
+        env_path: &Path,
+        id: &str,
+        pid: &SharedString,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(thread) = self.phone_thread(env_path, id) {
+            let t = thread.read(cx);
+            if t.commands_known() {
+                self.phone_send(client, wire::commands_message(pid, t.commands()));
+                return;
+            }
+        }
+        let Some((project, env)) = self.projects.iter().find_map(|p| {
+            let e = p.environments.iter().find(|e| e.path == env_path)?;
+            Some((p, e))
+        }) else {
+            return;
+        };
+        let Some(i) = env.session_index(id) else {
+            return;
+        };
+        let reads_skills = matches!(
+            env.sessions[i].agent,
+            AgentKind::Claude | AgentKind::WorkersAi
+        );
+        let reach = super::composer::host_skills_reach(project, env, Some(id), None);
+        if !reads_skills || !reach {
+            return;
+        }
+        let (cwd, env_path, id, pid) = (
+            env.path.clone(),
+            env_path.to_path_buf(),
+            id.to_string(),
+            pid.clone(),
+        );
+        cx.spawn(async move |this, cx| {
+            let skills = cx
+                .background_spawn(crate::guard::task(async move {
+                    crate::agent::claude_ext::skill_choices(&cwd)
+                }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                // The agent's own list went out meanwhile, or the phone looked away.
+                let known = this
+                    .phone_thread(&env_path, &id)
+                    .is_some_and(|t| t.read(cx).commands_known());
+                if !known && this.phone_looks_at(client, &pid) {
+                    this.phone_send(client, wire::commands_message(&pid, &skills));
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The files `@` completes in `place`, for a phone. Only an environment
+    /// of this computer's projects is listed, and only what git lists in it.
+    fn phone_list_files(&mut self, client: ClientId, place: String, cx: &mut Context<Self>) {
+        let place = PathBuf::from(place);
+        let local = self.find_env(&place).is_some_and(|e| e.remote.is_none());
+        if !local {
+            // A server's environment, or a folder that is not one: nothing to complete.
+            let msg = json!({ "type": "files", "place": place, "files": [], "more": false });
+            self.phone_send(client, msg.to_string());
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let p = place.clone();
+            let files = cx
+                .background_spawn(crate::guard::task(async move {
+                    crate::git::ls_all_files(&p).unwrap_or_default()
+                }))
+                .await;
+            let msg = wire::phone_files_message(&place, files);
+            let _ = this.update(cx, |this, _| this.phone_send(client, msg));
+        })
+        .detach();
     }
 
     pub(super) fn phone_thread(&self, env_path: &Path, id: &str) -> Option<gpui::Entity<Thread>> {
@@ -1932,6 +2023,7 @@ impl Shell {
                         place: &e.path,
                         pr: s.meta.as_ref().and_then(|m| m.pr.as_deref()),
                         asks: s.live.as_ref().and_then(|l| wire::asks(l.thread.read(cx))),
+                        settled: s.settled,
                     });
                 }
             }
@@ -2228,6 +2320,17 @@ impl Shell {
             return;
         }
         match ev {
+            // Rare, and the list may be long: it goes once, not with every state.
+            ThreadEvent::CommandsChanged => {
+                let Some((env_path, sid)) = self.phone_session(id) else {
+                    return;
+                };
+                if let Some(thread) = self.phone_thread(&env_path, &sid) {
+                    let msg = wire::commands_message(id, thread.read(cx).commands());
+                    self.phone_send_watchers(id, msg);
+                }
+                return;
+            }
             ThreadEvent::EntriesChanged { from } => {
                 let e = link.dirty.entry(id.clone()).or_insert(*from);
                 *e = (*e).min(*from);

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release pipeline</title>
+<meta name="description" content="How a commit becomes a release: checks, a build, a canary, then everyone.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart LR
+  push([Push to main]) --> lint[Lint] & test[Unit tests]
+  lint & test --> build[Build image]
+  build --> scan{Scan clean?}
+  scan -->|yes| stage[Deploy to staging]
+  scan -->|no| fix[Open an issue]
+  stage --> smoke[Smoke tests]
+  smoke --> canary[Canary 5%]
+  canary --> watch{Errors up?}
+  watch -->|no| all([Release to all])
+  watch -->|yes| back[Roll back]
+  back -.-> fix
+
+  subgraph checks [Checks]
+    lint
+    test
+  end
+  subgraph rollout [Rollout]
+    canary
+    watch
+    all
+    back
+  end
+
+  %% step 1: push, push-->lint, push-->test, lint, test
+  %% caption 1: A push to main starts the checks. Lint and the unit tests run side by side.
+  %% step 2: lint-->build, test-->build, build, build-->scan, scan
+  %% caption 2: When both pass, the image is built once and scanned. The same image goes all the way.
+  %% step 3: scan-->stage, stage, stage-->smoke, smoke
+  %% caption 3: A clean image goes to staging, where the smoke tests call the real endpoints.
+  %% step 4: smoke-->canary, canary, canary-->watch, watch
+  %% caption 4: The canary takes 5% of traffic while the error rate is watched for ten minutes.
+  %% step 5: watch-->all, all
+  %% caption 5: No rise in errors: the release goes to everyone.
+  %% step 6: watch-->back, back, back-->fix, fix, scan-->fix
+  %% caption 6: Anything else rolls back by itself and opens an issue with the logs.
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

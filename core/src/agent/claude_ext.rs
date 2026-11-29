@@ -754,6 +754,62 @@ pub fn host(url: &str) -> &str {
     rest.split(['/', '?', ':']).next().unwrap_or(rest)
 }
 
+/// Turns a server this folder turned off back on, as `/mcp` → enable does:
+/// takes it off the folder's lists in `~/.claude.json`.
+pub fn turn_on(cwd: &Path, name: &str) -> Result<()> {
+    turn_on_in(&launch::home(), cwd, name)
+}
+
+fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
+    let file = home.join(".claude.json");
+    // Write where a symlinked config points, so the link stays a link.
+    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    let bytes =
+        std::fs::read(&file).map_err(|e| anyhow!("could not read {}: {e}", file.display()))?;
+    // A file that doesn't parse is never written over: it would be lost.
+    let mut doc: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| anyhow!("{} is not valid JSON ({e}); fix it first", file.display()))?;
+    // The folder as given and as a real path, and Claude Code's project for
+    // it: a worktree's turned-off servers sit under the main checkout.
+    let mut keys = vec![
+        cwd.to_string_lossy().trim_end_matches('/').to_string(),
+        std::fs::canonicalize(cwd)
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+    ];
+    for dir in super::context_fix::project_folders(cwd, &[]) {
+        keys.push(dir.to_string_lossy().into_owned());
+    }
+    keys.sort_unstable();
+    keys.dedup();
+    let mut found = false;
+    if let Some(projects) = doc["projects"].as_object_mut() {
+        for key in &keys {
+            let Some(entry) = projects.get_mut(key) else {
+                continue;
+            };
+            for list in ["disabledMcpServers", "disabledMcpjsonServers"] {
+                // Not `entry[list]`: that would add a missing list as null.
+                if let Some(names) = entry.get_mut(list).and_then(Value::as_array_mut) {
+                    let before = names.len();
+                    names.retain(|n| n.as_str() != Some(name));
+                    found |= names.len() != before;
+                }
+            }
+        }
+    }
+    if !found {
+        return Err(anyhow!(
+            "it is turned off in a settings file (disabledMcpjsonServers), not by this folder; take it off that list there"
+        ));
+    }
+    let mut out = serde_json::to_vec_pretty(&doc)?;
+    out.push(b'\n');
+    crate::durable::replace_private(&file, &out)
+        .map_err(|e| anyhow!("could not save {}: {e}", file.display()))
+}
+
 /// Turns a plugin on or off for your user, as `/plugin` does.
 pub fn set_plugin(cwd: &Path, id: &str, enabled: bool) -> Result<()> {
     let bin = claude_bin().ok_or_else(|| anyhow!("claude is not on PATH"))?;
@@ -1508,6 +1564,62 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn turning_a_server_back_on_takes_it_off_the_folders_lists() {
+        let (root, home, repo) = token_fixture("turn-on");
+        let path = home.join(".claude.json");
+        let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let key = repo.to_string_lossy().to_string();
+        state["projects"][&key]["disabledMcpServers"] = json!(["user-srv", "other"]);
+        state["projects"][&key]["disabledMcpjsonServers"] = json!(["proj-srv"]);
+        std::fs::write(&path, state.to_string()).unwrap();
+
+        turn_on_in(&home, &repo, "user-srv").unwrap();
+        turn_on_in(&home, &repo, "proj-srv").unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let entry = &after["projects"][&key];
+        assert_eq!(entry["disabledMcpServers"], json!(["other"]));
+        assert_eq!(entry["disabledMcpjsonServers"], json!([]));
+        // The rest of the file stays as it was.
+        assert_eq!(after["numStartups"], 3);
+        assert!(entry["mcpServers"]["local-srv"].is_object());
+        // Not on a list of this folder: nothing to take off here.
+        assert!(turn_on_in(&home, &repo, "user-srv").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_worktree_turns_a_server_back_on_under_its_main_checkout() {
+        let (root, home, _) = token_fixture("turn-on-worktree");
+        // Claude Code keys a worktree's project by the main checkout.
+        let main = root.join("main");
+        let gitdir = main.join(".git/worktrees/wt");
+        std::fs::create_dir_all(&gitdir).unwrap();
+        std::fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+        let wt = root.join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+        let key = std::fs::canonicalize(&main)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let path = home.join(".claude.json");
+        let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        state["projects"][&key] = json!({"disabledMcpServers": ["sentry"]});
+        std::fs::write(&path, state.to_string()).unwrap();
+
+        turn_on_in(&home, &wt, "sentry").unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(after["projects"][&key]["disabledMcpServers"], json!([]));
+        // A list the entry didn't have isn't added.
+        assert!(
+            after["projects"][&key]
+                .get("disabledMcpjsonServers")
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

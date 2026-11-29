@@ -335,6 +335,9 @@ pub enum ThreadViewEvent {
     /// Inline code naming a file that exists was clicked, with the line it
     /// pointed at (`src/a.rs:42`).
     OpenFile(PathBuf, Option<usize>),
+    /// "Open artifact" on the row of a page the agent wrote in `artifacts/`:
+    /// show it in the Artifacts tab.
+    OpenArtifact(PathBuf),
     /// Selected text was added to the chat with a note (maybe empty).
     AddNote {
         surface: usize,
@@ -519,6 +522,7 @@ impl ThreadView {
             let _ = weak.update(cx, |this, cx| {
                 // The user scrolls: the glide gives way, and stops holding the end.
                 this.glide = None;
+                this.outline_stir(cx);
                 if this.following != following {
                     this.following = following;
                     cx.notify();
@@ -2361,17 +2365,8 @@ impl ThreadView {
         let single_image = images.len() == 1;
         let text = typed.as_str();
         let expanded = self.open.contains(&ix);
-        let long = text.lines().count() > 8 || text.len() > 700;
-        let shown: String = if long && !expanded {
-            let mut cut: String = text.lines().take(6).collect::<Vec<_>>().join("\n");
-            if let Some((i, _)) = cut.char_indices().nth(560) {
-                cut.truncate(i);
-            }
-            cut.push('…');
-            cut
-        } else {
-            text.to_string()
-        };
+        let long = prompt_is_long(text);
+        let shown = folded_prompt(text, expanded).unwrap_or_else(|| text.to_string());
         let single = !text.contains('\n')
             && text.chars().count() < 70
             && pastes.is_empty()
@@ -3246,7 +3241,7 @@ impl Render for ThreadView {
         let queue = self.render_queue(cx);
         let menu = self.render_selection_menu(cx);
         let note = self.render_note_box(cx);
-        let outline_room = self.outline_room(cx);
+        let outline_room = self.outline_room(window, cx);
         let outline = self.render_outline(cx);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         let (ssh_bar, ssh_body) = self.render_ssh(cx);
@@ -3402,6 +3397,25 @@ fn fit((w, h): (f32, f32), max_w: f32, max_h: f32) -> (f32, f32) {
     }
     let scale = (max_w / w).min(max_h / h).min(1.);
     ((w * scale).round().max(1.), (h * scale).round().max(1.))
+}
+
+/// A prompt long enough to show folded under a "Show more".
+fn prompt_is_long(text: &str) -> bool {
+    text.lines().count() > 8 || text.len() > 700
+}
+
+/// What a folded prompt shows: its first lines, cut short. `None` when it
+/// shows whole.
+fn folded_prompt(text: &str, expanded: bool) -> Option<String> {
+    if expanded || !prompt_is_long(text) {
+        return None;
+    }
+    let mut cut: String = text.lines().take(6).collect::<Vec<_>>().join("\n");
+    if let Some((i, _)) = cut.char_indices().nth(560) {
+        cut.truncate(i);
+    }
+    cut.push('…');
+    Some(cut)
 }
 
 #[cfg(test)]

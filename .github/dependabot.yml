@@ -45,3 +45,6 @@ updates:
       - dependency-name: "wgpu*"
       - dependency-name: "naga"
       - dependency-name: "cef*"
+      # zbus is pinned to the version gpui pulls in (ashpd, accesskit,
+      # atspi); a bump on its own builds a second copy. It moves with gpui.
+      - dependency-name: "zbus"

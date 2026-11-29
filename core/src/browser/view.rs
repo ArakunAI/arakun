@@ -1,4 +1,5 @@
 //! `BrowserView`: one browser tab (toolbar + page) backed by an off-screen CEF browser.
+//! `BrowserView::bare` is the page alone, for a view that shows a page of its own.
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -73,6 +74,8 @@ enum MenuCommand {
 
 pub struct BrowserView {
     tab: Tab,
+    /// No toolbar and no new-tab page: the view that holds this one draws the controls.
+    bare: bool,
     pending_url: Option<String>,
     address: Entity<TextField>,
     /// The big field of the new-tab page.
@@ -141,6 +144,17 @@ impl BrowserView {
     /// Creates a tab. The first one starts CEF (a few tens of ms on the main thread); the
     /// page itself loads asynchronously.
     pub fn new(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_chrome(url, false, window, cx)
+    }
+
+    /// The page alone, without the toolbar and the new-tab page, for a view that shows
+    /// a page of its own and draws its own controls. An empty `url` shows nothing until
+    /// `navigate`. It does not take the keyboard when made.
+    pub fn bare(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_chrome(url, true, window, cx)
+    }
+
+    fn with_chrome(url: String, bare: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let created_at = Instant::now();
         let target = if url.trim().is_empty() {
             None
@@ -190,11 +204,12 @@ impl BrowserView {
         }));
         let display = target.clone().unwrap_or_default();
         address.update(cx, |field, cx| field.set_text(address_text(&display), cx));
-        if target.is_none() {
+        if target.is_none() && !bare {
             window.focus(&home_field.focus_handle(cx), cx);
         }
         Self {
             tab,
+            bare,
             pending_url: Some(target.clone().unwrap_or_else(|| "about:blank".into())),
             address,
             home_field,
@@ -271,7 +286,10 @@ impl BrowserView {
     /// The tab shows the new-tab page: it has no address and nothing went wrong. The
     /// first navigation replaces it for good (Back lands on the blank page, as in Chrome).
     pub fn is_home(&self) -> bool {
-        !self.closed && self.error.is_none() && matches!(self.url.as_ref(), "" | "about:blank")
+        !self.bare
+            && !self.closed
+            && self.error.is_none()
+            && matches!(self.url.as_ref(), "" | "about:blank")
     }
 
     /// The tab shows a raccoon: the new-tab page's.
@@ -375,6 +393,9 @@ impl BrowserView {
     /// Gives the address the keyboard: the new-tab page's big field while it shows,
     /// else the toolbar's.
     pub fn focus_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.bare {
+            return;
+        }
         if self.is_home() {
             let field = self.home_field.clone();
             window.focus(&field.focus_handle(cx), cx);
@@ -980,9 +1001,10 @@ impl BrowserView {
         }
     }
 
+    /// False for a bare page, which has no address field: the key goes on to the page.
     fn focus_address_and(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.focus_address(window, cx);
-        true
+        !self.bare
     }
 
     fn zoom(&mut self, direction: i32, _: &mut Context<Self>) -> bool {
@@ -1762,7 +1784,7 @@ impl Render for BrowserView {
             .flex_col()
             .size_full()
             .capture_key_down(cx.listener(Self::shortcut))
-            .child(toolbar)
+            .when(!self.bare, |d| d.child(toolbar))
             .child(page)
     }
 }

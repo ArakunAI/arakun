@@ -210,7 +210,10 @@ impl Shell {
             }
             Alone::Teams => self.teams_view.clone().into_any_element(),
             Alone::Linear => self.views.linear.clone().into_any_element(),
-            Alone::Usage => self.views.usage.clone().into_any_element(),
+            // Cached like in a tab: drawn again only when it notifies.
+            Alone::Usage => gpui::AnyView::from(self.views.usage.clone())
+                .cached(gpui::StyleRefinement::default().size_full())
+                .into_any_element(),
         };
         self.render_alone("view-alone", back, view, window)
     }

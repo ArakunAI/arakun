@@ -6,6 +6,27 @@ import { deviceSigned, sigKey, verify } from "../src/wire";
 import { api, envelope, expectJson, makeDevice, newKey, register, seal, signText, team, user, join, type TeamSetup, type User } from "./clients";
 import { ADMIN, call, github, nowSeconds, onGitHub } from "./helpers";
 
+/// Sets KV's `plans`, which the Teams caps come from.
+async function plans(given: Record<string, object>): Promise<void> {
+  await env.CONFIG.put("plans", JSON.stringify(given));
+}
+
+async function setPlan(accountId: number, plan: string): Promise<void> {
+  await env.DB.prepare("UPDATE accounts SET plan = ? WHERE id = ?").bind(plan, accountId).run();
+}
+
+/// Gives a team a member with `n` devices, written straight to D1 past every
+/// cap, so a test can fill the team's one rotation.
+async function fillDevices(teamId: string, accountId: number, n: number): Promise<void> {
+  const t0 = nowSeconds();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, login, created_at, last_seen_at) VALUES (?, ?, ?, ?)").bind(accountId, `filler-${accountId}`, t0, t0),
+    env.DB.prepare("INSERT INTO members (team_id, account_id, role, joined_at) VALUES (?, ?, 'member', ?)").bind(teamId, accountId, t0),
+  ]);
+  const stmt = env.DB.prepare("INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at) VALUES (?, ?, ?, 'x', 'filler', ?)");
+  await env.DB.batch(Array.from({ length: n }, (_, i) => stmt.bind(`filler-${accountId}-${i}`, accountId, `sig-${accountId}-${i}`, t0)));
+}
+
 /// The same bytes in base64url with the last character's lowest bit flipped.
 /// A 65-byte key leaves its two lowest bits unused, so the bytes do not change.
 function otherSpelling(text: string): string {
@@ -101,6 +122,30 @@ describe("devices", () => {
     expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/20 devices/);
   });
 
+  it("takes the cap on devices from the account's plan", async () => {
+    await plans({ free: { teamDevices: 2 }, pro: { teamDevices: 3 } });
+    const u = await user(1001, "octocat");
+    const first = await makeDevice();
+    await expectJson(register(u, first), 201);
+    await expectJson(register(u, await makeDevice(), first), 201);
+    expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/at most 2 devices/);
+    await setPlan(u.id, "pro");
+    await expectJson(register(u, await makeDevice(), first), 201);
+    expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/at most 3 devices/);
+  });
+
+  it("refuses a device that would take a team past one rotation", async () => {
+    const t = await team();
+    // With the owner's one device, 500: as many as one request carries.
+    await fillDevices(t.teamId, 9500, 499);
+    expect((await expectJson(register(t.owner.user, await makeDevice(), t.owner.device), 409)).error).toMatch(/500 devices/);
+    // An account in no full team may still add one.
+    const u = await user(1001, "octocat");
+    const first = await makeDevice();
+    await expectJson(register(u, first), 201);
+    await expectJson(register(u, await makeDevice(), first), 201);
+  });
+
   it("lists a user's devices only to someone who shares a team with them", async () => {
     const t = await team();
     const m = await join(t);
@@ -156,7 +201,7 @@ describe("the gate", () => {
     await expectJson(api(again, "GET", "/teams"), 200);
   }, 60_000);
 
-  it("answers 401 without a session and 403 without the teams flag or to a blocked account", async () => {
+  it("answers 401 without a session and 403 without Teams access or to a blocked account", async () => {
     const t = await team();
     const noFlag = await user(1009, "no-flag", false);
     const d = await makeDevice();
@@ -196,9 +241,11 @@ describe("the gate", () => {
     }
     expect((await call("DELETE", `/admin/users/${flagged.id}/block`, ADMIN)).status).toBe(204);
     await expectJson(api(flagged, "GET", "/teams"), 200);
-    // The owner loses the flag: the team is closed to them too.
+    // The owner loses the flag: their team stays open to them, but they may
+    // not start another.
     await env.DB.prepare("DELETE FROM user_flags WHERE account_id = ?").bind(t.owner.user.id).run();
-    await expectJson(api(t.owner.user, "GET", `/teams/${t.teamId}`), 403);
+    await expectJson(api(t.owner.user, "GET", `/teams/${t.teamId}`), 200);
+    expect(await expectJson(api(t.owner.user, "POST", "/teams", { body: { name: "Another" } }), 403)).toEqual({ error: "starting a team is not enabled for this account" });
   });
 
   it("answers 404 to non-members and 403 to members who are not admins", async () => {
@@ -280,6 +327,15 @@ describe("teams", () => {
       channels: [],
     });
     await expectJson(api(u, "POST", "/teams", { body: { name: "x".repeat(101) } }), 400);
+  });
+
+  it("takes the cap on teams from the caller's plan", async () => {
+    await plans({ free: { teams: 2 } });
+    const u = await user(1001, "octocat");
+    for (const name of ["one", "two"]) await expectJson(api(u, "POST", "/teams", { body: { name } }), 201);
+    expect((await expectJson(api(u, "POST", "/teams", { body: { name: "three" } }), 409)).error).toMatch(/at most 2 teams/);
+    await setPlan(u.id, "internal");
+    await expectJson(api(u, "POST", "/teams", { body: { name: "three" } }), 201);
   });
 
   it("refuses a new team once the caller is in 50", async () => {
@@ -399,7 +455,7 @@ describe("teams", () => {
     await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/pending/${u.id}/approve`, { device: t.owner.device, body: { envelopes: [] } }), 404);
   });
 
-  it("keeps the pending request when the admin's flag ends before rejection commits", async () => {
+  it("keeps the pending request when the admin is blocked before rejection commits", async () => {
     const t = await team();
     const u = await user(2001, "asker");
     const d = await makeDevice();
@@ -408,7 +464,7 @@ describe("teams", () => {
     await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
     const batch = env.DB.batch.bind(env.DB);
     vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
-      await env.DB.prepare("DELETE FROM user_flags WHERE account_id = ? AND flag = 'teams'").bind(t.owner.user.id).run();
+      await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
       return batch(statements);
     });
     await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/pending/${u.id}/reject`, { body: { request_id: invite_id } }), 403);
@@ -490,7 +546,7 @@ describe("teams", () => {
     await expectJson(api(u, "GET", `/teams/${t.teamId}`), 404);
   });
 
-  it("adds nobody when the approving admin loses the flag while the approval runs", async () => {
+  it("adds nobody when the approving admin is blocked while the approval runs", async () => {
     const t = await team();
     const u = await user(2005, "late");
     const d = await makeDevice();
@@ -499,13 +555,13 @@ describe("teams", () => {
     await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
     const path = `/teams/${t.teamId}/pending/${u.id}/approve`;
     const envelopes = [await envelope(t.teamId, 1, t.keys.get(1)!, d, t.owner.device)];
-    // The flag goes after the handler checked it, before its batch commits.
+    // The block lands after the handler checked it, before its batch commits.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
     vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
-        await env.DB.prepare("DELETE FROM user_flags WHERE account_id = ? AND flag = 'teams'").bind(t.owner.user.id).run();
+        await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
       }
       return batch(statements);
     });
@@ -558,28 +614,70 @@ describe("teams", () => {
     const states = async () =>
       Object.fromEntries((await expectJson<{ login: string; invitee_state: string }[]>(api(t.owner.user, "GET", path), 200)).map((i) => [i.login, i.invitee_state]));
 
-    // Never signed in, even with the flag an operator gave ahead of sign-in.
+    // Never signed in, even with an account an operator made ahead of sign-in.
     onGitHub(2001, "stranger");
     onGitHub(2002, "early");
-    const { account_id: early } = await expectJson<{ account_id: number }>(call("PUT", "/admin/github/2002", ADMIN), 200);
-    expect((await call("PUT", `/admin/users/${early}/flags/teams`, ADMIN)).status).toBe(200);
-    // Signed in without the flag, and signed in with it but blocked.
+    expect((await call("PUT", "/admin/github/2002", ADMIN)).status).toBe(200);
+    // Signed in without the flag, signed in but blocked, and with the flag.
     const plain = await user(2003, "plain", false);
     const blocked = await user(2004, "blocked");
     expect((await call("PUT", `/admin/users/${blocked.id}/block`, ADMIN)).status).toBe(204);
     await user(2005, "ready");
 
-    const expected = { stranger: "no_account", early: "no_account", plain: "not_enabled", blocked: "not_enabled", ready: "ready" };
+    const expected = { stranger: "no_account", early: "no_account", plain: "ready", blocked: "not_enabled", ready: "ready" };
     for (const [login, state] of Object.entries(expected)) expect((await send(login)).invitee_state, login).toBe(state);
     expect(await states()).toEqual(expected);
 
-    // What `ready` promises: the invitee sees it. Before that they cannot.
-    await expectJson(api(plain, "GET", "/invites"), 403);
-    // The list reads the state now, not when the invite went out.
-    await user(2001, "stranger", false);
-    expect((await call("PUT", `/admin/users/${plain.id}/flags/teams`, ADMIN)).status).toBe(200);
-    expect(await states()).toMatchObject({ stranger: "not_enabled", plain: "ready" });
+    // What `ready` promises: the invitee sees it, without the flag.
     expect((await expectJson<{ team_id: string }[]>(api(plain, "GET", "/invites"), 200)).map((i) => i.team_id)).toEqual([t.teamId]);
+    // The list reads the state now, not when the invite went out: the
+    // stranger signs in and sees it.
+    const stranger = await user(2001, "stranger", false);
+    expect(await states()).toMatchObject({ stranger: "ready" });
+    expect((await expectJson<{ team_id: string }[]>(api(stranger, "GET", "/invites"), 200)).map((i) => i.team_id)).toEqual([t.teamId]);
+  });
+
+  it("gives Teams to whoever a team invites, for as long as they are invited, waiting or a member", async () => {
+    const t = await team();
+    const flags = async (u: User) => (await expectJson<{ flags: string[] }>(api(u, "GET", "/me"), 200)).flags;
+    const u = await user(2010, "newcomer", false);
+    const d = await makeDevice();
+    // Nothing yet: no Teams, and /me does not list it.
+    expect(await expectJson(api(u, "GET", "/teams"), 403)).toEqual({ error: "teams is not enabled for this account" });
+    expect(await flags(u)).toEqual([]);
+
+    // Invited: they can register a device and see and accept the invite.
+    const { invite_id } = await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "newcomer" } }), 201);
+    expect(await flags(u)).toEqual(["teams"]);
+    await expectJson(register(u, d), 201);
+    await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
+    // Waiting for approval, with the invite gone.
+    expect(await expectJson(api(u, "GET", "/pending"), 200)).toHaveLength(1);
+    // Approved: a member, who may use the team but not start one of their own.
+    const envelopes = [await envelope(t.teamId, 1, t.keys.get(1)!, d, t.owner.device)];
+    await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/pending/${u.id}/approve`, { device: t.owner.device, body: { request_id: invite_id, envelopes } }), 200);
+    await expectJson(api(u, "GET", `/teams/${t.teamId}`), 200);
+    expect(await expectJson(api(u, "POST", "/teams", { body: { name: "Mine" } }), 403)).toEqual({ error: "starting a team is not enabled for this account" });
+    expect(await flags(u)).toEqual(["teams"]);
+    // Removed from their only team: Teams is off again.
+    await expectJson(api(t.owner.user, "DELETE", `/teams/${t.teamId}/members/${u.id}`), 200);
+    await expectJson(api(u, "GET", "/teams"), 403);
+    expect(await flags(u)).toEqual([]);
+  });
+
+  it("gives no Teams for an expired invite or one whose team the invitee muted", async () => {
+    const t = await team();
+    const u = await user(2011, "muter", false);
+    const { invite_id } = await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "muter" } }), 201);
+    expect((await api(u, "POST", `/invites/${invite_id}/decline`, { body: { mute: true } })).status).toBe(204);
+    await expectJson(api(u, "GET", "/teams"), 403);
+
+    const other = await team();
+    const v = await user(2012, "late-comer", false);
+    const late = await expectJson(api(other.owner.user, "POST", `/teams/${other.teamId}/invites`, { body: { github_login: "late-comer" } }), 201);
+    await expectJson(api(v, "GET", "/teams"), 200);
+    await env.DB.prepare("UPDATE invites SET expires_at = ? WHERE invite_id = ?").bind(nowSeconds() - 1, late.invite_id).run();
+    await expectJson(api(v, "GET", "/teams"), 403);
   });
 
   it("invites the account that has the login on GitHub now, not whoever had it when they signed in", async () => {
@@ -909,9 +1007,10 @@ describe("envelopes", () => {
     // An admin seals the member's keys again, for clients from before members
     // could rotate; that copy is an ordinary one.
     const stale = await expectJson<{ device_id: string; epoch: number }[]>(api(t.owner.user, "GET", `${path}/stale`), 200);
-    expect(stale.sort((a, b) => a.device_id.localeCompare(b.device_id))).toEqual(
-      [t.owner.device.id, m.device.id].sort().map((device_id) => ({ device_id, epoch: 2 })),
-    );
+    // Both sides sort the same way: localeCompare and the default sort order
+    // IDs with mixed case differently, and the IDs are random.
+    expect(stale.map((e) => e.device_id).sort()).toEqual([t.owner.device.id, m.device.id].sort());
+    expect(stale.every((e) => e.epoch === 2)).toBe(true);
     const again = await envelope(t.teamId, 2, key2, m.device, t.owner.device);
     expect(await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: [again] } }), 200)).toMatchObject({ stored: 1 });
     const mine = await expectJson<{ epoch: number; from: string; rotation: boolean }[]>(api(m.user, "GET", path, { device: m.device }), 200);
@@ -1173,6 +1272,30 @@ describe("members", () => {
     await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 25 members/);
   });
 
+  it("take their cap from the most generous plan among the team's owners", async () => {
+    await plans({ free: { teamMembers: 2 }, pro: { teamMembers: 3 } });
+    const t = await team();
+    const m = await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 2 members/);
+    // A member's plan is not the team's.
+    await setPlan(m.user.id, "pro");
+    await expect(join(t)).rejects.toThrow(/at most 2 members/);
+    await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/members/${m.user.id}`, { body: { role: "owner" } }), 200);
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/at most 3 members/);
+  });
+
+  it("are refused when their devices would take the team past one rotation", async () => {
+    await plans({ free: { teamMembers: 30 } });
+    const t = await team();
+    await fillDevices(t.teamId, 9500, 498);
+    // 499 devices and theirs is 500: one request still carries the rotation.
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*500 devices/);
+    // Two joins, each a sign-in, invite, accept and approval: slow with the
+    // whole suite running beside it.
+  }, 30_000);
+
   it("keep an owner when two owners leave at once", async () => {
     const t = await team();
     const other = await join(t);
@@ -1420,6 +1543,17 @@ describe("channels", () => {
     await expectJson(api(t.owner.user, "POST", path, { body: { channel_id: id, name_ct: await seal(newKey(), 2, ad, "random") } }), 400);
     const general = `arakun-teams/v1/channel|${t.teamId}|${t.channelId}|${t.channelId}`;
     await expectJson(api(t.owner.user, "PUT", `${path}/${t.channelId}`, { body: { name_ct: await seal(t.keys.get(1)!, 1, general, "general") } }), 400);
+  });
+
+  it("take their cap from the team's owners' plan", async () => {
+    await plans({ free: { teamChannels: 2 } });
+    const t = await team();
+    const name_ct = await seal(t.keys.get(1)!, 1, "x", "n");
+    const create = () => api(t.owner.user, "POST", `/teams/${t.teamId}/channels`, { body: { channel_id: ulid(), name_ct } });
+    await expectJson(create(), 201);
+    expect((await expectJson(create(), 409)).error).toMatch(/at most 2 channels/);
+    await setPlan(t.owner.user.id, "internal");
+    await expectJson(create(), 201);
   });
 
   it("are at most 500 per team", async () => {

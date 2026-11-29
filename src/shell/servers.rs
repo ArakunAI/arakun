@@ -1348,6 +1348,7 @@ impl Shell {
                             updated: s.updated,
                             place: String::new(),
                             env: String::new(),
+                            settled: false,
                         })
                         .collect(),
                     more,
@@ -1528,7 +1529,10 @@ impl Shell {
                 self.server_set_sign_ins(server, *on, cx);
                 return;
             }
-            ServersEvent::CloudAsk(_) | ServersEvent::CloudMake | ServersEvent::Cloud { .. } => {
+            ServersEvent::CloudAsk(_)
+            | ServersEvent::CloudMake
+            | ServersEvent::Cloud { .. }
+            | ServersEvent::CloudRunLimit { .. } => {
                 self.servers_cloud_event(ev, window, cx);
                 return;
             }
@@ -1617,6 +1621,7 @@ impl Shell {
             | ServersEvent::CloudAsk(_)
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
+            | ServersEvent::CloudRunLimit { .. }
             | ServersEvent::OpenHere { .. }
             | ServersEvent::SignIn
             | ServersEvent::LinkGitHub
@@ -2585,10 +2590,11 @@ impl Shell {
                 return;
             }
             // The threads stay as they were; settling them again is safe.
-            Some("settle_env") => {
+            // The server's inbox brings the sessions back as they are there.
+            Some(kind @ ("settle_env" | "archive_sessions" | "restore_sessions")) => {
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "Could not archive the environment",
+                    archive_failed(kind),
                     "The connection dropped first. Try again once the server is connected.",
                     None,
                     cx,
@@ -2986,6 +2992,41 @@ impl Shell {
             None => self.notify(
                 crate::island::AlertKind::Warning,
                 "Could not archive the environment",
+                &format!("{} is not connected right now.", remote.machine),
+                None,
+                cx,
+            ),
+        }
+    }
+
+    /// Archives the sessions `ids` of a server's environment there, or with
+    /// `restore` brings them back (all of the environment's when `ids` is
+    /// empty). Its inbox then says which are archived.
+    pub(super) fn servers_archive(
+        &mut self,
+        env_path: &Path,
+        ids: &[String],
+        restore: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(remote) = self.find_env(env_path).and_then(|e| e.remote.clone()) else {
+            return;
+        };
+        if ids.is_empty() && !restore {
+            return;
+        }
+        let kind = if restore {
+            "restore_sessions"
+        } else {
+            "archive_sessions"
+        };
+        match self.connected(&remote.server) {
+            Some(client) => {
+                client.send(&json!({ "type": kind, "place": remote.place, "ids": ids }));
+            }
+            None => self.notify(
+                crate::island::AlertKind::Warning,
+                archive_failed(kind),
                 &format!("{} is not connected right now.", remote.machine),
                 None,
                 cx,
@@ -3645,10 +3686,14 @@ impl Shell {
                 }
                 true
             }
-            _ if older_server_refused(&message, &["settle_env"]) => {
+            _ if older_server_refused(&message, &ARCHIVE_KINDS) => {
+                let kind = ARCHIVE_KINDS
+                    .into_iter()
+                    .find(|k| older_server_refused(&message, &[k]))
+                    .unwrap_or_default();
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "Could not archive the environment",
+                    archive_failed(kind),
                     "This server runs an older Arakun. Update it to archive from here.",
                     None,
                     cx,
@@ -3712,6 +3757,8 @@ impl Shell {
                 updated: s["updated"].as_u64().unwrap_or(0),
                 place: text(s, "place"),
                 env: text(s, "env"),
+                // A server from before archiving sends none: nothing is archived there.
+                settled: s["settled"] == true,
             })
             .collect();
         conn.places = rows("places")
@@ -4073,6 +4120,19 @@ fn take_misplaced(
 /// first. A session with a tab open stays until its tab closes, and one that
 /// finishes while the user looks elsewhere waits on them until opened. True
 /// when one did.
+/// What the app asks of a server to archive and restore sessions.
+const ARCHIVE_KINDS: [&str; 3] = ["settle_env", "archive_sessions", "restore_sessions"];
+
+/// The title of the notice when the server could not do `kind`, one of the
+/// archive messages.
+fn archive_failed(kind: &str) -> &'static str {
+    match kind {
+        "archive_sessions" => "Could not archive the sessions",
+        "restore_sessions" => "Could not restore the sessions",
+        _ => "Could not archive the environment",
+    }
+}
+
 fn sync_sessions(
     strip: &model::TabStrip,
     on_screen: &[(PathBuf, SharedString)],
@@ -4115,6 +4175,12 @@ fn sync_sessions(
         }
         s.status = row.status;
         s.updated = row.updated;
+        // The server keeps whether it is archived: archived or brought back
+        // here, on another device or by a new prompt, the lists follow it.
+        if row.settled && !s.settled {
+            s.settled_at = unix_now();
+        }
+        s.settled = row.settled;
         if !row.title.is_empty() {
             s.title = row.title.into();
         }
@@ -4960,6 +5026,7 @@ mod tests {
             updated: 0,
             place: place.into(),
             env: String::new(),
+            settled: false,
         };
         let sessions = [
             session("s1", "/srv/app"),
@@ -5001,6 +5068,7 @@ mod tests {
             updated: 0,
             place: String::new(),
             env: String::new(),
+            settled: false,
         };
         let strip = model::TabStrip::default();
         let mut env = Environment::new(PathBuf::from("/srv/app"), None, true);
@@ -5015,6 +5083,30 @@ mod tests {
         // One that stays idle is not marked again once read.
         env.sessions.iter_mut().for_each(|s| s.unread = false);
         assert!(!sync_sessions(&strip, &[], &mut env, done()));
+    }
+
+    #[test]
+    fn a_session_archived_on_its_server_is_archived_here() {
+        let row = |settled| SessionRow {
+            id: "a".into(),
+            title: String::new(),
+            agent: "codex".into(),
+            status: Status::Idle,
+            updated: 0,
+            place: String::new(),
+            env: String::new(),
+            settled,
+        };
+        let strip = model::TabStrip::default();
+        let mut env = Environment::new(PathBuf::from("/srv/app"), None, true);
+        sync_sessions(&strip, &[], &mut env, vec![row(false)]);
+        assert!(!env.sessions[0].settled);
+        sync_sessions(&strip, &[], &mut env, vec![row(true)]);
+        assert!(env.sessions[0].settled);
+        assert!(env.sessions[0].settled_at > 0, "it is counted from now");
+        // Brought back there, by a prompt or another device.
+        sync_sessions(&strip, &[], &mut env, vec![row(false)]);
+        assert!(!env.sessions[0].settled);
     }
 
     #[test]

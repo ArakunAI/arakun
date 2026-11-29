@@ -25,7 +25,7 @@ They run in this order, in one test Arakun per run, except `large`.
 | `scroll` | Scrolls a 6,000-line file tab | File view frame time |
 | `terminal` | About 4 MB of output in a dock terminal | Terminal throughput |
 | `changes` | 3,000 untracked files and one of 64 MB in the project, idle for two of the Changes poll's 15 s rounds | The Changes poll (#603); its git runs show as `child_cpu_pct` |
-| `iso` | The Isometric tab playing, 10 s | Rasterizing on the UI thread (#609) |
+| `artifacts` | The Artifacts tab showing its first page, 10 s | What the tab and the page in it cost while open |
 | `working` | A fake agent (`fake_acp.py`) holds a session at work in a focused window | Looping animations (#601) |
 | `transcript` | 40 edits with whole-file diffs, three expanded, while the reply streams | Diff cards redone every frame (#600), streaming cost (#607) |
 | `permission` | The same edits, then an edit of a 3,000-line file waiting for permission | The permission card's diff and beacon (#600, #601) |

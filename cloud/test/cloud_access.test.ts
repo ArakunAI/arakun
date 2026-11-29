@@ -2,7 +2,7 @@
 // Requests for cloud access: an account asks, the operator grants or declines.
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { CLOUD_FLAG, DECLINE_COOLDOWN_DAYS } from "../src/cloud_access";
+import { CLOUD_FLAG, DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
 import worker from "../src/index";
 import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, signInByEmail, webhook } from "./helpers";
 
@@ -260,6 +260,7 @@ describe("the operator's list", () => {
       decided_by: null,
       retry_at: null,
       has_flag: false,
+      has_access: false,
       blocked: false,
       github: {
         login: "third",

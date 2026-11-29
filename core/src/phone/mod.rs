@@ -341,6 +341,19 @@ pub enum ClientMsg {
     SettleEnv {
         place: String,
     },
+    /// Archives the sessions `ids` at place `place`, as `settle_env` does
+    /// all of them. Answered with the inbox.
+    ArchiveSessions {
+        place: String,
+        ids: Vec<String>,
+    },
+    /// Brings the archived sessions `ids` at place `place` back into the
+    /// lists, or all of the place's when `ids` is empty. Answered with the inbox.
+    RestoreSessions {
+        place: String,
+        #[serde(default)]
+        ids: Vec<String>,
+    },
     /// Removes the worktree at place `place`, its folder, and its sessions;
     /// with `delete_branch`, its branch too. A repository's main folder is
     /// never removed. Answered with `env_deleted`: whether the folder is gone
@@ -354,7 +367,7 @@ pub enum ClientMsg {
         #[serde(default)]
         branch: Option<String>,
     },
-    /// Both agents' plan limits, as the desktop knows them.
+    /// Every agent's plan limits, as the desktop knows them.
     Usage,
     /// The Claude Code plugins this machine's marketplaces offer, and the MCP
     /// servers Claude has here: what the app asks of a server to install
@@ -2390,6 +2403,20 @@ mod tests {
             read(r#"{"type":"settle_env","place":"/w/fix"}"#),
             ClientMsg::SettleEnv {
                 place: "/w/fix".into()
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"archive_sessions","place":"/w/fix","ids":["a"]}"#),
+            ClientMsg::ArchiveSessions {
+                place: "/w/fix".into(),
+                ids: vec!["a".into()],
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"restore_sessions","place":"/w/fix"}"#),
+            ClientMsg::RestoreSessions {
+                place: "/w/fix".into(),
+                ids: vec![],
             }
         );
     }

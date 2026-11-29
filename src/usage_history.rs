@@ -54,8 +54,16 @@ impl Record {
     }
 
     /// What the tokens cost at API prices, when the model has a known price.
+    /// The app adds up many records with `cost_at`, one price lookup per model.
+    #[cfg(test)]
     pub fn cost(&self) -> Option<f64> {
-        let p = price(&self.model)?;
+        self.cost_at(price(&self.model))
+    }
+
+    /// `cost` with the model's price looked up already, for callers that
+    /// add up many records of the same few models.
+    pub fn cost_at(&self, price: Option<Price>) -> Option<f64> {
+        let p = price?;
         let m = if self.fast { 2. } else { 1. } / 1e6;
         Some(
             m * (self.input as f64 * p.input
@@ -67,8 +75,14 @@ impl Record {
     }
 
     /// What the cache reads saved against paying for that input in full.
+    #[cfg(test)]
     pub fn cache_savings(&self) -> f64 {
-        let Some(p) = price(&self.model) else {
+        self.cache_savings_at(price(&self.model))
+    }
+
+    /// `cache_savings` with the model's price looked up already.
+    pub fn cache_savings_at(&self, price: Option<Price>) -> f64 {
+        let Some(p) = price else {
             return 0.;
         };
         let m = if self.fast { 2. } else { 1. } / 1e6;

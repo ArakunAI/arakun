@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 # A cloud machine (cloud/src/cloud_machine.ts): `arakun-server` from the latest
-# release, the Claude Code and Codex ACP adapters it runs sessions with, and git. The build
+# release, the Claude Code and Codex ACP adapters it runs sessions with, git,
+# and the compilers and tools agents usually need. The build
 # context is the repository; /.dockerignore lets in only what this file copies.
 #
 # Two users. `arakun` runs the server and holds its sign-in and relay key.
@@ -27,6 +28,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # the agents as their own user.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git openssl ripgrep sudo util-linux procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# What agents reach for while they work. `agent` is not root and cannot add
+# packages, so a build that needs a compiler or Python finds it here. pip installs
+# into a venv (`python3 -m venv`): Debian refuses system-wide installs. No `gh`:
+# api.github.com gets no token from the Worker yet (cloud/README.md, GitHub).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential pkg-config python3 python3-pip python3-venv \
+      jq unzip zip xz-utils less file openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system work \

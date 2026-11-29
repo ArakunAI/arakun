@@ -30,18 +30,20 @@ use crate::linear::events::{
 use crate::linear::follow::{
     FollowUp, SKIPS, Source, Stop, after_reply, follow_up, hold_stop, interrupted_line, kept_line,
     kept_message, kept_unread_line, message, no_directions_line, no_session_line, not_started_line,
-    passed_line, pending_in, release_stops, reply_no_sign_in_line, reply_off_line, reply_source,
-    run_state, skips_question, stop, stopped_after_reply, stopped_line, unread_line,
+    passed_line, pending_in, reads_text, release_stops, reply_no_sign_in_line, reply_off_line,
+    reply_source, run_state, skips_question, stop, stopped_after_reply, stopped_line, unread_line,
 };
 use crate::linear::issues::{self, Detail};
 use crate::linear::outbox::{Flushed, flush};
 use crate::linear::pr::{self, OpenPr};
+use crate::linear::ready;
 use crate::linear::runs::{Added, Held, PlanItem, Report, ReportKind, Run, RunState, Runs};
 use crate::linear::start::{
     HIT_AN_ERROR, busy_line, guard_again, keep, may_read, next_branch, no_env_line,
     no_sign_in_line, own_branch, picked_here_line, pr_branch, refusal_line, started_line,
     unreadable_line, waiting_line, work_branch,
 };
+use crate::linear::task::{self, Prepared, Target, Task, no_pr_line};
 use crate::linear::uploads::{self, Fetched};
 use crate::linear::{ApiError, env, prompt};
 use crate::model::unix_now;
@@ -394,17 +396,44 @@ impl Daemon {
         let root = project.clone();
         let key = self.linear_key(&start.organization);
         let mut with_files = detail.clone();
+        // What the mention asked for: a task on the pull request, or the issue.
+        let mention = detail.mention.as_ref().map(|m| m.body.clone());
+        let asked = mention.as_deref().map_or(Task::Issue, task::mentioned);
         cx.spawn(async move |this, cx| {
-            let (made, detail, files, open) = cx
+            let (made, detail, files, open, prepared) = cx
                 .background_spawn(crate::guard::task_or(
                     async move {
                         let open = pr::open_pr(&root, &with_files.links);
+                        // A task needs the pull request: no environment without one.
+                        if asked != Task::Issue && matches!(open, Ok(None)) {
+                            let none = Some(Err(no_pr_line(asked)));
+                            return (
+                                Err(String::new()),
+                                with_files,
+                                Fetched::default(),
+                                None,
+                                none,
+                            );
+                        }
                         let made = match &open {
                             Ok(open) => make_worktree(&root, &wanted, &identifier, open.as_ref()),
                             Err(e) => Err(e.clone()),
                         };
                         let open = open.ok().flatten();
+                        let prepared = match (&made, &open, &mention) {
+                            (Ok((path, _, _)), Some(p), Some(m)) => task::prepare(
+                                m,
+                                Some(&Target {
+                                    dir: path.clone(),
+                                    pr: p.url.clone(),
+                                    identifier: identifier.clone(),
+                                }),
+                            ),
+                            _ => None,
+                        };
                         let files = match (&made, key) {
+                            // A task works on the pull request, not the issue's files.
+                            _ if asked != Task::Issue => Fetched::default(),
                             (Ok((path, _, _)), Some(key)) => uploads::fetch(
                                 |link, limit| uploads::download(&key, link, limit),
                                 path,
@@ -413,23 +442,24 @@ impl Daemon {
                             (Ok(_), None) => uploads::unfetched(&with_files),
                             (Err(_), _) => Fetched::default(),
                         };
-                        (made, with_files, files, open)
+                        (made, with_files, files, open, prepared)
                     },
                     // The issue as read, with Linear's links.
                     move |_| {
                         let failed = Err(HIT_AN_ERROR.to_string());
-                        (failed, detail, Fetched::default(), None)
+                        (failed, detail, Fetched::default(), None, None)
                     },
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.linear_env_made(start, detail, files, project, made, open, cx)
+                this.linear_env_made(start, detail, files, project, (made, prepared), open, cx)
             });
         })
         .detach();
     }
 
     /// `open` is the issue's open pull request, whose branch `made` is on.
+    /// `prepared` is the task the mention asked for on it, if any.
     #[allow(clippy::too_many_arguments)]
     fn linear_env_made(
         &mut self,
@@ -437,10 +467,15 @@ impl Daemon {
         detail: Detail,
         files: Fetched,
         project: PathBuf,
-        made: Made,
+        (made, prepared): (Made, Option<Result<Prepared, String>>),
         open: Option<OpenPr>,
         cx: &mut Context<Self>,
     ) {
+        let prepared = match prepared {
+            Some(Err(line)) => return self.linear_fail(&start, line, cx),
+            Some(Ok(p)) => Some(p),
+            None => None,
+        };
         let (path, meta, branch) = match made {
             Ok(made) => made,
             Err(e) => return self.linear_fail(&start, no_env_line(&e), cx),
@@ -481,7 +516,11 @@ impl Daemon {
         self.meta.insert(path.clone(), meta);
         let agent = self.store.place(&path).map_or(home.agent, |p| p.agent);
         let title = prompt::title(&detail);
-        let text = prompt::delegated(&detail, &start.guidance, &files, open.as_ref());
+        let asked = prepared.as_ref().map_or(Task::Issue, |p| p.task);
+        let text = match prepared {
+            Some(p) => p.prompt,
+            None => prompt::delegated(&detail, &start.guidance, &files, open.as_ref()),
+        };
         let session = self.start_session(&path, agent, Some(title), text, cx);
         let session_id = session.clone();
         if let Some(run) = self.linear_run.runs.by_agent_session(&start.agent_session) {
@@ -496,7 +535,7 @@ impl Daemon {
         self.linear_watch(cx);
         let name = crate::server::store::repo_name(&project)
             .unwrap_or_else(|| project.display().to_string());
-        let line = started_line(&name, &computer(), &branch, open.as_ref());
+        let line = started_line(&name, &computer(), &branch, open.as_ref(), asked);
         self.linear_report_started(&start.agent_session, line, cx);
         // Linear shows the pull request from the start: no need to wait for
         // the session to find it.
@@ -542,6 +581,7 @@ impl Daemon {
             let line = reply_no_sign_in_line(&computer());
             return self.linear_report(agent_session, ReportKind::Thought, line, None, cx);
         };
+        let target = self.linear_task_target(agent_session);
         let agent_session = agent_session.to_string();
         cx.spawn(async move |this, cx| {
             let of = agent_session.clone();
@@ -551,19 +591,39 @@ impl Daemon {
                     async move {
                         kept.iter()
                             .map(|a| {
-                                issues::prompt_text(|q, v| crate::linear::call(&key, q, v), a, &of)
-                                    .ok()
+                                let text = issues::prompt_text(
+                                    |q, v| crate::linear::call(&key, q, v),
+                                    a,
+                                    &of,
+                                )
+                                .ok();
+                                // A task's pull request is read here, off the UI thread.
+                                let prepared = kept_message(text.as_deref())
+                                    .and_then(|m| task::prepare(m, target.as_ref()));
+                                (text, prepared)
                             })
                             .collect::<Vec<_>>()
                     },
-                    |_| vec![None],
+                    |_| vec![(None, None)],
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                for text in texts {
-                    let sent = kept_message(text.as_deref()).is_some_and(|m| {
-                        this.linear_pass_on(&agent_session, m.to_string(), false, cx)
-                            .is_some()
+                for (text, prepared) in texts {
+                    if kept_message(text.as_deref()).is_some_and(|m| task::task(m).0 == Task::Ready)
+                    {
+                        this.linear_ready(&agent_session, cx);
+                        continue;
+                    }
+                    let message = match prepared {
+                        Some(Err(line)) => {
+                            this.linear_report(&agent_session, ReportKind::Error, line, None, cx);
+                            continue;
+                        }
+                        Some(Ok(p)) => Some(p.prompt),
+                        None => kept_message(text.as_deref()).map(str::to_string),
+                    };
+                    let sent = message.is_some_and(|m| {
+                        this.linear_pass_on(&agent_session, m, false, cx).is_some()
                     });
                     if !sent {
                         let line = kept_unread_line(&computer());
@@ -667,8 +727,9 @@ impl Daemon {
             self.linear_report(&d.agent_session, ReportKind::Thought, line, None, cx);
             return self.linear_accept(&d.id, cx);
         }
-        let (Some(activity), Some(key), FollowUp::Unreadable) = (activity, key, decided) else {
-            return self.linear_answer(&d.id, &d.agent_session, decided, None, cx);
+        let read = reads_text(decided, self.linear_has_run(&d));
+        let (Some(activity), Some(key), true) = (activity, key, read) else {
+            return self.linear_answer(&d.id, &d.agent_session, decided, None, None, cx);
         };
         let flight = d.agent_session.clone();
         self.linear_run.in_flight.insert(d.id.clone(), flight);
@@ -706,13 +767,114 @@ impl Daemon {
             // Signed out meanwhile: the relay sends it again.
         } else if !self.linear.kept.settings.enabled {
             self.linear_turn_away(&d, reply_off_line(&computer()), cx);
+        } else if text
+            .as_deref()
+            .is_some_and(|t| task::task(message(t)).0 == Task::Ready)
+            && self.linear_has_run(&d)
+        {
+            self.linear_run.runs.mark_seen(&d.id);
+            self.linear_ready(&d.agent_session, cx);
+            self.linear_accept(&d.id, cx);
         } else {
             // The run may have changed during the read.
             let decided = self.linear_follow_up(&d, text.as_deref());
-            self.linear_answer(&d.id, &d.agent_session, decided, text, cx);
+            if matches!(decided, FollowUp::Send | FollowUp::Interrupt)
+                && let Some(t) = text.as_deref()
+                && task::task(message(t)).0 != Task::Issue
+            {
+                // Its stops wait for the pull request to be read too.
+                return self.linear_prepare_task(d, text, cx);
+            }
+            self.linear_answer(&d.id, &d.agent_session, decided, text, None, cx);
         }
         // A stop sent after this reply goes after it too.
         self.linear_release_stops(&d.agent_session, cx);
+    }
+
+    /// Where a run's task reads its pull request: in its environment, the
+    /// pull request Linear was sent, or else the run's branch.
+    fn linear_task_target(&mut self, agent_session: &str) -> Option<Target> {
+        let run = self.linear_run.runs.by_agent_session(agent_session)?;
+        let pr = match &run.linked {
+            Some(url) if !url.is_empty() => url.clone(),
+            _ if !run.branch.is_empty() => run.branch.clone(),
+            _ => return None,
+        };
+        Some(Target {
+            dir: run.environment.clone()?,
+            pr,
+            identifier: run.identifier.clone(),
+        })
+    }
+
+    /// A reply that asks for a task: its pull request is read from GitHub,
+    /// off the UI thread, before the task's prompt goes to the session.
+    fn linear_prepare_task(&mut self, d: Delivery, text: Option<String>, cx: &mut Context<Self>) {
+        let target = self.linear_task_target(&d.agent_session);
+        let flight = d.agent_session.clone();
+        self.linear_run.in_flight.insert(d.id.clone(), flight);
+        let said = message(text.as_deref().unwrap_or_default()).to_string();
+        cx.spawn(async move |this, cx| {
+            let prepared = cx
+                .background_spawn(crate::guard::task_or(
+                    async move { task::prepare(&said, target.as_ref()) },
+                    |_| Some(Err(HIT_AN_ERROR.to_string())),
+                ))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.linear_run.in_flight.remove(&d.id);
+                if this.linear_gate().is_none() {
+                    // Signed out meanwhile: the relay sends it again.
+                } else if !this.linear.kept.settings.enabled {
+                    this.linear_turn_away(&d, reply_off_line(&computer()), cx);
+                } else {
+                    let decided = this.linear_follow_up(&d, text.as_deref());
+                    this.linear_answer(&d.id, &d.agent_session, decided, text, prepared, cx);
+                }
+                this.linear_release_stops(&d.agent_session, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Whether `d` names a run of its workspace, whatever its session.
+    fn linear_has_run(&mut self, d: &Delivery) -> bool {
+        let run = self.linear_run.runs.by_agent_session(&d.agent_session);
+        run_state(run.as_deref(), &d.organization).is_some()
+    }
+
+    /// `ready` for the run's pull request: its required checks are waited
+    /// for off the main thread, with no session and no slot, then it is
+    /// marked ready for review. Linear hears now that it waits, and the
+    /// outcome later. A wait cut short by a restart is not resumed: `ready`
+    /// again starts over.
+    fn linear_ready(&mut self, agent_session: &str, cx: &mut Context<Self>) {
+        let Some(target) = self.linear_task_target(agent_session) else {
+            let line = ready::no_pr_line();
+            return self.linear_report(agent_session, ReportKind::Error, line, None, cx);
+        };
+        let line = ready::waiting_line();
+        self.linear_report(agent_session, ReportKind::Thought, line, None, cx);
+        let agent_session = agent_session.to_string();
+        let timer = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let marked = cx
+                .background_spawn(crate::guard::task_or(
+                    async move { ready::mark_ready(&target, ready::WAIT, |d| timer.timer(d)).await },
+                    |_| Err(HIT_AN_ERROR.to_string()),
+                ))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let at_work = this
+                    .linear_run
+                    .runs
+                    .by_agent_session(&agent_session)
+                    .is_some_and(|r| matches!(r.state, RunState::Running | RunState::Asked));
+                let (kind, line) = ready::report(marked, at_work);
+                this.linear_report(&agent_session, kind, line, None, cx);
+            });
+        })
+        .detach();
     }
 
     fn linear_follow_up(&mut self, d: &Delivery, text: Option<&str>) -> FollowUp {
@@ -727,12 +889,14 @@ impl Daemon {
         follow_up(state, exists, busy, text)
     }
 
+    /// `prepared` is the task the reply asked for, read from GitHub.
     fn linear_answer(
         &mut self,
         id: &str,
         agent_session: &str,
         decided: FollowUp,
         text: Option<String>,
+        prepared: Option<Result<Prepared, String>>,
         cx: &mut Context<Self>,
     ) {
         self.linear_run.runs.mark_seen(id);
@@ -742,10 +906,19 @@ impl Daemon {
             FollowUp::Busy => (ReportKind::Thought, busy_line(&computer())),
             FollowUp::Unreadable => (ReportKind::Thought, unread_line(&computer())),
             FollowUp::NoDirections => (ReportKind::Thought, no_directions_line(&computer())),
+            FollowUp::Send | FollowUp::Interrupt if let Some(Err(line)) = prepared => {
+                (ReportKind::Error, line)
+            }
             FollowUp::Send | FollowUp::Interrupt => {
                 let interrupt = decided == FollowUp::Interrupt;
-                let text = message(text.as_deref().unwrap_or_default()).to_string();
-                match self.linear_pass_on(agent_session, text, interrupt, cx) {
+                let (text, asked) = match prepared {
+                    Some(Ok(p)) => (p.prompt, Some(task::asked_line(p.task, p.number))),
+                    _ => (
+                        message(text.as_deref().unwrap_or_default()).to_string(),
+                        None,
+                    ),
+                };
+                let (kind, line) = match self.linear_pass_on(agent_session, text, interrupt, cx) {
                     Some((_, true)) if interrupt => {
                         (ReportKind::Thought, interrupted_line(&computer()))
                     }
@@ -753,6 +926,10 @@ impl Daemon {
                         (ReportKind::Thought, passed_line(&computer(), pending, busy))
                     }
                     None => (ReportKind::Error, no_session_line(&computer())),
+                };
+                match asked {
+                    Some(asked) if kind == ReportKind::Thought => (kind, format!("{asked} {line}")),
+                    _ => (kind, line),
                 }
             }
         };

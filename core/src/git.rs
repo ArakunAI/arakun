@@ -383,6 +383,21 @@ pub fn remove_clean_worktree(repo: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Deletes the local `branch` only while its tip is still `tip`: git checks
+/// and deletes in one step, so a commit made since keeps the branch. Its
+/// settings (the upstream it tracks) go with it, as `git branch -D` does.
+/// The caller checks that no worktree has it checked out.
+pub fn delete_branch_at(repo: &Path, branch: &str, tip: &str) -> Result<()> {
+    anyhow::ensure!(!tip.is_empty(), "no commit to check the branch against");
+    let name = format!("refs/heads/{branch}");
+    run(git(repo).args(["update-ref", "-d", &name, tip]), GIT_LOCAL)?;
+    let _ = run(
+        git(repo).args(["config", "--remove-section", &format!("branch.{branch}")]),
+        GIT_LOCAL,
+    );
+    Ok(())
+}
+
 /// Where a new environment starts by default: `branch` (the project's base branch),
 /// else origin's default branch, as it is on origin and fetched first, so it begins
 /// from what was pushed and merged rather than a local branch that may be behind.
@@ -880,15 +895,21 @@ fn count_lines(path: &Path) -> u32 {
 
 /// Every tracked and untracked (but not ignored) file, for `@` completion.
 pub fn ls_files(dir: &Path) -> Result<Vec<String>> {
-    let text = stdout(git(dir).args(["ls-files", "-co", "--exclude-standard", "-z"]))?;
-    let mut files: Vec<String> = text
-        .split('\0')
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
+    let mut files = ls_all_files(dir)?;
     files.sort_unstable();
     files.truncate(20_000);
     Ok(files)
+}
+
+/// Every tracked and untracked (but not ignored) file, uncut: a caller that
+/// keeps only some must choose which, and know that it did.
+pub fn ls_all_files(dir: &Path) -> Result<Vec<String>> {
+    let text = stdout(git(dir).args(["ls-files", "-co", "--exclude-standard", "-z"]))?;
+    Ok(text
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect())
 }
 
 /// Unified diff of one file against HEAD; untracked files diff against /dev/null.

@@ -13,7 +13,10 @@ use gpui::{AppContext as _, Context, Window};
 use super::Shell;
 use super::linear_run::{busy_line, computer};
 use crate::linear::delegation::Delegation;
+use crate::linear::ready;
 use crate::linear::runs::{ReportKind, RunState};
+use crate::linear::start::HIT_AN_ERROR;
+use crate::linear::task::{self, Prepared, Target, Task};
 use crate::linear::{Session, issues};
 use crate::phone::linear::Delivery;
 
@@ -56,9 +59,9 @@ impl Shell {
             self.linear_report(&d.agent_session, ReportKind::Thought, line, None, cx);
             return self.linear_accept(&d.id, cx);
         }
-        let (Some(activity), Some(sign_in), FollowUp::Unreadable) = (activity, sign_in, decided)
-        else {
-            return self.linear_answer(&d.id, &d.agent_session, decided, None, window, cx);
+        let read = reads_text(decided, self.linear_has_run(&d));
+        let (Some(activity), Some(sign_in), true) = (activity, sign_in, read) else {
+            return self.linear_answer(&d.id, &d.agent_session, decided, None, None, window, cx);
         };
         let flight = d.agent_session.clone();
         self.linear_in_flight.insert(d.id.clone(), flight);
@@ -98,6 +101,7 @@ impl Shell {
             let line = reply_no_sign_in_line(&computer());
             return self.linear_report(agent_session, ReportKind::Thought, line, None, cx);
         };
+        let target = self.linear_task_target(agent_session);
         let agent_session = agent_session.to_string();
         cx.spawn_in(window, async move |this, cx| {
             let of = agent_session.clone();
@@ -106,16 +110,35 @@ impl Shell {
                 .background_spawn(crate::guard::task_or(
                     async move {
                         kept.iter()
-                            .map(|a| issues::prompt_text(&sign_in, a, &of).ok())
+                            .map(|a| {
+                                let text = issues::prompt_text(&sign_in, a, &of).ok();
+                                // A task's pull request is read here, off the UI thread.
+                                let prepared = kept_message(text.as_deref())
+                                    .and_then(|m| task::prepare(m, target.as_ref()));
+                                (text, prepared)
+                            })
                             .collect::<Vec<_>>()
                     },
-                    |_| vec![None],
+                    |_| vec![(None, None)],
                 ))
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                for text in texts {
-                    let sent = kept_message(text.as_deref()).is_some_and(|m| {
-                        this.linear_pass_on(&agent_session, m.to_string(), false, window, cx)
+                for (text, prepared) in texts {
+                    if kept_message(text.as_deref()).is_some_and(|m| task::task(m).0 == Task::Ready)
+                    {
+                        this.linear_ready(&agent_session, cx);
+                        continue;
+                    }
+                    let message = match prepared {
+                        Some(Err(line)) => {
+                            this.linear_report(&agent_session, ReportKind::Error, line, None, cx);
+                            continue;
+                        }
+                        Some(Ok(p)) => Some(p.prompt),
+                        None => kept_message(text.as_deref()).map(str::to_string),
+                    };
+                    let sent = message.is_some_and(|m| {
+                        this.linear_pass_on(&agent_session, m, false, window, cx)
                             .is_some()
                     });
                     if !sent {
@@ -152,13 +175,122 @@ impl Shell {
         } else if !Delegation::load().enabled {
             // Turned off while the text was read.
             self.linear_turn_away(&d, reply_off_line(&computer()), cx);
+        } else if text
+            .as_deref()
+            .is_some_and(|t| task::task(message(t)).0 == Task::Ready)
+            && self.linear_has_run(&d)
+        {
+            // Saved with the report.
+            self.linear_runs.mark_seen(&d.id);
+            self.linear_ready(&d.agent_session, cx);
+            self.linear_accept(&d.id, cx);
         } else {
             // The run may have changed during the read.
             let decided = self.linear_follow_up(&d, text.as_deref());
-            self.linear_answer(&d.id, &d.agent_session, decided, text, window, cx);
+            if matches!(decided, FollowUp::Send | FollowUp::Interrupt)
+                && let Some(t) = text.as_deref()
+                && task::task(message(t)).0 != Task::Issue
+            {
+                // Its stops wait for the pull request to be read too.
+                return self.linear_prepare_task(d, text, window, cx);
+            }
+            self.linear_answer(&d.id, &d.agent_session, decided, text, None, window, cx);
         }
         // A stop sent after this reply goes after it too.
         self.linear_release_stops(&d.agent_session, window, cx);
+    }
+
+    /// Where a run's task reads its pull request: in its environment, the
+    /// pull request Linear was sent, or else the run's branch.
+    fn linear_task_target(&mut self, agent_session: &str) -> Option<Target> {
+        let run = self.linear_runs.by_agent_session(agent_session)?;
+        let pr = match &run.linked {
+            Some(url) if !url.is_empty() => url.clone(),
+            _ if !run.branch.is_empty() => run.branch.clone(),
+            _ => return None,
+        };
+        Some(Target {
+            dir: run.environment.clone()?,
+            pr,
+            identifier: run.identifier.clone(),
+        })
+    }
+
+    /// A reply that asks for a task: its pull request is read from GitHub,
+    /// off the UI thread, before the task's prompt goes to the session.
+    fn linear_prepare_task(
+        &mut self,
+        d: Delivery,
+        text: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = self.linear_task_target(&d.agent_session);
+        let flight = d.agent_session.clone();
+        self.linear_in_flight.insert(d.id.clone(), flight);
+        let said = message(text.as_deref().unwrap_or_default()).to_string();
+        cx.spawn_in(window, async move |this, cx| {
+            let prepared = cx
+                .background_spawn(crate::guard::task_or(
+                    async move { task::prepare(&said, target.as_ref()) },
+                    |_| Some(Err(HIT_AN_ERROR.to_string())),
+                ))
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.linear_in_flight.remove(&d.id);
+                if this.linear_gate(cx).is_none() {
+                    // Signed out of Arakun meanwhile: kept, and read again later.
+                    this.linear_keep_first(d.clone(), cx);
+                } else if !Delegation::load().enabled {
+                    this.linear_turn_away(&d, reply_off_line(&computer()), cx);
+                } else {
+                    let decided = this.linear_follow_up(&d, text.as_deref());
+                    let (id, of) = (d.id.clone(), d.agent_session.clone());
+                    this.linear_answer(&id, &of, decided, text, prepared, window, cx);
+                }
+                this.linear_release_stops(&d.agent_session, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Whether `d` names a run of its workspace, whatever its session.
+    fn linear_has_run(&mut self, d: &Delivery) -> bool {
+        let run = self.linear_runs.by_agent_session(&d.agent_session);
+        run_state(run.as_deref(), &d.organization).is_some()
+    }
+
+    /// `ready` for the run's pull request: its required checks are waited
+    /// for off the UI thread, with no session and no slot, then it is marked
+    /// ready for review. Linear hears now that it waits, and the outcome
+    /// later. A wait cut short by quitting is not resumed: `ready` again
+    /// starts over.
+    fn linear_ready(&mut self, agent_session: &str, cx: &mut Context<Self>) {
+        let Some(target) = self.linear_task_target(agent_session) else {
+            let line = ready::no_pr_line();
+            return self.linear_report(agent_session, ReportKind::Error, line, None, cx);
+        };
+        let line = ready::waiting_line();
+        self.linear_report(agent_session, ReportKind::Thought, line, None, cx);
+        let agent_session = agent_session.to_string();
+        let timer = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let marked = cx
+                .background_spawn(crate::guard::task_or(
+                    async move { ready::mark_ready(&target, ready::WAIT, |d| timer.timer(d)).await },
+                    |_| Err(HIT_AN_ERROR.to_string()),
+                ))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let at_work = this
+                    .linear_runs
+                    .by_agent_session(&agent_session)
+                    .is_some_and(|r| matches!(r.state, RunState::Running | RunState::Asked));
+                let (kind, line) = ready::report(marked, at_work);
+                this.linear_report(&agent_session, kind, line, None, cx);
+            });
+        })
+        .detach();
     }
 
     fn linear_follow_up(&mut self, d: &Delivery, text: Option<&str>) -> FollowUp {
@@ -195,12 +327,15 @@ impl Shell {
         }
     }
 
+    /// `prepared` is the task the reply asked for, read from GitHub.
+    #[allow(clippy::too_many_arguments)]
     fn linear_answer(
         &mut self,
         id: &str,
         agent_session: &str,
         decided: FollowUp,
         text: Option<String>,
+        prepared: Option<Result<Prepared, String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -218,18 +353,32 @@ impl Shell {
             {
                 Some((ReportKind::Thought, line))
             }
+            FollowUp::Send | FollowUp::Interrupt if let Some(Err(line)) = prepared => {
+                Some((ReportKind::Error, line))
+            }
             FollowUp::Send | FollowUp::Interrupt => {
                 let interrupt = decided == FollowUp::Interrupt;
-                let text = message(text.as_deref().unwrap_or_default()).to_string();
-                match self.linear_pass_on(agent_session, text, interrupt, window, cx) {
-                    Some((_, true)) if interrupt => {
-                        Some((ReportKind::Thought, interrupted_line(&computer())))
-                    }
-                    Some((pending, busy)) => {
-                        Some((ReportKind::Thought, passed_line(&computer(), pending, busy)))
-                    }
-                    None => Some((ReportKind::Error, no_session_line(&computer()))),
-                }
+                let (text, asked) = match prepared {
+                    Some(Ok(p)) => (p.prompt, Some(task::asked_line(p.task, p.number))),
+                    _ => (
+                        message(text.as_deref().unwrap_or_default()).to_string(),
+                        None,
+                    ),
+                };
+                let (kind, line) =
+                    match self.linear_pass_on(agent_session, text, interrupt, window, cx) {
+                        Some((_, true)) if interrupt => {
+                            (ReportKind::Thought, interrupted_line(&computer()))
+                        }
+                        Some((pending, busy)) => {
+                            (ReportKind::Thought, passed_line(&computer(), pending, busy))
+                        }
+                        None => (ReportKind::Error, no_session_line(&computer())),
+                    };
+                Some(match asked {
+                    Some(asked) if kind == ReportKind::Thought => (kind, format!("{asked} {line}")),
+                    _ => (kind, line),
+                })
             }
         };
         match report {

@@ -240,7 +240,19 @@ impl Shell {
 
     /// Archives the sessions `ids` of the environment at `path`, leaving out
     /// the ones still working. Their agents stop unless a tab shows them.
+    /// A server's sessions are archived there too: its inbox keeps them so.
     pub(super) fn archive_sessions(&mut self, path: &Path, ids: &[String], cx: &mut Context<Self>) {
+        let Some(env) = self.find_env(path) else {
+            return;
+        };
+        if env.remote.is_some() {
+            let working = |id: &String| {
+                env.session_index(id)
+                    .is_some_and(|i| env.sessions[i].status == crate::model::Status::Working)
+            };
+            let ids: Vec<String> = ids.iter().filter(|id| !working(id)).cloned().collect();
+            self.servers_archive(path, &ids, false, cx);
+        }
         let Some(env) = self.find_env_mut(path) else {
             return;
         };
@@ -272,6 +284,10 @@ impl Shell {
         id: Option<&str>,
         cx: &mut Context<Self>,
     ) {
+        if self.find_env(path).is_some_and(|e| e.remote.is_some()) {
+            let ids: Vec<String> = id.map(str::to_string).into_iter().collect();
+            self.servers_archive(path, &ids, true, cx);
+        }
         let Some(env) = self.find_env_mut(path) else {
             return;
         };

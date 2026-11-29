@@ -246,7 +246,7 @@ struct Row {
     pr: Option<u64>,
     /// Unix seconds of its last activity.
     updated: u64,
-    /// Not working, not archived yet and not on a server: the same rule as
+    /// Not working and not archived yet: the same rule as
     /// the context menu's Archive.
     can_archive: bool,
     /// Archived: it never goes up to Needs you.
@@ -416,7 +416,7 @@ impl Shell {
                     state: RowState::of(s.shown_status(), ci),
                     pr,
                     updated: s.updated,
-                    can_archive: !s.settled && s.status != Status::Working && env.remote.is_none(),
+                    can_archive: !s.settled && s.status != Status::Working,
                     settled: s.settled,
                     tab: self.strip.session_tab(&s.id).is_some(),
                     pinned: self.is_pinned(&s.id),
@@ -806,7 +806,7 @@ impl Shell {
             let env = &self.projects[*pi].environments[*ei];
             env.session_index(id)
                 .and_then(|i| env.sessions.get(i))
-                .is_some_and(|s| !s.settled && s.status != Status::Working && env.remote.is_none())
+                .is_some_and(|s| !s.settled && s.status != Status::Working)
         });
         let can_close = picked
             .iter()

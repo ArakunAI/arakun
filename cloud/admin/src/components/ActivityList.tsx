@@ -37,6 +37,10 @@ function words({ action, detail }: LogEntry): string {
       return "granted cloud access";
     case "cloud.decline":
       return "declined cloud access";
+    case "teams.grant":
+      return "granted Teams access";
+    case "teams.decline":
+      return "declined Teams access";
     case "cloud.machine.sleep":
       return "put a cloud environment to sleep";
     case "cloud.stop_all":

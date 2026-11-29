@@ -450,6 +450,9 @@ impl Shell {
                 ThreadViewEvent::OpenFile(file, line) => {
                     this.open_file_beside(&env, file, *line, window, cx)
                 }
+                ThreadViewEvent::OpenArtifact(file) => {
+                    this.open_artifact_beside(&env, file, window, cx)
+                }
                 ThreadViewEvent::OpenSubagent(subagent) => {
                     this.open_subagent(sid_for_notes.clone(), subagent.clone(), window, cx)
                 }
@@ -517,6 +520,44 @@ impl Shell {
             }
             self.show_beside(env_path, id, window, cx);
         }
+    }
+
+    /// "Open artifact" in a chat: the Artifacts tab beside it, on that page.
+    /// The tab follows the environment on screen, so another environment's
+    /// chat opens nothing.
+    pub(super) fn open_artifact_beside(
+        &mut self,
+        env_path: &Path,
+        file: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.has_projects() || self.env().path != env_path {
+            return;
+        }
+        let strip = &mut self.strip;
+        let index = match strip
+            .tabs
+            .iter()
+            .position(|t| matches!(t.kind, TabKind::Artifacts))
+        {
+            Some(i) => i,
+            None => {
+                crate::telemetry::capture(
+                    crate::telemetry::events::VIEW_OPENED,
+                    &[("view", "Artifacts")],
+                );
+                strip.add(Tab::new("Artifacts", TabKind::Artifacts))
+            }
+        };
+        let id = strip.tabs[index].id;
+        let root = env_path.to_path_buf();
+        self.views.artifacts.update(cx, |v, cx| {
+            v.set_root(root, cx);
+            v.show_file(file, cx);
+        });
+        self.show_beside(env_path, id, window, cx);
+        cx.notify();
     }
 
     fn thread_event(

@@ -95,6 +95,7 @@ These stay in `~/.local/share/arakun/` whatever `ARAKUN_STATE` says.
 | A typed CLIProxyAPI address (Usage tab) | `~/.local/share/arakun/cliproxy-address` |
 | The proxy's accounts' last limits (Usage tab) | `~/.local/share/arakun/cliproxy-plan.json` |
 | The skills.sh skills installed | `~/.local/share/arakun/skills-installed.json` |
+| What the Usage tab turned off (plugins, MCP servers, skills) and how to turn each back on, with the config of a removed server | `~/.local/share/arakun/context-fixes.json` |
 | Skills and servers installed from repositories | `~/.local/share/arakun/repo-installs.json` |
 | On a server: which paired device copied each MCP sign-in there, so it goes when the device does | `~/.local/share/arakun/sign-ins-copied.json` |
 | An index of the secrets in the keyring (hashes of their handles only) | `~/.local/share/arakun/secret-refs.json` |

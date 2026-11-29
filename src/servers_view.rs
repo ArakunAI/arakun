@@ -35,6 +35,9 @@ pub enum ServersEvent {
         label: String,
         act: crate::cloud::CloudAct,
     },
+    /// Choose how long one task may run on a cloud environment, in minutes
+    /// or `None` for no limit.
+    CloudRunLimit { label: String, minutes: Option<u32> },
     /// Pair with the server this link is for, copying the MCP sign-ins
     /// there or not.
     Pair { link: String, sign_ins: bool },
@@ -89,6 +92,8 @@ pub struct SessionRow {
     /// does not say: `env`, the folder's name, is all there is then.
     pub place: String,
     pub env: String,
+    /// Archived on its server: the sidebar leaves it out.
+    pub settled: bool,
 }
 
 impl SessionRow {
@@ -310,13 +315,27 @@ pub fn machine_line(
     match m.stopped.as_deref() {
         None if m.snapshot => "Asleep. Opening it wakes it.".into(),
         None => "Starting. The first start takes a few minutes.".into(),
-        Some("task_cap") => format!(
-            "Stopped after {}, the most one task may run. Wake it to go on.",
-            usage.map_or_else(
-                || "the longest a task may run".into(),
-                |u| hours(u.task_cap_ms)
-            )
-        ),
+        // The environment's own run limit; the plan's from a service that
+        // does not say it.
+        Some("task_cap") => match m.run_limit_minutes {
+            Some(Some(min)) if m.run_limit_default => format!(
+                "Stopped after {}, the most one task may run. Wake it to go on.",
+                hours(u64::from(min) * 60_000)
+            ),
+            Some(Some(min)) => format!(
+                "Stopped after {}, its run limit. Wake it to go on.",
+                hours(u64::from(min) * 60_000)
+            ),
+            // No limit now, but it stopped at one chosen before.
+            Some(None) => "Stopped at its run limit. Wake it to go on.".into(),
+            None => format!(
+                "Stopped after {}, the most one task may run. Wake it to go on.",
+                usage.map_or_else(
+                    || "the longest a task may run".into(),
+                    |u| hours(u.task_cap_ms)
+                )
+            ),
+        },
         Some(limit) => match usage.and_then(|u| u.message.clone()) {
             Some(message) => message,
             None if limit == "allowance_used" => "Stopped: this month's hours are used.".into(),
@@ -324,6 +343,40 @@ pub fn machine_line(
         },
     }
 }
+
+/// What a run limit is called in the "Sleep after" choice.
+pub fn run_limit_label(minutes: Option<u32>) -> String {
+    match minutes {
+        Some(m) => format!("{} h", m / 60),
+        None => "No limit".into(),
+    }
+}
+
+/// Under the "Sleep after" choice: what it does, and the plan's run limit,
+/// which the environment has until its owner chooses. Without a choice the
+/// machine's limit is the plan's; after one, `/cloud/usage` still says it.
+pub fn run_limit_line(
+    m: &crate::cloud::CloudMachine,
+    usage: Option<&crate::cloud::CloudUsage>,
+) -> String {
+    let plan = if m.run_limit_default {
+        m.run_limit_minutes
+            .flatten()
+            .map(|min| u64::from(min) * 60_000)
+    } else {
+        usage.map(|u| u.task_cap_ms).filter(|ms| *ms > 0)
+    };
+    match plan {
+        Some(ms) => format!(
+            "How long one task may run. Your plan's default is {}.",
+            hours(ms)
+        ),
+        None => "How long one task may run.".into(),
+    }
+}
+
+/// Under the "Sleep after" choice with No limit.
+pub const NO_LIMIT_LINE: &str = "An agent that gets stuck can use all of this month's hours.";
 
 /// Whether a wake can lift the stop: not one the operator or the month made.
 pub fn can_wake(m: &crate::cloud::CloudMachine) -> bool {
@@ -1271,6 +1324,10 @@ impl ServersView {
                         .as_ref()
                         .map(|u| text(usage_line(u), theme::text_faint()).into_any_element()),
                 );
+                // A service from before run limits offers no choice.
+                if let Some(current) = m.run_limit_minutes {
+                    body.push(Self::run_limit_choice(m, current, usage.as_ref(), cx));
+                }
                 body
             }
         };
@@ -1661,6 +1718,62 @@ impl ServersView {
             );
         }
         Self::side_card("Computer", div().flex().flex_col().children(lines))
+    }
+
+    /// "Sleep after": how long one task may run on the cloud environment
+    /// before it sleeps, with a warning under No limit.
+    fn run_limit_choice(
+        m: &crate::cloud::CloudMachine,
+        current: Option<u32>,
+        usage: Option<&crate::cloud::CloudUsage>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let choices = crate::cloud::RUN_LIMITS
+            .iter()
+            .enumerate()
+            .map(|(i, &minutes)| {
+                let label = m.label.clone();
+                ui::segment(
+                    ("computers-cloud-run-limit", i),
+                    None,
+                    run_limit_label(minutes),
+                    minutes == current,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.state.cloud.busy || minutes == current {
+                        return;
+                    }
+                    cx.emit(ServersEvent::CloudRunLimit {
+                        label: label.clone(),
+                        minutes,
+                    });
+                }))
+            });
+        div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(4.))
+            .pt(ui::sp(4.))
+            .child(ui::text(Type::Label, theme::text(), "Sleep after"))
+            .child(ui::text(
+                Type::Caption,
+                theme::text_subtle(),
+                run_limit_line(m, usage),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .pt(ui::sp(2.))
+                    .child(ui::segmented().children(choices)),
+            )
+            .when(current.is_none(), |d| {
+                d.child(ui::text(
+                    Type::Caption,
+                    theme::attention().into(),
+                    NO_LIMIT_LINE,
+                ))
+            })
+            .into_any_element()
     }
 
     /// New environments: how much this computer is wanted when they spread.
@@ -2658,7 +2771,59 @@ mod tests {
             running,
             snapshot,
             stopped: stopped.map(str::to_string),
+            run_limit_minutes: None,
+            run_limit_default: false,
         }
+    }
+
+    fn limited(minutes: Option<u32>, plan: bool) -> CloudMachine {
+        CloudMachine {
+            run_limit_minutes: Some(minutes),
+            run_limit_default: plan,
+            ..cloud(false, true, Some("task_cap"))
+        }
+    }
+
+    #[test]
+    fn a_stop_at_the_task_cap_names_the_environments_own_run_limit() {
+        // The usage's cap is the plan's, 2 hours: the machine's wins.
+        let u = usage(None);
+        assert_eq!(
+            machine_line(&limited(Some(60), false), Some(&u)),
+            "Stopped after 1 hour, its run limit. Wake it to go on."
+        );
+        assert_eq!(
+            machine_line(&limited(Some(240), true), Some(&u)),
+            "Stopped after 4 hours, the most one task may run. Wake it to go on."
+        );
+        assert_eq!(
+            machine_line(&limited(None, false), Some(&u)),
+            "Stopped at its run limit. Wake it to go on."
+        );
+    }
+
+    #[test]
+    fn the_run_limit_choice_reads_and_names_the_plans_default() {
+        let labels: Vec<_> = crate::cloud::RUN_LIMITS
+            .iter()
+            .map(|m| run_limit_label(*m))
+            .collect();
+        assert_eq!(labels, ["1 h", "2 h", "4 h", "8 h", "No limit"]);
+        let u = usage(None);
+        // Not chosen: the machine's limit is the plan's.
+        assert_eq!(
+            run_limit_line(&limited(Some(45), true), Some(&u)),
+            "How long one task may run. Your plan's default is 45 minutes."
+        );
+        // Chosen: the plan's comes from the usage.
+        assert_eq!(
+            run_limit_line(&limited(None, false), Some(&u)),
+            "How long one task may run. Your plan's default is 2 hours."
+        );
+        assert_eq!(
+            run_limit_line(&limited(Some(60), false), None),
+            "How long one task may run."
+        );
     }
 
     fn usage(message: Option<&str>) -> CloudUsage {
@@ -2736,6 +2901,7 @@ mod tests {
             updated,
             place: place.into(),
             env: String::new(),
+            settled: false,
         }
     }
 

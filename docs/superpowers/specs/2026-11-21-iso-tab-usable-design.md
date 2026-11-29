@@ -1,5 +1,8 @@
 # Make the Isometric tab usable
 
+> History. The Isometric tab, `src/iso`, `iso/*.rhai` and `arakun iso` are gone:
+> the Artifacts tab replaced them (`docs/superpowers/specs/2026-11-28-artifacts-tab-design.md`).
+
 ## Intent
 
 Today the Isometric tab only plays scenes. You can pick a scene, scrub it,

@@ -12,6 +12,7 @@ use gpui::EventEmitter;
 use super::*;
 use crate::agent::notes::ChatNote;
 
+mod coach;
 mod completion;
 mod input;
 mod paste;
@@ -20,6 +21,7 @@ mod view;
 
 pub(super) use paste::save_image;
 
+pub(super) use coach::{Coach, ContextDialog};
 use completion::Completion;
 pub(super) use completion::host_skills_reach;
 
@@ -105,7 +107,10 @@ pub(super) struct Frame {
     pub effort_label: Option<String>,
     pub fast: bool,
     pub permissions: Option<(String, bool)>,
+    /// Tokens, cost and plan limits; the context is in `context`.
     pub usage_line: Option<String>,
+    /// How full the session's context is, shown on its own after the line.
+    pub context: Option<ContextGauge>,
     /// The Claude seat the session runs on, while it runs (`agent::seats`).
     pub seat: Option<String>,
     /// Why the agent cannot run now, the other agent, and whether it can.
@@ -133,12 +138,22 @@ impl Default for Frame {
             fast: false,
             permissions: None,
             usage_line: None,
+            context: None,
             seat: None,
             limits: None,
             thread: None,
             skills: None,
         }
     }
+}
+
+/// The session's "N% context" in the composer's bar.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ContextGauge {
+    pub percent: u64,
+    /// Where the context goes can be shown: a Claude Code session on this
+    /// computer, whose transcript is here to read.
+    pub detail: bool,
 }
 
 /// What the composer asks of the shell.
@@ -158,6 +173,8 @@ pub(super) enum ComposerEvent {
     CyclePermissions,
     ModelMenu(gpui::Point<Pixels>),
     PermissionMenu(gpui::Point<Pixels>),
+    /// The context in the bar: open where this session's context goes.
+    ContextDialog,
     AttachFiles,
     DropSession(drag::DraggedSession),
     UseAgent(AgentKind),
@@ -775,12 +792,8 @@ impl Shell {
             Some(TabKind::Session { agent, .. }) => *agent,
             _ => env.agent,
         };
-        let thread = session_id.as_ref().and_then(|id| {
-            env.sessions[env.session_index(id)?]
-                .live
-                .as_ref()
-                .map(|l| l.thread.clone())
-        });
+        let thread = self.composer_thread();
+        let remote = env.remote.is_some() || self.project().is_remote();
         let limits = self.agent_out_of_limits(agent, cx).map(|why| {
             let other = if agent == AgentKind::Droid {
                 AgentKind::Claude
@@ -797,7 +810,7 @@ impl Shell {
             agent,
             in_session: session_id.is_some(),
             session: session_id,
-            remote: env.remote.is_some() || self.project().is_remote(),
+            remote,
             busy: thread.as_ref().is_some_and(|t| t.read(cx).is_busy()),
             model_label: self.setting_value_label(Setting::Model, cx),
             // "Default" effort is whatever the model defaults to; it says nothing on the chip.
@@ -808,7 +821,16 @@ impl Shell {
                 .setting_choices(Setting::Fast, cx)
                 .is_some_and(|(current, _)| current == "on"),
             permissions: self.permissions_label(cx),
-            usage_line: thread.as_ref().and_then(|t| t.read(cx).usage().summary()),
+            usage_line: thread
+                .as_ref()
+                .and_then(|t| t.read(cx).usage().summary_without_context()),
+            context: thread.as_ref().and_then(|t| {
+                let t = t.read(cx);
+                Some(ContextGauge {
+                    percent: t.usage().context_percent()?,
+                    detail: coach::has_detail(agent, remote, t.session_id()),
+                })
+            }),
             seat: thread
                 .as_ref()
                 .and_then(|t| t.read(cx).seat().map(crate::agent::seats::label))
@@ -880,6 +902,7 @@ impl Shell {
             ComposerEvent::PermissionMenu(at) => {
                 self.open_composer_menu(MenuTarget::PermissionMenu, *at, cx)
             }
+            ComposerEvent::ContextDialog => self.open_context_coach(window, cx),
             ComposerEvent::AttachFiles => self.attach_files(window, cx),
             ComposerEvent::DropSession(d) => self.drop_session_on_composer(d, window, cx),
             ComposerEvent::UseAgent(agent) => {

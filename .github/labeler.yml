@@ -19,7 +19,12 @@
       - any-glob-to-any-file: ["phone/**", "core/src/phone/**"]
 "area: iso":
   - changed-files:
-      - any-glob-to-any-file: ["iso/**", "src/iso/**", "src/iso_view.rs", "tools/iso-*"]
+      - any-glob-to-any-file:
+          - "tools/iso-*"
+          - "artifacts/**"
+          - "artifacts-kit/**"
+          - "src/artifacts/**"
+          - "src/artifacts_view.rs"
 # Workflows, plus the files they read from .github/ (these label configs,
 # release.yml, a future dependabot.yml). Not ISSUE_TEMPLATE/: that is a subdirectory.
 "area: ci":

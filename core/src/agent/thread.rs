@@ -584,6 +584,16 @@ impl Usage {
 
     /// The footer line, e.g. "12.3k tok · 4.1k credits · 15% context".
     pub fn summary(&self) -> Option<String> {
+        self.summary_with(true)
+    }
+
+    /// The footer line without "15% context", for a view that shows the
+    /// context on its own.
+    pub fn summary_without_context(&self) -> Option<String> {
+        self.summary_with(false)
+    }
+
+    fn summary_with(&self, context: bool) -> Option<String> {
         let mut parts = Vec::new();
         let tokens = self.total_tokens();
         if tokens > 0 {
@@ -594,7 +604,7 @@ impl Usage {
         } else if let Some((amount, currency)) = &self.cost {
             parts.push(fmt_cost(*amount, currency, self.cost_estimate));
         }
-        if let Some(p) = self.context_percent() {
+        if let Some(p) = self.context_percent().filter(|_| context) {
             parts.push(format!("{p}% context"));
         }
         if let Some(l) = self.limit.as_ref().and_then(PlanLimit::label) {
@@ -1574,6 +1584,8 @@ impl Thread {
     pub fn set_remote_commands(&mut self, commands: Vec<Choice>, cx: &mut Context<Self>) {
         self.commands = commands;
         self.commands_known = true;
+        // Phones that show a server's session through this app hear of them.
+        cx.emit(ThreadEvent::CommandsChanged);
         self.meta_changed(cx);
     }
 

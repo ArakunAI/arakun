@@ -491,8 +491,7 @@ impl Shell {
                             );
                             let shell = cx.entity();
                             // As the context menu's Archive: not while it works.
-                            let can_archive =
-                                !s.settled && s.status != Status::Working && env.remote.is_none();
+                            let can_archive = !s.settled && s.status != Status::Working;
                             // Not on the open session: too easy by accident.
                             let archive = (can_archive && !active).then(|| {
                                 let env_path = env.path.clone();

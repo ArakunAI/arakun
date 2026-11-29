@@ -162,8 +162,16 @@ copy of it, rename it back, and start a version that can read it.
   asking `git` and `gh`. An environment stays when it has uncommitted or untracked files,
   git-ignored files other than build output (`target/`, `node_modules/` and the like),
   a commit that isn't in the pull request, an agent working or waiting for you, an
-  automation that is on and runs in it, or is the one on screen. The branch is kept. Off by default; the first time an environment
+  automation that is on and runs in it, or is the one on screen. Off by default; the first time an environment
   would have gone, a notice suggests it once.
+- **Merged branches deleted.** While old environments are removed, Settings › Branches ›
+  Delete merged branches (on by default) deletes an environment's local branch along
+  with its worktree when its pull request was merged. Squash merges are fine: the branch
+  goes only while its last commit is still in the pull request's last commit, checked
+  again right before it is deleted. A branch with commits that aren't in the pull
+  request stays, and so do the default branch, a branch checked out in another worktree
+  and the branch of a pull request that was closed without a merge. Its remote branch
+  on GitHub is left alone. `arakun server` removes no worktrees, so it deletes no branches.
 - **Archived sessions removed.** Settings › Branches › Remove archived sessions after
   (Off, 30 days, 90 days or 1 year) removes an archived session once that long has passed
   since it was archived or last used, whichever is later. Its transcript, its linked note
@@ -707,6 +715,39 @@ again after a week) in its [data folder](storage-and-env.md).
   with no change; GitHub's rate limit pauses it for half an hour. `arakun server`
   does the same.
 
+  *Tasks on the pull request.* When a mention or a reply starts with one of these
+  words (in any case, after `@Arakun` in a mention), Arakun works on the issue's
+  open pull request instead of the issue:
+
+  | Words | Task |
+  | -- | -- |
+  | `fix comments` | Address the open review threads, then push |
+  | `fix checks` | Read the failing checks' logs, fix them, then push |
+  | `update branch` | Merge the base branch in, settle the conflicts, then push |
+
+  Anything else works on the issue as before. Words after the task, as in `fix
+  comments: skip the naming nits`, go to the agent as a note. Arakun reads the pull
+  request, its open review threads and the end of each failing check's log (up to
+  four) with `gh` on the computer, and the prompt is the GitHub tab's for that task,
+  ending with a push to the same pull request. The review comments and logs go into
+  it marked as data, since anyone can write them. A mention starts a session in the
+  pull request's environment, and the issue hears ``Started `fix checks` in
+  {project} on {computer}, …``. A reply goes to the session as its next message, or
+  continues it once it ended, and the issue hears ``Starting `fix checks` on pull
+  request #{number}.`` before the usual line. Without an open pull request, with one
+  from a fork, or when `gh` can't read it, nothing starts and the issue hears why.
+  `arakun server` does the same.
+
+  *Marking the pull request ready.* A reply of just `ready` (or `ready for review`)
+  marks the issue's draft pull request ready for review. No agent starts, so it takes
+  no slot and works after the session ended. The issue hears that Arakun waits for the
+  pull request's required checks: the ones GitHub marks required on it, and the ones
+  the base branch's rulesets require, even before they start. Once they pass, Arakun
+  runs `gh pr ready` and the issue hears ``Pull request #{number} passed its required
+  checks and is ready for review: {link}``. If one fails, or they take more than an
+  hour, the pull request stays a draft and the issue hears which checks. Arakun never
+  merges. In a mention, `ready` is ordinary text. `arakun server` does the same.
+
   *Talking to the session.* A reply in Linear from the person who delegated goes to
   the session as a new message, and the issue hears at once that it was passed on
   and what it waits behind (the current turn, a permission or a secret), so Linear
@@ -861,9 +902,14 @@ again after a week) in its [data folder](storage-and-env.md).
   it, a switch that turns the item off for that agent only. Browse installs for Claude
   Code. Each item there has one card and one details pane, whether you have it or not.
   The card ends with Install or the item's state, a dot and a word: Ready, Needs
-  sign-in, Needs approval, Off, or Broken with the reason ("Broken: can't be reached").
-  It shows the worst state of the item's servers. The details pane says the same state
-  and holds the fix, with the buttons the MCP servers list has. Browse › MCP servers
+  sign-in, Sign-in expired, Signing in…, Waiting for your OK, Off, or Broken with the
+  reason ("Broken: can't be reached"). It shows the worst state of the item's servers.
+  The details pane says the same state and holds the fix, with the buttons the MCP
+  servers list has. A sign-in runs in a terminal and opens your browser; its card in the
+  details fills in three steps (the page opened, waiting for you in the browser, Claude
+  Code gets the sign-in), with Open the page again and Cancel. It ends as Ready, or says
+  why it failed with Try again. A server turned off in the folder has Turn back on.
+  Browse › MCP servers
   also lists Arakun's own picks (Linear, Notion, Sentry and others), and a server found
   both there and in the MCP Registry, or added under another name for the same URL,
   shows once. Browse › Skills searches
@@ -886,7 +932,8 @@ again after a week) in its [data folder](storage-and-env.md).
   on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
   get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
-  Memory, Usage, Cloudflare, PostHog, Linear, Doop, Isometric, Phone, Computers and Automations. The
+  Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
+  Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on
   and has no row of its own in the sidebar is in **More views**, a row that opens them
   in a menu by name, with their counts. A new install starts
@@ -899,14 +946,34 @@ again after a week) in its [data folder](storage-and-env.md).
   room. Right-click a title for Ungroup, which removes the segment and keeps its
   pieces in the one above. In Customize › Sidebar, a segment can be set to start
   folded or not to say what is inside; a new one is born titled and collapsible.
-- **Isometric.** Animated isometric scenes: the project's `iso/*.rhai` scripts, then
-  the starters that ship with Arakun. New scene asks what to draw and starts a session
-  that writes it as a new file in `iso/`; Change starts a session that edits the scene
-  on screen. A starter is copied into `iso/` first. The tab shows each save as the
-  agent writes it. Export PNG, Export SVG and Export animated SVG save the scene in
-  the look on screen: a 1600 px wide frame, one frame, or the whole loop.
-  Agents in any project read the guide with `arakun iso docs` and the shipped scenes
-  with `arakun iso example [name]`.
+- **Artifacts.** Pages an agent makes for you to look at, keep and share: a diagram, a
+  chart, a small tool, a report. An artifact is one HTML file in the project's
+  `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. New
+  artifact asks what to make and starts a session that writes it as a new file; Change
+  starts a session that edits the one on screen. An artifact that ships with Arakun is
+  copied into `artifacts/` first. The tab reloads the page each time it or a file
+  beside it is saved. Export HTML saves the page as one file that opens in any browser,
+  with its scripts, style sheets and pictures written into it; Export PNG saves a
+  picture of the page as it shows. Open in your browser shows it outside Arakun, which
+  is also the way to see it in a build without browser tabs. Pages are served from this
+  computer only, and only the files of `artifacts/`; each project has an address of its
+  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes: animated isometric illustrations
+  in real 3D. You turn
+  them with the mouse, switch between the line and the lit drawing, play them or step
+  through them, and save a PNG, an SVG, an animated SVG of the loop or a WebM from the
+  page's own bar. On a computer where the browser has no WebGL a scene still plays, as a
+  flat line drawing. Five scenes ship as examples. The kit also draws diagrams from
+  Mermaid flowchart text: it lays out the nodes, edges and group frames itself, you zoom
+  and pan, step through the parts in Guide mode, switch to an isometric drawing, and save
+  an SVG or a PNG. It draws charts and dashboards from numbers, and documents and slides
+  from Markdown, in the same two looks: point at a chart or use the arrow keys for exact
+  values, move through slides with the arrow keys, and print a document or a deck to PDF.
+  A pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
+  Agents in any project read the
+  guide with `arakun artifact docs`, a shipped page with `arakun artifact example [name]`,
+  and check a page with `arakun artifact check`. The Artifacts tab replaces the Isometric
+  tab: a sidebar that had Isometric shows Artifacts, `arakun iso` is gone, and scenes
+  written as `iso/*.rhai` no longer play; write them again as artifacts.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
@@ -930,8 +997,12 @@ again after a week) in its [data folder](storage-and-env.md).
   your GitHub picture and "Signed in with GitHub", or your address and "Signed in by
   email". An account the server has turned
   Teams on for gets a **Team** row under Search in the sidebar; any other account is
-  signed in all the same, but cannot use Teams. A Team tab left open from
-  before says Teams is not on for the account. Sign out (in the Profile dialog) removes
+  signed in all the same, but cannot use Teams. For that account, the Profile dialog,
+  the sign-in dialog once signed in, and a Team tab left open from before say what
+  Teams is and offer **Request access**, which asks the operator to turn it on; the
+  line then says the request is waiting, or when a declined account may ask again (30
+  days later). Asking needs a GitHub account linked to the Arakun account. An account
+  a team invited or took in has Teams already and doesn't need to ask. Sign out (in the Profile dialog) removes
   the session from the keyring, then asks the server to end it; if the server can't be
   reached, the session there stays valid until it expires (90 days without renewal,
   180 days after sign-in at most). `ARAKUN_TEAMS_URL` points Arakun at another Teams
@@ -1213,5 +1284,29 @@ got, and the noisiest tool results. It lists what to fix first, largest first, w
 suggestion each. The last 30 days count by default (`--days 0` for all). Every number
 is an estimate, at about 4 bytes a token. It only reads the files: nothing is sent
 anywhere and your setup is not changed. The Usage tab shows the same findings under
-Breakdown, as "Where tokens go", each with a button that opens the file, or the
-Marketplace tab's installed MCP servers, plugins or skills, where you change it.
+Breakdown, as "Where tokens go". A plugin, MCP server or skills that were never used get
+a button that turns them off, after you confirm: a server in this project or every
+project, skills where they live. "Applied fixes" lists what was turned off, each with
+Undo. Other findings get a button that opens the file, or the Marketplace tab's
+installed MCP servers, plugins or skills, where you change it.
+
+In a Claude Code session on this computer, click "N% context" under the composer to open a
+dialog of where that session's context goes. Every number in it is an estimate.
+
+- **Overview** shows how much is in the context (with how it grew, turn by turn), what is
+  sent with every message and how much of that was never used, and what tool results
+  added. "The window" draws the whole context window as 200 squares: setup, setup never
+  used (hatched), messages, tool results and free space, with a dashed line at half.
+  "Fix first" lists what can be turned off, largest saving per message first.
+- **Every message** draws what rides along with each message as blocks by size: MCP
+  servers, claude.ai connectors, plugins, skills, `CLAUDE.md` files and hooks. Hatched
+  blocks were never used in the session. Click one to see what it is, what it costs per
+  message and over as many turns again, and its fix.
+
+A fix turns a plugin off for you, an MCP server or connector off in that project and its
+environments, or skills off (yours in every project, a project's only there; a plugin's
+skills only go with their plugin). It asks to confirm first, the session keeps what it
+already has, and Undo puts it back. The footer says what each message would carry with
+every fix. Past half the window "N% context" turns amber, and the dialog offers to start a
+new session in the same project. Other agents show the percentage only, and so do sessions
+on a server.

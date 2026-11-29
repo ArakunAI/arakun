@@ -2,20 +2,20 @@
 // One channel's messages, `seq` and live sockets: a SQLite-backed Durable
 // Object per channel, named `<team_id>/<channel_id>`.
 //
-// Only the Worker reaches it. The Worker checks the session, the flag, the
+// Only the Worker reaches it. The Worker checks the session, Teams access, the
 // membership and the device, then opens the socket here with the trusted
 // headers below, which it builds itself. Sockets hibernate between frames, so
 // who is on a socket lives in its attachment.
 //
 // On every `send` this reads the team's epochs, and whether each socket's
-// session is still live, its user still a member and still flagged, from D1
+// session is still live, its user still a member and not blocked, from D1
 // rather than trusting what the Worker saw at upgrade: a socket stays open for
-// hours, and a removal, a logout, a lost flag or a rotation must apply to the
+// hours, and a removal, a logout, a block or a rotation must apply to the
 // next message, for the sender and for every recipient. That is one D1 read
 // per message, and another when sockets were admitted during it.
 
 import { DurableObject } from "cloudflare:workers";
-import { TEAMS_FLAG, error, isObject, now, type Env } from "./util";
+import { error, isObject, now, type Env } from "./util";
 import { messageSigned, parseMessage, sigKey, verify, type WireMessage } from "./wire";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
@@ -363,7 +363,7 @@ export class Channel extends DurableObject<Env> {
       return this.refuse(ws, msg.id, "the channel could not store the message");
     }
     // Everyone on the channel, the sender included: that is its ack. A socket
-    // whose session ended, or whose user lost the team or the flag, is closed
+    // whose session ended, or whose user lost the team or was blocked, is closed
     // instead. One still unchecked after the last round gets nothing, and its
     // client may have read the history before this insert, so it is closed
     // with a code that tells the client to reconnect and read it again.
@@ -401,19 +401,19 @@ export class Channel extends DurableObject<Env> {
     return [...this.ctx.getWebSockets().map(sessionOf), ...this.admitting.keys()];
   }
 
-  /// Which of these sessions are of a member of the team with the `teams`
-  /// flag whose account is not blocked, each with when it ends. Expiry is checked where the answer is
-  /// used: `now()` bound here would be old by then, and a session can end
-  /// while the read runs.
+  /// Which of these sessions are of a member of the team whose account is not
+  /// blocked, each with when it ends. Membership gives Teams access by
+  /// itself (TEAMS_ACCESS), so the flag is not read. Expiry is checked where
+  /// the answer is used: `now()` bound here would be old by then, and a
+  /// session can end while the read runs.
   private async allowed(teamId: string, sessions: string[]): Promise<Map<string, number>> {
     const { results } = await this.env.DB.prepare(
       `SELECT s.token_hash, s.expires_at FROM sessions s
        JOIN members m ON m.account_id = s.account_id AND m.team_id = ?1
-       JOIN user_flags f ON f.account_id = s.account_id AND f.flag = ?3
        JOIN accounts u ON u.id = s.account_id AND u.blocked_at IS NULL
        WHERE s.token_hash IN (SELECT value FROM json_each(?2))`,
     )
-      .bind(teamId, JSON.stringify(sessions), TEAMS_FLAG)
+      .bind(teamId, JSON.stringify(sessions))
       .all<{ token_hash: string; expires_at: number }>();
     return new Map(results.map((r) => [r.token_hash, r.expires_at]));
   }

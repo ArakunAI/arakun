@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagrams in a document</title>
+<meta name="description" content="A stress page: two diagrams mounted in the text of a page, one of them with an error.">
+<script src="/_kit/kit.js"></script>
+<style>
+  body { margin: 0; padding: 32px 24px 80px; background: var(--ground); color: var(--ink); font: 15px/1.6 "Geist", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; }
+  figure { margin: 24px 0; }
+</style>
+<main>
+  <h1>Diagrams in a document</h1>
+  <p>The diagram below sits in the text and is as wide as the column lets it be.</p>
+  <figure id="one"></figure>
+  <p>The next one has a line that cannot be read. The rest still draws, and the message sits with it.</p>
+  <figure id="two"></figure>
+  <p>Text after the diagrams.</p>
+</main>
+<script type="module">
+const first = arakun.diagram("flowchart LR\n  a[Write] --> b[Review] --> c{Approved?}\n  c -->|yes| d([Merge])\n  c -->|no| a\n  subgraph g [Pull request]\n    b\n    c\n  end", { mount: document.getElementById("one") });
+arakun.diagram("flowchart TD\n  a --> b\n  b --> [oops\n  b --> c", { mount: document.getElementById("two") });
+window.first = first;
+</script>

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Entry, Session } from "../../lib/model";
 import { Transcript } from "./Transcript";
 
@@ -28,6 +28,48 @@ const mount = (s: Session) => {
 
 const frame = () => act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
 const notice = (text: string): Entry => ({ type: "notice", text });
+
+// jsdom has no ResizeObserver and no layout: rows report the height set here
+// for their index, and the test says when the observer fires, as a browser
+// does only when a painted size changes.
+const painted = new Map<number, number>();
+class FakeResizeObserver {
+  static all: FakeResizeObserver[] = [];
+  nodes = new Set<Element>();
+  constructor(private cb: ResizeObserverCallback) {
+    FakeResizeObserver.all.push(this);
+  }
+  observe(n: Element) {
+    this.nodes.add(n);
+  }
+  unobserve(n: Element) {
+    this.nodes.delete(n);
+  }
+  disconnect() {
+    this.nodes.clear();
+  }
+  fire() {
+    this.cb([...this.nodes].map((target) => ({ target }) as ResizeObserverEntry), this as unknown as ResizeObserver);
+  }
+}
+const fireRows = () => act(() => FakeResizeObserver.all.forEach((o) => [...o.nodes].some((n) => n.hasAttribute("data-abs")) && o.fire()));
+const withLayout = () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return painted.get(Number(this.dataset.abs)) ?? 0;
+  });
+};
+const yAt = (container: HTMLElement, abs: number) => {
+  const row = container.querySelector<HTMLElement>(`[data-abs="${abs}"]`);
+  return row ? Number(row.style.transform.match(/translateY\((-?[\d.]+)px\)/)![1]) : NaN;
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  FakeResizeObserver.all = [];
+  painted.clear();
+});
 
 describe("Transcript", () => {
   it("follows new lines while at the end", () => {
@@ -78,6 +120,43 @@ describe("Transcript", () => {
     expect(pic.getAttribute("src")).toBe("/image?s=x&p=paste-1.png");
     expect(pic.alt).toBe("paste-1.png");
     expect((container.querySelector("details") as HTMLDetailsElement).open).toBe(false);
+  });
+
+  it("keeps a measured height when a streamed entry comes as a new object of the same size", async () => {
+    withLayout();
+    // Short text the estimate puts at a few lines, painted much taller (a
+    // table, a code block): the measured height is all that places what follows.
+    const text = "x".repeat(100);
+    const tool = { type: "tool", title: "Read", status: "completed" };
+    painted.set(0, 400);
+    painted.set(1, 38);
+    const { log, container, again } = mount(session([{ type: "agent", text }, tool]));
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+    fireRows();
+    await frame();
+    expect(yAt(container, 1)).toBe(400);
+    // The next words arrive and the row keeps its size, so the observer stays quiet.
+    again(session([{ type: "agent", text: text + " more" }, tool]));
+    await frame();
+    expect(yAt(container, 1)).toBe(400);
+  });
+
+  it("measures a drawn entry again when a new object of it changes its size unseen", async () => {
+    withLayout();
+    const tool = { type: "tool", title: "Read", status: "completed" };
+    painted.set(0, 400);
+    painted.set(1, 38);
+    const { log, container, again } = mount(session([{ type: "agent", text: "a" }, tool]));
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+    fireRows();
+    await frame();
+    expect(yAt(container, 1)).toBe(400);
+    painted.set(0, 460);
+    again(session([{ type: "agent", text: "a b" }, tool]));
+    await frame();
+    expect(yAt(container, 1)).toBe(460);
   });
 
   it("asks for older entries near the top", () => {

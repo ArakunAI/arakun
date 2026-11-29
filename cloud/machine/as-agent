@@ -46,6 +46,11 @@ shift
 if [ "$program" = /opt/arakun/codex/node_modules/.bin/codex ] && [ "$*" = login ]; then
   set -- login --device-auth
 fi
-exec /usr/bin/setpriv --reuid=agent --regid=agent --init-groups \
+# The agent and the server share one small machine. A lower CPU priority keeps
+# the server answering during a build, and the higher OOM score makes the kernel
+# kill an agent, not the server, when memory runs out. Raising the score needs no
+# capability, so it holds after the drop and passes to everything the agent starts.
+echo 500 >/proc/self/oom_score_adj 2>/dev/null || true
+exec /usr/bin/nice -n 10 /usr/bin/setpriv --reuid=agent --regid=agent --init-groups \
   --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs \
   -- "$program" "$@"

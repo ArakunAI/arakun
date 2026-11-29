@@ -14,6 +14,7 @@ import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as BetaRouteImport } from './routes/beta'
 import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as NoticesRouteImport } from './routes/notices'
+import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as UsersIndexRouteImport } from './routes/users.index'
 import { Route as UsersAccountIdRouteImport } from './routes/users.$accountId'
 
@@ -42,6 +43,11 @@ const NoticesRoute = NoticesRouteImport.update({
   path: '/notices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TeamsRoute = TeamsRouteImport.update({
+  id: '/teams',
+  path: '/teams',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UsersIndexRoute = UsersIndexRouteImport.update({
   id: '/users/',
   path: '/users/',
@@ -59,6 +65,7 @@ export interface FileRoutesByFullPath {
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
+  '/teams': typeof TeamsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users/': typeof UsersIndexRoute
 }
@@ -68,6 +75,7 @@ export interface FileRoutesByTo {
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
+  '/teams': typeof TeamsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users': typeof UsersIndexRoute
 }
@@ -78,6 +86,7 @@ export interface FileRoutesById {
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
+  '/teams': typeof TeamsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users/': typeof UsersIndexRoute
 }
@@ -89,6 +98,7 @@ export interface FileRouteTypes {
     | '/beta'
     | '/machines'
     | '/notices'
+    | '/teams'
     | '/users/$accountId'
     | '/users/'
   fileRoutesByTo: FileRoutesByTo
@@ -98,6 +108,7 @@ export interface FileRouteTypes {
     | '/beta'
     | '/machines'
     | '/notices'
+    | '/teams'
     | '/users/$accountId'
     | '/users'
   id:
@@ -107,6 +118,7 @@ export interface FileRouteTypes {
     | '/beta'
     | '/machines'
     | '/notices'
+    | '/teams'
     | '/users/$accountId'
     | '/users/'
   fileRoutesById: FileRoutesById
@@ -117,6 +129,7 @@ export interface RootRouteChildren {
   BetaRoute: typeof BetaRoute
   MachinesRoute: typeof MachinesRoute
   NoticesRoute: typeof NoticesRoute
+  TeamsRoute: typeof TeamsRoute
   UsersAccountIdRoute: typeof UsersAccountIdRoute
   UsersIndexRoute: typeof UsersIndexRoute
 }
@@ -158,6 +171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NoticesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/teams': {
+      id: '/teams'
+      path: '/teams'
+      fullPath: '/teams'
+      preLoaderRoute: typeof TeamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/users/': {
       id: '/users/'
       path: '/users'
@@ -181,6 +201,7 @@ const rootRouteChildren: RootRouteChildren = {
   BetaRoute: BetaRoute,
   MachinesRoute: MachinesRoute,
   NoticesRoute: NoticesRoute,
+  TeamsRoute: TeamsRoute,
   UsersAccountIdRoute: UsersAccountIdRoute,
   UsersIndexRoute: UsersIndexRoute,
 }

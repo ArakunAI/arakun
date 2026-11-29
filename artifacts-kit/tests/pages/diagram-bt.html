@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bottom to top</title>
+<meta name="description" content="A stress page: the same graph flowing upward, with a group.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart BT
+  leaf1[Leaf one] --> mid[Middle]
+  leaf2[Leaf two] --> mid
+  mid -->|joins| top[Top]
+  subgraph g [Leaves]
+    leaf1
+    leaf2
+  end
+  side>Flag] --> top
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

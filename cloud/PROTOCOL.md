@@ -41,13 +41,25 @@ Names (devices, teams) are 1 to 100 characters.
 ## Server-side checks
 
 Every endpoint below needs a valid session, an account the operator has not
-blocked, and the user's `teams` flag; otherwise `401` (no session),
+blocked, and Teams access; otherwise `401` (no session),
 `403 {"error":"blocked"}` or `403 {"error":"teams is not enabled for this account"}`.
+An account has Teams access when the operator gave it the `teams` flag, when it
+is a member of a team or waits for approval in one, or when it has an open
+invite whose team it has not muted. So an invite is all a new member needs; only
+starting a team needs the flag. `GET /me` and sign-in list `teams` in `flags`
+whenever the account has access, by the flag or otherwise.
 Team endpoints also need membership (`404` if not a member, so a team's existence
 does not leak), and admin endpoints need `owner` or `admin` (`403`). The one
 exception is `POST /teams/<team_id>/remind`, which only a pending user may call.
 Each session may make about 600 of these requests a minute, socket opens included;
 more answer `429 {"error":"too many requests, slow down"}`.
+
+The caps below come from the plans in the Worker's config (`plans` in KV, see
+the README), so they can change without a release. An account's devices, and
+the teams it may be in to start one, come from its own plan. A team's members
+and channels come from the most generous plan among its owners. The numbers
+given are the free plan's. One limit is not a plan's: a team has at most 500
+devices, so a rotation fits in one request.
 
 ## Devices
 
@@ -75,8 +87,10 @@ more answer `429 {"error":"too many requests, slow down"}`.
   seal a team key to any of that user's devices and warns the user instead.
 - Answer: `201 { "device_id": "..." }`. Registering the same `sig_pub` again
   answers `200` with the same ID; `409` if another account has it.
-- At most 20 devices per user (`409`). v1 cannot remove a device, so every
-  device ever registered counts (see "What a hostile server can do").
+- At most as many devices per user as their plan allows, 20 on the free plan
+  (`409`). v1 cannot remove a device, so every device ever registered counts
+  (see "What a hostile server can do"). Also `409` while a team of the user's
+  has 500 devices: one rotation must fit in one request (below).
 
 `GET /users/<github_id>/devices` lists a user's devices (the user must share a team
 with the caller, or be the caller): `[{ device_id, sig_pub, enc_pub, name,
@@ -87,7 +101,7 @@ while `endorsed_by` is set; its chain cannot be checked.
 
 `GET /devices` lists the same rows for many users in one answer: the caller and
 everyone who shares a team with them, or with `?users=<github_id>,...` (at most
-1,250) only those of them. A user out of reach is left out, without an error; a
+the caller's plan's teams times its members per team, 1,250 on the free plan) only those of them. A user out of reach is left out, without an error; a
 user with no devices is listed with none. The answer is
 `[{ github_id, devices: [<as above>] }]`, by `github_id`. A client refreshing its
 teams reads this once instead of each member's list once per team. A server from
@@ -114,8 +128,10 @@ without it, `403` if it is not one of the caller's devices.
 - `POST /teams` `{ "name": "Arakun" }` → `201 { team_id, epoch: 1 }`. The caller
   becomes `owner`. The name is plaintext (it shows in invites before anyone holds
   a key). The creating device then makes the epoch-1 key and uploads an envelope
-  for each of its user's devices (below). `409` if the caller is in 50 teams
-  already.
+  for each of its user's devices (below). `409` if the caller is in as many teams
+  as their plan allows already, 50 on the free plan. `403 {"error":"starting a team is not enabled for this account"}`
+  without the `teams` flag itself: access through a team or an invite is not
+  enough to start one.
 - `GET /teams` → the caller's teams: `[{ team_id, name, role, epoch,
   rotation_pending }]`.
 - `GET /teams/<team_id>` → `{ team_id, name, epoch, keyed_epoch, roster_epoch,
@@ -148,8 +164,9 @@ without it, `403` if it is not one of the caller's devices.
    `[{ invite_id, login, invited_by_login, created_at, expires_at,
    invitee_state }]`, newest first, without expired ones (`login` is lower
    case). `invitee_state` says whether the invitee can see the invite yet:
-   `no_account` (they never signed in), `not_enabled` (signed in, but Teams is
-   not on for their account) or `ready`. Only `ready` sees it in `GET /invites`. An admin withdraws one
+   `no_account` (they never signed in; they see it once they do),
+   `not_enabled` (Teams is not on for their account: only said of a blocked
+   one, since the invite itself gives access) or `ready`. An admin withdraws one
    with `DELETE /teams/<team_id>/invites/<invite_id>` → `204`; `404` if the team
    has no such open invite.
 2. The invitee sees it in `GET /invites` → `[{ invite_id, team_id, team_name,
@@ -202,9 +219,10 @@ without it, `403` if it is not one of the caller's devices.
    parts: approve with the newest epochs, then upload the older ones for the new
    member's devices with `PUT /teams/<team_id>/envelopes`, 500 at a time. While a rotation is
    pending, the rotation then covers the new member too. `409` if the team has no
-   key yet, has 25 members already, or its newest key or the new member's devices
+   key yet, has as many members as its plan allows already, the new member's
+   devices would take it past 500, or its newest key or the new member's devices
    changed since the admin read them (fetch them again and retry). `403` if the
-   caller stopped being an owner or admin, lost the session or the flag, or was
+   caller stopped being an owner or admin, lost the session, or was
    blocked while the approval ran; nobody is added then. `.../reject` `{ "request_id": "..." }`
    drops that request: `204`, or `409` if the request is no longer that one.
 
@@ -266,7 +284,7 @@ An envelope carries one epoch's team key to one device:
   An upload replaces an envelope for the same (device, epoch) only if the same
   device sent the old one, or its sender is no longer an admin's device. `stored`
   counts what was written: a device that made a new key and sees fewer than it sent
-  must fetch the key in use. At most 25 members per team, so a rotation fits in one
+  must fetch the key in use. A team has at most 500 devices, so a rotation fits in one
   request.
 - `GET /teams/<team_id>/envelopes` (with `X-Arakun-Device`) returns the caller
   device's envelopes for every epoch, oldest first. Each is the envelope as it was
@@ -313,8 +331,8 @@ when they see `rotation_pending`, so against such a server that window remains.
 An owner changes a member's role, their own included:
 `PUT /teams/<team_id>/members/<github_id>` `{ "role": "owner" | "admin" | "member" }`
 → `200 { github_id, role }`. Setting the role a member has answers `200` too. `403` if
-the caller is not an owner, or stopped being one, lost the session or the flag
-while the change ran; nothing changes then. `404` if the person is not a member,
+the caller is not an owner, or stopped being one, lost the session or was
+blocked while the change ran; nothing changes then. `404` if the person is not a member,
 `400` for another role. A team always keeps an owner: a change that would leave it
 without one answers `409`, checked as it is written, so two owners who step down at
 once cannot both pass. To hand a team over, an owner makes the other person an
@@ -327,12 +345,91 @@ that have not opened them yet, and an admin's device
 seals those epochs again (see Envelopes). A promoted admin's devices make keys,
 rotations and approvals from then on.
 
+## Membership log
+
+Not served yet. This is the format the Worker and the clients adopt next
+([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they do, the rules
+above hold and the server's rows are all there is.
+
+Each team keeps a log of who is in it and with which role. Every change to that is
+an entry signed by a device, and every entry chains to the one before it. A
+client replays the log from the team's start and trusts a member, a role or a
+member's first device only when the log supports it, so a server cannot add one
+on its own.
+
+An entry:
+
+```json
+{ "v": 1, "team_id": "...", "seq": 4, "prev": "<hash of entry 3>", "at": 1795000000,
+  "by": <github_id>, "device": "<device_id>", "kind": "add", "subject": <github_id>,
+  "role": "member", "first_device": "<device_id>", "first_enc_pub": "...",
+  "sig": "..." }
+```
+
+- `seq` is 0 for the first entry and one more for each entry after it. `prev` is
+  the hash of the entry before, and empty for the first. An entry's hash is
+  base64url of SHA-256 over the text it signs (below). The signature is not
+  hashed: anyone can make a second valid ECDSA signature of the same text, and
+  that must not make a second log.
+- `by` is the signer's `github_id` and `device` the signing device. `at` is the
+  signer's clock, for display only.
+- `sig` = ECDSA by `device` over the UTF-8 bytes of
+  `arakun-teams/v1/log|<team_id>|<seq>|<prev>|<at>|<by>|<device>|<kind>|<subject>|<role>|<first_device>|<first_enc_pub>`,
+  with an empty string for a field the entry has none of.
+- `first_device` and `first_enc_pub` pin the subject's first device by both its
+  keys. Its ID covers only its `sig` key, and nothing else signs a first device's
+  `enc` key, so without `first_enc_pub` a server could list the pinned device
+  with an `enc` key of its own and receive the team keys sealed to it.
+- `device` must be a device of `by` that chains by endorsement (see Devices) to
+  `by`'s first device as the log pinned it: the `first_device` of the `create` or
+  `add` that let them in, with the pinned `enc_pub`. For a `create`, it is the
+  entry's own first device. A first device listed by the server but not pinned
+  by the log, or listed with another `enc_pub`, does not count.
+
+The kinds, and what each needs of the team as the entries before it leave it:
+
+| `kind` | `subject` | `role` | `first_device`, `first_enc_pub` | Who signs, and when |
+|---|---|---|---|---|
+| `create` | the signer | `owner` | the signer's | only entry 0, which every log starts with |
+| `add` | not a member | `member` | the new member's | an owner or admin; an approval |
+| `remove` | a member, not the signer | none | none | an owner or admin; an owner only for an owner |
+| `leave` | the signer | none | none | any member but the last owner |
+| `role` | a member, the signer included | any | none | an owner; the team keeps an owner |
+
+An entry without a field the table asks for, with one it says none of, or with
+any field not shown above, is refused: nothing outside the signed text may ride
+along.
+
+A client keeps the head it last checked (`seq` and hash) for each team and
+refuses a log that does not hold it: one that ends before it was rolled back, and
+one whose entry at that `seq` has another hash was forked. It shows either as an
+error on the team, not as a change of members.
+
+The 25-member cap does not bound the log: every role change, and every member who
+leaves and comes back, adds an entry. So a team's log holds at most 10,000
+entries, and a change that would add one more is refused (`409`) until a later
+version adds checkpoints signed by an owner. An entry is about 400 bytes, so a
+full log is about 4 MB. A client reads it in pages of entries after a `seq`, keeps
+the state it replayed with the pinned head, and reads only what came after that
+head. Only a client that joins, or one that lost its local state, replays the
+whole log.
+
+Devices stay outside the log. A member's later devices chain to the first device
+the log pinned, as before; revoking a device
+([#374](https://github.com/ArakunHQ/arakun/issues/374)) will add its own entries.
+
+A team made before the log has none. An owner moves it onto the log by signing the
+roster as it is: a `create` for themselves, an `add` for each other member with
+the first device they review, and a `role` for each member who is not a `member`.
+Until then, its members are what the server says, as in v1.
+
 ## Channels and messages
 
 - `POST /teams/<team_id>/channels` `{ "channel_id": "<ulid>", "name_ct": Sealed }`
   (admin) → `201 { channel_id }`. Names are encrypted with the team key
   (`Sealed`, below), of the epoch a message would use now (`400` otherwise). At
-  most 500 channels per team; `409` for that or an ID in use.
+  most as many channels per team as its plan allows; `409` for that or an ID in
+  use.
 - `PUT /teams/<team_id>/channels/<channel_id>` `{ "name_ct": Sealed }` (admin) →
   `200 { channel_id }` seals a channel's name again, with the same rule on its
   epoch, or renames it. `404` if the team has no such channel, `409` if the
@@ -459,15 +556,14 @@ parameter, and every socket counts. Frames are JSON text:
     the GitHub IDs with a counted socket open on this channel, sorted, each once.
     A new counted socket gets one right away. A quiet socket is not listed, gets
     no presence frames, and its opening and closing send none. A socket whose
-    session ended, or whose user is no longer a member, lost the `teams` flag or
-    was blocked, gets none and is not listed. Clients ignore a `type` they don't know.
+    session ended, or whose user is no longer a member or was blocked, gets none and is not listed. Clients ignore a `type` they don't know.
 - A frame is at most 96 KiB. Each device may send about 60 messages every 10
   seconds; more are refused. The count is kept in each Cloudflare location on its
   own and catches up with a delay, so a few more can get through.
 - The server closes a socket with `4403` when its user is removed. On every
   message it also checks each socket on the channel, sender and recipients: one
-  whose session ended (logout or expiry), whose user is no longer a member, lost
-  the `teams` flag or was blocked is closed with `4403` and gets nothing more. A socket that
+  whose session ended (logout or expiry), whose user is no longer a member or
+  was blocked is closed with `4403` and gets nothing more. A socket that
   opened while a message was being checked, too late for that check, gets `4503`
   instead of the message: the client opens a new socket and reads the history.
 

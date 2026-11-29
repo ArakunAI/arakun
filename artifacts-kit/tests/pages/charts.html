@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charts that are hard to draw</title>
+<meta name="description" content="Empty data, one point, negatives, long labels, many categories and bad specs, to see that nothing breaks.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+// Every case that must not break the layout, side by side. Two of them are
+// wrong on purpose: they show the error panel and fill `arakun.errors`.
+const { chart, dashboard } = arakun;
+const many = Array.from({ length: 60 }, (_, i) => `Day ${i + 1}`);
+const wave = (k, a = 40, b = 60) => many.map((_, i) => Math.round(b + a * Math.sin(i / k) + (i * 7) % 11));
+const six = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"];
+
+dashboard({ title: "Charts that are hard to draw", columns: 3 }, [
+  { type: "bar", title: "No data", labels: [], series: [] },
+  { type: "line", title: "One point", labels: ["Today"], series: [{ name: "Deploys", data: [42] }] },
+  { type: "bar", title: "Only zeros", labels: ["Mon", "Tue", "Wed"], series: [{ name: "Errors", data: [0, 0, 0] }] },
+  { type: "bar", title: "Negative values", unit: "%", labels: ["Q1", "Q2", "Q3", "Q4"], series: [{ name: "Growth", data: [12, -8, 4.5, -15] }] },
+  { type: "bar", title: "Grouped, with a negative", labels: ["North", "South", "East"], series: [{ name: "2025", data: [40, -12, 22] }, { name: "2026", data: [52, 9, -6] }] },
+  { type: "bar", stacked: true, title: "Stacked both ways", unit: "$", labels: ["Jan", "Feb", "Mar", "Apr"], series: [{ name: "Sales", data: [120, 140, 90, 160] }, { name: "Refunds", data: [-20, -35, -10, -25] }, { name: "Upgrades", data: [30, 20, 45, 25] }] },
+  { type: "bar", title: "A very long title that goes on and on about what the chart shows until it has to wrap or be cut somewhere", labels: ["A category with a very long name indeed", "Another category whose name is also long", "Short", "The longest category name anybody has ever put under a bar"], series: [{ name: "Count", data: [12, 30, 18, 24] }] },
+  { type: "bar", horizontal: true, title: "Long labels, horizontal", labels: ["A category with a very long name indeed", "Another category whose name is also long", "Short", "The longest category name anybody has ever put under a bar"], series: [{ name: "Count", data: [12, 30, 18, 24] }] },
+  { type: "bar", title: "Sixty categories", labels: many, series: [{ name: "Requests", data: wave(5) }] },
+  { type: "line", title: "Sixty points, six series", labels: many, series: six.map((name, i) => ({ name, data: wave(4 + i, 30, 40 + i * 45) })) },
+  { type: "area", stacked: true, title: "Stacked area", labels: many.slice(0, 24), series: six.slice(0, 3).map((name, i) => ({ name, data: wave(3 + i, 20, 50).slice(0, 24) })) },
+  { type: "area", title: "Area with gaps", labels: many.slice(0, 12), series: [{ name: "Uptime", data: [99, 98, null, 97, 99, 99, null, null, 96, 98, 99, 99] }] },
+  { type: "line", title: "Six series, few points", labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"], series: six.map((name, i) => ({ name, data: [10, 14, 12, 18, 21, 19].map((v) => v + i * 9) })) },
+  { type: "line", title: "One emphasized", labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"], series: six.slice(0, 4).map((name, i) => ({ name, emphasis: i === 2, data: [10, 14, 12, 18, 21, 19].map((v) => v + i * 9) })) },
+  { type: "bar", horizontal: true, stacked: true, title: "Big numbers", unit: "$", labels: ["EMEA", "Americas", "APAC"], series: [{ name: "New", data: [1250000, 2400000, 830000] }, { name: "Renewal", data: [3100000, 4250000, 1900000] }] },
+  { type: "pie", title: "Nine parts fold to six", labels: ["A", "B", "C", "D", "E", "F", "G", "H", "I"], series: [{ data: [30, 22, 14, 9, 8, 6, 5, 4, 2] }] },
+  { type: "pie", title: "A pie of zeros", labels: ["A", "B"], series: [{ data: [0, 0] }] },
+  { type: "bar", horizontal: true, title: "Sixty rows", labels: many, series: [{ name: "Requests", data: wave(7) }], height: 260 },
+  { type: "radar", title: "A type the kit does not have", labels: ["A"], series: [{ data: [1] }] },
+  { type: "bar", title: "A value that is no number", labels: ["A", "B"], series: [{ name: "Count", data: [1, "many"] }] },
+]);
+</script>

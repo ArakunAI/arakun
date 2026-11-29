@@ -9,7 +9,8 @@ import type {
   BetaPlatform,
   BetaSignup,
   ClosedAnswer,
-  CloudRequest,
+  AccessKind,
+  AccessRequest,
   FlagsAnswer,
   GitHubAccount,
   LogPage,
@@ -23,7 +24,7 @@ import type {
   UserPage,
 } from "./types";
 
-export type RequestStatus = CloudRequest["status"];
+export type RequestStatus = AccessRequest["status"];
 
 /// A query string from the values that are set, with its "?".
 function search(params: Record<string, string | number | undefined>): string {
@@ -38,10 +39,10 @@ export const meQuery = queryOptions({
   queryFn: () => api<Me>("GET", "me"),
 });
 
-export const requestsQuery = (status?: RequestStatus) =>
+export const requestsQuery = (kind: AccessKind, status?: RequestStatus) =>
   queryOptions({
-    queryKey: ["requests", status ?? "all"],
-    queryFn: () => api<CloudRequest[]>("GET", `cloud/requests${search({ status })}`),
+    queryKey: ["requests", kind, status ?? "all"],
+    queryFn: () => api<AccessRequest[]>("GET", `${kind}/requests${search({ status })}`),
   });
 
 export type SignupStatus = BetaSignup["status"];
@@ -111,18 +112,18 @@ function useAccountChange<V, T>(
   });
 }
 
-/// Grants a cloud access request and the `cloud` flag with it.
-export function useGrant() {
+/// Grants a request and the kind's flag with it.
+export function useGrant(kind: AccessKind) {
   return useAccountChange(
-    (accountId: number) => api<CloudRequest>("PUT", `cloud/requests/${accountId}/grant`),
+    (accountId: number) => api<AccessRequest>("PUT", `${kind}/requests/${accountId}/grant`),
     (accountId) => accountId,
     [REQUESTS, USERS],
   );
 }
 
-export function useDecline() {
+export function useDecline(kind: AccessKind) {
   return useAccountChange(
-    (accountId: number) => api<CloudRequest>("PUT", `cloud/requests/${accountId}/decline`),
+    (accountId: number) => api<AccessRequest>("PUT", `${kind}/requests/${accountId}/decline`),
     (accountId) => accountId,
     [REQUESTS],
   );

@@ -137,7 +137,7 @@ if (new URLSearchParams(location.search).has("account")) {
   const hour = 3_600_000;
   const answers: Record<string, unknown> = {
     "/cloud/access": { status: "none", requested_at: null, decided_at: null, retry_at: null },
-    "/cloud/machines": [{ label: "abcdefghijklmnop", name: "Cloud", running: false, snapshot: true, last_active: Date.now() - 1_800_000, task_ms: 2 * hour, stopped: "task_cap" }],
+    "/cloud/machines": [{ label: "abcdefghijklmnop", name: "Cloud", running: false, snapshot: true, last_active: Date.now() - 1_800_000, task_ms: 2 * hour, stopped: "task_cap", run_limit_minutes: 120, run_limit_default: true }],
     "/cloud/usage": { month: "2026-11", used_ms: 6.5 * hour, allowance_ms: 20 * hour, left_ms: 13.5 * hour, task_cap_ms: 2 * hour, stopped: null, message: null },
   };
   const real = fetch;

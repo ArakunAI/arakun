@@ -660,6 +660,27 @@ pub struct CloudMachine {
     pub snapshot: bool,
     #[serde(default)]
     pub stopped: Option<String>,
+    /// How long one task may run before it sleeps, in minutes: `Some(None)`
+    /// for no limit, when only the month's hours stop it. `None` from a
+    /// service that does not say, which has no choice to offer.
+    #[serde(default, deserialize_with = "present")]
+    pub run_limit_minutes: Option<Option<u32>>,
+    /// The run limit is the plan's, because the owner has not chosen one.
+    #[serde(default)]
+    pub run_limit_default: bool,
+}
+
+/// The run limits an owner may choose for a cloud environment, in minutes,
+/// `None` being no limit. The service refuses any other.
+pub const RUN_LIMITS: [Option<u32>; 5] = [Some(60), Some(120), Some(240), Some(480), None];
+
+/// A field that may be null, told apart from one left out.
+fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
 }
 
 /// This UTC month's awake time of the account's cloud environments, as
@@ -691,16 +712,25 @@ pub fn cloud_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
 /// Asks the operator for access, with what the account would use it for
 /// (left out when empty). The operator grants the `cloud` flag by hand.
 pub fn ask_cloud_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/cloud/access", reason)
+}
+
+/// Where the account stands with Teams, as `GET /teams/access` answers, in
+/// the shape of cloud access. "granted" also for an account a team took in.
+pub fn teams_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
+    get(base, session, "/teams/access", SMALL_LIMIT)
+}
+
+/// Asks the operator for Teams, as `ask_cloud_access` asks for cloud
+/// environments. The operator grants the `teams` flag by hand.
+pub fn ask_teams_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/teams/access", reason)
+}
+
+fn ask_access(base: &str, session: &str, path: &str, reason: &str) -> Result<CloudAccess, Error> {
     let reason = reason.trim();
     let body = (!reason.is_empty()).then(|| serde_json::json!({ "reason": reason }));
-    let (status, answer) = send(
-        base,
-        "POST",
-        "/cloud/access",
-        Some(session),
-        body,
-        SMALL_LIMIT,
-    )?;
+    let (status, answer) = send(base, "POST", path, Some(session), body, SMALL_LIMIT)?;
     json(status, &answer)
 }
 
@@ -754,6 +784,20 @@ pub fn cloud_machine_act(
         CloudAct::Sleep => act(base, session, "POST", &format!("{path}/sleep")),
         CloudAct::Remove => act(base, session, "DELETE", &path),
     }
+}
+
+/// Chooses how long one task may run on a cloud environment, in minutes or
+/// `None` for no limit, and answers its state with the new limit.
+pub fn set_cloud_run_limit(
+    base: &str,
+    session: &str,
+    label: &str,
+    minutes: Option<u32>,
+) -> Result<CloudMachine, Error> {
+    let path = format!("/cloud/machines/{}/run-limit", path_part(label)?);
+    let body = serde_json::json!({ "minutes": minutes });
+    let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), SMALL_LIMIT)?;
+    json(status, &answer)
 }
 
 /// A Linear account linked to this Arakun account, as `/linear/link` answers.
@@ -1733,6 +1777,25 @@ mod tests {
     }
 
     #[test]
+    fn teams_access_is_asked_on_its_own_path() {
+        let answer = r#"{"status": "pending", "requested_at": 5, "decided_at": null, "retry_at": null, "github": true}"#;
+        let (base, rx) = serve(201, answer);
+        assert_eq!(ask_teams_access(&base, "s", "").unwrap().status, "pending");
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("POST /teams/access HTTP/1.1\r\n")
+        );
+        let (base, rx) = serve(200, answer);
+        assert_eq!(teams_access(&base, "s").unwrap().requested_at, Some(5));
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("GET /teams/access HTTP/1.1\r\n")
+        );
+    }
+
+    #[test]
     fn a_missing_github_account_is_its_own_error() {
         let (base, _rx) = serve(
             200,
@@ -1809,6 +1872,51 @@ mod tests {
             ))
         );
         assert!(cloud_machine_act(&base, "s", "../admin", CloudAct::Remove).is_err());
+    }
+
+    #[test]
+    fn a_cloud_machine_tells_no_run_limit_from_one_not_said() {
+        let machine = |extra: &str| -> CloudMachine {
+            serde_json::from_str(&format!(
+                r#"{{"label": "abcdefghijklmnop", "name": "Cloud", "running": true{extra}}}"#
+            ))
+            .unwrap()
+        };
+        let old = machine("");
+        assert_eq!(old.run_limit_minutes, None);
+        assert!(!old.run_limit_default);
+        let none = machine(r#", "run_limit_minutes": null, "run_limit_default": false"#);
+        assert_eq!(none.run_limit_minutes, Some(None));
+        let plan = machine(r#", "run_limit_minutes": 120, "run_limit_default": true"#);
+        assert_eq!(plan.run_limit_minutes, Some(Some(120)));
+        assert!(plan.run_limit_default);
+    }
+
+    #[test]
+    fn a_run_limit_is_put_at_its_machine_and_answers_its_state() {
+        for (minutes, sent) in [
+            (Some(240), serde_json::json!({ "minutes": 240 })),
+            (None, serde_json::json!({ "minutes": null })),
+        ] {
+            let answer = serde_json::json!({
+                "label": "abcdefghijklmnop", "name": "Cloud", "running": false,
+                "run_limit_minutes": minutes, "run_limit_default": false,
+            });
+            let (base, rx) = serve(200, answer.to_string().leak());
+            let m = set_cloud_run_limit(&base, "s", "abcdefghijklmnop", minutes).unwrap();
+            assert_eq!(m.run_limit_minutes, Some(minutes));
+            let req = rx.recv().unwrap();
+            assert!(
+                req.starts_with("PUT /cloud/machines/abcdefghijklmnop/run-limit HTTP/1.1\r\n"),
+                "{req}"
+            );
+            let body: serde_json::Value =
+                serde_json::from_str(req.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+            assert_eq!(body, sent);
+        }
+        let (base, _rx) = serve(400, r#"{"error": "expected a run limit"}"#);
+        assert!(set_cloud_run_limit(&base, "s", "abcdefghijklmnop", Some(30)).is_err());
+        assert!(set_cloud_run_limit(&base, "s", "../admin", None).is_err());
     }
 
     #[test]

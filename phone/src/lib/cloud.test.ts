@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Access, accessLine, canAsk, type CloudMachine, hours, machineLine, type Usage, usageLine } from "./cloud";
+import { type Access, accessLine, canAsk, type CloudMachine, hours, limitLabel, machineLine, type Usage, usageLine } from "./cloud";
 
 const access = (status: Access["status"], retry_at: number | null = null): Access => ({ status, requested_at: 1, decided_at: null, retry_at });
 const machine = (over: Partial<CloudMachine> = {}): CloudMachine => ({
@@ -50,5 +50,21 @@ describe("cloud", () => {
     const used = usage({ stopped: "allowance_used", message: "This account used its 20 hours of cloud time for this month." });
     expect(machineLine(machine({ stopped: "allowance_used" }), used)).toBe(used.message);
     expect(machineLine(machine({ stopped: "held" }), null)).toContain("Stopped");
+  });
+
+  it("says a stop at the task cap with the machine's own run limit, not the plan's", () => {
+    expect(machineLine(machine({ stopped: "task_cap", run_limit_minutes: 480, run_limit_default: false }), usage())).toBe(
+      "Stopped after 8 hours, the most one task may run. Wake it to go on.",
+    );
+    expect(machineLine(machine({ stopped: "task_cap", run_limit_minutes: 45, run_limit_default: true }), null)).toContain("Stopped after 45 minutes");
+    // No limit now: it stopped at the one it had before.
+    expect(machineLine(machine({ stopped: "task_cap", run_limit_minutes: null, run_limit_default: false }), usage())).toBe(
+      "Stopped at its run limit. Wake it to go on.",
+    );
+  });
+
+  it("labels run limits", () => {
+    expect([60, 120, 240, 480, null].map(limitLabel)).toEqual(["1 h", "2 h", "4 h", "8 h", "No limit"]);
+    expect(limitLabel(45)).toBe("45 min");
   });
 });

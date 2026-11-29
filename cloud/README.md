@@ -49,8 +49,8 @@ cloud/
                         PUT|DELETE /admin/users/<account_id>/block,
                         PUT /admin/users/<account_id>/plan, GET /admin/machines,
                         POST /admin/notices, DELETE /admin/notices/<id>,
-                        GET /admin/cloud/requests,
-                        PUT /admin/cloud/requests/<account_id>/grant|decline,
+                        GET /admin/cloud|teams/requests,
+                        PUT /admin/cloud|teams/requests/<account_id>/grant|decline,
                         GET /admin/cloud/machines,
                         POST /admin/cloud/machines/<label>/sleep,
                         PUT|DELETE /admin/cloud/stop,
@@ -63,8 +63,8 @@ cloud/
   src/admin_log.ts      the admin log: record() and GET /admin/log
   src/beta.ts           sign-ups for the phone app betas: GET /beta, POST /beta/<platform>,
                         and the operator's side of them
-  src/cloud_access.ts   requests for cloud access: GET|POST /cloud/access, and the
-                        operator's side of them
+  src/access_requests.ts requests for cloud access and Teams: GET|POST /cloud/access,
+                        GET|POST /teams/access, and the operator's side of them
   src/cloud_machine.ts  the CloudMachine Durable Object: one container running
                         arakun-server per cloud machine, its key, start, sleep and wake
   src/cloud_machines.ts the account's cloud machines: /cloud/machines, /cloud/usage,
@@ -235,9 +235,12 @@ their own IDs kept their GitHub ID as their account ID; a new account gets a ran
 from 2^32 to 2^53, so it is never also a GitHub ID. The app, the phone and the teams
 API still call the account ID `github_id`, the name it had before; `/auth/github` and
 `/me` answer it as `account_id` too.
-Flags are set per user on the server, and every team endpoint checks the `teams`
-flag there. Anyone can sign in. If the `flags` that `/me` answers do not include
-`teams` (there may be other flags), every team endpoint answers `403`.
+Flags are set per user on the server. Anyone can sign in. Every team endpoint checks
+for Teams access: the `teams` flag, or a team the account is in, waits for approval
+in, or has an open invite from. Only starting a team needs the flag itself, so the
+operator flags the people who start teams and the teams invite the rest. `/me` lists
+`teams` in `flags` whenever the account has access (there may be other flags); without
+it, every team endpoint answers `403`.
 
 ## Development
 
@@ -569,7 +572,7 @@ Everything is tuned in KV without redeploying:
 
 | Key | Value | Effect |
 |---|---|---|
-| `plans` | `{"free":{"machines","phones","burst","daily","frame","cloudMinutes","cloudTaskMinutes"}, "<plan>":{…}}` | Machines an account may register, then per machine: devices at once, frames per second, frames per UTC day, bytes per frame; then the minutes its cloud machines may be awake in a UTC month and in one task (see Cloud machines). Each object rereads it every minute. An account is on `free` until the operator sets another plan. `free` (10 machines, 5 devices, 100 frames per second, 100,000 per day, 256 KiB frames, 20 cloud hours a month and 2 a task) and `internal` (for the team: 50 machines, 10 devices, 500 frames per second, 1,000,000 per day, 1 MiB frames, 200 cloud hours and 8 a task) are built in, and KV overrides their fields; any other name KV does not have is the free plan |
+| `plans` | `{"free":{"machines","phones","burst","daily","frame","cloudMinutes","cloudTaskMinutes","teamDevices","teams","teamMembers","teamChannels"}, "<plan>":{…}}` | Machines an account may register, then per machine: devices at once, frames per second, frames per UTC day, bytes per frame; then the minutes its cloud machines may be awake in a UTC month and in one task (see Cloud machines); then for Teams: the devices an account may register, the teams it may be in to start one, and a team's members and channels (from the most generous plan among its owners; a team never takes more than 500 devices, one rotation's worth). Each object rereads it every minute. An account is on `free` until the operator sets another plan. `free` (10 machines, 5 devices, 100 frames per second, 100,000 per day, 256 KiB frames, 20 cloud hours a month and 2 a task; Teams: 20 devices, 50 teams, 25 members and 500 channels) and `internal` (for the team: 50 machines, 10 devices, 500 frames per second, 1,000,000 per day, 1 MiB frames, 200 cloud hours and 8 a task; Teams: 30 devices, 100 teams, 50 members and 1,000 channels) are built in, and KV overrides their fields; any other name KV does not have is the free plan |
 | `disabled` | `true` or a message | Both sockets close with `bye` `disabled` and the message (`message`); a plain request to them answers 503 with it |
 | `cloud_stopped` | `true` or a message | Every cloud machine sleeps at its next check and no wake starts one; the message is what owners read. `PUT /admin/cloud/stop` sets it and stops them at once |
 
@@ -675,8 +678,9 @@ cookie.
 
 ## Granting flags
 
-Flags are granted to an account, by its account ID. Keep the list of pilot users out
-of this repository: type the IDs on the command line when you grant them. To grant
+Flags are granted to an account, by its account ID. For Teams, grant `teams` only to
+the people who start a team: whoever they invite has access through the invite. Keep
+the list of pilot users out of this repository: type the IDs on the command line when you grant them. To grant
 one to a person by GitHub user, look up their GitHub ID, which is public, and ask for
 their account: `PUT /admin/github/<github_id>` answers `{account_id, github_id,
 created}`, and makes the account first if they never signed in. Its login is then
@@ -839,7 +843,7 @@ account asks for it rather than getting it at sign-in. The app calls
 `POST /cloud/access`; the request keeps what GitHub's public profile said about the
 account then (when it was made, public repositories, followers, following) for the
 review. One request per GitHub account. A declined account may ask again after
-30 days (`DECLINE_COOLDOWN_DAYS` in `src/cloud_access.ts`). Revoking the `cloud`
+30 days (`DECLINE_COOLDOWN_DAYS` in `src/access_requests.ts`). Revoking the `cloud`
 flag of a granted account lets it ask again; to keep someone out, block the account.
 
 Asking needs a GitHub account linked to the Arakun account, since the review reads
@@ -848,7 +852,8 @@ make again. Making or waking a cloud environment needs one too, and so does Line
 delegation: linking a Linear account, and an issue reaching the delegator's computer.
 Without one the answer is a 403 with `{"error": "github required"}`, and
 `GET /cloud/access` says `"github": false`; the app then offers to link GitHub in
-Settings › Account. The phone, Teams and paid plans don't need it.
+Settings › Account. The phone, Teams and paid plans don't need it, but asking for
+Teams does, for the same review.
 
 With `CLOUD_REQUESTS_WEBHOOK` set, each new request is posted to that Discord
 webhook: the login, the GitHub ID, the account's age, public repositories and
@@ -866,6 +871,18 @@ auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<yo
 auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<you>"}' \
   "https://<host>/admin/cloud/requests/<account_id>/decline"
 ```
+
+## Teams access
+
+Teams works for an account with the `teams` flag, or one a team took in (an
+invite, a member or a pending approval). An account with neither asks for it the
+way it asks for cloud access, with the same code and rules: `GET|POST /teams/access`
+in the app, its own table (`teams_access_requests`), a GitHub account linked, 30
+days after a decline. A grant sets the `teams` flag. An account that joins a team
+reads as granted and need not ask. New requests go to the same
+`CLOUD_REQUESTS_WEBHOOK`, as "Teams access request". The admin panel lists them
+under Teams access; with curl, the routes are those of cloud access under
+`/admin/teams/requests`.
 
 ## Cloud machines
 
@@ -957,8 +974,15 @@ access there.
   root's capabilities whatever its user, as Cloudflare says of the
   `durable_object` policy; the object runs `arakun-server status`, `rm` and
   `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  Agents run at a lower CPU priority (`nice` 10) and with an OOM score of 500,
+  so a build cannot stall the server and the kernel kills an agent, not the
+  server, when memory runs out.
 - **Size.** 1 vCPU, 6 GiB and 20 GB of disk (`INSTANCE`), the most disk an
   account gets and a snapshot holds.
+- **Tools.** Besides git and ripgrep, the image has a C toolchain
+  (`build-essential`, `pkg-config`), Python 3 with `pip` and `venv`, `jq`, `zip`,
+  `unzip`, `xz`, `file` and `ssh-keygen`. `agent` cannot install packages, so a
+  Python package goes into a venv and other tools into its home folder.
 - **Metering** (`src/cloud_meter.ts`). The clock runs from a container's start
   to the stop after its snapshot, and not while it sleeps. Each check adds the
   time to the account's row in `cloud_usage` for the UTC month; a container that
@@ -968,9 +992,14 @@ access there.
     `cloudMinutes` this month (20 hours on `free`). It wakes again next month,
     or once the plan has more.
   - `task_cap`: one task, a stretch awake from a wake to the sleep, ran the
-    plan's `cloudTaskMinutes` (2 hours on `free`). A device at the door does not
-    wake it after that, or a phone left open would start the next task at once;
-    the owner's `POST /cloud/machines/<label>/wake` does.
+    machine's run limit. The owner chooses it with
+    `PUT /cloud/machines/<label>/run-limit`: 60, 120, 240 or 480 minutes, or
+    `null` for no limit, when only the allowance ends a task. Until they choose,
+    it is the plan's `cloudTaskMinutes` (2 hours on `free`). A new limit counts
+    for a task that runs: a lower one stops it at the next check if it already
+    ran that long. A device at the door does not wake it after the cap, or a
+    phone left open would start the next task at once; the owner's
+    `POST /cloud/machines/<label>/wake` does.
   - `held` and `stopped_all`: the operator's switches, for one account and for
     everyone (below).
 
@@ -979,12 +1008,12 @@ access there.
   The allowance and the paid rate past it are not decided yet; the defaults are
   the #561 rehearsal's.
 
-Only the test Worker (the top level of `wrangler.toml`) has the container and the
-`CLOUD_MACHINE` binding; production answers 503 on these routes until both are
-added under `[env.production]`, with the migration tag `v3`, and the deploy token
-may push container images. `wrangler deploy` of the test Worker builds the image
-with Docker, from the repository (`/.dockerignore` lets in what it needs); the
-tests and `wrangler dev` run without it.
+The test Worker (the top level of `wrangler.toml`) and production both have the
+container and the `CLOUD_MACHINE` binding. Production needs `CLOUD_MODEL_KEY` and
+`GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy pushes the container
+image, so the deploy token must be able to edit containers. `wrangler deploy`
+builds the image with Docker, from the repository (`/.dockerignore` lets in what
+it needs); the tests and `wrangler dev` run without it.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write) and Metadata (read), no webhook, installable by any account. Put
@@ -1009,6 +1038,9 @@ curl -fsS -X POST -H "Authorization: Bearer <session>" -H "Content-Type: applica
 curl -fsS -X POST -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/wake"
 curl -fsS -X POST -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/sleep"
 curl -fsS -X DELETE -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>"
+# how long one task may run: 60, 120, 240 or 480 minutes, or null for no limit
+curl -fsS -X PUT -H "Authorization: Bearer <session>" -H "Content-Type: application/json" \
+  -d '{"minutes":240}' "https://<host>/cloud/machines/<label>/run-limit"
 # the model credentials: which providers are set, set one, remove one
 curl -fsS -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/model"
 curl -fsS -X PUT -H "Authorization: Bearer <session>" -H "Content-Type: application/json" \
@@ -1418,11 +1450,13 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `DELETE /admin/users/<account_id>/sessions` with `ADMIN_SECRET` | Ends all the user's sessions: `200 {account_id, closed}`, with how many ended. |
 | `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `401` without a session. |
 | `POST /cloud/access` with the session, `{"reason"?: "..."}` | Asks for cloud access: `201` with the same shape, `pending`. `400` for a reason over 500 characters, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
-| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped}]`, `stopped` the limit that keeps it asleep or null. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
+| `GET /teams/access`, `POST /teams/access` with the session | The same, for Teams. `granted` also for an account a team took in. |
+| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
 | `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. `400` for a name not of 1 to 100 characters, `409` when the account has a cloud machine already or as many machines as its plan allows. |
 | `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `503` without containers. |
-| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, stopped, message}`: this UTC month's awake time, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. |
+| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, stopped, message}`: this UTC month's awake time, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. |
 | `POST /cloud/machines/<label>/sleep` | Snapshots it and stops it: `204`. |
+| `PUT /cloud/machines/<label>/run-limit`, `{"minutes": 60 \| 120 \| 240 \| 480 \| null}` | Keeps how long one task may run, `null` for no limit: `200` with its state. `400` for any other value, `404` for another account's. |
 | `DELETE /cloud/machines/<label>` | Stops it and forgets it, with its key, snapshot, registration and session: `204`. |
 | `GET /cloud/machines/<label>/model` | The providers the machine has credentials for, never the credentials: `200 [{provider, set_at}]`. |
 | `PUT /cloud/machines/<label>/model/<provider>` | Keeps the owner's credentials for `anthropic`, `bedrock`, `vertex` or `openai`: `200 {model: [{provider, set_at}], applied}`. `anthropic` and `openai` take `{"api_key"}`; `bedrock` takes `{"region", "api_key"}` or `{"region", "access_key_id", "secret_access_key", "session_token"?}`; `vertex` takes `{"region", "project_id", "credentials"}`, the JSON of a Google credentials file as an object or a string. One of `anthropic`, `bedrock` and `vertex` replaces the other two. `applied` is `false` when the machine runs and did not take them; its next start has them. `400` for a value that is missing or has spaces or line breaks, `404` for an unknown provider, `503` without `CLOUD_MODEL_KEY`. |
@@ -1447,8 +1481,8 @@ Anything else answers `404`. There is no CORS: only the desktop app calls this.
 
 ### Teams
 
-Every request below needs the session and the `teams` flag: `401` without a session,
-`403` without the flag. Team requests answer `404` to anyone who is not a member
+Every request below needs the session and Teams access (the `teams` flag, a team, a
+pending approval or an open invite): `401` without a session, `403` without access. Team requests answer `404` to anyone who is not a member
 (pending members included, except on `remind`), and "admin" ones `403` to members who are not an owner or
 admin. "Device" means the request carries `X-Arakun-Device` with one of the caller's
 devices: `400` without it, `403` if it is someone else's. `github_id`, in paths and
@@ -1456,9 +1490,9 @@ answers, is the account ID (see PROTOCOL.md), except in the answer to an invite.
 
 | Request | Who | Answer |
 | --- | --- | --- |
-| `POST /devices` `{sig_pub, enc_pub, name, endorsement}` | anyone | `201 {device_id}`, `200` if registered already. `400` for a bad key, name or endorsement; `409` if another account has the key, or past 20 devices. |
+| `POST /devices` `{sig_pub, enc_pub, name, endorsement}` | anyone | `201 {device_id}`, `200` if registered already. `400` for a bad key, name or endorsement; `409` if another account has the key, or past the plan's devices (20 on `free`), or while a team of the account has 500 devices. |
 | `GET /users/<github_id>/devices` | the user, or someone in a team with them | `200 [{device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig}]` |
-| `POST /teams` `{name}` | anyone | `201 {team_id, epoch: 1}`; the caller is the owner. `409` if the caller is in 50 teams already. |
+| `POST /teams` `{name}` | the `teams` flag | `201 {team_id, epoch: 1}`; the caller is the owner. `403` without the flag itself, `409` if the caller is in as many teams as the plan allows (50 on `free`) already. |
 | `GET /teams` | anyone | `200 [{team_id, name, role, epoch, rotation_pending}]` |
 | `GET /teams/<team_id>` | member | `200 {team_id, name, epoch, keyed_epoch, rotation_pending, members, channels}` |
 | `POST /teams/<team_id>/invites` `{github_login}` | admin | `201 {invite_id, expires_at, github_id, login, invitee_state}`, 7 days, for the GitHub user who has the login now. `404` if none has it, `502` if GitHub could not be asked, `409` if a member or pending already. |
@@ -1470,14 +1504,14 @@ answers, is the account ID (see PROTOCOL.md), except in the answer to an invite.
 | `GET /pending` | anyone | `200 [{team_id, team_name, requested_at, invited_by_login, invited_by_id, reminded_at}]`, the caller's own requests. |
 | `POST /teams/<team_id>/remind` | pending in that team | `204`, sets `reminded_at`. `429 {error, retry_at}` within an hour of the last one; `404` for anyone not pending there, members included. |
 | `GET /teams/<team_id>/pending` | admin | `200 [{github_id, login, invited_login, request_id, requested_at, reminded_at, devices}]` |
-| `POST /teams/<team_id>/pending/<github_id>/approve` `{request_id, envelopes, devices?, keyed_epoch?}` | admin, device | `200 {github_id, role: "member"}`. `400` unless there is one envelope per device of theirs and epoch with a key; `409` before the team's first key, at 25 members, or if the request, the team's key or their devices changed meanwhile. `403` if the caller lost admin, the session or the flag meanwhile. |
+| `POST /teams/<team_id>/pending/<github_id>/approve` `{request_id, envelopes, devices?, keyed_epoch?}` | admin, device | `200 {github_id, role: "member"}`. `400` unless there is one envelope per device of theirs and epoch with a key; `409` before the team's first key, at the team's members cap, past 500 devices in the team, or if the request, the team's key or their devices changed meanwhile. `403` if the caller lost admin or the session, or was blocked, meanwhile. |
 | `POST /teams/<team_id>/pending/<github_id>/reject` `{request_id}` | admin | `204`; `409` if the request changed. |
 | `PUT /teams/<team_id>/envelopes` `{envelopes}` | admin, device | `200 {stored, epoch, rotation_pending}`; `stored` counts what was written. At most 500. `409` when a new key lost to a removal, another device's key or a new member or device. |
 | `GET /teams/<team_id>/envelopes` | member, device | `200 [Envelope + made_at]`, the device's own; `made_at` is when the epoch's key first reached the team. |
 | `GET /teams/<team_id>/envelopes/stale` | admin | `200 [{device_id, epoch}]`: members' envelopes whose sender is no longer an owner's or admin's device, newest epoch first, at most 500. |
-| `PUT /teams/<team_id>/members/<github_id>` `{role}` | owner | `200 {github_id, role}`; `role` is `owner`, `admin` or `member`, the caller's own included. `404` if not a member, `409` if the team would have no owner. `403` if the caller lost the owner role, the session or the flag meanwhile. |
+| `PUT /teams/<team_id>/members/<github_id>` `{role}` | owner | `200 {github_id, role}`; `role` is `owner`, `admin` or `member`, the caller's own included. `404` if not a member, `409` if the team would have no owner. `403` if the caller lost the owner role or the session, or was blocked, meanwhile. |
 | `DELETE /teams/<team_id>/members/<github_id>` | admin, or the member themselves | `200 {epoch, rotation_pending: true}`. Their sockets close. `409` for the last owner. |
-| `POST /teams/<team_id>/channels` `{channel_id, name_ct}` | admin | `201 {channel_id}`. `409` for an ID in use or past 500 channels. |
+| `POST /teams/<team_id>/channels` `{channel_id, name_ct}` | admin | `201 {channel_id}`. `409` for an ID in use or past the team's channels cap. |
 | `PUT /teams/<team_id>/channels/<channel_id>` `{name_ct}` | admin | `200 {channel_id}`: the name sealed again with the newest key, or a new name. `409` if that key changed meanwhile. |
 | `GET /teams/<team_id>/channels/<channel_id>/ws` | member, device | `101`, the channel's socket. `426` without `Upgrade: websocket`. |
 | `GET /teams/<team_id>/channels/<channel_id>/messages?after=<seq>&limit=<n>` | member, device | `200 [{seq, at, message}]`, oldest first; `limit` 1 to 200. |

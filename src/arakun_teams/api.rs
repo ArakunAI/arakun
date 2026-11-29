@@ -303,7 +303,8 @@ pub struct Invited {
 pub enum InviteeState {
     /// They never signed in to Arakun.
     NoAccount,
-    /// Signed in, but Teams is not on for their account.
+    /// Teams is not on for their account. Servers that let an invite give
+    /// Teams say this only of a blocked account.
     NotEnabled,
     /// It shows in their Team tab.
     Ready,
