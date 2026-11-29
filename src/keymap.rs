@@ -128,7 +128,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         NAVIGATE,
-        "Search the session",
+        "Search the session, or the Marketplace",
         "Shell && !Terminal && !Browser",
         &["ctrl-f"],
         &[act!(shell::FindInChat)],

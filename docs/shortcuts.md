@@ -17,7 +17,7 @@ forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 | `Ctrl+B` | Hide or show the sidebar |
 | `Ctrl+Alt+B` | Hide or show the Workspace panel |
 | `Ctrl+Alt+S` | Switch the Workspace panel to its Session tab and back |
-| `Ctrl+F` | Search the session |
+| `Ctrl+F` | Search the session, or the Marketplace |
 | `Ctrl+Alt+1` … `Ctrl+Alt+9` | Open pin 1–9, from anywhere |
 | `Ctrl+,` | Settings |
 
