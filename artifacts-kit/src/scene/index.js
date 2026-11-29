@@ -186,7 +186,7 @@ class Stage {
        * One loop as one animated SVG document (the line rendering, from the
        * isometric view), themeable with `--iso-ink`, `--iso-ground`,
        * `--iso-accent` and `--iso-dark`.
-       * @param {{ fps?: number, width?: number, look?: string|object, ground?: boolean, tolerance?: number }} [options]
+       * @param {{ fps?: number, width?: number, look?: string, ground?: boolean, tolerance?: number }} [options]
        */
       animatedSvg: (options) => stage.animatedSvg(options),
     };

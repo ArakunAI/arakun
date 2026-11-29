@@ -193,6 +193,7 @@ test("a page can define looks, but not replace a built-in one", () => {
   assert.equal(variables("brand-blue")["--accent"], "#0b5fff");
   assert.equal(startLook({ search: "?look=brand-blue" }), "brand-blue");
   assert.throws(() => defineLook("paper", { ink: "#000000", ground: "#ffffff", accent: "#ff0000" }), /built-in/);
+  assert.throws(() => defineLook("custom", { ink: "#000000", ground: "#ffffff", accent: "#ff0000" }), /reader/);
   assert.throws(() => defineLook("Not OK", { ink: "#000000", ground: "#ffffff", accent: "#ff0000" }), /name/);
   delete LOOKS["brand-blue"];
 });

@@ -333,7 +333,8 @@ export function createChrome() {
      * calls `onDismiss`. Both close it.
      */
     panel({ label, anchor, onCancel = () => {}, onDismiss = () => {} }) {
-      const box = el("div", { class: "panel", role: "dialog", "aria-label": label, hidden: true });
+      // tabindex: a click on its padding keeps focus here, so Escape still cancels.
+      const box = el("div", { class: "panel", role: "dialog", "aria-label": label, tabindex: "-1", hidden: true });
       const close = () => {
         box.hidden = true;
       };

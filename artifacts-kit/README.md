@@ -399,7 +399,7 @@ and slides change without a fade.
 ### The looks
 
 The Look button in the bar opens a menu of every look; the reader's choice
-is kept for the next artifact. Eight ship with the kit:
+is kept for the project's other artifacts. Eight ship with the kit:
 
 | name | | |
 |---|---|---|
@@ -410,12 +410,12 @@ is kept for the next artifact. Eight ship with the kit:
 | `contrast` | dark | Black, white, yellow: high contrast. |
 | `paper` | light | White, near-black ink, teal. For documents and marketing. |
 | `sand` | light | Cream, brown ink, terracotta. |
-| `mono` | light | Off-white and near-black, no color. |
+| `mono` | light | Off-white and near-black; only charts have color. |
 
 **Your own look.** An artifact passes its colors as `look: { ink, ground,
 accent }`, which makes the look `own`, or defines named ones with
 `arakun.defineLook(name, { ink, ground, accent })` (lower-case letters,
-digits and `-`; a built-in name is refused). Each is in the Look menu, and
+digits and `-`; a built-in name and `custom` are refused). Each is in the Look menu, and
 `arakun.setLook(name)` switches to it. Colors are `"#rrggbb"`. Whether the
 look is dark follows the ground unless `dark: true` or `false` says. A
 chart takes the accent and five more colors: pass them as `series` (five
@@ -424,7 +424,9 @@ leaving out the one nearest the accent.
 
 **The reader's own look.** "Custom colors…" at the bottom of the menu sets
 the background, text and accent, with a live preview. Save (or a click
-outside the panel) keeps them as the look `custom` for every artifact,
+outside the panel) keeps them as the look `custom` for every artifact of
+the project (the browser keeps them per address, and each project's
+artifacts have their own),
 Cancel or Escape puts the old look back, and Remove forgets them.
 
 `arakun.looks` lists the names, `arakun.look` is the one in use and

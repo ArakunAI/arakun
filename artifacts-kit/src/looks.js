@@ -128,8 +128,13 @@ export function defineLook(name, colors) {
     throw new Error(`a look's name is lower-case letters, digits and "-": ${name}`);
   }
   if (isBuiltIn(name)) throw new Error(`"${name}" is a built-in look; give yours another name`);
-  const label = name === CUSTOM ? "Custom" : name[0].toUpperCase() + name.slice(1).replace(/-/g, " ");
-  LOOKS[name] = makeLook(colors, label);
+  // The reader's own look: the Look menu changes and removes it.
+  if (name === CUSTOM) throw new Error(`"${CUSTOM}" is the reader's own look; give yours another name`);
+  return register(name, makeLook(colors, name[0].toUpperCase() + name.slice(1).replace(/-/g, " ")));
+}
+
+function register(name, made) {
+  LOOKS[name] = made;
   for (const f of registry) f();
   if (name === current) applyLook(name);
   return name;
@@ -267,7 +272,7 @@ export function setLook(name, { remember = false } = {}) {
  */
 export function setCustomLook(colors, { remember = false } = {}) {
   saved();
-  defineLook(CUSTOM, colors);
+  register(CUSTOM, makeLook(colors, "Custom"));
   if (remember) {
     const { ink, ground, accent } = LOOKS[CUSTOM];
     write(CUSTOM_KEY, JSON.stringify({ ink, ground, accent }));
