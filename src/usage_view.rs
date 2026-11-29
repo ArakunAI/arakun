@@ -24,7 +24,7 @@ use crate::account::{Account, UsageMode};
 use crate::account_view;
 use crate::agent::claude_auth;
 use crate::agent::cliproxy;
-use crate::agent::context_fix::{self, FixRecord, Reach};
+use crate::agent::context_fix::{self, FixRecord, Reach, SkillScope};
 use crate::agent::plan::{self, PlanUsage, Seats};
 use crate::agent::seats;
 use crate::agent::{AgentKind, fmt_cost};
@@ -828,22 +828,23 @@ impl UsageView {
             .unwrap_or_default()
     }
 
-    /// Opens the confirm for `fix` in `project`, and counts the folders a
-    /// server fix there covers off the main thread (it asks git).
+    /// Opens the confirm for `fix` in `project`. For skills it looks up,
+    /// off the main thread (it reads folders), where each one lives: that
+    /// says which turn off in every project.
     fn ask_fix(&mut self, fix: Fix, reach: Reach, project: PathBuf, cx: &mut Context<Self>) {
         let ask = FixAsk {
             fix,
             reach,
             project,
-            folders: None,
+            scopes: None,
         };
-        if matches!(ask.fix, Fix::ServerOff { .. }) {
-            let (root, also) = (ask.project.clone(), self.folders_of(&ask.project));
+        if let Fix::SkillsOff { names } = &ask.fix {
+            let (names, cwd) = (names.clone(), ask.project.clone());
             let (fix, project) = (ask.fix.clone(), ask.project.clone());
             cx.spawn(async move |this, cx| {
-                let n = cx
+                let scopes = cx
                     .background_spawn(crate::guard::task_or_default(async move {
-                        Some(context_fix::project_folders(&root, &also).len())
+                        Some(context_fix::skill_scopes(&names, &cwd))
                     }))
                     .await;
                 let _ = this.update(cx, |v, cx| {
@@ -851,7 +852,7 @@ impl UsageView {
                         && ask.fix == fix
                         && ask.project == project
                     {
-                        ask.folders = n;
+                        ask.scopes = scopes;
                         cx.notify();
                     }
                 });
@@ -3162,7 +3163,7 @@ impl UsageView {
             }
             seg
         });
-        let place = place_text(&self.project_of(&ask.project), ask.folders);
+        let place = self.project_of(&ask.project);
         div()
             .flex()
             .flex_col()
@@ -3186,7 +3187,12 @@ impl UsageView {
                 div()
                     .text_size(px(ui::TEXT_SM))
                     .text_color(theme::text())
-                    .child(confirm_text(&ask.fix, ask.reach, &place)),
+                    .child(confirm_text(
+                        &ask.fix,
+                        ask.reach,
+                        &place,
+                        ask.scopes.as_deref(),
+                    )),
             )
             .child(
                 div()
@@ -3345,7 +3351,7 @@ impl UsageView {
             Fix::ServerOff { name, plugin } => match (r.reach, plugin) {
                 (Reach::Folder, _) => format!(
                     "The {name} server, in {}",
-                    place_text(&self.project_of(&r.cwd), Some(r.folders.len()))
+                    in_project(&self.project_of(&r.cwd))
                 ),
                 (Reach::Everywhere, Some(p)) => format!(
                     "The {} plugin, everywhere, for its {name} server",
@@ -3377,18 +3383,46 @@ struct FixAsk {
     reach: Reach,
     /// The project ([`usage_where::Project::cwd`]) it applies in.
     project: PathBuf,
-    /// How many folders a server fix there covers, once git has said.
-    folders: Option<usize>,
+    /// Where each skill of a skills fix lives, once read.
+    scopes: Option<Vec<(String, SkillScope)>>,
 }
 
-/// Where a server fix "In this project" goes: the project, and its other
-/// folders (Arakun's environments) once they are counted.
-fn place_text(project: &str, folders: Option<usize>) -> String {
-    match folders {
-        None | Some(0 | 1) => project.to_string(),
-        Some(2) => format!("{project} and its 1 environment"),
-        Some(n) => format!("{project} and its {} environments", n - 1),
+/// Where a server fix "In this project" goes: Claude Code keeps it under
+/// the main checkout, which every environment of the project shares.
+fn in_project(project: &str) -> String {
+    format!("{project} (and all its environments)")
+}
+
+/// What turning off skills reaches, by where they live: "53 are yours and
+/// turn off in every project; 3 are only in arakunhq".
+fn scopes_text(scopes: &[(String, SkillScope)], project: &str) -> String {
+    let n = |scope: SkillScope| scopes.iter().filter(|(_, s)| *s == scope).count();
+    let mut parts = Vec::new();
+    match n(SkillScope::User) {
+        0 => {}
+        1 => parts.push("1 is yours and turns off in every project".to_string()),
+        k => parts.push(format!("{k} are yours and turn off in every project")),
     }
+    match n(SkillScope::Project) {
+        0 => {}
+        1 => parts.push(format!("1 is only in {project}")),
+        k => parts.push(format!("{k} are only in {project}")),
+    }
+    match n(SkillScope::Plugin) {
+        0 => {}
+        1 => parts.push("1 comes from a plugin (turn the plugin off instead)".to_string()),
+        k => parts.push(format!(
+            "{k} come from plugins (turn the plugin off instead)"
+        )),
+    }
+    match n(SkillScope::Unknown) {
+        0 => {}
+        1 => parts.push("1 is built into Claude Code or not found, and stays on".to_string()),
+        k => parts.push(format!(
+            "{k} are built into Claude Code or not found, and stay on"
+        )),
+    }
+    parts.join("; ")
 }
 
 /// A fix or undo of "Where tokens go", running or failed.
@@ -3419,9 +3453,14 @@ fn plugin_name(id: &str) -> &str {
     id.split('@').next().unwrap_or(id)
 }
 
-/// What applying `fix` for `reach` does, said before it happens. `project`
-/// is where a server goes off "In this project" ([`place_text`]).
-fn confirm_text(fix: &Fix, reach: Reach, project: &str) -> String {
+/// What applying `fix` for `reach` in `project` does, said before it
+/// happens. `scopes`: where each skill of a skills fix lives, once read.
+fn confirm_text(
+    fix: &Fix,
+    reach: Reach,
+    project: &str,
+    scopes: Option<&[(String, SkillScope)]>,
+) -> String {
     const BACK: &str = "New sessions start without it; Undo brings it back.";
     match fix {
         Fix::PluginOff { id } => format!(
@@ -3430,9 +3469,10 @@ fn confirm_text(fix: &Fix, reach: Reach, project: &str) -> String {
             plugin_name(id)
         ),
         Fix::ServerOff { name, plugin } => match (reach, plugin) {
-            (Reach::Folder, _) => {
-                format!("Claude Code stops loading the {name} server in {project}. {BACK}")
-            }
+            (Reach::Folder, _) => format!(
+                "Claude Code stops loading the {name} server in {}. {BACK}",
+                in_project(project)
+            ),
             (Reach::Everywhere, Some(p)) => format!(
                 "The {name} server comes with the {} plugin, and Claude Code can't turn off one \
                  server of a plugin everywhere: the whole plugin goes off, in every project. \
@@ -3450,10 +3490,19 @@ fn confirm_text(fix: &Fix, reach: Reach, project: &str) -> String {
             } else {
                 ("them", "Their folders move")
             };
+            let shown: Vec<&str> = names.iter().take(5).map(String::as_str).collect();
+            let more = match names.len().saturating_sub(shown.len()) {
+                0 => String::new(),
+                k => format!(" and {k} more"),
+            };
+            let scope = scopes
+                .map(|s| scopes_text(s, project))
+                .filter(|t| !t.is_empty())
+                .map_or_else(String::new, |t| format!(" Of these, {t}."));
             format!(
-                "Claude Code stops loading {}. {folders} to skills-off, next to skills. New \
-                 sessions start without {it}; Undo brings {it} back.",
-                names.join(", ")
+                "Claude Code stops loading {}{more}.{scope} {folders} to skills-off, next to \
+                 skills. New sessions start without {it}; Undo brings {it} back.",
+                shown.join(", ")
             )
         }
         Fix::None => String::new(),
@@ -3480,27 +3529,22 @@ mod tests {
             plugin: None,
         };
         assert_eq!(fix_label(&server).as_deref(), Some("Turn off server"));
+        // "In this project" covers every environment: Claude Code keeps it
+        // under the main checkout.
         assert_eq!(
-            confirm_text(&server, Reach::Folder, "arakunhq"),
-            "Claude Code stops loading the runpod server in arakunhq. New sessions start \
-             without it; Undo brings it back."
+            confirm_text(&server, Reach::Folder, "arakunhq", None),
+            "Claude Code stops loading the runpod server in arakunhq (and all its \
+             environments). New sessions start without it; Undo brings it back."
         );
-        assert!(confirm_text(&server, Reach::Everywhere, "arakunhq").contains("every project"));
-        // The confirm says how many folders "In this project" covers.
-        let place = place_text("arakunhq", Some(7));
-        assert_eq!(place, "arakunhq and its 6 environments");
-        assert!(confirm_text(&server, Reach::Folder, &place).contains("in arakunhq and its 6"));
-        assert_eq!(
-            place_text("arakunhq", Some(2)),
-            "arakunhq and its 1 environment"
+        assert!(
+            confirm_text(&server, Reach::Everywhere, "arakunhq", None).contains("every project")
         );
-        assert_eq!(place_text("arakunhq", None), "arakunhq");
         // A plugin's server everywhere turns its plugin off: the confirm says so.
         let of_plugin = Fix::ServerOff {
             name: "plugin:linear:linear".into(),
             plugin: Some("linear@claude-plugins-official".into()),
         };
-        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunhq");
+        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunhq", None);
         assert!(text.contains("the linear plugin"), "{text}");
         assert!(text.contains("whole plugin"), "{text}");
 
@@ -3508,7 +3552,7 @@ mod tests {
             id: "posthog@claude-plugins-official".into(),
         };
         assert_eq!(fix_label(&plugin).as_deref(), Some("Turn off plugin"));
-        assert!(confirm_text(&plugin, Reach::Folder, "x").contains("the posthog plugin"));
+        assert!(confirm_text(&plugin, Reach::Folder, "x", None).contains("the posthog plugin"));
 
         let skills = |names: &[&str]| Fix::SkillsOff {
             names: names.iter().map(|n| n.to_string()).collect(),
@@ -3522,8 +3566,28 @@ mod tests {
             Some("Turn off 2 skills")
         );
         assert!(
-            confirm_text(&skills(&["loop", "triage-ci"]), Reach::Folder, "x")
+            confirm_text(&skills(&["loop", "triage-ci"]), Reach::Folder, "x", None)
                 .contains("loop, triage-ci")
+        );
+        // Skills say where each turns off; never "in this project" for all.
+        let scopes = [
+            ("loop".to_string(), SkillScope::User),
+            ("triage-ci".to_string(), SkillScope::User),
+            ("ship-pr".to_string(), SkillScope::Project),
+            ("superpowers:tdd".to_string(), SkillScope::Plugin),
+        ];
+        let text = confirm_text(
+            &skills(&["loop", "triage-ci", "ship-pr", "superpowers:tdd"]),
+            Reach::Folder,
+            "arakunhq",
+            Some(&scopes),
+        );
+        assert!(
+            text.contains(
+                "Of these, 2 are yours and turn off in every project; 1 is only in arakunhq; \
+                 1 comes from a plugin (turn the plugin off instead)."
+            ),
+            "{text}"
         );
         // Nothing Arakun can change keeps the button that opens where to look.
         assert_eq!(fix_label(&Fix::None), None);
