@@ -127,7 +127,8 @@ copy of it, rename it back, and start a version that can read it.
   (`https://github.com/o/r`, `git@host:o/r.git`, a `gh repo clone o/r` or `git clone …`
   line) or type a GitHub `o/r` to clone it and add it in one step. GitHub repositories
   are cloned with `gh` when it is installed, so private ones use its sign-in. The clone
-  goes in the folder that already holds most of your repositories, or `~/code`.
+  goes in the folder that already holds most of your repositories, or `~/code`. A
+  folder right under the root, such as `/work`, holds the clones itself.
   With a server connected, the picker also offers to clone the URL on that server,
   with its git and logins. The new folder opens in its project once the server has it.
   Each project gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…" in

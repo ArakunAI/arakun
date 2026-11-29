@@ -160,8 +160,9 @@ reach each other this way. There are two ways to use it:
   To add a folder on a server, press **Add a folder** on it in the Computers tab,
   or right-click one of its environments. Clone runs that machine's git, with its
   logins, and puts the repository in the folder that holds most of the server's
-  folders. Folders right in the home folder do not count; with none elsewhere, the
-  clone goes into `~/code`. Clone takes https and ssh addresses, not plain http, and
+  folders. A folder right under the root, such as a cloud machine's `/work`, holds
+  the clones itself (`/work/<repo>`). Folders right in the home folder do not count;
+  with none elsewhere, the clone goes into `~/code`. Clone takes https and ssh addresses, not plain http, and
   gives up after 20 minutes. Add offers a folder the server already has, as
   `arakun server add` does. The app keeps what pairing gave it in `servers.json`
   next to its state, which only your user can read: a server's address, with the token
