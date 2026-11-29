@@ -852,7 +852,9 @@ impl UsageView {
                         && ask.fix == fix
                         && ask.project == project
                     {
-                        ask.scopes = scopes;
+                        // A failed lookup still lets the fix go ahead,
+                        // without the scope summary.
+                        ask.scopes = Some(scopes.unwrap_or_default());
                         cx.notify();
                     }
                 });
@@ -3164,6 +3166,9 @@ impl UsageView {
             seg
         });
         let place = self.project_of(&ask.project);
+        // A skills fix says which skills reach every project; it waits for
+        // that before it can be applied.
+        let ready = !matches!(ask.fix, Fix::SkillsOff { .. }) || ask.scopes.is_some();
         div()
             .flex()
             .flex_col()
@@ -3194,6 +3199,14 @@ impl UsageView {
                         ask.scopes.as_deref(),
                     )),
             )
+            .when(!ready, |d| {
+                d.child(
+                    div()
+                        .text_size(px(ui::TEXT_SM))
+                        .text_color(theme::text_subtle())
+                        .child("Checking where each skill lives…"),
+                )
+            })
             .child(
                 div()
                     .flex()
@@ -3203,7 +3216,7 @@ impl UsageView {
                             ("usage-fix-confirm", i),
                             fix_label(&ask.fix).unwrap_or_default(),
                             ButtonKind::Primary,
-                            self.fix_job.is_none(),
+                            ready && self.fix_job.is_none(),
                         )
                         .on_click(cx.listener(|this, _, _, cx| this.apply_fix(cx))),
                     )
