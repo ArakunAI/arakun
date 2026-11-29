@@ -2721,9 +2721,9 @@ impl Shell {
             matches!(k, TabKind::Artifacts)
         });
         self.note_active_tab(cx);
-        let root = self.env().path.clone();
+        let (root, on_server) = self.artifacts_root(&self.env().path);
         self.views.artifacts.update(cx, |v, cx| {
-            v.set_root(root, cx);
+            v.set_root(root, on_server, cx);
             v.focus(window, cx);
         });
         cx.notify();
@@ -4452,10 +4452,10 @@ impl Shell {
             Some(TabKind::Artifacts) => {
                 // Follows the visible environment, also for a tab restored at
                 // launch that was never opened from the rail.
-                let root = self.env().path.clone();
+                let (root, on_server) = self.artifacts_root(&self.env().path);
                 self.views
                     .artifacts
-                    .update(cx, |v, cx| v.set_root(root, cx));
+                    .update(cx, |v, cx| v.set_root(root, on_server, cx));
                 self.views.artifacts.clone().into_any_element()
             }
             #[cfg(feature = "coderlabs")]

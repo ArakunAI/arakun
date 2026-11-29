@@ -978,7 +978,12 @@ again after a week) in its [data folder](storage-and-env.md).
   picture of the page as it shows. Open in your browser shows it outside Arakun, which
   is also the way to see it in a build without browser tabs. Pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
-  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes: animated isometric illustrations
+  own, so a page of one cannot read another's. For an environment on a server, the tab
+  shows a copy of the server's `artifacts/` folder, kept up to date every two seconds
+  while the tab is on screen; New artifact and Change start their session on the
+  server, and "Open artifact" in its chats opens the page here. A file larger than 5 MB
+  is not copied, and an artifact that ships with Arakun is changed in a project on this
+  computer only. The server needs a version that sends its artifacts. A page can load Arakun's kit for scenes: animated isometric illustrations
   in real 3D. You turn
   them with the mouse, switch between the line and the lit drawing, play them or step
   through them, and save a PNG, an SVG, an animated SVG of the loop or a WebM from the

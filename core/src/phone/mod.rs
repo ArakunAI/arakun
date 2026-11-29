@@ -466,6 +466,17 @@ pub enum ClientMsg {
     ListFiles {
         place: String,
     },
+    /// The files of place `place`'s `artifacts/` folder, with their sizes
+    /// and times, for the app's Artifacts tab. Answered with `artifacts`.
+    ListArtifacts {
+        place: String,
+    },
+    /// The bytes of file `path` of place `place`'s `artifacts/` folder
+    /// (relative to that folder). Answered with `artifact_file`.
+    ReadArtifact {
+        place: String,
+        path: String,
+    },
     Ping,
 }
 

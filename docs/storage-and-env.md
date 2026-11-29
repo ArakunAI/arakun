@@ -66,6 +66,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | The Phone tab's settings and pairings (the private keys are in the keyring) | `~/.local/share/arakun/phone.json` |
 | Servers the app is paired with or reaches through your account (Computers tab) | `~/.local/share/arakun/servers.json` |
 | What each paired server listed last | `~/.local/share/arakun/servers-inbox.json` |
+| Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab | `~/.local/share/arakun/server-artifacts/` |
 | GitHub tab settings | `~/.local/share/arakun/github.json` |
 | Review drafts (GitHub tab) | `~/.local/share/arakun/github/drafts/` |
 | The PR agent's cards you saw and dealt with (arakun-pilot) | `~/.local/share/arakun/pilot.json` |

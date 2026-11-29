@@ -130,6 +130,23 @@ impl TabViews {
             cx.subscribe_in(&artifacts, window, |this, _, ev, window, cx| {
                 let env = this.env().path.clone();
                 match ev {
+                    // A server's environment: the session starts there, in
+                    // this folder, where the tab's copy comes from.
+                    ArtifactsEvent::Ask { prompt, .. } if this.env().remote.is_some() => {
+                        let agent = this.env().agent;
+                        let picks = super::sessions::server_picks(this.env(), agent);
+                        let first = super::servers::FirstPrompt {
+                            env,
+                            text: prompt.clone(),
+                            agent,
+                            note: None,
+                            mentions_from: None,
+                            desktop: true,
+                        };
+                        this.servers_start_first(first, agent, &picks, cx);
+                        cx.notify();
+                    }
+                    ArtifactsEvent::Sync => this.server_artifacts_sync(cx),
                     ArtifactsEvent::Ask { title, prompt } => {
                         this.start_session_in(
                             &env,

@@ -1756,7 +1756,10 @@ impl Shell {
             }
             ClientMsg::ListFiles { place } => self.phone_list_files(client, place, cx),
             // What the app asks of a server for the files of its environments.
-            ClientMsg::ListDir { .. } | ClientMsg::ReadFile { .. } => {
+            ClientMsg::ListDir { .. }
+            | ClientMsg::ReadFile { .. }
+            | ClientMsg::ListArtifacts { .. }
+            | ClientMsg::ReadArtifact { .. } => {
                 self.phone_send(client, wire::error("files are browsed on servers only"));
             }
             ClientMsg::SettleEnv { .. }

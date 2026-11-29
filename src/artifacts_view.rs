@@ -125,6 +125,11 @@ pub struct ArtifactsView {
     pending: Vec<PathBuf>,
     /// Why the last request could not be sent.
     ask_error: Option<String>,
+    /// The environment is on a server: `root` holds a copy of its folder
+    /// that the shell keeps in step, and its sessions start there.
+    on_server: bool,
+    /// What the shell says about that copy: the server is away, or too old.
+    note: Option<String>,
     exporting: Exporting,
     _watch: gpui::Task<()>,
 }
@@ -177,6 +182,8 @@ enum Exporting {
 pub enum ArtifactsEvent {
     /// A session with this title and first prompt.
     Ask { title: String, prompt: String },
+    /// Bring the copy of a server's folder up to date: the tab is on screen.
+    Sync,
     /// A link of the page that opens in a tab of its own.
     Browse(String),
 }
@@ -186,13 +193,18 @@ impl EventEmitter<ArtifactsEvent> for ArtifactsView {}
 impl ArtifactsView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         // Saving a page shows it: the folder is checked twice a second, while
-        // the tab is on screen.
+        // the tab is on screen. A server's is asked for every two seconds.
         let watch = cx.spawn(async move |this, cx| {
+            let mut tick = 0u32;
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))
                     .await;
+                tick = tick.wrapping_add(1);
                 let alive = this.update(cx, |v, cx| {
+                    if v.shown && v.on_server && tick.is_multiple_of(4) {
+                        cx.emit(ArtifactsEvent::Sync);
+                    }
                     if v.shown && v.changed_on_disk() {
                         v.reload();
                         cx.notify();
@@ -216,6 +228,8 @@ impl ArtifactsView {
             asking: None,
             pending: Vec::new(),
             ask_error: None,
+            on_server: false,
+            note: None,
             exporting: Exporting::Idle,
             _watch: watch,
         };
@@ -244,23 +258,46 @@ impl ArtifactsView {
         if shown && self.changed_on_disk() {
             self.reload();
         }
+        if shown && self.on_server {
+            cx.emit(ArtifactsEvent::Sync);
+        }
         cx.notify();
     }
 
-    /// Lists the artifacts of `root`'s `artifacts/` folder.
-    pub fn set_root(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+    /// Lists the artifacts of `root`'s `artifacts/` folder. `on_server`:
+    /// `root` is the copy of a server's environment.
+    pub fn set_root(&mut self, root: PathBuf, on_server: bool, cx: &mut Context<Self>) {
         if self.root.as_ref() != Some(&root) {
             // Requests belong to the environment they were made in.
             self.pending.clear();
             self.asking = None;
             self.ask_error = None;
+            self.note = None;
             self.root = Some(root);
+            self.on_server = on_server;
             // Another environment's list: start at its first artifact, not at
             // the one of the same name.
             self.entries.clear();
             self.reload();
+            if on_server && self.shown {
+                cx.emit(ArtifactsEvent::Sync);
+            }
             cx.notify();
         }
+    }
+
+    /// What the shell says about the copy of a server's folder, or nothing
+    /// once it is up to date.
+    pub fn set_note(&mut self, note: Option<String>, cx: &mut Context<Self>) {
+        if self.note != note {
+            self.note = note;
+            cx.notify();
+        }
+    }
+
+    /// The folder this tab lists, when it is the copy of a server's.
+    pub fn server_copy(&self) -> Option<&Path> {
+        self.root.as_deref().filter(|_| self.on_server)
     }
 
     /// Shows the page `file` of the folder. One the agent has not written
@@ -407,7 +444,7 @@ impl ArtifactsView {
                 self.ask_error = None;
                 cx.emit(ArtifactsEvent::Ask {
                     title: ask::title(&ask),
-                    prompt: ask::prompt(&ask),
+                    prompt: ask::prompt(&ask, self.on_server),
                 });
             }
             Err(e) => self.ask_error = Some(e),
@@ -440,6 +477,12 @@ impl ArtifactsView {
                 words,
                 copied_from: None,
             }),
+            // The copy would be written here, not on the server.
+            Entry::Starter { .. } if self.on_server => Err(
+                "An artifact that ships with Arakun can be changed in a project on this \
+                 computer only. Ask for a new artifact instead."
+                    .into(),
+            ),
             // Never edited where it ships: the project gets its own copy,
             // under the same file name, so it takes the starter's place.
             Entry::Starter { starter, title, .. } => {
@@ -694,6 +737,7 @@ impl Render for ArtifactsView {
                 .child(div().flex_1().min_w_0().child(a.input.clone()))
         });
         let ask_error = self.ask_error.clone();
+        let note = self.note.clone();
 
         // ---- the page ------------------------------------------------------------
         // Square corners: the page is painted as one picture, which a rounded
@@ -771,6 +815,9 @@ impl Render for ArtifactsView {
             .when_some(ask_row, |d, row| d.child(row))
             .when_some(ask_error, |d, e| {
                 d.child(ui::text(Type::Caption, theme::error().into(), e))
+            })
+            .when_some(note, |d, n| {
+                d.child(ui::text(Type::Caption, theme::text_muted(), n))
             })
             .child(stage)
     }

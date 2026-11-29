@@ -595,11 +595,15 @@ impl ThreadView {
                 } else {
                     p.clone()
                 }
-            })
-            .filter(|p| p.is_file());
+            });
+        // A server's session names files on the server: the app shows its
+        // artifacts from a copy, so there is nothing here to look for.
+        let remote = self.thread.read(cx).is_remote();
+        let named = file.clone().filter(|_| remote);
+        let file = file.filter(|p| p.is_file());
         // A page the agent wrote for the Artifacts tab opens there too, once
         // the write is done: before, the page may be half written.
-        let artifact = file.clone().filter(|f| {
+        let artifact = file.clone().or(named).filter(|f| {
             tool.kind == "edit"
                 && tool.status == ToolStatus::Completed
                 && crate::artifact::is_page(cwd, f)
