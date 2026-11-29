@@ -49,11 +49,13 @@ pub enum Fix {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reach {
-    /// In this project, as `/mcp` → disable does it for one folder: Claude
-    /// Code keeps that switch per folder, so it goes on the repository's
-    /// root, every worktree git knows of it (Arakun's environments), and
-    /// the folders [`apply_with`] is given. An environment made after the
-    /// fix does not inherit it yet (ARAKUN-481).
+    /// In this project, as `/mcp` → disable does it: the server's name goes
+    /// in `disabledMcpServers` of the project's entry in `~/.claude.json`,
+    /// which Claude Code honors for every kind of server (user, local, any
+    /// `.mcp.json` from the folder up, plugin, claude.ai). Claude Code keys
+    /// that entry by the repository's main checkout, so every worktree
+    /// (Arakun's environments, including ones made later) shares it; outside
+    /// a repository it keys the folder itself. See [`project_folders`].
     #[default]
     Folder,
     /// In every folder: the server leaves `~/.claude.json`.
@@ -182,20 +184,40 @@ pub fn apply_with(fix: &Fix, cwd: &Path, reach: Reach, also: &[PathBuf]) -> Resu
     Env::real().apply(fix, cwd, reach, also)
 }
 
-/// The folders a [`Reach::Folder`] fix in `cwd` covers: the repository's
-/// root and worktrees (or `cwd` alone outside a repository), `cwd`, and
-/// `also`; only those that exist, each once. Blocking: runs git.
+/// The folders whose entries in `~/.claude.json` a [`Reach::Folder`] fix
+/// in `cwd` writes: Claude Code's project of `cwd` and of each of `also`,
+/// each once. Only reads files.
 pub fn project_folders(cwd: &Path, also: &[PathBuf]) -> Vec<PathBuf> {
-    let mut all: Vec<PathBuf> = crate::git::worktrees(cwd)
-        .map(|w| w.into_iter().map(|w| w.path).collect())
-        .unwrap_or_default();
-    all.push(cwd.to_path_buf());
-    all.extend(also.iter().cloned());
-    let mut seen = BTreeSet::new();
-    all.into_iter()
-        .filter(|p| p.is_dir())
-        .filter(|p| seen.insert(std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())))
-        .collect()
+    let mut out: Vec<PathBuf> = Vec::new();
+    for dir in std::iter::once(cwd).chain(also.iter().map(PathBuf::as_path)) {
+        if !dir.is_dir() {
+            continue;
+        }
+        let key = claude_project(dir);
+        if !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    out
+}
+
+/// The folder Claude Code keeps `dir`'s project settings under: the main
+/// checkout of the repository `dir` is in (a worktree's `.git` file names
+/// its git folder, whose `commondir` leads to the main one), or `dir` itself
+/// outside a repository. As a real path, as Claude Code writes it.
+fn claude_project(dir: &Path) -> PathBuf {
+    let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let Some(top) = real.ancestors().find(|a| a.join(".git").exists()) else {
+        return real;
+    };
+    let main = (|| {
+        let text = std::fs::read_to_string(top.join(".git")).ok()?;
+        let gitdir = top.join(text.trim().strip_prefix("gitdir:")?.trim());
+        let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
+        let common = std::fs::canonicalize(gitdir.join(common.trim())).ok()?;
+        common.parent().map(Path::to_path_buf)
+    })();
+    main.unwrap_or_else(|| top.to_path_buf())
 }
 
 /// Undoes the fix [`apply`] returned as `record_id`, and forgets it.
@@ -221,7 +243,6 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 const CONFIG: &str = ".claude.json";
 const OFF: &str = "disabledMcpServers";
-const OFF_MCP_JSON: &str = "disabledMcpjsonServers";
 
 impl Env {
     fn real() -> Env {
@@ -348,34 +369,30 @@ impl Env {
             Reach::Folder => {
                 let folders: Vec<(PathBuf, &str)> = project_folders(cwd, also)
                     .into_iter()
-                    .map(|f| {
-                        // Claude Code keeps a rejected `.mcp.json` server in a list of its own.
-                        let key = if scope_of(&file, &f, name) == Some(Where::Project) {
-                            OFF_MCP_JSON
-                        } else {
-                            OFF
-                        };
-                        (f, key)
-                    })
+                    .map(|f| (f, OFF))
                     .collect();
                 unlist_add(&file, &folders, name)
             }
-            Reach::Everywhere => match (scope_of(&file, cwd, name), plugin) {
+            Reach::Everywhere => match (scope_of(&file, &self.home, cwd, name), plugin) {
                 (_, Some(p)) => self.plugin_off(cwd, p),
                 (Some(Where::Plugin(p)), None) => self.plugin_off(cwd, &p),
                 (Some(Where::User), None) => take_server(&file, None, name),
                 (Some(Where::Local(key)), None) => take_server(&file, Some(key), name),
-                (Some(Where::Project), None) => bail!(
-                    "{name} is in this repository's .mcp.json, which everyone working on it \
-                     shares. Turn it off in this folder instead, or take it out of .mcp.json."
+                (Some(Where::Project(mcp_json)), None) => bail!(
+                    "{name} is defined in {}, which Claude Code loads for every folder under \
+                     it and Arakun doesn't edit. Turn it off in this project instead, or take it \
+                     out of that file.",
+                    mcp_json.display()
                 ),
                 (Some(Where::ClaudeAi), None) => bail!(
                     "{name} is a connector of your claude.ai account. Turn it off in claude.ai, \
                      under Settings › Connectors."
                 ),
                 (None, None) => bail!(
-                    "{name} is not in ~/.claude.json, a .mcp.json or a plugin. Your organization \
-                     may manage it (managed-mcp.json); turn it off in this folder instead."
+                    "{name} is not in ~/.claude.json, in a .mcp.json of {} or a folder above it, \
+                     or in a plugin. Your organization may manage it (managed-mcp.json); turn it \
+                     off in this project instead.",
+                    cwd.display()
                 ),
             },
         }
@@ -524,15 +541,17 @@ enum Where {
     User,
     /// Under this project key of `~/.claude.json`.
     Local(String),
-    Project,
+    /// In this `.mcp.json`: the folder's or one above it.
+    Project(PathBuf),
     /// The plugin's short name.
     Plugin(String),
     ClaudeAi,
 }
 
-/// The scope Claude Code takes `name` from in `cwd`: local, then the
-/// folder's `.mcp.json`, then user.
-fn scope_of(file: &Path, cwd: &Path, name: &str) -> Option<Where> {
+/// The scope Claude Code takes `name` from in `cwd`: local, then the nearest
+/// `.mcp.json` from `cwd` up (Claude Code reads every one up to the root;
+/// `~/.mcp.json` is one of them), then user.
+fn scope_of(file: &Path, home: &Path, cwd: &Path, name: &str) -> Option<Where> {
     let state: Value = crate::durable::load_json(file).unwrap_or(Value::Null);
     if let Some(projects) = state["projects"].as_object() {
         let key = project_key(projects, cwd);
@@ -543,9 +562,13 @@ fn scope_of(file: &Path, cwd: &Path, name: &str) -> Option<Where> {
             return Some(Where::Local(key));
         }
     }
-    let mcp_json: Value = crate::durable::load_json(cwd.join(".mcp.json")).unwrap_or(Value::Null);
-    if !mcp_json["mcpServers"][name].is_null() {
-        return Some(Where::Project);
+    let real = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    for dir in real.ancestors().chain([home]) {
+        let path = dir.join(".mcp.json");
+        let mcp_json: Value = crate::durable::load_json(&path).unwrap_or(Value::Null);
+        if !mcp_json["mcpServers"][name].is_null() {
+            return Some(Where::Project(path));
+        }
     }
     if !state["mcpServers"][name].is_null() {
         return Some(Where::User);
@@ -767,6 +790,9 @@ mod tests {
             let root =
                 std::env::temp_dir().join(format!("arakun-fix-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            // As Claude Code writes paths: real ones (`/private/var` on macOS).
+            let root = std::fs::canonicalize(&root).unwrap();
             let home = root.join("home");
             let repo = root.join("repo");
             std::fs::create_dir_all(home.join(".claude/plugins")).unwrap();
@@ -853,10 +879,10 @@ mod tests {
         let again = env
             .apply(&server("proj-srv", None), &f.repo, Reach::Folder, &[])
             .unwrap();
-        // A `.mcp.json` server goes in the list Claude keeps for those.
+        // A `.mcp.json` server goes in the same list, as `/mcp` puts it.
         assert_eq!(
-            f.state()["projects"][&key][OFF_MCP_JSON],
-            json!(["proj-srv"])
+            f.state()["projects"][&key][OFF],
+            json!(["user-srv", "proj-srv"])
         );
         assert_eq!(f.state()["numStartups"], 3, "the rest of the file is kept");
         assert!(
@@ -896,25 +922,25 @@ mod tests {
     }
 
     #[test]
-    fn a_server_off_in_a_project_covers_its_root_and_every_worktree() {
+    fn a_server_off_in_a_project_is_kept_under_its_main_checkout_for_every_worktree() {
         let f = Fixture::new("worktrees");
         let env = f.env();
-        // A repository with two environments, its paths as git prints them.
-        let root = std::fs::canonicalize(&f.root).unwrap();
-        let main = root.join("main");
+        // A repository with two environments.
+        let main = f.root.join("main");
         std::fs::create_dir_all(main.join("src")).unwrap();
         git(&main, &["init", "-q"]);
         git(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
         git(&main, &["worktree", "add", "-q", "-b", "a", "../env-a"]);
         git(&main, &["worktree", "add", "-q", "-b", "b", "../env-b"]);
-        let (env_a, env_b) = (root.join("env-a"), root.join("env-b"));
-        // One environment has the server in its own .mcp.json.
-        std::fs::write(
-            env_b.join(".mcp.json"),
-            json!({"mcpServers": {"user-srv": {"command": "p"}}}).to_string(),
-        )
-        .unwrap();
-        // Claude knows the main checkout already; the rest are new to it.
+        let (env_a, env_b) = (f.root.join("env-a"), f.root.join("env-b"));
+        std::fs::create_dir_all(env_a.join("deep")).unwrap();
+        // Claude Code keys a worktree, and a folder in it, by the main checkout.
+        assert_eq!(claude_project(&env_a), main);
+        assert_eq!(claude_project(&env_a.join("deep")), main);
+        assert_eq!(claude_project(&env_b), main);
+        assert_eq!(claude_project(&main.join("src")), main);
+        assert_eq!(claude_project(&f.repo), f.repo, "outside a repository");
+
         let state = json!({
             "mcpServers": {"user-srv": {"command": "u"}},
             "projects": {main.to_string_lossy(): {"allowedTools": []}},
@@ -922,32 +948,91 @@ mod tests {
         let text = serde_json::to_string_pretty(&state).unwrap() + "\n";
         std::fs::write(f.home.join(CONFIG), &text).unwrap();
 
-        // Applied from one environment, with a session's subfolder.
-        let sub = main.join("src");
+        // Applied from an environment's subfolder, with sessions in the other.
         let r = env
             .apply(
                 &server("user-srv", None),
-                &env_a,
+                &env_a.join("deep"),
                 Reach::Folder,
-                std::slice::from_ref(&sub),
+                &[env_b.clone(), main.join("src")],
             )
             .unwrap();
+        assert_eq!(r.folders, std::slice::from_ref(&main));
         let s = f.state();
-        let off =
-            |dir: &Path, key: &str| s["projects"][dir.to_string_lossy().as_ref()][key].clone();
-        assert_eq!(off(&main, OFF), json!(["user-srv"]));
-        assert_eq!(off(&env_a, OFF), json!(["user-srv"]));
-        assert_eq!(off(&sub, OFF), json!(["user-srv"]));
-        assert_eq!(off(&env_b, OFF_MCP_JSON), json!(["user-srv"]));
-        assert!(off(&env_b, OFF).is_null());
-        let mut folders = r.folders.clone();
-        folders.sort();
-        let mut want = vec![main.clone(), env_a.clone(), env_b.clone(), sub.clone()];
-        want.sort();
-        assert_eq!(folders, want);
+        let projects = s["projects"].as_object().unwrap();
+        assert_eq!(projects.len(), 1, "no entry per worktree: {projects:?}");
+        assert_eq!(
+            s["projects"][main.to_string_lossy().as_ref()][OFF],
+            json!(["user-srv"])
+        );
 
         f.env().undo(&r.id).unwrap();
         assert_eq!(String::from_utf8(f.config()).unwrap(), text);
+    }
+
+    #[test]
+    fn a_server_in_the_home_folders_mcp_json_turns_off_per_project() {
+        let f = Fixture::new("home-mcp");
+        let env = f.env();
+        // `~/.mcp.json`: Claude Code loads it for every project under the home folder.
+        let home_mcp = f.home.join(".mcp.json");
+        std::fs::write(
+            &home_mcp,
+            json!({"mcpServers": {"davinci-resolve": {"command": "d"}}}).to_string(),
+        )
+        .unwrap();
+        let project = f.home.join("code/film");
+        std::fs::create_dir_all(&project).unwrap();
+        let before = f.config();
+        let shared = std::fs::read(&home_mcp).unwrap();
+
+        let r = env
+            .apply(
+                &server("davinci-resolve", None),
+                &project,
+                Reach::Folder,
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            f.state()["projects"][project.to_string_lossy().as_ref()][OFF],
+            json!(["davinci-resolve"])
+        );
+        // Everywhere would mean editing that shared file: refused, naming it.
+        let e = env
+            .apply(
+                &server("davinci-resolve", None),
+                &project,
+                Reach::Everywhere,
+                &[],
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(&home_mcp.display().to_string()), "{e}");
+        env.undo(&r.id).unwrap();
+        assert_eq!(f.config(), before);
+        assert_eq!(std::fs::read(&home_mcp).unwrap(), shared, "never edited");
+    }
+
+    #[test]
+    fn a_claude_ai_connector_turns_off_in_a_project() {
+        let f = Fixture::new("connector");
+        let env = f.env();
+        let before = f.config();
+        let r = env
+            .apply(
+                &server("claude.ai Meetings", None),
+                &f.repo,
+                Reach::Folder,
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            f.state()["projects"][f.repo.to_string_lossy().as_ref()][OFF],
+            json!(["claude.ai Meetings"])
+        );
+        env.undo(&r.id).unwrap();
+        assert_eq!(f.config(), before);
     }
 
     #[test]

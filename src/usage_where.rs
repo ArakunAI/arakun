@@ -433,7 +433,7 @@ pub struct Project {
     /// The median first-message size, in tokens.
     pub first: u64,
     /// The folders its sessions ran in (worktrees, subfolders), each once:
-    /// what `context_fix::apply_with` covers besides the worktrees git knows.
+    /// what to pass `context_fix::apply_with`, so a folder outside a repository counts too.
     pub folders: Vec<PathBuf>,
 }
 
