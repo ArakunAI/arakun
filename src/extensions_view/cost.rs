@@ -5,6 +5,7 @@
 //! off with Undo (`agent::context_fix`).
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::agent::context_fix::{self, Reach};
@@ -22,6 +23,8 @@ pub(super) struct Costs {
     pub(super) days: u64,
     /// Unix seconds when it was read, so "3 days ago" stays put.
     now: u64,
+    /// Each project's root, and the folders its sessions ran in.
+    folders: BTreeMap<PathBuf, Vec<PathBuf>>,
 }
 
 impl Costs {
@@ -33,7 +36,26 @@ impl Costs {
                 .collect(),
             days: (now.saturating_sub(since) + DAY / 2) / DAY,
             now,
+            folders: BTreeMap::new(),
         }
+    }
+
+    fn of(report: &usage_where::Report, since: u64, now: u64) -> Self {
+        let mut c = Self::new(usage_where::item_costs(report), since, now);
+        c.folders = report
+            .projects
+            .iter()
+            .map(|p| (p.cwd.clone(), report.folders_of(&p.cwd).to_vec()))
+            .collect();
+        c
+    }
+
+    /// For each project `c` comes from, its root and its sessions' folders.
+    fn projects_of(&self, c: &ItemCost) -> Vec<(PathBuf, Vec<PathBuf>)> {
+        c.projects
+            .iter()
+            .map(|p| (p.clone(), self.folders.get(p).cloned().unwrap_or_default()))
+            .collect()
     }
 
     fn get(&self, kind: CostKind, name: &str) -> Option<&ItemCost> {
@@ -85,6 +107,36 @@ fn cost_line(c: &ItemCost, days: u64, now: u64) -> String {
     )
 }
 
+/// The project a server's "In this project" covers: its root, the folders
+/// its sessions ran in, and how many folders that is with its worktrees.
+#[derive(Clone)]
+struct Project {
+    root: PathBuf,
+    also: Vec<PathBuf>,
+    count: usize,
+}
+
+/// The project of `cwd` among `projects` (each root with its sessions'
+/// folders): the one it is, is under, ran a session in, or is a worktree
+/// of. `cwd` itself when none is. Blocking: lists worktrees.
+fn project_for(cwd: &Path, projects: Vec<(PathBuf, Vec<PathBuf>)>) -> Project {
+    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let here = canon(cwd);
+    let near = |(root, also): &(PathBuf, Vec<PathBuf>)| {
+        here.starts_with(canon(root)) || also.iter().any(|f| canon(f) == here)
+    };
+    let found = projects.iter().find(|p| near(p)).cloned().or_else(|| {
+        projects.into_iter().find(|(root, _)| {
+            context_fix::project_folders(root, &[])
+                .iter()
+                .any(|f| canon(f) == here)
+        })
+    });
+    let (root, also) = found.unwrap_or_else(|| (cwd.to_path_buf(), Vec::new()));
+    let count = context_fix::project_folders(&root, &also).len();
+    Project { root, also, count }
+}
+
 /// A fix that was applied here, for its Undo.
 pub(super) struct Done {
     record: String,
@@ -101,6 +153,9 @@ pub(super) struct CostState {
     pub(super) unused: bool,
     /// The item whose Turn off was clicked once, and where it would apply.
     confirm: Option<(String, Reach)>,
+    /// For a server's "In this project": the project it covers, None while
+    /// it is being worked out.
+    project: Option<Project>,
     /// The item being turned off, or the fix being undone.
     busy: Option<String>,
     /// The last fix applied here.
@@ -110,6 +165,7 @@ pub(super) struct CostState {
 impl CostState {
     pub(super) fn clear_confirm(&mut self) {
         self.confirm = None;
+        self.project = None;
     }
 
     pub(super) fn get(&self) -> Option<&Costs> {
@@ -127,16 +183,27 @@ fn what(c: &ItemCost) -> String {
 }
 
 /// What turning `c` off at `reach` does, said before it happens.
-fn confirm_text(c: &ItemCost, reach: Reach) -> String {
+fn confirm_text(c: &ItemCost, reach: Reach, folders: Option<usize>) -> String {
     let saves = format!(
         "about {} tokens a message",
         usage_where::count(c.tokens_a_message)
     );
     let what = what(c);
     let body = match (&c.fix, reach) {
-        (CostFix::ServerOff { .. }, Reach::Folder) => format!(
-            "Turn off {what} in this project? Claude Code stops loading it here, which saves {saves}."
-        ),
+        (CostFix::ServerOff { .. }, Reach::Folder) => {
+            let covers = match folders {
+                Some(1) => " (1 folder)".to_string(),
+                Some(n) => {
+                    format!(
+                        " ({n} folders: the repository, its environments and where sessions ran)"
+                    )
+                }
+                None => String::new(),
+            };
+            format!(
+                "Turn off {what} in this project{covers}? Claude Code stops loading it there, which saves {saves}."
+            )
+        }
         (
             CostFix::ServerOff {
                 plugin: Some(p), ..
@@ -182,7 +249,7 @@ impl ExtensionsView {
                         (since, std::sync::Arc::new(usage_where::scan(since)))
                     }
                 };
-                Some(Costs::new(usage_where::item_costs(&report), since, now))
+                Some(Costs::of(&report, since, now))
             },
             |this, costs, _| {
                 // None: the scan panicked; keep what shows.
@@ -352,6 +419,8 @@ impl ExtensionsView {
             .as_ref()
             .filter(|(k, _)| k == &key)
             .map(|(_, r)| *r);
+        let for_project = confirming == Some(Reach::Folder) && is_server(c);
+        let folders = self.cs.project.as_ref().map(|p| p.count);
         let mut actions = div()
             .flex()
             .flex_wrap()
@@ -361,24 +430,21 @@ impl ExtensionsView {
             actions = actions.child(busy_line("Turning it off…"));
         } else if let Some(reach) = confirming {
             let item = c.clone();
+            let ready = self.cs.busy.is_none() && (!for_project || folders.is_some());
             actions = actions
                 .child(
-                    ui::button(
-                        id("yes"),
-                        "Turn off",
-                        ButtonKind::Danger,
-                        self.cs.busy.is_none(),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.turn_off(item.clone(), reach, cx)
-                    })),
+                    ui::button(id("yes"), "Turn off", ButtonKind::Danger, ready).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.turn_off(item.clone(), reach, cx)
+                        }),
+                    ),
                 )
                 .child(
                     ui::button(id("no"), "Cancel", ButtonKind::Ghost, true).on_click(cx.listener(
                         |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.cs.confirm = None;
+                            this.cs.clear_confirm();
                             cx.notify();
                         },
                     )),
@@ -400,13 +466,12 @@ impl ExtensionsView {
                 );
             }
             for (i, (reach, label)) in reaches.iter().copied().enumerate() {
-                let key = key.clone();
+                let item = c.clone();
                 actions = actions.child(
                     ui::button(id(&i.to_string()), label, ButtonKind::Outline, true).on_click(
                         cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.cs.confirm = Some((key.clone(), reach));
-                            cx.notify();
+                            this.ask_turn_off(&item, reach, cx);
                         }),
                     ),
                 );
@@ -429,11 +494,52 @@ impl ExtensionsView {
                         div()
                             .ty(Type::Body)
                             .text_color(theme::text())
-                            .child(confirm_text(c, reach)),
+                            .child(confirm_text(c, reach, folders)),
                     )
+                })
+                .when(for_project && folders.is_none(), |d| {
+                    d.child(busy_line("Finding this project's folders…"))
                 })
                 .when(busy || confirming.is_some() || can, |d| d.child(actions)),
         )
+    }
+
+    /// Opens the confirm for turning `c` off at `reach`. A server's "In
+    /// this project" first works out the project's folders, off the main
+    /// thread, so the confirm can say how many it covers.
+    fn ask_turn_off(&mut self, c: &ItemCost, reach: Reach, cx: &mut Context<Self>) {
+        let key = format!("{:?}:{}", c.kind, c.name);
+        self.cs.confirm = Some((key.clone(), reach));
+        self.cs.project = None;
+        cx.notify();
+        if reach != Reach::Folder || !is_server(c) {
+            return;
+        }
+        let (Some(cwd), Some(costs)) = (self.cwd.clone(), self.cs.get()) else {
+            return;
+        };
+        let projects = costs.projects_of(c);
+        cx.spawn(async move |this, cx| {
+            let dir = cwd.clone();
+            let project = cx
+                .background_spawn(crate::guard::task(async move {
+                    Some(project_for(&dir, projects))
+                }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                // Still the same confirm, in the same folder.
+                let same = this.cs.confirm.as_ref() == Some(&(key, reach));
+                if same && this.cwd.as_ref() == Some(&cwd) {
+                    this.cs.project = Some(project.unwrap_or(Project {
+                        root: cwd,
+                        also: Vec::new(),
+                        count: 1,
+                    }));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn turn_off(&mut self, c: ItemCost, reach: Reach, cx: &mut Context<Self>) {
@@ -441,16 +547,28 @@ impl ExtensionsView {
         if self.cs.busy.is_some() {
             return;
         }
+        // A server in this project: every folder of it the confirm counted.
+        let project = if reach == Reach::Folder && is_server(&c) {
+            let Some(p) = self.cs.project.clone() else {
+                return;
+            };
+            Some(p)
+        } else {
+            None
+        };
         let key = format!("{:?}:{}", c.kind, c.name);
         self.cs.busy = Some(key);
-        self.cs.confirm = None;
+        self.cs.clear_confirm();
         self.error = None;
         let fix = c.fix.clone();
         let what = what(&c);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(crate::guard::task(async move {
-                    context_fix::apply(&fix, &cwd, reach)
+                    match project {
+                        Some(p) => context_fix::apply_with(&fix, &p.root, Reach::Folder, &p.also),
+                        None => context_fix::apply(&fix, &cwd, reach),
+                    }
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -557,6 +675,10 @@ impl ExtensionsView {
     }
 }
 
+fn is_server(c: &ItemCost) -> bool {
+    matches!(c.fix, CostFix::ServerOff { .. })
+}
+
 fn busy_line(text: &str) -> Div {
     div()
         .flex()
@@ -599,6 +721,7 @@ mod tests {
             sessions_loaded: 3,
             last_used,
             fix: CostFix::None,
+            projects: Vec::new(),
         }
     }
 
@@ -676,12 +799,39 @@ mod tests {
             name: c.name.clone(),
             plugin: Some("linear@official".into()),
         };
-        let everywhere = confirm_text(&c, Reach::Everywhere);
+        let everywhere = confirm_text(&c, Reach::Everywhere, None);
         assert!(
             everywhere.contains("turns the linear plugin off"),
             "{everywhere}"
         );
         assert!(everywhere.ends_with("You can undo it."));
-        assert!(confirm_text(&c, Reach::Folder).contains("in this project"));
+        let here = confirm_text(&c, Reach::Folder, Some(3));
+        assert!(here.contains("in this project (3 folders"), "{here}");
+        assert!(confirm_text(&c, Reach::Folder, Some(1)).contains("(1 folder)"));
+    }
+
+    #[test]
+    fn the_project_is_the_one_the_folder_is_in() {
+        let root = std::env::temp_dir().join(format!("arakun-cost-{}", std::process::id()));
+        let (a, b, elsewhere) = (root.join("a"), root.join("b"), root.join("c"));
+        let session = root.join("a-env");
+        for d in [&a.join("src"), &b, &elsewhere, &session] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let projects = vec![
+            (b.clone(), vec![b.clone()]),
+            (a.clone(), vec![a.clone(), session.clone()]),
+        ];
+        // Under a project's root.
+        let p = project_for(&a.join("src"), projects.clone());
+        assert_eq!(p.root, a);
+        assert_eq!(p.also, [a.clone(), session.clone()]);
+        // A folder a session of it ran in, outside its root.
+        let p = project_for(&session, projects.clone());
+        assert_eq!((p.root.as_path(), p.count), (a.as_path(), 2));
+        // None of them: the folder alone.
+        let p = project_for(&elsewhere, projects);
+        assert_eq!((p.root.as_path(), p.count), (elsewhere.as_path(), 1));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

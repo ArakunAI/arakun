@@ -547,7 +547,6 @@ pub struct Report {
 
 impl Report {
     /// The folders the sessions of `project` ([`Project::cwd`]) ran in.
-    #[allow(dead_code)] // The Usage and Marketplace views stacked on this call it.
     pub fn folders_of(&self, project: &Path) -> &[PathBuf] {
         self.projects
             .iter()
