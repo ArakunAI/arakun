@@ -104,6 +104,14 @@ declare namespace Cloudflare {
     LINEAR_TOKEN_KEY?: string;
     /// Counts the /linear calls each user makes, since some ask Linear.
     LINEAR_LIMIT: RateLimit;
+    /// Counts the widgets each account submits, since each one asks GitHub
+    /// (src/widget_submit.ts).
+    WIDGET_SUBMIT_LIMIT: RateLimit;
+    /// The minisign secret key that signs reviewed widget versions, as
+    /// `minisign -G -W` writes it, from `wrangler secret put
+    /// WIDGET_SIGNING_KEY` (cloud/tools/widget-keygen.md). Unset = approving
+    /// a widget answers 503.
+    WIDGET_SIGNING_KEY?: string;
   }
   /// The main module's exports, for the type of `ctx.exports`.
   interface GlobalProps {

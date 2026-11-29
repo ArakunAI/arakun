@@ -6,17 +6,23 @@
 //   GET  /widgets             → { widgets: [listing with its versions, newest first] }
 //   POST /widgets/report      { id, version, reason } → 202
 //   POST /widgets/installed   { id } → 204, counts an install
+//   POST /widgets/submit, GET /widgets/mine → an author's submissions (widget_submit.ts)
 //
-// The index is public and needs no sign-in, like the Marketplace. A person at
-// Arakun lists each version, signs the ones they reviewed and decides each
-// report, through the admin routes at the bottom (see admin.ts). The app
-// checks the signature itself: the Worker never says "verified".
+// The index is public and needs no sign-in, like the Marketplace. An author
+// submits a version, which is listed at once as Not verified; a person at
+// Arakun reviews it, approves (signs) or rejects it, and decides each report,
+// through the admin routes at the bottom (see admin.ts). A rejected version
+// leaves the index. The app checks the signature itself: the Worker never
+// says "verified".
 //
 // A report and an install count need no sign-in either, so each client IP
 // gets a few a minute, on the feedback limit with keys of their own.
 
 import { record, type Operator } from "./admin_log";
-import { error, isObject, jsonBody, now, type Env } from "./util";
+import { parseSecretKey, sign, verify } from "./minisign";
+import { needLines, parseManifest } from "./widget_manifest";
+import { widgetSubmissions } from "./widget_submit";
+import { GITHUB_ID_OF, error, isObject, jsonBody, now, type Env } from "./util";
 
 /// `<author>/<name>`, as `manifest::check_id` in the app takes it.
 export const WIDGET_ID = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9][a-z0-9-]{0,63}$/;
@@ -63,6 +69,8 @@ export async function widgets(request: Request, env: Env, url: URL): Promise<Res
   if (route === "GET /widgets") return index(env);
   if (route === "POST /widgets/report") return report(request, env);
   if (route === "POST /widgets/installed") return installed(request, env);
+  const submission = await widgetSubmissions(request, env, route);
+  if (submission) return submission;
   if (url.pathname === "/widgets" || url.pathname.startsWith("/widgets/")) return error(404, "not found");
   return null;
 }
@@ -74,7 +82,9 @@ async function index(env: Env): Promise<Response> {
   const db = env.DB;
   const [listings, versions] = await db.batch([
     db.prepare("SELECT id, name, about, license, repository, installs, pulled_reason FROM widgets ORDER BY installs DESC, id"),
-    db.prepare("SELECT * FROM widget_versions ORDER BY widget_id, published_at DESC, version DESC"),
+    // A rejected version was refused a listing; a pulled one stays, so the
+    // app stops it.
+    db.prepare("SELECT * FROM widget_versions WHERE state != 'rejected' ORDER BY widget_id, published_at DESC, version DESC"),
   ]);
   const byWidget = new Map<string, VersionRow[]>();
   for (const v of versions!.results as unknown as VersionRow[]) {
@@ -161,8 +171,22 @@ async function installed(request: Request, env: Env): Promise<Response> {
 //   DELETE /admin/widgets/<author>/<name>[/<version>]/pull → lists it again
 //   GET    /admin/widgets/reports                         → reports, open ones first
 //   PUT    /admin/widgets/reports/<id>/close              → marks one decided
+//   GET    /admin/widgets/versions?state=                 → versions with what the reviewer reads (Review below)
+//   PUT    /admin/widgets/<author>/<name>/<version>/approve → signs it with the widget key: Verified
+//   PUT    /admin/widgets/<author>/<name>/<version>/reject  → refuses it, back to the author, { reason }
+//
+// `state` is "pending" (the default: Not verified and not pulled, oldest
+// first: the review queue), "verified", "rejected", "pulled" or "all" (newest
+// first). Approve and reject answer the version as the list shows it.
+//
+// Approve signs `arakun-widget-v1\n<id>\n<version>\n<commit>\n<hash>\n`, what
+// the app checks (`signed_text` in src/extensions_view/widget_index.rs), with
+// the minisign key in the Worker secret WIDGET_SIGNING_KEY. The commit and
+// the hash are the ones the Worker read from GitHub, so an operator can't
+// sign anything else. Without the secret, approve answers 503.
 
 const VERSION_PATH = /^\/admin\/widgets\/([^/]+\/[^/]+)\/([^/]+)$/;
+const DECIDE_PATH = /^\/admin\/widgets\/([^/]+\/[^/]+)\/([^/]+)\/(approve|reject)$/;
 const PULL_PATH = /^\/admin\/widgets\/([^/]+\/[^/]+?)(?:\/([^/]+))?\/pull$/;
 const CLOSE_PATH = /^\/admin\/widgets\/reports\/([1-9][0-9]{0,15})\/close$/;
 
@@ -172,11 +196,16 @@ export async function adminWidgets(request: Request, env: Env, url: URL, op: Ope
   const path = url.pathname;
   if (!path.startsWith("/admin/widgets/")) return null;
   if (path === "/admin/widgets/reports" && request.method === "GET") return listReports(env);
+  if (path === "/admin/widgets/versions" && request.method === "GET") return listVersions(env, url);
   const close = CLOSE_PATH.exec(path);
   if (close && request.method === "PUT") return closeReport(env, op, Number(close[1]));
   const pull = PULL_PATH.exec(path);
   if (pull && (request.method === "PUT" || request.method === "DELETE")) {
     return setPulled(request, env, op, pull[1]!, pull[2] ?? null);
+  }
+  const decide = DECIDE_PATH.exec(path);
+  if (decide && request.method === "PUT") {
+    return decide[3] === "approve" ? approve(env, op, decide[1]!, decide[2]!) : reject(request, env, op, decide[1]!, decide[2]!);
   }
   const version = VERSION_PATH.exec(path);
   if (version && request.method === "PUT") return listVersion(request, env, op, version[1]!, version[2]!);
@@ -232,10 +261,23 @@ async function listVersion(request: Request, env: Env, op: Operator, id: string,
       .bind(id, name, about, license, repository, t),
     db
       .prepare(
-        `INSERT INTO widget_versions (widget_id, version, commit_sha, published_at, hash, files, signature) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT (widget_id, version) DO UPDATE SET commit_sha = ?3, hash = ?5, files = ?6, signature = ?7`,
+        `INSERT INTO widget_versions (widget_id, version, commit_sha, published_at, hash, files, signature, state, reviewed_by, reviewed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT (widget_id, version) DO UPDATE SET commit_sha = ?3, hash = ?5, files = ?6, signature = ?7, state = ?8, reason = NULL,
+           reviewed_by = ?9, reviewed_at = ?10`,
       )
-      .bind(id, version, commit, t, hash, JSON.stringify(kept), signature),
+      .bind(
+        id,
+        version,
+        commit,
+        t,
+        hash,
+        JSON.stringify(kept),
+        signature,
+        signature === null ? "not_verified" : "verified",
+        signature === null ? null : op.login,
+        signature === null ? null : t,
+      ),
   ]);
   await record(env, op, "widget.list", null, { id, version, signed: signature === null ? 0 : 1 });
   return Response.json({ id, version, verified: signature !== null });
@@ -250,7 +292,9 @@ async function setPulled(request: Request, env: Env, op: Operator, id: string, v
     if (!reason) return error(400, `expected { reason } of at most ${MAX_TEXT} characters`);
   }
   const result = version
-    ? await env.DB.prepare("UPDATE widget_versions SET pulled_reason = ? WHERE widget_id = ? AND version = ?").bind(reason, id, version).run()
+    ? await env.DB.prepare("UPDATE widget_versions SET pulled_reason = ?1, pulled_by = ?2, pulled_at = ?3 WHERE widget_id = ?4 AND version = ?5")
+        .bind(reason, reason ? op.login : null, reason ? now() : null, id, version)
+        .run()
     : await env.DB.prepare("UPDATE widgets SET pulled_reason = ? WHERE id = ?").bind(reason, id).run();
   if (result.meta.changes === 0) return error(404, "no such widget");
   await record(env, op, reason ? "widget.pull" : "widget.unpull", null, { id, version, reason });
@@ -271,4 +315,146 @@ async function closeReport(env: Env, op: Operator, id: number): Promise<Response
   if (result.meta.changes === 0) return error(404, "no such open report");
   await record(env, op, "widget.report.close", null, { report: id });
   return new Response(null, { status: 204 });
+}
+
+// Review: what the admin panel's Widgets screen shows for each version.
+
+interface ReviewRow {
+  widget_id: string;
+  version: string;
+  name: string;
+  repository: string;
+  widget_pulled: string | null;
+  commit_sha: string;
+  hash: string;
+  files: string;
+  sizes: string | null;
+  state: "not_verified" | "verified" | "rejected";
+  reason: string | null;
+  pulled_reason: string | null;
+  published_at: number;
+  submitted_by: number | null;
+  account_login: string | null;
+  github_id: number | null;
+  author_login: string | null;
+  author_relation: string | null;
+  tag: string | null;
+  reviewed_by: string | null;
+  reviewed_at: number | null;
+  pulled_by: string | null;
+  pulled_at: number | null;
+}
+
+/// Each version carries its files, so a page is short.
+const REVIEW_PAGE = 50;
+const REVIEW_STATES = ["pending", "verified", "rejected", "pulled", "all"] as const;
+const REVIEW_SELECT = `SELECT v.widget_id, v.version, w.name, w.repository, w.pulled_reason AS widget_pulled, v.commit_sha, v.hash, v.files, v.sizes,
+    v.state, v.reason, v.pulled_reason, v.published_at, v.submitted_by, a.login AS account_login, ${GITHUB_ID_OF("v.submitted_by")} AS github_id,
+    v.author_login, v.author_relation, v.tag, v.reviewed_by, v.reviewed_at, v.pulled_by, v.pulled_at
+  FROM widget_versions v JOIN widgets w ON w.id = v.widget_id LEFT JOIN accounts a ON a.id = v.submitted_by`;
+
+function review(r: ReviewRow) {
+  const files = JSON.parse(r.files) as Record<string, string>;
+  const parsed = parseManifest(files["widget.toml"] ?? "");
+  return {
+    id: r.widget_id,
+    version: r.version,
+    name: r.name,
+    repository: r.repository,
+    tag: r.tag,
+    commit: r.commit_sha,
+    hash: r.hash,
+    state: r.state,
+    reason: r.reason,
+    pulled: r.pulled_reason ?? r.widget_pulled,
+    submitted_at: r.published_at,
+    account_id: r.submitted_by,
+    account_login: r.account_login,
+    github_id: r.github_id,
+    author_login: r.author_login,
+    author_relation: r.author_relation,
+    reviewed_by: r.reviewed_by,
+    reviewed_at: r.reviewed_at,
+    pulled_by: r.pulled_by,
+    pulled_at: r.pulled_at,
+    sizes: r.sizes === null ? null : (JSON.parse(r.sizes) as Record<string, number>),
+    // An operator's listing was never checked: say so rather than guess.
+    needs: parsed.ok ? needLines(parsed.manifest.needs) : null,
+    manifest_error: parsed.ok ? null : parsed.error,
+    files,
+  };
+}
+
+async function listVersions(env: Env, url: URL): Promise<Response> {
+  const state = url.searchParams.get("state") ?? "pending";
+  if (!(REVIEW_STATES as readonly string[]).includes(state)) return error(400, `state must be one of ${REVIEW_STATES.join(", ")}`);
+  const where = {
+    pending: "v.state = 'not_verified' AND v.pulled_reason IS NULL AND w.pulled_reason IS NULL",
+    verified: "v.state = 'verified' AND v.pulled_reason IS NULL AND w.pulled_reason IS NULL",
+    rejected: "v.state = 'rejected' AND v.pulled_reason IS NULL AND w.pulled_reason IS NULL",
+    pulled: "(v.pulled_reason IS NOT NULL OR w.pulled_reason IS NOT NULL)",
+    all: "1 = 1",
+  }[state as (typeof REVIEW_STATES)[number]];
+  // The queue is first come, first reviewed; the rest are newest first.
+  const order = state === "pending" ? "v.published_at, v.widget_id, v.version" : "v.published_at DESC, v.widget_id, v.version";
+  const { results } = await env.DB.prepare(`${REVIEW_SELECT} WHERE ${where} ORDER BY ${order} LIMIT ${REVIEW_PAGE}`).all<ReviewRow>();
+  return Response.json(results.map(review));
+}
+
+async function reviewed(env: Env, id: string, version: string): Promise<ReviewRow | null> {
+  return env.DB.prepare(`${REVIEW_SELECT} WHERE v.widget_id = ? AND v.version = ?`).bind(id, version).first<ReviewRow>();
+}
+
+/// What the app checks a signature over (`signed_text` in widget_index.rs).
+export function signedText(id: string, version: string, commit: string, hash: string): string {
+  return `arakun-widget-v1\n${id}\n${version}\n${commit}\n${hash}\n`;
+}
+
+async function approve(env: Env, op: Operator, id: string, version: string): Promise<Response> {
+  if (!WIDGET_ID.test(id) || !VERSION.test(version)) return error(404, "no such widget version");
+  const row = await reviewed(env, id, version);
+  if (!row) return error(404, "no such widget version");
+  if (row.pulled_reason || row.widget_pulled) return error(409, "it is pulled: list it again before approving it");
+  if (!env.WIDGET_SIGNING_KEY) return error(503, "the widget key is not set up (WIDGET_SIGNING_KEY)");
+  let signature: string;
+  try {
+    const key = parseSecretKey(env.WIDGET_SIGNING_KEY);
+    const message = new TextEncoder().encode(signedText(id, version, row.commit_sha, row.hash));
+    signature = await sign(key, message, `arakun widget ${id} ${version}`);
+    // A key whose halves don't match signs what no app accepts.
+    if (!(await verify(key, message, signature))) throw new Error("the widget key's halves do not match");
+  } catch (e) {
+    // The message says what is wrong with the key, never any of it.
+    const why = e instanceof Error ? e.message : "the widget key can't be used";
+    console.error("widget signing failed:", why);
+    return error(503, why);
+  }
+  // Only the commit and hash that were signed: a version sent again since
+  // keeps its own state.
+  const result = await env.DB.prepare(
+    `UPDATE widget_versions SET signature = ?1, state = 'verified', reason = NULL, reviewed_by = ?2, reviewed_at = ?3
+     WHERE widget_id = ?4 AND version = ?5 AND commit_sha = ?6 AND hash = ?7 AND pulled_reason IS NULL`,
+  )
+    .bind(signature, op.login, now(), id, version, row.commit_sha, row.hash)
+    .run();
+  if (result.meta.changes === 0) return error(409, "the version changed while it was signed: look again");
+  await record(env, op, "widget.approve", row.submitted_by, { id, version, commit: row.commit_sha });
+  return Response.json(review((await reviewed(env, id, version))!));
+}
+
+async function reject(request: Request, env: Env, op: Operator, id: string, version: string): Promise<Response> {
+  if (!WIDGET_ID.test(id) || !VERSION.test(version)) return error(404, "no such widget version");
+  const body = await jsonBody(request, MAX_BODY);
+  const reason = isObject(body) ? text(body["reason"], MAX_TEXT) : null;
+  if (!reason) return error(400, `expected { reason } of at most ${MAX_TEXT} characters`);
+  const result = await env.DB.prepare(
+    `UPDATE widget_versions SET state = 'rejected', signature = NULL, reason = ?1, reviewed_by = ?2, reviewed_at = ?3
+     WHERE widget_id = ?4 AND version = ?5`,
+  )
+    .bind(reason, op.login, now(), id, version)
+    .run();
+  if (result.meta.changes === 0) return error(404, "no such widget version");
+  const row = (await reviewed(env, id, version))!;
+  await record(env, op, "widget.reject", row.submitted_by, { id, version, reason });
+  return Response.json(review(row));
 }

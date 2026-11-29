@@ -30,7 +30,7 @@
 //   PUT    /admin/beta/signups/<account_id>/<platform>/admit   → marks one admitted, { by? }
 //   PUT    /admin/beta/signups/<account_id>/<platform>/decline → declines one, { by? }
 //   …      /admin/operators/<github_id>/totp[/use] → the panel operators' authenticator keys (admin_totp.ts)
-//   …      /admin/widgets/…                        → list, sign and pull community widgets, and decide reports (widgets.ts)
+//   …      /admin/widgets/…                        → review, approve (sign), reject and pull community widgets, and decide reports (widgets.ts)
 //
 // Accounts are named by their account ID, not a GitHub ID. The flag, block
 // and plan routes answer 404 for an ID with no account; to set one up before

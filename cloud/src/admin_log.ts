@@ -34,6 +34,8 @@ export type LogAction =
   | "widget.list"
   | "widget.pull"
   | "widget.unpull"
+  | "widget.approve"
+  | "widget.reject"
   | "widget.report.close";
 
 export interface Operator {

@@ -16,5 +16,9 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.0",
     "wrangler": "^4.156.0"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "smol-toml": "^1.9.1"
   }
 }

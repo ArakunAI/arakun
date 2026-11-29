@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
+import { encodePublicKey, encodeSecretKey } from "./src/minisign";
 
 /// Keys of our own in place of Apple's and Google's, made per run: the Worker
 /// signs with the private halves, the tests check with the public ones (JWKs).
@@ -55,6 +56,19 @@ async function githubAppKey() {
   };
 }
 
+/// A widget key of our own, made per run in the file `minisign -G -W` writes:
+/// the Worker signs with it, the tests check with the public half.
+async function widgetKey() {
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const pkcs8 = new Uint8Array((await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer);
+  const key = {
+    keyId: crypto.getRandomValues(new Uint8Array(8)),
+    seed: pkcs8.slice(-32),
+    publicKey: new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer),
+  };
+  return { WIDGET_SIGNING_KEY: encodeSecretKey(key), TEST_WIDGET_PUBLIC: encodePublicKey(key) };
+}
+
 // Tests run inside workerd with a real D1, KV, Durable Objects and rate limiter, as the Worker will.
 // The migrations are read here, in Node, and applied by test/setup.ts.
 export default defineConfig(async () => {
@@ -63,7 +77,7 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.toml" },
-        miniflare: { bindings: { ADMIN_SECRET: "test-secret", GITHUB_CLIENT_ID: "Iv-test", GITHUB_CLIENT_SECRET: "client-secret", LINEAR_API_KEY: "lin_api_test", LINEAR_TEAM_ID: "team-arakun", LINEAR_CLIENT_ID: "lin-test", LINEAR_CLIENT_SECRET: "lin-secret", LINEAR_WEBHOOK_SECRET: "lin-hook", LINEAR_TOKEN_KEY: "A".repeat(43), CLOUD_MODEL_KEY: "B".repeat(42) + "A", TEST_MIGRATIONS: migrations, ...(await pushKeys()), ...(await githubAppKey()) } },
+        miniflare: { bindings: { ADMIN_SECRET: "test-secret", GITHUB_CLIENT_ID: "Iv-test", GITHUB_CLIENT_SECRET: "client-secret", LINEAR_API_KEY: "lin_api_test", LINEAR_TEAM_ID: "team-arakun", LINEAR_CLIENT_ID: "lin-test", LINEAR_CLIENT_SECRET: "lin-secret", LINEAR_WEBHOOK_SECRET: "lin-hook", LINEAR_TOKEN_KEY: "A".repeat(43), CLOUD_MODEL_KEY: "B".repeat(42) + "A", TEST_MIGRATIONS: migrations, ...(await pushKeys()), ...(await githubAppKey()), ...(await widgetKey()) } },
       }),
     ],
     // Durable Object WebSockets do not work with per-file storage isolation

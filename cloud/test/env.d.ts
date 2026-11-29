@@ -8,5 +8,8 @@ declare namespace Cloudflare {
     TEST_FCM_PUBLIC: string;
     /// The public half of the GitHub App key vitest.config.ts made, as a JWK.
     TEST_GITHUB_APP_PUBLIC: string;
+    /// The public half of the widget key vitest.config.ts made, as minisign
+    /// writes it.
+    TEST_WIDGET_PUBLIC: string;
   }
 }
