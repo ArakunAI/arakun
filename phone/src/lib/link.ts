@@ -18,6 +18,7 @@ import {
   type ServerMessage,
   tookMe,
   watchSubagent,
+  askArtifact,
 } from "./model";
 import { openSealed, type SealedLink } from "./sealed";
 import { forgetToken, keepPin, loadPin, loadToken } from "./token";
@@ -303,6 +304,8 @@ export function createLink(opts: LinkOptions): Link {
         set(closeSession(state));
       } else if (msg.type === "subagent") {
         set(watchSubagent(state, typeof msg.subagent === "string" ? msg.subagent : null));
+      } else if (msg.type === "artifact_page" && typeof msg.place === "string" && typeof msg.name === "string") {
+        set(askArtifact(state, msg.place, msg.name));
       }
       raw(msg);
     },

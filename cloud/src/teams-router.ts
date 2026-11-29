@@ -30,7 +30,11 @@ const API = new Set(["auth", "me", "sessions", "machines", "notices", "admin", "
 export async function teamsFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   // The page and its files are the same for every account, so the assets'
   // own caching stands.
-  if (isPage(request)) return withPagePolicy(await env.ASSETS.fetch(request), new URL(request.url).host);
+  if (isPage(request)) {
+    const url = new URL(request.url);
+    const res = await env.ASSETS.fetch(request);
+    return url.pathname === FRAME ? withFramePolicy(res) : withPagePolicy(res, url.host);
+  }
   const res = await route(request, env, ctx);
   // Every answer is about one account (sessions, flags, teams, keys), so no
   // cache, a browser's included, may keep it for the next account. A 101
@@ -64,6 +68,31 @@ export function pagePolicy(host: string): string {
     "base-uri 'none'",
     "form-action 'self' https://github.com",
   ].join("; ");
+}
+
+/// Where the phone shows an artifact, a page an agent wrote, inside its own
+/// page.
+export const FRAME = "/frame.html";
+
+/// The artifact's frame runs the agent's page, scripts and all, so it gets an
+/// origin of its own (`sandbox` without `allow-same-origin`): the page's
+/// session cookie, storage and keys are out of its reach. Only the page may
+/// hold it.
+export function framePolicy(): string {
+  return [
+    "sandbox allow-scripts allow-popups allow-modals allow-forms",
+    "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
+/// The frame's answer with its policy, a copy as for the page.
+export function withFramePolicy(res: Response): Response {
+  const copy = new Response(res.body, res);
+  copy.headers.set("Content-Security-Policy", framePolicy());
+  copy.headers.set("X-Content-Type-Options", "nosniff");
+  copy.headers.set("Referrer-Policy", "no-referrer");
+  return copy;
 }
 
 /// The page's answer with its policy. A copy: the assets' headers cannot be

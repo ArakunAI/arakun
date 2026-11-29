@@ -124,7 +124,21 @@ export type ServerMessage =
   | { type: "started"; id: string }
   /** The prompt this phone sent as `sent` did not reach session `id`. */
   | { type: "unsent"; id: string; sent: string; message: string }
+  /** Page `name` of folder `place`'s artifacts/ as one file, or why not. */
+  | { type: "artifact_page"; place: string; name: string; title?: string; html?: string; error?: string }
   | { type: "error"; message: string };
+
+/** An artifact page asked for: loading until `html` or `error` comes. */
+export interface ArtifactPage {
+  place: string;
+  name: string;
+  title?: string;
+  html?: string;
+  error?: string;
+}
+
+/** Said when the computer does not know `artifact_page` yet. */
+export const ARTIFACT_TOO_OLD = "Update Arakun on the computer to open artifacts here.";
 
 export type UsageMessage = Extract<ServerMessage, { type: "usage" }>;
 export type DiffMessage = Extract<ServerMessage, { type: "diff" }>;
@@ -150,6 +164,8 @@ export interface LinkState {
   commands: unknown[];
   /** The files `@` completes in the open session's folder, once asked for. */
   files: { place: string; files: string[]; more: boolean } | null;
+  /** The artifact page open over the session, once asked for. */
+  artifact: ArtifactPage | null;
   subagents: Subagent[];
   /** The subagent whose transcript is open, kept live by the computer. */
   subagent: SubagentTranscript | null;
@@ -203,7 +219,12 @@ export function emptyLink(): LinkState {
 }
 
 function sessionParts() {
-  return { commands: [], files: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, settings: null };
+  return { commands: [], files: null, artifact: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, settings: null };
+}
+
+/** Page `name` of folder `place`'s artifacts/ asked for: loading until the computer sends it. */
+export function askArtifact(s: LinkState, place: string, name: string): LinkState {
+  return { ...s, artifact: { place, name } };
 }
 
 /** Subagent `id`'s transcript opened (null: closed), empty until the computer sends it. */
@@ -320,6 +341,13 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
     case "files":
       if (!s.session || !Array.isArray(msg.files)) return s;
       return { ...s, files: { place: msg.place, files: msg.files.filter((f) => typeof f === "string"), more: msg.more === true } };
+    case "artifact_page": {
+      // Only the one asked for last: an older answer is for a page closed since.
+      const want = s.artifact;
+      if (!want || want.place !== msg.place || want.name !== msg.name) return s;
+      if (typeof msg.html === "string") return { ...s, artifact: { ...want, title: msg.title || msg.name, html: msg.html } };
+      return { ...s, artifact: { ...want, error: msg.error || "The computer did not send the artifact." } };
+    }
     case "subagents":
       return forOpen(s, msg) && Array.isArray(msg.subagents) ? { ...s, subagents: msg.subagents } : s;
     case "subagent_entries": {
@@ -343,6 +371,11 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
     case "started":
       return openSession(s, msg.id);
     case "error":
+      // An older computer refuses the ask for an artifact by name.
+      if (s.artifact && !s.artifact.html && msg.message.startsWith("bad message: unknown variant `artifact_page`")) {
+        return { ...s, artifact: { ...s.artifact, error: ARTIFACT_TOO_OLD } };
+      }
+      return s;
     case "pong":
       return s;
   }

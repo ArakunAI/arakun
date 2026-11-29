@@ -2,8 +2,9 @@
 // screen. And the pictures themselves, which through the relay are fetched
 // apart and shown from blobs.
 
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../../lib/api";
+import type { ArtifactPage } from "../../lib/model";
 import { DIAGRAMS } from "../../lib/globals";
 import { Icon } from "../../lib/icons";
 import "./Views.css";
@@ -122,6 +123,51 @@ export function NodeView({ title, node, onClose }: { title: string; node: Node; 
       </div>
       {/* A copy of what was on screen, so it is placed as a node. */}
       <div className="tvbody" ref={(el) => void el?.replaceChildren(node)} />
+    </div>
+  );
+}
+
+/** Where an artifact is shown: a page of its own, run in an origin of its own (see frame.html). */
+export const ARTIFACT_FRAME = "/frame.html";
+
+/**
+ * An artifact full screen, under a bar with its title and Close. The agent's
+ * page runs in a frame the phone's own server serves sandboxed, in an origin
+ * of its own; the page is handed to it once the frame says it is ready.
+ */
+export function ArtifactView({ name, page, onClose }: { name: string; page: ArtifactPage | null; onClose: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const html = page?.html;
+  useEffect(() => {
+    if (html === undefined) return;
+    const ready = (ev: MessageEvent) => {
+      const win = frame.current?.contentWindow;
+      if (!win || ev.source !== win || (ev.data as { type?: unknown } | null)?.type !== "artifact-frame") return;
+      // The frame's origin is opaque, so it can only be named as "*"; the
+      // window it goes to is the frame's own.
+      win.postMessage({ html }, "*");
+    };
+    addEventListener("message", ready);
+    return () => removeEventListener("message", ready);
+  }, [html]);
+  const title = page?.title || name;
+  return (
+    <div id="tableview">
+      <div className="tvbar">
+        <span>{title}</span>
+        <button type="button" className="iconbtn" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </div>
+      {page?.error ? (
+        <div className="tvnote" role="alert">
+          Could not open the artifact: {page.error}
+        </div>
+      ) : html === undefined ? (
+        <div className="tvnote">Opening the artifact…</div>
+      ) : (
+        <iframe ref={frame} key={html.length} className="tvframe" title={title} src={ARTIFACT_FRAME} sandbox="allow-scripts allow-popups allow-modals allow-forms" />
+      )}
     </div>
   );
 }

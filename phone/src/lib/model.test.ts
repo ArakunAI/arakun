@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARTIFACT_TOO_OLD,
+  askArtifact,
   closeSession,
   emptyLink,
   type Entry,
@@ -155,6 +157,21 @@ describe("reduce", () => {
     s = run(s, { type: "files", place: "/w/app", files: ["a.rs"], more: true });
     expect(s.files?.more).toBe(true);
     expect(closeSession(s).files).toBeNull();
+  });
+
+  it("an artifact page asked for comes as one file, or says why not", () => {
+    let s = askArtifact(opened(0, []), "/w/app", "flow.html");
+    expect(s.artifact).toEqual({ place: "/w/app", name: "flow.html" });
+    // An answer for another page, asked for before, is not this one's.
+    expect(run(s, { type: "artifact_page", place: "/w/app", name: "old.html", html: "<p>" })).toBe(s);
+    const got = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", title: "Flow", html: "<p>hi" });
+    expect(got.artifact).toEqual({ place: "/w/app", name: "flow.html", title: "Flow", html: "<p>hi" });
+    const failed = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", error: "gone" });
+    expect(failed.artifact?.error).toBe("gone");
+    // A computer from before artifacts refuses the ask by its name.
+    const old = run(s, { type: "error", message: "bad message: unknown variant `artifact_page`, expected one of …" });
+    expect(old.artifact?.error).toBe(ARTIFACT_TOO_OLD);
+    expect(closeSession(got).artifact).toBeNull();
   });
 
   it("a subagent's transcript comes as its tail, then changes and older pages", () => {
