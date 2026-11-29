@@ -23,14 +23,17 @@ arakun artifact example [name]
     a page that ships with Arakun; without a name, lists them
 ";
 
-/// The guide to writing artifacts: the arakun-artifacts skill, then the kit's
-/// own guide to scenes, for agents in projects that don't have the skill.
+/// The guide to writing artifacts, for agents in projects that don't have
+/// the skill: the arakun-artifacts skill with its guide to scenes and their
+/// reference, then the kit's own README.
 pub fn docs() -> String {
-    format!(
-        "{}\n\n{}",
+    [
         include_str!("../../.claude/skills/arakun-artifacts/SKILL.md"),
-        include_str!("../../artifacts-kit/README.md")
-    )
+        include_str!("../../.claude/skills/arakun-artifacts/scenes.md"),
+        include_str!("../../.claude/skills/arakun-artifacts/reference.md"),
+        include_str!("../../artifacts-kit/README.md"),
+    ]
+    .join("\n\n")
 }
 
 /// A starter's source by file stem (`hello`), or the list of them.
@@ -198,8 +201,18 @@ mod tests {
 
     #[test]
     fn docs_and_examples() {
-        assert!(docs().contains("# Artifacts in Arakun"));
-        assert!(docs().contains("# The artifact kit"));
+        let docs = docs();
+        for part in [
+            "# Artifacts in Arakun",
+            "# Scenes: animated illustrations",
+            "# Scene reference",
+            "# The artifact kit",
+        ] {
+            assert!(docs.contains(part), "{part}");
+        }
+        // The engine it replaced is gone: nothing may send an agent there.
+        assert!(!docs.contains("arakun iso"));
+        assert!(!docs.contains(".rhai"));
         assert!(example(None).unwrap().contains("orrery"));
         assert!(example(None).unwrap().contains("hello"));
         assert!(example(Some("hello")).unwrap().contains("<title>"));

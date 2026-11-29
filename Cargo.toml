@@ -29,12 +29,6 @@ base64.workspace = true
 # UI zoom wraps gpui's platform window (src/ui_zoom.rs); these name types in its traits
 raw-window-handle.workspace = true
 smallvec = "1"
-# the Isometric tab rasterizes its frames with exact coverage (src/iso/raster.rs); gpui already pulls it in
-tiny-skia = "0.12"
-# Isometric scenes are scripts (src/iso/script.rs): sandboxed, pure Rust, f32 like the engine
-rhai = { version = "1", features = ["f32_float"] }
-# glyph outlines for labels in isometric scenes (src/iso/text.rs); gpui already pulls it in
-ttf-parser = "0.25"
 # the Canvas tab (src/canvas): Doop's HTML frames rendered natively, without a browser
 # (private crate: only the `coderlabs` build has it)
 # its renders run on a pool of their own, below the UI thread (gpui already pulls it in)

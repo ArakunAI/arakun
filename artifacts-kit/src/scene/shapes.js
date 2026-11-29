@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The scene vocabulary: what a frame function returns. Same names and
-// argument shapes as the Rhai scenes of the Isometric tab, so those port
+// argument shapes as the Rhai scenes of the engine before it, so those ported
 // line by line. Shapes are plain values: every modifier returns a changed
-// copy, as in Rhai, so a shape can be pushed twice with different looks.
+// copy, so a shape can be pushed twice with different looks.
 //
 // World axes: x runs down-right on screen, y down-left, z up.
 

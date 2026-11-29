@@ -113,7 +113,7 @@ off, and do not add code behind them.
 
 ## Checks
 
-CI runs the checks below that a pull request can affect. A change to docs, `iso/` or
+CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
 jobs, the cloud job runs only when `cloud/`, `phone/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
@@ -258,7 +258,7 @@ tools/bench/bench.py agent --tasks fix-bug --model haiku    # Claude Code on a t
 
 `perf` plays scenarios (palette, sidebar, zoom, dialogs, the Workspace panel and tabs
 coming and going, scrolling, a terminal flood, a repository
-full of untracked files, the Isometric tab, a start from a large saved state, and on Linux
+full of untracked files, the Artifacts tab, a start from a large saved state, and on Linux
 a session at work, a long transcript of edits streaming or waiting on a permission) in a
 test Arakun (`arakun dev`, Linux and macOS) and reads the time GPUI took for each frame.
 `--all` adds the long ones: an idle window with the mascot asleep, and the memory over a

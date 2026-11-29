@@ -38,6 +38,7 @@ button:active{background:var(--line)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 button[aria-pressed="true"],button[aria-checked="true"]{color:var(--ink)}
 button[disabled]{opacity:.4;cursor:default;pointer-events:none}
+button[aria-disabled="true"]{opacity:.55;cursor:default}
 svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;
   stroke-linecap:round;stroke-linejoin:round}
 .seg{display:inline-flex;flex:none;padding:2px;gap:2px;border-radius:8px;border:1px solid var(--line)}

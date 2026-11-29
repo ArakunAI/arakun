@@ -14,6 +14,7 @@ import { fitLabel, textExtent } from "../src/scene/overlay.js";
 import { extent, inkFor, prepare } from "../src/scene/prepare.js";
 import { resolve } from "../src/scene/resolve.js";
 import * as s from "../src/scene/shapes.js";
+import { keys, merge, pair } from "../src/scene/animate.js";
 import { paintersOrder } from "../src/scene/svg.js";
 
 const close = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
@@ -467,4 +468,41 @@ test("a tube's far half goes under what it holds, its near half over", () => {
   const part = (name, role) => ({ name, role, min: [0, 0, 0], max: [10, 10, 10], box2: [0, 0, 1, 1] });
   const order = paintersOrder([part("near", "front"), part("coin", null), part("far", "back")], back).map((p) => p.name);
   assert.deepEqual(order, ["far", "coin", "near"]);
+});
+
+// ---- the animated SVG ------------------------------------------------------------
+
+test("a thing in one sample is the nearest one painted the same in the next", () => {
+  const node = (sig, x, y) => ({ sig, at: [x, y, 10, 10] });
+  const prev = [node("a", 0, 0), node("a", 100, 0), node("b", 0, 0)];
+  const next = [node("a", 98, 2), node("a", 1, 1), node("b", 500, 0), node("c", 0, 0)];
+  // Nearest of its own kind; too far or never seen is a new thing.
+  assert.deepEqual(pair(prev, next, 80), [1, 0, -1, -1]);
+});
+
+test("orders that differ merge into one list where a thing may stand twice", () => {
+  const order = [];
+  const make = (track) => ({ track });
+  const first = merge(order, [1, 2, 3], make).map((at) => order[at]);
+  assert.deepEqual(first.map((s) => s.track), [1, 2, 3]);
+  // 3 passes behind 2: one of them gets a second place.
+  const second = merge(order, [1, 3, 2], make).map((at) => order[at]);
+  assert.deepEqual(second.map((s) => s.track), [1, 3, 2]);
+  assert.equal(order.length, 4);
+  // Both samples read off the one list in their own order.
+  for (const sample of [first, second]) {
+    const places = sample.map((s) => order.indexOf(s));
+    assert.ok(places.every((at, k) => at >= 0 && (k === 0 || at > places[k - 1])));
+  }
+});
+
+test("samples a straight tween gives are dropped", () => {
+  // Still, then a straight run, then still: four keys.
+  const rows = [0, 0, 0, 1, 2, 3, 3, 3].map((v) => [v, 2 * v]);
+  assert.deepEqual(keys(rows, 0.01), [0, 2, 5, 7]);
+  assert.deepEqual(keys([[1], [1], [1]], 0.01), [0, 2]);
+  // A curve keeps what the tolerance cannot bridge.
+  const curve = [0, 1, 4, 9, 16].map((v) => [v]);
+  assert.deepEqual(keys(curve, 0.01), [0, 1, 2, 3, 4]);
+  assert.deepEqual(keys(curve, 100), [0, 4]);
 });

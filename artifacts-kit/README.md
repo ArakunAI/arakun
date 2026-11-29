@@ -35,7 +35,9 @@ block). In a classic script `const { top } = arakun` is a syntax error,
 because `window.top` already exists.
 
 Real artifacts load the kit from `/_kit/kit.js`; the Artifacts tab serves it
-there. `tools/serve.mjs` does the same for the examples.
+there. `tools/serve.mjs` does the same for the repository's own artifacts,
+the pages in `../artifacts/`: the scenes that ship with Arakun and the ones
+the website's illustrations are made from.
 
 `scene(options, frame)` fills the page. `frame({ t, tau })` runs every frame
 and returns the shapes to draw (arrays in arrays are fine). `t` is the story,
@@ -49,34 +51,25 @@ and returns the shapes to draw (arrays in arrays are fine). `t` is the story,
 | `style` | `"soft"`: bodies lit with gradients, walls that deepen, contact shadows, quieter outlines. |
 | `render` | `"line"` (default) or `"lit"`. `?render=` in the URL wins. |
 
-The vocabulary is the Rhai one of the Isometric tab
-(`.claude/skills/arakun-iso/reference.md`), with the same names and argument
-shapes: `top` `left` `right`, `slab` `cylinder` `tube` `tube_back`
-`tube_front` `plate` `disc` `line` `ellipsoid` `sphere` `shadow` `text`
-`label` `card` `camera`, the modifiers `.accent()` `.color(hex)` `.mid()`
-`.dark()` `.fill(name)` `.ink(name)` `.side_ink(name)` `.dashed()` `.flow(f)`
-`.fixed()` `.reveal(r)` `.alpha(a)` `.layer(n)` `.clip_above(z)`
-`.clip(min, max)` `.yaw(deg)` `.orient(dir)` `.at(local)` `.decal(…)`
-`.merge(id)`, and the helpers `keyed` `ease` `progress` `lerp` `clamp`
-`at_screen` `along` `centered` `text_width`.
+Every shape, modifier and helper is in
+`.claude/skills/arakun-artifacts/reference.md`, and how to draw a good scene
+in `scenes.md` beside it. `arakun artifact docs` prints both.
 
-What real 3D changes:
+The scenes in `../artifacts/` were first written in Rhai for an engine that
+painted shapes back to front, in push order. The kit keeps that vocabulary,
+so a few things in them are there for history:
 
-- **Push order no longer matters for solids.** The depth buffer sorts them.
-  Flat things on the same face (plates, discs, decals) still layer in push
-  order, and text always draws on top.
 - **`.layer(n)` does nothing.** It made a fading object fade as one picture.
   A fading solid now writes its depth before its color, so it never shows
   its own far side.
 - **`tube_back` draws the whole tube** and a `tube_front` with the same
   numbers only passes on its outline. `tube` is the plain name.
 - **Things must be where they look.** A scene that drew a wheel "in front"
-  while it stood inside the floor now hides it. `examples/raccoon.html` has
-  that: its wheels are in the floor slab.
-- **`.side_ink("none")`** hides the side edges. In Rhai it fell back to `.ink`.
-- **The camera orbits.** It rests at the old isometric view, where ported
-  scenes look as before. Drag turns it, shift-drag or the right button pans,
-  the wheel or a pinch zooms, and the bar has a reset. Text keeps its size.
+  while it stood inside the floor now hides it. `../artifacts/raccoon.html`
+  has that: its wheels are in the floor slab.
+- **Flat things still layer in push order.** Plates, discs, lines and decals
+  never write depth: a filled plate covers the lines pushed before it on its
+  face, and a solid's own outline shows over all of them.
 
 ## Charts, stats and dashboards
 
@@ -280,9 +273,18 @@ first slide.
 
 The kit draws a slim bar at the bottom: play and pause, the timeline, Video
 and Guide with the step buttons, the look, line or lit, camera reset, and an
-export menu (PNG, SVG for the line rendering, WebM of one loop). Space plays
-or pauses, ← and → move through the loop or the steps. `?chrome=0` hides it.
-With `prefers-reduced-motion` a scene starts paused.
+export menu (PNG, SVG and animated SVG for the line rendering, WebM of one
+loop). Space plays or pauses, ← and → move through the loop or the steps.
+`?chrome=0` hides it. With `prefers-reduced-motion` a scene starts paused.
+
+**Without WebGL** (no GPU, some virtual machines, a blocked driver) a scene
+draws itself with the SVG export's paths on a 2D canvas instead of showing
+an error: the line rendering, at up to 30 frames a second and fewer when a
+frame takes long. The bar, the loop, Guide, the camera, `arakun.capture`
+and the exports work the same; lit does not, and the Rendering button says
+so in its tooltip. `?render=svg` asks for this drawing where WebGL works, to
+test it; `SHOOT_WEBGL=0` runs `tools/shoot.mjs` in a browser without WebGL.
+`arakun.current.drawing` is `"webgl"` or `"vector"`.
 
 A chart, a dashboard or a document has the look and an export menu in its
 bar (PNG, SVG of a single chart, Print); a deck has previous and next, the
@@ -311,7 +313,35 @@ out in them, and `capture` takes other arguments:
 | slides | `capture({ width, slide, look })`: one slide, 16:9. `slide` counts from 1; the default is the one on screen. |
 
 `arakun.current` is the page's scene: `play()`, `pause()`, `seek(t)`,
-`setRender(mode)`, `orbit(azimuth, elevation)`, `resetCamera()`, `svg()`.
+`setRender(mode)`, `orbit(azimuth, elevation)`, `resetCamera()`, `svg()`,
+`animatedSvg(options)` and `drawing`.
+
+## The animated SVG
+
+`arakun.current.animatedSvg({ fps, width, look, ground, tolerance })`, or
+Animated SVG in the export menu, gives one loop of the line rendering as ONE
+SVG document for a web page, from the isometric view. Every path is written
+once and only what changes carries an `<animate>` (SMIL, `calcMode="linear"`
+with `keyTimes`), so the browser tweens it at the screen's own rate and the
+loop has no seam. This is where the website's animated illustrations come
+from: open the scene, export, and commit the file there.
+
+| option | |
+|---|---|
+| `fps` | Samples of the loop per second, default 30. At each sample the picture is exactly the scene's. Between two it is their tween, except where a thing appears, leaves or changes its outline: that is a cut at the sample. |
+| `width` | Pixels across, default 1000. The height is what the scene needs. The file scales: it has a `viewBox`. |
+| `look` | `"arakun"` or `"paper"`, default the one on screen: the colors the file falls back to. |
+| `ground` | `true` paints the page color behind the drawing. Default: transparent. |
+| `tolerance` | Pixels a tween may stray from a sample before the sample is kept, default 0.05. |
+
+The colors are classes over four CSS variables, the ones the old engine's
+SVGs used, so a page restyles the file without touching its paths:
+`--iso-ink`, `--iso-ground`, `--iso-accent`, and `--iso-dark` (0 or 1: which
+set of tone shares to mix with). A scene's own `.color()` stays as written.
+
+A loop of a few seconds comes to a few hundred kilobytes. A scene whose
+`camera()` moves animates every path for the whole loop: the guided tour in
+`../artifacts/ec2.html` is 19 MB. Use WebM for those.
 
 ## Working on the kit
 
@@ -320,14 +350,14 @@ npm ci
 npm run build     # dist/kit.js
 npm run check     # fails when dist/kit.js is not what the sources build to
 npm test          # the pure parts, with node --test
-npm run serve     # http://127.0.0.1:4173/ : the examples
+npm run serve     # http://127.0.0.1:4173/ : the pages of ../artifacts
 ```
 
 `dist/kit.js` is committed: the app embeds it, so `cargo build` needs no
 Node. The build is deterministic. It escapes `</script` so the file can be
 inlined in a `<script>` element.
 
-To look at the examples without a window, `tools/shoot.mjs` runs jobs in
+To look at the artifacts without a window, `tools/shoot.mjs` runs jobs in
 headless Chromium (WebGL through SwiftShader) and writes PNGs; its header
 says how. `tests/pages/broken.html` throws on purpose, to see the error panel.
 `tests/pages/charts.html` has the charts that are hard to draw (no data, one
@@ -348,15 +378,21 @@ point, negatives, sixty categories, two wrong specs) and
 | `src/scene/render.js` `geometry.js` | three.js: meshes from a cache, lines as one instanced draw, the two renderings. |
 | `src/scene/overlay.js` `text.js` | Text, labels and cards, on a 2D canvas over the 3D one. |
 | `src/scene/camera.js` | The isometric rest, orbit, zoom and pan, the scene's `camera()`. |
-| `src/scene/svg.js` `export.js` | The vector export, PNG and WebM. |
+| `src/scene/svg.js` `animate.js` `export.js` | The vector paths (the SVG export and the drawing without WebGL), the animated SVG, PNG and WebM. |
 | `src/scene/index.js` | `arakun.scene`: the loop and the glue. |
 
 ## What is not right yet
 
-- **SVG** paints shapes back to front by their boxes. Shapes that pass
-  through each other, or a ring of overlaps, can come out in the wrong
-  order. It has no soft-style gradients or shadows, and its text names the
-  Geist Mono font without embedding it.
+- **SVG, and the drawing without WebGL,** paint shapes back to front by
+  their boxes. Shapes that pass through each other, or a ring of overlaps,
+  can come out in the wrong order (the raccoon's bin shows its wheels). They
+  have no soft-style gradients or shadows, and an SVG's text names the Geist
+  Mono font without embedding it.
+- **A solid's outline shows through a filled plate** that stands in front
+  of it, because flat things write no depth. Put a thin slab there instead.
+- **The animated SVG** follows a thing from sample to sample by how it is
+  painted and where it is. Two things painted alike that swap places within
+  one sample would be taken for each other; none of the scenes here do that.
 - **Lit** fading solids cast a shadow only above half opacity, so a shadow
   appears part-way through a fade.
 - **Geometry** that changes size every frame (a plate that grows, a rounded

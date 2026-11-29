@@ -148,7 +148,10 @@ for slides `arakun.capture({ width, slide })` one slide. `arakun.kind` says
    The Isometric tab stays beside it.
 3. `feat(artifacts)`: the kit with scenes (ARAKUN-64).
 4. On 3, side by side: diagrams (ARAKUN-63); charts, documents and slides; and
-   the port of the old scenes with the removal of `src/iso`.
+   the port of the old scenes with the removal of `src/iso` (ARAKUN-448). That
+   one also draws scenes without WebGL and adds the animated SVG export, and
+   moves the kit's examples into `artifacts/`, where the tab's starters and
+   the website's illustrations both come from.
 
 ## Not in this work
 

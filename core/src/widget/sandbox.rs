@@ -9,8 +9,8 @@
 //! `view` runs on a second engine that has no host functions at all, so a
 //! redraw can't touch anything.
 //!
-//! An engine here is not `Send` (Rhai's `sync` feature would make the
-//! Isometric scenes' engine `Sync` too), so a [`Widget`] lives on one thread;
+//! An engine here is not `Send` (Rhai's `sync` feature is off), so a
+//! [`Widget`] lives on one thread;
 //! the app gives each a thread of its own, where the host's blocking calls
 //! are fine.
 

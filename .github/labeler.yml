@@ -20,9 +20,6 @@
 "area: iso":
   - changed-files:
       - any-glob-to-any-file:
-          - "iso/**"
-          - "src/iso/**"
-          - "src/iso_view.rs"
           - "tools/iso-*"
           - "artifacts/**"
           - "artifacts-kit/**"

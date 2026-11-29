@@ -113,7 +113,6 @@ pub(super) fn view_id(view: View) -> &'static str {
         View::Doop => "nav-doop",
         #[cfg(feature = "coderlabs")]
         View::Site => "nav-site",
-        View::Isometric => "nav-isometric",
         View::Artifacts => "nav-artifacts",
         #[cfg(feature = "coderlabs")]
         View::Canvas => "nav-canvas",
@@ -346,7 +345,6 @@ impl Shell {
             View::Site => self.open_site_tab(window, cx),
             #[cfg(feature = "team")]
             View::Team => self.open_team_tab(window, cx),
-            View::Isometric => self.open_iso_tab(window, cx),
             View::Artifacts => self.open_artifacts_tab(window, cx),
             #[cfg(feature = "coderlabs")]
             View::Canvas => self.open_canvas_tab(None, window, cx),

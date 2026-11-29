@@ -103,7 +103,7 @@ export function layout(texts, env) {
         w: w + 2 * pad,
         h,
         r: 0,
-        fill: palette.ground,
+        fill: fill(palette, "ground"),
         stroke: null,
         alpha,
       });

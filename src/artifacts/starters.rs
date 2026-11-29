@@ -12,27 +12,40 @@ pub const ALL: &[Starter] = &[
         file: "hello.html",
         source: include_str!("../../artifacts/hello.html"),
     },
-    // Scenes drawn with the kit: one to turn around, one that tells a story.
+    // Scenes drawn with the kit: one to turn around, a loop, a paper look, a
+    // guided one with labels and a camera, and soft organic bodies.
     Starter {
         file: "orrery.html",
-        source: include_str!("../../artifacts-kit/examples/orrery.html"),
+        source: include_str!("../../artifacts/orrery.html"),
     },
     Starter {
         file: "billing.html",
-        source: include_str!("../../artifacts-kit/examples/billing.html"),
+        source: include_str!("../../artifacts/billing.html"),
+    },
+    Starter {
+        file: "cpu.html",
+        source: include_str!("../../artifacts/cpu.html"),
+    },
+    Starter {
+        file: "ec2.html",
+        source: include_str!("../../artifacts/ec2.html"),
+    },
+    Starter {
+        file: "raccoon.html",
+        source: include_str!("../../artifacts/raccoon.html"),
     },
     // Pages made of numbers and words: stats and charts, a report, a deck.
     Starter {
         file: "dashboard.html",
-        source: include_str!("../../artifacts-kit/examples/dashboard.html"),
+        source: include_str!("../../artifacts/dashboard.html"),
     },
     Starter {
         file: "report.html",
-        source: include_str!("../../artifacts-kit/examples/report.html"),
+        source: include_str!("../../artifacts/report.html"),
     },
     Starter {
         file: "deck.html",
-        source: include_str!("../../artifacts-kit/examples/deck.html"),
+        source: include_str!("../../artifacts/deck.html"),
     },
 ];
 

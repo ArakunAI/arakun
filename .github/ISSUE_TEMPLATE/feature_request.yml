@@ -32,7 +32,7 @@ body:
         - Browser
         - Relay
         - Phone
-        - Isometric
+        - Artifacts
         - CI/release
   - type: dropdown
     id: platform

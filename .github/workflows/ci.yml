@@ -128,9 +128,11 @@ jobs:
               tools/check-server-libs.sh) rust=true ;;
               # A test in src/design_lint.rs checks the layout audit against its fixtures.
               tools/layout_audit.py | tools/layout-audit-fixtures/*) rust=true ;;
+              # `arakun artifact docs` prints this skill (src/artifacts/cli.rs).
+              .claude/skills/arakun-artifacts/*) rust=true ;;
               # Nothing the Rust build or its tests read. Anything not listed
               # here, such as a new top-level folder, runs the Rust jobs.
-              docs/* | iso/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | cubic.yaml) ;;
+              docs/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | cubic.yaml) ;;
               */*) rust=true ;;
               *.md) ;;
               *) rust=true ;;

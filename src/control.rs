@@ -561,8 +561,9 @@ fn cli(args: Vec<String>) -> Cli {
         return Cli::Exit(crate::artifacts::cli::run(&args[1..], &cwd));
     }
     if first == "iso" {
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-        return Cli::Exit(crate::iso::cli::run(&args[1..], &cwd));
+        // Scripts and habits from before the Artifacts tab get told where it went.
+        eprintln!("arakun: iso was replaced by arakun artifact; see arakun artifact help");
+        return Cli::Exit(2);
     }
     #[cfg(feature = "coderlabs")]
     if first == "lab" {

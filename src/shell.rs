@@ -2589,24 +2589,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Opens (or focuses) the Isometric tab of the visible environment.
-    fn open_iso_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.has_projects() {
-            self.pick_project_for("The Isometric tab", Self::open_iso_tab, window, cx);
-            return;
-        }
-        self.show_view_tab("Isometric", TabKind::Isometric, |k| {
-            matches!(k, TabKind::Isometric)
-        });
-        self.note_active_tab(cx);
-        let root = self.env().path.clone();
-        self.views.iso.update(cx, |v, cx| {
-            v.set_root(root, cx);
-            v.focus(window, cx);
-        });
-        cx.notify();
-    }
-
     /// Opens (or focuses) the Artifacts tab of the visible environment.
     fn open_artifacts_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
@@ -4373,19 +4355,13 @@ impl Shell {
             }
             Some(TabKind::Gallery) => self.views.gallery.clone().into_any_element(),
             Some(TabKind::Artifacts) => {
-                // Follows the visible environment, like the Isometric tab.
+                // Follows the visible environment, also for a tab restored at
+                // launch that was never opened from the rail.
                 let root = self.env().path.clone();
                 self.views
                     .artifacts
                     .update(cx, |v, cx| v.set_root(root, cx));
                 self.views.artifacts.clone().into_any_element()
-            }
-            Some(TabKind::Isometric) => {
-                // Follows the visible environment, also for a tab restored at
-                // launch that was never opened from the rail.
-                let root = self.env().path.clone();
-                self.views.iso.update(cx, |v, cx| v.set_root(root, cx));
-                self.views.iso.clone().into_any_element()
             }
             #[cfg(feature = "coderlabs")]
             Some(TabKind::Canvas) => self.canvas_view.clone().into_any_element(),
