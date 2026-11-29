@@ -394,7 +394,11 @@ impl Wake {
     }
 
     /// Turns toward awake or rest when `want` changes, and says where it is.
+    /// With motion reduced it is where it is going at once, even mid-way.
     fn step(&mut self, want: bool, at: Instant, reduced: bool) -> (f32, bool) {
+        if reduced {
+            self.since = None;
+        }
         if want != self.up {
             self.from = self.level(at).0;
             self.up = want;
@@ -1372,5 +1376,9 @@ mod tests {
         assert_eq!(w.step(false, later + motion::SLOW, false), (0., false));
         // With motion reduced it switches at once.
         assert_eq!(w.step(true, later + motion::SLOW, true), (1., false));
+        // Reduced mid-way, it stops where it was going.
+        let again = later + Duration::from_secs(2);
+        assert_eq!(w.step(false, again, false), (1., true));
+        assert_eq!(w.step(false, again + motion::SLOW / 4, true), (0., false));
     }
 }
