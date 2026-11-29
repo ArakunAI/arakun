@@ -957,7 +957,7 @@ impl Shell {
         let views = crate::sidebar::OptionalTabs::load(&sidebar);
         let github = cx.new(GitHub::new);
         let pilot = cx.new(crate::github::pilot::Pilot::new);
-        let tab_views = tab_views::TabViews::new(&ci, &github, &pilot, views, window, cx);
+        let tab_views = tab_views::TabViews::new(&ci, &github, &pilot, views, &teams, window, cx);
         let github_subs = [
             cx.observe(&pilot, |_, _, cx| cx.notify()),
             cx.subscribe_in(&pilot, window, |this, _, ev, window, cx| {
