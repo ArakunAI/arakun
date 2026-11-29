@@ -45,7 +45,8 @@ pub enum Fix {
 }
 
 /// Where a [`Fix::ServerOff`] applies. Plugins and skills ignore it: a
-/// plugin is turned off for the user, a skill where its folder is.
+/// plugin is turned off for the user, and a skill where its folder is: one
+/// in `~/.claude/skills` in every project (see [`skill_scopes`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reach {
@@ -80,6 +81,9 @@ pub struct FixRecord {
     /// The folders a [`Reach::Folder`] server fix turned the server off in.
     #[serde(default)]
     pub folders: Vec<PathBuf>,
+    /// The skills a [`Fix::SkillsOff`] turned off, each with where it was.
+    #[serde(default)]
+    pub skills: Vec<(String, SkillScope)>,
     /// Private: it can hold a removed server's config, keys and all.
     undo: Undo,
 }
@@ -273,6 +277,16 @@ impl Env {
         let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut records = self.records();
         let (undo, skipped) = self.change(fix, cwd, reach, also)?;
+        let skills = match &undo {
+            Undo::MoveBack { moves } => moves
+                .iter()
+                .map(|(_, was)| {
+                    let name = was.file_name().unwrap_or_default().to_string_lossy();
+                    (name.into_owned(), scope_of_skill(&self.home, was))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let folders = match &undo {
             Undo::Unlist { entries, .. } => {
                 entries.iter().map(|e| PathBuf::from(&e.project)).collect()
@@ -296,6 +310,7 @@ impl Env {
             at,
             skipped,
             folders,
+            skills,
             undo,
         };
         records.push(record.clone());
@@ -533,6 +548,51 @@ fn skill_folder(home: &Path, cwd: &Path, name: &str) -> Option<(PathBuf, PathBuf
             .is_ok()
             .then(|| (from, dir.join("skills-off").join(name)))
     })
+}
+
+/// Where a skill lives, which says what turning it off reaches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillScope {
+    /// `~/.claude/skills`: yours, so it goes off in every project.
+    User,
+    /// The project's `.claude/skills`: off in this project only.
+    Project,
+    /// A plugin's: only turning the plugin off removes it.
+    Plugin,
+    /// Built into Claude Code, or not found: it can't be turned off here.
+    Unknown,
+}
+
+/// Where each of `names` lives as seen from `cwd`, so a confirmation can say
+/// how many turn off everywhere. Only reads folders.
+pub fn skill_scopes(names: &[String], cwd: &Path) -> Vec<(String, SkillScope)> {
+    scopes_in(&crate::platform::home(), names, cwd)
+}
+
+fn scopes_in(home: &Path, names: &[String], cwd: &Path) -> Vec<(String, SkillScope)> {
+    names
+        .iter()
+        .map(|n| {
+            let scope = if n.contains(':') {
+                SkillScope::Plugin
+            } else {
+                match skill_folder(home, cwd, n) {
+                    Some((from, _)) => scope_of_skill(home, &from),
+                    None => SkillScope::Unknown,
+                }
+            };
+            (n.clone(), scope)
+        })
+        .collect()
+}
+
+fn scope_of_skill(home: &Path, folder: &Path) -> SkillScope {
+    if folder.starts_with(home.join(".claude/skills")) {
+        SkillScope::User
+    } else {
+        SkillScope::Project
+    }
 }
 
 /// Where a server is configured, as far as the files say.
@@ -1183,6 +1243,18 @@ mod tests {
         // A built-in skill has no folder to move: it is skipped, with why.
         assert_eq!(r.skipped.len(), 1);
         assert_eq!(r.skipped[0].0, "simplify");
+        // A personal skill goes off everywhere, a project one only there.
+        assert_eq!(
+            r.skills,
+            [
+                ("loop".to_string(), SkillScope::User),
+                ("ship-pr".to_string(), SkillScope::Project)
+            ]
+        );
+        let names = ["loop", "ship-pr", "simplify", "superpowers:tdd"].map(String::from);
+        let before = scopes_in(&f.home, &names, &f.repo);
+        assert_eq!(before[2].1, SkillScope::Unknown);
+        assert_eq!(before[3].1, SkillScope::Plugin);
         env.undo(&r.id).unwrap();
         assert!(f.home.join(".claude/skills/loop/SKILL.md").is_file());
         assert!(f.repo.join(".claude/skills/ship-pr/SKILL.md").is_file());
