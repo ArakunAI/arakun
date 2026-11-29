@@ -13,8 +13,8 @@ pub mod places;
 // The rules a delegated issue goes by live in core, so `arakun server` keeps
 // them too.
 pub use arakun_core::linear::{
-    ApiError, answer, attribution, delegation, env, events, follow, outbox, pr, prompt, remote,
-    runs, start, task, uploads, watch,
+    ApiError, answer, attribution, delegation, env, events, follow, outbox, pr, prompt, ready,
+    remote, runs, start, task, uploads, watch,
 };
 
 use std::path::{Path, PathBuf};

@@ -160,6 +160,18 @@ pub fn follow_up(
     }
 }
 
+/// Whether a reply's text is read, after a first look without it gave
+/// `decided`. `has_run`: the reply names a run of its workspace. A run whose
+/// session is gone, or whose issue another run works on now, still takes
+/// `ready`, which needs no session, so its text is read to see.
+pub fn reads_text(decided: FollowUp, has_run: bool) -> bool {
+    match decided {
+        FollowUp::Unreadable => true,
+        FollowUp::NoRun | FollowUp::Busy => has_run,
+        _ => false,
+    }
+}
+
 /// The state a run takes once a reply from Linear is passed on to its
 /// session. An asked run stays asked: the message waits in the session's
 /// queue behind the question or permission. A running one is unchanged.
@@ -1006,5 +1018,14 @@ mod tests {
             None
         );
         assert_eq!(remember_answer(None, "Engineering"), None);
+    }
+
+    #[test]
+    fn a_reply_to_an_ended_run_is_read_for_ready() {
+        assert!(reads_text(FollowUp::Unreadable, true));
+        assert!(reads_text(FollowUp::NoRun, true));
+        assert!(reads_text(FollowUp::Busy, true));
+        assert!(!reads_text(FollowUp::NoRun, false));
+        assert!(!reads_text(FollowUp::NotStarted, true));
     }
 }

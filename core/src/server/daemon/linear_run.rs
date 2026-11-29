@@ -30,12 +30,13 @@ use crate::linear::events::{
 use crate::linear::follow::{
     FollowUp, SKIPS, Source, Stop, after_reply, follow_up, hold_stop, interrupted_line, kept_line,
     kept_message, kept_unread_line, message, no_directions_line, no_session_line, not_started_line,
-    passed_line, pending_in, release_stops, reply_no_sign_in_line, reply_off_line, reply_source,
-    run_state, skips_question, stop, stopped_after_reply, stopped_line, unread_line,
+    passed_line, pending_in, reads_text, release_stops, reply_no_sign_in_line, reply_off_line,
+    reply_source, run_state, skips_question, stop, stopped_after_reply, stopped_line, unread_line,
 };
 use crate::linear::issues::{self, Detail};
 use crate::linear::outbox::{Flushed, flush};
 use crate::linear::pr::{self, OpenPr};
+use crate::linear::ready;
 use crate::linear::runs::{Added, Held, PlanItem, Report, ReportKind, Run, RunState, Runs};
 use crate::linear::start::{
     HIT_AN_ERROR, busy_line, guard_again, keep, may_read, next_branch, no_env_line,
@@ -397,7 +398,7 @@ impl Daemon {
         let mut with_files = detail.clone();
         // What the mention asked for: a task on the pull request, or the issue.
         let mention = detail.mention.as_ref().map(|m| m.body.clone());
-        let asked = mention.as_deref().map_or(Task::Issue, |m| task::task(m).0);
+        let asked = mention.as_deref().map_or(Task::Issue, task::mentioned);
         cx.spawn(async move |this, cx| {
             let (made, detail, files, open, prepared) = cx
                 .background_spawn(crate::guard::task_or(
@@ -608,6 +609,11 @@ impl Daemon {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 for (text, prepared) in texts {
+                    if kept_message(text.as_deref()).is_some_and(|m| task::task(m).0 == Task::Ready)
+                    {
+                        this.linear_ready(&agent_session, cx);
+                        continue;
+                    }
                     let message = match prepared {
                         Some(Err(line)) => {
                             this.linear_report(&agent_session, ReportKind::Error, line, None, cx);
@@ -721,7 +727,8 @@ impl Daemon {
             self.linear_report(&d.agent_session, ReportKind::Thought, line, None, cx);
             return self.linear_accept(&d.id, cx);
         }
-        let (Some(activity), Some(key), FollowUp::Unreadable) = (activity, key, decided) else {
+        let read = reads_text(decided, self.linear_has_run(&d));
+        let (Some(activity), Some(key), true) = (activity, key, read) else {
             return self.linear_answer(&d.id, &d.agent_session, decided, None, None, cx);
         };
         let flight = d.agent_session.clone();
@@ -760,6 +767,14 @@ impl Daemon {
             // Signed out meanwhile: the relay sends it again.
         } else if !self.linear.kept.settings.enabled {
             self.linear_turn_away(&d, reply_off_line(&computer()), cx);
+        } else if text
+            .as_deref()
+            .is_some_and(|t| task::task(message(t)).0 == Task::Ready)
+            && self.linear_has_run(&d)
+        {
+            self.linear_run.runs.mark_seen(&d.id);
+            self.linear_ready(&d.agent_session, cx);
+            self.linear_accept(&d.id, cx);
         } else {
             // The run may have changed during the read.
             let decided = self.linear_follow_up(&d, text.as_deref());
@@ -817,6 +832,46 @@ impl Daemon {
                     this.linear_answer(&d.id, &d.agent_session, decided, text, prepared, cx);
                 }
                 this.linear_release_stops(&d.agent_session, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Whether `d` names a run of its workspace, whatever its session.
+    fn linear_has_run(&mut self, d: &Delivery) -> bool {
+        let run = self.linear_run.runs.by_agent_session(&d.agent_session);
+        run_state(run.as_deref(), &d.organization).is_some()
+    }
+
+    /// `ready` for the run's pull request: its required checks are waited
+    /// for off the main thread, with no session and no slot, then it is
+    /// marked ready for review. Linear hears now that it waits, and the
+    /// outcome later. A wait cut short by a restart is not resumed: `ready`
+    /// again starts over.
+    fn linear_ready(&mut self, agent_session: &str, cx: &mut Context<Self>) {
+        let Some(target) = self.linear_task_target(agent_session) else {
+            let line = ready::no_pr_line();
+            return self.linear_report(agent_session, ReportKind::Error, line, None, cx);
+        };
+        let line = ready::waiting_line();
+        self.linear_report(agent_session, ReportKind::Thought, line, None, cx);
+        let agent_session = agent_session.to_string();
+        let timer = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let marked = cx
+                .background_spawn(crate::guard::task_or(
+                    async move { ready::mark_ready(&target, ready::WAIT, |d| timer.timer(d)).await },
+                    |_| Err(HIT_AN_ERROR.to_string()),
+                ))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let at_work = this
+                    .linear_run
+                    .runs
+                    .by_agent_session(&agent_session)
+                    .is_some_and(|r| matches!(r.state, RunState::Running | RunState::Asked));
+                let (kind, line) = ready::report(marked, at_work);
+                this.linear_report(&agent_session, kind, line, None, cx);
             });
         })
         .detach();

@@ -814,5 +814,5 @@ fn asked(detail: &Detail) -> Task {
     detail
         .mention
         .as_ref()
-        .map_or(Task::Issue, |m| task::task(&m.body).0)
+        .map_or(Task::Issue, |m| task::mentioned(&m.body))
 }
