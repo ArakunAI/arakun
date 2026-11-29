@@ -427,7 +427,7 @@ impl Env {
                 ));
                 continue;
             }
-            if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+            if !skill_name(name) {
                 skipped.push((name.clone(), "it is not a skill's name".into()));
                 continue;
             }
@@ -576,6 +576,8 @@ fn scopes_in(home: &Path, names: &[String], cwd: &Path) -> Vec<(String, SkillSco
         .map(|n| {
             let scope = if n.contains(':') {
                 SkillScope::Plugin
+            } else if !skill_name(n) {
+                SkillScope::Unknown
             } else {
                 match skill_folder(home, cwd, n) {
                     Some((from, _)) => scope_of_skill(home, &from),
@@ -585,6 +587,11 @@ fn scopes_in(home: &Path, names: &[String], cwd: &Path) -> Vec<(String, SkillSco
             (n.clone(), scope)
         })
         .collect()
+}
+
+/// A name that can only be a skill folder's, never a path out of it.
+fn skill_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\']) && !name.starts_with('.')
 }
 
 fn scope_of_skill(home: &Path, folder: &Path) -> SkillScope {
@@ -1251,10 +1258,18 @@ mod tests {
                 ("ship-pr".to_string(), SkillScope::Project)
             ]
         );
-        let names = ["loop", "ship-pr", "simplify", "superpowers:tdd"].map(String::from);
+        let names = [
+            "loop",
+            "ship-pr",
+            "simplify",
+            "superpowers:tdd",
+            "../skills/loop",
+        ]
+        .map(String::from);
         let before = scopes_in(&f.home, &names, &f.repo);
         assert_eq!(before[2].1, SkillScope::Unknown);
         assert_eq!(before[3].1, SkillScope::Plugin);
+        assert_eq!(before[4].1, SkillScope::Unknown, "not a skill's name");
         env.undo(&r.id).unwrap();
         assert!(f.home.join(".claude/skills/loop/SKILL.md").is_file());
         assert!(f.repo.join(".claude/skills/ship-pr/SKILL.md").is_file());
