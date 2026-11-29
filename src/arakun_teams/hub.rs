@@ -586,6 +586,9 @@ pub struct Hub {
     /// kept open after the user moved on) are quiet, so other members do not
     /// see this user under Here now there.
     present: Option<String>,
+    /// Channels a paired phone has open, by channel key: their sockets stay
+    /// up like the one in view, so the phone gets what arrives.
+    held: HashSet<String>,
     /// Unread counts of channels with no socket here, from their history.
     unread_read: HashMap<String, usize>,
     /// When those were last read.
@@ -786,6 +789,7 @@ impl Hub {
             peer_review: None,
             viewing: None,
             present: None,
+            held: HashSet::new(),
             unread_read: HashMap::new(),
             unread_at: None,
             unread_newest: HashMap::new(),
@@ -2906,6 +2910,16 @@ impl Hub {
         cx.notify();
     }
 
+    /// The channels paired phones have open now, as (team, channel). Each one
+    /// is opened, dialing again one whose socket was dropped, and stays open
+    /// past [`SPARE_LINKS`]; one no phone holds any more is left to the cap.
+    pub fn hold_for_phones(&mut self, open: &[(String, String)], cx: &mut Context<Self>) {
+        self.held = open.iter().map(|(t, c)| channel_key(t, c)).collect();
+        for (team_id, channel_id) in open {
+            self.open_channel(team_id, channel_id, cx);
+        }
+    }
+
     /// Hangs up the channels asked for longest ago, beyond [`SPARE_LINKS`].
     /// What was read stays, and `open_channel` dials again and reads what
     /// the channel missed.
@@ -2921,7 +2935,8 @@ impl Hub {
                     || c.reading
                     || !c.outbox.is_empty()
                     || !c.bot_waiting.is_empty()
-                    || paired.as_deref() == Some(key.as_str());
+                    || paired.as_deref() == Some(key.as_str())
+                    || self.held.contains(key);
                 (key.clone(), c.shown, busy)
             })
             .collect();
@@ -2942,8 +2957,9 @@ impl Hub {
     /// @bot question waiting for its history, keeps its link.
     pub fn close_channel(&mut self, team_id: &str, channel_id: &str, cx: &mut Context<Self>) {
         let key = channel_key(team_id, channel_id);
-        // A paired review needs its channel connected until it ends.
-        if self.peer_review.as_ref().is_some_and(|g| g.channel == key) {
+        // A paired review needs its channel connected until it ends, and a
+        // phone the channel it has open.
+        if self.peer_review.as_ref().is_some_and(|g| g.channel == key) || self.held.contains(&key) {
             return;
         }
         let Some(c) = self.channels.get_mut(&key) else {

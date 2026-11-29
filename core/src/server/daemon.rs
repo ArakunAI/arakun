@@ -3958,6 +3958,14 @@ impl Daemon {
                 place,
                 call,
             } => self.git(client, reference, place, call, cx),
+            // Teams keys live on the app's devices only.
+            ClientMsg::TeamsList | ClientMsg::TeamsOpen { .. } | ClientMsg::TeamsSend { .. } => {
+                self.transport.send(
+                    client,
+                    wire::error("Teams opens through Arakun on a computer, not a server"),
+                );
+            }
+            ClientMsg::TeamsClose => {}
             // Handled by `host::dispatch`.
             ClientMsg::Upload { .. }
             | ClientMsg::Settings { .. }

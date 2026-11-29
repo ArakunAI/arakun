@@ -66,6 +66,8 @@ pub(super) struct PhoneLink {
     access: phone::Shared,
     /// The session each phone is looking at.
     watching: HashMap<ClientId, SharedString>,
+    /// What phones watch of Teams.
+    pub(super) teams: super::phone_teams::PhoneTeams,
     /// What each watched session's entries were last sent as, to send a
     /// streaming reply's new words only.
     entry_stream: wire::EntryStream,
@@ -998,6 +1000,8 @@ impl Shell {
         let Some(link) = self.phone.take() else {
             return;
         };
+        // No phone holds a Teams channel open any more.
+        self.phone_teams_hold(cx);
         self.push_linear_host(cx);
         // A phone of the next link may come with the same id.
         self.servers_phone_left(None);
@@ -1164,6 +1168,7 @@ impl Shell {
             _remote: watch,
             access,
             watching: HashMap::new(),
+            teams: Default::default(),
             entry_stream: wire::EntryStream::default(),
             hidden: HashSet::new(),
             dirty: HashMap::new(),
@@ -1323,6 +1328,7 @@ impl Shell {
             }
             Incoming::Disconnected(id) => {
                 self.phone_stop_watching(id, cx);
+                self.phone_teams_forget(id, cx);
                 self.servers_phone_left(Some(id));
                 if let Some(link) = &mut self.phone {
                     link.hidden.remove(&id);
@@ -1755,6 +1761,10 @@ impl Shell {
                 self.phone_send(client, wire::error("terminals open on servers only"));
             }
             ClientMsg::ListFiles { place } => self.phone_list_files(client, place, cx),
+            msg @ (ClientMsg::TeamsList
+            | ClientMsg::TeamsOpen { .. }
+            | ClientMsg::TeamsSend { .. }
+            | ClientMsg::TeamsClose) => self.phone_teams(client, msg, cx),
             ClientMsg::ArtifactPage { place, name, id } => {
                 self.phone_artifact_page(client, place, name, id, cx)
             }

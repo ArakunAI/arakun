@@ -487,6 +487,29 @@ pub enum ClientMsg {
         #[serde(default)]
         id: Option<u64>,
     },
+    /// Watch the account's Teams: its teams and their channels with unread
+    /// counts, answered with `teams` now and again on every change. The app
+    /// is the Teams device and opens what it sends; a server has no Teams
+    /// and answers with an error.
+    TeamsList,
+    /// Watch one Teams channel: its messages now (`team_channel`), then the
+    /// whole list again on every change. It takes the place of the channel
+    /// watched before.
+    TeamsOpen {
+        team: String,
+        channel: String,
+    },
+    /// Send a text message to a Teams channel, as a reply to `reply_to` when
+    /// given. It shows in that channel's `team_channel` as it goes.
+    TeamsSend {
+        team: String,
+        channel: String,
+        text: String,
+        #[serde(default)]
+        reply_to: Option<String>,
+    },
+    /// Stop watching Teams: the list and the open channel.
+    TeamsClose,
     Ping,
 }
 
@@ -2417,6 +2440,38 @@ mod tests {
                 place: "/w".into(),
                 name: "a.html".into(),
                 id: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_phone_reads_and_answers_teams() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        assert_eq!(read(r#"{"type":"teams_list"}"#), ClientMsg::TeamsList);
+        assert_eq!(read(r#"{"type":"teams_close"}"#), ClientMsg::TeamsClose);
+        assert_eq!(
+            read(r#"{"type":"teams_open","team":"t1","channel":"c1"}"#),
+            ClientMsg::TeamsOpen {
+                team: "t1".into(),
+                channel: "c1".into(),
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"teams_send","team":"t1","channel":"c1","text":"hi"}"#),
+            ClientMsg::TeamsSend {
+                team: "t1".into(),
+                channel: "c1".into(),
+                text: "hi".into(),
+                reply_to: None,
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"teams_send","team":"t1","channel":"c1","text":"hi","reply_to":"m1"}"#),
+            ClientMsg::TeamsSend {
+                team: "t1".into(),
+                channel: "c1".into(),
+                text: "hi".into(),
+                reply_to: Some("m1".into()),
             }
         );
     }

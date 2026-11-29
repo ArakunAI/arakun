@@ -65,6 +65,7 @@ mod panel;
 mod panes;
 mod parts;
 mod phone;
+mod phone_teams;
 mod pinned;
 mod posthog;
 mod project_icon;
@@ -476,7 +477,7 @@ pub struct Shell {
     /// The Teams sign-in, and whether the server lets this account in.
     teams: Entity<crate::arakun_teams::Teams>,
     teams_view: Entity<crate::arakun_teams::view::TeamsView>,
-    _teams: [Subscription; 2],
+    _teams: [Subscription; 3],
     /// The project rail on the left: open, width, picks and the session tree.
     rail: rail::Rail,
     /// The Workspace panel on the right: open, width, tab and Customize.
@@ -860,7 +861,9 @@ impl Shell {
         });
         let teams = cx.new(crate::arakun_teams::Teams::new);
         let teams_view = cx.new(|cx| crate::arakun_teams::view::TeamsView::new(teams.clone(), cx));
+        let teams_hub = teams_view.read(cx).hub();
         let teams_subs = [
+            cx.observe(&teams_hub, |this, _, cx| this.phone_teams_changed(cx)),
             cx.observe_in(&teams, window, |this, _, window, cx| {
                 this.teams_changed(cx);
                 this.account_changed(window, cx);
