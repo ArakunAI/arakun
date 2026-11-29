@@ -49,6 +49,22 @@ CI fails a pull request whose `phone/dist` is not what `npm run build` writes
 
 ## Install for your user (Linux)
 
+## The artifact kit
+
+The script artifacts load (`/_kit/kit.js`: the looks and three.js scenes) is built from
+[`artifacts-kit/`](../artifacts-kit) with esbuild. The app embeds the built copy in
+`artifacts-kit/dist`, which is committed, so `cargo build` needs no Node. If you change
+`artifacts-kit/`, test and build it with Node 24 or newer, and commit `dist` with your
+change:
+
+```sh
+cd artifacts-kit
+npm ci
+npm test
+npm run build      # npm run check fails when dist is out of date
+npm run serve      # the examples at http://127.0.0.1:4173
+```
+
 `tools/install.sh` builds an optimized binary and installs it to `~/.local/bin`, with a
 `.desktop` entry and icons. It prepares CEF with `tools/install-cef.sh` if it is missing
 and `CEF_DIST` points at an unpacked distribution. It builds the `release-local` profile,

@@ -224,6 +224,8 @@ enum Modal {
     Pilot(Entity<crate::github_view::connect::PilotDialog>),
     /// A PostHog survey, drawn natively (`survey_dialog`).
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
+    /// Where the composer's session's context goes, from its "N% context".
+    Context(Entity<composer::ContextDialog>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -592,6 +594,8 @@ pub struct Shell {
     dropping: std::collections::HashMap<std::path::PathBuf, usize>,
     /// The agent whose models the model menu shows; `None` is the composer's.
     menu_agent: Option<AgentKind>,
+    /// Where the composer's session's context goes, as read last.
+    coach: composer::Coach,
     /// The row the arrow keys are on, in `menu_keys` order.
     menu_cursor: Option<usize>,
     /// The reasoning level under the pointer, by its id: the meter shows it
@@ -1087,6 +1091,7 @@ impl Shell {
             drop_menu: None,
             dropping: std::collections::HashMap::new(),
             menu_agent: None,
+            coach: composer::Coach::default(),
             menu_cursor: None,
             effort_hover: None,
             menu_scroll: ScrollHandle::new(),
@@ -2423,6 +2428,10 @@ impl Shell {
         self.tab_shown(window, |k| matches!(k, TabKind::Cloudflare))
     }
 
+    fn artifacts_shown(&self, window: &Window) -> bool {
+        self.tab_shown(window, |k| matches!(k, TabKind::Artifacts))
+    }
+
     fn memory_shown(&self, window: &Window) -> bool {
         self.tab_shown(window, |k| matches!(k, TabKind::Memory))
     }
@@ -2451,6 +2460,11 @@ impl Shell {
             .memory
             .update(cx, |v, cx| v.set_shown(memory, cx));
         self.views.usage.update(cx, |v, cx| v.set_shown(usage, cx));
+        // Its page stops drawing while it is out of sight.
+        let artifacts = self.artifacts_shown(window);
+        self.views
+            .artifacts
+            .update(cx, |v, cx| v.set_shown(artifacts, cx));
     }
 
     /// Tells the Teams tab whether it is on screen: only then does a message
@@ -2587,6 +2601,24 @@ impl Shell {
         self.note_active_tab(cx);
         let root = self.env().path.clone();
         self.views.iso.update(cx, |v, cx| {
+            v.set_root(root, cx);
+            v.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    /// Opens (or focuses) the Artifacts tab of the visible environment.
+    fn open_artifacts_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_projects() {
+            self.pick_project_for("The Artifacts tab", Self::open_artifacts_tab, window, cx);
+            return;
+        }
+        self.show_view_tab("Artifacts", TabKind::Artifacts, |k| {
+            matches!(k, TabKind::Artifacts)
+        });
+        self.note_active_tab(cx);
+        let root = self.env().path.clone();
+        self.views.artifacts.update(cx, |v, cx| {
             v.set_root(root, cx);
             v.focus(window, cx);
         });
@@ -4340,6 +4372,14 @@ impl Shell {
                 self.teams_view.clone().into_any_element()
             }
             Some(TabKind::Gallery) => self.views.gallery.clone().into_any_element(),
+            Some(TabKind::Artifacts) => {
+                // Follows the visible environment, like the Isometric tab.
+                let root = self.env().path.clone();
+                self.views
+                    .artifacts
+                    .update(cx, |v, cx| v.set_root(root, cx));
+                self.views.artifacts.clone().into_any_element()
+            }
             Some(TabKind::Isometric) => {
                 // Follows the visible environment, also for a tab restored at
                 // launch that was never opened from the rail.
@@ -4623,6 +4663,7 @@ impl Modal {
             Modal::Pilot(e) => e.clone().into(),
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
+            Modal::Context(e) => e.clone().into(),
         }
     }
 }
@@ -4691,6 +4732,7 @@ impl Render for Shell {
         if self.views.cloudflare.read(cx).is_shown() != self.cloudflare_shown(window)
             || self.views.memory.read(cx).is_shown() != self.memory_shown(window)
             || self.views.usage.read(cx).is_shown() != self.usage_shown(window)
+            || self.views.artifacts.read(cx).is_shown() != self.artifacts_shown(window)
         {
             cx.defer_in(window, |this, window, cx| {
                 this.sync_polled_shown(window, cx)

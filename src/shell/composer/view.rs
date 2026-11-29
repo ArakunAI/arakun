@@ -696,8 +696,54 @@ impl Composer {
                         .child(line),
                 )
             })
+            .when_some(self.frame.context.clone(), |d, gauge| {
+                d.child(self.render_context(gauge, cx))
+            })
             .child(self.render_send(ready, cx))
             .into_any_element()
+    }
+
+    /// "N% context": past half the window in the attention color. For a
+    /// Claude Code session on this computer it opens where the context goes.
+    fn render_context(&self, gauge: ContextGauge, cx: &mut Context<Self>) -> AnyElement {
+        let past_half = super::coach::past_half(gauge.percent);
+        let color: gpui::Hsla = if past_half {
+            theme::attention().into()
+        } else {
+            theme::text_subtle()
+        };
+        let label = format!("{}% context", gauge.percent);
+        let base = div()
+            .id("composer-context")
+            .flex_none()
+            .flex()
+            .items_center()
+            .h(px(22.))
+            .px(crate::ui::sp(6.))
+            .rounded(crate::ui::rad(ui::RADIUS))
+            .text_size(px(ui::TEXT_XS))
+            .text_color(color);
+        if !gauge.detail {
+            return base
+                .tooltip(ui::tip(
+                    "Where the context goes is shown for Claude Code sessions on this computer",
+                ))
+                .child(label)
+                .into_any_element();
+        }
+        ui::labelled(
+            base,
+            gpui::Role::Button,
+            format!("{label}: where this session's context goes"),
+        )
+        .cursor_pointer()
+        .map(ui::focusable)
+        .hover(|s| s.bg(theme::fill_hover()))
+        .tooltip(ui::tip("Where this session's context goes"))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::ContextDialog)))
+        .child(label)
+        .into_any_element()
     }
 
     /// The agent, model and reasoning chip, the seat and the permissions

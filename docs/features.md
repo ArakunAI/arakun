@@ -917,7 +917,8 @@ again after a week) in its [data folder](storage-and-env.md).
   on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
   get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
-  Memory, Usage, Cloudflare, PostHog, Linear, Doop, Isometric, Phone, Computers and Automations. The
+  Memory, Usage, Cloudflare, PostHog, Linear, Doop, Isometric, Artifacts, Phone, Computers and
+  Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on
   and has no row of its own in the sidebar is in **More views**, a row that opens them
   in a menu by name, with their counts. A new install starts
@@ -938,6 +939,25 @@ again after a week) in its [data folder](storage-and-env.md).
   the look on screen: a 1600 px wide frame, one frame, or the whole loop.
   Agents in any project read the guide with `arakun iso docs` and the shipped scenes
   with `arakun iso example [name]`.
+- **Artifacts.** Pages an agent makes for you to look at, keep and share: a diagram, a
+  chart, a small tool, a report. An artifact is one HTML file in the project's
+  `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. New
+  artifact asks what to make and starts a session that writes it as a new file; Change
+  starts a session that edits the one on screen. An artifact that ships with Arakun is
+  copied into `artifacts/` first. The tab reloads the page each time it or a file
+  beside it is saved. Export HTML saves the page as one file that opens in any browser,
+  with its scripts, style sheets and pictures written into it; Export PNG saves a
+  picture of the page as it shows. Open in your browser shows it outside Arakun, which
+  is also the way to see it in a build without browser tabs. Pages are served from this
+  computer only, and only the files of `artifacts/`; each project has an address of its
+  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes in real 3D: you turn
+  them with the mouse, switch between the line and the lit drawing, play them or step
+  through them, and save a PNG, an SVG or a WebM from the page's own bar. Two scenes
+  ship as examples. The kit also draws charts and dashboards from numbers, and
+  documents and slides from Markdown, in the same two looks: point at a chart or use
+  the arrow keys for exact values, move through slides with the arrow keys, and print
+  a document or a deck to PDF. A dashboard, a report and a deck ship as examples. Agents in any project read the
+  guide with `arakun artifact docs` and check a page with `arakun artifact check`.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
@@ -1246,3 +1266,24 @@ is an estimate, at about 4 bytes a token. It only reads the files: nothing is se
 anywhere and your setup is not changed. The Usage tab shows the same findings under
 Breakdown, as "Where tokens go", each with a button that opens the file, or the
 Marketplace tab's installed MCP servers, plugins or skills, where you change it.
+
+In a Claude Code session on this computer, click "N% context" under the composer to open a
+dialog of where that session's context goes. Every number in it is an estimate.
+
+- **Overview** shows how much is in the context (with how it grew, turn by turn), what is
+  sent with every message and how much of that was never used, and what tool results
+  added. "The window" draws the whole context window as 200 squares: setup, setup never
+  used (hatched), messages, tool results and free space, with a dashed line at half.
+  "Fix first" lists what can be turned off, largest saving per message first.
+- **Every message** draws what rides along with each message as blocks by size: MCP
+  servers, claude.ai connectors, plugins, skills, `CLAUDE.md` files and hooks. Hatched
+  blocks were never used in the session. Click one to see what it is, what it costs per
+  message and over as many turns again, and its fix.
+
+A fix turns a plugin off for you, an MCP server or connector off in that project and its
+environments, or skills off (yours in every project, a project's only there; a plugin's
+skills only go with their plugin). It asks to confirm first, the session keeps what it
+already has, and Undo puts it back. The footer says what each message would carry with
+every fix. Past half the window "N% context" turns amber, and the dialog offers to start a
+new session in the same project. Other agents show the percentage only, and so do sessions
+on a server.
