@@ -125,6 +125,31 @@ describe("Composer", () => {
   });
 });
 
+describe("Completions", () => {
+  it("lists the session's commands for / and puts the pick in the box", async () => {
+    const link = fakeLink({ session: session(), commands: [{ name: "review", description: "Review a pull request" }, { name: "compact" }] });
+    await renderScreen(<SessionScreen />, "/s/a", link);
+    fireEvent.change(draft(), { target: { value: "/re" } });
+    expect(screen.getByRole("listbox", { name: "Commands" })).toBeTruthy();
+    expect(screen.queryByText("/compact")).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: /\/review/ }));
+    expect(draft().value).toBe("/review ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("asks for the files on the first @ and lists them once they come", async () => {
+    const link = fakeLink({ session: session(), inbox: [{ id: "a", place: "/w/app" }] });
+    await renderScreen(<SessionScreen />, "/s/a", link);
+    fireEvent.change(draft(), { target: { value: "look at @ma" } });
+    expect(link.sent).toContainEqual({ type: "list_files", place: "/w/app" });
+    fireEvent.change(draft(), { target: { value: "look at @mai" } });
+    expect(link.sent.filter((m) => (m as { type: string }).type === "list_files")).toHaveLength(1);
+    link.set({ files: { place: "/w/app", files: ["src/main.rs", "README.md"] } });
+    fireEvent.click(screen.getByRole("option", { name: "src/main.rs" }));
+    expect(draft().value).toBe("look at @src/main.rs ");
+  });
+});
+
 describe("Queue", () => {
   it("takes a queued prompt back into the box", async () => {
     const link = fakeLink({ session: session({ status: "working", queue: ["first", "second"] }) });
