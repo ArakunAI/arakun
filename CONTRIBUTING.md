@@ -494,9 +494,9 @@ that keeps one on purpose goes on its allow-list.
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI and cubic (the
-  review bot) run: cubic reviews drafts too, so its comments are usually waiting when the
-  checks are. Once the required checks pass, mark it ready with `gh pr ready` or the
+  GitHub). Nobody is asked to review a draft, so you can push while CI runs. cubic (the
+  review bot) skips drafts to save its review quota: it reviews once you mark the pull
+  request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
   touches what that job builds (the paths under "Checks"). Don't wait for the other checks

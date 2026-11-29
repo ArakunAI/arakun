@@ -118,7 +118,7 @@ Every commit message and pull request title follows
   touches what that job builds; don't wait for the rest. The required
   **Human approval** status is a merge gate, not part of this wait: it only resolves once
   a person approves, and marking ready is what asks for the review. cubic, the review
-  bot, reviews drafts too, so its review is often done before the checks. The
+  bot, skips drafts to save its review quota, so marking ready also starts its review. The
   Reviewers workflow asks the reviewers only once the pull request is ready, cubic has
   finished and every cubic comment is resolved or answered, and not at all if cubic
   approved and every review thread is resolved. A maintainer who runs it by hand skips
