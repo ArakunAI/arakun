@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The JSON the panel reads, field for field as the Workers write it:
 // /api/me from worker/index.ts, the rest from the cloud Worker's
-// src/admin_lists.ts, src/admin_log.ts, src/cloud_access.ts, src/beta.ts and
+// src/admin_lists.ts, src/admin_log.ts, src/access_requests.ts, src/beta.ts and
 // src/admin.ts.
 // Times are Unix seconds.
 
@@ -66,13 +66,17 @@ export interface UserDetail {
   user: UserRow & { email: string | null };
   sessions: SessionRow[];
   machines: Omit<MachineRow, "account_id" | "github_id" | "login">[];
-  cloud_request: CloudRequest | null;
+  cloud_request: AccessRequest | null;
+  teams_request: AccessRequest | null;
   notices: NoticeRow[];
 }
 
-/// A row of GET /admin/cloud/requests, and the answer of a grant or a decline:
-/// `requestJson` in cloud/src/cloud_access.ts.
-export interface CloudRequest {
+/// What an account can ask for: the first segment of its admin paths.
+export type AccessKind = "cloud" | "teams";
+
+/// A row of GET /admin/<kind>/requests, and the answer of a grant or a decline:
+/// `requestJson` in cloud/src/access_requests.ts.
+export interface AccessRequest {
   account_id: number;
   github_id: number | null;
   login: string;
@@ -83,7 +87,10 @@ export interface CloudRequest {
   decided_by: string | null;
   /// When a declined account may ask again; null otherwise.
   retry_at: number | null;
+  /// The kind's flag.
   has_flag: boolean;
+  /// The flag, or for Teams a team that took the account in.
+  has_access: boolean;
   blocked: boolean;
   /// What GitHub said about the account when it asked. Null where it did not say.
   github: {
@@ -151,6 +158,8 @@ export type LogAction =
   | "notice.delete"
   | "cloud.grant"
   | "cloud.decline"
+  | "teams.grant"
+  | "teams.decline"
   | "cloud.machine.sleep"
   | "cloud.stop_all"
   | "cloud.resume_all"

@@ -3,12 +3,12 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoute, stubDialog } from "../test-utils";
-import type { CloudRequest } from "../types";
+import type { AccessRequest } from "../types";
 
 const NOW = Math.floor(Date.now() / 1000);
 const DAY = 86400;
 
-function request(over: Partial<CloudRequest> & { account_id: number; login: string }): CloudRequest {
+function request(over: Partial<AccessRequest> & { account_id: number; login: string }): AccessRequest {
   return {
     github_id: 583231,
     status: "pending",
@@ -18,6 +18,7 @@ function request(over: Partial<CloudRequest> & { account_id: number; login: stri
     decided_by: null,
     retry_at: null,
     has_flag: false,
+    has_access: false,
     blocked: false,
     github: {
       login: over.login,
@@ -31,7 +32,7 @@ function request(over: Partial<CloudRequest> & { account_id: number; login: stri
   };
 }
 
-let requests: CloudRequest[];
+let requests: AccessRequest[];
 const calls: string[] = [];
 let hold: Promise<void> | null;
 let failGrant: string | null;

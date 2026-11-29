@@ -27,7 +27,7 @@
 // bytes of base64url, every /linear path is a 404. All routes
 // but the webhook and the OAuth callback (which Linear calls) need a session
 // with the `linear` flag. Linking a Linear account also needs a GitHub
-// account linked to the Arakun account (cloud_access.ts says why); without
+// account linked to the Arakun account (access_requests.ts says why); without
 // one it is a 403 whose `error` is GITHUB_REQUIRED. The webhook hands nothing
 // to an account without one.
 //
@@ -39,7 +39,7 @@
 // owner's computer off.
 
 import { cookie, session, type Session } from "./auth";
-import { githubRequired, hasGitHub } from "./cloud_access";
+import { githubRequired, hasGitHub } from "./access_requests";
 import { addLinks, exchangeCode, LinearRefused, postAction, postActivity, saveWorkspace, setPlan, startIssue, UUID, viewer, type PlanItem } from "./linear_api";
 import { keyUsable } from "./linear_seal";
 import { webhook } from "./linear_webhook";

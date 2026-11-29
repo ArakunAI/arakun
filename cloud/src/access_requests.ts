@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// Access to cloud environments. They run on CPU we pay for, so they are given
-// by hand, one grant per GitHub account: a person with many accounts must not
-// get many allowances. An account asks here; the operator grants or declines
-// at /admin/cloud/requests (admin.ts calls the functions at the bottom).
+// Asking for access to what is given by hand, one grant per GitHub account:
+// cloud environments, which run on CPU we pay for, so a person with many
+// accounts must not get many allowances, and Teams while it is tried out.
+// Each is an `AccessKind` with its own table and flag; the code is the same.
+// An account asks here; the operator grants or declines at
+// /admin/<kind>/requests (admin.ts calls the functions at the bottom).
 //
-//   GET  /cloud/access  → { status, requested_at, decided_at, retry_at, github }
-//   POST /cloud/access  → 201 with the same, after asking, { reason? }
+//   GET  /cloud/access, /teams/access  → { status, requested_at, decided_at, retry_at, github }
+//   POST /cloud/access, /teams/access  → 201 with the same, after asking, { reason? }
 //
 // `status` is "none", "pending", "granted" or "declined"; the times are null
 // when they do not apply. `retry_at` is set only for "declined": when the
-// account may ask again. The `cloud` flag is the truth for "granted": a
-// request marked granted whose flag was revoked later reads as "none", and the
-// account may ask again. To keep someone out, block the account, or decline
-// the request they make next.
+// account may ask again. Having access is the truth for "granted": the `cloud`
+// flag, or for Teams anything TEAMS_ACCESS counts, a team that took the
+// account in included. A request marked granted whose access was taken away
+// later reads as "none", and the account may ask again. To keep someone out,
+// block the account, or decline the request they make next.
 //
 // Asking needs a GitHub account linked to the Arakun account (`github`), and
 // so do making and starting a cloud machine (cloud_machines.ts,
@@ -23,10 +26,40 @@
 
 import { record, type Operator } from "./admin_log";
 import { githubHeaders, githubIdOf, GITHUB_TIMEOUT_MS, session } from "./auth";
-import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, discard, error, isObject, jsonBody, now, type Env } from "./util";
+import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_ACCESS, TEAMS_FLAG, discard, error, isObject, jsonBody, now, type Env } from "./util";
 
 /// The flag that lets an account make cloud environments.
 export const CLOUD_FLAG = "cloud";
+
+/// One thing an account can ask for.
+export interface AccessKind {
+  /// The first segment of its paths (/<key>/access, /admin/<key>/requests)
+  /// and of its log actions (<key>.grant).
+  key: "cloud" | "teams";
+  /// Its requests, one row per account; the tables have the same columns.
+  table: "cloud_access_requests" | "teams_access_requests";
+  /// The flag a grant sets.
+  flag: string;
+  /// SQL for whether the account `account` (an SQL expression) has access.
+  access(account: string): string;
+  /// What it is called in the operator's channel.
+  name: string;
+}
+
+function hasFlag(flag: string): (account: string) => string {
+  return (account) => `EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = ${account} AND f.flag = '${flag}')`;
+}
+
+export const CLOUD: AccessKind = { key: "cloud", table: "cloud_access_requests", flag: CLOUD_FLAG, access: hasFlag(CLOUD_FLAG), name: "cloud access" };
+/// A team that took the account in gives Teams too, so a member never needs
+/// to ask, and one who asks first and joins later reads as granted.
+export const TEAMS: AccessKind = { key: "teams", table: "teams_access_requests", flag: TEAMS_FLAG, access: TEAMS_ACCESS, name: "Teams access" };
+const KINDS = [CLOUD, TEAMS];
+
+/// The kind an admin path names by its key, or null.
+export function kindOf(key: string): AccessKind | null {
+  return KINDS.find((k) => k.key === key) ?? null;
+}
 /// How long a declined account waits before it may ask again. Long enough that
 /// asking again and again does not fill the operator's list; short enough that
 /// a new account, declined for having no history yet, can come back once it
@@ -65,8 +98,8 @@ export interface Access {
   github: boolean;
 }
 
-/// The account's request, if any, and its flag. The request's fields are null
-/// when it has none.
+/// The account's request, if any, and whether it has access. The request's
+/// fields are null when it has none.
 interface Row {
   status: (typeof STATUSES)[number] | null;
   requested_at: number | null;
@@ -75,30 +108,34 @@ interface Row {
   github: number;
 }
 
-/// The answer for a /cloud route, or null when the path is not one.
-export async function cloudAccess(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
-  if (url.pathname !== "/cloud/access") return null;
-  if (request.method === "GET") return getAccess(request, env);
-  if (request.method === "POST") return requestAccess(request, env, ctx);
+/// The answer for /cloud/access or /teams/access, or null when the path is
+/// neither. Before the teams router, which would refuse an account without
+/// Teams: the very account that asks here.
+export async function accessRequests(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
+  const kind = KINDS.find((k) => url.pathname === `/${k.key}/access`);
+  if (!kind) return null;
+  if (request.method === "GET") return getAccess(request, env, kind);
+  if (request.method === "POST") return requestAccess(request, env, ctx, kind);
   return error(404, "not found");
 }
 
-async function getAccess(request: Request, env: Env): Promise<Response> {
+async function getAccess(request: Request, env: Env, kind: AccessKind): Promise<Response> {
   // A cloud session counts as none here, as everywhere but its own door.
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
-  return Response.json(answer(await readRow(env, s.accountId)));
+  return Response.json(answer(await readRow(env, kind, s.accountId)));
 }
 
-async function requestAccess(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, kind: AccessKind): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
   if (s.blocked) return error(403, "blocked");
   let limited: boolean;
   try {
-    limited = !(await env.CLOUD_ACCESS_LIMIT.limit({ key: String(s.accountId) })).success;
+    // One limiter, a count per kind: both ask GitHub the same way.
+    limited = !(await env.CLOUD_ACCESS_LIMIT.limit({ key: `${kind.key}:${s.accountId}` })).success;
   } catch (e) {
-    console.error("cloud access limit failed:", e);
+    console.error(`${kind.name} limit failed:`, e);
     return error(503, "the server could not check the request: try again");
   }
   if (limited) return error(429, "too many requests, try again in a minute");
@@ -110,7 +147,7 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext):
     return error(400, `reason must be text of at most ${MAX_REASON} characters`);
   }
 
-  const current = answer(await readRow(env, s.accountId));
+  const current = answer(await readRow(env, kind, s.accountId));
   const refused = refusal(current);
   if (refused) return refused;
 
@@ -121,16 +158,16 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext):
   // The conditions are those checked above, again in the one statement that
   // writes, so two requests at once make one request and one notification.
   const result = await env.DB.prepare(
-    `INSERT INTO cloud_access_requests
+    `INSERT INTO ${kind.table}
        (account_id, status, requested_at, decided_at, decided_by, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following)
      VALUES (?1, 'pending', ?2, NULL, NULL, ?3, ?4, ?5, ?6, ?7, ?8)
      ON CONFLICT (account_id) DO UPDATE SET
        status = 'pending', requested_at = excluded.requested_at, decided_at = NULL, decided_by = NULL, reason = excluded.reason,
        gh_login = excluded.gh_login, gh_created_at = excluded.gh_created_at, gh_public_repos = excluded.gh_public_repos,
        gh_followers = excluded.gh_followers, gh_following = excluded.gh_following
-     WHERE NOT EXISTS (SELECT 1 FROM user_flags WHERE account_id = ?1 AND flag = ?9)
-       AND (cloud_access_requests.status = 'granted'
-         OR (cloud_access_requests.status = 'declined' AND cloud_access_requests.decided_at <= ?10))`,
+     WHERE NOT ${kind.access("?1")}
+       AND (${kind.table}.status = 'granted'
+         OR (${kind.table}.status = 'declined' AND ${kind.table}.decided_at <= ?9))`,
   )
     .bind(
       s.accountId,
@@ -141,17 +178,17 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext):
       signals.public_repos,
       signals.followers,
       signals.following,
-      CLOUD_FLAG,
       t - DECLINE_COOLDOWN_DAYS * DAY,
     )
     .run();
   if (result.meta.changes === 0) {
     // Another request got there first.
-    const latest = answer(await readRow(env, s.accountId));
+    const latest = answer(await readRow(env, kind, s.accountId));
     return refusal(latest) ?? Response.json(latest);
   }
   // After the answer, so a slow or broken webhook never holds or fails it.
-  if (env.CLOUD_REQUESTS_WEBHOOK) ctx.waitUntil(notify(env.CLOUD_REQUESTS_WEBHOOK, s.accountId, login, signals, t));
+  // Both kinds go to the one channel; the message says which.
+  if (env.CLOUD_REQUESTS_WEBHOOK) ctx.waitUntil(notify(env.CLOUD_REQUESTS_WEBHOOK, kind, s.accountId, login, signals, t));
   return Response.json(answer({ status: "pending", requested_at: t, decided_at: null, flagged: 0, github: 1 }), { status: 201 });
 }
 
@@ -169,20 +206,20 @@ function refusal(current: Access): Response | null {
   return why ? Response.json({ error: why, ...current }, { status: 409 }) : null;
 }
 
-async function readRow(env: Env, accountId: number): Promise<Row> {
-  // One row even without a request, so the flag is read in the same query.
+async function readRow(env: Env, kind: AccessKind, accountId: number): Promise<Row> {
+  // One row even without a request, so access is read in the same query.
   const row = await env.DB.prepare(
     `SELECT r.status, r.requested_at, r.decided_at,
-            EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = ?1 AND f.flag = ?2) AS flagged,
+            ${kind.access("?1")} AS flagged,
             ${GITHUB_ID_OF("?1")} IS NOT NULL AS github
-     FROM (SELECT ?1 AS account_id) me LEFT JOIN cloud_access_requests r ON r.account_id = me.account_id`,
+     FROM (SELECT ?1 AS account_id) me LEFT JOIN ${kind.table} r ON r.account_id = me.account_id`,
   )
-    .bind(accountId, CLOUD_FLAG)
+    .bind(accountId)
     .first<Row>();
   return row!;
 }
 
-/// The status an account sees. The flag wins over the row both ways: a flag
+/// The status an account sees. Access wins over the row both ways: a flag
 /// granted by hand without a request is "granted", and a granted row whose
 /// flag was revoked is "none".
 function answer(row: Row): Access {
@@ -259,8 +296,8 @@ export function accountAgeDays(createdAt: number | null, at: number): number | n
 /// Tells the operator's Discord channel about a new request. Only public facts
 /// about the account: no email, no reason (the user wrote it, and it could ping
 /// or link anything), no token.
-async function notify(webhook: string, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
-  await postToWebhook(webhook, "cloud requests", [`New cloud access request from \`${login}\` (account ${accountId})`, ...profileLines(login, signals, at)]);
+async function notify(webhook: string, kind: AccessKind, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
+  await postToWebhook(webhook, "cloud requests", [`New ${kind.name} request from \`${login}\` (account ${accountId})`, ...profileLines(login, signals, at)]);
 }
 
 /// The public GitHub facts a webhook message shows about an account.
@@ -296,17 +333,24 @@ export async function postToWebhook(webhook: string, name: string, lines: string
 
 // The operator's side, behind the admin door.
 //
-//   GET /admin/cloud/requests[?status=pending|granted|declined]
+//   GET /admin/<kind>/requests[?status=pending|granted|declined]
 //       → [request], pending first (oldest first), then the decided ones, newest decision first
-//   PUT /admin/cloud/requests/<account_id>/grant    { by? } → request, and the `cloud` flag
-//   PUT /admin/cloud/requests/<account_id>/decline  { by? } → request; it may ask again at retry_at
+//   PUT /admin/<kind>/requests/<account_id>/grant    { by? } → request, and the kind's flag
+//   PUT /admin/<kind>/requests/<account_id>/decline  { by? } → request; it may ask again at retry_at
+//
+// <kind> is `cloud` or `teams`.
 
-/// What the operator sees about one request.
-const REQUEST_COLUMNS = `r.account_id, ${GITHUB_ID_OF("r.account_id")} AS github_id, u.login, r.status, r.reason, r.requested_at, r.decided_at, r.decided_by,
-  r.gh_login, r.gh_created_at, r.gh_public_repos, r.gh_followers, r.gh_following,
-  EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = r.account_id AND f.flag = ?1) AS flagged,
+/// What the operator sees about one request, its table as `req`: TEAMS_ACCESS
+/// uses `r` inside. `flagged` is the kind's flag,
+/// `access` whether the account has access by any way.
+function requestColumns(kind: AccessKind): string {
+  return `req.account_id, ${GITHUB_ID_OF("req.account_id")} AS github_id, u.login, req.status, req.reason, req.requested_at, req.decided_at, req.decided_by,
+  req.gh_login, req.gh_created_at, req.gh_public_repos, req.gh_followers, req.gh_following,
+  ${hasFlag(kind.flag)("req.account_id")} AS flagged,
+  ${kind.access("req.account_id")} AS access,
   u.blocked_at IS NOT NULL AS blocked
-  FROM cloud_access_requests r JOIN accounts u ON u.id = r.account_id`;
+  FROM ${kind.table} req JOIN accounts u ON u.id = req.account_id`;
+}
 
 interface RequestRow {
   account_id: number;
@@ -323,6 +367,7 @@ interface RequestRow {
   gh_followers: number | null;
   gh_following: number | null;
   flagged: number;
+  access: number;
   blocked: number;
 }
 
@@ -341,6 +386,8 @@ function requestJson(r: RequestRow) {
     decided_by: r.decided_by,
     retry_at: r.status === "declined" ? retryAt(r.decided_at!) : null,
     has_flag: r.flagged === 1,
+    // The flag, or for Teams a team that took the account in.
+    has_access: r.access === 1,
     blocked: r.blocked === 1,
     // As GitHub said when the account asked.
     github: {
@@ -354,34 +401,41 @@ function requestJson(r: RequestRow) {
   };
 }
 
-/// The request as GET /admin/cloud/requests lists it, or null.
-export async function requestFor(env: Env, accountId: number): Promise<RequestJson | null> {
-  const row = await env.DB.prepare(`SELECT ${REQUEST_COLUMNS} WHERE r.account_id = ?2`).bind(CLOUD_FLAG, accountId).first<RequestRow>();
+/// The request as GET /admin/<kind>/requests lists it, or null.
+export async function requestFor(env: Env, kind: AccessKind, accountId: number): Promise<RequestJson | null> {
+  const row = await env.DB.prepare(`SELECT ${requestColumns(kind)} WHERE req.account_id = ?1`).bind(accountId).first<RequestRow>();
   return row ? requestJson(row) : null;
 }
 
-export async function listRequests(env: Env, url: URL): Promise<Response> {
+export async function listRequests(env: Env, kind: AccessKind, url: URL): Promise<Response> {
   const status = url.searchParams.get("status");
   if (status !== null && !(STATUSES as readonly string[]).includes(status)) {
     return error(400, `status must be one of ${STATUSES.join(", ")}`);
   }
   const rows = await env.DB.prepare(
-    `SELECT ${REQUEST_COLUMNS}
-     WHERE ?2 IS NULL OR r.status = ?2
-     ORDER BY r.status = 'pending' DESC,
-              CASE WHEN r.status = 'pending' THEN r.requested_at END ASC,
-              r.decided_at DESC, r.account_id
-     LIMIT ?3`,
+    `SELECT ${requestColumns(kind)}
+     WHERE ?1 IS NULL OR req.status = ?1
+     ORDER BY req.status = 'pending' DESC,
+              CASE WHEN req.status = 'pending' THEN req.requested_at END ASC,
+              req.decided_at DESC, req.account_id
+     LIMIT ?2`,
   )
-    .bind(CLOUD_FLAG, status, MAX_LIST)
+    .bind(status, MAX_LIST)
     .all<RequestRow>();
   return Response.json(rows.results.map(requestJson));
 }
 
-/// Grant sets the request and the `cloud` flag together, the flag as the flag
+/// Grant sets the request and the kind's flag together, the flag as the flag
 /// route does; granting a declined request is how the operator changes their
 /// mind. Decline takes only a pending request.
-export async function decideRequest(request: Request, env: Env, idText: string, decision: "grant" | "decline", op: Operator): Promise<Response> {
+export async function decideRequest(
+  request: Request,
+  env: Env,
+  kind: AccessKind,
+  idText: string,
+  decision: "grant" | "decline",
+  op: Operator,
+): Promise<Response> {
   const id = NUMERIC_ID.test(idText) ? Number(idText) : NaN;
   if (!Number.isSafeInteger(id)) return error(400, "the account ID must be a positive integer");
   const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY);
@@ -397,36 +451,35 @@ export async function decideRequest(request: Request, env: Env, idText: string, 
       // A second grant changes nothing: it keeps the time of the first, and
       // the log gets no second entry.
       db
-        .prepare("UPDATE cloud_access_requests SET status = 'granted', decided_at = ?2, decided_by = ?3 WHERE account_id = ?1 AND status != 'granted'")
+        .prepare(`UPDATE ${kind.table} SET status = 'granted', decided_at = ?2, decided_by = ?3 WHERE account_id = ?1 AND status != 'granted'`)
         .bind(id, t, by ?? null),
       db
         .prepare(
           `INSERT INTO user_flags (account_id, flag, granted_at)
-           SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM cloud_access_requests WHERE account_id = ?1)
+           SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM ${kind.table} WHERE account_id = ?1)
            ON CONFLICT DO NOTHING`,
         )
-        .bind(id, CLOUD_FLAG, t),
+        .bind(id, kind.flag, t),
     ]);
     if (updated!.meta.changes === 0 && flagged!.meta.changes === 0) {
-      const row = await db.prepare("SELECT 1 FROM cloud_access_requests WHERE account_id = ?").bind(id).first();
+      const row = await db.prepare(`SELECT 1 FROM ${kind.table} WHERE account_id = ?`).bind(id).first();
       if (!row) return error(404, "no request from this account");
     } else {
       // A grant that only restores a revoked flag is a change too.
-      await record(env, op, "cloud.grant", id);
+      await record(env, op, `${kind.key}.grant`, id);
     }
   } else {
     // Only a pending request: a granted one is ended by revoking the flag.
     const updated = await db
-      .prepare("UPDATE cloud_access_requests SET status = 'declined', decided_at = ?2, decided_by = ?3 WHERE account_id = ?1 AND status = 'pending'")
+      .prepare(`UPDATE ${kind.table} SET status = 'declined', decided_at = ?2, decided_by = ?3 WHERE account_id = ?1 AND status = 'pending'`)
       .bind(id, t, by ?? null)
       .run();
     if (updated.meta.changes === 0) {
-      const row = await db.prepare("SELECT status FROM cloud_access_requests WHERE account_id = ?").bind(id).first<{ status: string }>();
+      const row = await db.prepare(`SELECT status FROM ${kind.table} WHERE account_id = ?`).bind(id).first<{ status: string }>();
       if (!row) return error(404, "no request from this account");
       return error(409, `the request is ${row.status}, not pending`);
     }
-    await record(env, op, "cloud.decline", id);
+    await record(env, op, `${kind.key}.decline`, id);
   }
-  const row = await db.prepare(`SELECT ${REQUEST_COLUMNS} WHERE r.account_id = ?2`).bind(CLOUD_FLAG, id).first<RequestRow>();
-  return Response.json(requestJson(row!));
+  return Response.json(await requestFor(env, kind, id));
 }

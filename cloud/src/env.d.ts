@@ -33,8 +33,8 @@ declare namespace Cloudflare {
     INVITE_LIMIT: RateLimit;
     /// Counts every Teams request each session makes.
     TEAMS_LIMIT: RateLimit;
-    /// Counts the requests for cloud access each user makes, since each one
-    /// asks GitHub and may post to the webhook.
+    /// Counts the requests for cloud access and Teams each user makes, apart,
+    /// since each one asks GitHub and may post to the webhook.
     CLOUD_ACCESS_LIMIT: RateLimit;
     /// Counts the beta sign-ups each user makes, since each one asks GitHub
     /// and may post to the webhook.
@@ -65,7 +65,7 @@ declare namespace Cloudflare {
     /// lets us ask GitHub whether our app issued a token. Unset = no sign-in.
     GITHUB_CLIENT_SECRET?: string;
     /// A Discord webhook URL, from `wrangler secret put CLOUD_REQUESTS_WEBHOOK`:
-    /// each new request for cloud access is posted there. Unset = no post.
+    /// each new request for cloud access or Teams is posted there. Unset = no post.
     CLOUD_REQUESTS_WEBHOOK?: string;
     /// A Discord webhook URL, from `wrangler secret put BETA_REQUESTS_WEBHOOK`:
     /// each new sign-up for a phone app beta is posted there. Unset = no post.

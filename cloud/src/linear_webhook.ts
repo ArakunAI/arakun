@@ -360,7 +360,7 @@ async function delegated(env: Env, ctx: ExecutionContext, hook: Hook, guidance: 
     .bind(hook.organizationId, hook.creatorId, FLAG)
     .first<{ account_id: number; github: number }>();
   if (!link) return (await say("error", NOT_LINKED), ok());
-  // Like asking for cloud access (cloud_access.ts): an account made with an
+  // Like asking for cloud access (access_requests.ts): an account made with an
   // address alone costs nothing to make again.
   if (link.github !== 1) return (await say("error", NO_GITHUB), ok());
   let place: Awaited<ReturnType<typeof issuePlace>>;

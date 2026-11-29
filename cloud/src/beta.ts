@@ -17,7 +17,7 @@
 
 import { record, type Operator } from "./admin_log";
 import { githubIdOf, session } from "./auth";
-import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./cloud_access";
+import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./access_requests";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
 
 export const PLATFORMS = ["ios", "android"] as const;

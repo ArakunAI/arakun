@@ -31,6 +31,7 @@ function makeDetail(): UserDetail {
     sessions: [{ id: "s1", name: "Laptop", kind: "app", created_at: NOW - 100, last_used_at: NOW - 50, expires_at: NOW + 1000, machine_label: null }],
     machines: [{ label: "m-1", name: "Studio", kind: "server", created_at: NOW - 100, last_seen_at: NOW - 10 }],
     cloud_request: null,
+    teams_request: null,
     notices: [{ id: "n1", account_id: 1002, login: "octocat", text: "Hello there", url: "https://example.com/x", created_at: NOW - 30, expires_at: null, reads: 2 }],
   };
 }

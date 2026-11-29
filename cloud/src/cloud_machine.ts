@@ -50,7 +50,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
-import { CLOUD_FLAG, hasGitHub } from "./cloud_access";
+import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
 import { addAwake, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
@@ -169,7 +169,7 @@ interface StoredRunLimit {
 
 /// Why a start was refused.
 /// `no_github`: the owner has no GitHub account linked (see
-/// cloud_access.ts), which starting a machine needs.
+/// access_requests.ts), which starting a machine needs.
 export type Refused = "no_machine" | "not_allowed" | "no_github" | "no_container" | Limit;
 
 /// Who wakes the machine: a device at its door, or its owner asking for it.
