@@ -494,9 +494,9 @@ that keeps one on purpose goes on its allow-list.
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI and cubic (the
-  review bot) run: cubic reviews drafts too, so its comments are usually waiting when the
-  checks are. Once the required checks pass, mark it ready with `gh pr ready` or the
+  GitHub). Nobody is asked to review a draft, so you can push while CI runs. cubic (the
+  review bot) skips drafts to save its review quota: it reviews once you mark the pull
+  request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
   touches what that job builds (the paths under "Checks"). Don't wait for the other checks
@@ -511,9 +511,9 @@ that keeps one on purpose goes on its allow-list.
   maintainer's approval: a workflow dismisses cubic's, and the **Human approval**
   status waits for a person.
 - **Answer every cubic comment.** Fix it and push, or reply with the reason you
-  won't. cubic reviews each push and resolves the comments it sees fixed. It labels
-  each comment P0 to P3, and approves a change only once all its comments are
-  resolved. When asked, cubic can also fix its own comments and push the fix to your
+  won't. Once the pull request is ready, cubic reviews each push and resolves the
+  comments it sees fixed. It labels each comment P0 to P3, and approves a change only
+  once all its comments are resolved. When asked, cubic can also fix its own comments and push the fix to your
   branch, so pull before you push. When a commit you pushed fixes a comment it left
   open, resolve that thread yourself, right after the push. Only resolve what you fixed:
   leave a comment you declined open for the reviewer. If cubic approves with comments

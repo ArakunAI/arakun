@@ -22,12 +22,12 @@ reviews:
   # Fewer, surer findings than high. Every comment still has to be answered
   # (AGENTS.md).
   sensitivity: medium
-  # Review drafts too, so the review runs next to CI instead of after it.
-  # Agents open a pull request when its content is final and mark it ready
-  # once the required checks pass (tools/wait-checks.sh); waiting for that
-  # cost ~5-7 minutes a pull request. The Reviewers workflow also needs the
-  # check run on every pull request, drafts included.
-  check_drafts: true
+  # Skip drafts to save the review quota: agents push to a draft while CI
+  # runs, and each push cost a review. cubic reviews a pull request once it
+  # is marked ready, after the required checks pass (tools/wait-checks.sh),
+  # which delays its review by ~5-7 minutes. Its check run on the ready pull
+  # request starts the Reviewers workflow.
+  check_drafts: false
   incremental_commits: true
   # cubic resolves its own threads when a later commit fixes them.
   resolve_threads_when_addressed: true
@@ -176,7 +176,7 @@ reviews:
         AGENTS.md repeats CONTRIBUTING.md's rules for agents, and CONTRIBUTING.md wins when they disagree. Flag a diff that changes a rule, command or check in one of them (commit format, the checks to run before committing, pull request or stacking steps, code rules) while the other still says the old thing. `cubic.yaml`, `.github/pull_request_template.md` and the skills in `.claude/skills` quote these rules too; check they still match.
         `.claude/settings.json` and `.claude/hooks` run commands when a Claude Code session starts, including on the web; treat them like the setup scripts. Skills in `.claude/skills` tell agents what to run: check that every command, flag and path they name exists and matches CONTRIBUTING.md and AGENTS.md.
         lefthook.yml hooks run on contributors' machines. Each job's globs must match what the "What changed" job in `.github/workflows/ci.yml` uses to decide which checks run, and its command must match the one in CONTRIBUTING.md under "Checks".
-        cubic.yaml must follow the schema at https://cubic.dev/schema/cubic-repository-config.schema.json. Flag a change that loosens the approval rules (a wider `auto_approve`, more `allow_open_issues`, fewer `exclude` paths, `exclude_external_contributors` off), turns `check_drafts` off or `external_contributors_require_manual_review` on (the Reviewers workflow needs cubic's check run on every pull request, drafts included).
+        cubic.yaml must follow the schema at https://cubic.dev/schema/cubic-repository-config.schema.json. Flag a change that loosens the approval rules (a wider `auto_approve`, more `allow_open_issues`, fewer `exclude` paths, `exclude_external_contributors` off), or turns `external_contributors_require_manual_review` on (the Reviewers workflow needs cubic's check run on every ready pull request). `check_drafts` stays off to save cubic's review quota.
     - name: Headless agent sandbox
       include:
         - "src/headless*"

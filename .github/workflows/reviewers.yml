@@ -41,9 +41,9 @@ name: Reviewers
 #
 # When it runs:
 # - check_run: cubic's "cubic · AI code reviewer" check run on the head
-#   commit completed, so its review is done. cubic runs it on every push and
-#   completes it also when it reviewed nothing: a merge commit, or a review
-#   it cancelled.
+#   commit completed, so its review is done. cubic runs it on every push
+#   to a ready pull request and completes it also when it reviewed
+#   nothing: a merge commit, or a review it cancelled.
 # - workflow_run: the "Review submitted" workflow ran, so a review was
 #   submitted or dismissed, or a comment was left on the diff. This catches
 #   the author answering cubic's last finding, an approval cubic gives after
@@ -51,12 +51,12 @@ name: Reviewers
 #   blocking thread, and the approval of an outside pull request. Reviews this
 #   workflow dismisses don't start it again: GitHub starts no workflow for
 #   events of its own token.
-# - pull_request_target ready_for_review: a draft went ready. cubic reviews
-#   drafts (check_drafts in cubic.yaml), so its verdict often predates this
-#   event; without it the review would finish while the pull request was a
-#   draft, this workflow would skip it, and nobody would ever be asked. If
-#   cubic has not finished by now, its own check run starts this workflow
-#   when it does.
+# - pull_request_target ready_for_review: a draft went ready. cubic skips
+#   drafts (check_drafts in cubic.yaml), so it usually starts its review
+#   now and its own check run starts this workflow when it is done. This
+#   event covers a review that finished while the pull request was a draft
+#   (from before check_drafts was off, or one asked for by hand), which this
+#   workflow skipped then.
 # - schedule: every open pull request that is ready. Resolving a review
 #   thread starts no workflow on GitHub, so this is what finds an author who
 #   resolved cubic's last finding by hand after its review. Resolving it
@@ -64,7 +64,7 @@ name: Reviewers
 #   cubic's check run comes after.
 # - workflow_dispatch: by hand, for a pull request cubic never reviewed.
 #   It doesn't wait for cubic or for its findings to be dealt with.
-# Drafts get no reviewers, but cubic does review them.
+# Drafts get no reviewers, and cubic does not review them.
 #
 # These events run this file from the default branch with a write token, even
 # for pull requests from forks. That is safe only because no job checks out or

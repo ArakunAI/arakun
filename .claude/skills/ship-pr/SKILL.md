@@ -126,8 +126,8 @@ part of the wait either: it is a merge gate that only resolves after a person
 approves, and marking ready is what asks for the review.
 
 - Exit 1 (a check failed): use the `triage-ci` skill, push the fix, wait again.
-- Exit 0: `gh pr ready`. cubic, the review bot, reviews drafts too, so its
-  review is often done before the checks. Marking ready is what lets the
+- Exit 0: `gh pr ready`. cubic, the review bot, skips drafts to save its
+  review quota, so marking ready starts its review. Marking ready is what lets the
   reviewers be asked, so never before the required checks pass. They are asked
   only once cubic has finished and every cubic comment is resolved or answered,
   and not at all if cubic approved and every review thread is resolved.
