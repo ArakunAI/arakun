@@ -511,9 +511,9 @@ that keeps one on purpose goes on its allow-list.
   maintainer's approval: a workflow dismisses cubic's, and the **Human approval**
   status waits for a person.
 - **Answer every cubic comment.** Fix it and push, or reply with the reason you
-  won't. cubic reviews each push and resolves the comments it sees fixed. It labels
-  each comment P0 to P3, and approves a change only once all its comments are
-  resolved. When asked, cubic can also fix its own comments and push the fix to your
+  won't. Once the pull request is ready, cubic reviews each push and resolves the
+  comments it sees fixed. It labels each comment P0 to P3, and approves a change only
+  once all its comments are resolved. When asked, cubic can also fix its own comments and push the fix to your
   branch, so pull before you push. When a commit you pushed fixes a comment it left
   open, resolve that thread yourself, right after the push. Only resolve what you fixed:
   leave a comment you declined open for the reviewer. If cubic approves with comments

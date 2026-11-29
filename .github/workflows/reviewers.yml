@@ -41,9 +41,9 @@ name: Reviewers
 #
 # When it runs:
 # - check_run: cubic's "cubic · AI code reviewer" check run on the head
-#   commit completed, so its review is done. cubic runs it on every push and
-#   completes it also when it reviewed nothing: a merge commit, or a review
-#   it cancelled.
+#   commit completed, so its review is done. cubic runs it on every push
+#   to a ready pull request and completes it also when it reviewed
+#   nothing: a merge commit, or a review it cancelled.
 # - workflow_run: the "Review submitted" workflow ran, so a review was
 #   submitted or dismissed, or a comment was left on the diff. This catches
 #   the author answering cubic's last finding, an approval cubic gives after
