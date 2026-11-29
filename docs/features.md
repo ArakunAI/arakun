@@ -1254,4 +1254,4 @@ with the largest items, the largest tool results, and the session's findings. A 
 Arakun can fix has a button that turns the plugin, MCP server (in that folder) or skills
 off after you confirm, and Undo puts it back. Past half the window "N% context" turns
 amber, and the panel offers to start a new session in the same project. Other agents
-show the percentage only.
+show the percentage only, and so do sessions on a server.

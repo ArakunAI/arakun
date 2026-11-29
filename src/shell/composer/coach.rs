@@ -34,6 +34,8 @@ pub(in crate::shell) fn has_detail(agent: AgentKind, remote: bool, session: Opti
 struct Read {
     report: Option<Arc<SessionReport>>,
     applied: Vec<FixRecord>,
+    /// Reading it failed, so the panel stops saying it is reading.
+    failed: bool,
 }
 
 /// The shell's state for the popover. Reports are kept per Claude Code
@@ -194,6 +196,7 @@ impl Shell {
                         Some(Read {
                             report: crate::usage_where::session_report(&id).map(Arc::new),
                             applied: context_fix::applied(),
+                            failed: false,
                         })
                     },
                     |_| None,
@@ -201,8 +204,18 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.coach.loading.remove(&session);
-                if let Some(read) = read {
-                    this.coach.reads.insert(session, read);
+                match read {
+                    Some(read) => {
+                        this.coach.reads.insert(session, read);
+                    }
+                    // What was read before stays; with nothing, say it failed.
+                    None => {
+                        this.coach.reads.entry(session).or_insert(Read {
+                            report: None,
+                            applied: Vec::new(),
+                            failed: true,
+                        });
+                    }
                 }
                 cx.notify();
             });
@@ -322,7 +335,10 @@ impl Shell {
             .context_used
             .or(report.as_ref().map(|r| r.peak))
             .unwrap_or(0);
-        let percent = usage.context_percent().unwrap_or(0);
+        // From the numbers shown when the session reported none of its own.
+        let percent = usage
+            .context_percent()
+            .unwrap_or_else(|| (used * 100).checked_div(size).unwrap_or(0));
         let (setup, tools) = report.as_ref().map_or((0, 0), |r| {
             (r.setup.total(), r.tools.iter().map(|t| t.tokens).sum())
         });
@@ -416,6 +432,8 @@ impl Shell {
         let Some(report) = report else {
             let why = if loading || read.is_none() {
                 "Reading this session's transcript…"
+            } else if read.is_some_and(|r| r.failed) {
+                "Could not read this session's transcript."
             } else {
                 "This session's transcript is not on this computer yet."
             };
