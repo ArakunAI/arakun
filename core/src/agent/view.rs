@@ -43,6 +43,7 @@ use crate::ui::{hover_icon, icon};
 
 mod anim;
 mod arakun_cmd;
+mod artifact_cards;
 mod cards;
 mod diffs;
 mod find_bar;
@@ -55,6 +56,7 @@ mod tool_rows;
 
 // Free helpers the split-out parts of the transcript share.
 use anim::*;
+use artifact_cards::*;
 use cards::*;
 use diffs::*;
 use tool_rows::*;
@@ -401,6 +403,8 @@ pub struct ThreadView {
     secret: Option<SecretState>,
     /// The parsed spec-mode plan on screen, keyed by its text.
     plan_md: RefCell<Option<(String, Rc<Vec<Block>>)>>,
+    /// The title and description of each artifact page a card shows.
+    artifact_meta: RefCell<HashMap<PathBuf, PageMeta>>,
     list: ListState,
     turns: Vec<Range<usize>>,
     rows: Vec<ListRow>,
@@ -550,6 +554,7 @@ impl ThreadView {
             ask: None,
             secret: None,
             plan_md: RefCell::new(None),
+            artifact_meta: RefCell::default(),
             list,
             turns,
             rows,
@@ -2251,6 +2256,17 @@ impl ThreadView {
                     .into_any_element();
                 col = col.child(self.arrive(entry_ix, reply, cx));
             }
+        }
+
+        // The pages this turn made or changed, under its reply. A command's
+        // writes are known once the turn ends.
+        let shell = match entries.first().map(Arc::as_ref) {
+            Some(Entry::User { shell_changes, .. }) => shell_changes.as_slice(),
+            _ => &[],
+        };
+        let pages = turn_artifacts(shell, content, &cwd);
+        if let Some(cards) = self.artifact_cards(range.start, pages, cx) {
+            col = col.child(cards);
         }
 
         if !live && let Some(Entry::User { at, tokens, .. }) = entries.first().map(Arc::as_ref) {

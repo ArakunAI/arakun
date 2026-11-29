@@ -984,7 +984,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. Agents
   make one without being asked whenever a picture or a page explains better than text:
   an illustration, a diagram, a chart, a dashboard, a comparison, a report or a deck.
-  The row of the file in the chat has **Open artifact**. Only a session that may not
+  Under the agent's reply, the chat shows a card for each artifact the turn made or
+  changed, with its title, description and file name, and **Open** shows it in the
+  tab. The row of the file in the steps has **Open artifact** too. Only a session that may not
   write files, such as one in plan mode, draws a chart or a diagram in its reply
   instead; those drawings still show on the phone, where an artifact does not. New
   artifact asks what to make and starts a session that writes it as a new file; Change
