@@ -881,6 +881,9 @@ impl Shell {
             TabKind::Usage => icon("dashboard-square01", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
+            TabKind::Widget { .. } => icon("dashboard-square01", 14.)
+                .text_color(theme::content())
+                .into_any_element(),
             TabKind::Gallery => icon("paint-board", 14.)
                 .text_color(theme::content())
                 .into_any_element(),

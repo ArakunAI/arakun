@@ -70,6 +70,20 @@ impl Runner {
         (!matches!(self.status, Status::Stopped(_))).then_some(self.next)
     }
 
+    /// When the last refresh ended well.
+    pub fn last_ok(&self) -> Option<SystemTime> {
+        self.last_ok
+    }
+
+    /// Refresh from the ⋯ menu: due now, unless it was stopped. The per-host
+    /// request windows still hold, so asking again and again gets nothing
+    /// more from a host than waiting would.
+    pub fn refresh_now(&mut self, now: Instant) {
+        if self.next().is_some() {
+            self.next = now;
+        }
+    }
+
     /// Runs `refresh` if it is due. True when the status or state changed.
     pub fn tick(&mut self, now: Instant) -> bool {
         if self.next().is_none_or(|n| now < n) {

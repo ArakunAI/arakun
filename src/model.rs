@@ -91,6 +91,10 @@ pub enum TabKind {
     Marketplace,
     /// Arakun Teams, for accounts the Teams server lets in (`arakun_teams::view`).
     Teams,
+    /// A community widget placed in a tab of its own, by id (`shell::widgets`).
+    Widget {
+        id: SharedString,
+    },
     /// What the team hub holds, to read with time (`team_view`).
     #[cfg(feature = "team")]
     Team,

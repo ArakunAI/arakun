@@ -1471,6 +1471,8 @@ impl Shell {
             MenuTarget::Sessions => return self.render_sessions_menu(cx),
             MenuTarget::Help => return self.render_help_menu(cx),
             MenuTarget::MoreViews => return self.render_more_views_menu(cx),
+            MenuTarget::Widget(i) => return self.render_widget_menu(i, cx),
+            MenuTarget::WidgetsSegment => return self.render_widgets_segment_menu(cx),
             MenuTarget::Change(i, side) => {
                 let change = self
                     .has_projects()
