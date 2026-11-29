@@ -1262,8 +1262,11 @@ got, and the noisiest tool results. It lists what to fix first, largest first, w
 suggestion each. The last 30 days count by default (`--days 0` for all). Every number
 is an estimate, at about 4 bytes a token. It only reads the files: nothing is sent
 anywhere and your setup is not changed. The Usage tab shows the same findings under
-Breakdown, as "Where tokens go", each with a button that opens the file, or the
-Marketplace tab's installed MCP servers, plugins or skills, where you change it.
+Breakdown, as "Where tokens go". A plugin, MCP server or skills that were never used get
+a button that turns them off, after you confirm: a server in this project or every
+project, skills where they live. "Applied fixes" lists what was turned off, each with
+Undo. Other findings get a button that opens the file, or the Marketplace tab's
+installed MCP servers, plugins or skills, where you change it.
 
 In a Claude Code session on this computer, click "N% context" under the composer to open a
 dialog of where that session's context goes. Every number in it is an estimate.
