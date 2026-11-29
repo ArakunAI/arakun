@@ -2190,8 +2190,9 @@ pub const FRAME: &str = "/frame.html";
 /// The artifact's frame runs the agent's page, scripts and all, so it gets
 /// an origin of its own (`sandbox` without `allow-same-origin`): nothing of
 /// the phone page, its keys and storage, is in reach. Only the phone page
-/// may hold it.
-const FRAME_POLICY: &str = "sandbox allow-scripts allow-popups allow-modals allow-forms; \
+/// may hold it. A link it opens is a page of its own, as in the apps and on
+/// artifacts.arakun.dev: its opener is the frame, not the phone page.
+const FRAME_POLICY: &str = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms; \
     default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'";
 
 /// The policy the file at `path` is served with.

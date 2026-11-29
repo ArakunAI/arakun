@@ -77,10 +77,11 @@ export const FRAME = "/frame.html";
 /// The artifact's frame runs the agent's page, scripts and all, so it gets an
 /// origin of its own (`sandbox` without `allow-same-origin`): the page's
 /// session cookie, storage and keys are out of its reach. Only the page may
-/// hold it.
+/// hold it. A link it opens is a page of its own, as in the apps and on
+/// artifacts.arakun.dev: its opener is the frame, not the page.
 export function framePolicy(): string {
   return [
-    "sandbox allow-scripts allow-popups allow-modals allow-forms",
+    "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms",
     "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
     "frame-ancestors 'self'",
   ].join("; ");

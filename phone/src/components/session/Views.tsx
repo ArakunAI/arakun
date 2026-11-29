@@ -130,8 +130,8 @@ export function NodeView({ title, node, onClose }: { title: string; node: Node; 
 /** Where an artifact is shown: a page of its own, run in an origin of its own (see frame.html). */
 export const ARTIFACT_FRAME = "/frame.html";
 
-/** What the artifact's frame may do: run the page, open links, show dialogs and send forms. */
-export const ARTIFACT_SANDBOX = "allow-scripts allow-popups allow-modals allow-forms";
+/** What the artifact's frame may do: run the page, open links as pages of their own, show dialogs and send forms. */
+export const ARTIFACT_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms";
 
 /**
  * An artifact full screen, under a bar with its title and Close. The agent's
