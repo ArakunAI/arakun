@@ -133,6 +133,11 @@ export function createLink(opts: LinkOptions): Link {
     if (state.session) raw({ type: "open", session: state.session.id });
     // A new connection watches no subagent: the open one is asked for again.
     if (state.session && state.subagent) raw({ type: "subagent", session: state.session.id, subagent: state.subagent.id });
+    // An artifact asked for and not come: its answer was lost with the connection.
+    const page = state.artifact;
+    if (page && page.html === undefined && page.error === undefined) {
+      raw({ type: "artifact_page", place: page.place, name: page.name, id: page.id });
+    }
     // The socket stays up in the background; the computer must know, or it
     // would skip the push for the session shown here.
     if (document.visibilityState !== "visible") raw({ type: "visible", visible: false });

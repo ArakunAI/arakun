@@ -242,12 +242,18 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   );
   const openNode = useCallback((title: string, node: Node) => setView({ kind: "node", title, node }), []);
   // The computer sends the page as one file; the view shows it once it came.
+  // Offline nothing would come: it says so instead of opening. One asked for
+  // when the connection drops is asked for again once it is back.
   const openArtifact = useCallback(
     (name: string) => {
+      if (!connected) {
+        toast("Not connected. Try again once it reconnects.");
+        return;
+      }
       setView({ kind: "artifact", name });
       send({ type: "artifact_page", place: s.place, name });
     },
-    [send, s.place],
+    [send, s.place, connected],
   );
   const artifact = useLink((st) => st.artifact);
   const handlers: EntryHandlers = useMemo(
