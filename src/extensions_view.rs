@@ -35,6 +35,7 @@ use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
 mod market;
+mod publish;
 mod remote;
 mod widget_index;
 mod widgets;
@@ -66,6 +67,8 @@ pub enum ExtensionsEvent {
     Server(String, serde_json::Value),
     /// Something changed on this computer: the paired servers get what they lack.
     Mirror,
+    /// Sign in to the Arakun account: Publish a widget needs it.
+    SignIn,
 }
 
 /// What the page lists.
@@ -205,6 +208,8 @@ pub struct ExtensionsView {
     ms: MarketState,
     /// Community widgets in Discover.
     ws: widgets::WidgetState,
+    /// Publish a widget and My widgets.
+    ps: publish::PublishState,
     query: Entity<TextInput>,
     scroll: ScrollHandle,
     error: Option<SharedString>,
@@ -283,6 +288,7 @@ impl ExtensionsView {
             market: Market::Plugins,
             ms: MarketState::default(),
             ws: Default::default(),
+            ps: Default::default(),
             query,
             scroll: ScrollHandle::new(),
             error: None,
@@ -3120,8 +3126,10 @@ impl Render for ExtensionsView {
             .bg(theme::background())
             .font_family(theme::FONT_SANS)
             .text_color(theme::content())
+            .relative()
             .child(header)
             .child(div().flex().flex_1().min_h_0().child(content))
+            .children(self.render_publish(cx))
     }
 }
 

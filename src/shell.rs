@@ -2540,6 +2540,7 @@ impl Shell {
             self.sidebar.known.push(View::Teams);
             self.sidebar.save();
         }
+        self.sync_extensions_account(cx);
         // The User row shows the account's GitHub picture.
         let login = self.teams.read(cx).me().map(|m| m.login.clone());
         if let Some(login) = login {

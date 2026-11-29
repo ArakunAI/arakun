@@ -413,6 +413,14 @@ fn check(source: &Source, files: &Files) -> Result<Manifest, String> {
     if manifest::hash(files) != source.hash {
         return Err("The files are not the ones the index pinned".into());
     }
+    validate(files)
+}
+
+/// What an install checks of the files themselves: the set of files, the
+/// manifest, and that the script compiles and draws its sample in every size
+/// it names. Publish runs it before anything is sent.
+pub fn validate(files: &Files) -> Result<Manifest, String> {
+    manifest::check_files(files)?;
     let m = Manifest::parse(&text(files, "widget.toml")?)?;
     let main = text(files, "main.rhai")?;
     let sample = text(files, "sample.json")?;
@@ -462,8 +470,24 @@ pub fn read_dir(dir: &Path) -> Result<Files, String> {
 /// Downloads a version's files from GitHub at its commit. The caller checks
 /// them against the index's hash ([`Store::install`] does).
 pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
-    let slug = repo
-        .strip_prefix("https://github.com/")
+    let slug = github_slug(repo)?;
+    if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{commit} is not a full commit"));
+    }
+    fetch_files(slug, commit, commit)
+}
+
+/// Downloads the files at a tag, as an author's Publish checks them before
+/// it sends the tag to Arakun. Arakun pins the commit the tag names then.
+pub fn download_tag(repo: &str, tag: &str) -> Result<Files, String> {
+    let slug = github_slug(repo)?;
+    check_tag_name(tag)?;
+    fetch_files(slug, &format!("refs/tags/{tag}"), tag)
+}
+
+/// `owner/repo` of a GitHub repository's address.
+pub fn github_slug(repo: &str) -> Result<&str, String> {
+    repo.strip_prefix("https://github.com/")
         .map(|s| s.trim_end_matches('/').trim_end_matches(".git"))
         .filter(|s| {
             let parts: Vec<&str> = s.split('/').collect();
@@ -475,10 +499,30 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
                             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
                 })
         })
-        .ok_or_else(|| format!("{repo} is not a GitHub repository"))?;
-    if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("{commit} is not a full commit"));
+        .ok_or_else(|| {
+            format!("{repo} is not a GitHub repository, like https://github.com/you/widget")
+        })
+}
+
+/// A tag safe to put in a path: what semver and a `v` use, nothing that
+/// could reach another ref or file.
+fn check_tag_name(tag: &str) -> Result<(), String> {
+    let ok = (1..=64).contains(&tag.len())
+        && !tag.starts_with(['.', '-'])
+        && !tag.contains("..")
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.+".contains(&b));
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("`{tag}` is not a tag, like v0.1.0"))
     }
+}
+
+/// The widget's files at `git_ref` of `slug`, `at` being what to call that
+/// ref in an error.
+fn fetch_files(slug: &str, git_ref: &str, at: &str) -> Result<Files, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
@@ -488,11 +532,17 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
     let mut files = Files::new();
     let mut size = 0;
     for name in REQUIRED.iter().chain(OPTIONAL.iter()) {
-        let url = format!("https://raw.githubusercontent.com/{slug}/{commit}/{name}");
+        let url = format!("https://raw.githubusercontent.com/{slug}/{git_ref}/{name}");
         let mut resp = agent.get(&url).call().map_err(|e| format!("{name}: {e}"))?;
         match resp.status().as_u16() {
             200 => {}
             404 if OPTIONAL.contains(name) => continue,
+            // A private repository answers the same as a missing tag.
+            404 => {
+                return Err(format!(
+                    "GitHub has no {name} in {slug} at {at}: check that the repository is public, the tag is pushed and the files are at its top"
+                ));
+            }
             s => return Err(format!("{name}: GitHub answered {s}")),
         }
         let bytes = resp
@@ -671,5 +721,36 @@ pub(super) mod tests {
         assert!(download("https://evil.example.com/a/b", &"a".repeat(40)).is_err());
         assert!(download("https://github.com/a/b", "main").is_err());
         assert!(download("https://github.com/../b", &"a".repeat(40)).is_err());
+    }
+
+    #[test]
+    fn a_tag_download_takes_only_a_plain_tag() {
+        assert_eq!(
+            github_slug("https://github.com/mrvn/deploy-board.git"),
+            Ok("mrvn/deploy-board")
+        );
+        assert!(github_slug("https://gitlab.com/mrvn/deploy-board").is_err());
+        for bad in ["", "../main", "v1/../../x", "-v1", "v1 2", "v1?x"] {
+            assert!(
+                download_tag("https://github.com/a/b", bad).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(check_tag_name("v0.4.1-beta.1+build").is_ok());
+    }
+
+    #[test]
+    fn validate_checks_the_files_without_a_pin() {
+        let f = files(DEPLOY_BOARD);
+        assert_eq!(validate(&f).unwrap().widget.id, "mrvn/deploy-board");
+        let mut broken = f.clone();
+        broken.insert(
+            "main.rhai".into(),
+            b"fn view(state, size) { nope( }".to_vec(),
+        );
+        assert!(validate(&broken).is_err());
+        let mut no_sample = f;
+        no_sample.remove("sample.json");
+        assert!(validate(&no_sample).unwrap_err().contains("sample.json"));
     }
 }

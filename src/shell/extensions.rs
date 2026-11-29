@@ -22,6 +22,7 @@ impl Shell {
         self.note_active_tab(cx);
         let dir = self.env().path.clone();
         let targets = self.server_targets();
+        self.sync_extensions_account(cx);
         self.views.extensions.update(cx, |v, cx| {
             v.set_servers(targets, cx);
             v.set_dir(dir, cx);
@@ -58,6 +59,15 @@ impl Shell {
         }
     }
 
+    /// Tells the Marketplace the account to publish widgets with.
+    pub(super) fn sync_extensions_account(&mut self, cx: &mut Context<Self>) {
+        let teams = self.teams.read(cx);
+        let (ready, session) = (teams.ready(), teams.session());
+        self.views
+            .extensions
+            .update(cx, |v, cx| v.set_account(ready, session, cx));
+    }
+
     pub(super) fn on_extensions_event(
         &mut self,
         ev: &ExtensionsEvent,
@@ -89,6 +99,10 @@ impl Shell {
                 self.servers_mirror_all(cx);
                 return;
             }
+            ExtensionsEvent::SignIn => {
+                self.open_account_sign_in(window, cx);
+                return;
+            }
             _ => {}
         }
         if !self.has_projects() {
@@ -103,7 +117,8 @@ impl Shell {
             ExtensionsEvent::Toggled(..)
             | ExtensionsEvent::ConnectServers
             | ExtensionsEvent::Server(..)
-            | ExtensionsEvent::Mirror => {}
+            | ExtensionsEvent::Mirror
+            | ExtensionsEvent::SignIn => {}
         }
     }
 }

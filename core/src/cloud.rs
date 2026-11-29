@@ -747,6 +747,138 @@ pub fn cloud_usage(base: &str, session: &str) -> Result<CloudUsage, Error> {
     get(base, session, "/cloud/usage", SMALL_LIMIT)
 }
 
+/// Where a published widget version stands, as `GET /widgets/mine` says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WidgetReview {
+    /// Listed, and nobody at Arakun has reviewed it yet.
+    NotVerified,
+    Verified,
+    Rejected,
+    Pulled,
+    /// A state this Arakun doesn't know yet.
+    #[serde(other)]
+    Unknown,
+}
+
+/// When something happened, as the service writes it: seconds or
+/// milliseconds since 1970, or a date in text.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Stamp {
+    Number(u64),
+    Text(String),
+}
+
+impl Stamp {
+    /// Seconds since 1970, when it is a number.
+    pub fn seconds(&self) -> Option<u64> {
+        match self {
+            // Milliseconds pass 10^12 in 2001; seconds won't until 33658.
+            Stamp::Number(n) if *n >= 1_000_000_000_000 => Some(n / 1000),
+            Stamp::Number(n) => Some(*n),
+            Stamp::Text(_) => None,
+        }
+    }
+}
+
+/// What `POST /widgets/submit` answers: the version Arakun listed and the
+/// commit it pinned the tag to.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct WidgetSubmitted {
+    pub id: String,
+    pub version: String,
+    pub commit: String,
+    pub state: WidgetReview,
+}
+
+/// One of the account's widgets, as `GET /widgets/mine` lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct MyWidget {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub repository: String,
+    /// Newest first.
+    #[serde(default)]
+    pub versions: Vec<MyWidgetVersion>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct MyWidgetVersion {
+    pub version: String,
+    pub commit: String,
+    pub state: WidgetReview,
+    /// Why it was rejected or pulled.
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub at: Option<Stamp>,
+}
+
+#[derive(Deserialize)]
+struct MyWidgets {
+    widgets: Vec<MyWidget>,
+}
+
+/// Sends a widget's repository and tag to be listed. The service fetches the
+/// tag, checks it as the app does and lists it as Not verified.
+pub fn submit_widget(
+    base: &str,
+    session: &str,
+    repository: &str,
+    tag: &str,
+) -> Result<WidgetSubmitted, Error> {
+    let body = serde_json::json!({ "repository": repository, "tag": tag });
+    let (status, answer) = send(
+        base,
+        "POST",
+        "/widgets/submit",
+        Some(session),
+        Some(body),
+        SMALL_LIMIT,
+    )?;
+    match status {
+        200..=299 => serde_json::from_str(&answer).map_err(|_| unreadable()),
+        _ => Err(widget_refusal(status, &answer)),
+    }
+}
+
+/// The widgets this account published, with each version's state.
+pub fn my_widgets(base: &str, session: &str) -> Result<Vec<MyWidget>, Error> {
+    let (status, body) = send(
+        base,
+        "GET",
+        "/widgets/mine",
+        Some(session),
+        None,
+        LIST_LIMIT,
+    )?;
+    match status {
+        200..=299 => serde_json::from_str::<MyWidgets>(&body)
+            .map(|m| m.widgets)
+            .map_err(|_| unreadable()),
+        _ => Err(widget_refusal(status, &body)),
+    }
+}
+
+/// The service says why it refused a widget in words meant for the author
+/// (a bad version, a missing file, not their repository, too many tries), so
+/// they are kept, its 429 included.
+fn widget_refusal(status: u16, body: &str) -> Error {
+    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    match v["error"].as_str() {
+        Some(said) if !said.is_empty() && matches!(status, 400..=499) && status != 401 => {
+            if status == 403 && matches!(said, "blocked" | GITHUB_REQUIRED) {
+                refusal(status, body)
+            } else {
+                Error::Refused(said.to_string())
+            }
+        }
+        _ => refusal(status, body),
+    }
+}
+
 /// Makes the account's cloud environment, which starts in the background:
 /// the first start takes a few minutes.
 pub fn make_cloud_machine(base: &str, session: &str) -> Result<CloudMachine, Error> {
@@ -2528,5 +2660,95 @@ mod tests {
             linear_activity(base, "s", "as-1", LinearActivity::Thought, "x", &[]),
             Err(Error::Refused(_))
         ));
+    }
+
+    #[test]
+    fn a_widget_submit_sends_the_repository_and_tag() {
+        let (base, rx) = serve(
+            200,
+            r#"{"id":"mrvn/deploy-board","version":"0.4.1","commit":"9f2e1c4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","state":"not_verified"}"#,
+        );
+        let done = submit_widget(
+            &base,
+            "s3ss10n",
+            "https://github.com/mrvn/deploy-board",
+            "v0.4.1",
+        )
+        .unwrap();
+        assert_eq!(done.id, "mrvn/deploy-board");
+        assert_eq!(done.state, WidgetReview::NotVerified);
+        let req = rx.recv().unwrap();
+        assert!(
+            req.starts_with("POST /widgets/submit HTTP/1.1\r\n"),
+            "{req}"
+        );
+        assert!(req.contains("Bearer s3ss10n"), "{req}");
+        assert!(
+            req.contains(r#""repository":"https://github.com/mrvn/deploy-board""#),
+            "{req}"
+        );
+        assert!(req.contains(r#""tag":"v0.4.1""#), "{req}");
+    }
+
+    #[test]
+    fn a_refused_widget_says_why_in_the_services_words() {
+        for (status, body, want) in [
+            (
+                400,
+                r#"{"error":"The tag v0.4.2 doesn't match version 0.4.1"}"#,
+                "The tag v0.4.2 doesn't match version 0.4.1",
+            ),
+            (
+                403,
+                r#"{"error":"You can only publish from your own repositories"}"#,
+                "You can only publish from your own repositories",
+            ),
+            (
+                429,
+                r#"{"error":"Five versions an hour; try again later"}"#,
+                "Five versions an hour; try again later",
+            ),
+        ] {
+            let (base, _rx) = serve(status, body);
+            match submit_widget(&base, "s", "https://github.com/a/b", "v1.0.0") {
+                Err(Error::Refused(said)) => assert_eq!(said, want),
+                other => panic!("{status}: {other:?}"),
+            }
+        }
+        let (base, _rx) = serve(401, r#"{"error":"unauthorized"}"#);
+        assert!(matches!(
+            submit_widget(&base, "s", "https://github.com/a/b", "v1.0.0"),
+            Err(Error::SignedOut)
+        ));
+    }
+
+    #[test]
+    fn my_widgets_read_each_versions_state() {
+        let (base, rx) = serve(
+            200,
+            r#"{"widgets":[{"id":"mrvn/deploy-board","name":"Deploy board",
+                "repository":"https://github.com/mrvn/deploy-board","versions":[
+                {"version":"0.4.2","commit":"bbbb","state":"rejected","reason":"Reads more than it says","at":1764300000},
+                {"version":"0.4.1","commit":"aaaa","state":"verified","at":"2026-11-20T10:00:00Z"},
+                {"version":"0.4.0","commit":"cccc","state":"pulled","reason":"Leaked tokens","at":1764300000000},
+                {"version":"0.3.0","commit":"dddd","state":"not_verified"},
+                {"version":"0.2.0","commit":"eeee","state":"under_review"}]}]}"#,
+        );
+        let mine = my_widgets(&base, "s3ss10n").unwrap();
+        let v = &mine[0].versions;
+        assert_eq!(mine[0].name, "Deploy board");
+        assert_eq!(v[0].state, WidgetReview::Rejected);
+        assert_eq!(v[0].reason.as_deref(), Some("Reads more than it says"));
+        assert_eq!(v[0].at.as_ref().and_then(Stamp::seconds), Some(1764300000));
+        assert_eq!(v[1].state, WidgetReview::Verified);
+        assert_eq!(v[1].at, Some(Stamp::Text("2026-11-20T10:00:00Z".into())));
+        assert_eq!(v[2].at.as_ref().and_then(Stamp::seconds), Some(1764300000));
+        assert_eq!(v[3].at, None);
+        assert_eq!(v[4].state, WidgetReview::Unknown);
+        let req = rx.recv().unwrap();
+        assert!(req.starts_with("GET /widgets/mine HTTP/1.1\r\n"), "{req}");
+
+        let (base, _rx) = serve(200, r#"{"widgets":[]}"#);
+        assert_eq!(my_widgets(&base, "s").unwrap(), []);
     }
 }

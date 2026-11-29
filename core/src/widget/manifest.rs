@@ -448,6 +448,18 @@ pub fn check_version(v: &str) -> Result<(), String> {
     }
 }
 
+/// The tag a version is published from: `v` and the version, as in the
+/// spec's `v0.4.1`, or the bare version.
+pub fn check_tag(version: &str, tag: &str) -> Result<(), String> {
+    if tag == version || tag.strip_prefix('v') == Some(version) {
+        Ok(())
+    } else {
+        Err(format!(
+            "The tag `{tag}` doesn't match the version `{version}` in widget.toml: tag it v{version}"
+        ))
+    }
+}
+
 /// An exact public host name: no wildcard, no address, no port.
 pub fn check_host(host: &str) -> Result<(), String> {
     let refuse = |why: &str| Err(format!("The host `{host}` {why}"));
@@ -776,5 +788,15 @@ mod tests {
         b.insert("ab".into(), b"c".to_vec());
         assert_ne!(hash(&a), hash(&b));
         assert_eq!(hash(&a).len(), 64);
+    }
+
+    #[test]
+    fn a_tag_names_its_version() {
+        assert!(check_tag("0.4.1", "v0.4.1").is_ok());
+        assert!(check_tag("0.4.1", "0.4.1").is_ok());
+        assert!(check_tag("0.4.1-beta.1", "v0.4.1-beta.1").is_ok());
+        assert!(check_tag("0.4.1", "v0.4.2").unwrap_err().contains("v0.4.1"));
+        assert!(check_tag("0.4.1", "V0.4.1").is_err());
+        assert!(check_tag("0.4.1", "release-0.4.1").is_err());
     }
 }

@@ -40,6 +40,9 @@ pub(super) struct WidgetState {
 impl ExtensionsView {
     /// Reads the index the first time it is needed, and what is installed.
     pub(super) fn load_widgets(&mut self, cx: &mut Context<Self>) {
+        if self.market == Market::Widgets {
+            self.load_mine(cx);
+        }
         // A failed read is not asked again until the Marketplace opens
         // again, so the failure shows instead of a read at every redraw.
         if self.ws.cards.data.is_some() || self.ws.cards.loading() || self.ws.cards.error.is_some()
@@ -332,7 +335,7 @@ impl ExtensionsView {
                 "dashboard-square01",
                 "No widgets yet",
                 "Nobody has published a widget yet. A widget is a Git repository with widget.toml, main.rhai and sample.json.",
-                None,
+                Some(self.publish_button("widget-publish-empty", cx)),
             )
             .into_any_element(),
             (Some(_), _) if cards.is_empty() => ui::empty_state(
@@ -399,7 +402,9 @@ impl ExtensionsView {
                             }))
                             .when(self.ws.cards.loading(), |d| {
                                 d.child(ui::spinner(13., theme::text_faint()))
-                            }),
+                            })
+                            .child(div().flex_1())
+                            .child(self.publish_button("widget-publish", cx)),
                     )
                     .child(
                         div()
@@ -409,6 +414,7 @@ impl ExtensionsView {
                                 "Small live views anyone can make, the ones that fit {project} first. Arakun draws them, and they only reach what you approve."
                             )),
                     )
+                    .children(self.render_mine(cx))
                     .child(body),
             )
             .children(detail)

@@ -14,9 +14,18 @@ use crate::widget::blocks::Block;
 use crate::widget::manifest::{self, Manifest};
 use crate::widget::sandbox;
 
-/// The minisign keys that may sign a widget version as Verified. Empty until
-/// Arakun makes its widget key: until then every widget is Not verified,
-/// which is what a listing says when nobody has reviewed it.
+/// The minisign public keys that may sign a widget version as Verified, each
+/// the whole `.pub` file (its comment line and its key line). The operator
+/// makes the key pair as `cloud/tools/widget-keygen.md` says, keeps the
+/// secret key off this repository, and adds the public key here, like the
+/// release keys in `src/update.rs`:
+/// `include_str!("../../assets/widget-key.pub")`. More than one may be listed
+/// while a key is being replaced.
+///
+/// Empty until that key exists: until then every widget is Not verified,
+/// which is what a listing says when nobody has reviewed it. A key added
+/// here is checked by `every_widget_key_reads` and is used at once by
+/// `cards`.
 pub(super) const WIDGET_KEYS: &[&str] = &[];
 
 /// The index is small, but its versions carry three files each.
@@ -378,8 +387,30 @@ fn view(state, size) {
         moved.commit = "b".repeat(40);
         assert!(!verified(&[KEY], id, &moved));
         assert!(!verified(&[KEY], "mrvn/other", &version(Some(SIG))));
-        // No key built in yet: nothing is Verified.
+        // The test key is not one of Arakun's.
         assert!(!verified(WIDGET_KEYS, id, &version(Some(SIG))));
+    }
+
+    #[test]
+    fn every_widget_key_reads() {
+        for key in WIDGET_KEYS {
+            minisign_verify::PublicKey::decode(key).expect("a key in WIDGET_KEYS can't be read");
+            assert_ne!(*key, KEY, "the test key is not Arakun's widget key");
+        }
+    }
+
+    #[test]
+    fn a_signed_version_is_verified_once_its_key_is_listed() {
+        let mut signed = listing("mrvn/deploy-board", 1);
+        signed.versions[0].signature = Some(SIG.into());
+        let index = || Index {
+            widgets: vec![signed.clone()],
+        };
+        assert!(!cards(index(), &[], None)[0].verified);
+        assert!(cards(index(), &[KEY], None)[0].verified);
+        // Next to a key that is being replaced.
+        let old = KEY.replace("RWQBI0Vn", "RWQBI0Vm");
+        assert!(cards(index(), &[&old, KEY], None)[0].verified);
     }
 
     #[test]
