@@ -69,7 +69,8 @@ export default defineConfig(async () => {
     // Durable Object WebSockets do not work with per-file storage isolation
     // (Cloudflare's known issues), so the files share storage, one at a time.
     // setup.ts empties the tables before each test, so none sees another's.
-    // admin/ is its own package with its own vitest config and bindings.
-    test: { setupFiles: ["./test/setup.ts"], maxWorkers: 1, isolate: false, exclude: [...configDefaults.exclude, "admin/**"] },
+    // admin/ and artifacts/ are their own packages with their own vitest
+    // config and bindings.
+    test: { setupFiles: ["./test/setup.ts"], maxWorkers: 1, isolate: false, exclude: [...configDefaults.exclude, "admin/**", "artifacts/**"] },
   };
 });

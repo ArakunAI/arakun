@@ -77,15 +77,15 @@ export function flagList(result: D1Result<unknown>): string[] {
   return (result.results as { flag: string }[]).map((row) => row.flag);
 }
 
-/// The request's body as text, or null if it is over `maxBytes`. It reads the
+/// The request's body, or null if it is over `maxBytes`. It reads the
 /// stream and stops at the limit, so a large body is never held in memory,
 /// with or without a Content-Length.
-export async function bodyText(request: Request, maxBytes: number): Promise<string | null> {
+export async function bodyBytes(request: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
   if (Number(request.headers.get("Content-Length") ?? 0) > maxBytes) {
     await request.body?.cancel().catch(() => {});
     return null;
   }
-  if (!request.body) return "";
+  if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -105,7 +105,13 @@ export async function bodyText(request: Request, maxBytes: number): Promise<stri
     bytes.set(chunk, at);
     at += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/// The request's body as text, or null if it is over `maxBytes`.
+export async function bodyText(request: Request, maxBytes: number): Promise<string | null> {
+  const bytes = await bodyBytes(request, maxBytes);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
 /// Drops a response body we will not read. A failed cancel changes nothing

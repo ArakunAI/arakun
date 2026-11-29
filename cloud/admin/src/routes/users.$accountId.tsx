@@ -100,7 +100,7 @@ function Unknown({ id }: { id: number }) {
 }
 
 function Known({ id, detail }: { id: number; detail: UserDetail }) {
-  const { user, sessions, machines, cloud_request, teams_request, notices } = detail;
+  const { user, sessions, machines, cloud_request, teams_request, artifacts_request, notices } = detail;
   return (
     <>
       <div className="page-head">
@@ -182,6 +182,7 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
 
       {cloud_request && <Request title="Cloud access request" request={cloud_request} />}
       {teams_request && <Request title="Teams access request" request={teams_request} />}
+      {artifacts_request && <Request title="Artifact sharing request" request={artifacts_request} />}
 
       <section className="section">
         <h2>Notices</h2>

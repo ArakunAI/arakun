@@ -33,9 +33,19 @@ declare namespace Cloudflare {
     INVITE_LIMIT: RateLimit;
     /// Counts every Teams request each session makes.
     TEAMS_LIMIT: RateLimit;
-    /// Counts the requests for cloud access and Teams each user makes, apart,
+    /// Counts the requests for cloud access, Teams and artifact sharing each
+    /// user makes, apart,
     /// since each one asks GitHub and may post to the webhook.
     CLOUD_ACCESS_LIMIT: RateLimit;
+    /// The pages of shared artifacts, by the ID in their link
+    /// (artifact_shares.ts). This Worker writes and removes them; the artifacts
+    /// Worker (cloud/artifacts) reads the same bucket. Unset = no sharing.
+    ARTIFACTS?: R2Bucket;
+    /// Where the artifacts Worker serves them, such as
+    /// `https://artifacts.arakun.dev`: a link is `<origin>/<id>`. Unset = no sharing.
+    ARTIFACTS_ORIGIN?: string;
+    /// Counts the artifacts each account shares.
+    ARTIFACT_SHARE_LIMIT: RateLimit;
     /// Counts the beta sign-ups each user makes, since each one asks GitHub
     /// and may post to the webhook.
     BETA_LIMIT: RateLimit;

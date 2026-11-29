@@ -454,6 +454,7 @@ jobs:
           cache-dependency-path: |
             cloud/package-lock.json
             cloud/admin/package-lock.json
+            cloud/artifacts/package-lock.json
             phone/package-lock.json
             artifacts-kit/package-lock.json
 
@@ -475,6 +476,21 @@ jobs:
       # Also builds the panel's page, so a change that breaks vite shows here.
       - name: admin build
         working-directory: cloud/admin
+        run: npm run build
+
+      # The artifacts Worker (cloud/artifacts) is its own package too: it
+      # serves the artifacts people shared by link.
+      - name: artifacts npm ci
+        working-directory: cloud/artifacts
+        run: npm ci
+      - name: artifacts types
+        working-directory: cloud/artifacts
+        run: npm run check
+      - name: artifacts tests
+        working-directory: cloud/artifacts
+        run: npm test
+      - name: artifacts build
+        working-directory: cloud/artifacts
         run: npm run build
 
       # The phone's encryption against the vectors the Rust side wrote, and

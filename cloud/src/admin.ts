@@ -22,6 +22,9 @@
 //   GET    /admin/teams/requests                  → requests for Teams, the same way
 //   PUT    /admin/teams/requests/<account_id>/grant   → grants one and the `teams` flag, { by? }
 //   PUT    /admin/teams/requests/<account_id>/decline → declines a pending one, { by? }
+//   …      /admin/artifacts/requests[/…]          → requests for sharing artifacts, the same way, with the `artifacts` flag
+//   GET    /admin/artifacts/shares                → shared artifacts, newest first, ?account_id= (artifact_shares.ts)
+//   DELETE /admin/artifacts/shares/<id>           → removes one: its link stops working
 //   GET    /admin/cloud/machines                  → every cloud machine, its owner and whether it runs (cloud_machines.ts)
 //   POST   /admin/cloud/machines/<label>/sleep    → stops one now, after a snapshot
 //   PUT    /admin/cloud/stop                      → stops every cloud machine until DELETE, { reason? } (cloud_machines.ts)
@@ -42,7 +45,7 @@
 // The flag routes answer { account_id, flags } with the user's flags after the
 // change; the sessions route answers { account_id, closed } with how many ended.
 // Block, plan and notice delete answer 204; a new notice answers { id }. Each of them, and the sessions route, makes the
-// account's machine objects recheck their sockets at once. The cloud and Teams
+// account's machine objects recheck their sockets at once. The access
 // request routes answer with the request (access_requests.ts), the beta routes with the
 // sign-up (beta.ts).
 //
@@ -53,7 +56,8 @@ import { listLog, operator, record, type Operator } from "./admin_log";
 import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
 import { operatorTotp } from "./admin_totp";
 import { decideSignup, listSignups } from "./beta";
-import { decideRequest, kindOf, listRequests } from "./access_requests";
+import { KIND_KEYS, decideRequest, kindOf, listRequests } from "./access_requests";
+import { adminShares } from "./artifact_shares";
 import { holdAccount, listAllMachines, releaseAccount, resumeEveryone, sleepMachine, stopEveryone } from "./cloud_machines";
 import { accountFor, GITHUB_ACCOUNT } from "./auth";
 import { recheckAccount } from "./machines";
@@ -66,6 +70,8 @@ const FLAG = /^[a-z][a-z0-9_]{0,31}$/;
 const PLAN = /^[a-z][a-z0-9_]{0,31}$/;
 const MAX_REASON = 500;
 const MAX_BODY = 4096;
+const REQUESTS = new RegExp(`^/admin/(${KIND_KEYS})/requests$`);
+const DECIDE = new RegExp(`^/admin/(${KIND_KEYS})/requests/([^/]+)/(grant|decline)$`);
 
 export async function admin(request: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname;
@@ -92,9 +98,9 @@ export async function admin(request: Request, env: Env, url: URL): Promise<Respo
   if (path === "/admin/notices" && request.method === "GET") return listNotices(env);
   if (path === "/admin/plans" && request.method === "GET") return listPlans(env);
   if (path === "/admin/log" && request.method === "GET") return listLog(env, url);
-  const requests = /^\/admin\/(cloud|teams)\/requests$/.exec(path);
+  const requests = REQUESTS.exec(path);
   if (requests && request.method === "GET") return listRequests(env, kindOf(requests[1]!)!, url);
-  const decide = /^\/admin\/(cloud|teams)\/requests\/([^/]+)\/(grant|decline)$/.exec(path);
+  const decide = DECIDE.exec(path);
   if (decide && request.method === "PUT") return decideRequest(request, env, kindOf(decide[1]!)!, decide[2]!, decide[3] as "grant" | "decline", op);
   if (path === "/admin/cloud/machines" && request.method === "GET") return listAllMachines(env);
   const cloudMachine = /^\/admin\/cloud\/machines\/([a-z2-7]{16})\/sleep$/.exec(path);
@@ -112,6 +118,8 @@ export async function admin(request: Request, env: Env, url: URL): Promise<Respo
   if (signup && request.method === "PUT") return decideSignup(request, env, signup[1]!, signup[2]!, signup[3] as "admit" | "decline", op);
   const totp = /^\/admin\/operators\/([^/]+)\/totp(\/use)?$/.exec(path);
   if (totp) return (await operatorTotp(request, env, op, totp[1]!, !!totp[2])) ?? error(404, "not found");
+  const share = await adminShares(request, env, url, op);
+  if (share) return share;
   const widget = await adminWidgets(request, env, url, op);
   if (widget) return widget;
   return error(404, "not found");

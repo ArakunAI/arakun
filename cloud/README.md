@@ -50,8 +50,8 @@ cloud/
                         PUT|DELETE /admin/users/<account_id>/block,
                         PUT /admin/users/<account_id>/plan, GET /admin/machines,
                         POST /admin/notices, DELETE /admin/notices/<id>,
-                        GET /admin/cloud|teams/requests,
-                        PUT /admin/cloud|teams/requests/<account_id>/grant|decline,
+                        GET /admin/cloud|teams|artifacts/requests,
+                        PUT /admin/cloud|teams|artifacts/requests/<account_id>/grant|decline,
                         GET /admin/cloud/machines,
                         POST /admin/cloud/machines/<label>/sleep,
                         PUT|DELETE /admin/cloud/stop,
@@ -64,8 +64,12 @@ cloud/
   src/admin_log.ts      the admin log: record() and GET /admin/log
   src/beta.ts           sign-ups for the phone app betas: GET /beta, POST /beta/<platform>,
                         and the operator's side of them
-  src/access_requests.ts requests for cloud access and Teams: GET|POST /cloud/access,
-                        GET|POST /teams/access, and the operator's side of them
+  src/access_requests.ts requests for cloud access, Teams and artifact sharing:
+                        GET|POST /cloud/access, /teams/access and /artifacts/access,
+                        and the operator's side of them
+  src/artifact_shares.ts artifacts shared by link: POST|GET /artifacts/shares,
+                        DELETE /artifacts/shares/<id>, and the operator's
+                        GET /admin/artifacts/shares, DELETE /admin/artifacts/shares/<id>
   src/cloud_machine.ts  the CloudMachine Durable Object: one container running
                         arakun-server per cloud machine, its key, start, sleep and wake
   src/cloud_machines.ts the account's cloud machines: /cloud/machines, /cloud/usage,
@@ -100,6 +104,8 @@ cloud/
   scripts/peers.mjs     one fake computer and two fake devices against a running Worker
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
                         "The admin panel"); its own package, wrangler.toml and tests
+  artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.dev
+                        (see "Artifact sharing"); its own package, wrangler.toml and tests
 ```
 
 
@@ -943,6 +949,93 @@ reads as granted and need not ask. New requests go to the same
 under Teams access; with curl, the routes are those of cloud access under
 `/admin/teams/requests`.
 
+## Artifact sharing
+
+An artifact is one HTML page an agent made in Arakun. An account can share one by
+link: the app exports it as a single file and posts it to `POST /artifacts/shares`,
+and the answer is a link with a random ID, `https://artifacts.arakun.dev/<id>`, that
+anyone can open without signing in. The ID is 24 characters of base32, 120 random
+bits, and nothing lists the links.
+
+Sharing puts a page anyone can open on our domain, so it needs the `artifacts` flag.
+For now an account asks for it, the way it asks for cloud access, with the same code
+and rules: `GET|POST /artifacts/access`, its own table (`artifact_access_requests`),
+a GitHub account linked, 30 days after a decline. The admin panel lists the requests
+under Artifact sharing; with curl, the routes are those of cloud access under
+`/admin/artifacts/requests`. Later, sharing comes with the paid plans, and the
+request goes away. Without the flag, `POST /artifacts/shares` answers 403 with
+`{"error": "access required"}`, for the app to offer asking.
+
+A page is at most 10 MB, an account has at most 100 shared at a time, and shares 10
+a minute. Listing and removing need no flag, so an account that lost it can still
+take its pages down.
+
+Two Workers share the work, and one R2 bucket:
+
+- The cloud Worker knows the account. It writes the page into the bucket under the
+  ID, with its title, and keeps a row in `artifact_shares` that says whose it is.
+- The artifacts Worker (`cloud/artifacts`), on `artifacts.arakun.dev`, only reads
+  the bucket. It has no database, no session and no secret.
+
+A shared page is script we did not write. The artifacts Worker serves it at
+`/raw/<id>` with a `sandbox` policy that leaves out `allow-same-origin`, so the
+browser gives the page an origin of its own: it cannot read or set a cookie for
+`arakun.dev`, use this host's storage, or call another Arakun host as one of our
+pages. Its forms post nowhere, and only this host may frame it. `/<id>` is our own
+page, built with TanStack Router like the admin panel: a bar with the title and a note
+that the page is a person's, not Arakun's, and the shared page in a frame below.
+
+To take a page down, as when one should not be on our domain:
+
+```sh
+read -rs ADMIN_SECRET
+auth() { printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET"; }
+# every shared artifact, newest first, with its account. ?account_id= for one account's
+auth | curl -fsS -H @- "https://<host>/admin/artifacts/shares"
+# remove one: the link stops working at once, and the log says who did it
+auth | curl -fsS -X DELETE -H @- "https://<host>/admin/artifacts/shares/<id>"
+```
+
+To stop the account sharing more, take its `artifacts` flag away or block it.
+
+### Running it locally
+
+`npm run dev` in `cloud/artifacts` serves on `http://localhost:8789`, which is the
+cloud Worker's `ARTIFACTS_ORIGIN` in development. It reads the local bucket of
+`wrangler dev` in `cloud/` (`cloud/.wrangler/state`), so a page shared through the
+local cloud Worker opens there. To look at a page without sharing one:
+
+```sh
+# in cloud/
+npx wrangler r2 object put arakun-artifacts-dev/abcdefghijklmnopqrstuvwx --local \
+  --file page.html --content-type "text/html; charset=utf-8"
+# in cloud/artifacts/, then open http://localhost:8789/abcdefghijklmnopqrstuvwx
+npm run dev
+```
+
+`npm run check`, `npm test` and `npm run build` in `cloud/artifacts` are the checks CI
+runs.
+
+### First production deploy of artifact sharing
+
+Do these once, before the first deploy that has the bucket in `wrangler.toml`. That
+deploy fails without them, the cloud Worker's included:
+
+1. Create the bucket both Workers bind:
+
+   ```sh
+   cd cloud
+   npx wrangler r2 bucket create arakun-artifacts
+   ```
+
+2. The `CLOUDFLARE_API_TOKEN` of the `production` environment needs Workers R2 Storage
+   edit permission, since both Workers deploy with a bucket binding.
+
+The deploy workflow then deploys the artifacts Worker after the cloud Worker, on the
+route `artifacts.arakun.dev/*`. It needs no secret. A copy of the repository with its
+own domain sets that route in `cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN`
+in `cloud/wrangler.toml`.
+
 ## Cloud machines
 
 A cloud machine is `arakun-server` in a Cloudflare container that we run for an
@@ -1510,6 +1603,12 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `401` without a session. |
 | `POST /cloud/access` with the session, `{"reason"?: "..."}` | Asks for cloud access: `201` with the same shape, `pending`. `400` for a reason over 500 characters, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
 | `GET /teams/access`, `POST /teams/access` with the session | The same, for Teams. `granted` also for an account a team took in. |
+| `GET /artifacts/access`, `POST /artifacts/access` with the session | The same, for sharing artifacts by link. |
+| `POST /artifacts/shares?title=<title>` with a session of an account with the `artifacts` flag, the page as the body | Shares it: `201 {id, url, title, size, created_at}`, `url` being the link. The title is cut to 200 characters, `Untitled` when empty. `400` for an empty body, `401` without a session, `403 {error: "blocked"}` for a blocked account, `403 {error: "access required"}` without the flag, `409` at 100 shared artifacts, `413` for a page over 10 MB, `429` after 10 a minute, `503` where sharing is not set up. |
+| `GET /artifacts/shares` with the session | `200 {shares: [{id, url, title, size, created_at}], limit}`, newest first; `limit` is how many the account may have. |
+| `DELETE /artifacts/shares/<id>` with the session | Removes it, and its link stops working: `204`. `404` for another account's or none. |
+| `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET` | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500. |
+| `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET` | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none. |
 | `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
 | `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. `400` for a name not of 1 to 100 characters, `409` when the account has a cloud machine already or as many machines as its plan allows. |
 | `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `503` without containers. |

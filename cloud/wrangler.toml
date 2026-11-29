@@ -58,6 +58,9 @@ APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
 # Where sign-in codes come from (src/email_auth.ts).
 EMAIL_FROM = "sign-in@arakun.dev"
+# Where the artifacts Worker serves shared artifacts: a link is
+# `<ARTIFACTS_ORIGIN>/<id>`. `npm run dev` in cloud/artifacts listens here.
+ARTIFACTS_ORIGIN = "http://localhost:8789"
 # The Arakun Cloud GitHub App, which gives cloud machines access to the
 # repositories it is installed on (src/cloud_github.ts; cloud/README.md, "Cloud
 # machines"). Its private key is `wrangler secret put GITHUB_APP_PRIVATE_KEY`.
@@ -74,8 +77,9 @@ crons = ["17 4 * * *"]
 # Sign-in calls GitHub and writes to D1, so each client IP gets a few a minute.
 # Rate limits with the same namespace_id in one account share their counters,
 # so every id here is used once: this Worker has 1003, 1004, 1005, 1007,
-# 1011, 1013, 1015, 1017, 1021 and 1023, production 1001, 1002, 1006, 1008,
-# 1012, 1014, 1016, 1018, 1022 and 1024. cloud/admin has 1009, 1010, 1019 and 1020.
+# 1011, 1013, 1015, 1017, 1021, 1023 and 1025, production 1001, 1002, 1006,
+# 1008, 1012, 1014, 1016, 1018, 1022, 1024 and 1026. cloud/admin has 1009,
+# 1010, 1019 and 1020.
 [[ratelimits]]
 name = "SIGN_IN_LIMIT"
 namespace_id = "1003"
@@ -132,8 +136,9 @@ namespace_id = "1023"
   limit = 600
   period = 60
 
-# Each request for cloud access or Teams asks GitHub about the account: 5 a
-# minute per user and kind is room for retries and none for a script.
+# Each request for cloud access, Teams or artifact sharing asks GitHub about
+# the account: 5 a minute per user and kind is room for retries and none for a
+# script.
 [[ratelimits]]
 name = "CLOUD_ACCESS_LIMIT"
 namespace_id = "1007"
@@ -180,6 +185,23 @@ namespace_id = "1017"
   [ratelimits.simple]
   limit = 30
   period = 60
+
+# Artifacts each account shares by link (src/artifact_shares.ts). Each is a
+# page of up to 10 MB written to R2: 10 a minute is more than a person shares.
+[[ratelimits]]
+name = "ARTIFACT_SHARE_LIMIT"
+namespace_id = "1025"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# The pages of shared artifacts. This Worker writes them; the artifacts Worker
+# (cloud/artifacts) reads the same bucket and serves them.
+# `wrangler r2 bucket create arakun-artifacts-dev` makes it.
+[[r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "arakun-artifacts-dev"
 
 # One SQLite-backed object per channel: its messages, their seq and the live
 # sockets.
@@ -340,6 +362,20 @@ namespace_id = "1018"
   limit = 30
   period = 60
 
+[[env.production.ratelimits]]
+name = "ARTIFACT_SHARE_LIMIT"
+namespace_id = "1026"
+
+  [env.production.ratelimits.simple]
+  limit = 10
+  period = 60
+
+# `wrangler r2 bucket create arakun-artifacts` makes it, once, before the
+# first deploy that has this binding.
+[[env.production.r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "arakun-artifacts"
+
 [[env.production.durable_objects.bindings]]
 name = "CHANNEL"
 class_name = "Channel"
@@ -405,6 +441,7 @@ ACCOUNT_HOST = "app.arakun.dev"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
 EMAIL_FROM = "sign-in@arakun.dev"
+ARTIFACTS_ORIGIN = "https://artifacts.arakun.dev"
 # The Arakun team in Linear, where feedback becomes customer requests
 # (src/feedback.ts). The key is `wrangler secret put LINEAR_API_KEY`.
 LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
