@@ -202,6 +202,9 @@ pub struct Teams {
     retry_after: Duration,
     request: TeamsRequest,
     _request_task: Option<Task<()>>,
+    /// Redraws when a declined account may ask again, so the button comes
+    /// back without anything else happening.
+    _cooldown: Option<Task<()>>,
 }
 
 /// The first wait before asking `/me` again; it doubles up to `LAST_RETRY`.
@@ -245,6 +248,7 @@ impl Teams {
             retry_after: FIRST_RETRY,
             request: TeamsRequest::default(),
             _request_task: None,
+            _cooldown: None,
         };
         // The keyring is read even when the server's address is wrong, so a
         // stored session still shows and Sign out can clear it.
@@ -483,6 +487,7 @@ impl Teams {
     fn forget_request(&mut self) {
         self.request = TeamsRequest::default();
         self._request_task = None;
+        self._cooldown = None;
     }
 
     /// Reads where the account's request stands. The fixture's account never
@@ -537,7 +542,9 @@ impl Teams {
                 match answer {
                     Ok(access) => {
                         let granted = access.status == "granted";
+                        this._cooldown = cooldown_ends(&access, cx);
                         this.request.access = Some(access);
+                        this.request.error = None;
                         // Granted since: `/me` turns the Team row on.
                         if granted {
                             this.ask_me(cx);
@@ -597,7 +604,7 @@ impl Teams {
                 let code = this.phase.user_code().cloned().unwrap_or_default();
                 this.phase = Phase::Idle;
                 match result {
-                    Ok((signed, saved)) => this.signed_in_as(signed, saved),
+                    Ok((signed, saved)) => this.signed_in_as(signed, saved, cx),
                     Err(Ended::Expired) => {
                         this.error = Some(EXPIRED.into());
                         this.phase = Phase::Expired { user_code: code };
@@ -717,7 +724,7 @@ impl Teams {
                 match result {
                     Ok((signed, saved)) => {
                         this.phase = Phase::Idle;
-                        this.signed_in_as(signed, saved);
+                        this.signed_in_as(signed, saved, cx);
                     }
                     Err(e) => {
                         this.phase = Phase::CodeSent { email };
@@ -730,9 +737,20 @@ impl Teams {
     }
 
     /// Takes a session a sign-in got, and says so if the keyring did not keep it.
-    fn signed_in_as(&mut self, signed: api::SignedIn, saved: Result<(), String>) {
+    fn signed_in_as(
+        &mut self,
+        signed: api::SignedIn,
+        saved: Result<(), String>,
+        cx: &mut Context<Self>,
+    ) {
         self.session = Some(signed.session.expose().to_string());
+        let without = !signed.me.has(api::TEAMS_FLAG);
         self.me = Some(signed.me);
+        // A request made before, from another device say, shows at once.
+        self.forget_request();
+        if without {
+            self.read_request(cx);
+        }
         self.asked = Some(Instant::now());
         self.error = saved.err().map(|e| {
             format!("Signed in for now, but the keyring could not keep the session: {e}").into()
@@ -778,6 +796,23 @@ impl Teams {
         })
         .detach();
     }
+}
+
+/// A task that redraws when a declined account may ask again, or none when
+/// it may ask now or was not declined.
+fn cooldown_ends(access: &cloud::CloudAccess, cx: &mut Context<Teams>) -> Option<Task<()>> {
+    let wait = cooldown_left(access, crate::model::unix_now())?;
+    Some(cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(wait).await;
+        let _ = this.update(cx, |_, cx| cx.notify());
+    }))
+}
+
+/// How long until a declined account may ask again.
+fn cooldown_left(access: &cloud::CloudAccess, now: u64) -> Option<Duration> {
+    let at = access.retry_at.filter(|_| access.status == "declined")?;
+    // A second over, so the redraw lands after the time, not on it.
+    (at > now).then(|| Duration::from_secs(at - now + 1))
 }
 
 /// The fixture's request: none yet, and pending once asked.
@@ -1144,6 +1179,24 @@ fn read_fixture(path: &std::path::Path) -> Result<Me, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_decline_redraws_once_its_wait_is_over() {
+        let access = |status: &str, retry_at| cloud::CloudAccess {
+            status: status.into(),
+            requested_at: None,
+            decided_at: None,
+            retry_at,
+            github: true,
+        };
+        assert_eq!(
+            cooldown_left(&access("declined", Some(160)), 100),
+            Some(Duration::from_secs(61))
+        );
+        assert_eq!(cooldown_left(&access("declined", Some(100)), 100), None);
+        assert_eq!(cooldown_left(&access("declined", None), 100), None);
+        assert_eq!(cooldown_left(&access("pending", Some(160)), 100), None);
+    }
 
     #[test]
     fn email_errors_are_the_servers_words_as_a_sentence() {

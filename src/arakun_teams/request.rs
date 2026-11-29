@@ -39,7 +39,8 @@ pub fn line(r: &TeamsRequest, now: u64) -> String {
 /// The line to show: what went wrong with the last ask, or else `line`.
 pub fn message(r: &TeamsRequest, now: u64) -> String {
     match &r.error {
-        Some(e) => e.to_string(),
+        // The server's words, which may hold what redaction hides.
+        Some(e) => crate::redact::text(e).into_owned(),
         None => line(r, now),
     }
 }
