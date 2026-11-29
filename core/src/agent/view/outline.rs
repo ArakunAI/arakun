@@ -152,10 +152,20 @@ impl Sketch {
         self.y += h + after;
     }
 
-    fn prompt(&mut self, text: &str, first: bool) {
+    /// A prompt as its bubble shows it: pasted text is a chip, and a long
+    /// prompt shows its first lines until it is `open`.
+    fn prompt(&mut self, text: &str, first: bool, open: bool) {
         self.y += if first { LINE } else { TURN_GAP };
         let cpl = ((BUBBLE_W.min(self.col_w) - 24.) / CHAR_W).max(20.);
-        let h = measure(text, cpl) * LINE + 16.;
+        let (typed, pastes) = crate::agent::attach::split_pastes(text);
+        let shown = folded_prompt(&typed, open);
+        let mut h = measure(shown.as_deref().unwrap_or(&typed), cpl) * LINE + 16.;
+        if !pastes.is_empty() {
+            h += 30.;
+        }
+        if prompt_is_long(&typed) {
+            h += 26.;
+        }
         self.prompt = Some((self.y, h));
         self.put(h, BLOCK_GAP);
     }
@@ -250,13 +260,13 @@ fn lay(rows: &[Row<'_>], footer: f32, lane_h: f32) -> Laid {
     } else {
         PITCH
     };
-    // What to draw, top to bottom: each prompt and where its middle is, after
-    // what the transcript holds before its first prompt.
+    // What to draw, top to bottom: each prompt and where its ring goes, at the
+    // top of the prompt, after what the transcript holds before the first one.
     let lead = rows.first().filter(|r| r.model.prompt.is_none());
     let stops = rows.iter().enumerate().filter_map(|(i, r)| {
-        let (top, h) = r.model.prompt?;
+        let (top, _) = r.model.prompt?;
         let scale = if r.model.h > 0. { r.h / r.model.h } else { 1. };
-        Some((r.turn, Some((tops[i] + (top + h / 2.) * scale) * k)))
+        Some((r.turn, Some((tops[i] + top * scale) * k + RING / 2.)))
     });
     let parts: Vec<(usize, Option<f32>)> = lead
         .map(|r| (r.turn, None))
@@ -503,13 +513,14 @@ impl ThreadView {
             return RowModel::default();
         };
         let live = is_live_turn(turn, &self.turns, t);
+        let open = self.open.contains(&range.start);
         let parts = turn_parts(entries, live);
         let body = &entries[parts.body_start..];
         let content = &body[..body.len() - parts.trailing_notices];
         let mut s = Sketch::new(self.outline.col_w);
         let head = |s: &mut Sketch| {
             if let Some(Entry::User { text, .. }) = entries.first().map(|e| e.as_ref()) {
-                s.prompt(text, turn == 0);
+                s.prompt(text, turn == 0, open);
             }
             if !parts.work.is_empty() {
                 s.work_line();
@@ -1129,7 +1140,7 @@ mod tests {
 
     fn turn(reply_chars: usize) -> RowModel {
         let mut s = Sketch::new(640.);
-        s.prompt("Fix the tooltip", false);
+        s.prompt("Fix the tooltip", false, false);
         s.work_line();
         s.entry(&agent(reply_chars));
         s.done()
@@ -1137,7 +1148,7 @@ mod tests {
 
     /// Where the ring of a `turn()` row starting at `top` belongs in the lane.
     fn ring_place(top: f32, scale: f32, k: f32) -> f32 {
-        (top + (TURN_GAP + (LINE + 16.) / 2.) * scale) * k
+        (top + TURN_GAP * scale) * k + RING / 2.
     }
 
     fn air(w: &[Mark]) -> f32 {
@@ -1157,8 +1168,48 @@ mod tests {
         assert_eq!(short.prompt, Some((TURN_GAP, LINE + 16.)));
         // A prompt of two lines is a line taller.
         let mut s = Sketch::new(640.);
-        s.prompt("one\ntwo", true);
+        s.prompt("one\ntwo", true, false);
         assert_eq!(s.done().prompt, Some((LINE, 2. * LINE + 16.)));
+        // A long prompt is as tall as the lines it shows folded, and as all of
+        // them once open. Pasted text is a chip, whatever it holds.
+        let note = "a line of a long handoff note\n".repeat(200);
+        let height = |text: &str, open: bool| {
+            let mut s = Sketch::new(640.);
+            s.prompt(text, true, open);
+            s.done().prompt.unwrap().1
+        };
+        assert_eq!(height(&note, false), 6. * LINE + 16. + 26.);
+        assert!(height(&note, true) > 150. * LINE);
+        let pasted = format!("look at this\n<pasted-text>{note}</pasted-text>");
+        assert_eq!(height(&pasted, false), LINE + 16. + 30.);
+    }
+
+    #[test]
+    fn the_first_ring_is_at_the_top_however_tall_its_prompt() {
+        // A session that starts with a long prompt opened in full.
+        let mut s = Sketch::new(640.);
+        s.prompt(&"a line of a long handoff note\n".repeat(200), true, true);
+        s.work_line();
+        s.entry(&agent(400));
+        let (first, next) = (s.done(), turn(80));
+        let rows = [
+            Row {
+                turn: 0,
+                model: &first,
+                h: first.h,
+            },
+            Row {
+                turn: 1,
+                model: &next,
+                h: next.h,
+            },
+        ];
+        let laid = lay(&rows, 0., 600.);
+        let m = laid.marks[0];
+        assert!(m.ring && m.turn == 0);
+        assert!(m.y <= LINE * laid.k + RING);
+        // Its prompt is drawn under the ring, as dots.
+        assert!(laid.marks[1..].iter().take(10).all(|m| !m.ring));
     }
 
     #[test]

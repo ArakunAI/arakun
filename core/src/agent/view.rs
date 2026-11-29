@@ -2362,17 +2362,8 @@ impl ThreadView {
         let single_image = images.len() == 1;
         let text = typed.as_str();
         let expanded = self.open.contains(&ix);
-        let long = text.lines().count() > 8 || text.len() > 700;
-        let shown: String = if long && !expanded {
-            let mut cut: String = text.lines().take(6).collect::<Vec<_>>().join("\n");
-            if let Some((i, _)) = cut.char_indices().nth(560) {
-                cut.truncate(i);
-            }
-            cut.push('…');
-            cut
-        } else {
-            text.to_string()
-        };
+        let long = prompt_is_long(text);
+        let shown = folded_prompt(text, expanded).unwrap_or_else(|| text.to_string());
         let single = !text.contains('\n')
             && text.chars().count() < 70
             && pastes.is_empty()
@@ -3403,6 +3394,25 @@ fn fit((w, h): (f32, f32), max_w: f32, max_h: f32) -> (f32, f32) {
     }
     let scale = (max_w / w).min(max_h / h).min(1.);
     ((w * scale).round().max(1.), (h * scale).round().max(1.))
+}
+
+/// A prompt long enough to show folded under a "Show more".
+fn prompt_is_long(text: &str) -> bool {
+    text.lines().count() > 8 || text.len() > 700
+}
+
+/// What a folded prompt shows: its first lines, cut short. `None` when it
+/// shows whole.
+fn folded_prompt(text: &str, expanded: bool) -> Option<String> {
+    if expanded || !prompt_is_long(text) {
+        return None;
+    }
+    let mut cut: String = text.lines().take(6).collect::<Vec<_>>().join("\n");
+    if let Some((i, _)) = cut.char_indices().nth(560) {
+        cut.truncate(i);
+    }
+    cut.push('…');
+    Some(cut)
 }
 
 #[cfg(test)]
