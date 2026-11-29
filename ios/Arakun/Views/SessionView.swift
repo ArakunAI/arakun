@@ -153,6 +153,10 @@ struct SessionView: View {
         }
         .sheet(isPresented: $showingChanges) { ChangesView(id: id) }
         .sheet(isPresented: $showingSettings) { SessionSettingsView(id: id) }
+        // Here and not on the tool's row, which the list may let go of while it is up.
+        .fullScreenCover(item: Binding(get: { model.artifact }, set: { if $0 == nil { model.closeArtifact() } })) { shown in
+            ArtifactView(opened: shown)
+        }
         #if DEBUG
         .onAppear { if AppModel.isDemo, UserDefaults.standard.bool(forKey: "demoSettings") { showingSettings = true } }
         #endif
