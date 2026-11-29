@@ -589,41 +589,17 @@ pub enum Preset {
     /// The open project and its environments; three views by name, the
     /// rest in More views.
     Switcher,
-    /// Search, inbox and projects; the rest folded away.
-    Focused,
-    /// Inbox, projects, and the git tools in their own segment.
-    Developer,
-    /// Pages first, Notion style: favorites, then projects.
-    Notion,
-    /// A strip of icons.
-    Compact,
-    /// Every view, as the rail was before it could be arranged.
-    Everything,
     /// Views as tiles in a thin strip, the sessions in a panel beside it.
     ViewStrip,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 8] = [
-        Preset::NeedsYou,
-        Preset::Switcher,
-        Preset::Focused,
-        Preset::Developer,
-        Preset::Notion,
-        Preset::Compact,
-        Preset::Everything,
-        Preset::ViewStrip,
-    ];
+    pub const ALL: [Preset; 3] = [Preset::NeedsYou, Preset::Switcher, Preset::ViewStrip];
 
     pub fn label(self) -> &'static str {
         match self {
             Preset::NeedsYou => "Needs you first",
             Preset::Switcher => "Switcher",
-            Preset::Focused => "Focused",
-            Preset::Developer => "Developer",
-            Preset::Notion => "Notion",
-            Preset::Compact => "Icons",
-            Preset::Everything => "Everything",
             Preset::ViewStrip => "View strip",
         }
     }
@@ -632,53 +608,24 @@ impl Preset {
         match self {
             Preset::NeedsYou => "Sessions that need you on top, then every project, views by name",
             Preset::Switcher => "One project at a time, its environments, views by name",
-            Preset::Focused => "Inbox and projects; the rest folded away",
-            Preset::Developer => "Projects, then runs and branches in a segment of their own",
-            Preset::Notion => "Search and inbox up top, your pins, projects, account below",
-            Preset::Compact => "Narrowed to icons; names show on hover",
-            Preset::Everything => "Every view, as the rail used to be",
             Preset::ViewStrip => "Views as tiles in a strip, the sessions beside them",
         }
     }
 
-    /// The preset applied over `current`: the preset's layout, collapse and
-    /// density, with the look the user chose (card, side, badges, shortcuts)
-    /// kept. The Icons preset is its collapse and density, so those can't stay.
+    /// The preset applied over `current`: the preset's layout, with the
+    /// look the user chose kept.
     pub fn apply(self, current: &Style) -> Sidebar {
         let mut s = self.layout();
-        s.style = Style {
-            collapse: s.style.collapse,
-            density: s.style.density,
-            ..*current
-        };
+        s.style = *current;
         s
     }
 
     pub fn layout(self) -> Sidebar {
         let views = |vs: &[View]| vs.iter().map(|v| Piece::view(*v)).collect::<Vec<_>>();
-        let more = [
-            View::Notes,
-            View::Memory,
-            View::Usage,
-            View::Marketplace,
-            View::Cloudflare,
-            View::PostHog,
-            View::Linear,
-            View::Doop,
-            #[cfg(feature = "coderlabs")]
-            View::Site,
-            View::Artifacts,
-            View::Phone,
-            View::Servers,
-            View::Automations,
-            #[cfg(feature = "team")]
-            View::Team,
-        ];
         let projects = Section::new("Projects", vec![Piece::projects()]).titled();
         // Every preset holds the User row: it is where Teams signs in with GitHub.
         let account = |pieces| Section::new("Account", pieces);
         let active = || Section::new("Active", vec![Piece::active()]);
-        let mut style = Style::default();
         let sections = match self {
             // Needs you is the Active piece in the session tree: what waits
             // or failed goes up there and leaves its project meanwhile.
@@ -754,154 +701,6 @@ impl Preset {
                     Piece::Settings,
                 ]),
             ],
-            Preset::Focused => vec![
-                Section::new(
-                    "Top",
-                    vec![
-                        Piece::Search,
-                        Piece::view(View::Inbox),
-                        Piece::view(View::Teams),
-                    ],
-                ),
-                active(),
-                projects,
-                Section::new(
-                    "Tools",
-                    views(
-                        &[
-                            &[
-                                #[cfg(feature = "coderlabs")]
-                                View::Tasks,
-                                View::Runs,
-                                View::Branches,
-                                View::GitHub,
-                            ][..],
-                            &more,
-                        ]
-                        .concat(),
-                    ),
-                )
-                .folding(true),
-                account(vec![
-                    Piece::usage(),
-                    Piece::User,
-                    Piece::Help,
-                    Piece::Settings,
-                ]),
-            ],
-            Preset::Developer => vec![
-                Section::new(
-                    "Top",
-                    vec![
-                        Piece::Search,
-                        Piece::view(View::Inbox),
-                        Piece::view(View::Teams),
-                        #[cfg(feature = "coderlabs")]
-                        Piece::view(View::Tasks),
-                    ],
-                ),
-                active(),
-                projects,
-                Section::new("Git", views(&[View::Runs, View::Branches, View::GitHub])).titled(),
-                Section::new("More", views(&more)).folding(true),
-                account(vec![
-                    Piece::usage(),
-                    Piece::User,
-                    Piece::Help,
-                    Piece::Settings,
-                ]),
-            ],
-            Preset::Notion => vec![
-                Section::new(
-                    "Top",
-                    vec![
-                        Piece::User,
-                        Piece::Search,
-                        Piece::view(View::Inbox),
-                        Piece::view(View::Teams),
-                    ],
-                ),
-                Section::new(
-                    "Pinned",
-                    views(&[
-                        View::Notes,
-                        #[cfg(feature = "coderlabs")]
-                        View::Tasks,
-                    ]),
-                )
-                .folding(false),
-                active(),
-                projects,
-                Section::new(
-                    "More",
-                    views(&[&[View::Runs, View::Branches, View::GitHub][..], &more[1..]].concat()),
-                )
-                .folding(true),
-                Section::new("Bottom", vec![Piece::Help, Piece::Settings]),
-            ],
-            Preset::Compact => {
-                style.collapse = Collapse::Icons;
-                style.density = Density::Compact;
-                vec![
-                    Section::new(
-                        "Top",
-                        vec![
-                            Piece::Search,
-                            Piece::view(View::Inbox),
-                            Piece::view(View::Teams),
-                        ],
-                    ),
-                    active(),
-                    projects,
-                    // Folded to icons these go to More views too, so the
-                    // strip is the projects.
-                    Section::new(
-                        "Views",
-                        [
-                            views(&[
-                                #[cfg(feature = "coderlabs")]
-                                View::Tasks,
-                                View::Runs,
-                                View::Branches,
-                                View::GitHub,
-                                View::Notes,
-                            ]),
-                            vec![Piece::MoreViews],
-                        ]
-                        .concat(),
-                    ),
-                    account(vec![Piece::User, Piece::Help, Piece::Settings]),
-                ]
-            }
-            // Inbox sits by Search, where it shares the search box's row.
-            Preset::Everything => vec![
-                Section::new(
-                    "Top",
-                    vec![
-                        Piece::Search,
-                        Piece::view(View::Inbox),
-                        Piece::view(View::Teams),
-                    ],
-                ),
-                Section::new(
-                    "Views",
-                    views(
-                        &View::ALL
-                            .iter()
-                            .copied()
-                            .filter(|v| !matches!(v, View::Inbox | View::Teams))
-                            .collect::<Vec<_>>(),
-                    ),
-                ),
-                active(),
-                projects,
-                account(vec![
-                    Piece::usage(),
-                    Piece::User,
-                    Piece::Help,
-                    Piece::Settings,
-                ]),
-            ],
             // Every view a click away in the strip; the panel beside it holds
             // only the sessions, so Ctrl+B can hide it and keep the views.
             Preset::ViewStrip => vec![
@@ -933,7 +732,7 @@ impl Preset {
             ],
         };
         Sidebar {
-            style,
+            style: Style::default(),
             sections,
             known: View::ALL.to_vec(),
             offered_active: true,
@@ -944,6 +743,187 @@ impl Preset {
             trial_of: None,
         }
     }
+}
+
+/// The presets Arakun had before it kept three, as they were saved. A
+/// layout still laid out as one moves to Needs you first: nobody arranged
+/// it. Its style stays, so one saved as Icons stays narrowed to icons.
+fn retired_presets() -> Vec<Vec<Section>> {
+    let views = |vs: &[View]| vs.iter().map(|v| Piece::view(*v)).collect::<Vec<_>>();
+    let more = [
+        View::Notes,
+        View::Memory,
+        View::Usage,
+        View::Marketplace,
+        View::Cloudflare,
+        View::PostHog,
+        View::Linear,
+        View::Doop,
+        #[cfg(feature = "coderlabs")]
+        View::Site,
+        View::Artifacts,
+        View::Phone,
+        View::Servers,
+        View::Automations,
+        #[cfg(feature = "team")]
+        View::Team,
+    ];
+    let projects = || Section::new("Projects", vec![Piece::projects()]).titled();
+    let account = |pieces| Section::new("Account", pieces);
+    let active = || Section::new("Active", vec![Piece::active()]);
+    vec![
+        // Focused
+        vec![
+            Section::new(
+                "Top",
+                vec![
+                    Piece::Search,
+                    Piece::view(View::Inbox),
+                    Piece::view(View::Teams),
+                ],
+            ),
+            active(),
+            projects(),
+            Section::new(
+                "Tools",
+                views(
+                    &[
+                        &[
+                            #[cfg(feature = "coderlabs")]
+                            View::Tasks,
+                            View::Runs,
+                            View::Branches,
+                            View::GitHub,
+                        ][..],
+                        &more,
+                    ]
+                    .concat(),
+                ),
+            )
+            .folding(true),
+            account(vec![
+                Piece::usage(),
+                Piece::User,
+                Piece::Help,
+                Piece::Settings,
+            ]),
+        ],
+        // Developer
+        vec![
+            Section::new(
+                "Top",
+                vec![
+                    Piece::Search,
+                    Piece::view(View::Inbox),
+                    Piece::view(View::Teams),
+                    #[cfg(feature = "coderlabs")]
+                    Piece::view(View::Tasks),
+                ],
+            ),
+            active(),
+            projects(),
+            Section::new("Git", views(&[View::Runs, View::Branches, View::GitHub])).titled(),
+            Section::new("More", views(&more)).folding(true),
+            account(vec![
+                Piece::usage(),
+                Piece::User,
+                Piece::Help,
+                Piece::Settings,
+            ]),
+        ],
+        // Notion
+        vec![
+            Section::new(
+                "Top",
+                vec![
+                    Piece::User,
+                    Piece::Search,
+                    Piece::view(View::Inbox),
+                    Piece::view(View::Teams),
+                ],
+            ),
+            Section::new(
+                "Pinned",
+                views(&[
+                    View::Notes,
+                    #[cfg(feature = "coderlabs")]
+                    View::Tasks,
+                ]),
+            )
+            .folding(false),
+            active(),
+            projects(),
+            Section::new(
+                "More",
+                views(&[&[View::Runs, View::Branches, View::GitHub][..], &more[1..]].concat()),
+            )
+            .folding(true),
+            Section::new("Bottom", vec![Piece::Help, Piece::Settings]),
+        ],
+        // Compact
+        {
+            vec![
+                Section::new(
+                    "Top",
+                    vec![
+                        Piece::Search,
+                        Piece::view(View::Inbox),
+                        Piece::view(View::Teams),
+                    ],
+                ),
+                active(),
+                projects(),
+                // Folded to icons these go to More views too, so the
+                // strip is the projects.
+                Section::new(
+                    "Views",
+                    [
+                        views(&[
+                            #[cfg(feature = "coderlabs")]
+                            View::Tasks,
+                            View::Runs,
+                            View::Branches,
+                            View::GitHub,
+                            View::Notes,
+                        ]),
+                        vec![Piece::MoreViews],
+                    ]
+                    .concat(),
+                ),
+                account(vec![Piece::User, Piece::Help, Piece::Settings]),
+            ]
+        },
+        // Inbox sits by Search, where it shares the search box's row.
+        // Everything
+        vec![
+            Section::new(
+                "Top",
+                vec![
+                    Piece::Search,
+                    Piece::view(View::Inbox),
+                    Piece::view(View::Teams),
+                ],
+            ),
+            Section::new(
+                "Views",
+                views(
+                    &View::ALL
+                        .iter()
+                        .copied()
+                        .filter(|v| !matches!(v, View::Inbox | View::Teams))
+                        .collect::<Vec<_>>(),
+                ),
+            ),
+            active(),
+            projects(),
+            account(vec![
+                Piece::usage(),
+                Piece::User,
+                Piece::Help,
+                Piece::Settings,
+            ]),
+        ],
+    ]
 }
 
 /// The Switcher as it was before its views had names: a row of icons at the
@@ -1124,6 +1104,7 @@ impl Sidebar {
         s.trial_of = trial_of;
         s.tidy();
         s.leave_icon_grid();
+        s.leave_retired_preset();
         s.leave_switcher();
         s.offer_active();
         s.offer_help();
@@ -1443,6 +1424,22 @@ impl Sidebar {
         }
     }
 
+    /// A layout saved as a preset Arakun no longer has moves to Needs you
+    /// first, keeping the style and what was folded.
+    fn leave_retired_preset(&mut self) {
+        let same = |old: &Vec<Section>| {
+            old.len() == self.sections.len()
+                && old.iter().zip(&self.sections).all(|(a, b)| {
+                    let mut a = a.clone();
+                    a.collapsed = b.collapsed;
+                    a == *b
+                })
+        };
+        if retired_presets().iter().any(same) {
+            self.sections = Preset::NeedsYou.layout().sections;
+        }
+    }
+
     /// The Switcher as saved before Needs you first was the default moves to
     /// it, keeping the style and what was folded: nobody arranged it. A
     /// Switcher on trial was picked from the offer, so it stays.
@@ -1727,9 +1724,9 @@ mod tests {
         let s = Sidebar::parse(&saved_before_needs_you(mine.clone())).unwrap();
         assert_eq!(s.sections, mine.sections);
         // Another preset.
-        let focused = Preset::Focused.layout();
-        let s = Sidebar::parse(&saved_before_needs_you(focused.clone())).unwrap();
-        assert_eq!(s.sections, focused.sections);
+        let strip = Preset::ViewStrip.layout();
+        let s = Sidebar::parse(&saved_before_needs_you(strip.clone())).unwrap();
+        assert_eq!(s.sections, strip.sections);
         // The Switcher picked once Needs you first was the default.
         let picked = Preset::Switcher.layout();
         let s = Sidebar::parse(picked.to_json().as_bytes()).unwrap();
@@ -1989,12 +1986,12 @@ mod tests {
         let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
         assert!(!s.has(&Piece::Help));
         // A saved preset is still that preset once Help is in.
-        let mut old = Preset::Focused.layout();
+        let mut old = Preset::NeedsYou.layout();
         let at = old.find(&Piece::Help).unwrap();
         old.remove(at);
         old.offered_help = false;
         let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
-        assert_eq!(s.preset(), Some(Preset::Focused));
+        assert_eq!(s.preset(), Some(Preset::NeedsYou));
     }
 
     #[test]
@@ -2011,15 +2008,32 @@ mod tests {
         s.remove((2, 0));
         let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
         assert!(!s.has(&Piece::User));
-        // A layout saved from an older preset becomes today's preset.
-        for p in [Preset::Focused, Preset::Compact, Preset::Everything] {
-            let mut old = p.layout();
-            let at = old.find(&Piece::User).unwrap();
-            old.remove(at);
-            old.offered_user = false;
+    }
+
+    #[test]
+    fn a_layout_saved_as_a_retired_preset_moves_to_needs_you_first() {
+        let retired = retired_presets();
+        assert_eq!(retired.len(), 5);
+        for sections in retired {
+            let mut old = Sidebar {
+                sections,
+                ..Sidebar::default()
+            };
+            old.style.collapse = Collapse::Icons;
+            old.style.side = Side::Right;
             let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
-            assert_eq!(s.preset(), Some(p), "{}", p.label());
+            assert_eq!(s.preset(), Some(Preset::NeedsYou));
+            // Its style stays: one saved as Icons stays narrowed.
+            assert_eq!(s.style, old.style);
         }
+        // One arranged by hand from it stays as it is.
+        let mut mine = Sidebar {
+            sections: retired_presets().swap_remove(0),
+            ..Sidebar::default()
+        };
+        mine.sections[0].items.pop();
+        let s = Sidebar::parse(mine.to_json().as_bytes()).unwrap();
+        assert_eq!(s.sections, mine.sections);
     }
 
     #[test]
@@ -2073,14 +2087,14 @@ mod tests {
     #[test]
     fn rearranging_or_editing_sections_and_items_loses_the_preset() {
         fn after(edit: impl FnOnce(&mut Vec<Section>)) -> Option<Preset> {
-            let mut sidebar = Preset::Notion.layout();
+            let mut sidebar = Preset::NeedsYou.layout();
             edit(&mut sidebar.sections);
             sidebar.preset()
         }
-        assert_eq!(after(|_| {}), Some(Preset::Notion));
+        assert_eq!(after(|_| {}), Some(Preset::NeedsYou));
         assert_eq!(after(|s| s.swap(0, 1)), None);
         assert_eq!(after(|s| s.truncate(s.len() - 1)), None);
-        assert_eq!(after(|s| s[1].collapsible = false), None);
+        assert_eq!(after(|s| s[2].show_title = false), None);
         assert_eq!(after(|s| s[0].items.swap(0, 1)), None);
     }
 
@@ -2323,7 +2337,7 @@ mod tests {
         assert!(old.offers_switcher());
         // A fresh install starts on Needs you first; a template was a choice.
         assert!(!Sidebar::default().offers_switcher());
-        assert!(!Preset::Everything.layout().offers_switcher());
+        assert!(!Preset::ViewStrip.layout().offers_switcher());
         // Saved on the Switcher before the flag existed.
         let mut on = Preset::Switcher.layout();
         on.switcher_offered = false;
@@ -2396,24 +2410,18 @@ mod tests {
     }
 
     #[test]
-    fn preset_sets_collapse_and_density_but_keeps_the_look() {
+    fn a_preset_keeps_the_look() {
         let mine = Style {
             variant: Variant::Floating,
+            collapse: Collapse::Icons,
             side: Side::Right,
+            density: Density::Compact,
             badges: false,
             ..Style::default()
         };
-        let icons = Preset::Compact.apply(&mine);
-        assert_eq!(icons.style.collapse, Collapse::Icons);
-        assert_eq!(icons.style.density, Density::Compact);
-        assert_eq!(icons.style.variant, Variant::Floating);
-        assert_eq!(icons.style.side, Side::Right);
-        assert!(!icons.style.badges);
-        // Leaving Icons for another preset widens the rail again.
-        let back = Preset::Focused.apply(&icons.style);
-        assert_eq!(back.style.collapse, Collapse::Hide);
-        assert_eq!(back.style.density, Density::Normal);
-        assert_eq!(back.style.side, Side::Right);
+        for p in Preset::ALL {
+            assert_eq!(p.apply(&mine).style, mine, "{}", p.label());
+        }
     }
 
     #[test]
