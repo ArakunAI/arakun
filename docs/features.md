@@ -950,7 +950,10 @@ again after a week) in its [data folder](storage-and-env.md).
   picture of the page as it shows. Open in your browser shows it outside Arakun, which
   is also the way to see it in a build without browser tabs. Pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
-  own, so a page of one cannot read another's. Agents in any project read the
+  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes in real 3D: you turn
+  them with the mouse, switch between the line and the lit drawing, play them or step
+  through them, and save a PNG, an SVG or a WebM from the page's own bar. Two scenes
+  ship as examples. Agents in any project read the
   guide with `arakun artifact docs` and check a page with `arakun artifact check`.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the

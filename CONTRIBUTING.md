@@ -115,7 +115,7 @@ off, and do not add code behind them.
 
 CI runs the checks below that a pull request can affect. A change to docs, `iso/` or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
-jobs, the cloud job runs only when `cloud/`, `phone/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
+jobs, the cloud job runs only when `cloud/`, `phone/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
 alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
@@ -132,7 +132,9 @@ changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the mo
 you touched (`cargo test --locked --no-default-features <module>`, for example
 `terminal` or `design_lint` for a UI change). For `phone/`, run
 `(cd phone && npm ci && npm test && npm run build)` and commit the rebuilt
-`phone/dist`. The full test suite, cargo-deny, zizmor
+`phone/dist`. For `artifacts-kit/`, run
+`(cd artifacts-kit && npm ci && npm test && npm run build)` and commit the rebuilt
+`artifacts-kit/dist`. The full test suite, cargo-deny, zizmor
 and the other platforms can be left to CI on your draft pull request; fix what it
 finds there. These are the commands CI runs:
 
@@ -152,6 +154,8 @@ cargo deny check
 (cd cloud && npm ci && npx tsc --noEmit && npx vitest run)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd phone && npm ci && npm test && tools/check-dist.sh)
+# artifacts-kit/ changed
+(cd artifacts-kit && npm ci && npm test && npm run check)
 
 # ios/ changed (macOS with Xcode; brew install xcodegen)
 (cd ios/ArakunKit && swift test)

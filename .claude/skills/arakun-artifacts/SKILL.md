@@ -16,8 +16,40 @@ the one file to write. Write exactly that file and keep its name: the tab
 selects it as soon as it appears. A prompt that says the page is a copy of
 one that ships with Arakun means the file already holds it; edit it in place.
 
-`arakun artifact example hello` prints a complete page that ships with
-Arakun; copy its structure.
+`arakun artifact example hello` prints a complete plain page that ships with
+Arakun; `example orrery` and `example billing` print scenes drawn with the
+kit. Copy their structure.
+
+## The kit
+
+A page may load Arakun's kit, and only this one script, from an absolute
+path:
+
+```html
+<script src="/_kit/kit.js"></script>
+<script type="module">
+const { scene, slab, cylinder } = arakun;
+scene({ seconds: 4 }, ({ t, tau }) => [
+  slab([0, 0, 0], [120, 80, 8], 10),
+  cylinder([60, 40, 8], 14, 20 + 10 * t).accent(),
+]);
+</script>
+```
+
+The kit gives the page Arakun's two looks (CSS variables `--ink`, `--ground`,
+`--accent`, `--mute` and the Geist fonts), and `arakun.scene`: an animated
+scene in real 3D that the reader can turn, in the line-iso style or lit, with
+its own play, timeline, Guide steps and export controls. Use a scene when the
+user asks for an illustration, an isometric drawing or something to look at
+from all sides. Write the page's own script as `<script type="module">`: in a
+classic script `const { top } = arakun` is a syntax error, because
+`window.top` exists.
+
+`arakun artifact docs` prints the kit's guide after this one: every option,
+the differences from the old Rhai scenes, and the hooks (`arakun.ready`,
+`arakun.capture`, `arakun.errors`). The shapes and motion helpers have the
+names and arguments of `arakun iso docs`. Export writes the kit into the
+page, so a scene still opens anywhere as one file.
 
 ## The page
 
@@ -27,7 +59,8 @@ Arakun; copy its structure.
   sheets and `src` pictures, sound and video back into the page. It does not
   follow `url(...)` in CSS, `fetch` or `import`: what the page loads that way
   must stay beside it, so prefer writing it into the page.
-- **Nothing from the network.** No CDN scripts, web fonts or remote images:
+- **Nothing from the network.** The kit at `/_kit/kit.js` is the one
+  exception to "relative URLs only". No CDN scripts, web fonts or remote images:
   the page must work offline and when shared. `arakun artifact check` names
   every address that breaks this. If you need a library, ask the user first.
 - **It names itself.** `<title>` is the name the tab lists it by, and

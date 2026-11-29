@@ -23,10 +23,14 @@ arakun artifact example [name]
     a page that ships with Arakun; without a name, lists them
 ";
 
-/// The guide to writing artifacts: the arakun-artifacts skill, for agents in
-/// projects that don't have it.
-pub fn docs() -> &'static str {
-    include_str!("../../.claude/skills/arakun-artifacts/SKILL.md")
+/// The guide to writing artifacts: the arakun-artifacts skill, then the kit's
+/// own guide to scenes, for agents in projects that don't have the skill.
+pub fn docs() -> String {
+    format!(
+        "{}\n\n{}",
+        include_str!("../../.claude/skills/arakun-artifacts/SKILL.md"),
+        include_str!("../../artifacts-kit/README.md")
+    )
 }
 
 /// A starter's source by file stem (`hello`), or the list of them.
@@ -149,7 +153,7 @@ pub fn run(args: &[String], cwd: &Path) -> i32 {
     }
     let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
     let result = match (cmd.as_str(), rest.as_slice()) {
-        ("docs", []) => Ok(docs().to_string()),
+        ("docs", []) => Ok(docs()),
         ("example", []) => example(None),
         ("example", [name]) => example(Some(name)),
         ("list" | "ls", []) => list_all(cwd),
@@ -195,6 +199,8 @@ mod tests {
     #[test]
     fn docs_and_examples() {
         assert!(docs().contains("# Artifacts in Arakun"));
+        assert!(docs().contains("# The artifact kit"));
+        assert!(example(None).unwrap().contains("orrery"));
         assert!(example(None).unwrap().contains("hello"));
         assert!(example(Some("hello")).unwrap().contains("<title>"));
         assert!(example(Some("nope")).is_err());
