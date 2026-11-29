@@ -430,7 +430,7 @@ pub struct UsageView {
     /// undo does not put back the list from before it.
     fixes_rev: u64,
     /// The fix that asks to be confirmed, and where it would apply.
-    fix_ask: Option<(Fix, Reach)>,
+    fix_ask: Option<FixAsk>,
     /// The fix or undo running off the main thread.
     fix_job: Option<FixJob>,
     /// Why the last fix or undo failed, shown next to its row.
@@ -804,14 +804,63 @@ impl UsageView {
         .detach();
     }
 
-    /// Applies `fix` in `cwd` for `reach`.
-    fn apply_fix(&mut self, fix: Fix, cwd: PathBuf, reach: Reach, cx: &mut Context<Self>) {
-        let job = FixJob::Apply(fix.clone());
+    /// Applies the fix that asks to be confirmed. A server off "In this
+    /// project" also covers the folders the project's sessions ran in.
+    fn apply_fix(&mut self, cx: &mut Context<Self>) {
+        let Some(ask) = self.fix_ask.clone() else {
+            return;
+        };
+        let also = self.folders_of(&ask.project);
+        let job = FixJob::Apply(ask.fix.clone());
         self.run_fix(
             job,
-            move || context_fix::apply(&fix, &cwd, reach).map(drop),
+            move || context_fix::apply_with(&ask.fix, &ask.project, ask.reach, &also).map(drop),
             cx,
         );
+    }
+
+    /// The folders the sessions of `project` ran in, from the report.
+    fn folders_of(&self, project: &Path) -> Vec<PathBuf> {
+        self.where_report
+            .data
+            .as_ref()
+            .map(|(_, r)| r.folders_of(project).to_vec())
+            .unwrap_or_default()
+    }
+
+    /// Opens the confirm for `fix` in `project`, and counts the folders a
+    /// server fix there covers off the main thread (it asks git).
+    fn ask_fix(&mut self, fix: Fix, reach: Reach, project: PathBuf, cx: &mut Context<Self>) {
+        let ask = FixAsk {
+            fix,
+            reach,
+            project,
+            folders: None,
+        };
+        if matches!(ask.fix, Fix::ServerOff { .. }) {
+            let (root, also) = (ask.project.clone(), self.folders_of(&ask.project));
+            let (fix, project) = (ask.fix.clone(), ask.project.clone());
+            cx.spawn(async move |this, cx| {
+                let n = cx
+                    .background_spawn(crate::guard::task_or_default(async move {
+                        Some(context_fix::project_folders(&root, &also).len())
+                    }))
+                    .await;
+                let _ = this.update(cx, |v, cx| {
+                    if let Some(ask) = &mut v.fix_ask
+                        && ask.fix == fix
+                        && ask.project == project
+                    {
+                        ask.folders = n;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        self.fix_error = None;
+        self.fix_ask = Some(ask);
+        cx.notify();
     }
 
     /// Undoes the applied fix `id`.
@@ -2833,10 +2882,9 @@ impl UsageView {
         if r.findings.is_empty() {
             return out.child(note("Nothing stands out to fix.".into()));
         }
-        // Fixes apply in the project most sessions ran in: findings add up
-        // every session, and "In this project" names that one.
-        let cwd = busiest.map_or_else(crate::platform::home, |p| p.cwd.clone());
-        let project = self.project_of(&cwd);
+        // A finding about sessions rather than setup names no project: its
+        // fix (none today) would apply in the busiest one.
+        let busiest = busiest.map_or_else(crate::platform::home, |p| p.cwd.clone());
         let hidden = r.findings.len().saturating_sub(WHERE_ROWS);
         let shown = if self.where_all {
             r.findings.len()
@@ -2849,7 +2897,7 @@ impl UsageView {
             .border_t_1()
             .border_color(theme::border_subtle());
         for (i, f) in r.findings.iter().take(shown).enumerate() {
-            list = list.child(self.finding_row(i, f, &cwd, &project, cx));
+            list = list.child(self.finding_row(i, f, r, &busiest, cx));
         }
         out.child(list).when(hidden > 0, |d| {
             let label = if self.where_all {
@@ -2879,11 +2927,25 @@ impl UsageView {
         &self,
         i: usize,
         f: &usage_where::Finding,
-        cwd: &Path,
-        project: &str,
+        r: &usage_where::Report,
+        busiest: &Path,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = fix_label(&f.fix);
+        // The finding's projects, the one with the most sessions first: a fix
+        // applies there unless the person picks another.
+        let mut projects: Vec<PathBuf> = f.projects.clone();
+        projects.sort_by_key(|p| {
+            std::cmp::Reverse(
+                r.projects
+                    .iter()
+                    .find(|x| x.cwd == *p)
+                    .map_or(0, |x| x.sessions),
+            )
+        });
+        if projects.is_empty() {
+            projects.push(busiest.to_path_buf());
+        }
         let applied = self.fixes.iter().find(|r| r.fix == f.fix);
         let job = FixJob::Apply(f.fix.clone());
         let undo_job = applied.map(|r| FixJob::Undo(r.id.clone()));
@@ -2899,8 +2961,7 @@ impl UsageView {
         let asking = self
             .fix_ask
             .as_ref()
-            .filter(|(fix, _)| applied.is_none() && *fix == f.fix)
-            .map(|(_, reach)| *reach);
+            .filter(|a| applied.is_none() && a.fix == f.fix);
         let idle = self.fix_job.is_none();
 
         let subtitle = if applied.is_some() {
@@ -2947,6 +3008,7 @@ impl UsageView {
                 .into_any_element()
         } else if let Some(label) = label {
             let fix = f.fix.clone();
+            let project = projects[0].clone();
             ui::button(
                 ("usage-fix", i),
                 label,
@@ -2958,12 +3020,12 @@ impl UsageView {
                 idle,
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.fix_error = None;
-                this.fix_ask = match &this.fix_ask {
-                    Some((open, _)) if *open == fix => None,
-                    _ => Some((fix.clone(), Reach::Folder)),
-                };
-                cx.notify();
+                if this.fix_ask.as_ref().is_some_and(|a| a.fix == fix) {
+                    this.fix_ask = None;
+                    cx.notify();
+                } else {
+                    this.ask_fix(fix.clone(), Reach::Folder, project.clone(), cx);
+                }
             }))
             .into_any_element()
         } else {
@@ -3035,8 +3097,8 @@ impl UsageView {
             .border_b_1()
             .border_color(theme::border_subtle())
             .child(row)
-            .when_some(asking, |d, reach| {
-                d.child(self.fix_confirm(i, &f.fix, reach, cwd, project, cx))
+            .when_some(asking, |d, ask| {
+                d.child(self.fix_confirm(i, ask, &projects, cx))
             })
             .when_some(error, |d, e| {
                 d.child(
@@ -3050,17 +3112,17 @@ impl UsageView {
     }
 
     /// The one confirm before a fix: what happens, exactly, and that Undo
-    /// brings it back. A server's also picks where it goes off.
+    /// brings it back. A server's also picks where it goes off and, when
+    /// sessions of several projects loaded it, in which project.
     fn fix_confirm(
         &self,
         i: usize,
-        fix: &Fix,
-        reach: Reach,
-        cwd: &Path,
-        project: &str,
+        ask: &FixAsk,
+        projects: &[PathBuf],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let reaches = matches!(fix, Fix::ServerOff { .. }).then(|| {
+        let server = matches!(ask.fix, Fix::ServerOff { .. });
+        let reaches = server.then(|| {
             let mut seg = ui::segmented();
             for (n, (r, label)) in [
                 (Reach::Folder, "In this project"),
@@ -3070,10 +3132,10 @@ impl UsageView {
             .enumerate()
             {
                 seg = seg.child(
-                    ui::segment(("usage-fix-reach", n), None, label, reach == r).on_click(
+                    ui::segment(("usage-fix-reach", n), None, label, ask.reach == r).on_click(
                         cx.listener(move |this, _, _, cx| {
-                            if let Some((_, at)) = &mut this.fix_ask {
-                                *at = r;
+                            if let Some(a) = &mut this.fix_ask {
+                                a.reach = r;
                             }
                             cx.notify();
                         }),
@@ -3082,7 +3144,25 @@ impl UsageView {
             }
             seg
         });
-        let (go, cwd) = (fix.clone(), cwd.to_path_buf());
+        let picker = (server && ask.reach == Reach::Folder && projects.len() > 1).then(|| {
+            let mut seg = ui::segmented();
+            for (n, p) in projects.iter().enumerate() {
+                let (fix, project) = (ask.fix.clone(), p.clone());
+                seg = seg.child(
+                    ui::segment(
+                        ("usage-fix-project", n),
+                        None,
+                        self.project_of(p),
+                        ask.project == *p,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ask_fix(fix.clone(), Reach::Folder, project.clone(), cx);
+                    })),
+                );
+            }
+            seg
+        });
+        let place = place_text(&self.project_of(&ask.project), ask.folders);
         div()
             .flex()
             .flex_col()
@@ -3092,12 +3172,21 @@ impl UsageView {
             .bg(theme::fill_raised())
             .border_1()
             .border_color(theme::border_subtle())
-            .when_some(reaches, |d, seg| d.child(seg))
+            .when(reaches.is_some() || picker.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(crate::ui::sp(8.))
+                        .when_some(reaches, |d, seg| d.child(seg))
+                        .when_some(picker, |d, seg| d.child(seg)),
+                )
+            })
             .child(
                 div()
                     .text_size(px(ui::TEXT_SM))
                     .text_color(theme::text())
-                    .child(confirm_text(fix, reach, project)),
+                    .child(confirm_text(&ask.fix, ask.reach, &place)),
             )
             .child(
                 div()
@@ -3106,13 +3195,11 @@ impl UsageView {
                     .child(
                         ui::button(
                             ("usage-fix-confirm", i),
-                            fix_label(fix).unwrap_or_default(),
+                            fix_label(&ask.fix).unwrap_or_default(),
                             ButtonKind::Primary,
                             self.fix_job.is_none(),
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.apply_fix(go.clone(), cwd.clone(), reach, cx);
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.apply_fix(cx))),
                     )
                     .child(
                         ui::button(("usage-fix-cancel", i), "Cancel", ButtonKind::Ghost, true)
@@ -3256,9 +3343,10 @@ impl UsageView {
         match &r.fix {
             Fix::PluginOff { id } => format!("The {} plugin, everywhere", plugin_name(id)),
             Fix::ServerOff { name, plugin } => match (r.reach, plugin) {
-                (Reach::Folder, _) => {
-                    format!("The {name} server, in {}", self.project_of(&r.cwd))
-                }
+                (Reach::Folder, _) => format!(
+                    "The {name} server, in {}",
+                    place_text(&self.project_of(&r.cwd), Some(r.folders.len()))
+                ),
                 (Reach::Everywhere, Some(p)) => format!(
                     "The {} plugin, everywhere, for its {name} server",
                     plugin_name(p)
@@ -3279,6 +3367,27 @@ impl UsageView {
             }
             Fix::None => "Nothing".into(),
         }
+    }
+}
+
+/// A fix of "Where tokens go" that asks to be confirmed.
+#[derive(Clone, Debug, PartialEq)]
+struct FixAsk {
+    fix: Fix,
+    reach: Reach,
+    /// The project ([`usage_where::Project::cwd`]) it applies in.
+    project: PathBuf,
+    /// How many folders a server fix there covers, once git has said.
+    folders: Option<usize>,
+}
+
+/// Where a server fix "In this project" goes: the project, and its other
+/// folders (Arakun's environments) once they are counted.
+fn place_text(project: &str, folders: Option<usize>) -> String {
+    match folders {
+        None | Some(0 | 1) => project.to_string(),
+        Some(2) => format!("{project} and its 1 environment"),
+        Some(n) => format!("{project} and its {} environments", n - 1),
     }
 }
 
@@ -3310,7 +3419,8 @@ fn plugin_name(id: &str) -> &str {
     id.split('@').next().unwrap_or(id)
 }
 
-/// What applying `fix` for `reach` does, said before it happens.
+/// What applying `fix` for `reach` does, said before it happens. `project`
+/// is where a server goes off "In this project" ([`place_text`]).
 fn confirm_text(fix: &Fix, reach: Reach, project: &str) -> String {
     const BACK: &str = "New sessions start without it; Undo brings it back.";
     match fix {
@@ -3376,6 +3486,15 @@ mod tests {
              without it; Undo brings it back."
         );
         assert!(confirm_text(&server, Reach::Everywhere, "arakunhq").contains("every project"));
+        // The confirm says how many folders "In this project" covers.
+        let place = place_text("arakunhq", Some(7));
+        assert_eq!(place, "arakunhq and its 6 environments");
+        assert!(confirm_text(&server, Reach::Folder, &place).contains("in arakunhq and its 6"));
+        assert_eq!(
+            place_text("arakunhq", Some(2)),
+            "arakunhq and its 1 environment"
+        );
+        assert_eq!(place_text("arakunhq", None), "arakunhq");
         // A plugin's server everywhere turns its plugin off: the confirm says so.
         let of_plugin = Fix::ServerOff {
             name: "plugin:linear:linear".into(),
