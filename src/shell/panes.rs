@@ -170,7 +170,7 @@ impl Shell {
             #[cfg(feature = "team")]
             TabKind::Team => self.team_view.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Teams => self.teams_view.update(cx, |v, cx| v.focus(window, cx)),
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             TabKind::Canvas => self.canvas_view.update(cx, |v, cx| v.focus(window, cx)),
             kind => self.views.focus(kind, window, cx),
         }

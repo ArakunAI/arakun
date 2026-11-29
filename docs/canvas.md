@@ -1,0 +1,133 @@
+# arakun canvas
+
+The Canvas tab and these commands are in builds with the `canvas` feature only
+(`cargo build --features canvas`); it is off by default. The canvas backend
+(`cloud/canvas`) lets in only the accounts its operator allows.
+
+`arakun canvas <command>` reads and edits the design canvases on canvas.arakun.dev. It is
+the interface for agents: an agent reads `arakun canvas --help`
+once, and each command prints a line per thing. It does not need the Arakun window, only
+the Arakun session the app keeps in the keyring (sign in from the app). Nothing prints
+the session.
+
+```sh
+arakun canvas ls                                   # id frames pages size role name
+arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
+arakun canvas cat <frame> > frame.html
+arakun canvas shot page.html --size 1440x900       # check a local file before sending it
+arakun canvas new "Demo App" --name Hero --size 1440x900 --page 3 < page.html
+arakun canvas edit <frame> --find 'Old title' --replace 'New title' --find '#ffb547' --replace '#7c5cff'
+arakun canvas apply ops.jsonl                      # many ops, one transaction
+arakun canvas dup <frame> [<frame>…]               # copies right of them; prints id x,y wxh name
+arakun canvas find <frame> Upgrade                 # 1.0.1  button.btn  1200,24 96x36  "Upgrade"
+arakun canvas find <frame> --css 'header > .btn'   # the same, by selector
+arakun canvas el <frame> 1.0.1                     # its HTML and key computed styles
+arakun canvas set <frame> 1.0.1 --style color=#f00 # one exact patch; prints its new line
+arakun canvas mv-el <frame> 1.1.2 --into 1.0 --index 0  # moves it; prints its new path
+arakun canvas shot <frame> --scale 2               # $TMPDIR/arakun-canvas/<frame>@2x.png 2880x1800 1.2M
+arakun canvas shot <frame> --el 1.0.1 --scale 2    # only that element and 16 px around it
+arakun canvas guide                                # the HTML dialect and how to work efficiently
+arakun canvas scene new "Demo App" --name Billing --size 960x720 < billing.rhai
+arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame to PNG
+```
+
+- `<canvas>` is an id or a name, `<page>` an id, a name or its number in `pages`. A frame
+  is found by its id; `--canvas C` skips that lookup.
+- `edit` sends one `patch_html` with every pair. Each find must occur exactly once, or
+  nothing changes and the error names the pair that failed.
+- `dup` copies frames in one batch (the backend has no copy op, so it reads them and
+  creates new ones). Without `--at` or `--offset` the copies go right of every frame
+  level with them, 100 px apart; `--page` puts them on another page.
+- Elements: `find` lays the frame out here with lienzo and prints one line per element
+  whose own text holds the words (any case) or that `--css` matches (tag, `.class`,
+  `#id`, `[attr]`, `[attr=v]`, `:nth-child()`, descendant and `>`):
+  `path tag#id.class x,y wxh "text"`. The path (`1.0.1`, child indices from `<html>`,
+  as the Canvas tab's layers have them) is what `el`, `set`, `mv-el` and `shot --el`
+  take. `find --canvas C <text>` searches every HTML frame of a canvas and prints
+  `frame:path`. `el` prints the element's HTML and its computed styles (`--styles
+  key|box|text|all`).
+- `set <frame> <path…>` changes elements the way the Element panel does: `--style
+  prop=value` sets a declaration of the inline style (empty removes it, a bare number
+  is px for lengths), `--text` replaces the text of an element without child elements,
+  `--attr name=value` sets an attribute (`name=` removes it). All of it is one
+  `patch_html` of exactly the bytes it changes, refused if the frame changed after it
+  was read; several paths get the same changes, and `frame:path` targets can span frames
+  of one canvas in one batch. It prints each element's new line with the computed value
+  of every property it set, so a stylesheet that wins over the inline style shows.
+  Paths stay the same after it.
+- `mv-el <frame> <path> --into <path> [--index N]` moves an element's HTML into another
+  element before its child N (the end by default), as one patch, with the drop rules of
+  a drag in the Canvas tab (no block in a paragraph, list items only in lists, nothing
+  into itself). It prints the element's line at its new path.
+- `apply` takes one JSON op per line (or a JSON array); `guide ops` lists them.
+- `shot` renders with lienzo on this machine. A frame's relative asset paths load from the
+  server. The PNG goes to `$TMPDIR/arakun-canvas/` unless `-o` says otherwise. With
+  `--el <path>` it paints only the element's border box and `--pad` px around it.
+- Scene frames hold a Rhai scene of isometric shapes ([canvas-scenes.md](canvas-scenes.md))
+  instead of HTML: `scene new|put|cat|shot`, `guide scene`. `new` and
+  `put` run the whole loop here first and refuse a script that fails. In the Canvas tab
+  they play at the display's rate while on screen (P holds them), Shift+N makes one
+  from a template, and their editor plays what you type before Ctrl+Enter saves it.
+  `arakun canvas --stats` has a line for them.
+- `--json` prints the server's JSON. Exit codes: 0 done, 1 failed, 2 bad usage.
+- Errors say what to do: sign in again on 401, re-read the frame on a 409 conflict, and
+  which op failed on a 422. Busy (429) and failing (5xx) servers are retried with
+  backoff; a write is retried only when the server surely did not apply it.
+
+`ARAKUN_CANVAS_URL` points at another server (a `wrangler dev` one, say), and
+`ARAKUN_CANVAS_SESSION_FILE` names a file with a session to use instead of the keyring's.
+`ARAKUN_CANVAS_E2E=<canvas name> cargo test --features canvas end_to_end` runs the test
+against the real backend; it reuses that canvas, because the backend cannot delete one.
+
+`arakun canvas <folder|file|url>` (no command word) still opens the Canvas tab in the app.
+`ARAKUN_CANVAS_TRACE=1 arakun` prints every scroll event over the Canvas tab to stderr,
+with the zoom it made: what to send when Ctrl+wheel zooms oddly with your mouse. It also
+prints each frame render that fails. A frame that fails at a scale is tried once more,
+then renders at half that scale, so it stays as sharp as lienzo can make it.
+
+Inside a frame, as in Figma: with a frame selected, double-click it (or Ctrl/Cmd+click
+any frame) to enter it and select the element under the pointer. A click then selects
+the deepest element there that stands on its own (a paragraph rather than a `b` in it),
+Alt-click goes down the stack under the pointer, and Esc selects the parent, then leaves
+the frame. While a frame is entered the Layers list replaces the Pages list: click a layer
+to select it, hover one to see it on the stage. The frame's page is laid out on the render
+threads as soon as the frame is selected, so hovering and clicking only read that layout;
+`arakun canvas --stats` has an `elements` line with what hit tests and layouts cost.
+
+The Element panel on the right edits the selected element: its text (Ctrl+Enter), color,
+font, line height, letter spacing and alignment, fill and opacity, size, display and
+flex settings, gap, padding, margin, radius and border. Enter applies a value (a bare
+number is px), Esc puts the field back. Each change sets a declaration of the element's
+inline style (or its text) and goes to the server as a `patch_html` of exactly the bytes
+it changes, so it can't land on a frame that changed elsewhere; if it doesn't apply, the
+tab says so and loads the frame again. The frame shows the change at once: lienzo lays it
+out again on the render threads and only the tiles it changes are painted and uploaded
+again (the `elements` line of `--stats` says how long that took, the share of the frame
+it repainted and the tiles). Ctrl+Z and Ctrl+Shift+Z undo and redo each change. Edits from
+the CLI or an agent repaint the same way while the frame is selected.
+
+Double-click a text element inside the entered frame (or press Enter with it selected) to
+edit its text where it is drawn, in its size at the zoom and its colors: Enter or a click
+elsewhere applies it, Shift+Enter breaks the line (a `<br>`), Esc leaves it as it was.
+
+Drag the selected element to move it: in the flow, a line shows where it drops among the
+children of the container under the pointer (the same parent or another), and the drop
+moves its HTML there; drops HTML doesn't allow, such as a block into a paragraph or a
+list item out of a list, show no line. A positioned element (absolute or fixed) moves
+with the pointer instead, and the drop sets its `left` and `top`. Both are one undoable
+edit.
+
+Ask an agent, at the top of the Element panel, sends what you type (Enter) to the agent
+of the environment in front, with the canvas and frame ids, the element's path and HTML,
+and the instruction to edit only with `arakun canvas cat`/`edit`/`shot`. Its latest
+session takes it, so the canvas stays in front and shows the edit as it lands; without a
+session, a new one starts.
+
+In the Canvas tab, Shift+Space (or the play button by a selected frame's name) presents
+that frame over the whole window, full screen and fitted to it. Left and Right (Page Up
+and Page Down) step through the page's frames in reading order, 1 fits the frame, 0
+shows it at 100 %, a click goes to the next frame, and Esc goes back to the canvas.
+The next and the previous frames render ahead at the scale the presentation shows them
+at, so a step shows them sharp. While presenting, `arakun canvas --stats` says the
+scale of the frame's render, the scale the screen wants, and whether a render of it
+failed.

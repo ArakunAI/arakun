@@ -1099,7 +1099,7 @@ impl Shell {
                 View::GitHub => Target::GitHub,
                 #[cfg(feature = "coderlabs")]
                 View::Tasks => Target::Tasks,
-                #[cfg(feature = "coderlabs")]
+                #[cfg(feature = "canvas")]
                 View::Canvas => Target::Canvas,
                 v => Target::View(v),
             };
@@ -1272,6 +1272,15 @@ impl Shell {
             &[],
             "The setup from first launch: agents, look, connections and a project.",
             Target::Onboarding,
+        );
+        #[cfg(feature = "canvas")]
+        add(
+            "canvas-open",
+            "artboard",
+            "Open canvas folder…",
+            &[],
+            "A canvas saved as a folder with canvas.json, in the Canvas tab.",
+            Target::CanvasOpen,
         );
         #[cfg(feature = "coderlabs")]
         add(
@@ -1550,8 +1559,13 @@ impl Shell {
             Target::Runs => self.open_runs_tab(None, window, cx),
             Target::Branches => self.open_branches_tab(window, cx),
             Target::GitHub => self.open_github_tab(window, cx),
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             Target::Canvas => self.open_canvas_tab(None, window, cx),
+            #[cfg(feature = "canvas")]
+            Target::CanvasOpen => {
+                self.open_canvas_tab(None, window, cx);
+                self.canvas_view.update(cx, |v, cx| v.open_dialog(cx));
+            }
             Target::Branch(name) => self.reveal_branch(name, window, cx),
             #[cfg(feature = "coderlabs")]
             Target::Task(id) => {

@@ -26,6 +26,8 @@ mod automations;
 mod beta_card;
 mod branches;
 mod browsers;
+#[cfg(feature = "canvas")]
+mod canvas_ask;
 mod checks;
 mod cleanup;
 #[cfg(feature = "cloudflare")]
@@ -574,8 +576,11 @@ pub struct Shell {
     /// The connections to the machines running `arakun server`, once the
     /// Computers tab was opened.
     servers: Option<servers::ServersLink>,
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     canvas_view: Entity<crate::canvas_view::CanvasView>,
+    /// Its requests: an agent turn about an element.
+    #[cfg(feature = "canvas")]
+    _canvas_view: Subscription,
     /// (project root, branch) → the fix session whose push CI is judging.
     fix_loops: std::collections::HashMap<(std::path::PathBuf, String), runs::FixLoop>,
     /// The project check's state per session id.
@@ -938,8 +943,12 @@ impl Shell {
                 this.on_ci_event(ev, window, cx)
             }),
         ];
-        #[cfg(feature = "coderlabs")]
+        #[cfg(feature = "canvas")]
         let canvas_view = cx.new(crate::canvas_view::CanvasView::new);
+        #[cfg(feature = "canvas")]
+        let canvas_sub = cx.subscribe_in(&canvas_view, window, |this, _, ev, window, cx| {
+            this.on_canvas_event(ev, window, cx)
+        });
         #[cfg(feature = "coderlabs")]
         let site_view = cx.new(SiteView::new);
         #[cfg(feature = "coderlabs")]
@@ -1116,8 +1125,10 @@ impl Shell {
             beta_card: beta_card::BetaCard::new(cx),
             relay_owner_seen: None,
             servers: None,
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             canvas_view,
+            #[cfg(feature = "canvas")]
+            _canvas_view: canvas_sub,
             fix_loops: std::collections::HashMap::new(),
             checks: std::collections::HashMap::new(),
             review_draft: None,
@@ -2757,7 +2768,7 @@ impl Shell {
 
     /// Opens (or focuses) the Canvas tab of the visible environment, reading `source`
     /// (a canvas JSON, a folder or a Doop URL) when given.
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     pub(super) fn open_canvas_tab(
         &mut self,
         source: Option<String>,
@@ -4483,7 +4494,7 @@ impl Shell {
                     .update(cx, |v, cx| v.set_root(root, on_server, cx));
                 self.views.artifacts.clone().into_any_element()
             }
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             Some(TabKind::Canvas) => self.canvas_view.clone().into_any_element(),
             Some(TabKind::Usage) => {
                 self.sync_usage_view(cx);

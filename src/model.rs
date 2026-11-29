@@ -88,7 +88,7 @@ pub enum TabKind {
     /// The pages of the environment's `artifacts/` folder (`artifacts_view`).
     Artifacts,
     /// A design canvas's HTML frames rendered natively (`canvas_view`).
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     Canvas,
     /// MCP servers, plugins, skills and permissions of the agents (`extensions_view`).
     Marketplace,
