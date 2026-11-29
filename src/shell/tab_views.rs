@@ -50,6 +50,7 @@ impl TabViews {
         github: &Entity<GitHub>,
         pilot: &Entity<Pilot>,
         extensions: OptionalTabs,
+        teams: &Entity<crate::arakun_teams::Teams>,
         window: &mut Window,
         cx: &mut Context<Shell>,
     ) -> Self {
@@ -66,7 +67,7 @@ impl TabViews {
         let servers = cx.new(ServersView::new);
         let usage = cx.new(UsageView::new);
         let gallery = cx.new(GalleryView::new);
-        let artifacts = cx.new(ArtifactsView::new);
+        let artifacts = cx.new(|cx| ArtifactsView::new(teams.clone(), cx));
         let subs = vec![
             cx.subscribe_in(&runs, window, |this, _, ev, window, cx| {
                 this.on_runs_event(ev, window, cx)

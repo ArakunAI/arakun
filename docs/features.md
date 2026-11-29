@@ -976,7 +976,13 @@ again after a week) in its [data folder](storage-and-env.md).
   beside it is saved. Export HTML saves the page as one file that opens in any browser,
   with its scripts, style sheets and pictures written into it; Export PNG saves a
   picture of the page as it shows. Open in your browser shows it outside Arakun, which
-  is also the way to see it in a build without browser tabs. Pages are served from this
+  is also the way to see it in a build without browser tabs. Share makes a link,
+  `artifacts.arakun.dev/` and a random name, that anyone can open without signing in.
+  Arakun asks first, uploads the page as Export HTML would write it (at most 10 MB) and
+  copies the link; the link shows the artifact as it was then, and Stop sharing removes
+  it. Sharing needs an Arakun account, and we turn it on by hand for now: the first
+  time, Share offers Request access and says where the request stands. It will be part
+  of the paid plans. Without Share, pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
   own, so a page of one cannot read another's. A page can load Arakun's kit for scenes: animated isometric illustrations
   in real 3D. You turn
