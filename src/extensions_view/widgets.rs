@@ -98,7 +98,7 @@ impl ExtensionsView {
             .unwrap_or_else(|| "this project".into())
     }
 
-    fn pick_widget(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(super) fn pick_widget(&mut self, id: &str, cx: &mut Context<Self>) {
         self.ms.selected = Some(id.to_string());
         self.ws.reporting = None;
         cx.notify();
@@ -851,12 +851,12 @@ fn place_for(m: &Manifest) -> Option<Place> {
         .find(|p| p.size_for(m).is_some())
 }
 
-fn mark(card: &Card) -> logos::Mark {
+pub(super) fn mark(card: &Card) -> logos::Mark {
     logos::mark(&card.author, "")
 }
 
 /// "mrvn · Verified · 2.1k installs".
-fn byline(card: &Card, installs: bool) -> Div {
+pub(super) fn byline(card: &Card, installs: bool) -> Div {
     let tone: Hsla = if card.verified {
         theme::text_subtle()
     } else {
@@ -904,7 +904,7 @@ fn byline(card: &Card, installs: bool) -> Div {
 }
 
 /// The preview on sample data, or why it can't draw.
-fn preview_box(card: &Card, width: f32) -> Div {
+pub(super) fn preview_box(card: &Card, width: f32) -> Div {
     div()
         .flex()
         .flex_col()

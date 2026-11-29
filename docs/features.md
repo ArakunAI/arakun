@@ -882,10 +882,16 @@ again after a week) in its [data folder](storage-and-env.md).
   so, sessions start as before, and one that was on a seat says so. The same goes
   while Claude Code runs on an API key, a gateway or a cloud provider, which win over
   any seat's token. Without a saved seat nothing changes.
-- **Marketplace.** Plugins, MCP servers and skills to add (Browse), and the MCP servers,
-  plugins, skills and permission rules the agents load now (Installed). The page has one layout for every
-  agent: **Show for** in its header (All agents, Claude Code, Droid) changes only what
-  the cells say. Installed lists each item once, and its Agents column shows which agents
+- **Marketplace.** Plugins, MCP servers, skills and widgets to add (Discover), the MCP
+  servers, plugins, skills and permission rules the agents load now (Installed), and
+  community widgets (Community). A switch under the title picks the three, and the search
+  box sits beside it (`Ctrl+F`). Discover opens on Home: a carousel of a few picks, a strip
+  of what is installed (a dot marks one waiting on you, such as a sign-in), the most
+  installed plugins, widgets with live previews, nine categories and the publishers. A
+  search, a category or a publisher opens Browse's lists, with Plugins, MCP servers,
+  Skills and Widgets as tabs over them. The page has one layout for every agent: the
+  agent picker at the top right (All agents, Claude Code, Droid) changes only what the
+  cells say. Installed lists each item once, and its Agents column shows which agents
   have it ("Off for Droid", "Claude Code only"). With one agent picked, an item that agent
   can't use stays in the list as "Not for Droid", with the reason. An item's details have
   an Agents card: one row per agent with the file it reads and, where Arakun can change

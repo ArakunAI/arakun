@@ -4870,7 +4870,12 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom_to(100, window, cx)))
             .on_action(cx.listener(|this, _: &FindInChat, window, cx| {
-                if let Some(view) = this.active_thread_view() {
+                // In the Marketplace, its search box.
+                if this.subnav_view() == Some(crate::sidebar::View::Marketplace) {
+                    this.views
+                        .extensions
+                        .update(cx, |v, cx| v.focus(window, cx));
+                } else if let Some(view) = this.active_thread_view() {
                     view.update(cx, |v, cx| v.open_search(window, cx));
                 }
             }))
