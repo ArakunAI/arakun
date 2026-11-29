@@ -17,7 +17,9 @@ use crate::settings::OpenImages;
 /// carries, the ones a tool returned and the ones a reply draws. A session on
 /// a server shows the copies in `fetched`, by the path the server named.
 /// The pictures of a call `hidden` says are hidden (a secret file's, until
-/// shown) are left out, as the transcript leaves them out.
+/// shown) are left out, as the transcript leaves them out. An image shown
+/// twice is in the list once, where it first shows, so a click on either
+/// lands on it.
 pub(super) fn session_images(
     entries: &[Arc<Entry>],
     cwd: &Path,
@@ -53,6 +55,8 @@ pub(super) fn session_images(
             _ => {}
         }
     }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|i| seen.insert(i.source.clone()));
     out
 }
 
@@ -189,15 +193,20 @@ mod tests {
     fn a_server_session_shows_the_copies_that_came() {
         let dir = scratch("session-images-remote");
         let copy = dir.join("pasted.png");
-        let fetched = HashMap::from([("shot.png".to_string(), copy.clone())]);
+        let chart = dir.join("docs/chart.png");
+        let fetched = HashMap::from([
+            ("shot.png".to_string(), copy.clone()),
+            ("docs/chart.png".to_string(), chart.clone()),
+        ]);
         let entries = vec![
             user("see @shot.png and @other.png"),
-            agent("![x](shot.png)"),
+            // The pasted image again: it stays where it first showed.
+            agent("![chart](docs/chart.png) ![again](shot.png)"),
         ];
         let got = session_images(&entries, Path::new("/srv/repo"), Some(&fetched), |_| false);
         assert_eq!(
             got.iter().map(|i| i.source.clone()).collect::<Vec<_>>(),
-            vec![ImageRef::File(copy.clone()), ImageRef::File(copy)]
+            vec![ImageRef::File(copy), ImageRef::File(chart)]
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

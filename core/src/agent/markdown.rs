@@ -2022,7 +2022,7 @@ pub fn image_files(src: &str) -> Vec<String> {
     out
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum ImageRef {
     File(PathBuf),
     Web(SharedString),
