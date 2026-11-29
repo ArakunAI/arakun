@@ -239,8 +239,9 @@ sees the project's skills.
   viewer over the window. The wheel, a pinch or `+` / `-` zoom it and `0` fits it again;
   drag to move a zoomed image. `Left` / `Right` step through the session's images in
   order, and `Esc` or a click beside the image closes the viewer. Under the image are its
-  caption, file name and size; the toolbar copies it, saves a copy, opens it beside the
-  chat or shows it in its folder. `Ctrl+click` (`Cmd+click` on macOS) opens the image
+  caption and, for a file, its name and size; the toolbar copies a file, saves a copy,
+  opens it beside the chat or shows it in its folder. A web image shows its name and
+  site, and opens in a browser tab instead. `Ctrl+click` (`Cmd+click` on macOS) opens the image
   beside the chat as a tab instead. Settings › General › Open images swaps the two: with
   Beside, as a tab, a plain click opens the tab and `Ctrl+click` the viewer.
 - **Project check.** A per-project command (`cargo test`, `npm test`...) runs after each

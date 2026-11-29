@@ -1570,13 +1570,14 @@ impl SettingsDialog {
                                 choice.label(),
                                 choice == chosen,
                             )
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                crate::image_viewer::set_setting(choice);
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let saving = crate::image_viewer::set_setting(choice);
+                                this.watch_save(Id::OpenImages, saving, cx);
                                 cx.notify();
                             })),
                         );
                     }
-                    reg_stacked(Id::OpenImages, seg)
+                    self.with_save_error(Id::OpenImages, reg_stacked(Id::OpenImages, seg))
                 };
                 stack_cards(vec![
                     Self::card(&q, vec![(Id::Arcade, self.switch_row(Id::Arcade, cx))]),

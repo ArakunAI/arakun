@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui::{Context, Modifiers, Window};
 
 use super::super::markdown::{self, Block, ImageRef};
-use super::super::thread::Entry;
+use super::super::thread::{Entry, ToolCall};
 use super::{ThreadView, ThreadViewEvent};
 use crate::image_viewer::{self, ViewImages, ViewerImage};
 use crate::settings::OpenImages;
@@ -16,10 +16,13 @@ use crate::settings::OpenImages;
 /// Every image the transcript shows, top to bottom: the ones a prompt
 /// carries, the ones a tool returned and the ones a reply draws. A session on
 /// a server shows the copies in `fetched`, by the path the server named.
+/// The pictures of a call `hidden` says are hidden (a secret file's, until
+/// shown) are left out, as the transcript leaves them out.
 pub(super) fn session_images(
     entries: &[Arc<Entry>],
     cwd: &Path,
     fetched: Option<&HashMap<String, PathBuf>>,
+    hidden: impl Fn(&ToolCall) -> bool,
 ) -> Vec<ViewerImage> {
     let mut out = Vec::new();
     for entry in entries {
@@ -34,6 +37,7 @@ pub(super) fn session_images(
                 };
                 out.extend(images.into_iter().map(ViewerImage::file));
             }
+            Entry::Tool(tool) if hidden(tool) => {}
             Entry::Tool(tool) => out.extend(
                 tool.images
                     .iter()
@@ -93,7 +97,10 @@ impl ThreadView {
                 let fetched = Some(thread)
                     .filter(|t| t.is_remote())
                     .map(|t| t.fetched_images());
-                let all = session_images(thread.entries(), thread.cwd(), fetched);
+                let revealed = &self.revealed;
+                let all = session_images(thread.entries(), thread.cwd(), fetched, |t| {
+                    t.secret.is_some() && !revealed.contains(&t.id)
+                });
                 window.dispatch_action(Box::new(ViewImages::at(all, &image)), cx);
             }
             OpenImages::Beside => match image.source {
@@ -153,7 +160,7 @@ mod tests {
                  ![gone](docs/missing.png) ![web](https://example.com/a.png)",
             ),
         ];
-        let got = session_images(&entries, &dir, None);
+        let got = session_images(&entries, &dir, None, |_| false);
         let sources: Vec<ImageRef> = got.iter().map(|i| i.source.clone()).collect();
         assert_eq!(
             sources,
@@ -167,6 +174,14 @@ mod tests {
         );
         assert_eq!(got[2].caption.as_deref(), Some("The chart"));
         assert_eq!(got[0].caption, None);
+        // A secret file's call keeps its pictures out until shown.
+        let hidden = session_images(&entries, &dir, None, |t| t.id == "toolu_01");
+        assert!(
+            hidden
+                .iter()
+                .all(|i| i.source != ImageRef::File(dir.join("tool.png")))
+        );
+        assert_eq!(hidden.len(), 4);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -179,7 +194,7 @@ mod tests {
             user("see @shot.png and @other.png"),
             agent("![x](shot.png)"),
         ];
-        let got = session_images(&entries, Path::new("/srv/repo"), Some(&fetched));
+        let got = session_images(&entries, Path::new("/srv/repo"), Some(&fetched), |_| false);
         assert_eq!(
             got.iter().map(|i| i.source.clone()).collect::<Vec<_>>(),
             vec![ImageRef::File(copy.clone()), ImageRef::File(copy)]

@@ -582,6 +582,19 @@ fn save_dir() -> PathBuf {
 
 impl Render for ImageViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A web image, or a file imagesize can't read, has its size once gpui
+        // has decoded it; a click beside it needs that to close the viewer.
+        if self.about.natural.is_none()
+            && let Some(image) = self.current()
+            && let gpui::ImageSource::Resource(resource) =
+                gpui::ImageSource::from(image.source.clone())
+            && let Some(Ok(decoded)) = window.get_asset::<gpui::ImgResourceLoader>(&resource, cx)
+        {
+            let size = decoded.size(0);
+            if size.width.0 > 0 && size.height.0 > 0 {
+                self.about.natural = Some((size.width.0 as f32, size.height.0 as f32));
+            }
+        }
         let caption = self.current().and_then(|i| i.caption.clone());
         let name = if self.about.name.is_empty() {
             "Image".to_string()
