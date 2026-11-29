@@ -18,7 +18,7 @@ import { BackgroundLine, SubagentContext, type SubagentHandlers } from "../compo
 import { SubagentView } from "../components/session/SubagentView";
 import { usageSummary } from "../components/session/StopRow";
 import { Transcript, type TranscriptHandle } from "../components/session/Transcript";
-import { drawDiagram, NodeView, Pic, PicView, usePics } from "../components/session/Views";
+import { ArtifactView, drawDiagram, NodeView, Pic, PicView, usePics } from "../components/session/Views";
 import { StatusBar } from "../components/StatusBar";
 import { readCommands } from "../lib/complete";
 import { keepDraft, loadDraft } from "../lib/drafts";
@@ -84,7 +84,7 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
   return { commands, files: mine?.files ?? null, filesCut: mine?.more ?? false, onNeedFiles };
 }
 
-type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | null;
+type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | { kind: "artifact"; name: string } | null;
 
 function Opened({ link, id }: { link: Link; id: string }) {
   useOpen(link, id);
@@ -241,6 +241,21 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     [pics],
   );
   const openNode = useCallback((title: string, node: Node) => setView({ kind: "node", title, node }), []);
+  // The computer sends the page as one file; the view shows it once it came.
+  // Offline nothing would come: it says so instead of opening. One asked for
+  // when the connection drops is asked for again once it is back.
+  const openArtifact = useCallback(
+    (name: string) => {
+      if (!connected) {
+        toast("Not connected. Try again once it reconnects.");
+        return;
+      }
+      setView({ kind: "artifact", name });
+      send({ type: "artifact_page", place: s.place, name });
+    },
+    [send, s.place, connected],
+  );
+  const artifact = useLink((st) => st.artifact);
   const handlers: EntryHandlers = useMemo(
     () => ({
       renderPic: (url, alt) => <Pic store={pics} url={url} alt={alt} onTap={showPic} />,
@@ -248,8 +263,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
       onTable: (table) => openNode("Table", table.cloneNode(true)),
       onDiagram: (lang, code) => drawDiagram(lang, code, openNode),
       openChanges: () => openSheet({ kind: "changes" }),
+      openArtifact,
     }),
-    [pics, showPic, openNode, openSheet],
+    [pics, showPic, openNode, openSheet, openArtifact],
   );
 
   // Retry and Take back read the state of the moment they are tapped.
@@ -275,6 +291,10 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   let viewNode: ReactNode = null;
   if (view?.kind === "pic") viewNode = <PicView src={view.src} alt={view.alt} onClose={() => setView(null)} />;
   else if (view?.kind === "node") viewNode = <NodeView title={view.title} node={view.node} onClose={() => setView(null)} />;
+  else if (view?.kind === "artifact") {
+    const page = artifact?.place === s.place && artifact.name === view.name ? artifact : null;
+    viewNode = <ArtifactView name={view.name} page={page} onClose={() => setView(null)} />;
+  }
 
   return (
     <div className="screen" data-session={s.id}>

@@ -7,6 +7,9 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+pub mod export;
+pub mod kit;
+
 /// The folder of an environment that holds its artifacts.
 pub const DIR: &str = "artifacts";
 
@@ -55,6 +58,127 @@ pub fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let root = root.canonicalize().ok()?;
     let file = root.join(path).canonicalize().ok()?;
     (file.starts_with(&root) && file.is_file()).then_some(file)
+}
+
+/// The title and the description a page gives itself.
+pub fn meta(html: &str) -> (Option<String>, Option<String>) {
+    let mut title = None;
+    let mut about = None;
+    for tag in export::tags(html) {
+        match tag.name.as_str() {
+            "title" if title.is_none() => {
+                let rest = &html[tag.end..];
+                let text = rest
+                    .to_ascii_lowercase()
+                    .find("</title")
+                    .map_or(rest, |i| &rest[..i]);
+                title = tidy(text);
+            }
+            "meta" if about.is_none() => {
+                if tag
+                    .attr("name")
+                    .is_some_and(|n| n.eq_ignore_ascii_case("description"))
+                {
+                    about = tag.attr("content").and_then(|c| tidy(&c));
+                }
+            }
+            // Past the head, nothing more to find.
+            "body" => break,
+            _ => {}
+        }
+    }
+    (title, about)
+}
+
+/// One line of plain text, or `None` when nothing is left.
+fn tidy(text: &str) -> Option<String> {
+    let text = unescape(text);
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!line.is_empty()).then_some(line)
+}
+
+/// The few character references a title is likely to hold.
+pub fn unescape(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+}
+
+/// The `Content-Type` of a file of an artifact's folder, by its extension.
+pub fn content_type(file: &str) -> &'static str {
+    let ext = file.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json",
+        "csv" => "text/csv; charset=utf-8",
+        "txt" | "md" => "text/plain; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "wasm" => "application/wasm",
+        "glb" => "model/gltf-binary",
+        "gltf" => "model/gltf+json",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The largest page sent as one file, with what it loads written in.
+pub const MAX_PAGE: usize = 16 * 1024 * 1024;
+
+/// The page `name` of `env`'s `artifacts/` folder as one file, with the
+/// scripts, style sheets and pictures it loads from the folder written in,
+/// as Export HTML makes it: what a phone shows, where nothing else of the
+/// folder can be fetched.
+pub fn page(env: &Path, name: &str) -> Result<String, String> {
+    let file = env.join(DIR).join(name);
+    if !is_page(env, &file) {
+        return Err(format!("{name} is not a page of {DIR}/"));
+    }
+    let html = String::from_utf8_lossy(&read(env, name)?).into_owned();
+    let too_large = || {
+        format!(
+            "{name} is larger than {} MB with its files",
+            MAX_PAGE / (1024 * 1024)
+        )
+    };
+    // The files are bounded as they are read, and the page once they are
+    // written in, as base64 and the kit make it larger.
+    let page = export::standalone_within(&html, &env.join(DIR), MAX_PAGE)
+        .ok_or_else(too_large)?
+        .html;
+    if page.len() > MAX_PAGE {
+        return Err(too_large());
+    }
+    Ok(page)
+}
+
+/// The name in `cwd`'s `artifacts/` folder of the page `path` names, when
+/// it is one: how a chat names a page it wrote to a device.
+pub fn name_of(cwd: &Path, path: &Path) -> Option<String> {
+    let file = if path.is_relative() {
+        cwd.join(path)
+    } else {
+        path.to_path_buf()
+    };
+    is_page(cwd, &file).then(|| file.file_name()?.to_str().map(str::to_string))?
 }
 
 /// A file of an `artifacts/` folder, as a server lists it.
@@ -123,6 +247,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn meta_reads_title_and_description() {
+        let html = "<!doctype html>\n<html><head>\n<TITLE>\n  Usage &amp; billing\n</TITLE>\n\
+                    <meta charset=utf-8>\n<meta content='What it  costs.' name=\"Description\">\n\
+                    </head><body><title>not this</title></body></html>";
+        assert_eq!(
+            meta(html),
+            (
+                Some("Usage & billing".into()),
+                Some("What it costs.".into())
+            )
+        );
+    }
+
+    #[test]
+    fn meta_of_a_bare_page_is_empty() {
+        assert_eq!(meta("<p>hello</p>"), (None, None));
+        assert_eq!(meta("<title>  </title>"), (None, None));
+        // A title in a comment or a script is not the page's.
+        assert_eq!(
+            meta("<!-- <title>x</title> --><script>'<title>y</title>'</script>"),
+            (None, None)
+        );
+    }
+
+    #[test]
     fn inside_keeps_to_the_folder() {
         let tmp = crate::stored::tests::scratch("artifact-inside");
         let root = tmp.join("artifacts");
@@ -156,6 +305,39 @@ mod tests {
         assert!(inside(&root, "link.txt").is_none());
         assert!(read(&tmp, "link.txt").is_err());
         let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn a_page_goes_as_one_file() {
+        let env = crate::stored::tests::scratch("artifact-page");
+        let dir = env.join(DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("look.css"), "p{}").unwrap();
+        std::fs::write(
+            dir.join("a.html"),
+            "<link rel=stylesheet href=look.css><p>hi",
+        )
+        .unwrap();
+        std::fs::write(dir.join("data.json"), "{}").unwrap();
+        assert_eq!(page(&env, "a.html").unwrap(), "<style>p{}</style><p>hi");
+        assert!(page(&env, "data.json").is_err());
+        assert!(page(&env, "../a.html").is_err());
+        assert!(page(&env, "gone.html").is_err());
+        let _ = std::fs::remove_dir_all(env);
+    }
+
+    #[test]
+    fn a_page_is_named_by_its_file() {
+        let cwd = Path::new("/p/env");
+        assert_eq!(
+            name_of(cwd, Path::new("artifacts/flow.html")).as_deref(),
+            Some("flow.html")
+        );
+        assert_eq!(
+            name_of(cwd, Path::new("/p/env/artifacts/flow.html")).as_deref(),
+            Some("flow.html")
+        );
+        assert_eq!(name_of(cwd, Path::new("src/flow.html")), None);
     }
 
     #[test]

@@ -2,8 +2,9 @@
 // screen. And the pictures themselves, which through the relay are fetched
 // apart and shown from blobs.
 
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../../lib/api";
+import type { ArtifactPage } from "../../lib/model";
 import { DIAGRAMS } from "../../lib/globals";
 import { Icon } from "../../lib/icons";
 import "./Views.css";
@@ -122,6 +123,54 @@ export function NodeView({ title, node, onClose }: { title: string; node: Node; 
       </div>
       {/* A copy of what was on screen, so it is placed as a node. */}
       <div className="tvbody" ref={(el) => void el?.replaceChildren(node)} />
+    </div>
+  );
+}
+
+/** Where an artifact is shown: a page of its own, run in an origin of its own (see frame.html). */
+export const ARTIFACT_FRAME = "/frame.html";
+
+/** What the artifact's frame may do: run the page, open links as pages of their own, show dialogs and send forms. */
+export const ARTIFACT_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms";
+
+/**
+ * An artifact full screen, under a bar with its title and Close. The agent's
+ * page runs in a frame the phone's own server serves sandboxed, in an origin
+ * of its own; the page is handed to it once, when frame.html has loaded.
+ */
+export function ArtifactView({ name, page, onClose }: { name: string; page: ArtifactPage | null; onClose: () => void }) {
+  // The frame the page went to: each frame gets it once, on its first load,
+  // which is frame.html's. A later load is the page itself, or a site it
+  // went to, and gets nothing.
+  const handed = useRef<HTMLIFrameElement | null>(null);
+  const html = page?.html;
+  const hand = (ev: SyntheticEvent<HTMLIFrameElement>) => {
+    const el = ev.currentTarget;
+    const win = el.contentWindow;
+    if (html === undefined || !win || handed.current === el) return;
+    handed.current = el;
+    // The frame's origin is opaque, so it can only be named as "*"; the
+    // window it goes to is the frame's own.
+    win.postMessage({ html }, "*");
+  };
+  const title = page?.title || name;
+  return (
+    <div id="tableview">
+      <div className="tvbar">
+        <span>{title}</span>
+        <button type="button" className="iconbtn" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </div>
+      {page?.error ? (
+        <div className="tvnote" role="alert">
+          Could not open the artifact: {page.error}
+        </div>
+      ) : html === undefined ? (
+        <div className="tvnote">Opening the artifact…</div>
+      ) : (
+        <iframe key={page?.id} className="tvframe" title={title} src={ARTIFACT_FRAME} sandbox={ARTIFACT_SANDBOX} onLoad={hand} />
+      )}
     </div>
   );
 }

@@ -17,6 +17,8 @@ export interface EntryHandlers {
   onTable: (table: HTMLTableElement) => void;
   onDiagram: (lang: string, code: string) => ReactNode | null;
   openChanges: () => void;
+  /** Opens page `name` of the session's artifacts/ folder over the session. */
+  openArtifact: (name: string) => void;
 }
 
 export const EntryContext = createContext<EntryHandlers | null>(null);
@@ -158,15 +160,25 @@ function UserEntry({ e, edits }: { e: Entry; edits: Edits | null }) {
 function ToolEntry({ e }: { e: Entry }) {
   const h = useContext(EntryContext);
   const images = (e.images as Pic[] | undefined) ?? [];
-  if (!images.length) return <ToolRow e={e} />;
+  // A page the agent wrote for the Artifacts tab, by its file name there.
+  const artifact = typeof e.artifact === "string" && e.artifact ? e.artifact : null;
+  if (!images.length && !artifact) return <ToolRow e={e} />;
   return (
     <>
       <ToolRow e={e} />
+      {artifact && h ? (
+        <button type="button" className="artopen" onClick={() => h.openArtifact(artifact)}>
+          <Icon name="expand" />
+          Open artifact
+        </button>
+      ) : null}
+      {images.length ? (
       <div className="tpics">
         {images.map((p, k) => (
           <Fragment key={k}>{h ? h.renderPic(p.url, p.name) : <img src={p.url} alt={p.name} className="pic" loading="lazy" />}</Fragment>
         ))}
       </div>
+      ) : null}
     </>
   );
 }

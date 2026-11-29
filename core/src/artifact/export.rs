@@ -35,7 +35,7 @@ impl Tag {
         self.attrs
             .iter()
             .find(|a| a.name == name)
-            .map(|a| super::list::unescape(&a.value))
+            .map(|a| super::unescape(&a.value))
     }
 }
 
@@ -169,9 +169,19 @@ pub struct Standalone {
 /// the pictures, sound and video of `src` attributes, and the modules its
 /// scripts import from the folder.
 pub fn standalone(html: &str, dir: &Path) -> Standalone {
+    standalone_within(html, dir, usize::MAX).unwrap_or_else(|| Standalone {
+        html: html.to_string(),
+        left: Vec::new(),
+    })
+}
+
+/// [`standalone`], reading at most `budget` bytes from `dir`. `None` when
+/// the files it loads hold more: a page too large to send is found before
+/// all of it is in memory.
+pub fn standalone_within(html: &str, dir: &Path, budget: usize) -> Option<Standalone> {
     let mut out = String::with_capacity(html.len());
     let mut left = Vec::new();
-    let mut modules = Modules::new(dir);
+    let mut modules = Modules::new(dir, budget);
     let mut copied = 0;
     // Where an import map goes: before the first script, so it is read before
     // any module loads. A page's own map is merged into instead.
@@ -240,7 +250,7 @@ pub fn standalone(html: &str, dir: &Path) -> Standalone {
             }
             Place::Beside(file) => file,
         };
-        let Some(bytes) = super::inside(dir, &file).and_then(|p| std::fs::read(p).ok()) else {
+        let Some(bytes) = modules.read(&file) else {
             left.push(format!("{url} (missing)"));
             continue;
         };
@@ -273,6 +283,9 @@ pub fn standalone(html: &str, dir: &Path) -> Standalone {
             }
         }
     }
+    if modules.over {
+        return None;
+    }
     out.push_str(&html[copied..]);
     if !modules.done.is_empty() {
         let merged = own_map.as_ref().and_then(|range| {
@@ -303,7 +316,7 @@ pub fn standalone(html: &str, dir: &Path) -> Standalone {
             }
         }
     }
-    Standalone { html: out, left }
+    Some(Standalone { html: out, left })
 }
 
 #[derive(PartialEq)]
@@ -328,7 +341,7 @@ fn script_kind(tag: &Tag) -> Script {
 fn data_url(file: &str, bytes: &[u8]) -> String {
     format!(
         "data:{};base64,{}",
-        super::server::content_type(file)
+        super::content_type(file)
             .split(';')
             .next()
             .unwrap_or_default(),
@@ -352,14 +365,42 @@ struct Modules<'a> {
     /// Import map key → `data:` URL. A key with an empty URL is being
     /// written now, which is what ends an import cycle.
     done: std::collections::BTreeMap<String, String>,
+    /// The bytes still to be read from `dir`.
+    budget: usize,
+    /// A file did not fit in `budget`.
+    over: bool,
 }
 
 impl<'a> Modules<'a> {
-    fn new(dir: &'a Path) -> Self {
+    fn new(dir: &'a Path, budget: usize) -> Self {
         Self {
             dir,
             done: Default::default(),
+            budget,
+            over: false,
         }
+    }
+
+    /// The bytes of `file`, a path from the artifact's folder, counted
+    /// against the budget. Once one does not fit, nothing more is read.
+    fn read(&mut self, file: &str) -> Option<Vec<u8>> {
+        use std::io::Read as _;
+        if self.over {
+            return None;
+        }
+        let path = super::inside(self.dir, file)?;
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .ok()?
+            .take(self.budget.saturating_add(1) as u64)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() > self.budget {
+            self.over = true;
+            return None;
+        }
+        self.budget -= bytes.len();
+        Some(bytes)
     }
 
     /// `code` with every relative import pointed at the import map, and what
@@ -396,10 +437,7 @@ impl<'a> Modules<'a> {
         }
         let path = spec.split(['?', '#']).next().unwrap_or_default();
         let file = join(base, path);
-        let bytes = file
-            .as_deref()
-            .and_then(|f| super::inside(self.dir, f))
-            .and_then(|p| std::fs::read(p).ok());
+        let bytes = file.as_deref().and_then(|f| self.read(f));
         let (Some(file), Some(bytes)) = (file, bytes) else {
             left.push(format!("{spec} (missing)"));
             return None;
@@ -407,7 +445,7 @@ impl<'a> Modules<'a> {
         let key = format!("{MODULE_KEY}{file}");
         if !self.done.contains_key(&key) {
             self.done.insert(key.clone(), String::new());
-            let is_js = super::server::content_type(&file).starts_with("text/javascript");
+            let is_js = super::content_type(&file).starts_with("text/javascript");
             let bytes = if is_js {
                 let code = String::from_utf8_lossy(&bytes);
                 self.rewrite(&code, folder(&file), left).into_bytes()
@@ -671,7 +709,7 @@ fn close_proof(text: &str, element: &str) -> String {
 /// stops the tab from showing it.
 pub fn check(html: &str, dir: &Path) -> Vec<String> {
     let mut problems = Vec::new();
-    let (title, _) = super::list::meta(html);
+    let (title, _) = super::meta(html);
     if title.is_none() {
         problems.push("no <title>: the tab lists it by its file name".to_string());
     }
@@ -691,8 +729,29 @@ pub fn check(html: &str, dir: &Path) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn dir() -> crate::artifacts::Scratch {
-        let tmp = crate::artifacts::scratch();
+    /// A folder with a script, a style sheet and a picture, removed when
+    /// dropped.
+    struct Dir(std::path::PathBuf);
+
+    impl Dir {
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn dir() -> Dir {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = Dir(crate::stored::tests::scratch(&format!(
+            "artifact-export-{n}"
+        )));
         std::fs::write(tmp.path().join("app.js"), "let s = '</script>';").unwrap();
         std::fs::write(tmp.path().join("look.css"), "p { color: red }").unwrap();
         std::fs::write(tmp.path().join("dot.png"), [1u8, 2, 3]).unwrap();
@@ -742,6 +801,15 @@ mod tests {
     }
 
     #[test]
+    fn stops_reading_past_the_budget() {
+        let tmp = dir();
+        let html = "<link rel=\"stylesheet\" href=\"look.css\"><img src=\"dot.png\">";
+        // look.css and dot.png hold 19 bytes together.
+        assert!(standalone_within(html, tmp.path(), 19).is_some());
+        assert!(standalone_within(html, tmp.path(), 18).is_none());
+    }
+
+    #[test]
     fn leaves_what_is_not_beside_the_page() {
         let tmp = dir();
         let html = "<script src=\"https://cdn.example/x.js\"></script>\
@@ -769,7 +837,7 @@ mod tests {
             done.html
                 .ends_with("</script><script type=\"module\">go()</script>")
         );
-        assert!(done.html.len() > crate::artifacts::kit::SOURCE.len());
+        assert!(done.html.len() > super::super::kit::SOURCE.len());
         // Only a `<script>` can load it.
         assert_eq!(
             standalone("<img src=/_kit/kit.js>", tmp.path()).left.len(),

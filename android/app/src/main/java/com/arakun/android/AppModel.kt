@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arakun.kit.Account
+import com.arakun.kit.ArtifactPage
 import com.arakun.kit.AccountClient
 import com.arakun.kit.AccountError
 import com.arakun.kit.AccountKeeper
@@ -179,6 +180,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The session's diffs that came, by the place each was asked by. */
     var diffs by mutableStateOf<Map<DiffRef, FileDiff>>(emptyMap())
         private set
+
+    /** The artifact page open over the session on screen; its page is null until it comes. */
+    var artifact by mutableStateOf<OpenArtifact?>(null)
+        private set
+
+    /** The number of the last artifact page asked for. */
+    private var artifactAsks = 0
 
     /** The model and reasoning of the session on screen, once asked for; empty when its agent offers none yet. */
     var settings by mutableStateOf<List<SettingSet>?>(null)
@@ -912,6 +920,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "changes" -> if (session?.id == id) changes = ChangedTurn.list(msg)
             "diff" -> if (session?.id == id) FileDiff.of(msg)?.let { diffs = diffs + (it.ref to it) }
+            "artifact_page" -> ArtifactPage.of(msg)?.let { page ->
+                val open = artifact
+                // Only the answer to the last ask: a late one, also for the
+                // same page, is for an ask given up since.
+                if (open != null && open.page == null && open.ask == page.id &&
+                    open.place == page.place && open.name == page.name
+                ) {
+                    artifact = open.copy(page = page)
+                }
+            }
             "settings" -> if (session?.id == id) settings = SettingSet.list(msg["settings"])
             "options" -> startOptions = StartOptions.of(msg)
             "usage" -> planLimits = PlanLimits.of(msg)
@@ -926,7 +944,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "error" -> {
                 starting = false
-                notice = msg["message"].string
+                val said = msg["message"].string
+                val open = artifact
+                if (open != null && open.page == null && ArtifactPage.isOldComputer(said)) {
+                    // Said on the page that waits for it, not as a notice.
+                    artifact = open.copy(page = ArtifactPage(open.place, open.name, open.name, null, ArtifactPage.OLD_COMPUTER))
+                } else {
+                    notice = said
+                }
             }
         }
     }
@@ -966,6 +991,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         changes = null
         diffs = emptyMap()
         settings = null
+        artifact = null
         subagents = emptyList()
         subagent = null
         loadingOlderSubagent = false
@@ -1012,6 +1038,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
         missing.forEach { send("type" to "diff", "session" to s.id, "entry" to it.entry, "index" to it.index) }
+    }
+
+    /**
+     * Opens artifact page `name` of the session on screen, by the place the
+     * session gives, or the inbox before it did. [loadArtifact] asks for it.
+     */
+    fun openArtifact(name: String) {
+        val s = session ?: return
+        val place = s.place.takeIf { it.isNotEmpty() }
+            ?: inbox.firstOrNull { it.id == s.id }?.place?.takeIf { it.isNotEmpty() }
+        artifactAsks += 1
+        artifact = if (place == null) {
+            // Without its place the computer cannot find the page.
+            OpenArtifact("", name, ArtifactPage("", name, name, null, "This session's folder is not known yet. Try again in a moment."), artifactAsks)
+        } else {
+            OpenArtifact(place, name, ask = artifactAsks)
+        }
+    }
+
+    /** Asks for the open artifact page, while it has not come; the answer fills [artifact]. */
+    fun loadArtifact() {
+        val a = artifact ?: return
+        if (a.page != null || demo != null) return
+        send("type" to "artifact_page", "place" to a.place, "name" to a.name, "id" to a.ask)
+    }
+
+    fun closeArtifact() {
+        artifact = null
     }
 
     /** Asks for the model and reasoning of the session on screen; the answer fills [settings]. */
@@ -1395,3 +1449,9 @@ internal fun message(vararg fields: Pair<String, Any?>): JsonObject = buildJsonO
         )
     }
 }
+
+/**
+ * An artifact page asked for: where and which, and the [page] once the
+ * computer answered. [ask] is the number its answer carries back.
+ */
+data class OpenArtifact(val place: String, val name: String, val page: ArtifactPage? = null, val ask: Int = 0)

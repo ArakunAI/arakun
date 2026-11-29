@@ -1696,6 +1696,7 @@ impl Shell {
         for client in waiting {
             self.phone_send(client, wire::error("that server was removed"));
         }
+        self.server_artifact_pages_failed(id, "that server was removed");
     }
 
     /// The link of a pairing still under way has run out: it is given up.
@@ -3411,6 +3412,10 @@ impl Shell {
                     self.linear_push_server(id, cx);
                 } else {
                     self.servers_drop_rewinds(id, cx);
+                    self.server_artifact_pages_failed(
+                        id,
+                        "the connection to the server dropped before it sent the page",
+                    );
                 }
             }
             Event::Message(msg) => {

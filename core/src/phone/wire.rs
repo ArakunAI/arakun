@@ -370,6 +370,25 @@ pub fn entry(e: &Entry, scope: &Scope) -> Value {
             if let Some(parent) = &t.parent {
                 v["parent"] = json!(parent);
             }
+            // A page it wrote for the Artifacts tab, by its name there, so a
+            // phone offers to open it. Only once written: before, it may be
+            // half done. Not for a call marked secret, whose output the phone
+            // does not get either.
+            let written =
+                t.kind == "edit" && t.status == ToolStatus::Completed && t.secret.is_none();
+            let page = || {
+                let diffs = t.content.iter().filter_map(|c| match c {
+                    ToolContent::Diff { path, .. } => Some(path),
+                    _ => None,
+                });
+                t.locations
+                    .iter()
+                    .chain(diffs)
+                    .find_map(|p| crate::artifact::name_of(&scope.cwd, p))
+            };
+            if let Some(name) = written.then(page).flatten() {
+                v["artifact"] = json!(name);
+            }
             // What the tool returned as pictures, linked as a prompt's are.
             // Only when there are some: an older phone reads no such field.
             let images = tool_images(t, scope);
@@ -1956,6 +1975,68 @@ mod tests {
         assert!(v.get("parent").is_none());
         // No images: no field, as older phones knew it.
         assert!(v.get("images").is_none());
+    }
+
+    #[test]
+    fn a_written_page_is_named_for_the_phone_to_open() {
+        let write = |kind: &str, status: ToolStatus, path: &str| ToolCall {
+            id: "t1".into(),
+            title: "Write".into(),
+            kind: kind.into(),
+            status,
+            content: vec![],
+            locations: vec![path.into()],
+            raw_input: None,
+            raw_output: None,
+            added: 0,
+            removed: 0,
+            terminal_output: String::new(),
+            terminal_dropped_lines: 0,
+            exit_code: None,
+            parent: None,
+            tool_name: None,
+            secret: None,
+            images: Vec::new(),
+        };
+        let scope = scope(std::path::Path::new("/srv/notes"));
+        let page = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        assert_eq!(entry(&Entry::Tool(page), &scope)["artifact"], "flow.html");
+        // The page need not be the first file it names.
+        let mut both = write("edit", ToolStatus::Completed, "/srv/notes/src/app.rs");
+        both.locations.push("/srv/notes/artifacts/flow.html".into());
+        assert_eq!(entry(&Entry::Tool(both), &scope)["artifact"], "flow.html");
+        // A call marked secret offers nothing to open.
+        let mut secret = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        secret.secret = Some(".env".into());
+        assert!(
+            entry(&Entry::Tool(secret), &scope)
+                .get("artifact")
+                .is_none()
+        );
+        // Half written, read, or not a page of the folder: nothing to open.
+        for tool in [
+            write(
+                "edit",
+                ToolStatus::InProgress,
+                "/srv/notes/artifacts/flow.html",
+            ),
+            write(
+                "read",
+                ToolStatus::Completed,
+                "/srv/notes/artifacts/flow.html",
+            ),
+            write("edit", ToolStatus::Completed, "/srv/notes/src/flow.html"),
+        ] {
+            assert!(entry(&Entry::Tool(tool), &scope).get("artifact").is_none());
+        }
     }
 
     #[test]

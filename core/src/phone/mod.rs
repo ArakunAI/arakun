@@ -477,6 +477,16 @@ pub enum ClientMsg {
         place: String,
         path: String,
     },
+    /// The page `name` of place `place`'s `artifacts/` folder as one HTML
+    /// file, for a phone to show. Answered with `artifact_page`, which
+    /// carries `id` back: a phone that asked for the page again takes only
+    /// the answer to its last ask.
+    ArtifactPage {
+        place: String,
+        name: String,
+        #[serde(default)]
+        id: Option<u64>,
+    },
     Ping,
 }
 
@@ -1753,7 +1763,14 @@ fn answer(
         "GET" => page_file(&req.path),
         _ => Reply::not_found(),
     };
-    let _ = respond(&mut stream, reply.status, reply.content_type, &reply.body);
+    let policy = policy_for(&req.path);
+    let _ = respond_with(
+        &mut stream,
+        reply.status,
+        reply.content_type,
+        &reply.body,
+        policy,
+    );
 }
 
 /// A file of the page, by its path.
@@ -2167,11 +2184,41 @@ const PAGE_POLICY: &str = "default-src 'self'; script-src 'self'; connect-src 's
     img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; \
     frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
+/// The page the phone shows an artifact in, inside its own page.
+pub const FRAME: &str = "/frame.html";
+
+/// The artifact's frame runs the agent's page, scripts and all, so it gets
+/// an origin of its own (`sandbox` without `allow-same-origin`): nothing of
+/// the phone page, its keys and storage, is in reach. Only the phone page
+/// may hold it. A link it opens is a page of its own, as in the apps and on
+/// artifacts.arakun.dev: its opener is the frame, not the phone page.
+const FRAME_POLICY: &str = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms; \
+    default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'";
+
+/// The policy the file at `path` is served with.
+fn policy_for(path: &str) -> &'static str {
+    if path == FRAME {
+        FRAME_POLICY
+    } else {
+        PAGE_POLICY
+    }
+}
+
 fn respond(
     stream: &mut TcpStream,
     status: u16,
     content_type: &str,
     body: &[u8],
+) -> std::io::Result<()> {
+    respond_with(stream, status, content_type, body, PAGE_POLICY)
+}
+
+fn respond_with(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    policy: &str,
 ) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
@@ -2182,7 +2229,7 @@ fn respond(
     };
     write!(
         stream,
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nContent-Security-Policy: {PAGE_POLICY}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nContent-Security-Policy: {policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
     stream.write_all(body)?;
@@ -2349,6 +2396,27 @@ mod tests {
             ClientMsg::Subagent {
                 session: "s1".into(),
                 subagent: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_phone_numbers_its_asks_for_an_artifact_page() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        assert_eq!(
+            read(r#"{"type":"artifact_page","place":"/w","name":"a.html","id":3}"#),
+            ClientMsg::ArtifactPage {
+                place: "/w".into(),
+                name: "a.html".into(),
+                id: Some(3),
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"artifact_page","place":"/w","name":"a.html"}"#),
+            ClientMsg::ArtifactPage {
+                place: "/w".into(),
+                name: "a.html".into(),
+                id: None,
             }
         );
     }
@@ -3453,6 +3521,15 @@ mod tests {
             .find(|d| d.starts_with("script-src"));
         assert_eq!(script, Some("script-src 'self'"), "{policy}");
         assert!(head.contains("X-Content-Type-Options: nosniff"), "{head}");
+        // The artifact's frame runs in an origin of its own.
+        let frame = http(&server, "GET", FRAME, "", "");
+        assert!(frame.starts_with("HTTP/1.1 200"), "{frame}");
+        let head = frame.split("\r\n\r\n").next().unwrap();
+        assert!(
+            head.contains("Content-Security-Policy: sandbox allow-scripts "),
+            "{head}"
+        );
+        assert!(!head.contains("allow-same-origin"), "{head}");
         // The built bundle sits in a folder of its own under phone/dist.
         let bundle = http(&server, "GET", "/assets/app.js", "", "");
         assert!(bundle.starts_with("HTTP/1.1 200"), "{bundle}");

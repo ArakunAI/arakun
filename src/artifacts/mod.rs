@@ -6,13 +6,11 @@ use std::path::Path;
 
 pub mod ask;
 pub mod cli;
-pub mod export;
-pub mod kit;
 pub mod list;
 pub mod server;
 pub mod starters;
 
-pub use crate::artifact::{DIR, inside};
+pub use crate::artifact::{DIR, export, inside, kit};
 
 /// The address the app serves `file` at. `file` must lie in the `artifacts/`
 /// folder of the environment `env`.

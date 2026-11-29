@@ -5,6 +5,10 @@
 //! (`list_artifacts`) every two seconds, fetches the ones that changed
 //! (`read_artifact`) and removes the ones that are gone; the tab then
 //! reloads the page as it does for a local one.
+//!
+//! A phone that opens one of those pages from a session gets it from the
+//! server as one file (`artifact_page`): the copy is current only while the
+//! tab is on screen.
 
 use base64::Engine as _;
 use sha2::Digest as _;
@@ -18,6 +22,9 @@ const TOO_OLD: &str = "This server cannot send its artifacts yet. Update arakun-
 /// The messages a server older than artifacts refuses.
 const KINDS: [&str; 2] = ["list_artifacts", "read_artifact"];
 
+/// Said to a phone when the server is too old to send a page as one file.
+const PAGE_TOO_OLD: &str = "this server cannot send artifact pages yet: update arakun-server on it";
+
 /// A file of the folder by its size and time, as the server listed it.
 type Stamp = (u64, u64);
 
@@ -25,9 +32,19 @@ type Stamp = (u64, u64);
 /// may have dropped the answer.
 const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// The copies of servers' `artifacts/` folders, by server and place.
+/// A phone waiting for a page: the environment it asked about, and the
+/// number of its ask.
+type PageAsk = (ClientId, PathBuf, Option<u64>);
+
+/// The copies of servers' `artifacts/` folders, and the pages phones asked
+/// servers for.
 #[derive(Default)]
-pub(super) struct Copies(HashMap<(String, String), Copy>);
+pub(super) struct Copies {
+    /// By server and place.
+    folders: HashMap<(String, String), Copy>,
+    /// The phones waiting for a page, by server, place and page.
+    pages: HashMap<(String, String, String), Vec<PageAsk>>,
+}
 
 #[derive(Default)]
 struct Copy {
@@ -104,6 +121,33 @@ impl Shell {
             .update(cx, |v, cx| v.set_note(Some(note), cx));
     }
 
+    /// Asks the server of environment `env_path` for its page `name` as
+    /// one file, for phone `client`'s ask `id`. False when it is not a
+    /// connected server's: then the copy here is all there is.
+    pub(in crate::shell) fn servers_artifact_page(
+        &mut self,
+        env_path: &Path,
+        name: &str,
+        client: ClientId,
+        id: Option<u64>,
+    ) -> bool {
+        let Some(remote) = self.find_env(env_path).and_then(|e| e.remote.clone()) else {
+            return false;
+        };
+        let Some(conn) = self.connected(&remote.server) else {
+            return false;
+        };
+        conn.send(&json!({ "type": "artifact_page", "place": remote.place, "name": name }));
+        if let Some(link) = &mut self.servers {
+            let key = (remote.server, remote.place, name.to_string());
+            let waiting = link.artifacts.pages.entry(key).or_default();
+            // Its last ask is the one it waits for.
+            waiting.retain(|(c, p, _)| !(*c == client && p == env_path));
+            waiting.push((client, env_path.to_path_buf(), id));
+        }
+        true
+    }
+
     /// A message about artifacts from `server`, or false when `msg` is not one.
     pub(super) fn server_artifacts_message(
         &mut self,
@@ -112,6 +156,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         let kind = msg["type"].as_str().unwrap_or("");
+        if kind == "error" && older_server_refused(&text(msg, "message"), &["artifact_page"]) {
+            self.server_artifact_pages_failed(server, PAGE_TOO_OLD);
+            return true;
+        }
         if kind == "error" && older_server_refused(&text(msg, "message"), &KINDS) {
             let place = self.env().remote.as_ref().filter(|r| r.server == server);
             if let Some(r) = place {
@@ -123,9 +171,48 @@ impl Shell {
         match kind {
             "artifacts" => self.server_artifacts_listed(server, msg, cx),
             "artifact_file" => self.server_artifact_arrived(server, msg, cx),
+            "artifact_page" => self.server_artifact_page_arrived(server, msg),
             _ => return false,
         }
         true
+    }
+
+    /// A page phones asked `server` for came: it goes to each, named by the
+    /// environment it asked about.
+    fn server_artifact_page_arrived(&mut self, server: &str, msg: &Value) {
+        let key = (server.to_string(), text(msg, "place"), text(msg, "name"));
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        let waiting = link.artifacts.pages.remove(&key).unwrap_or_default();
+        for (client, env_path, id) in waiting {
+            let mut reply = msg.clone();
+            reply["place"] = json!(env_path);
+            reply["id"] = json!(id);
+            self.phone_send(client, reply.to_string());
+        }
+    }
+
+    /// The pages phones asked `server` for are not coming: each phone is
+    /// told `why`.
+    pub(super) fn server_artifact_pages_failed(&mut self, server: &str, why: &str) {
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        let mut failed = Vec::new();
+        link.artifacts.pages.retain(|(s, _, name), waiting| {
+            if s != server {
+                return true;
+            }
+            failed.extend(waiting.drain(..).map(|(c, p, id)| (c, p, id, name.clone())));
+            false
+        });
+        for (client, env_path, id, name) in failed {
+            let msg = json!({
+                "type": "artifact_page", "place": env_path, "name": name, "id": id, "error": why,
+            });
+            self.phone_send(client, msg.to_string());
+        }
     }
 
     /// Tells the Artifacts tab `note` when it shows the copy at `root`.
@@ -169,7 +256,7 @@ impl Shell {
         };
         let copy = link
             .artifacts
-            .0
+            .folders
             .entry((server.to_string(), place.clone()))
             .or_default();
         copy.have.retain(|p, _| listed.contains_key(p));
@@ -218,7 +305,7 @@ impl Shell {
         };
         let Some(copy) = link
             .artifacts
-            .0
+            .folders
             .get_mut(&(server.to_string(), place.clone()))
         else {
             return;

@@ -21,6 +21,27 @@ final class AppModel {
         case limited(which: String, until: Date)
     }
 
+    /// An artifact page asked for, full screen over the session.
+    struct ShownArtifact: Identifiable {
+        enum State {
+            case loading
+            case ready(title: String, html: String)
+            case failed(String)
+        }
+
+        let id = UUID()
+        let place: String
+        let name: String
+        /// The number of its ask, which the answer carries back.
+        let ask: Int
+        var state: State
+
+        var isLoading: Bool {
+            if case .loading = state { return true }
+            return false
+        }
+    }
+
     /// Where sign-in stands, while it is under way.
     enum SignIn: Equatable {
         /// Asking GitHub for a code.
@@ -96,6 +117,11 @@ final class AppModel {
     private(set) var planLimits: [PlanCard]?
     /// The subagent whose transcript is open, kept live by the computer.
     private(set) var subagent: SubagentTranscript?
+    /// The artifact page open over the session. Not the session's: it stays
+    /// while the cover is up, whatever the session view does under it.
+    private(set) var artifact: ShownArtifact?
+    /// The number of the last artifact page asked for.
+    private var artifactAsks = 0
     var loadingOlderSubagent = false
     /// A message worth a moment on screen.
     var notice: String?
@@ -617,6 +643,7 @@ final class AppModel {
         openWhenLinked = nil
         loadingOlder = false
         forgetChanges()
+        artifact = nil
         starting = false
         notices = nil
         muted = []
@@ -665,6 +692,9 @@ final class AppModel {
         // again after a drop is safe.
         loadingOlder = false
         loadingOlderSubagent = false
+        if artifact?.isLoading == true {
+            artifact?.state = .failed("Could not open the artifact: the connection dropped. Try again.")
+        }
         if starting {
             starting = false
             notice = "The connection dropped while the session was starting. Check the inbox before you start it again."
@@ -803,10 +833,27 @@ final class AppModel {
             startOptions = StartOptions(msg)
         case "usage":
             planLimits = PlanCard.list(msg)
+        case "artifact_page":
+            // Only the answer to the last ask: a late one, also for the same
+            // page, is for an ask given up since.
+            guard let page = ArtifactPage(msg), let a = artifact, a.isLoading,
+                  a.ask == page.id, a.place == page.place, a.name == page.name
+            else { return }
+            switch page.content {
+            case .page(let title, let html):
+                artifact?.state = .ready(title: title, html: html)
+            case .failed(let why):
+                artifact?.state = .failed(Self.artifactSentence(why))
+            }
         case "started":
             starting = false
             open(msg["id"].str)
         case "error":
+            // An older computer turns the ask down: it is no start's error.
+            if artifact?.isLoading == true, ArtifactPage.unknown(msg) {
+                artifact?.state = .failed(ArtifactPage.tooOld)
+                return
+            }
             starting = false
             notice = msg["message"].string
         default:
@@ -855,6 +902,40 @@ final class AppModel {
             else { return nil }
             return reply.body
         }
+    }
+
+    /// Opens page `name` of the session folder's `artifacts/` full screen:
+    /// loading until the computer sends it as one file.
+    func openArtifact(_ name: String) {
+        guard let s = session else { return }
+        let place = s.place.isEmpty ? (inbox.first(where: { $0.id == s.id })?.place ?? "") : s.place
+        artifactAsks += 1
+        var shown = ShownArtifact(place: place, name: name, ask: artifactAsks, state: .loading)
+        #if DEBUG
+        if Self.isDemo {
+            shown.state = .ready(title: "Pairing flow", html: Self.demoArtifact)
+            artifact = shown
+            return
+        }
+        #endif
+        if place.isEmpty {
+            shown.state = .failed("Could not open the artifact: the computer has not said where this session is yet. Try again.")
+        } else if !canSend {
+            shown.state = .failed("Could not open the artifact: the computer is not connected.")
+        } else {
+            send(["type": "artifact_page", "place": place, "name": name, "id": shown.ask])
+        }
+        artifact = shown
+    }
+
+    func closeArtifact() {
+        artifact = nil
+    }
+
+    /// The computer's reason, as a sentence.
+    private nonisolated static func artifactSentence(_ why: String) -> String {
+        let said = why.hasSuffix(".") ? String(why.dropLast()) : why
+        return said.isEmpty ? "Could not open the artifact." : "Could not open the artifact: \(said)."
     }
 
     /// They belong to the session on screen and go with it.
@@ -1332,7 +1413,7 @@ extension AppModel {
         var s = LiveSession(id: id, title: line?.title ?? "", agent: line?.agent ?? "")
         let at = Date().timeIntervalSince1970 - 600
         s.apply(session: JSON.parse(Data("""
-        {"from":0,"count":8,"status":"\(line?.status == .working ? "working" : "needs_input")","usage":{"summary":"48k tok · $0.41 · 62% context","context_percent":62,"tokens":48000},
+        {"from":0,"count":9,"status":"\(line?.status == .working ? "working" : "needs_input")","usage":{"summary":"48k tok · $0.41 · 62% context","context_percent":62,"tokens":48000},
          "changes":{"files":3,"added":42,"removed":7},"elapsed_ms":95000,
          "entries":[
           {"type":"user","text":"Pairing links fail with limit:phones. Find out why and fix it.","at":\(at),"elapsed_ms":null,"pastes":[]},
@@ -1342,6 +1423,7 @@ extension AppModel {
           {"type":"agent","text":"Found it. `acceptPhone` deletes the pairing code in `admit()` **before** the limit check. When the check refuses the phone, the code is already gone, so every retry gets `no_pairing`."},
           {"type":"plan","entries":[{"content":"Check the limit before spending the code","status":"completed"},{"content":"Add a test for a refused phone that retries","status":"in_progress"},{"content":"Run the relay tests","status":"pending"}]},
           {"type":"tool","id":"t3","title":"Edit cloud/src/relay/relay.ts","kind":"edit","status":"completed","diffs":[{"path":"cloud/src/relay/relay.ts","added":12,"removed":5}],"added":12,"removed":5},
+          {"type":"tool","id":"t4","title":"Write artifacts/pairing-flow.html","kind":"edit","status":"completed","diffs":[{"path":"artifacts/pairing-flow.html","added":38,"removed":0}],"added":38,"removed":0,"artifact":"pairing-flow.html"},
           {"type":"agent","text":"## The fix\\n\\n`admit()` now checks the limit first:\\n\\n```ts\\nif (this.phones.size >= LIMIT) return refuse('limit:phones');\\nthis.codes.delete(code);\\n```\\n\\n| Case | Before | After |\\n| --- | --- | --- |\\n| A refused phone retries | `no_pairing` | Paired |\\n| A phone under the limit | Paired | Paired |\\n\\n- [x] Spend the code only once the phone is in\\n- [ ] Test a refused phone that retries\\n\\n> Run `cargo test -p arakun relay` to check it."}],
          "permission":{"tool_call_id":"p1","title":"cargo test -p arakun relay","options":[{"id":"a","name":"Allow","kind":"allow_once"},{"id":"b","name":"Always allow","kind":"allow_always"},{"id":"c","name":"Deny","kind":"reject_once"}]}}
         """.utf8))!)
@@ -1356,6 +1438,15 @@ extension AppModel {
         }
         return s
     }
+
+    /// The sample artifact page.
+    static let demoArtifact = """
+    <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pairing flow</title><style>body{font:16px -apple-system,sans-serif;margin:24px;color:#0b0b0b}
+    @media (prefers-color-scheme:dark){body{background:#0b0b0b;color:#f2f2f2}}ol{line-height:1.6}</style></head>
+    <body><h1>Pairing flow</h1><ol><li>The phone scans the code.</li><li>The relay checks the phone limit.</li>
+    <li>Only then is the code spent.</li></ol><p><a href="https://example.com">A link opens in the browser</a></p></body></html>
+    """
 
     /// What the sample session changed, as the computer would list it.
     func demoChanges() -> [ChangedTurn] {
