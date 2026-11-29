@@ -15,32 +15,32 @@ Closes #ISSUE_ID
 
 <!-- New CLI commands or flags (`arakun mem`, `arakun page`, `arakun agent`...): show the usage line and one example. -->
 
+<!-- New dependency: name it and what uses it; the same note goes beside it in `Cargo.toml` or `package.json`. -->
+
+<!-- Code for one platform: say which, and that it sits behind `cfg(...)`. -->
+
 <!-- Breaking change (a CLI flag, a setting or a stored file format that no longer works as before): put `!` in the title, a `BREAKING CHANGE:` line in the commit message, and say here what people do instead. -->
 
 <!-- Stacked on another pull request? End this section with "Stacked on #NUMBER." -->
 
 ## How did you test this?
 
-<!-- Steps to reproduce and verify, and what you expected to see. Name the automated tests you added or changed and the regression each one catches; if none was needed, say what existing coverage applies or why a test would not help. -->
-<!-- Don't paste pass counts for suites CI already runs, and don't repeat the commands ticked under Checks; link the run instead, and say what you did not check. Long output goes in a <details> block. -->
-<!-- Agents: do NOT claim manual testing you haven't done. Say what you could not try, and list only the commands you actually ran. -->
+<!-- Steps to reproduce and verify, and what you expected to see. Name the automated tests you added or changed and the regression each one catches; if none was needed, say what existing coverage applies or why a test would not help. Say what you could not try. -->
+<!-- Agents: do NOT claim manual testing you haven't done. -->
 
 **Tested on:** <!-- Linux (Wayland / X11), Windows, macOS; with or without the `browser` feature. For CI-only changes: "GitHub Actions only". -->
 
-## Checks
+**Ran:**
 
-<!-- Tick only what you ran. Delete an item that does not apply to this diff, so an unticked box always means "not run". A change to docs or `tools/` alone skips the Rust jobs in CI, except `tools/rustfmt.sh`, `tools/install-cef.sh` and the layout audit (`tools/layout_audit.py`, `tools/layout-audit-fixtures/`). The commands are in CONTRIBUTING.md under "Checks". With CEF set up you can leave out `--no-default-features`. -->
+<!-- Only the commands you ran yourself, one per bullet; CI runs the rest, so leave out what you did not run. Pick from "Before you commit" in AGENTS.md for the parts you changed:
+- Rust: `tools/rustfmt.sh --check`, `cargo clippy --locked --all-targets --no-default-features -- -D warnings`, `cargo test --locked --no-default-features <module>`
+- Code for one platform: clippy for another target too, such as `--target x86_64-pc-windows-gnu`
+- UI: `tools/layout-audit.sh` (Linux with `Xvfb`)
+- `cloud/`, `phone/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
+- Dependencies: `cargo deny check`, with `Cargo.lock` committed
+Don't paste pass counts; long output goes in a <details> block. -->
 
-- [ ] `tools/rustfmt.sh --check` passes
-- [ ] `cargo clippy --locked --all-targets --no-default-features -- -D warnings` passes
-- [ ] `cargo test --locked --no-default-features` passes (includes `design_lint`: colors, text sizes and fonts come from `theme` and `ui`)
-- [ ] `Cargo.toml`, `Cargo.lock` or `deny.toml` changed: `cargo deny check` passes, `Cargo.lock` is committed, and each new dependency has a comment in `Cargo.toml` saying what uses it
-- [ ] `cloud/` or `phone/` changed: the cloud Worker's `tsc` and `vitest`, and the phone tests pass, and `phone/dist` is rebuilt and committed
-- [ ] Code for one platform: it is behind `cfg(...)`, and clippy passes for another target too (for example `--target x86_64-pc-windows-gnu`)
-- [ ] UI changed: screenshots are under Changes, and `tools/layout-audit.sh` passes (Linux with `Xvfb`)
-- [ ] One fix or feature per pull request
-- [ ] The title follows [Conventional Commits](https://github.com/arakunhq/arakun/blob/main/CONTRIBUTING.md#pull-requests) (CI checks it; it becomes the commit message on `main`)
-- [ ] I have signed the [CLA](https://github.com/arakunhq/arakun/blob/main/CLA.md) (the bot asks on your first pull request; reply with the sentence it gives)
+- `command`
 
 ## Docs
 

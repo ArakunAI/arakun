@@ -100,7 +100,7 @@ EOF
 - **Problem** stays true under another solution. **Changes** says what a person
   will see or do differently; mark mechanical parts as mechanical.
 - **How did you test this?** Only commands you ran and things you tried. Say
-  what you could not try. Tick a box under **Checks** only if you ran it.
+  what you could not try. Under **Ran**, list only the commands you ran.
 - **Agent context**: autonomy, the tool and exact model, every skill that ran
   (this one is `/ship-pr`).
 - No "I" in the body. No @mention you have not checked this session. No

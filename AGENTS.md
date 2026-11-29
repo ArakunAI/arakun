@@ -109,8 +109,8 @@ Every commit message and pull request title follows
   `tools/conventional-commits.sh title "<title>"`.
 - One logical change per commit, and one fix or feature per pull request. Put unrelated
   cleanups in their own commit or pull request.
-- Fill in `.github/pull_request_template.md`. Under "How did you test this?", list the
-  commands you actually ran. Leave a checklist item unchecked if you did not run it.
+- Fill in `.github/pull_request_template.md`. Under "How did you test this?", list
+  only the commands you actually ran; CI runs the rest.
 - Always open a pull request as a draft: `gh pr create --draft --body-file -`. Run the
   checks below, wait for the checks it needs with `tools/wait-checks.sh`, then mark it
   ready with `gh pr ready`, never before. That script waits for the required checks, for
