@@ -3,8 +3,9 @@
 //! The server (`server::store`) and the app each say which folders to look in.
 //!
 //! A file goes only once it has not changed for a while, by its modified
-//! time, so one still being written or read is never taken. Only plain files
-//! go: a folder or a link is left alone.
+//! time, so one still being written or read is never taken. [`remove_old`]
+//! takes only plain files; [`remove_old_dirs`] only folders. A link is never
+//! followed or removed.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -37,6 +38,48 @@ pub fn remove_old(dir: &Path, age: Duration, pick: impl Fn(&str) -> bool) -> usi
             .and_then(|m| now.duration_since(m).ok())
             .is_some_and(|since| since >= age);
         if old && std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Removes the folders in `dir` (not below it) whose name `pick` accepts and
+/// where neither the folder nor anything directly in it has changed for
+/// `age`, with all they hold. Returns how many went. A link is not a folder
+/// here, and the removal does not follow links inside.
+pub fn remove_old_dirs(dir: &Path, age: Duration, pick: impl Fn(&str) -> bool) -> usize {
+    let now = SystemTime::now();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let old = |meta: &std::fs::Metadata| {
+        meta.modified()
+            .ok()
+            .and_then(|m| now.duration_since(m).ok())
+            .is_some_and(|since| since >= age)
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !pick(name) {
+            continue;
+        }
+        // `DirEntry::metadata` does not follow a link, so a link is not a folder here.
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_dir() || !old(&meta) {
+            continue;
+        }
+        // A folder's time changes only when something directly in it comes or
+        // goes, so a file written below it is looked at one level down too.
+        let Ok(inside) = std::fs::read_dir(entry.path()) else {
+            continue;
+        };
+        let quiet = inside
+            .flatten()
+            .all(|e| e.metadata().is_ok_and(|m| old(&m)));
+        if quiet && std::fs::remove_dir_all(entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -128,6 +171,68 @@ mod tests {
         assert!(!dead.exists());
         assert!(live.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn dir_aged(dir: &Path, name: &str, age: Duration) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::create_dir(&path).unwrap();
+        std::fs::File::open(&path)
+            .unwrap()
+            .set_modified(SystemTime::now() - age)
+            .unwrap();
+        path
+    }
+
+    #[test]
+    fn only_old_picked_folders_go() {
+        let dir = temp("dirs");
+        let old = dir_aged(&dir, "box-1", 3 * DAY);
+        file_aged(&old, "left", 3 * DAY);
+        // Touching a file inside sets the folder's time again.
+        std::fs::File::open(&old)
+            .unwrap()
+            .set_modified(SystemTime::now() - 3 * DAY)
+            .unwrap();
+        let busy = dir_aged(&dir, "box-2", Duration::ZERO);
+        let other = dir_aged(&dir, "keep", 3 * DAY);
+        let file = file_aged(&dir, "box-file", 3 * DAY);
+        assert_eq!(remove_old_dirs(&dir, DAY, |n| n.starts_with("box-")), 1);
+        assert!(!old.exists());
+        assert!(busy.is_dir());
+        assert!(other.is_dir());
+        assert!(file.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_with_a_fresh_file_inside_stays() {
+        let dir = temp("dirs-fresh");
+        let tmp = dir_aged(&dir, "box-1", 3 * DAY);
+        file_aged(&tmp, "written", Duration::ZERO);
+        std::fs::File::open(&tmp)
+            .unwrap()
+            .set_modified(SystemTime::now() - 3 * DAY)
+            .unwrap();
+        assert_eq!(remove_old_dirs(&dir, DAY, |_| true), 0);
+        assert!(tmp.is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_link_to_a_folder_is_not_removed() {
+        #[cfg(unix)]
+        {
+            let dir = temp("dir-link");
+            let target = temp("dir-link-target");
+            let keep = file_aged(&target, "keep", 3 * DAY);
+            let link = dir.join("box-link");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert_eq!(remove_old_dirs(&dir, Duration::ZERO, |_| true), 0);
+            assert!(link.symlink_metadata().is_ok());
+            assert!(keep.exists());
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(&target);
+        }
     }
 
     #[test]

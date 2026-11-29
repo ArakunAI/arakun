@@ -1389,7 +1389,8 @@ impl Daemon {
     }
 
     /// The tick's part: once at start and then once a day, removes old
-    /// uploads, unlisted transcripts and dead temp files, off this thread.
+    /// uploads, unlisted transcripts, dead temp files and the sandbox folders
+    /// of a server that crashed, off this thread.
     fn housekeep_tick(&mut self, cx: &mut Context<Self>) {
         if self
             .housekept_at
@@ -1401,7 +1402,7 @@ impl Daemon {
         self.remove_idle_sessions(cx);
         let job = self.store.housekeeping(self.live.keys());
         cx.background_spawn(crate::guard::task(async move {
-            let removed = job.run();
+            let removed = job.run() + crate::agent::sandbox::remove_leftovers();
             if removed > 0 {
                 eprintln!("arakun server: removed {removed} files no session needs");
             }
