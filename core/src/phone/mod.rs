@@ -477,6 +477,12 @@ pub enum ClientMsg {
         place: String,
         path: String,
     },
+    /// The page `name` of place `place`'s `artifacts/` folder as one HTML
+    /// file, for a phone to show. Answered with `artifact_page`.
+    ArtifactPage {
+        place: String,
+        name: String,
+    },
     Ping,
 }
 

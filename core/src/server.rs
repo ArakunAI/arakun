@@ -24,7 +24,7 @@
 //! which leaves the window out and so needs no display libraries.
 
 pub mod daemon;
-mod files;
+pub mod files;
 mod local;
 mod login;
 mod pty;

@@ -82,6 +82,21 @@ pub fn read_artifact(place: &Path, path: &str) -> Value {
     msg
 }
 
+/// The page `name` of `place`'s `artifacts/` folder as one file, as `html`
+/// with its `title`, or an `error`.
+pub fn artifact_page(place: &Path, name: &str) -> Value {
+    let mut msg = json!({ "type": "artifact_page", "place": place, "name": name });
+    match artifact::page(place, name) {
+        Ok(html) => {
+            let (title, _) = artifact::meta(&html);
+            msg["title"] = json!(title.unwrap_or_else(|| name.trim_end_matches(".html").into()));
+            msg["html"] = json!(html);
+        }
+        Err(e) => msg["error"] = json!(e),
+    }
+    msg
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

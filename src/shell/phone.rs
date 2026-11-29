@@ -1755,6 +1755,9 @@ impl Shell {
                 self.phone_send(client, wire::error("terminals open on servers only"));
             }
             ClientMsg::ListFiles { place } => self.phone_list_files(client, place, cx),
+            ClientMsg::ArtifactPage { place, name } => {
+                self.phone_artifact_page(client, place, name, cx)
+            }
             // What the app asks of a server for the files of its environments.
             ClientMsg::ListDir { .. }
             | ClientMsg::ReadFile { .. }
@@ -1947,6 +1950,39 @@ impl Shell {
                 }))
                 .await;
             let msg = wire::phone_files_message(&place, files);
+            let _ = this.update(cx, |this, _| this.phone_send(client, msg));
+        })
+        .detach();
+    }
+
+    /// A page of an environment's `artifacts/` folder as one file, for the
+    /// phone to show: from the folder here, or from the copy of a server's.
+    fn phone_artifact_page(
+        &mut self,
+        client: ClientId,
+        place: String,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let place = PathBuf::from(place);
+        if self.find_env(&place).is_none() {
+            let msg = json!({
+                "type": "artifact_page", "place": place, "name": name,
+                "error": "that folder is not one of this computer's",
+            });
+            self.phone_send(client, msg.to_string());
+            return;
+        }
+        let (root, _) = self.artifacts_root(&place);
+        cx.spawn(async move |this, cx| {
+            let msg = cx
+                .background_spawn(crate::guard::task(async move {
+                    let mut msg = crate::server::files::artifact_page(&root, &name);
+                    // Named by the environment, not by where the copy is.
+                    msg["place"] = json!(place);
+                    msg.to_string()
+                }))
+                .await;
             let _ = this.update(cx, |this, _| this.phone_send(client, msg));
         })
         .detach();

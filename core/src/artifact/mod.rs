@@ -140,6 +140,40 @@ pub fn content_type(file: &str) -> &'static str {
     }
 }
 
+/// The largest page sent as one file, with what it loads written in.
+pub const MAX_PAGE: usize = 16 * 1024 * 1024;
+
+/// The page `name` of `env`'s `artifacts/` folder as one file, with the
+/// scripts, style sheets and pictures it loads from the folder written in,
+/// as Export HTML makes it: what a phone shows, where nothing else of the
+/// folder can be fetched.
+pub fn page(env: &Path, name: &str) -> Result<String, String> {
+    let file = env.join(DIR).join(name);
+    if !is_page(env, &file) {
+        return Err(format!("{name} is not a page of {DIR}/"));
+    }
+    let html = String::from_utf8_lossy(&read(env, name)?).into_owned();
+    let page = export::standalone(&html, &env.join(DIR)).html;
+    if page.len() > MAX_PAGE {
+        return Err(format!(
+            "{name} is larger than {} MB with its files",
+            MAX_PAGE / (1024 * 1024)
+        ));
+    }
+    Ok(page)
+}
+
+/// The name in `cwd`'s `artifacts/` folder of the page `path` names, when
+/// it is one: how a chat names a page it wrote to a device.
+pub fn name_of(cwd: &Path, path: &Path) -> Option<String> {
+    let file = if path.is_relative() {
+        cwd.join(path)
+    } else {
+        path.to_path_buf()
+    };
+    is_page(cwd, &file).then(|| file.file_name()?.to_str().map(str::to_string))?
+}
+
 /// A file of an `artifacts/` folder, as a server lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
@@ -264,6 +298,39 @@ mod tests {
         assert!(inside(&root, "link.txt").is_none());
         assert!(read(&tmp, "link.txt").is_err());
         let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn a_page_goes_as_one_file() {
+        let env = crate::stored::tests::scratch("artifact-page");
+        let dir = env.join(DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("look.css"), "p{}").unwrap();
+        std::fs::write(
+            dir.join("a.html"),
+            "<link rel=stylesheet href=look.css><p>hi",
+        )
+        .unwrap();
+        std::fs::write(dir.join("data.json"), "{}").unwrap();
+        assert_eq!(page(&env, "a.html").unwrap(), "<style>p{}</style><p>hi");
+        assert!(page(&env, "data.json").is_err());
+        assert!(page(&env, "../a.html").is_err());
+        assert!(page(&env, "gone.html").is_err());
+        let _ = std::fs::remove_dir_all(env);
+    }
+
+    #[test]
+    fn a_page_is_named_by_its_file() {
+        let cwd = Path::new("/p/env");
+        assert_eq!(
+            name_of(cwd, Path::new("artifacts/flow.html")).as_deref(),
+            Some("flow.html")
+        );
+        assert_eq!(
+            name_of(cwd, Path::new("/p/env/artifacts/flow.html")).as_deref(),
+            Some("flow.html")
+        );
+        assert_eq!(name_of(cwd, Path::new("src/flow.html")), None);
     }
 
     #[test]
