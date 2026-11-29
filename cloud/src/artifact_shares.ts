@@ -5,6 +5,8 @@
 // without signing in.
 //
 //   POST   /artifacts/shares?title=<title>  the page as the body → 201 share
+//          (408 when the page takes over two minutes to arrive, 409 when the
+//          share was removed while it uploaded)
 //   GET    /artifacts/shares                → { shares: [share], limit }, newest first
 //   DELETE /artifacts/shares/<id>           → 204; the link stops working
 //
@@ -25,7 +27,7 @@
 import { record, type Operator } from "./admin_log";
 import { ARTIFACTS_FLAG } from "./access_requests";
 import { session } from "./auth";
-import { NUMERIC_ID, bodyBytes, error, now, type Env } from "./util";
+import { BodyTimeout, NUMERIC_ID, bodyBytes, error, now, type Env } from "./util";
 
 /// The `error` of a refusal for want of the `artifacts` flag.
 export const ACCESS_REQUIRED = "access required";
@@ -35,6 +37,9 @@ export const MAX_PAGE = 10 * 1024 * 1024;
 /// How many pages one account may have shared at a time.
 export const MAX_SHARES = 100;
 export const MAX_TITLE = 200;
+/// How long the whole page has to arrive. 10 MB over a slow line takes a
+/// while; a client that only trickles bytes is cut off.
+export const UPLOAD_DEADLINE_MS = 120_000;
 /// The operator's list stops here.
 const MAX_LIST = 500;
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
@@ -101,7 +106,13 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
   }
   if (limited) return error(429, "too many requests, try again in a minute");
 
-  const page = await bodyBytes(request, MAX_PAGE);
+  let page: Uint8Array<ArrayBuffer> | null;
+  try {
+    page = await bodyBytes(request, MAX_PAGE, UPLOAD_DEADLINE_MS);
+  } catch (e) {
+    if (e instanceof BodyTimeout) return error(408, "the upload took too long: try again");
+    throw e;
+  }
   if (page === null) return error(413, `the page is over ${MAX_PAGE / (1024 * 1024)} MB`);
   if (page.byteLength === 0) return error(400, "expected the page as the body");
 
@@ -126,6 +137,15 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
     // No row without its page: the link would show nothing and still count.
     await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?").bind(row.id).run();
     throw e;
+  }
+  // The row is listed from the moment it is written, so the account's phone
+  // or an operator may have removed the share while the page was on its way.
+  // Their delete found no page then, and this write would bring it back with
+  // no row: open to anyone with the link, and in no list.
+  const kept = await env.DB.prepare("SELECT 1 FROM artifact_shares WHERE id = ?").bind(row.id).first();
+  if (!kept) {
+    await env.ARTIFACTS.delete(row.id);
+    return error(409, "the shared artifact was removed while it uploaded");
   }
   return Response.json(shareJson(base, row), { status: 201 });
 }
@@ -155,10 +175,13 @@ async function remove(request: Request, env: Env, id: string): Promise<Response>
 }
 
 /// The page first, so the link is dead even if the row's delete fails; a
-/// second try then finds the row and finishes.
+/// second try then finds the row and finishes. The page once more after the
+/// row: an upload still on its way may have written it in between, and saw
+/// the row there when it checked.
 async function drop(bucket: R2Bucket, env: Env, id: string): Promise<void> {
   await bucket.delete(id);
   await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?").bind(id).run();
+  await bucket.delete(id);
 }
 
 // The operator's side, behind the admin door (admin.ts).

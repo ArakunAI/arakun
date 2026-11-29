@@ -795,6 +795,36 @@ pub fn share_artifact(
     json(status, &body)
 }
 
+/// The artifacts the account shared by link, newest first.
+pub fn artifact_shares(base: &str, session: &str) -> Result<Vec<ArtifactShare>, Error> {
+    #[derive(Deserialize)]
+    struct Shares {
+        shares: Vec<ArtifactShare>,
+    }
+    let list: Shares = get(base, session, "/artifacts/shares", LIST_LIMIT)?;
+    Ok(list.shares)
+}
+
+/// Whether an upload failed in a way that leaves it unknown if the service
+/// took the page: no answer came, or one that could not be read. The page
+/// may be up, open to anyone with a link nobody here has.
+pub fn share_answer_lost(e: &Error) -> bool {
+    matches!(e, Error::Unreachable(_)) || *e == unreadable()
+}
+
+/// How far the service's clock may differ from this computer's and an upload
+/// still be found by its time.
+const SHARE_CLOCK_SLACK: u64 = 300;
+
+/// The share an upload of `size` bytes started at `since` made, when its
+/// answer was lost: the newest one of that size made since then.
+pub fn find_share(shares: &[ArtifactShare], size: u64, since: u64) -> Option<&ArtifactShare> {
+    shares
+        .iter()
+        .filter(|s| s.size == size && s.created_at + SHARE_CLOCK_SLACK >= since)
+        .max_by_key(|s| s.created_at)
+}
+
 /// Removes a shared artifact: its link stops working.
 pub fn unshare_artifact(base: &str, session: &str, id: &str) -> Result<(), Error> {
     // The ID goes into the path: only the service's own shape may.
@@ -1925,6 +1955,36 @@ mod tests {
         let big = vec![b'x'; ARTIFACT_SHARE_MAX + 1];
         let e = share_artifact("http://127.0.0.1:9", "s", "x", big).unwrap_err();
         assert!(matches!(e, Error::Refused(m) if m.contains("10 MB")));
+    }
+
+    #[test]
+    fn a_lost_answer_is_told_from_a_refusal_and_its_share_is_found() {
+        assert!(share_answer_lost(&Error::Unreachable("timed out".into())));
+        assert!(share_answer_lost(&unreadable()));
+        assert!(!share_answer_lost(&Error::Refused("internal error".into())));
+        assert!(!share_answer_lost(&Error::SignedOut));
+
+        let answer = r#"{"shares": [
+            {"id": "old", "url": "https://a/old", "title": "x", "size": 10, "created_at": 100},
+            {"id": "new", "url": "https://a/new", "title": "x", "size": 10, "created_at": 5000},
+            {"id": "big", "url": "https://a/big", "title": "x", "size": 99, "created_at": 5001}
+        ], "limit": 100}"#;
+        let (base, rx) = serve(200, answer);
+        let shares = artifact_shares(&base, "s").unwrap();
+        assert!(rx.recv().unwrap().starts_with("GET /artifacts/shares "));
+        assert_eq!(shares.len(), 3);
+        // The one of this size made since the upload began, clocks apart or not.
+        assert_eq!(
+            find_share(&shares, 10, 5100).map(|s| s.id.as_str()),
+            Some("new")
+        );
+        assert_eq!(
+            find_share(&shares, 10, 400).map(|s| s.id.as_str()),
+            Some("new")
+        );
+        // An older share of the same size is not this upload.
+        assert!(find_share(&shares, 10, 6000).is_none());
+        assert!(find_share(&shares, 11, 5000).is_none());
     }
 
     #[test]
