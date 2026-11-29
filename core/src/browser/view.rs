@@ -1,7 +1,7 @@
 //! `BrowserView`: one browser tab (toolbar + page) backed by an off-screen CEF browser.
 //! `BrowserView::bare` is the page alone, for a view that shows a page of its own.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,7 +22,9 @@ use gpui::{
 };
 
 use futures::channel::oneshot;
+use gpui::accesskit::{Action, ActionData, CustomAction, Role};
 
+use super::a11y::{ClickTarget, Placement};
 use super::chrome::{self, Toolbar};
 use super::client::{
     self, Bitmap, DevToolsResult, DialogKind, DownloadStatus, FileDialogKind, FileDialogRequest,
@@ -44,6 +46,9 @@ const NO_RANGE: cef::Range = cef::Range {
     from: u32::MAX,
     to: u32::MAX,
 };
+
+/// The pane's own action for screen readers, beside reading the page.
+const OPEN_IN_BROWSER: i32 = 1;
 
 /// Chrome's zoom steps.
 const ZOOM_FACTORS: [f64; 13] = [
@@ -129,6 +134,11 @@ pub struct BrowserView {
     last_input: Option<Instant>,
     created_at: Instant,
     first_paint: bool,
+    /// Whether this browser was last told to build its accessibility tree; `None` until
+    /// it was told either way.
+    a11y_on: Option<bool>,
+    /// The page nodes a screen reader can press, from the last frame's tree.
+    a11y_clicks: Rc<RefCell<Vec<ClickTarget>>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -248,6 +258,8 @@ impl BrowserView {
             dragging: None,
             last_input: None,
             hovered: false,
+            a11y_on: None,
+            a11y_clicks: Rc::new(RefCell::new(Vec::new())),
             created_at,
             first_paint: false,
             page_color: gpui::rgb(0xffffff),
@@ -509,6 +521,7 @@ impl BrowserView {
                 self.error = Some("Chromium could not create the page".into());
             }
             *tab.browser.borrow_mut() = browser;
+            self.a11y_on = None;
             if let Some(host) = tab.host()
                 && !tab.visible.get()
             {
@@ -1184,6 +1197,33 @@ impl BrowserView {
 
     // --- rendering -------------------------------------------------------------------------
 
+    // --- Screen readers ----------------------------------------------------------------
+
+    /// Asks Chromium for the page's accessibility tree while a screen reader listens, and
+    /// stops when it leaves: building the tree costs the renderer time on every change.
+    fn sync_a11y(&mut self, active: bool) {
+        if self.a11y_on == Some(active) {
+            return;
+        }
+        let Some(host) = self.tab.host() else { return };
+        host.set_accessibility_state(if active {
+            cef::State::ENABLED
+        } else {
+            cef::State::DISABLED
+        });
+        self.a11y_on = Some(active);
+        if !active {
+            self.tab.a11y.borrow_mut().clear();
+            self.a11y_clicks.borrow_mut().clear();
+        }
+    }
+
+    /// The page's address when another browser can open it.
+    fn external_url(&self) -> Option<SharedString> {
+        let url = self.url.as_ref();
+        (url.starts_with("https://") || url.starts_with("http://")).then(|| self.url.clone())
+    }
+
     fn render_home(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let view = cx.entity();
         let open: home::Open = Rc::new(move |text: &str, window: &mut Window, cx: &mut App| {
@@ -1433,6 +1473,26 @@ fn to_render_image(b: Bitmap) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
+/// Clicks the page at `x`, `y` (logical pixels from its top left corner): how a screen
+/// reader presses a link or button, since CEF takes no accessibility actions.
+fn press(tab: &TabState, x: f64, y: f64) {
+    let Some(host) = tab.host() else { return };
+    let (w, h) = tab.view_size.get();
+    // A node scrolled out of the view would click whatever covers that spot.
+    if x < 0. || y < 0. || x >= w as f64 || y >= h as f64 {
+        return;
+    }
+    let e = cef::MouseEvent {
+        x: x.round() as i32,
+        y: y.round() as i32,
+        modifiers: 0,
+    };
+    host.set_focus(1);
+    host.send_mouse_move_event(Some(&e), 0);
+    host.send_mouse_click_event(Some(&e), cef::MouseButtonType::LEFT, 0, 1);
+    host.send_mouse_click_event(Some(&e), cef::MouseButtonType::LEFT, 1, 1);
+}
+
 fn button_type(b: MouseButton) -> cef::MouseButtonType {
     match b {
         MouseButton::Right => cef::MouseButtonType::RIGHT,
@@ -1631,8 +1691,64 @@ impl Render for BrowserView {
         }
         let home_page = home.then(|| self.render_home(window, cx));
 
+        let a11y = window.is_a11y_active();
+        self.sync_a11y(a11y);
+        let a11y_tree = (a11y && !home).then(|| self.tab.clone());
+        let a11y_clicks = self.a11y_clicks.clone();
+        let paint_clicks = self.a11y_clicks.clone();
+        let click_tab = self.tab.clone();
+        let external_url = self.external_url();
+        let page_url = self.url.clone();
+        let scale = window.scale_factor();
+
         let page = div()
             .id("browser-page")
+            .role(Role::Group)
+            .aria_label(self.title())
+            .when(!home && !page_url.is_empty(), |d| {
+                d.aria_description(url::display(&page_url))
+            })
+            .when_some(external_url, |d, url| {
+                d.on_a11y_action(Action::CustomAction, move |data, _, cx| {
+                    if matches!(data, Some(ActionData::CustomAction(OPEN_IN_BROWSER))) {
+                        cx.open_url(&url);
+                    }
+                })
+            })
+            .a11y_synthetic_children(move |b| {
+                let pane = b.parent_node();
+                if pane.supports_action(Action::CustomAction) {
+                    pane.push_custom_action(CustomAction {
+                        id: OPEN_IN_BROWSER,
+                        description: "Open in your browser".into(),
+                    });
+                }
+                let Some(tab) = a11y_tree else {
+                    a11y_clicks.borrow_mut().clear();
+                    return;
+                };
+                let Some(origin) = b.parent_node().bounds() else {
+                    return;
+                };
+                let place = Placement {
+                    x: origin.x0,
+                    y: origin.y0,
+                    scale: f64::from(scale),
+                };
+                let built = tab
+                    .a11y
+                    .borrow()
+                    .build(place, |frame, node| b.synthetic_node_id((frame, node)));
+                // The builder makes every pushed node a child of the pane; only the page's
+                // top nodes are, the rest hang under their own parents.
+                let mut children = b.parent_node().children().to_vec();
+                for (id, node) in built.nodes {
+                    b.push_child(id, node);
+                }
+                children.extend(built.roots);
+                b.parent_node().set_children(children);
+                *a11y_clicks.borrow_mut() = built.clicks;
+            })
             .relative()
             .flex_1()
             .overflow_hidden()
@@ -1707,6 +1823,15 @@ impl Render for BrowserView {
                             ElementInputHandler::new(bounds, entity.clone()),
                             cx,
                         );
+                        if window.is_a11y_active() {
+                            for target in paint_clicks.borrow().iter() {
+                                let tab = click_tab.clone();
+                                let (x, y) = (target.x, target.y);
+                                window.on_a11y_action(target.id, Action::Click, move |_, _, _| {
+                                    press(&tab, x, y)
+                                });
+                            }
+                        }
 
                         let view = entity.clone();
                         let hit = hitbox.clone();

@@ -25,6 +25,16 @@ Playwright. That port has no password: any program on the machine can use it to 
 your signed-in browser and read your files, sandboxed agents and other users included.
 Agents may not open or drive pages on it.
 
+### With a screen reader
+
+A screen reader reads the page in a browser tab as part of the window: headings, links,
+buttons, form fields and iframes, under a group named after the page's title. Pressing
+a link or button clicks it in the page. The group also has an "Open in your browser"
+action that opens the page in your own browser. Arakun asks Chromium for the page's
+tree only while a screen reader is on, so the browser costs nothing extra otherwise. The
+screen reader does not follow focus into the page yet: Tab moves through the page, but
+the screen reader stays on the page's group.
+
 ## Building with the browser (CEF)
 
 The default `browser` feature needs CEF at build time and at run time.

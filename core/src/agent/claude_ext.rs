@@ -19,7 +19,7 @@ use super::launch;
 const LIST_TIMEOUT: Duration = Duration::from_secs(45);
 const CLI_TIMEOUT: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Health {
     Connected,
     NeedsAuth,
@@ -66,6 +66,41 @@ impl Scope {
             Scope::ClaudeAi => "A connector of your claude.ai account",
         }
     }
+}
+
+/// One MCP server's health as a paired server tells it in its `market`
+/// answer: only what decides the state the app shows, never its URL, command
+/// or header names.
+pub fn health_report(s: &Server) -> Value {
+    serde_json::json!({
+        "name": s.name,
+        "transport": s.transport,
+        "health": s.health,
+        "diagnosis": s.diagnosis,
+        "token": s.token_header().is_some(),
+    })
+}
+
+/// Reads one [`health_report`] back, as a server with only those parts.
+pub fn read_health_report(v: &Value) -> Option<Server> {
+    Some(Server {
+        name: v["name"].as_str()?.to_string(),
+        scope: Scope::User,
+        transport: v["transport"].as_str().unwrap_or_default().to_string(),
+        target: String::new(),
+        // Stands for the header it has, so the state reads the same here.
+        headers: if v["token"].as_bool() == Some(true) {
+            vec!["Authorization".into()]
+        } else {
+            Vec::new()
+        },
+        env: Vec::new(),
+        health: serde_json::from_value(v["health"].clone()).ok()?,
+        rules: Vec::new(),
+        diagnosis: serde_json::from_value(v["diagnosis"].clone())
+            .ok()
+            .flatten(),
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -1974,5 +2009,38 @@ mod tests {
             x.permissions.files,
             x.warnings
         );
+    }
+
+    #[test]
+    fn a_health_report_says_the_state_and_nothing_more() {
+        let s = Server {
+            name: "sentry".into(),
+            scope: Scope::Project,
+            transport: "http".into(),
+            target: "https://mcp.sentry.dev/mcp".into(),
+            headers: vec!["X-Api-Key".into()],
+            env: vec!["SENTRY_TOKEN".into()],
+            health: Health::Failed("Failed to connect".into()),
+            rules: Vec::new(),
+            diagnosis: Some(Diagnosis {
+                status: 401,
+                message: "unauthorized".into(),
+                oauth: false,
+            }),
+        };
+        let v = health_report(&s);
+        let text = v.to_string();
+        assert!(!text.contains("mcp.sentry.dev") && !text.contains("X-Api-Key"));
+        let back = read_health_report(&v).unwrap();
+        assert_eq!(back.name, "sentry");
+        assert_eq!(back.health, s.health);
+        assert_eq!(back.diagnosis, s.diagnosis);
+        assert!(back.token_header().is_some());
+
+        let plain = json!({"name": "linear", "transport": "http", "health": "NeedsAuth"});
+        let back = read_health_report(&plain).unwrap();
+        assert_eq!(back.health, Health::NeedsAuth);
+        assert!(back.token_header().is_none() && back.diagnosis.is_none());
+        assert!(read_health_report(&json!({"name": "x", "health": "Sideways"})).is_none());
     }
 }

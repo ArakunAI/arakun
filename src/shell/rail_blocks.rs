@@ -213,7 +213,7 @@ impl Shell {
         let line = match piece {
             Piece::Usage { .. } | Piece::View { view: View::Usage } => {
                 let seats = crate::agent::plan::latest_seats();
-                account_view::usage_summary(
+                usage_card::usage_summary(
                     self.account.read(cx),
                     seats.as_ref(),
                     crate::agent::opencode_plan::latest().as_ref(),
@@ -1397,7 +1397,7 @@ impl Shell {
 
     pub(super) fn render_usage_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
-        account_view::rail_card(
+        usage_card::rail_card(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
@@ -1417,7 +1417,7 @@ impl Shell {
     /// Plan usage as one row, for beside Settings.
     fn render_usage_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
-        account_view::rail_line(
+        usage_card::rail_line(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),

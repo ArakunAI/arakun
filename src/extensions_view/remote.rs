@@ -29,6 +29,9 @@ pub(super) struct RemoteMarket {
     pub(super) catalog: Option<Vec<PluginEntry>>,
     /// The names of the MCP servers Claude has there.
     servers: Vec<String>,
+    /// Their health when last checked there; None from a server too old to
+    /// send it.
+    health: Option<Vec<Server>>,
     /// A `market` was asked for and has not come back.
     loading: bool,
     /// Something was installed while that `market` was on the way, so its
@@ -65,6 +68,11 @@ impl RemoteMarket {
             .flatten()
             .filter_map(|s| s.as_str().map(str::to_string))
             .collect();
+        self.health = msg["health"].as_array().map(|list| {
+            list.iter()
+                .filter_map(claude_ext::read_health_report)
+                .collect()
+        });
         if let Some(e) = msg["error"].as_str() {
             self.error = Some(e.to_string().into());
         }
@@ -73,6 +81,33 @@ impl RemoteMarket {
             return false;
         }
         true
+    }
+}
+
+impl RemoteMarket {
+    /// Whether it has answered at least once.
+    pub(super) fn read_once(&self) -> bool {
+        self.at.is_some() || self.catalog.is_some()
+    }
+
+    pub(super) fn names(&self) -> &[String] {
+        &self.servers
+    }
+
+    pub(super) fn health(&self) -> Option<&[Server]> {
+        self.health.as_deref()
+    }
+
+    pub(super) fn refused(&self) -> Option<&SharedString> {
+        self.refused.as_ref()
+    }
+
+    /// One that has read `msg`, for tests elsewhere.
+    #[cfg(test)]
+    pub(super) fn answered(msg: &Value) -> Self {
+        let mut r = Self::default();
+        r.read(msg);
+        r
     }
 }
 
@@ -180,6 +215,7 @@ impl ExtensionsView {
         }
         self.targets.servers = servers;
         self.ask_remote(false, cx);
+        self.ask_places(cx);
         cx.notify();
     }
 
@@ -304,6 +340,36 @@ impl ExtensionsView {
         r.refused = None;
         cx.emit(ExtensionsEvent::Server(id, json!({ "type": "market" })));
         cx.notify();
+    }
+
+    /// While an MCP server's details are open here: asks each connected
+    /// paired server how it does there, for "Where your agents run". It
+    /// never connects one; a server that is not connected says so.
+    pub(super) fn ask_places(&mut self, cx: &mut Context<Self>) {
+        if self.targets.target.is_some() || !self.server_details_open() {
+            return;
+        }
+        let mut asked = false;
+        for s in &self.targets.servers {
+            if s.reach != Reach::Connected {
+                continue;
+            }
+            let r = self.targets.remote.entry(s.id.clone()).or_default();
+            if r.loading || r.at.is_some_and(|t| t.elapsed() <= STALE) {
+                continue;
+            }
+            r.loading = true;
+            r.error = None;
+            r.refused = None;
+            cx.emit(ExtensionsEvent::Server(
+                s.id.clone(),
+                json!({ "type": "market" }),
+            ));
+            asked = true;
+        }
+        if asked {
+            cx.notify();
+        }
     }
 
     /// Sends an install to the picked server. `key` is what its answer names.

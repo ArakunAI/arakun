@@ -254,9 +254,10 @@ sees the project's skills.
   answers. The agent gets a `secret-ref:` handle per field, never the value, and the
   transcript records only whether you saved, declined or the request was cancelled.
   A request is cancelled when you stop the run, send a new message, the turn ends,
-  or 10 minutes pass. Claude Code, Codex and Droid sessions on this computer have it
-  through Arakun's MCP server (`arakun mcp`, which Arakun starts for each session);
-  the phone and sessions on a server don't show the card yet. Saved values wait in
+  or 10 minutes pass. Claude Code, Codex and Droid sessions have it, on this computer
+  and on a server, through Arakun's MCP server (`arakun mcp`, which Arakun starts for
+  each session). The phone page and the iOS and Android apps show the card too, and
+  send what you type only over an encrypted connection. Saved values wait in
   the keyring for 24 hours or until a handle is used. Only Arakun's own tool
   `run_with_secrets` redeems a handle: it sets the value as an environment variable
   for one command and masks it in the output. A handle works once, in the project it
@@ -549,6 +550,19 @@ again after a week) in its [data folder](storage-and-env.md).
   Charts and diagrams in a reply (` ```chart ` and ` ```mermaid ` blocks) are drawn
   on the phone as they are in the app. **Code** shows the block's text, and **Open**
   shows the drawing full screen.
+  Pictures show where they belong: the photos in a prompt and the images in the
+  agent's replies on every phone, and on the page also the images a tool returned,
+  such as a screenshot. A tap opens one full screen. The iOS and Android apps render
+  a reply's headings, lists, quotes, code blocks and tables, and show a chart or
+  diagram as its code.
+  The page's box completes as the desktop's does: `/` as the first word lists the
+  session's commands, and `@` in any word the files of its project. When a project
+  has more files than fit, the list says some are missing.
+  On the page, a subagent's Task or Agent call shows as a card with its name, task,
+  state, run time and latest step. A tap opens its transcript, read-only, and a line
+  over the box says how many run on in the background.
+  The iOS and Android apps don't yet show subagents, a tool's images or charts, or
+  complete commands and files.
 
 ## More tabs
 
@@ -853,7 +867,7 @@ again after a week) in its [data folder](storage-and-env.md).
   server.codeium.com, the server `devin auth login` signed in with. It only reads that sign-in and
   never changes it. It sends it only to that provider's own host over https, never to
   a gateway set in `ANTHROPIC_BASE_URL`. Droid can also use a Factory API key you
-  connect in Arakun (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
+  connect in the Usage tab's Droid section (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
   to api.factory.ai. When Claude Code runs on CLIProxyAPI, add the proxy's management key in the
   tab to see the 5-hour and weekly limits of every Claude and Codex account behind it,
   how many still have room, and which ones the proxy holds back (cooling down, or
@@ -909,6 +923,9 @@ again after a week) in its [data folder](storage-and-env.md).
   details fills in three steps (the page opened, waiting for you in the browser, Claude
   Code gets the sign-in), with Open the page again and Cancel. It ends as Ready, or says
   why it failed with Try again. A server turned off in the folder has Turn back on.
+  With paired Computers, an MCP server's details list "Where your agents run": This
+  computer and each paired Computer, with the server's state there from its last check.
+  Arakun asks only the Computers that are connected; the others say Not connected.
   Browse › MCP servers
   also lists Arakun's own picks (Linear, Notion, Sentry and others), and a server found
   both there and in the MCP Registry, or added under another name for the same URL,

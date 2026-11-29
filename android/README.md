@@ -183,7 +183,14 @@ says "Relay links are no longer used. Sign in to reach your computers."
 - Send a prompt (queued while the agent works), Stop, allow or deny a permission (a
   one-time allow is held, an allow for the session asks twice), answer the agent's
   questions, give a secret the agent asks for (masked, and only over an encrypted
-  connection; otherwise only Decline), load older entries.
+  connection; otherwise only Decline), load older entries. With something written,
+  Stop becomes Stop and send. Queued prompts show over the box, each with Take back,
+  and Stop pauses them until Resume.
+- The photos in your prompts and the images in the agent's replies. Tap one to see
+  it full screen, pinch to zoom and share it. A picture from the web shows only once
+  you tap it.
+- Replies with their markdown: headings, lists, quotes, rules, code blocks (with a
+  copy button) and tables. A chart or diagram shows as its code.
 - The files a session changed, turn by turn, and each diff, read-only.
 - Start a session in any place the computer offers, with the agent, model and reasoning
   you pick there (the computer lists what each agent offers).
@@ -197,4 +204,6 @@ says "Relay links are no longer used. Sign in to reach your computers."
   not go out keeps them in the composer.
 - Notifications when a turn finishes, the agent needs you, or something goes wrong.
 
-Not yet: pairing on Same Wi-Fi or Tailscale inside the app.
+Not yet: pairing on Same Wi-Fi or Tailscale inside the app, subagents, the images a
+tool returned, and completing `/` commands and `@` files in the box. The phone page
+has the last three.

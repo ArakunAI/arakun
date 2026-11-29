@@ -15,6 +15,14 @@
     )),
     allow(dead_code)
 )]
+mod a11y;
+#[cfg_attr(
+    not(all(
+        feature = "browser",
+        any(target_os = "linux", target_os = "macos", windows)
+    )),
+    allow(dead_code)
+)]
 mod chrome;
 pub mod favicons;
 #[cfg_attr(
