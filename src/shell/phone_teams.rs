@@ -164,8 +164,16 @@ impl Shell {
                 out.push((client, frame.clone()));
             }
         }
+        // A channel a phone opened before this device was set up, or before
+        // its team was read, could not be dialed then: it is now.
+        let undialed = link.teams.open.values().any(|(team, channel)| {
+            hub.team.contains_key(team) && !hub.channels.contains_key(&channel_key(team, channel))
+        });
         for (client, frame) in out {
             self.phone_send(client, frame);
+        }
+        if undialed {
+            self.phone_teams_hold(cx);
         }
     }
 }

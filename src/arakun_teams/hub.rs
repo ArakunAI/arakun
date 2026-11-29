@@ -2918,6 +2918,9 @@ impl Hub {
         for (team_id, channel_id) in open {
             self.open_channel(team_id, channel_id, cx);
         }
+        // One no phone holds any more counts toward the cap again.
+        let in_view = self.viewing.clone().unwrap_or_default();
+        self.close_spare_links(&in_view);
     }
 
     /// Hangs up the channels asked for longest ago, beyond [`SPARE_LINKS`].
