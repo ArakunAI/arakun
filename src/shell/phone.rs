@@ -1956,7 +1956,8 @@ impl Shell {
     }
 
     /// A page of an environment's `artifacts/` folder as one file, for the
-    /// phone to show: from the folder here, or from the copy of a server's.
+    /// phone to show: from the folder here, from a connected server, or
+    /// from the copy of a server's folder when it is not connected.
     fn phone_artifact_page(
         &mut self,
         client: ClientId,
@@ -1971,6 +1972,9 @@ impl Shell {
                 "error": "that folder is not one of this computer's",
             });
             self.phone_send(client, msg.to_string());
+            return;
+        }
+        if self.servers_artifact_page(&place, &name, client) {
             return;
         }
         let (root, _) = self.artifacts_root(&place);
