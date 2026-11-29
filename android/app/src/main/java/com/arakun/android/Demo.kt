@@ -5,6 +5,7 @@ import com.arakun.kit.DiffRef
 import com.arakun.kit.Machine
 import com.arakun.kit.Notice
 import com.arakun.kit.SessionStatus
+import com.arakun.kit.SharedArtifact
 import com.arakun.kit.SignedInDevice
 
 /**
@@ -42,6 +43,16 @@ data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, v
             SignedInDevice("d1", "Pixel 9", "android", now - 86400 * 3, now, true),
             SignedInDevice("d2", "studio", "app", now - 86400 * 40, now - 60, false),
             SignedInDevice("d3", "iPhone", "phone", now - 86400 * 12, now - 7200, false),
+        )
+
+        fun shares(now: Long) = listOf(
+            SharedArtifact(
+                "abcdefghijklmnopqrstuvwx",
+                "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                "Quarterly numbers",
+                1_572_864,
+                now - 7200,
+            ),
         )
 
         private fun wire(status: SessionStatus) = when (status) {

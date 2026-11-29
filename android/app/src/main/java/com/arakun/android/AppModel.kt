@@ -35,6 +35,7 @@ import com.arakun.kit.Poll
 import com.arakun.kit.RelayLink
 import com.arakun.kit.SessionCheck
 import com.arakun.kit.SettingSet
+import com.arakun.kit.SharedArtifact
 import com.arakun.kit.SignedIn
 import com.arakun.kit.SignedInDevice
 import com.arakun.kit.StartOptions
@@ -144,6 +145,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var devicesSaid by mutableStateOf<String?>(null)
         private set
+
+    /** The artifacts the account shared by link, under the computers. */
+    var shares by mutableStateOf<List<SharedArtifact>>(emptyList())
+        private set
+
+    /** Counts share list loads, so an older answer that comes in late does not overwrite a newer one. */
+    private var sharesLoad = 0
 
     /** The computer picked; null shows the list. */
     var machine by mutableStateOf<Machine?>(null)
@@ -625,6 +633,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocked = null
         devices = null
         devicesSaid = null
+        shares = emptyList()
+        sharesLoad++
         accountSaid = said
         listFailed = false
     }
@@ -683,6 +693,48 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (account != s) return@launch
                 if (e is AccountError.SignedOut) signedOut(SIGNED_OUT) else devicesSaid = sentence(e)
             }
+        }
+    }
+
+    /**
+     * The artifacts the account shared by link. A list that does not load
+     * leaves the one on screen: the group is an extra, not what the screen is for.
+     */
+    fun loadShares() {
+        val s = account ?: return
+        if (demo != null) return
+        val load = ++sharesLoad
+        viewModelScope.launch {
+            try {
+                val list = io { AccountClient(s.host).sharedArtifacts(s.token) }
+                if (account == s && sharesLoad == load) shares = list
+            } catch (e: AccountError) {
+                if (account == s && e is AccountError.SignedOut) signedOut(SIGNED_OUT)
+            }
+        }
+    }
+
+    /** Stops sharing an artifact: its link stops working for everyone. */
+    fun stopSharing(share: SharedArtifact) {
+        val s = account ?: return
+        val index = shares.indexOfFirst { it.id == share.id }
+        shares = shares.filter { it.id != share.id }
+        if (demo != null) return
+        // A list that was loading still has the row; it must not bring it back.
+        sharesLoad++
+        viewModelScope.launch {
+            try {
+                io { AccountClient(s.host).stopSharing(s.token, share.id) }
+            } catch (e: AccountError) {
+                if (account != s) return@launch
+                if (e is AccountError.SignedOut) return@launch signedOut(SIGNED_OUT)
+                // The link still works, so the row comes back even when the list below does not load.
+                if (shares.none { it.id == share.id }) {
+                    shares = shares.toMutableList().apply { add(index.coerceIn(0, size), share) }
+                }
+                notice = "Could not stop sharing ${share.title}. Try again."
+            }
+            loadShares()
         }
     }
 
@@ -1391,6 +1443,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         machines = Demo.machines(now)
         machinesLoaded = true
         devices = Demo.devices(now)
+        shares = Demo.shares(now)
         knowsMuting = true
         if (openFirst) pick(machines.first())
     }
