@@ -226,16 +226,31 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues 
 
 ## License
 
-Arakun is free software under the [GNU Affero General Public License v3.0](LICENSE)
-(AGPL-3.0-only). Arakun holds the copyright and offers commercial licenses.
-Contributions require signing the [CLA](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md).
-Third-party notices are in [NOTICE](NOTICE).
+Arakun comes under two licenses. Everything outside `cloud/` is open source; Arakun's
+cloud in `cloud/` is source-available, not open source.
 
-Arakun's cloud in [`cloud/`](cloud/) (the cloud Worker with the relay and sign-in,
-the admin panel and the cloud machine container image) has its own license, the
-[PolyForm Noncommercial License 1.0.0](cloud/LICENSE): you may use, change and share
-it for noncommercial purposes, and only Arakun may sell it or offer it as a paid or
-hosted service. The app, `arakun-server` and the phone page stay AGPL-3.0.
+| Part | Where | License |
+|---|---|---|
+| The app, `arakun-server`, the phone page, the iOS and Android apps, the artifact kit, the docs and tools | everything outside `cloud/` | [AGPL-3.0-only](LICENSE), open source |
+| Arakun's cloud: the cloud Worker (relay, sign-in, teams, cloud machines), the admin panel, the artifact share server and the cloud machine image | [`cloud/`](cloud/) | [PolyForm Noncommercial 1.0.0](cloud/LICENSE), source-available |
+
+What that means for you:
+
+- **The app** you may use, change and share for any purpose, commercial ones too. If
+  you share a changed version, or run one that people use over a network, you must
+  offer them its source under AGPL-3.0.
+- **The cloud** you may read, run, change and share for noncommercial purposes only.
+  Selling it, or offering it as a paid or hosted service, needs a commercial license
+  from Arakun.
+- **The two don't mix:** code is not copied between `cloud/` and the rest of the
+  repository. The source files in `cloud/` start with an SPDX line that names
+  their license.
+- **Third-party code, icons and fonts** keep their own licenses; they are listed in
+  [NOTICE](NOTICE).
+
+Arakun holds the copyright and offers commercial licenses for both parts.
+Contributors sign the [CLA](CLA.md) on their first pull request; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 <div align="center">
 <br>
