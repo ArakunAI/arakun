@@ -364,6 +364,47 @@ pub fn list_prs(dir: &Path) -> Result<Vec<Pr>> {
     )
 }
 
+/// A pull request where only its branch matters.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BranchPr {
+    head_ref_name: String,
+}
+
+/// The branches of pull requests in `state`, the latest `limit`.
+fn pr_branches(dir: &Path, state: &str, limit: &str) -> Result<Vec<String>> {
+    let prs: Vec<BranchPr> = gh_json(
+        dir,
+        &[
+            "pr",
+            "list",
+            "--state",
+            state,
+            "-L",
+            limit,
+            "--json",
+            "headRefName",
+        ],
+    )?;
+    Ok(prs.into_iter().map(|p| p.head_ref_name).collect())
+}
+
+/// The branches of the latest merged or closed pull requests (gh's `closed`
+/// takes in merged ones too) with no open one now. Every open branch is read,
+/// not just the page `list_prs` keeps: an older open pull request missing
+/// from it would make its session look done.
+pub fn list_ended_prs(dir: &Path) -> Result<Vec<String>> {
+    let closed = pr_branches(dir, "closed", "100")?;
+    let open = pr_branches(dir, "open", "1000")?;
+    Ok(still_ended(closed, &open))
+}
+
+/// `closed` without the branches that have an open pull request again.
+fn still_ended(mut closed: Vec<String>, open: &[String]) -> Vec<String> {
+    closed.retain(|b| !open.contains(b));
+    closed
+}
+
 /// What landed between a green commit and a failing one, from the local clone.
 fn since_green(dir: &Path, green: &Run, failing: &Run) -> SinceGreen {
     let mut s = SinceGreen {
@@ -974,6 +1015,9 @@ pub struct Repo {
     detail_at: HashMap<u64, Instant>,
     /// Open pull requests, and when they were read.
     pub prs: Vec<Pr>,
+    /// Branches of the latest merged or closed pull requests with no open
+    /// one, read with `prs`.
+    pub ended: Vec<String>,
     prs_at: Option<Instant>,
     /// Branches pushed from arakun whose CI hasn't shown up yet, and when.
     expected: HashMap<String, u64>,
@@ -1102,6 +1146,13 @@ impl Repo {
 
     pub fn pr_of(&self, branch: &str) -> Option<&Pr> {
         self.prs.iter().find(|p| p.head_ref_name == branch)
+    }
+
+    /// `branch`'s pull request was merged or closed, and none is open for
+    /// it now: a branch can get a new one after the last closed. `prs` is
+    /// checked too, in case it was read after `ended`.
+    pub fn pr_ended(&self, branch: &str) -> bool {
+        self.pr_of(branch).is_none() && self.ended.iter().any(|b| b == branch)
     }
 
     /// Durations of the workflow's finished runs that passed or failed, oldest
@@ -1251,13 +1302,15 @@ impl Ci {
         let root = root.to_path_buf();
         cx.spawn(async move |this, cx| {
             let dir = root.clone();
-            let (result, prs) = cx
+            let (result, prs, ended) = cx
                 .background_spawn(crate::guard::task(async move {
                     let runs = list_runs(&dir);
-                    let prs = (want_prs && runs.is_ok())
-                        .then(|| list_prs(&dir).ok())
-                        .flatten();
-                    (runs, prs)
+                    let want = want_prs && runs.is_ok();
+                    let prs = want.then(|| list_prs(&dir).ok()).flatten();
+                    // Only after the open read worked: `prs_at` holds off the
+                    // next read only then.
+                    let ended = prs.as_ref().and_then(|_| list_ended_prs(&dir).ok());
+                    (runs, prs, ended)
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -1269,6 +1322,9 @@ impl Ci {
                 if let Some(prs) = prs {
                     repo.prs = prs;
                     repo.prs_at = Some(Instant::now());
+                }
+                if let Some(ended) = ended {
+                    repo.ended = ended;
                 }
                 match result {
                     Ok(runs) => {
@@ -1672,6 +1728,28 @@ mod tests {
         assert_eq!(p.matches("Run: ").count(), 1, "{p}");
         assert!(p.ends_with("Don't push."));
         assert!(retry_prompt(&repo.runs[0], None, 1, 3).contains("gh run view 4 --log-failed"));
+    }
+
+    #[test]
+    fn a_pull_request_ended_only_while_none_is_open_for_its_branch() {
+        let json =
+            r#"[{"headRefName":"feat","isDraft":false,"number":12,"title":"Feat","url":"u"}]"#;
+        let repo = Repo {
+            prs: serde_json::from_str(json).unwrap(),
+            ended: vec!["feat".into(), "old".into()],
+            ..Default::default()
+        };
+        assert!(repo.pr_ended("old"));
+        // Closed once, open again: still in the works.
+        assert!(!repo.pr_ended("feat"));
+        assert!(!repo.pr_ended("new"));
+    }
+
+    #[test]
+    fn a_branch_open_again_beyond_the_first_page_is_not_ended() {
+        let closed = vec!["old".to_string(), "back".to_string()];
+        let open = ["back".to_string()];
+        assert_eq!(still_ended(closed, &open), ["old"]);
     }
 
     #[test]
