@@ -1117,6 +1117,7 @@ impl Shell {
                 View::Runs => Tint::Green,
                 View::Branches => Tint::Violet,
                 View::Memory => Tint::Amber,
+                #[cfg(feature = "cloudflare")]
                 View::Cloudflare => Tint::Amber,
                 View::Phone => Tint::Teal,
                 View::Servers => Tint::Teal,

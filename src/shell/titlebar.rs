@@ -853,6 +853,7 @@ impl Shell {
             TabKind::GitHub => icon("github", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
+            #[cfg(feature = "cloudflare")]
             TabKind::Cloudflare => icon("internet", 14.)
                 .text_color(theme::content())
                 .into_any_element(),

@@ -20,6 +20,7 @@ impl Shell {
     pub(super) fn subnav_lines(&self, view: View, cx: &App) -> Vec<Line> {
         match view {
             View::Marketplace => self.views.extensions.read(cx).nav(),
+            #[cfg(feature = "cloudflare")]
             View::Cloudflare => self.views.cloudflare.read(cx).nav(),
             _ => Vec::new(),
         }
@@ -36,6 +37,7 @@ impl Shell {
     /// What a click on one of `view`'s pages does.
     pub(super) fn subnav_pick(&self, view: View) -> Pick {
         let extensions = self.views.extensions.downgrade();
+        #[cfg(feature = "cloudflare")]
         let cloudflare = self.views.cloudflare.downgrade();
         Rc::new(move |key: &SharedString, _, cx: &mut App| {
             let key = key.to_string();
@@ -43,6 +45,7 @@ impl Shell {
                 View::Marketplace => {
                     let _ = extensions.update(cx, |v, cx| v.pick_nav(&key, cx));
                 }
+                #[cfg(feature = "cloudflare")]
                 View::Cloudflare => {
                     let _ = cloudflare.update(cx, |v, cx| v.pick_nav(&key, cx));
                 }
@@ -108,6 +111,7 @@ impl Shell {
 fn tab_subnav_view(kind: &TabKind) -> Option<View> {
     match kind {
         TabKind::Marketplace => Some(View::Marketplace),
+        #[cfg(feature = "cloudflare")]
         TabKind::Cloudflare => Some(View::Cloudflare),
         _ => None,
     }

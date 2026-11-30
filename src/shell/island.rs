@@ -72,6 +72,7 @@ pub(super) enum Open {
     /// A CoderSpace task, by id.
     #[cfg(feature = "coderlabs")]
     Task(String),
+    #[cfg(feature = "cloudflare")]
     Cloudflare,
     Usage,
     /// The page that says how to install an agent's CLI, in the system browser.
@@ -114,6 +115,7 @@ impl Open {
             Open::Pilot(id) => format!("open:pilot:{id}").into(),
             #[cfg(feature = "coderlabs")]
             Open::Task(id) => format!("open:task:{id}").into(),
+            #[cfg(feature = "cloudflare")]
             Open::Cloudflare => "open:cloudflare".into(),
             Open::Usage => "open:usage".into(),
             Open::Install(kind) => format!("open:install:{}", kind.id()).into(),
@@ -170,6 +172,7 @@ impl Open {
             ("pilot", id) if !id.is_empty() => Some(Open::Pilot(id.to_string())),
             #[cfg(feature = "coderlabs")]
             ("task", id) if !id.is_empty() => Some(Open::Task(id.to_string())),
+            #[cfg(feature = "cloudflare")]
             ("cloudflare", "") => Some(Open::Cloudflare),
             ("usage", "") => Some(Open::Usage),
             ("install", id) => crate::agent::AgentKind::parse(id).map(Open::Install),
@@ -389,6 +392,7 @@ impl Shell {
                 self.open_tasks_tab(window, cx);
                 self.tasks_view.update(cx, |v, cx| v.select_task(&id, cx));
             }
+            #[cfg(feature = "cloudflare")]
             Some(Open::Cloudflare) => self.open_cloudflare_tab(window, cx),
             Some(Open::Usage) => self.open_usage_tab(window, cx),
             Some(Open::Install(kind)) => cx.open_url(kind.install_url()),
@@ -1001,6 +1005,7 @@ mod tests {
             Open::Pilot("brief-95-40a1b2c".into()),
             #[cfg(feature = "coderlabs")]
             Open::Task("tsk_9".into()),
+            #[cfg(feature = "cloudflare")]
             Open::Cloudflare,
             Open::Usage,
             Open::Install(crate::agent::AgentKind::Droid),

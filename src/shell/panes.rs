@@ -607,6 +607,7 @@ impl Shell {
             TabKind::Branches => self.open_branches_tab(window, cx),
             TabKind::GitHub => self.open_github_tab(window, cx),
             TabKind::Memory => self.open_memory_tab(window, cx),
+            #[cfg(feature = "cloudflare")]
             TabKind::Cloudflare => self.open_cloudflare_tab(window, cx),
             #[cfg(feature = "posthog")]
             TabKind::PostHog => self.open_posthog_tab(window, cx),
