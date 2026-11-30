@@ -12,6 +12,7 @@ use crate::ci::Ci;
 use crate::cloudflare_view::CloudflareView;
 use crate::doop_view::DoopView;
 use crate::extensions_view::ExtensionsView;
+#[cfg(feature = "gallery")]
 use crate::gallery_view::GalleryView;
 use crate::github::GitHub;
 use crate::github::pilot::Pilot;
@@ -39,6 +40,7 @@ pub(super) struct TabViews {
     pub phone: Entity<PhoneView>,
     pub servers: Entity<ServersView>,
     pub usage: Entity<UsageView>,
+    #[cfg(feature = "gallery")]
     pub gallery: Entity<GalleryView>,
     pub artifacts: Entity<ArtifactsView>,
     _subs: Vec<Subscription>,
@@ -66,6 +68,7 @@ impl TabViews {
         let phone = cx.new(PhoneView::new);
         let servers = cx.new(ServersView::new);
         let usage = cx.new(UsageView::new);
+        #[cfg(feature = "gallery")]
         let gallery = cx.new(GalleryView::new);
         let artifacts = cx.new(|cx| ArtifactsView::new(teams.clone(), cx));
         let subs = vec![
@@ -178,6 +181,7 @@ impl TabViews {
             phone,
             servers,
             usage,
+            #[cfg(feature = "gallery")]
             gallery,
             artifacts,
             _subs: subs,
@@ -199,6 +203,7 @@ impl TabViews {
             TabKind::Phone => self.phone.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Servers => self.servers.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Usage => self.usage.update(cx, |v, cx| v.focus(window, cx)),
+            #[cfg(feature = "gallery")]
             TabKind::Gallery => self.gallery.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Artifacts => self.artifacts.update(cx, |v, cx| v.focus(window, cx)),
             _ => {}

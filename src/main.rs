@@ -42,6 +42,7 @@ mod draft;
 mod env_name;
 mod extensions_view;
 mod flags;
+#[cfg(feature = "gallery")]
 mod gallery_view;
 mod git_dialogs;
 mod git_watch;

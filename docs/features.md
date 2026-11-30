@@ -1342,9 +1342,10 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   ticked, since it replaces the whole layout. Pins are not part of a layout: they stay
   your own. Import also takes a color scheme line (`arakun:palette/v1:…`) or a sidebar layout
   copied before looks existed.
-- **Design system.** The card at the foot of the panel opens the Design system tab:
-  every color, type style and component, live, so a change can be judged on all of
-  them at once.
+- **Design system.** In a build for working on Arakun (the `gallery` feature, see
+  [CONTRIBUTING.md](../CONTRIBUTING.md#optional-parts)), the card at the foot of the
+  panel opens the Design system tab: every color, type style and component, live, so
+  a change can be judged on all of them at once. Releases leave it out.
 
 ## Token use from the command line
 

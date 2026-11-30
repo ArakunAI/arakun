@@ -20,7 +20,8 @@ powershell -ExecutionPolicy Bypass -File tools\setup-dev.ps1 -Yes -Relay   # Win
 If it says sudo needs a password, ask the user to run the command it prints. In Claude
 Code on the web, `.claude/settings.json` runs it when the session starts, and the log is
 in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is not set). Build without the
-browser (`--no-default-features`), as CI does.
+browser and with the optional parts (`--no-default-features --features extras`), as CI
+does.
 
 ## Tracking work in issues
 
@@ -189,8 +190,8 @@ and fix every warning:
 ```sh
 # Rust changed
 tools/rustfmt.sh --check
-cargo clippy --locked --all-targets --no-default-features -- -D warnings
-cargo test --locked --no-default-features <module>   # only the modules you touched
+cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+cargo test --locked --no-default-features --features extras <module>   # only the modules you touched
 # cloud/ or phone/ changed
 (cd cloud && npm ci && npm run check)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
@@ -252,6 +253,10 @@ request that also fixes the new lints.
   Workspace panel, notice (the glossary under "Words in the interface" in
   CONTRIBUTING.md). `src/words_lint.rs` fails the tests on a retired word.
 - Code for one platform goes behind `cfg(...)`, and the other platforms must still build.
+- A part that is not central sits behind a cargo feature ("Optional parts" in
+  CONTRIBUTING.md; `gallery` is one). Gate everything only that part uses, and add a
+  new feature to `extras`. The build with no optional part must have no warnings; CI
+  runs Clippy on it too.
 - The iOS app (`ios/`): `ios/ArakunKit` must match `core/src/phone` and `phone/` on the
   wire. Pairing credentials stay in the Keychain, never in `UserDefaults` or logs. Views
   take colors, fonts and corners from `ios/Arakun/Theme.swift`. The `-demo` mode stays

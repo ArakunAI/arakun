@@ -23,7 +23,7 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 
 Read the code around you and reuse its components before writing new ones. The
 Design system tab (Settings → Design system → Open) shows every token and
-component. A new reusable component goes in `ui`, and shows up in
+component; it is behind the `gallery` feature, which `--features extras` turns on. A new reusable component goes in `ui`, and shows up in
 `src/gallery_view.rs`.
 
 Screen readers only see what has a role and a label. The kit's controls set
@@ -38,7 +38,7 @@ the count may only go down. Something clickable that is not a control (a
 backdrop that closes a dialog) says why in an `// a11y: …` comment instead.
 
 ```sh
-cargo test --locked --no-default-features --bin arakun a11y_lint
+cargo test --locked --no-default-features --features extras --bin arakun a11y_lint
 ```
 
 `src/design_lint.rs` fails `cargo test` on hand-written text colors, faint
@@ -47,7 +47,7 @@ names, animations with a literal duration and `.repeat()` loops. Run it alone
 while you work:
 
 ```sh
-cargo test --locked --no-default-features design_lint
+cargo test --locked --no-default-features --features extras design_lint
 ```
 
 Fix what it reports with the token it names. Don't add a file to its `EXEMPT`
@@ -77,7 +77,7 @@ clicking by text need `tesseract` (`tools/setup-dev.sh --yes --display`
 installs what is missing).
 
 ```sh
-cargo build --no-default-features
+cargo build --no-default-features --features extras
 ./target/debug/arakun dev start            # this checkout as its project
 ./target/debug/arakun dev click "Settings" # by visible text, or x y
 ./target/debug/arakun dev key ctrl-f       # also: type, scroll, move, wait, text

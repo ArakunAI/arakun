@@ -33,7 +33,7 @@ pre-commit:
     # artifacts-kit/dist with the artifacts that ship.
     - name: clippy
       glob: &rust ["*.rs", "src/*", "core/*", "examples/*", "assets/*", "phone/**/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
-      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
 
     # npx would download an unrelated `tsc` package if node_modules is missing.
     # npm ci again when the lockfile is newer than the install, as after
@@ -54,7 +54,7 @@ pre-push:
   jobs:
     - name: cargo-test
       glob: *rust
-      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo test --locked --no-default-features
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo test --locked --no-default-features --features extras
 
     - name: cloud-tests
       glob: *cloud

@@ -2706,6 +2706,7 @@ impl Shell {
     }
 
     /// Opens (or focuses) the Design system tab of the visible environment.
+    #[cfg(feature = "gallery")]
     fn open_gallery_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
             self.pick_project_for("The Design system tab", Self::open_gallery_tab, window, cx);
@@ -3427,6 +3428,7 @@ impl Shell {
                             this.panel.customize_tab = *tab;
                             cx.notify();
                         }
+                        #[cfg(feature = "gallery")]
                         CustomizeEvent::OpenGallery => this.open_gallery_tab(window, cx),
                         CustomizeEvent::Grays(g) => {
                             theme::set_grays(*g);
@@ -4456,6 +4458,7 @@ impl Shell {
                 self.teams_view.update(cx, |v, cx| v.set_project(dir, cx));
                 self.teams_view.clone().into_any_element()
             }
+            #[cfg(feature = "gallery")]
             Some(TabKind::Gallery) => self.views.gallery.clone().into_any_element(),
             Some(TabKind::Artifacts) => {
                 // Follows the visible environment, also for a tab restored at
