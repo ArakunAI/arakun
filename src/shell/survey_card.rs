@@ -15,7 +15,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 /// A debug build can skip the waits and the consent check with
 /// `ARAKUN_SURVEY_NOW=1`, to see the card (`arakun dev` never has consent).
 fn debug_skip() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("ARAKUN_SURVEY_NOW").is_some()
+    cfg!(debug_assertions) && crate::env_flag::on("ARAKUN_SURVEY_NOW")
 }
 
 /// What the card's clock knows.

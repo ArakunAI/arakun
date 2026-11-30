@@ -394,7 +394,7 @@ fn from_override(var: &str) -> Option<Result<LaunchSpec>> {
 /// Droid speaks its own `stream-jsonrpc` protocol unless `ARAKUN_DROID_ACP` asks
 /// for the old ACP bridge (`droid exec --output-format acp`).
 pub fn droid_native() -> bool {
-    !std::env::var_os("ARAKUN_DROID_ACP").is_some_and(|v| !v.is_empty() && v != "0")
+    !crate::env_flag::on("ARAKUN_DROID_ACP")
 }
 
 pub fn droid_bin() -> Result<PathBuf> {
@@ -728,7 +728,7 @@ const OPENCODE_MODELS: &[(&str, &[&str])] = &[
 
 /// `ARAKUN_OPENCODE_ALL_MODELS` lifts the pin.
 pub fn opencode_all_models() -> bool {
-    std::env::var_os("ARAKUN_OPENCODE_ALL_MODELS").is_some_and(|v| !v.is_empty() && v != "0")
+    crate::env_flag::on("ARAKUN_OPENCODE_ALL_MODELS")
 }
 
 /// The pinned models as OpenCode names them, `provider/model`; the provider

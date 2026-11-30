@@ -487,7 +487,7 @@ mod tests {
         ] {
             let err = parse_connect(&args.map(String::from)).unwrap_err();
             assert!(
-                err.contains("ARAKUN_PILOT") && !err.contains("secret"),
+                err.contains("ARAKUN_PILOT_") && !err.contains("secret"),
                 "{err}"
             );
         }

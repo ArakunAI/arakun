@@ -153,11 +153,11 @@ fn idle_tick() -> Option<Duration> {
 
 fn debug() -> bool {
     static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DEBUG.get_or_init(|| std::env::var_os("ARAKUN_BROWSER_DEBUG").is_some())
+    *DEBUG.get_or_init(|| crate::env_flag::on("ARAKUN_BROWSER_DEBUG"))
 }
 
 pub fn timing() -> bool {
-    std::env::var_os("ARAKUN_TIMING").is_some()
+    crate::env_flag::on("ARAKUN_TIMING")
 }
 
 /// Starts CEF if it is not running yet. Must run on the main thread.

@@ -1,10 +1,10 @@
 // The code shared with `arakun-server` and the examples (core/), named as if it were here.
 use arakun_core::{
     accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
-    explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input, island,
-    mascot, password_manager, paths, phone, platform, poll, private_socket, redact, schedule,
-    secret, secret_store, secrets, server, settings, signals, terminal, theme, ui, when, widget,
-    zoom,
+    env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input,
+    island, mascot, password_manager, paths, phone, platform, poll, private_socket, redact,
+    schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme, ui, when,
+    widget, zoom,
 };
 #[cfg(test)]
 mod a11y_lint;
@@ -304,7 +304,7 @@ fn main() {
         if !(cfg!(target_os = "macos") && dev::size().is_some()) {
             cx.activate(true);
         }
-        if std::env::var_os("ARAKUN_TIMING").is_some() {
+        if env_flag::on("ARAKUN_TIMING") {
             eprintln!("arakun: window opened in {:?}", started.elapsed());
         }
     });

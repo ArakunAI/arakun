@@ -109,7 +109,7 @@ impl Demo {
 }
 
 fn log(what: std::fmt::Arguments, cx: &mut Context<Demo>) {
-    if std::env::var_os("ARAKUN_DEMO_EVENTS").is_some() {
+    if arakun_core::env_flag::on("ARAKUN_DEMO_EVENTS") {
         eprintln!("browser_demo: {what}");
     }
     cx.notify();
@@ -234,7 +234,7 @@ fn main() {
             .unwrap();
             cx.on_window_closed(|cx, _| cx.quit()).detach();
             cx.activate(true);
-            if std::env::var_os("ARAKUN_TIMING").is_some() {
+            if arakun_core::env_flag::on("ARAKUN_TIMING") {
                 eprintln!("browser_demo: window opened in {:?}", started.elapsed());
             }
         });

@@ -2482,7 +2482,7 @@ mod tests {
         if doc[start..end] == want {
             return;
         }
-        if std::env::var_os("ARAKUN_BLESS").is_some() {
+        if crate::env_flag::on("ARAKUN_BLESS") {
             std::fs::write(&path, format!("{}{want}{}", &doc[..start], &doc[end..])).unwrap();
             return;
         }
