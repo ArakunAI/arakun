@@ -112,10 +112,10 @@ fn env_choice(do_not_track: Option<&str>, arakun: Option<&str>) -> EnvChoice {
     {
         return EnvChoice::Off;
     }
-    match arakun.map(norm).as_deref() {
-        Some("0" | "off" | "false" | "no") => EnvChoice::Off,
-        Some("1" | "on" | "true" | "yes") => EnvChoice::On,
-        _ => EnvChoice::Unset,
+    match arakun.and_then(crate::env_flag::parse) {
+        Some(false) => EnvChoice::Off,
+        Some(true) => EnvChoice::On,
+        None => EnvChoice::Unset,
     }
 }
 

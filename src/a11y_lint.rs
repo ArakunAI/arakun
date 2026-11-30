@@ -523,7 +523,7 @@ fn clickable_elements_have_a_role() {
     }
 
     let path = root.join(BASELINE);
-    if std::env::var_os("ARAKUN_BLESS").is_some() {
+    if crate::env_flag::on("ARAKUN_BLESS") {
         let mut out = String::from(
             "# Clickable elements without a role, per file (see src/a11y_lint.rs).\n\
              # Only ever lower these: give the element a role instead.\n",

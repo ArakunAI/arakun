@@ -1061,7 +1061,7 @@ impl GitHub {
 
     /// `ARAKUN_GITHUB=off`: nothing is read (tests, screenshots of a dev build).
     pub fn disabled() -> bool {
-        std::env::var("ARAKUN_GITHUB").is_ok_and(|v| v == "off")
+        crate::env_flag::off("ARAKUN_GITHUB")
     }
 
     /// The unread threads inside the focus: what "Mark all read" marks.

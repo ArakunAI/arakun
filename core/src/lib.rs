@@ -13,6 +13,7 @@ pub mod cli;
 pub mod clone_source;
 pub mod cloud;
 pub mod durable;
+pub mod env_flag;
 pub mod explorer;
 pub mod fetch;
 pub mod frame_timer;

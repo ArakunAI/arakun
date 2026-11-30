@@ -2472,7 +2472,7 @@ fn bars(t: f32, color: gpui::Hsla, speed: f32, level: Option<f32>, n: usize) -> 
 /// the user's clicks on their own island don't land on it.
 fn passthrough() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("ARAKUN_ISLAND_PASSTHROUGH").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| crate::env_flag::on("ARAKUN_ISLAND_PASSTHROUGH"))
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {

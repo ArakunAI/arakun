@@ -20,7 +20,7 @@ const MATCH: &str = "type='method_call',interface='org.freedesktop.Notifications
 /// Watches on its own thread; `notice` gets each card to show.
 pub fn start(notice: impl Fn(Alert) + Send + 'static) {
     let apps = std::env::var("ARAKUN_NOTICES").unwrap_or_else(|_| APPS.into());
-    if apps.trim() == "0" {
+    if crate::env_flag::parse(&apps) == Some(false) {
         return;
     }
     let apps: Vec<String> = apps

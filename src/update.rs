@@ -170,12 +170,10 @@ pub fn automatic() -> bool {
         && crate::dev::size().is_none()
 }
 
-/// `ARAKUN_UPDATES=0` (or `off`, `false`, `no`): no checks this run, whatever
+/// `ARAKUN_UPDATES=0` (or any word [`crate::env_flag`] reads as off): no checks this run, whatever
 /// Settings holds. Settings says so beside the switch.
 pub fn forced_off() -> Option<crate::settings::Forced> {
-    crate::settings::forced("ARAKUN_UPDATES", |v| {
-        matches!(v, "0" | "off" | "false" | "no").then_some(false)
-    })
+    crate::settings::forced("ARAKUN_UPDATES", crate::settings::off_only)
 }
 
 /// Turns the automatic checks on or off and remembers it.

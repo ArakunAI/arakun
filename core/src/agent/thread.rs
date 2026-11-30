@@ -4848,7 +4848,7 @@ pub(super) fn retry_label(title: &str) -> String {
 }
 
 fn log_note(line: &str) {
-    if std::env::var_os("ARAKUN_ACP_TRACE").is_some() {
+    if crate::env_flag::on("ARAKUN_ACP_TRACE") {
         eprintln!("acp: {line}");
     }
 }

@@ -1297,7 +1297,7 @@ pub fn frame_rate() -> i32 {
 /// on Wayland, which ignores a fractional UI scale. With it CEF sends no CPU frames for the
 /// page, so a frame the window cannot import shows nothing.
 pub fn gpu_frames() -> bool {
-    cfg!(target_os = "linux") && std::env::var("ARAKUN_BROWSER_GPU").is_ok_and(|v| v == "1")
+    cfg!(target_os = "linux") && crate::env_flag::on("ARAKUN_BROWSER_GPU")
 }
 
 /// Opens Chromium's DevTools for the page in a window of its own. DevTools talks to the

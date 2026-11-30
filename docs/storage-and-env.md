@@ -154,6 +154,14 @@ treat it like the files the agent worked on before you share it.
 
 ## Environment variables
 
+A variable that turns something on or off takes `1`, `on`, `true` or `yes` for on and
+`0`, `off`, `false` or `no` for off, in any case. Any other value is the same as not
+setting it. The tables below say `1` and `0` (or `off` where that reads better).
+`ARAKUN_NOTIFY`, `ARAKUN_AGENT_HINT`, `ARAKUN_UPDATES`, `ARAKUN_CI`, `ARAKUN_GITHUB`,
+`ARAKUN_NOTICES` and `ARAKUN_KEEP_WARM` only turn something off: an on word does
+nothing, and Settings or the default decides.
+A test fails when the code reads an `ARAKUN_` variable these tables leave out.
+
 ### Settings
 
 | Variable | What it does |
@@ -184,11 +192,11 @@ treat it like the files the agent worked on before you share it.
 | `ARAKUN_CLAUDE_ACP` | A command that starts another Claude Code adapter instead of the one installed with npm. |
 | `ARAKUN_CODEX_ACP` | A command that starts another Codex adapter instead of the one installed with npm. |
 | `ARAKUN_DROID_BIN` | Another `droid` binary. |
-| `ARAKUN_DROID_ACP` | Any value but empty or `0` runs Droid over ACP instead of its own protocol. |
+| `ARAKUN_DROID_ACP` | `1` runs Droid over ACP instead of its own protocol. |
 | `ARAKUN_DROID` | With `ARAKUN_DROID_ACP`, a command that starts Droid instead. |
 | `ARAKUN_OPENCODE_BIN` | Another `opencode` binary. |
 | `ARAKUN_OPENCODE_ACP` | A command that starts OpenCode instead. |
-| `ARAKUN_OPENCODE_ALL_MODELS` | Any value but empty or `0` lists every OpenCode provider and model, not only the pinned few. |
+| `ARAKUN_OPENCODE_ALL_MODELS` | `1` lists every OpenCode provider and model, not only the pinned few. |
 | `ARAKUN_OPENCODE_AUTH` | OpenCode's credentials file (an absolute path), when it is not in the usual place. |
 | `ARAKUN_DEVIN_BIN` | Another `devin` binary. |
 | `ARAKUN_DEVIN_ACP` | A command that starts Devin instead of `devin acp`. |
@@ -217,7 +225,7 @@ These need the default `browser` cargo feature.
 | `ARAKUN_BROWSER_FPS` | Frames per second for pages, 1 to 360. Default: the display's refresh rate. |
 | `ARAKUN_BROWSER_GPU` | Linux: `1` hands page frames over on the GPU (DMA-BUF). |
 | `ARAKUN_BROWSER_IDLE_MS` | How often a visible page is polled, in milliseconds. Default: 33. |
-| `ARAKUN_BROWSER_DEBUG` | Logs CEF's message pump to stderr. |
+| `ARAKUN_BROWSER_DEBUG` | `1` logs CEF's message pump to stderr. |
 
 ### Install scripts
 
@@ -229,15 +237,15 @@ These need the default `browser` cargo feature.
 
 | Variable | What it does |
 |---|---|
-| `ARAKUN_ACP_TRACE` | Prints every message between Arakun and its agents to stderr (see [Logs](#logs)). |
-| `ARAKUN_TIMING` | Prints startup and browser timings to stderr. |
-| `ARAKUN_CRASH_MARKER` | Lets a debug build leave the crash marker, to try the crash notice. |
-| `ARAKUN_SURVEY_NOW` | Debug builds: shows the survey card at once. |
+| `ARAKUN_ACP_TRACE` | `1` prints every message between Arakun and its agents to stderr (see [Logs](#logs)). |
+| `ARAKUN_TIMING` | `1` prints startup and browser timings to stderr. |
+| `ARAKUN_CRASH_MARKER` | `1` lets a debug build leave the crash marker, to try the crash notice. |
+| `ARAKUN_SURVEY_NOW` | Debug builds: `1` shows the survey card at once. |
 | `ARAKUN_ISLAND_SOCKET` | Another island socket, for a test island. |
 | `ARAKUN_ISLAND_PASSTHROUGH` | `1` lets clicks pass through a test island. |
-| `ARAKUN_DEMO_EVENTS` | Prints browser events in the `browser_demo` example. |
+| `ARAKUN_DEMO_EVENTS` | `1` prints browser events in the `browser_demo` example. |
 | `ARAKUN_TERM_CMD` | The command the `terminal_demo` example runs instead of the shell. |
-| `ARAKUN_TERM_DOCK` | Shows the `terminal_demo` example as a dock. |
+| `ARAKUN_TERM_DOCK` | `1` shows the `terminal_demo` example as a dock. |
 
 ### Set when Arakun is built
 
@@ -269,7 +277,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 
 | Variable | What it does |
 |---|---|
-| `ARAKUN_BLESS` | Makes tests write the generated tables in the docs (files, shortcuts, commands) and the accessibility baseline instead of failing. |
+| `ARAKUN_BLESS` | `1` makes tests write the generated tables in the docs (files, shortcuts, commands) and the accessibility baseline instead of failing. |
 | `ARAKUN_LINEAR_FIXTURE`, `ARAKUN_POSTHOG_FIXTURE`, `ARAKUN_DOOP_FIXTURE` | A JSON file of made-up answers for that tab, read only by a test Arakun. |
 | `ARAKUN_USAGE_FIXTURE` | A JSON file that stands in for Factory's usage API. |
 | `ARAKUN_PILOT_BOARD` | A board file to read instead of the arakun-pilot Worker. |

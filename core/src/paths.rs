@@ -293,7 +293,7 @@ mod tests {
         if text[start..end] == want {
             return;
         }
-        if std::env::var_os("ARAKUN_BLESS").is_some() {
+        if crate::env_flag::on("ARAKUN_BLESS") {
             std::fs::write(&path, format!("{}{want}{}", &text[..start], &text[end..])).unwrap();
             return;
         }

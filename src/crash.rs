@@ -68,7 +68,7 @@ fn enabled() -> bool {
         cfg!(test),
         cfg!(debug_assertions),
         crate::dev::size().is_some(),
-        std::env::var_os("ARAKUN_CRASH_MARKER").is_some(),
+        crate::env_flag::on("ARAKUN_CRASH_MARKER"),
     )
 }
 

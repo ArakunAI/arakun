@@ -1175,7 +1175,7 @@ impl Ci {
     }
 
     pub fn disabled() -> bool {
-        std::env::var("ARAKUN_CI").is_ok_and(|v| v == "off")
+        crate::env_flag::off("ARAKUN_CI")
     }
 
     /// The projects to follow (main checkout → every checkout); new ones are read now.
