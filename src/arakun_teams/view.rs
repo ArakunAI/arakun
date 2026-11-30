@@ -382,6 +382,11 @@ struct Waiting {
 impl EventEmitter<TeamsViewEvent> for TeamsView {}
 
 impl TeamsView {
+    /// The Teams client the tab draws, for paired phones to read through.
+    pub fn hub(&self) -> Entity<Hub> {
+        self.hub.clone()
+    }
+
     pub fn new(teams: Entity<Teams>, cx: &mut Context<Self>) -> Self {
         let hub = cx.new(|cx| Hub::new(teams.clone(), cx));
         let team_name = cx.new(|cx| TextInput::new("Arakun", cx));
