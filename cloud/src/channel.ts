@@ -237,11 +237,16 @@ export class Channel extends DurableObject<Env> {
   /// without an await in between: an older report that succeeds late never
   /// clears the retry of a newer one, and a failure while a retry waits keeps
   /// its backoff rather than starting it again.
-  private async reportHead(teamId: string, channelId: string, fromAlarm = false): Promise<void> {
+  ///
+  /// `from` is the account whose message this report follows, so the team's
+  /// object tells the other members' phones. A retry tells no phone: by then
+  /// the moment has passed, and the sender is not known.
+  private async reportHead(teamId: string, channelId: string, fromAlarm = false, from?: number): Promise<void> {
     const head = this.head();
     if (!head) return;
     try {
-      await this.env.EVENTS.get(this.env.EVENTS.idFromName(`team:${teamId}`)).head(channelId, head.seq, head.at);
+      const events = this.env.EVENTS.get(this.env.EVENTS.idFromName(`team:${teamId}`));
+      await events.head(channelId, head.seq, head.at, from === undefined ? undefined : { teamId, from });
       // A retry left is for a newer head, and keeps its alarm.
       this.sql.exec("DELETE FROM head_retry WHERE seq <= ?", head.seq);
     } catch (e) {
@@ -441,7 +446,7 @@ export class Channel extends DurableObject<Env> {
         // closing
       }
     }
-    this.ctx.waitUntil(this.reportHead(who.teamId, who.channelId));
+    this.ctx.waitUntil(this.reportHead(who.teamId, who.channelId, false, who.accountId));
   }
 
   /// Makes a socket count toward presence (`on`) or not, for a client that

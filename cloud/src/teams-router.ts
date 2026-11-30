@@ -17,6 +17,7 @@ import { linear } from "./linear";
 import { signInMethods } from "./sign_in_methods";
 import { machines } from "./machines";
 import { notices } from "./notices";
+import { phonePush } from "./phone_push";
 import { push } from "./push";
 import { teams } from "./teams";
 import { webAuthCallback, webAuthStart } from "./web_auth";
@@ -136,6 +137,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (notice) return notice;
     const pushed = await push(request, env, url);
     if (pushed) return pushed;
+    const subscribed = await phonePush(request, env, url);
+    if (subscribed) return subscribed;
     const linked = await linear(request, env, url, ctx);
     if (linked) return linked;
     const answer = await teams(request, env, url);
