@@ -94,16 +94,16 @@ fi
 case $pm in
   apt) pkgs="build-essential pkg-config git curl ca-certificates
     libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
-    libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev"
+    libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev libturbojpeg0-dev"
     display_pkgs="xvfb tesseract-ocr" ;;
   # libX11-devel has x11-xcb.pc; vulkan-loader-devel pulls in vulkan-headers.
   dnf) pkgs="gcc gcc-c++ make pkgconf-pkg-config git curl ca-certificates
     libxkbcommon-devel libxkbcommon-x11-devel wayland-devel libX11-devel libxcb-devel
-    fontconfig-devel freetype-devel vulkan-loader-devel openssl-devel"
+    fontconfig-devel freetype-devel vulkan-loader-devel openssl-devel turbojpeg-devel"
     display_pkgs="xorg-x11-server-Xvfb tesseract tesseract-langpack-eng" ;;
   pacman) pkgs="base-devel pkgconf git curl
     libxkbcommon libxkbcommon-x11 wayland libxcb fontconfig freetype2
-    vulkan-icd-loader vulkan-headers openssl"
+    vulkan-icd-loader vulkan-headers openssl libjpeg-turbo"
     display_pkgs="xorg-server-xvfb tesseract tesseract-data-eng" ;;
   *) pkgs='' display_pkgs='' ;;
 esac
