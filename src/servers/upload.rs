@@ -25,6 +25,8 @@ const REMEMBERED: usize = 64;
 #[derive(Debug, PartialEq)]
 pub struct Upload {
     pub path: PathBuf,
+    /// The name it is sent under: a smaller copy's extension can differ.
+    pub name: String,
     pub bytes: Vec<u8>,
     /// An image, which every server takes. Any other file only goes to a
     /// server that takes files.
@@ -45,7 +47,9 @@ pub struct Local {
 /// `text` without its mentions of files on this computer, and those files
 /// read: any regular file when the server takes `files`, its images only
 /// otherwise. Only a full path (or one under `~/`) can be a file here: a
-/// relative one names a file in the server's folder.
+/// relative one names a file in the server's folder. A large image goes as
+/// a smaller copy, which the composer starts making when it is attached; one
+/// that can't be made small enough stays a mention.
 pub fn local_files(text: &str, files: bool) -> Local {
     let mut too_large = Vec::new();
     let mut total = 0;
@@ -58,20 +62,50 @@ pub fn local_files(text: &str, files: bool) -> Local {
         if !(image || files) {
             return None;
         }
+        std::fs::metadata(&path).ok()?;
+        let sent = if image {
+            match attach::sendable_image(&path) {
+                Ok(sent) => sent,
+                Err(_) => {
+                    too_large.push(path);
+                    return None;
+                }
+            }
+        } else {
+            path.clone()
+        };
         // The server drops a larger one, so it stays a mention.
-        let len = std::fs::metadata(&path).ok()?.len();
+        let len = std::fs::metadata(&sent).ok()?.len();
         if len > MAX_FILE || total + len > MAX_PROMPT {
             too_large.push(path);
             return None;
         }
-        let bytes = std::fs::read(&path).ok()?;
+        let bytes = std::fs::read(&sent).ok()?;
         total += len;
-        Some(Upload { path, bytes, image })
+        Some(Upload {
+            name: sent_name(&path, &sent),
+            path,
+            bytes,
+            image,
+        })
     });
     Local {
         text,
         files,
         too_large,
+    }
+}
+
+/// The name of `path` with the extension of `sent`, the file that goes in its
+/// place: the server saves an upload under the extension its name has.
+fn sent_name(path: &Path, sent: &Path) -> String {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    match sent.extension().filter(|_| sent != path) {
+        Some(ext) => format!("{stem}.{}", ext.to_string_lossy()),
+        None => path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
     }
 }
 
@@ -106,11 +140,7 @@ pub fn too_large_notice(paths: &[PathBuf]) -> Option<String> {
 /// The `upload` messages that carry `file` to the server as upload `id`.
 pub fn pieces(session: &str, id: &str, file: &Upload) -> Vec<Value> {
     let b64 = base64::engine::general_purpose::STANDARD.encode(&file.bytes);
-    let name = file
-        .path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = &file.name;
     // Base64 is ASCII, so any byte is a place to cut it.
     let chunks: Vec<&str> = if b64.is_empty() {
         vec![""]
@@ -210,11 +240,13 @@ mod tests {
         );
         let shot = Upload {
             path: shot,
+            name: "shot one.png".into(),
             bytes: b"png".to_vec(),
             image: true,
         };
         let log = Upload {
             path: log,
+            name: "server.log".into(),
             bytes: b"boot".to_vec(),
             image: false,
         };
@@ -225,6 +257,33 @@ mod tests {
         assert_eq!(older.files.len(), 1);
         assert!(older.files[0].image);
         assert!(older.text.contains("server.log"));
+    }
+
+    #[test]
+    fn a_large_image_goes_as_a_smaller_copy() {
+        let dir = dir().join("shrink");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Wider than Claude reads, so it goes scaled down.
+        let wide = dir.join("wide.png");
+        image::RgbImage::from_pixel(3200, 100, image::Rgb([200, 10, 10]))
+            .save(&wide)
+            .unwrap();
+        let before = std::fs::read(&wide).unwrap();
+        let local = local_files(&attach::mention(&wide.to_string_lossy()), false);
+        assert_eq!(local.files.len(), 1);
+        let sent = &local.files[0];
+        assert_eq!(
+            (sent.path.as_path(), sent.name.as_str()),
+            (wide.as_path(), "wide.png")
+        );
+        let copy = image::load_from_memory(&sent.bytes).unwrap();
+        assert_eq!(copy.width(), attach::MAX_IMAGE_SIDE);
+        assert_eq!(std::fs::read(&wide).unwrap(), before);
+
+        // A copy of another type is named for it.
+        let photo = Path::new("/p/photo.png");
+        assert_eq!(sent_name(photo, Path::new("/tmp/abc.jpg")), "photo.jpg");
+        assert_eq!(sent_name(photo, photo), "photo.png");
     }
 
     #[test]
@@ -268,6 +327,7 @@ mod tests {
     fn only_a_file_that_is_not_an_image_is_marked_as_one() {
         let log = Upload {
             path: PathBuf::from("/p/server.log"),
+            name: "server.log".into(),
             bytes: b"boot".to_vec(),
             image: false,
         };
@@ -280,6 +340,7 @@ mod tests {
     fn cuts_an_image_into_pieces_that_join_back() {
         let image = Upload {
             path: PathBuf::from("/p/a.png"),
+            name: "a.png".into(),
             bytes: (0..=255u8).cycle().take(PIECE).collect(),
             image: true,
         };
@@ -312,6 +373,7 @@ mod tests {
     fn the_server_saves_what_the_pieces_carry() {
         let image = Upload {
             path: PathBuf::from("/p/shot.png"),
+            name: "shot.png".into(),
             bytes: (0..=255u8).cycle().take(3 * PIECE).collect(),
             image: true,
         };

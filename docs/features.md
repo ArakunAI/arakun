@@ -234,7 +234,12 @@ sees the project's skills.
   removed outside Arakun. It keeps the sessions it has seen in `state.json.seen`, next to
   the state file (the `ARAKUN_STATE` file when that is set), and never deletes a file
   whose session it hasn't seen listed. A headless session keeps its file while its folder
-  under `headless/` in Arakun's data folder is there.
+  under `headless/` in Arakun's data folder is there. An attached image over 5 MB, or
+  more than 1568 pixels on its long side, goes to the agent, to a server or to the
+  phone as a smaller copy, since the API refuses larger images and Claude
+  scales them down anyway. The image you attached is not changed, and its path stays in
+  the prompt. The copies are kept for a week in `cache/images` in Arakun's data
+  folder.
 - **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
   its first words. Type `!` at the start of an empty composer to list them, then more
   letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`

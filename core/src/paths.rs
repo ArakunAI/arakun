@@ -141,7 +141,7 @@ files! {
     shared file LINEAR_RUNS = "linear/runs.json", "Linear: the sessions started from Linear (deliveries handled, runs, reports not yet sent)";
     shared folder DOOP = "doop", "Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`)";
     shared folder POSTHOG = "posthog", "PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`)";
-    shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, favicons, marketplaces, Marketplace items";
+    shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items";
     shared folder SERVER = "server", "`arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names)";
     shared file UPDATE = "update.json", "Updates: the version waiting";
     shared file UPDATE_LOCK = "update.lock", "Held while an update downloads";

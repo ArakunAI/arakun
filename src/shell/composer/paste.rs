@@ -99,6 +99,14 @@ impl Composer {
         for file in attached {
             if !env.files.contains(file) {
                 env.files.push(file.clone());
+                // A large image goes as a smaller copy. Making it now, aside,
+                // means sending it later, here or to a server, need not wait.
+                if attach::mime_type(file).is_some() {
+                    let file = file.clone();
+                    std::thread::spawn(move || {
+                        let _ = attach::sendable_image(&file);
+                    });
+                }
             }
         }
         let mentions: Vec<String> = folders

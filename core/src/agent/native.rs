@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::Context;
+use gpui::{AppContext as _, Context};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -1870,38 +1870,42 @@ impl Thread {
 
     pub(super) fn native_send(
         &mut self,
-        conn: &Connection,
+        conn: &Rc<Connection>,
         text: String,
         message_id: String,
         images: Vec<PathBuf>,
         cx: &mut Context<Self>,
     ) {
         self.native.turn_error = false;
-        let mut params = json!({"text": text, "messageId": message_id});
-        let mut paths = Vec::new();
-        for path in images {
-            let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            if len > attach::MAX_IMAGE_BYTES {
-                let name = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned();
-                self.notice(
-                    format!("Not attached: {name} is larger than 5 MB"),
-                    false,
-                    cx,
-                );
-            } else {
-                paths.push(path.display().to_string());
-            }
-        }
-        if !paths.is_empty() {
-            params["imagePaths"] = json!(paths);
-        }
-        let request = conn.request("droid.add_user_message", params);
-        // The reply only acknowledges the message; `agent_turn_completed` ends the turn.
+        let conn = conn.clone();
         self._prompt = Some(cx.spawn(async move |this, cx| {
+            // Droid reads the files itself, so a large one goes as the path of
+            // a smaller copy. Making one takes a while, so not on this thread.
+            let picked = cx
+                .background_spawn(crate::guard::task(async move {
+                    images
+                        .iter()
+                        .map(|p| attach::sendable_image(p))
+                        .collect::<Vec<_>>()
+                }))
+                .await;
+            let mut paths = Vec::new();
+            for image in picked {
+                match image {
+                    Ok(path) => paths.push(path.display().to_string()),
+                    Err(e) => {
+                        let _ = this.update(cx, |t, cx| {
+                            t.notice(format!("Not attached: {e}"), false, cx)
+                        });
+                    }
+                }
+            }
+            let mut params = json!({"text": text, "messageId": message_id});
+            if !paths.is_empty() {
+                params["imagePaths"] = json!(paths);
+            }
+            let request = conn.request("droid.add_user_message", params);
+            // The reply only acknowledges the message; `agent_turn_completed` ends the turn.
             if let Err(e) = request.await {
                 let _ = this.update(cx, |t, cx| t.finish_turn(Err(e), cx));
             }

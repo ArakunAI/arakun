@@ -162,9 +162,10 @@ fn image_file(path: &str, scope: &Scope) -> Option<String> {
         scope.cwd.join(path)
     };
     attach::mime_type(&file)?;
-    let len = std::fs::metadata(&file).ok().filter(|m| m.is_file())?.len();
+    std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
     let key = scope.key.as_deref()?;
-    (len <= attach::MAX_IMAGE_BYTES).then(|| super::image_link(key, &file))
+    // A large one is sent as a smaller copy when the phone asks for it.
+    Some(super::image_link(key, &file))
 }
 
 /// The images a tool call returned that a phone may be shown, as
@@ -176,9 +177,8 @@ fn tool_images(t: &ToolCall, scope: &Scope) -> Vec<Value> {
     };
     t.images
         .iter()
-        .filter(|p| {
-            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= attach::MAX_IMAGE_BYTES)
-        })
+        // A large one goes as a smaller copy when the phone asks for it.
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()))
         .map(|p| json!({ "name": file_name(p), "url": super::image_link(key, p) }))
         .collect()
 }
@@ -219,12 +219,8 @@ pub fn named_image(all: &[Arc<Entry>], cwd: &Path, link: &str) -> Option<PathBuf
 /// none to send. `at` is told back, so the app knows which question it answers.
 /// It reads the file: call it off the thread that answers everyone else.
 pub fn image_message(session: &str, link: &str, at: usize, file: Option<&Path>) -> Value {
-    let image = file.and_then(|f| {
-        let mime = attach::mime_type(f)?;
-        let len = std::fs::metadata(f).ok().filter(|m| m.is_file())?.len();
-        (len <= attach::MAX_IMAGE_BYTES).then_some(())?;
-        Some((mime, std::fs::read(f).ok()?))
-    });
+    // A large one goes as a smaller copy.
+    let image = file.and_then(|f| attach::image_bytes(f).ok());
     let mut msg = json!({ "type": "image", "id": session, "path": link, "at": at });
     match image {
         Some((mime, bytes)) => {
