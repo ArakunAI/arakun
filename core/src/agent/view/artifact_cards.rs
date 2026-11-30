@@ -60,10 +60,13 @@ pub(super) fn turn_artifacts(
                 );
             }
         }
-        // Some agents name the file they wrote only as the call's location.
-        if !any && let Some(path) = t.locations.first() {
+        // Some agents name the file they wrote only as the call's location,
+        // and not always as the first one.
+        if !any {
             let new = t.title.trim().to_lowercase().starts_with("write");
-            note(path.clone(), new, false);
+            for path in &t.locations {
+                note(path.clone(), new, false);
+            }
         }
     }
     for c in shell {
@@ -253,6 +256,26 @@ mod tests {
             }))
             .unwrap(),
         )
+    }
+
+    #[test]
+    fn a_page_named_by_any_location_counts() {
+        let cwd = Path::new("/w");
+        let call: Arc<Entry> = Arc::new(
+            serde_json::from_value(serde_json::json!({
+                "type": "tool", "id": "w", "title": "Write", "kind": "edit",
+                "status": "completed",
+                "locations": ["/w/notes.md", "/w/artifacts/map.html"],
+            }))
+            .unwrap(),
+        );
+        assert_eq!(
+            turn_artifacts(&[], &[call], cwd),
+            [TurnArtifact {
+                path: "/w/artifacts/map.html".into(),
+                new: true
+            }]
+        );
     }
 
     fn shell(path: &str, old: Option<&str>, new: &str) -> ShellChange {
