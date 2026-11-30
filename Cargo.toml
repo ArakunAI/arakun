@@ -159,6 +159,9 @@ windows-sys = { version = "0.61", features = [
 [features]
 default = ["browser", "shipped"]
 browser = ["dep:cef", "dep:cef-dll-sys", "arakun-core/browser"]
+# The PostHog tab (src/posthog, src/posthog_view): the PostHog project of the open
+# project. Arakun's own telemetry, surveys and flags are not part of it.
+posthog = []
 # Droid's questions read aloud with an ElevenLabs voice (src/voice.rs), and its rows
 # in Settings.
 voice = []
@@ -168,7 +171,7 @@ gallery = []
 # The optional parts a release has besides the browser. A build from source without
 # CEF takes them with `--no-default-features --features shipped`. A part moves out of
 # releases by moving from this list to `extras`.
-shipped = ["voice"]
+shipped = ["posthog", "voice"]
 # Every optional part except the browser, which needs CEF. CI and the commands in
 # CONTRIBUTING.md build with `--no-default-features --features extras`, so a part
 # behind a feature is still linted and tested. A new optional part goes in this list

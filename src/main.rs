@@ -3,9 +3,13 @@ use arakun_core::{
     accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
     env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input,
     island, mascot, password_manager, paths, phone, platform, poll, private_socket, redact,
-    schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme, ui, when,
+    schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme, ui,
     widget, zoom,
 };
+// Times as web services write them (Retry-After, ISO 8601); only the PostHog tab
+// reads any so far.
+#[cfg(feature = "posthog")]
+use arakun_core::when;
 #[cfg(test)]
 mod a11y_lint;
 mod app_menu;
@@ -73,7 +77,9 @@ mod palette;
 mod palettes;
 mod phone_view;
 mod picker;
+#[cfg(feature = "posthog")]
 mod posthog;
+#[cfg(feature = "posthog")]
 mod posthog_view;
 mod pr_writer;
 mod profile_dialog;

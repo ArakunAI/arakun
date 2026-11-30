@@ -26,6 +26,7 @@ pub enum View {
     #[serde(rename = "extensions")]
     Marketplace,
     Cloudflare,
+    #[cfg(feature = "posthog")]
     PostHog,
     Linear,
     Doop,
@@ -61,6 +62,7 @@ impl View {
         View::Usage,
         View::Marketplace,
         View::Cloudflare,
+        #[cfg(feature = "posthog")]
         View::PostHog,
         View::Linear,
         View::Doop,
@@ -85,6 +87,7 @@ impl View {
         View::Memory,
         View::Usage,
         View::Cloudflare,
+        #[cfg(feature = "posthog")]
         View::PostHog,
         View::Linear,
         View::Doop,
@@ -111,6 +114,7 @@ impl View {
             View::Usage => "Usage",
             View::Marketplace => "Marketplace",
             View::Cloudflare => "Cloudflare",
+            #[cfg(feature = "posthog")]
             View::PostHog => "PostHog",
             View::Linear => "Linear",
             View::Doop => "Doop",
@@ -141,6 +145,7 @@ impl View {
             View::Usage => "dashboard-square01",
             View::Marketplace => "store01",
             View::Cloudflare => "internet",
+            #[cfg(feature = "posthog")]
             View::PostHog => "chart-breakout-square",
             View::Linear => "check-list",
             View::Doop => "paint-board",
@@ -172,6 +177,7 @@ impl View {
             View::Usage => "Plan limits and spend",
             View::Marketplace => "Plugins, MCP servers and skills",
             View::Cloudflare => "Workers, tunnels and DNS",
+            #[cfg(feature = "posthog")]
             View::PostHog => "Product analytics for each repo",
             View::Linear => "Your Linear issues",
             View::Doop => "Design canvases and their frames",
@@ -764,6 +770,7 @@ fn retired_presets() -> Vec<Vec<Section>> {
         View::Usage,
         View::Marketplace,
         View::Cloudflare,
+        #[cfg(feature = "posthog")]
         View::PostHog,
         View::Linear,
         View::Doop,
@@ -944,6 +951,7 @@ fn icon_grid_switcher() -> Vec<Section> {
         View::Usage,
         View::Marketplace,
         View::Cloudflare,
+        #[cfg(feature = "posthog")]
         View::PostHog,
         View::Linear,
         View::Doop,
@@ -2001,7 +2009,7 @@ mod tests {
         let before = OptionalTabs::first(&layout, true);
         assert_eq!(before.on, [View::Cloudflare]);
         assert!(before.shows(View::Cloudflare));
-        assert!(!before.shows(View::PostHog));
+        assert!(!before.shows(View::Linear));
         // The core shows whether or not anything is on.
         assert!(before.shows(View::Runs));
 
@@ -2048,11 +2056,11 @@ mod tests {
     #[test]
     fn optional_tabs_turn_on_and_off_once() {
         let mut e = OptionalTabs::default();
-        assert!(e.set(View::PostHog, true));
-        assert!(!e.set(View::PostHog, true));
+        assert!(e.set(View::Linear, true));
+        assert!(!e.set(View::Linear, true));
         assert!(!e.set(View::Runs, true), "the core is not optional");
-        assert_eq!(e.on, [View::PostHog]);
-        assert!(e.set(View::PostHog, false));
+        assert_eq!(e.on, [View::Linear]);
+        assert!(e.set(View::Linear, false));
         assert!(e.on.is_empty());
     }
 

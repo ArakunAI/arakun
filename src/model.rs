@@ -73,6 +73,7 @@ pub enum TabKind {
     #[cfg(feature = "coderlabs")]
     Site,
     /// The PostHog project of the open project (`posthog_view`).
+    #[cfg(feature = "posthog")]
     PostHog,
     /// The Linear issues assigned to the user (`linear_view`).
     Linear,

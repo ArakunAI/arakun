@@ -67,6 +67,7 @@ mod parts;
 mod phone;
 mod phone_teams;
 mod pinned;
+#[cfg(feature = "posthog")]
 mod posthog;
 mod pr_watch;
 mod project_icon;
@@ -4415,6 +4416,7 @@ impl Shell {
             Some(TabKind::Site) => self.site_view.clone().into_any_element(),
             #[cfg(feature = "team")]
             Some(TabKind::Team) => self.team_view.clone().into_any_element(),
+            #[cfg(feature = "posthog")]
             Some(TabKind::PostHog) => {
                 // Follows the visible project, also when it changes under an open tab.
                 let root = self.project().path.clone();

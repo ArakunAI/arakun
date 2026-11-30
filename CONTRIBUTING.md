@@ -110,6 +110,7 @@ leave it out. `shipped` turns on the ones a release has besides the browser, and
 | --- | --- | --- |
 | `browser` | Browser tabs and `arakun page`; needs CEF | yes |
 | `gallery` | The Design system tab, for work on Arakun's own interface | no |
+| `posthog` | The PostHog tab: the PostHog project of the open project | yes |
 | `voice` | Droid's questions read aloud with an ElevenLabs voice | yes |
 
 `--no-default-features` alone builds none of them. Always add `--features extras`, or
