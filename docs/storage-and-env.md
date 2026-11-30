@@ -157,6 +157,9 @@ treat it like the files the agent worked on before you share it.
 A variable that turns something on or off takes `1`, `on`, `true` or `yes` for on and
 `0`, `off`, `false` or `no` for off, in any case. Any other value is the same as not
 setting it. The tables below say `1` and `0` (or `off` where that reads better).
+`ARAKUN_NOTIFY`, `ARAKUN_AGENT_HINT`, `ARAKUN_UPDATES`, `ARAKUN_CI`, `ARAKUN_GITHUB`,
+`ARAKUN_NOTICES` and `ARAKUN_KEEP_WARM` only turn something off: an on word does
+nothing, and Settings or the default decides.
 A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 
 ### Settings
