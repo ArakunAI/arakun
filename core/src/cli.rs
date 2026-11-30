@@ -329,8 +329,8 @@ pub const COMMANDS: &[Command] = &[
     user(
         "artifact",
         "artifact …",
-        "artifacts (HTML pages in artifacts/): list, check, url, export, docs, example \
-         (arakun artifact help)",
+        "artifacts (HTML pages in artifacts/): list, check, url, export, share, shares, \
+         unshare, docs, example (arakun artifact help)",
     ),
     user(
         "peer-review",

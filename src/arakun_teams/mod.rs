@@ -1107,6 +1107,18 @@ fn session_ok(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// The server and the session the app signed in with, for commands that run
+/// without the window, such as `arakun artifact share`.
+pub fn stored_session() -> Result<(String, String), String> {
+    if fixture().is_some() {
+        return Err("the Teams fixture has no real session".into());
+    }
+    let base = api::base_url()?;
+    let session = load_session()
+        .ok_or("not signed in; sign in to your Arakun account in Settings › Account")?;
+    Ok((base, session))
+}
+
 fn load_session() -> Option<String> {
     if fixture().is_some() {
         // A sign-in to play starts signed out.
