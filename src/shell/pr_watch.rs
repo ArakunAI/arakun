@@ -39,7 +39,7 @@ fn read(item: &ItemRef, watch: &Watch, host: &str) -> Read {
     let pull = pr::fetch_pull(item)?;
     let logs = pr::new_failures(watch, &pull)
         .iter()
-        .filter_map(|c| Some((c.name.clone(), c.failed_job(&item.repo, host)?)))
+        .filter_map(|c| Some((pr::check_name(c), c.failed_job(&item.repo, host)?)))
         .take(LOGS_READ)
         .filter_map(|(name, job)| Some((name, pr::check_log(item, job).ok()?)))
         .collect();
@@ -94,9 +94,9 @@ impl Shell {
             .collect()
     }
 
-    /// Whether the session `id` of `env_path` watches a pull request:
-    /// None when it can't (a server's session).
-    pub(super) fn watching(&self, env_path: &Path, id: &str) -> Option<bool> {
+    /// The pull request the session `id` of `env_path` watches, if any:
+    /// None when it can't watch one (a server's session).
+    pub(super) fn watching(&self, env_path: &Path, id: &str) -> Option<Option<String>> {
         let env = self
             .projects
             .iter()
@@ -106,11 +106,11 @@ impl Shell {
             return None;
         }
         let s = env.sessions.iter().find(|s| s.id.as_ref() == id)?;
-        Some(s.watch.is_some())
+        Some(s.watch.as_ref().map(|w| w.url.clone()))
     }
 
     /// After a turn linked a new pull request: offers to watch it, unless
-    /// the session already does.
+    /// the session already does. Watching it replaces a watch on another one.
     pub(super) fn offer_watch(
         &mut self,
         env_path: &Path,
@@ -121,10 +121,11 @@ impl Shell {
         let Some(url) = thread.read(cx).meta().pr else {
             return;
         };
-        if self.watching(env_path, id) != Some(false) {
-            return;
+        match self.watching(env_path, id) {
+            Some(Some(watched)) if watched == url => {}
+            Some(_) => thread.update(cx, |t, cx| t.offer_watch(url, cx)),
+            None => {}
         }
-        thread.update(cx, |t, cx| t.offer_watch(url, cx));
     }
 
     /// Starts watching `url` for the session, or stops with None.

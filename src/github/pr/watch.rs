@@ -28,7 +28,9 @@ pub struct Watch {
     /// the same check failing on a new commit goes again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<String>,
-    /// Rounds of failed checks handed over since the person last wrote.
+    /// Rounds of failed checks handed over in a row: back to 0 once the
+    /// checks pass or the person writes. Past [`CHECK_ROUNDS`] the failures
+    /// were left to the person, and further ones are only noted.
     #[serde(default)]
     pub rounds: u8,
 }
@@ -55,9 +57,14 @@ pub enum Step {
     Wait,
 }
 
+/// A check as `<workflow>/<name>`: two workflows may both have a `Tests`.
+pub fn check_name(c: &CheckRun) -> String {
+    format!("{}/{}", c.workflow, c.name)
+}
+
 /// The key a failed check is handed over under.
 fn check_key(head: &str, c: &CheckRun) -> String {
-    format!("{head}:{}/{}", c.workflow, c.name)
+    format!("{head}:{}", check_name(c))
 }
 
 /// The failed checks of the head commit not handed over yet.
@@ -94,7 +101,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// What to do after reading `pull`, and the watch as it is after it.
-/// `logs` are the ends of failed checks' logs, by check name, when read.
+/// `logs` are the ends of failed checks' logs, by [`check_name`], when read.
 /// Review threads go first: the push that answers them runs the checks again.
 pub fn step(
     w: &mut Watch,
@@ -106,6 +113,10 @@ pub fn step(
         "MERGED" => return Step::Done { merged: true },
         "CLOSED" => return Step::Done { merged: false },
         _ => {}
+    }
+    let sum = checks_summary(pull);
+    if sum.failed == 0 && sum.running == 0 && sum.passed > 0 {
+        w.rounds = 0;
     }
     let label = format!("#{}", item.number);
     let threads = new_threads(w, pull);
@@ -129,7 +140,12 @@ pub fn step(
     }
     w.checks
         .extend(failed.iter().map(|c| check_key(&pull.head_ref_oid, c)));
-    if w.rounds >= CHECK_ROUNDS {
+    // Said once; later failures are only noted until the checks pass.
+    if w.rounds > CHECK_ROUNDS {
+        return Step::Wait;
+    }
+    if w.rounds == CHECK_ROUNDS {
+        w.rounds += 1;
         return Step::GiveUp {
             notice: format!(
                 "Watching {label} · checks still fail after {CHECK_ROUNDS} tries, left to you"
@@ -140,7 +156,8 @@ pub fn step(
     let with_logs: Vec<(&CheckRun, Option<&[crate::ci::LogLine]>)> = failed
         .iter()
         .map(|c| {
-            let log = logs.iter().find(|(n, _)| *n == c.name).map(|(_, l)| &l[..]);
+            let name = check_name(c);
+            let log = logs.iter().find(|(n, _)| *n == name).map(|(_, l)| &l[..]);
             (c, log)
         })
         .collect();
@@ -186,10 +203,19 @@ mod tests {
         assert_eq!(w.threads, [103]);
 
         // Next read: the Nightly tests failed on the head commit.
-        let logs = [("Tests".to_string(), Vec::new())];
+        let line = crate::ci::LogLine {
+            kind: crate::ci::LineKind::Error,
+            text: "error: the nightly log".into(),
+        };
+        let logs = [
+            ("CI/Tests".to_string(), vec![]),
+            ("Nightly/Tests".to_string(), vec![line]),
+        ];
         let (prompt, notice) = send(step(&mut w, &item, &pull, &logs));
         assert_eq!(notice, "Watching #41 · 1 failed check to fix");
         assert!(prompt.contains("Tests (Nightly)"), "{prompt}");
+        // Its own workflow's log, not another `Tests`.
+        assert!(prompt.contains("error: the nightly log"), "{prompt}");
         assert_eq!(w.rounds, 1);
 
         // Nothing new after that.
@@ -228,8 +254,20 @@ mod tests {
             step(&mut w, &item, &pull, &[]),
             Step::GiveUp { .. }
         ));
-        // Said once for that commit.
+        // Said once, not again for each later failing commit.
+        pull.head_ref_oid = "head-later".into();
         assert_eq!(step(&mut w, &item, &pull, &[]), Step::Wait);
+    }
+
+    #[test]
+    fn passing_checks_start_the_rounds_again() {
+        let (item, pull) = (item(ItemKind::Pull), ready());
+        let mut w = Watch {
+            rounds: CHECK_ROUNDS + 1,
+            ..Watch::new(URL.into())
+        };
+        assert_eq!(step(&mut w, &item, &pull, &[]), Step::Wait);
+        assert_eq!(w.rounds, 0);
     }
 
     #[test]

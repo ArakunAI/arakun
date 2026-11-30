@@ -415,8 +415,9 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   back to the session as a prompt, once each, and only while it is idle. The agent
   fixes them, commits and pushes to the pull request's branch. It doesn't reply to or
   resolve anything on GitHub; it lists what it did with each thread. After three
-  rounds of failed checks in a row it stops and leaves them to you, until you write
-  to the session. The watch ends when the pull request is merged or closed, or when
+  rounds of failed checks in a row it says so once and leaves them to you, until the
+  checks pass or you write to the session. Watching another pull request replaces the
+  watch. The watch ends when the pull request is merged or closed, or when
   you click "Watching" on the card. A session on a server can't be watched.
 - **Review comments.** Under each thread on the diff, "Reply" answers it and "Resolve"
   (or "Reopen") marks it. In the Files tab, the open threads show under their lines,

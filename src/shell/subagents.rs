@@ -553,8 +553,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let env_path = self.env().path.clone();
-        // Whether the session watches it; None when it can't (on a server).
-        let watching = session.and_then(|id| Some((id.clone(), self.watching(&env_path, id)?)));
+        // Whether the session watches this pull request (it may watch
+        // another one); None when it can't watch (on a server).
+        let watching = session.and_then(|id| {
+            let watched = self.watching(&env_path, id)?;
+            Some((id.clone(), watched.as_deref() == Some(pr.url.as_str())))
+        });
         let PrCard {
             number,
             url,

@@ -26,7 +26,9 @@ pub use prompts::*;
 pub use review::*;
 pub use timeline::*;
 pub use types::*;
-pub use watch::{LOGS_READ, Step as WatchStep, Watch, new_failures, step as watch_step};
+pub use watch::{
+    LOGS_READ, Step as WatchStep, Watch, check_name, new_failures, step as watch_step,
+};
 
 /// What the tests of every part read: a pull request as `gh` gives it.
 #[cfg(test)]
