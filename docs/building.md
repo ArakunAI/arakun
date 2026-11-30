@@ -16,14 +16,17 @@ installs them. See [docs/windows.md](windows.md).
 
 ## Without the browser
 
-The quickest path, and what most CI jobs use:
+The quickest path:
 
 ```sh
 git clone https://github.com/arakunhq/arakun
 cd arakun
-cargo build --release --no-default-features
+cargo build --release --no-default-features --features shipped
 ./target/release/arakun
 ```
+
+`--no-default-features` leaves out the browser and every other optional part.
+`--features shipped` adds back the ones a release has, such as reading questions aloud.
 
 ## With the browser (CEF)
 

@@ -118,6 +118,7 @@ mod usage_card;
 mod usage_history;
 mod usage_view;
 mod usage_where;
+#[cfg(feature = "voice")]
 mod voice;
 mod widget_blocks;
 mod window_error;

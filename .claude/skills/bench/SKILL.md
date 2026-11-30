@@ -43,11 +43,12 @@ by the app with the fake agent, copied, so the files match the build under test.
 Measure with a release build. Debug builds are several times slower and say
 little about what users see.
 
-1. Build the branch: `cargo build --release --locked --no-default-features`.
+1. Build the branch: `cargo build --release --locked --no-default-features --features shipped`
+   (what a release has, without the browser).
 2. Build main in a worktree of its own, so your checkout stays as it is:
    ```sh
    git worktree add /tmp/arakun-main origin/main
-   (cd /tmp/arakun-main && cargo build --release --locked --no-default-features)
+   (cd /tmp/arakun-main && cargo build --release --locked --no-default-features --features shipped)
    ```
 3. Run both, one after the other on the same machine, never in parallel:
    ```sh

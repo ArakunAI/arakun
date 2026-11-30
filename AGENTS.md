@@ -255,8 +255,8 @@ request that also fixes the new lints.
 - Code for one platform goes behind `cfg(...)`, and the other platforms must still build.
 - A part that is not central sits behind a cargo feature ("Optional parts" in
   CONTRIBUTING.md; `gallery` is one). Gate everything only that part uses, and add a
-  new feature to `extras`. The build with no optional part must have no warnings; CI
-  runs Clippy on it too.
+  new feature to `shipped` if releases have it, to `extras` if not. The build with no
+  optional part must have no warnings; CI runs Clippy on it too.
 - The iOS app (`ios/`): `ios/ArakunKit` must match `core/src/phone` and `phone/` on the
   wire. Pairing credentials stay in the Keychain, never in `UserDefaults` or logs. Views
   take colors, fonts and corners from `ios/Arakun/Theme.swift`. The `-demo` mode stays

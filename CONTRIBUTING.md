@@ -103,20 +103,23 @@ a while and later ones are quick.
 ### Optional parts
 
 A part of the app that is not central sits behind a cargo feature, so a build can
-leave it out. `extras` turns on all of them except the browser:
+leave it out. `shipped` turns on the ones a release has besides the browser, and
+`extras` turns on all of them except the browser:
 
 | Feature | What it adds | In a release |
 | --- | --- | --- |
 | `browser` | Browser tabs and `arakun page`; needs CEF | yes |
 | `gallery` | The Design system tab, for work on Arakun's own interface | no |
+| `voice` | Droid's questions read aloud with an ElevenLabs voice | yes |
 
 `--no-default-features` alone builds none of them. Always add `--features extras`, or
 the code behind a feature is not compiled, linted or tested. CI also runs Clippy once
 with no optional part, so gate everything that only the part uses: its module, its tab
 kind, its settings and the buttons that open it.
 
-To add one, name the feature in `[features]` in `Cargo.toml`, add it to `extras`, add it
-to `default` if releases ship it, and add a row here.
+To add one, name the feature in `[features]` in `Cargo.toml`, add it to `shipped` if
+releases have it and to `extras` if not, and add a row here. To build a release from
+source without CEF, use `--no-default-features --features shipped`.
 
 The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams API, is a
 separate TypeScript project. It needs Node 24 or newer; see
@@ -270,7 +273,7 @@ pull requests. Run it when a change could make the app slower, and put the `comp
 table in the pull request.
 
 ```sh
-cargo build --release --locked --no-default-features
+cargo build --release --locked --no-default-features --features shipped
 tools/bench/bench.py perf --out target/bench/after.json     # frame times, CPU, memory
 tools/bench/bench.py compare target/bench/before.json target/bench/after.json --markdown
 tools/bench/bench.py agent --tasks fix-bug --model haiku    # Claude Code on a task, in Arakun

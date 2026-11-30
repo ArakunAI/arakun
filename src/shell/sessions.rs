@@ -587,6 +587,7 @@ impl Shell {
             return;
         }
         // A turn whose check is about to run is announced once the check is done.
+        #[cfg(feature = "voice")]
         self.speak_question(env_path, id, thread, cx);
         let checking = matches!(ev, ThreadEvent::Finished { stop_reason }
             if self.check_for_turn(env_path, thread, stop_reason, cx).is_some());
@@ -2210,6 +2211,7 @@ impl Shell {
 
     /// Reads a session's new AskUser question aloud once, even while the session is on
     /// screen, and stops reading a question that was answered or dismissed.
+    #[cfg(feature = "voice")]
     fn speak_question(
         &mut self,
         env_path: &Path,
@@ -2617,6 +2619,7 @@ thread_local! {
     /// The last desktop notice per session, so one event is announced once.
     static NOTIFIED: RefCell<HashMap<String, Kind>> = RefCell::new(HashMap::new());
     /// The AskUser question last read aloud per session, by tool call id.
+    #[cfg(feature = "voice")]
     static SPOKEN: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
 }
 
@@ -2751,6 +2754,7 @@ fn notification_tag(key: &str) -> SharedString {
 /// Drops what was remembered about a session's alerts, and any it is still speaking.
 fn forget_alerts(id: &str) {
     NOTIFIED.with(|n| n.borrow_mut().remove(id));
+    #[cfg(feature = "voice")]
     if let Some(key) = SPOKEN.with(|s| s.borrow_mut().remove(id)) {
         crate::voice::cancel(&key);
     }

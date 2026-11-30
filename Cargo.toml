@@ -157,15 +157,23 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [features]
-default = ["browser"]
+default = ["browser", "shipped"]
 browser = ["dep:cef", "dep:cef-dll-sys", "arakun-core/browser"]
+# Droid's questions read aloud with an ElevenLabs voice (src/voice.rs), and its rows
+# in Settings.
+voice = []
 # The Design system tab (src/gallery_view.rs): every token and component on one page,
 # for people who work on Arakun. Not in release builds.
 gallery = []
+# The optional parts a release has besides the browser. A build from source without
+# CEF takes them with `--no-default-features --features shipped`. A part moves out of
+# releases by moving from this list to `extras`.
+shipped = ["voice"]
 # Every optional part except the browser, which needs CEF. CI and the commands in
 # CONTRIBUTING.md build with `--no-default-features --features extras`, so a part
-# behind a feature is still linted and tested. A new optional part goes in this list.
-extras = ["gallery"]
+# behind a feature is still linted and tested. A new optional part goes in this list
+# or in `shipped`.
+extras = ["gallery", "shipped"]
 # The private team hub (src/team*, src/team_view*, src/shell/team.rs). Not in the public build.
 team = []
 # CoderLabs/owner-only parts (Lab, site analytics, X log, CoderSpace tasks, OKC, voice call,
