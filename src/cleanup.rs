@@ -371,6 +371,7 @@ pub fn sweep_leftovers(images: &Path) {
         removed += remove_write_leftovers(&dir);
     }
     removed += crate::agent::sandbox::remove_leftovers();
+    removed += crate::agent::attach::remove_old_copies();
     removed += crate::github::pr::sweep_drafts();
     if removed > 0 {
         eprintln!("arakun: removed {removed} files earlier runs left behind");

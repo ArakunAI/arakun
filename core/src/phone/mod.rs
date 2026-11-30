@@ -1153,7 +1153,8 @@ impl Access {
     }
 
     /// The image a signed link points at, when the signature holds and it is
-    /// an image file small enough to send.
+    /// an image file. A large one goes as a smaller copy, made by whoever
+    /// sends it.
     pub fn image_file(&self, path: &str, sig: &str) -> Option<PathBuf> {
         let path = percent_decode(path)?;
         if image_sig(&self.image_key, &path) != sig {
@@ -1161,8 +1162,8 @@ impl Access {
         }
         let file = PathBuf::from(path);
         crate::agent::attach::mime_type(&file)?;
-        let len = std::fs::metadata(&file).ok().filter(|m| m.is_file())?.len();
-        (len <= crate::agent::attach::MAX_IMAGE_BYTES).then_some(file)
+        std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
+        Some(file)
     }
 
     /// A fresh code; the previous one, if any, stops working.
@@ -1981,12 +1982,8 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 (Some(p), Some(s)) => access.lock().unwrap().image_file(p, s),
                 _ => None,
             };
-            let image = file.and_then(|f| {
-                Some((
-                    crate::agent::attach::mime_type(&f)?,
-                    std::fs::read(&f).ok()?,
-                ))
-            });
+            // Out of the lock: a smaller copy of a large photo takes a while.
+            let image = file.and_then(|f| crate::agent::attach::image_bytes(&f).ok());
             match image {
                 Some((mime, bytes)) => (
                     Reply {

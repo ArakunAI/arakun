@@ -17,7 +17,7 @@ gpui_platform.workspace = true
 # the phone's page (phone/) and the app's assets (assets/), embedded in the binary
 rust-embed = "8"
 anyhow.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["jpeg", "gif", "webp"] }
 imagesize = "0.15"
 serde.workspace = true
 serde_json.workspace = true

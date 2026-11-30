@@ -8,8 +8,20 @@ use std::path::{Path, PathBuf};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-/// The Anthropic API rejects larger images, so they are not worth sending.
+/// The Anthropic API rejects larger images, so a larger one goes as a smaller
+/// copy (see [`sendable_image`]).
 pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Claude scales an image down past this many pixels on its long side, so a
+/// larger one only costs bytes and tokens. It goes as a smaller copy too.
+pub const MAX_IMAGE_SIDE: u32 = 1568;
+
+/// A larger image is not decoded to make a smaller copy: it would take too
+/// much memory.
+const MAX_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// How long a smaller copy is kept in the temp folder.
+const COPY_LIVES: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
 
 /// The Anthropic API takes requests up to 32 MB, and base64 makes a file a
 /// third bigger, so a larger PDF would not fit.
@@ -363,14 +375,193 @@ pub fn save_tool_image(dir: &Path, session: &str, block: &Value) -> Option<PathB
 /// An ACP `image` content block, or why the file can't be sent.
 pub fn acp_block(path: &Path) -> Result<Value, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let mime = mime_type(path).ok_or_else(|| format!("{name} is not an image"))?;
-    let data = read_base64(path, MAX_IMAGE_BYTES)?;
+    mime_type(path).ok_or_else(|| format!("{name} is not an image"))?;
+    let (mime, bytes) = image_bytes(path)?;
     Ok(json!({
         "type": "image",
         "mimeType": mime,
-        "data": data,
+        "data": base64::engine::general_purpose::STANDARD.encode(bytes),
         "uri": format!("file://{}", path.display()),
     }))
+}
+
+/// The file to send for the image at `path`: the file itself when it is at
+/// most [`MAX_IMAGE_BYTES`] and [`MAX_IMAGE_SIDE`] pixels on its long side,
+/// else a smaller copy. The copy is made once and kept in the temp folder;
+/// the image itself is never changed. Making one takes a while for a large
+/// photo, so call this off the UI thread. An error says why a large image
+/// can't be sent.
+pub fn sendable_image(path: &Path) -> Result<PathBuf, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let meta = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
+    let len = meta.len();
+    let fits = len <= MAX_IMAGE_BYTES;
+    // Only the header is read to know the size. One it can't read goes as it is.
+    if fits
+        && imagesize::size(path).map_or(true, |s| s.width.max(s.height) <= MAX_IMAGE_SIDE as usize)
+    {
+        return Ok(path.to_path_buf());
+    }
+    let too_large = || format!("{name} is larger than 5 MB and could not be made smaller");
+    if len > MAX_SOURCE_BYTES {
+        return Err(format!("{name} is too large to make smaller than 5 MB"));
+    }
+    let dir = copies_dir();
+    // Before the lookup, so a copy in use still goes after a week.
+    prune_copies(&dir);
+    let key = copy_key(path, &meta);
+    if let Some(copy) = ["png", "jpg"]
+        .iter()
+        .map(|ext| dir.join(format!("{key}.{ext}")))
+        .find(|p| p.is_file())
+    {
+        return Ok(copy);
+    }
+    let made = std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| shrink(&bytes));
+    let (small, ext) = match made {
+        Ok(m) => m,
+        // A small image that is only too wide still goes, as it is.
+        Err(_) if fits => return Ok(path.to_path_buf()),
+        Err(_) => return Err(too_large()),
+    };
+    let copy = dir.join(format!("{key}.{ext}"));
+    let saved = std::fs::create_dir_all(&dir).and_then(|()| {
+        // Written aside and moved in place, so a send at the same time never
+        // reads half a copy. A name of its own: the composer and a send can
+        // make the same copy at once in one process.
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let part = dir.join(format!("{key}.{}-{n}.part", std::process::id()));
+        std::fs::write(&part, &small)?;
+        std::fs::rename(&part, &copy)
+    });
+    match saved {
+        Ok(()) => Ok(copy),
+        Err(_) if fits => Ok(path.to_path_buf()),
+        Err(e) => Err(format!("{name}: {e}")),
+    }
+}
+
+/// The image to send for `path`, as [`sendable_image`] picks it: its type and
+/// its bytes.
+pub fn image_bytes(path: &Path) -> Result<(&'static str, Vec<u8>), String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let file = sendable_image(path)?;
+    let mime = mime_type(&file).ok_or_else(|| format!("{name} is not an image"))?;
+    let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(format!("{name} is larger than 5 MB"));
+    }
+    Ok((mime, bytes))
+}
+
+/// What a smaller copy of the file is named by: a changed file gets a new one.
+fn copy_key(path: &Path, meta: &std::fs::Metadata) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// Where the smaller copies are kept: the user's own cache folder, not the
+/// shared temp folder, where another user could put a file or link under a
+/// copy's name.
+fn copies_dir() -> PathBuf {
+    crate::paths::shared(crate::paths::CACHE).join("images")
+}
+
+/// The smaller copies older than a week removed, for the start of the app:
+/// otherwise they only go when another image is sent. Returns how many went.
+pub fn remove_old_copies() -> usize {
+    prune_copies(&copies_dir())
+}
+
+/// Copies older than [`COPY_LIVES`] removed, so the cache does not grow.
+fn prune_copies(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > COPY_LIVES);
+        if old && std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// An image scaled down to at most [`MAX_IMAGE_SIDE`] pixels on its long side
+/// and encoded again under [`MAX_IMAGE_BYTES`], with the extension it takes.
+/// A PNG or a picture with transparency stays a PNG when that fits, as text
+/// in a screenshot stays sharp; anything else becomes a JPEG.
+fn shrink(bytes: &[u8]) -> Result<(Vec<u8>, &'static str), String> {
+    use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+    let err = |e: image::ImageError| e.to_string();
+    let reader = ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let png = reader.format() == Some(ImageFormat::Png);
+    let mut decoder = reader.into_decoder().map_err(err)?;
+    // A phone stores a photo sideways with a note to turn it; the copy is
+    // turned, as it has no note.
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut picture = DynamicImage::from_decoder(decoder).map_err(err)?;
+    picture.apply_orientation(orientation);
+    let keep_png = png || picture.color().has_alpha();
+    let mut side = MAX_IMAGE_SIDE;
+    loop {
+        let small = if picture.width().max(picture.height()) > side {
+            picture.thumbnail(side, side)
+        } else {
+            picture.clone()
+        };
+        if keep_png {
+            let mut out = Vec::new();
+            small
+                .write_to(&mut std::io::Cursor::new(&mut out), ImageFormat::Png)
+                .map_err(err)?;
+            if out.len() as u64 <= MAX_IMAGE_BYTES {
+                return Ok((out, "png"));
+            }
+        }
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85)
+            .encode_image(&on_white(&small))
+            .map_err(err)?;
+        if out.len() as u64 <= MAX_IMAGE_BYTES {
+            return Ok((out, "jpg"));
+        }
+        if side <= 256 {
+            return Err("still larger than 5 MB".into());
+        }
+        side /= 2;
+    }
+}
+
+/// The picture without transparency, on white: a JPEG has none, and dropping
+/// it would leave whatever color the clear pixels hold.
+fn on_white(picture: &image::DynamicImage) -> image::RgbImage {
+    if !picture.color().has_alpha() {
+        return picture.to_rgb8();
+    }
+    let rgba = picture.to_rgba8();
+    image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let [r, g, b, a] = rgba.get_pixel(x, y).0;
+        let mix = |c: u8| ((c as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8;
+        image::Rgb([mix(r), mix(g), mix(b)])
+    })
 }
 
 /// A PDF as an ACP embedded resource, or why it can't be sent. Claude's
@@ -577,6 +768,63 @@ mod tests {
         assert_eq!(block["resource"]["mimeType"], "application/pdf");
         assert_eq!(block["resource"]["blob"], "eA==");
         assert!(acp_document_block(&dir.join("a.png")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_large_image_goes_as_a_smaller_copy() {
+        let dir = std::env::temp_dir().join(format!("arakun-attach-shrink-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Noise does not compress: about 5.9 MB as a PNG, under the side limit.
+        let mut seed = 1u32;
+        let noise = image::RgbImage::from_fn(1400, 1400, |_, _| {
+            let mut px = [0u8; 3];
+            for c in &mut px {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *c = (seed >> 24) as u8;
+            }
+            image::Rgb(px)
+        });
+        let big = dir.join("photo.png");
+        noise.save(&big).unwrap();
+        let before = std::fs::read(&big).unwrap();
+        assert!(before.len() as u64 > MAX_IMAGE_BYTES);
+        let copy = sendable_image(&big).unwrap();
+        assert_ne!(copy, big);
+        // Too large as a PNG even at its size, so it becomes a JPEG.
+        assert_eq!(copy.extension().unwrap(), "jpg");
+        assert!(std::fs::metadata(&copy).unwrap().len() <= MAX_IMAGE_BYTES);
+        // The same copy next time, and the image itself untouched.
+        assert_eq!(sendable_image(&big).unwrap(), copy);
+        assert_eq!(std::fs::read(&big).unwrap(), before);
+        let block = acp_block(&big).unwrap();
+        assert_eq!(block["mimeType"], "image/jpeg");
+        assert_eq!(block["uri"], format!("file://{}", big.display()));
+
+        // Small but wider than Claude reads: scaled, and still a PNG.
+        let wide = dir.join("wide.png");
+        image::RgbImage::from_pixel(3200, 100, image::Rgb([200, 10, 10]))
+            .save(&wide)
+            .unwrap();
+        let copy = sendable_image(&wide).unwrap();
+        assert_eq!(copy.extension().unwrap(), "png");
+        let size = imagesize::size(&copy).unwrap();
+        assert_eq!((size.width, size.height), (1568, 49));
+
+        // Small and narrow enough: sent as it is.
+        let small = dir.join("small.png");
+        image::RgbImage::from_pixel(800, 600, image::Rgb([1, 2, 3]))
+            .save(&small)
+            .unwrap();
+        assert_eq!(sendable_image(&small).unwrap(), small);
+
+        // Too large and not a picture: it can't be made smaller.
+        let junk = dir.join("junk.png");
+        std::fs::write(&junk, vec![7u8; MAX_IMAGE_BYTES as usize + 1]).unwrap();
+        assert_eq!(
+            acp_block(&junk).unwrap_err(),
+            "junk.png is larger than 5 MB and could not be made smaller"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
