@@ -80,6 +80,20 @@ assignee.
   unassign yourself and move it back to Todo (in Linear, or
   `gh issue edit <number> --remove-assignee "@me"`).
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in Linear (Arakun team), synced both ways with GitHub issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), next to the type and `area:` labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repository root, made when first needed. See `docs/agents/domain.md`.
+
 ## Commits and pull requests
 
 Every commit message and pull request title follows
