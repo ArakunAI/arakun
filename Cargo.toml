@@ -32,7 +32,7 @@ smallvec = "1"
 # the Canvas tab (src/canvas): Doop's HTML frames rendered natively, without a browser
 # (private crate: only the `coderlabs` build has it)
 # its renders run on a pool of their own, below the UI thread (gpui already pulls it in)
-rayon = "1"
+rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
 calamine = { version = "0.38", features = ["dates"] }
 tungstenite.workspace = true
@@ -163,7 +163,7 @@ browser = ["dep:cef", "dep:cef-dll-sys", "arakun-core/browser"]
 team = []
 # CoderLabs/owner-only parts (Lab, site analytics, X log, CoderSpace tasks, OKC, voice call,
 # meeting recorder, the borrowed Claude seat, the Canvas tab). Not in the public build.
-coderlabs = ["arakun-core/coderlabs"]
+coderlabs = ["arakun-core/coderlabs", "dep:rayon"]
 
 # Thin LTO and one codegen unit let the compiler inline across crates (GPUI, the
 # terminal, the parsers), which the app's hot paths cross every frame. Release builds
