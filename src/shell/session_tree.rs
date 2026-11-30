@@ -167,10 +167,16 @@ pub(super) fn project_open(
     }
 }
 
-/// Whether a session's row goes under its project's "N done" line: its
-/// checks passed, and it is neither pinned nor the one on screen.
-fn folds_as_done(state: RowState, pinned: bool, on_screen: bool) -> bool {
-    state == RowState::Passed && !pinned && !on_screen
+/// Whether a session's row goes under its project's "N done" line: its pull
+/// request was merged or closed, its agent is not busy, waiting or failed,
+/// and it is neither pinned nor the one on screen. Passed checks alone
+/// don't make it done: the pull request may still be in review.
+fn folds_as_done(state: RowState, pr_ended: bool, pinned: bool, on_screen: bool) -> bool {
+    let quiet = matches!(
+        state,
+        RowState::Idle | RowState::Passed | RowState::CiFailed
+    );
+    pr_ended && quiet && !pinned && !on_screen
 }
 
 /// A project in the tree, as `Shell::tree_listing` lays it out. Without
@@ -244,6 +250,8 @@ struct Row {
     agent: crate::agent::AgentKind,
     state: RowState,
     pr: Option<u64>,
+    /// Its branch's pull request was merged or closed.
+    pr_ended: bool,
     /// Unix seconds of its last activity.
     updated: u64,
     /// Not working and not archived yet: the same rule as
@@ -399,7 +407,7 @@ impl Shell {
             .collect();
         let mut rows = Vec::new();
         for (ei, env) in project.environments.iter().enumerate() {
-            let (ci, pr) = self.env_checks(pi, ei, cx);
+            let (ci, pr, pr_ended) = self.env_checks(pi, ei, cx);
             for (si, s) in env.sessions.iter().enumerate() {
                 // An archived session still on screen keeps its row.
                 if s.settled && !self.show_settled && !on_screen.contains(&s.id) {
@@ -415,6 +423,7 @@ impl Shell {
                     agent: s.agent,
                     state: RowState::of(s.shown_status(), ci),
                     pr,
+                    pr_ended,
                     updated: s.updated,
                     can_archive: !s.settled && s.status != Status::Working,
                     settled: s.settled,
@@ -453,7 +462,12 @@ impl Shell {
             rows.retain(|r| !above.contains(&r.id));
             if fold_done {
                 for r in &mut rows {
-                    r.done = folds_as_done(r.state, r.pinned, active.as_ref() == Some(&r.id));
+                    r.done = folds_as_done(
+                        r.state,
+                        r.pr_ended,
+                        r.pinned,
+                        active.as_ref() == Some(&r.id),
+                    );
                 }
             }
             if let Some(q) = query {
@@ -997,19 +1011,20 @@ impl Shell {
 
     /// The checks and the pull request of environment `ei`'s branch, for a
     /// git worktree; the main checkout's branch is no one session's.
-    fn env_checks(&self, pi: usize, ei: usize, cx: &App) -> (Option<ci::State>, Option<u64>) {
+    fn env_checks(&self, pi: usize, ei: usize, cx: &App) -> (Option<ci::State>, Option<u64>, bool) {
         let Some(project) = self.projects.get(pi) else {
-            return (None, None);
+            return (None, None, false);
         };
         let Some(env) = project.environments.get(ei).filter(|e| !e.is_checkout) else {
-            return (None, None);
+            return (None, None, false);
         };
         let Some(repo) = self.ci.read(cx).repo(&project.path) else {
-            return (None, None);
+            return (None, None, false);
         };
         (
             repo.branch_state(&env.branch).map(|(s, _)| s),
             repo.pr_of(&env.branch).map(|p| p.number),
+            repo.pr_ended(&env.branch),
         )
     }
 
@@ -1451,6 +1466,7 @@ impl Shell {
             agent,
             state,
             pr,
+            pr_ended: _,
             updated,
             can_archive,
             settled: _,
@@ -1844,6 +1860,7 @@ mod tests {
             agent: crate::agent::AgentKind::Claude,
             state: RowState::Idle,
             pr: None,
+            pr_ended: false,
             updated,
             can_archive: true,
             settled: false,
@@ -1957,14 +1974,20 @@ mod tests {
     }
 
     #[test]
-    fn only_passed_sessions_fold_and_never_the_pinned_or_the_one_on_screen() {
+    fn only_sessions_with_an_ended_pull_request_fold() {
         use RowState::*;
-        assert!(folds_as_done(Passed, false, false));
-        assert!(!folds_as_done(Passed, true, false));
-        assert!(!folds_as_done(Passed, false, true));
-        for state in [Idle, Working, NeedsYou, Failed, CiFailed] {
-            assert!(!folds_as_done(state, false, false), "{state:?}");
+        // Passed checks with the pull request still open: not done yet.
+        assert!(!folds_as_done(Passed, false, false, false));
+        for state in [Idle, Passed, CiFailed] {
+            assert!(folds_as_done(state, true, false, false), "{state:?}");
         }
+        // An agent still at work, waiting or failed stays in sight.
+        for state in [Working, NeedsYou, Failed] {
+            assert!(!folds_as_done(state, true, false, false), "{state:?}");
+        }
+        // Never the pinned one or the one on screen.
+        assert!(!folds_as_done(Passed, true, true, false));
+        assert!(!folds_as_done(Passed, true, false, true));
     }
 
     #[test]
