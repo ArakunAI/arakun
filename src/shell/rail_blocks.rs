@@ -99,6 +99,7 @@ pub(super) fn view_id(view: View) -> &'static str {
         View::Memory => "nav-memory",
         View::Usage => "nav-usage",
         View::Marketplace => "nav-extensions",
+        #[cfg(feature = "cloudflare")]
         View::Cloudflare => "nav-cloudflare",
         #[cfg(feature = "posthog")]
         View::PostHog => "nav-posthog",
@@ -321,6 +322,7 @@ impl Shell {
             View::Memory => self.open_memory_tab(window, cx),
             View::Usage => self.open_usage_tab(window, cx),
             View::Marketplace => self.open_extensions_tab(window, cx),
+            #[cfg(feature = "cloudflare")]
             View::Cloudflare => self.open_cloudflare_tab(window, cx),
             #[cfg(feature = "posthog")]
             View::PostHog => self.open_posthog_tab(window, cx),

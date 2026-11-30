@@ -68,6 +68,7 @@ pub enum TabKind {
     /// What agents remember about the project and the user (`arakun mem`).
     Memory,
     /// The signed-in Cloudflare account: Workers, domains, activity.
+    #[cfg(feature = "cloudflare")]
     Cloudflare,
     /// arakun.dev's live visitors and waitlist (`site_view`).
     #[cfg(feature = "coderlabs")]

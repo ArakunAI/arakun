@@ -76,7 +76,9 @@ impl Entry {
 pub enum Line {
     /// Small capitals before a group.
     Heading(SharedString),
-    /// A line between groups.
+    /// A line between groups. Only the Cloudflare tab has groups so far, so
+    /// a build without it never makes one.
+    #[cfg_attr(not(feature = "cloudflare"), allow(dead_code))]
     Gap,
     Entry(Entry),
 }

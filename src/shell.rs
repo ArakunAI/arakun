@@ -28,6 +28,7 @@ mod branches;
 mod browsers;
 mod checks;
 mod cleanup;
+#[cfg(feature = "cloudflare")]
 mod cloudflare;
 mod commands;
 mod composer;
@@ -2555,6 +2556,7 @@ impl Shell {
             && (at(self.strip.active_tab) || self.strip.split_others().into_iter().any(at))
     }
 
+    #[cfg(feature = "cloudflare")]
     fn cloudflare_shown(&self, window: &Window) -> bool {
         self.tab_shown(window, |k| matches!(k, TabKind::Cloudflare))
     }
@@ -2581,12 +2583,15 @@ impl Shell {
     /// Tells the tabs that poll files whether they are on screen: they only
     /// poll then.
     fn sync_polled_shown(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let cloudflare = self.cloudflare_shown(window);
+        #[cfg(feature = "cloudflare")]
+        {
+            let cloudflare = self.cloudflare_shown(window);
+            self.views
+                .cloudflare
+                .update(cx, |v, _| v.set_shown(cloudflare));
+        }
         let memory = self.memory_shown(window);
         let usage = self.usage_shown(window);
-        self.views
-            .cloudflare
-            .update(cx, |v, _| v.set_shown(cloudflare));
         self.views
             .memory
             .update(cx, |v, cx| v.set_shown(memory, cx));
@@ -4409,6 +4414,7 @@ impl Shell {
                 self.views.memory.update(cx, |v, cx| v.set_dir(&dir, cx));
                 self.views.memory.clone().into_any_element()
             }
+            #[cfg(feature = "cloudflare")]
             Some(TabKind::Cloudflare) => {
                 self.with_subnav(index, self.views.cloudflare.clone().into_any_element(), cx)
             }
@@ -4816,7 +4822,12 @@ impl Render for Shell {
         if self.teams_view.read(cx).is_shown() != self.teams_shown(window) {
             cx.defer_in(window, |this, window, cx| this.sync_teams_shown(window, cx));
         }
-        if self.views.cloudflare.read(cx).is_shown() != self.cloudflare_shown(window)
+        #[cfg(feature = "cloudflare")]
+        let cloudflare_moved =
+            self.views.cloudflare.read(cx).is_shown() != self.cloudflare_shown(window);
+        #[cfg(not(feature = "cloudflare"))]
+        let cloudflare_moved = false;
+        if cloudflare_moved
             || self.views.memory.read(cx).is_shown() != self.memory_shown(window)
             || self.views.usage.read(cx).is_shown() != self.usage_shown(window)
             || self.views.artifacts.read(cx).is_shown() != self.artifacts_shown(window)

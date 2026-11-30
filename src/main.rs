@@ -28,7 +28,9 @@ mod canvas;
 mod canvas_view;
 mod ci;
 mod cleanup;
+#[cfg(feature = "cloudflare")]
 mod cloudflare;
+#[cfg(feature = "cloudflare")]
 mod cloudflare_view;
 #[cfg(feature = "coderlabs")]
 mod coderspace;

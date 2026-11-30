@@ -9,6 +9,7 @@ use crate::agent::AgentKind;
 use crate::artifacts_view::{ArtifactsEvent, ArtifactsView};
 use crate::branches_view::BranchesView;
 use crate::ci::Ci;
+#[cfg(feature = "cloudflare")]
 use crate::cloudflare_view::CloudflareView;
 use crate::doop_view::DoopView;
 use crate::extensions_view::ExtensionsView;
@@ -31,6 +32,7 @@ use crate::usage_view::{UsageEvent, UsageView};
 pub(super) struct TabViews {
     pub runs: Entity<RunsView>,
     pub memory: Entity<MemoryView>,
+    #[cfg(feature = "cloudflare")]
     pub cloudflare: Entity<CloudflareView>,
     #[cfg(feature = "posthog")]
     pub posthog: Entity<PostHogView>,
@@ -60,6 +62,7 @@ impl TabViews {
     ) -> Self {
         let runs = cx.new(|cx| RunsView::new(ci.clone(), cx));
         let memory = cx.new(MemoryView::new);
+        #[cfg(feature = "cloudflare")]
         let cloudflare = cx.new(CloudflareView::new);
         #[cfg(feature = "posthog")]
         let posthog = cx.new(PostHogView::new);
@@ -81,10 +84,12 @@ impl TabViews {
             cx.subscribe_in(&memory, window, |this, _, ev, window, cx| match ev {
                 MemoryEvent::Edit(path) => this.edit_in_terminal(path, None, window, cx),
             }),
+            #[cfg(feature = "cloudflare")]
             cx.subscribe_in(&cloudflare, window, |this, _, ev, window, cx| {
                 this.on_cloudflare_event(ev, window, cx)
             }),
             // Open, its pages are tabs the shell draws: their counts follow the view.
+            #[cfg(feature = "cloudflare")]
             cx.observe(&cloudflare, |this, _, cx| {
                 if this.shows_subnav_view(View::Cloudflare) {
                     cx.notify();
@@ -175,6 +180,7 @@ impl TabViews {
         Self {
             runs,
             memory,
+            #[cfg(feature = "cloudflare")]
             cloudflare,
             #[cfg(feature = "posthog")]
             posthog,
@@ -198,6 +204,7 @@ impl TabViews {
         match kind {
             TabKind::Runs => self.runs.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Memory => self.memory.update(cx, |v, cx| v.focus(window, cx)),
+            #[cfg(feature = "cloudflare")]
             TabKind::Cloudflare => self.cloudflare.update(cx, |v, cx| v.focus(window, cx)),
             #[cfg(feature = "posthog")]
             TabKind::PostHog => self.posthog.update(cx, |v, cx| v.focus(window, cx)),

@@ -25,6 +25,7 @@ pub enum View {
     /// Stored as "extensions", its name before the Marketplace.
     #[serde(rename = "extensions")]
     Marketplace,
+    #[cfg(feature = "cloudflare")]
     Cloudflare,
     #[cfg(feature = "posthog")]
     PostHog,
@@ -61,6 +62,7 @@ impl View {
         View::Memory,
         View::Usage,
         View::Marketplace,
+        #[cfg(feature = "cloudflare")]
         View::Cloudflare,
         #[cfg(feature = "posthog")]
         View::PostHog,
@@ -86,6 +88,7 @@ impl View {
         View::Notes,
         View::Memory,
         View::Usage,
+        #[cfg(feature = "cloudflare")]
         View::Cloudflare,
         #[cfg(feature = "posthog")]
         View::PostHog,
@@ -113,6 +116,7 @@ impl View {
             View::Memory => "Memory",
             View::Usage => "Usage",
             View::Marketplace => "Marketplace",
+            #[cfg(feature = "cloudflare")]
             View::Cloudflare => "Cloudflare",
             #[cfg(feature = "posthog")]
             View::PostHog => "PostHog",
@@ -144,6 +148,7 @@ impl View {
             View::Memory => "ai-idea",
             View::Usage => "dashboard-square01",
             View::Marketplace => "store01",
+            #[cfg(feature = "cloudflare")]
             View::Cloudflare => "internet",
             #[cfg(feature = "posthog")]
             View::PostHog => "chart-breakout-square",
@@ -176,6 +181,7 @@ impl View {
             View::Memory => "What agents remember here",
             View::Usage => "Plan limits and spend",
             View::Marketplace => "Plugins, MCP servers and skills",
+            #[cfg(feature = "cloudflare")]
             View::Cloudflare => "Workers, tunnels and DNS",
             #[cfg(feature = "posthog")]
             View::PostHog => "Product analytics for each repo",
@@ -769,6 +775,7 @@ fn retired_presets() -> Vec<Vec<Section>> {
         View::Memory,
         View::Usage,
         View::Marketplace,
+        #[cfg(feature = "cloudflare")]
         View::Cloudflare,
         #[cfg(feature = "posthog")]
         View::PostHog,
@@ -950,6 +957,7 @@ fn icon_grid_switcher() -> Vec<Section> {
         View::Memory,
         View::Usage,
         View::Marketplace,
+        #[cfg(feature = "cloudflare")]
         View::Cloudflare,
         #[cfg(feature = "posthog")]
         View::PostHog,
@@ -2005,10 +2013,10 @@ mod tests {
     #[test]
     fn an_update_keeps_the_tabs_a_rail_had() {
         let mut layout = small();
-        layout.insert(Item::new(Piece::view(View::Cloudflare)), (1, 0));
+        layout.insert(Item::new(Piece::view(View::Doop)), (1, 0));
         let before = OptionalTabs::first(&layout, true);
-        assert_eq!(before.on, [View::Cloudflare]);
-        assert!(before.shows(View::Cloudflare));
+        assert_eq!(before.on, [View::Doop]);
+        assert!(before.shows(View::Doop));
         assert!(!before.shows(View::Linear));
         // The core shows whether or not anything is on.
         assert!(before.shows(View::Runs));
@@ -2066,8 +2074,8 @@ mod tests {
 
     #[test]
     fn saved_tabs_skip_what_this_version_lacks() {
-        let e = OptionalTabs::parse(br#"{"on":["cloudflare","teleporter","runs"]}"#).unwrap();
-        assert_eq!(e.on, [View::Cloudflare]);
+        let e = OptionalTabs::parse(br#"{"on":["doop","teleporter","runs"]}"#).unwrap();
+        assert_eq!(e.on, [View::Doop]);
         assert_eq!(
             OptionalTabs::parse(br#"{"on":[]}"#),
             Some(OptionalTabs::default())
@@ -2078,15 +2086,11 @@ mod tests {
     #[test]
     fn a_view_turned_on_lands_beside_the_other_views() {
         let mut s = small();
-        assert!(s.place(View::Cloudflare));
+        assert!(s.place(View::Doop));
         // Beside Runs: Inbox in A shares the search box's row.
         assert_eq!(
             names(&s),
-            [
-                "A[Search,Inbox]",
-                "B[Projects,Runs,Cloudflare]",
-                "C[Settings]"
-            ]
+            ["A[Search,Inbox]", "B[Projects,Runs,Doop]", "C[Settings]"]
         );
         // On a tie the first segment wins.
         let mut tie = small();
@@ -2094,7 +2098,7 @@ mod tests {
             .items
             .push(Item::new(Piece::view(View::Notes)));
         assert_eq!(tie.home(), Some(1));
-        assert!(!s.place(View::Cloudflare), "already there");
+        assert!(!s.place(View::Doop), "already there");
         // With no view anywhere, it goes to the first scrolling segment.
         let mut bare = Sidebar {
             style: Style::default(),
