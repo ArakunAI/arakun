@@ -21,6 +21,7 @@ use crate::linear_view::LinearView;
 use crate::memory_view::{MemoryEvent, MemoryView};
 use crate::model::{self, TabKind};
 use crate::phone_view::PhoneView;
+#[cfg(feature = "posthog")]
 use crate::posthog_view::PostHogView;
 use crate::runs_view::RunsView;
 use crate::servers_view::ServersView;
@@ -31,6 +32,7 @@ pub(super) struct TabViews {
     pub runs: Entity<RunsView>,
     pub memory: Entity<MemoryView>,
     pub cloudflare: Entity<CloudflareView>,
+    #[cfg(feature = "posthog")]
     pub posthog: Entity<PostHogView>,
     pub linear: Entity<LinearView>,
     pub doop: Entity<DoopView>,
@@ -59,6 +61,7 @@ impl TabViews {
         let runs = cx.new(|cx| RunsView::new(ci.clone(), cx));
         let memory = cx.new(MemoryView::new);
         let cloudflare = cx.new(CloudflareView::new);
+        #[cfg(feature = "posthog")]
         let posthog = cx.new(PostHogView::new);
         let linear = cx.new(|cx| LinearView::new(window, cx));
         let doop = cx.new(DoopView::new);
@@ -87,6 +90,7 @@ impl TabViews {
                     cx.notify();
                 }
             }),
+            #[cfg(feature = "posthog")]
             cx.subscribe_in(&posthog, window, |this, _, ev, window, cx| {
                 this.on_posthog_event(ev, window, cx)
             }),
@@ -172,6 +176,7 @@ impl TabViews {
             runs,
             memory,
             cloudflare,
+            #[cfg(feature = "posthog")]
             posthog,
             linear,
             doop,
@@ -194,6 +199,7 @@ impl TabViews {
             TabKind::Runs => self.runs.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Memory => self.memory.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Cloudflare => self.cloudflare.update(cx, |v, cx| v.focus(window, cx)),
+            #[cfg(feature = "posthog")]
             TabKind::PostHog => self.posthog.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Linear => self.linear.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Doop => self.doop.update(cx, |v, cx| v.focus(window, cx)),

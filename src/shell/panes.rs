@@ -608,6 +608,7 @@ impl Shell {
             TabKind::GitHub => self.open_github_tab(window, cx),
             TabKind::Memory => self.open_memory_tab(window, cx),
             TabKind::Cloudflare => self.open_cloudflare_tab(window, cx),
+            #[cfg(feature = "posthog")]
             TabKind::PostHog => self.open_posthog_tab(window, cx),
             TabKind::Linear => self.open_linear_tab(window, cx),
             TabKind::Doop => self.open_doop_tab(window, cx),

@@ -864,6 +864,7 @@ impl Shell {
             TabKind::Site => icon("globe", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
+            #[cfg(feature = "posthog")]
             TabKind::PostHog => icon("chart-breakout-square", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
