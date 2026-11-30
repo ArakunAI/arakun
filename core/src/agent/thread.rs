@@ -1841,6 +1841,15 @@ impl Thread {
     }
 
     fn set_entries(&mut self, mut entries: Vec<Arc<Entry>>) {
+        for e in &mut entries {
+            // Older servers saved a prompt together with its notes.
+            if let Entry::User { text, .. } = &**e
+                && text.contains("<arakun-hint>")
+                && let Entry::User { text, .. } = Arc::make_mut(e)
+            {
+                super::chart::strip_hint(text);
+            }
+        }
         // Whatever was still going when the transcript was saved is not anymore.
         for e in &mut entries {
             if let Entry::Notice {
@@ -2443,6 +2452,16 @@ impl Thread {
         std::mem::take(&mut self.notes)
     }
 
+    /// `prompt` without the notes it arrived with, which wait for the agent
+    /// instead. A server gets a prompt and its notes as one text, and kept
+    /// whole the chat would show them as typed.
+    fn take_prompt_notes(&mut self, mut prompt: String) -> String {
+        for note in super::chart::take_hints(&mut prompt) {
+            self.add_note(note);
+        }
+        prompt.trim().to_string()
+    }
+
     /// `text` with the notes waiting for the next prompt, each in a hint the
     /// chat doesn't show. They go with this prompt only.
     fn with_notes(&mut self, mut text: String) -> String {
@@ -2578,6 +2597,10 @@ impl Thread {
                 text: prompt,
                 now: false,
             }));
+            return;
+        }
+        let prompt = self.take_prompt_notes(prompt);
+        if prompt.is_empty() {
             return;
         }
         // The user moved on: the card's question is no longer theirs to answer.
@@ -3295,6 +3318,10 @@ impl Thread {
                 text: prompt,
                 now: true,
             }));
+            return;
+        }
+        let prompt = self.take_prompt_notes(prompt);
+        if prompt.is_empty() {
             return;
         }
         if !self.is_busy() {
@@ -5293,6 +5320,41 @@ mod tests {
         assert_eq!(shown, "fix it");
         // Used up: the prompt after it goes out as typed.
         assert_eq!(t.with_notes("and test it".into()), "and test it");
+    }
+
+    #[test]
+    fn a_prompt_that_arrives_with_notes_shows_without_them() {
+        // How a server gets a prompt from the app after a branch rename.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let note = "(renamed from a to b)";
+        let arrived = format!("continue{}", crate::agent::chart::hint(note));
+        assert_eq!(t.take_prompt_notes(arrived), "continue");
+        // The note still goes to the agent, with the prompt it came with.
+        assert!(t.with_notes("continue".into()).contains(note));
+        // A note in front of the prompt comes out too.
+        let first = format!("{} look at this", crate::agent::chart::hint(note).trim());
+        assert_eq!(t.take_prompt_notes(first), "look at this");
+    }
+
+    #[test]
+    fn a_saved_prompt_with_notes_opens_without_them() {
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let saved = format!(
+            "fix it{}",
+            crate::agent::chart::hint("(renamed from a to b)")
+        );
+        t.set_entries(vec![Arc::new(Entry::User {
+            text: saved,
+            at: 0,
+            elapsed_ms: None,
+            message_id: None,
+            tokens: None,
+            shell_changes: Vec::new(),
+        })]);
+        let Entry::User { text, .. } = &*t.entries[0] else {
+            panic!("not a prompt")
+        };
+        assert_eq!(text, "fix it");
     }
 
     #[test]

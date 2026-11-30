@@ -958,9 +958,12 @@ fn stop_turn(thread: &Entity<Thread>, cx: &mut App) -> usize {
     })
 }
 
-/// The first line of a prompt, cut to a title's length.
+/// The first line of a prompt, cut to a title's length. Notes for the agent
+/// are not the user's words.
 fn summary(text: &str) -> String {
-    agent::attach::title(text, 80)
+    let mut text = text.to_string();
+    agent::chart::strip_hint(&mut text);
+    agent::attach::title(&text, 80)
 }
 
 /// The notice a phone gets. Only a finished turn says how long it took.
@@ -7812,6 +7815,8 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         );
         let long = "x".repeat(100);
         assert_eq!(summary(&long), format!("{}…", "x".repeat(80)));
+        let hinted = format!("continue{}", agent::chart::hint("(renamed from a to b)"));
+        assert_eq!(summary(&hinted), "continue");
         assert_eq!(
             summary("ghp_abcdefghijklmnopqrstuvwxyz0123456789\nrotate the key"),
             "rotate the key"
