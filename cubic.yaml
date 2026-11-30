@@ -282,6 +282,7 @@ reviews:
         - Tests marked `#[ignore]` read this machine's state. A new test that reads the real home directory, sign-ins or network must be `#[ignore]`.
         - Never print, log or put a token, API key or password in an error message, a URL, a process argument or a panic message.
         - Flag code added or changed behind `cfg(feature = "team")` or `cfg(feature = "coderlabs")`, and new files under src/team*, src/team_view* or src/shell/team.rs: those are private features.
+        - `cloudflare`, `gallery`, `posthog` and `voice` are optional parts ("Optional parts" in CONTRIBUTING.md). Flag code outside such a part that uses it without the same `cfg(feature = "...")`: the build with no optional part must compile without warnings. Flag a new optional feature that is in neither `shipped` nor `extras` in Cargo.toml, since CI would never build it.
     - name: Agent processes and git
       include:
         - "core/src/agent/**"
