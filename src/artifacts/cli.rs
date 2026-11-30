@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{DIR, export, list, starters};
+use crate::cloud;
 
 const USAGE: &str = "\
 arakun artifact list
@@ -17,6 +18,14 @@ arakun artifact url <file.html>
 arakun artifact export <file.html> [--out FILE.html]
     the page as one self-contained file: the scripts, style sheets and
     pictures it loads from its folder written into it
+arakun artifact share <file.html>
+    shares the page by link, as one self-contained file, and prints the
+    link; anyone who has it can open the page. Needs the account you signed
+    in with in Arakun, and sharing turned on for it
+arakun artifact shares
+    the artifacts you shared: ID, link and title, newest first
+arakun artifact unshare <id|link>
+    takes a shared artifact down; its link stops working
 arakun artifact docs
     the guide to writing artifacts, for agents without the skill
 arakun artifact example [name]
@@ -143,6 +152,127 @@ fn url(file: &str, cwd: &Path) -> Result<String, String> {
     }
 }
 
+/// The server and session to share with: the ones the app signed in with.
+type Account = Result<(String, String), String>;
+
+/// A failed call to the sharing service as a line that says what to do.
+fn said(e: &cloud::Error) -> String {
+    if cloud::needs_artifacts_access(e) {
+        return "this account may not share artifacts yet; ask for it with Share in \
+                the Artifacts tab"
+            .into();
+    }
+    match e {
+        cloud::Error::SignedOut => {
+            "the sign-in is no longer valid; sign in again in Settings › Account".into()
+        }
+        // The server's words, which may hold what redaction hides.
+        e => crate::redact::text(&e.to_string()).into_owned(),
+    }
+}
+
+/// Shares the page at `file` and returns its link. What the link holds and
+/// what it left out go to stderr, so `$(arakun artifact share …)` is the link.
+fn share(file: &str, cwd: &Path, account: Account) -> Result<String, String> {
+    let (path, html) = page(file, cwd)?;
+    let (base, session) = account?;
+    let title = list::meta(&html).0.unwrap_or_else(|| list::stem(&path));
+    let done = export::standalone(&html, path.parent().unwrap_or(cwd));
+    for url in &done.left {
+        eprintln!("not in the shared file: {url}");
+    }
+    let page = done.html.into_bytes();
+    let size = page.len() as u64;
+    // What is up before, so an upload whose answer is lost can be told
+    // apart from an earlier share of the same page.
+    let before = cloud::artifact_shares(&base, &session).map_err(|e| said(&e))?;
+    let share = match cloud::share_artifact(&base, &session, &title, page) {
+        Ok(share) => share,
+        // The page may be up all the same: look for it, so no link stays
+        // open that nobody has.
+        Err(e) if cloud::share_answer_lost(&e) => {
+            let unknown = || {
+                format!(
+                    "{} It is not known whether the page was shared; \
+                     `arakun artifact shares` lists what is up",
+                    said(&e)
+                )
+            };
+            let after = cloud::artifact_shares(&base, &session).map_err(|_| unknown())?;
+            match made_by_upload(&before, &after, size, &title) {
+                Found::One(share) => share,
+                Found::None => return Err(format!("not shared: {}", said(&e))),
+                Found::Several => return Err(unknown()),
+            }
+        }
+        Err(e) => return Err(said(&e)),
+    };
+    eprintln!(
+        "anyone with the link can open {title}; `arakun artifact unshare {}` takes it down",
+        share.id
+    );
+    Ok(share.url)
+}
+
+/// What an upload whose answer was lost left up.
+#[derive(Debug, PartialEq)]
+enum Found {
+    One(cloud::ArtifactShare),
+    None,
+    /// More than one new share fits, so which is this upload's is unknown.
+    Several,
+}
+
+/// The share among `after` that the upload of `size` bytes under `title`
+/// made: new since `before`, with that size and title.
+fn made_by_upload(
+    before: &[cloud::ArtifactShare],
+    after: &[cloud::ArtifactShare],
+    size: u64,
+    title: &str,
+) -> Found {
+    let mut new = after
+        .iter()
+        .filter(|s| s.size == size && s.title == title && !before.iter().any(|b| b.id == s.id));
+    match (new.next(), new.next()) {
+        (Some(share), None) => Found::One(share.clone()),
+        (None, _) => Found::None,
+        (Some(_), Some(_)) => Found::Several,
+    }
+}
+
+fn shares(account: Account) -> Result<String, String> {
+    let (base, session) = account?;
+    let list = cloud::artifact_shares(&base, &session).map_err(|e| said(&e))?;
+    if list.is_empty() {
+        return Ok("no shared artifacts".into());
+    }
+    let lines: Vec<String> = list
+        .iter()
+        .map(|s| format!("{}\t{}\t{}", s.id, s.url, s.title))
+        .collect();
+    Ok(lines.join("\n"))
+}
+
+/// The ID of a share given as itself or as its link
+/// (`https://artifacts.arakun.dev/<id>`).
+fn share_id(given: &str) -> &str {
+    let given = given.trim();
+    let given = given.split(['?', '#']).next().unwrap_or(given);
+    given
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(given)
+}
+
+fn unshare(given: &str, account: Account) -> Result<String, String> {
+    let (base, session) = account?;
+    let id = share_id(given);
+    cloud::unshare_artifact(&base, &session, id).map_err(|e| said(&e))?;
+    Ok(format!("{id} is no longer shared; its link stops working"))
+}
+
 /// Runs `arakun artifact …`; the exit code.
 pub fn run(args: &[String], cwd: &Path) -> i32 {
     let Some((cmd, rest)) = args.split_first() else {
@@ -162,6 +292,9 @@ pub fn run(args: &[String], cwd: &Path) -> i32 {
         ("list" | "ls", []) => list_all(cwd),
         ("check", [file]) => check(file, cwd),
         ("url", [file]) => url(file, cwd),
+        ("share", [file]) => share(file, cwd, crate::arakun_teams::stored_session()),
+        ("shares", []) => shares(crate::arakun_teams::stored_session()),
+        ("unshare", [id]) => unshare(id, crate::arakun_teams::stored_session()),
         ("export", [file]) => export_to(file, None, cwd),
         ("export", [file, "--out", out]) | ("export", ["--out", out, file]) => {
             export_to(file, Some(out), cwd)
@@ -281,5 +414,77 @@ mod tests {
             said.ends_with("\nnot in the file: https://x.example/y.png"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn a_share_is_named_by_its_id_or_its_link() {
+        let id = "abcdefghijklmnopqrstuvwx";
+        for given in [
+            id,
+            " abcdefghijklmnopqrstuvwx\n",
+            "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+            "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx/",
+            "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx?x=1#top",
+        ] {
+            assert_eq!(share_id(given), id, "{given:?}");
+        }
+    }
+
+    #[test]
+    fn sharing_says_what_stands_in_the_way() {
+        let tmp = project_dir();
+        let out = || Err::<(String, String), _>("not signed in".to_string());
+        assert_eq!(
+            share("artifacts/flow.html", tmp.path(), out()).unwrap_err(),
+            "not signed in"
+        );
+        assert_eq!(shares(out()).unwrap_err(), "not signed in");
+        assert_eq!(unshare("abc", out()).unwrap_err(), "not signed in");
+        // The file is looked at before the account.
+        assert!(
+            share("artifacts/flow.js", tmp.path(), out())
+                .unwrap_err()
+                .contains("not an HTML file")
+        );
+        let access = cloud::Error::Refused(cloud::ARTIFACTS_ACCESS_REQUIRED.into());
+        assert!(said(&access).contains("Artifacts tab"));
+        assert!(said(&cloud::Error::SignedOut).contains("sign in again"));
+        // Nothing goes into the path but the service's own shape of ID.
+        let here = || Ok(("http://127.0.0.1:9".to_string(), "s".to_string()));
+        assert!(unshare("https://x.example/../me", here()).is_err());
+    }
+
+    #[test]
+    fn a_lost_upload_is_only_the_share_it_made() {
+        let share = |id: &str, size, title: &str| cloud::ArtifactShare {
+            id: id.into(),
+            url: format!("https://artifacts.arakun.dev/{id}"),
+            title: title.into(),
+            size,
+            created_at: 0,
+        };
+        // An earlier share of the same page is not this upload's.
+        let before = [share("old", 10, "Plan")];
+        assert_eq!(made_by_upload(&before, &before, 10, "Plan"), Found::None);
+        let after = [share("new", 10, "Plan"), share("old", 10, "Plan")];
+        assert_eq!(
+            made_by_upload(&before, &after, 10, "Plan"),
+            Found::One(share("new", 10, "Plan"))
+        );
+        // Another page made meanwhile does not count.
+        let other = [share("x", 10, "Other"), share("y", 11, "Plan")];
+        assert_eq!(made_by_upload(&[], &other, 10, "Plan"), Found::None);
+        // Two that fit: which one is unknown.
+        let two = [share("a", 10, "Plan"), share("b", 10, "Plan")];
+        assert_eq!(made_by_upload(&[], &two, 10, "Plan"), Found::Several);
+    }
+
+    #[test]
+    fn an_unreachable_server_stops_before_the_upload() {
+        let tmp = project_dir();
+        let nobody = Ok(("http://127.0.0.1:9".to_string(), "s".to_string()));
+        let e = share("artifacts/flow.html", tmp.path(), nobody).unwrap_err();
+        // Listing first failed, so nothing went up and nothing is in doubt.
+        assert!(e.starts_with("Could not reach the server"), "{e}");
     }
 }

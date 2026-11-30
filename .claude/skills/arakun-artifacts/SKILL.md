@@ -220,6 +220,10 @@ project, hidden files, or a path with `..` in it.
    if the tab is open on this project), and that Export HTML there saves the
    one file to share.
 
+Share a page by link only when the user asks: anyone with the link can open
+it. `arakun artifact share` prints the link; give it to the user, with the
+`unshare` command it printed.
+
 `arakun artifact url` needs Arakun running with this project open. In a
 sandboxed session it is not available; check the page with `arakun artifact
 check` and say that you could not look at it.
@@ -231,6 +235,9 @@ arakun artifact list                     the artifacts of this project
 arakun artifact check <file>             what is wrong with a page as an artifact
 arakun artifact url <file>               its address in the running Arakun
 arakun artifact export <file> [--out F]  the page as one self-contained file
+arakun artifact share <file>             a public link to the page (only when asked)
+arakun artifact shares                   the links you shared
+arakun artifact unshare <id|link>        takes a link down
 arakun artifact docs                     this guide, scenes.md, reference.md and the kit's README
 arakun artifact example [name]           a page that ships with Arakun
 ```

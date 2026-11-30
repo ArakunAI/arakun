@@ -1020,7 +1020,11 @@ Arakun starts, any draft that has not changed for 90 days goes.
   before it says it failed, and offers Check again while it cannot tell. A link made
   after you moved on is taken down; if that fails it stays on screen with Remove link. Sharing needs an Arakun account, and we turn it on by hand for now: the first
   time, Share offers Request access and says where the request stands. It will be part
-  of the paid plans. Without Share, pages are served from this
+  of the paid plans. In a terminal, `arakun artifact share <file>` shares a page the
+  same way with the account Arakun is signed in to and prints the link, `arakun
+  artifact shares` lists your links, and `arakun artifact unshare <id or link>` takes
+  one down. These work while Arakun is closed when a keyring keeps the sign-in;
+  without one, Arakun keeps it only while it runs. Without Share, pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
   own, so a page of one cannot read another's. For an environment on a server, the tab
   shows a copy of the server's `artifacts/` folder, kept up to date every two seconds

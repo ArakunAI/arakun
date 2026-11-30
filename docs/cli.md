@@ -225,8 +225,8 @@ Usage:
   arakun mem …                 memory agents keep across sessions: save, search,
                                get, context, list, forget (arakun mem help)
   arakun artifact …            artifacts (HTML pages in artifacts/): list,
-                               check, url, export, docs, example (arakun
-                               artifact help)
+                               check, url, export, share, shares, unshare, docs,
+                               example (arakun artifact help)
   arakun peer-review <goal>    use one review paired in Teams for this
                                environment and print the team's recommendation
   arakun github draft <owner/repo>#<n> --verdict <v> --body-file <file|->
