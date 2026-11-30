@@ -7900,6 +7900,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         }
     }

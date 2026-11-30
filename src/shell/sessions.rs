@@ -3165,6 +3165,7 @@ mod tests {
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         }
     }
