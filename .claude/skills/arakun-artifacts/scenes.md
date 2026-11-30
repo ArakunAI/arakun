@@ -96,7 +96,10 @@ then →) and take two screenshots a few seconds apart: they must differ.
   (`.color()`), contact shadows under everything that stands, and props that
   tell the place's story (`arakun artifact example raccoon`).
 - **Look**: `paper` (white, ink #2a2a2a, teal) for docs and marketing;
-  `arakun` (night blue, amber) to match the app. Set it in `scene()`.
+  `arakun` (night blue, amber) to match the app; or `midnight`, `forest`,
+  `blueprint`, `contrast`, `sand`, `mono`. For a brand's colors pass
+  `look: { ink, ground, accent }`. Set it in `scene()`; the reader can still
+  pick another in the Look menu.
 - **It is a real object.** The reader turns it. Give things a back, stand
   them on what holds them, and never fake depth by drawing one thing over
   another: the depth buffer shows where each thing really is.

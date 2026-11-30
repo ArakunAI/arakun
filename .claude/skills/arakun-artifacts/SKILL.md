@@ -50,8 +50,9 @@ scene({ seconds: 4 }, ({ t, tau }) => [
 </script>
 ```
 
-The kit gives the page Arakun's two looks (CSS variables `--ink`, `--ground`,
-`--accent`, `--mute` and the Geist fonts), `arakun.diagram` (below), and
+The kit gives the page Arakun's looks (CSS variables `--ink`, `--ground`,
+`--accent`, `--mute` and the Geist fonts; the reader picks one from the Look
+menu, or makes their own), `arakun.diagram` (below), and
 `arakun.scene`: an animated
 scene in real 3D that the reader can turn, in the line-iso style or lit, with
 its own play, timeline, Guide steps and export controls. Use a scene when the

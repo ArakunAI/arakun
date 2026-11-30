@@ -105,7 +105,7 @@ function buildToc(headings) {
 /**
  * A document from Markdown.
  * @param {string|Element} [markdown] the text, an element that holds it, or `"#id"` of a `<script type="text/markdown">`
- * @param {{ toc?: boolean, look?: "arakun"|"paper", mount?: Element|string|null }} options
+ * @param {{ toc?: boolean, look?: string|object, mount?: Element|string|null }} options
  * @returns {HTMLElement}
  */
 export function doc(markdown, options = {}) {

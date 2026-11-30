@@ -1018,7 +1018,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   Mermaid flowchart text: it lays out the nodes, edges and group frames itself, you zoom
   and pan, step through the parts in Guide mode, switch to an isometric drawing, and save
   an SVG or a PNG. It draws charts and dashboards from numbers, and documents and slides
-  from Markdown, in the same two looks: point at a chart or use the arrow keys for exact
+  from Markdown, in the same looks. The Look menu in the bar has eight to choose from, dark
+  and light, and Custom colors makes your own from a background, text and accent color;
+  the choice is kept for the other artifacts of the same project. An artifact can bring its own looks too. Point at a chart or use the arrow keys for exact
   values, move through slides with the arrow keys, and print a document or a deck to PDF.
   A pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
   Agents in any project read the

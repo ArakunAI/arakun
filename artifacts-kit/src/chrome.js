@@ -61,6 +61,24 @@ input[type=range]::-moz-range-track{background:none}
   box-shadow:0 8px 24px rgb(0 0 0 / .22)}
 .items[hidden]{display:none}
 .items button{justify-content:flex-start;width:100%;padding:0 10px;color:var(--ink)}
+.items button[role=menuitemradio]::after{content:"";width:12px;margin-left:auto;padding-left:12px;text-align:right}
+.items button[aria-checked="true"]::after{content:"✓";color:var(--accent)}
+.items .rule{height:1px;margin:4px 6px;background:var(--line)}
+.swatch{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;
+  box-sizing:border-box;border-radius:50%;border:1px solid var(--line)}
+.swatch i{width:6px;height:6px;border-radius:50%}
+.panel{position:absolute;right:0;bottom:36px;width:232px;padding:12px;border-radius:8px;box-sizing:border-box;
+  display:flex;flex-direction:column;gap:10px;background:var(--ground);border:1px solid var(--line);
+  box-shadow:0 8px 24px rgb(0 0 0 / .22);color:var(--ink)}
+.panel[hidden]{display:none}
+.panel h2{margin:0;font:500 12px/1.3 ${SANS}}
+.panel label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.panel input[type=color]{width:44px;height:24px;padding:0;border:1px solid var(--line);border-radius:5px;
+  background:none;cursor:pointer}
+.panel .row{display:flex;justify-content:flex-end;gap:4px}
+.panel .row .grow{flex:1}
+.panel .primary{color:var(--on-accent);background:var(--accent)}
+.panel .primary:hover{color:var(--on-accent);background:color-mix(in srgb,var(--accent) 86%,var(--ink))}
 .items .hint{margin-left:auto;padding-left:16px;font:400 11px/1 ${MONO};color:var(--mute)}
 .toast{position:absolute;right:10px;bottom:52px;padding:8px 10px;border-radius:6px;
   background:var(--ground);border:1px solid var(--line);color:var(--ink)}
@@ -230,14 +248,19 @@ export function createChrome() {
       return handle(s);
     },
 
-    /** A button that opens a small menu upward. */
+    /**
+     * A button that opens a small menu upward. An item is `{ label, hint,
+     * onSelect }`; with `checked` it is one choice of a group, and `swatch`
+     * (`{ ground, ink, accent }`) shows a look's colors before the label.
+     * `{ rule: true }` is a line between groups. `setItems` replaces them.
+     */
     menu({ label, icon: name, items }) {
       const wrap = el("div", { class: "menu" });
       const list = el("div", { class: "items", role: "menu", "aria-label": label, hidden: true });
       const open = (on) => {
         list.hidden = !on;
         trigger.el.setAttribute("aria-expanded", String(on));
-        if (on) list.querySelector("button:not([hidden])")?.focus();
+        if (on) (list.querySelector('button[aria-checked="true"]:not([hidden])') ?? list.querySelector("button:not([hidden])"))?.focus();
       };
       const trigger = api.button({
         label,
@@ -247,8 +270,24 @@ export function createChrome() {
       });
       trigger.el.setAttribute("aria-haspopup", "menu");
       trigger.el.setAttribute("aria-expanded", "false");
-      const entries = items.map((item) => {
-        const b = el("button", { type: "button", role: "menuitem" }, item.label);
+      const entry = (item) => {
+        if (item.rule) {
+          const r = el("div", { class: "rule", role: "separator" });
+          list.append(r);
+          return handle(r);
+        }
+        const radio = item.checked !== undefined;
+        const b = el("button", { type: "button", role: radio ? "menuitemradio" : "menuitem" });
+        if (radio) b.setAttribute("aria-checked", String(Boolean(item.checked)));
+        if (item.swatch) {
+          const dot = el("i");
+          dot.style.background = item.swatch.accent;
+          const sw = el("span", { class: "swatch", "aria-hidden": "true" }, dot);
+          sw.style.background = item.swatch.ground;
+          sw.style.borderColor = item.swatch.ink;
+          b.append(sw);
+        }
+        b.append(item.label);
         if (item.hint) b.append(el("span", { class: "hint" }, item.hint));
         b.addEventListener("click", () => {
           open(false);
@@ -257,6 +296,14 @@ export function createChrome() {
         });
         list.append(b);
         return handle(b);
+      };
+      const me = handle(wrap, {
+        items: items.map(entry),
+        trigger,
+        setItems(next) {
+          list.replaceChildren();
+          me.items = next.map(entry);
+        },
       });
       list.addEventListener("keydown", (e) => {
         const shown = [...list.querySelectorAll("button:not([hidden])")];
@@ -277,7 +324,48 @@ export function createChrome() {
       });
       wrap.append(list);
       bar.append(wrap);
-      return handle(wrap, { items: entries });
+      return me;
+    },
+
+    /**
+     * A small dialog above the bar, next to `anchor` (a control's `el`). Its
+     * content goes in `body`. Escape calls `onCancel`; a click elsewhere
+     * calls `onDismiss`. Both close it.
+     */
+    panel({ label, anchor, onCancel = () => {}, onDismiss = () => {} }) {
+      // tabindex: a click on its padding keeps focus here, so Escape still cancels.
+      const box = el("div", { class: "panel", role: "dialog", "aria-label": label, tabindex: "-1", hidden: true });
+      const close = () => {
+        box.hidden = true;
+      };
+      const api2 = {
+        body: box,
+        get open() {
+          return !box.hidden;
+        },
+        show() {
+          box.hidden = false;
+          box.querySelector("input,button")?.focus();
+        },
+        close,
+      };
+      box.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          close();
+          onCancel();
+          anchor.querySelector("button")?.focus();
+        }
+        // Keys typed here are not the page's: no step or play on space.
+        e.stopPropagation();
+      });
+      addEventListener("pointerdown", (e) => {
+        if (!box.hidden && !e.composedPath().includes(box)) {
+          close();
+          onDismiss();
+        }
+      });
+      anchor.append(box);
+      return api2;
     },
   };
   return api;
