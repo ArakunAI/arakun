@@ -109,6 +109,7 @@ leave it out. `extras` turns on all of them except the browser:
 | --- | --- | --- |
 | `browser` | Browser tabs and `arakun page`; needs CEF | yes |
 | `gallery` | The Design system tab, for work on Arakun's own interface | no |
+| `voice` | Droid's questions read aloud with an ElevenLabs voice | yes |
 
 `--no-default-features` alone builds none of them. Always add `--features extras`, or
 the code behind a feature is not compiled, linted or tested. CI also runs Clippy once

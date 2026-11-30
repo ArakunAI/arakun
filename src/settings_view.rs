@@ -20,6 +20,7 @@ use crate::input::{InputEvent, TextInput};
 use crate::settings_registry::{self as reg, Group, Id, Section};
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
+#[cfg(feature = "voice")]
 use crate::voice::{self, Tone};
 
 pub enum SettingsEvent {
@@ -223,6 +224,7 @@ pub fn start_on_setting(id: Id) {
 }
 
 /// The queue key of the "Test voice" sample.
+#[cfg(feature = "voice")]
 const TEST_KEY: &str = "settings-test";
 const DIALOG_W: f32 = 880.;
 /// The section list's column, search included.
@@ -271,13 +273,19 @@ pub struct SettingsDialog {
     antigravity_env: Option<&'static str>,
     input: Entity<TextInput>,
     section: Section,
+    #[cfg(feature = "voice")]
     voice: voice::Settings,
     /// Whether the keyring holds an ElevenLabs key; `None` while it is being read.
+    #[cfg(feature = "voice")]
     voice_key: Option<bool>,
+    #[cfg(feature = "voice")]
     key_input: Entity<TextInput>,
+    #[cfg(feature = "voice")]
     voice_input: Entity<TextInput>,
     /// What the last save or test did, and whether it failed.
+    #[cfg(feature = "voice")]
     voice_note: Option<(SharedString, bool)>,
+    #[cfg(feature = "voice")]
     voice_busy: bool,
     /// What Colors and Shape are set to, for the Appearance summary.
     look: crate::customize_view::Summary,
@@ -313,7 +321,7 @@ pub struct SettingsDialog {
     secret_note: Option<(SharedString, bool)>,
     /// The sidebar's width, which the Tabs and sessions part sets too.
     pub rail_w: f32,
-    _subs: [Subscription; 13],
+    _subs: Vec<Subscription>,
 }
 
 impl EventEmitter<SettingsEvent> for SettingsDialog {}
@@ -341,13 +349,17 @@ impl SettingsDialog {
             input.update(cx, |i, cx| i.set_text(reg::entry(id).label, cx));
         }
 
+        #[cfg(feature = "voice")]
         let voice = voice::settings();
+        #[cfg(feature = "voice")]
         let key_input = cx.new(|cx| TextInput::new("sk_…", cx).mono().secret());
+        #[cfg(feature = "voice")]
         let voice_input = cx.new(|cx| {
             let mut i = TextInput::new("Paste the voice ID", cx).mono();
             i.set_text(voice.voice_id.clone(), cx);
             i
         });
+        #[cfg(feature = "voice")]
         let key_sub = cx.subscribe_in(
             &key_input,
             window,
@@ -357,6 +369,7 @@ impl SettingsDialog {
                 _ => {}
             },
         );
+        #[cfg(feature = "voice")]
         let voice_sub =
             cx.subscribe_in(
                 &voice_input,
@@ -467,6 +480,7 @@ impl SettingsDialog {
             });
         })
         .detach();
+        #[cfg(feature = "voice")]
         cx.spawn(async move |this, cx| {
             let set = cx
                 .background_spawn(crate::guard::task(
@@ -509,11 +523,17 @@ impl SettingsDialog {
             antigravity_env: crate::agent::antigravity_env_key(),
             input,
             section,
+            #[cfg(feature = "voice")]
             voice,
+            #[cfg(feature = "voice")]
             voice_key: None,
+            #[cfg(feature = "voice")]
             key_input,
+            #[cfg(feature = "voice")]
             voice_input,
+            #[cfg(feature = "voice")]
             voice_note: None,
+            #[cfg(feature = "voice")]
             voice_busy: false,
             namer,
             namer_input,
@@ -536,9 +556,11 @@ impl SettingsDialog {
             rail_w: crate::state::RAIL_W,
             confirm_nightly: false,
             pane_scroll: gpui::ScrollHandle::new(),
-            _subs: [
+            _subs: vec![
                 sub,
+                #[cfg(feature = "voice")]
                 key_sub,
+                #[cfg(feature = "voice")]
                 voice_sub,
                 namer_sub,
                 teams_sub,
@@ -1062,6 +1084,7 @@ impl SettingsDialog {
             .into_any_element()
     }
 
+    #[cfg(feature = "voice")]
     fn save_key(&mut self, cx: &mut Context<Self>) {
         let key = self.key_input.read(cx).text().trim().to_string();
         if key.is_empty() || self.voice_busy {
@@ -1096,6 +1119,7 @@ impl SettingsDialog {
         .detach();
     }
 
+    #[cfg(feature = "voice")]
     fn remove_key(&mut self, cx: &mut Context<Self>) {
         if self.voice_busy {
             return;
@@ -1129,12 +1153,14 @@ impl SettingsDialog {
         cx.notify();
     }
 
+    #[cfg(feature = "voice")]
     fn set_tone(&mut self, tone: Tone, cx: &mut Context<Self>) {
         self.voice.tone = tone;
         voice::store(&self.voice);
         cx.notify();
     }
 
+    #[cfg(feature = "voice")]
     fn voice_id_changed(&mut self, cx: &mut Context<Self>) {
         let id = self.voice_input.read(cx).text().trim().to_string();
         if (id.is_empty() || voice::valid_voice_id(&id)) && id != self.voice.voice_id {
@@ -1144,6 +1170,7 @@ impl SettingsDialog {
         cx.notify();
     }
 
+    #[cfg(feature = "voice")]
     fn test_voice(&mut self, cx: &mut Context<Self>) {
         if self.voice_busy {
             return;
@@ -1369,6 +1396,7 @@ impl SettingsDialog {
                 let Some(saving) = reg::set(id, on) else {
                     return;
                 };
+                #[cfg(feature = "voice")]
                 if id == Id::ReadAloud {
                     this.voice.enabled = on;
                 }
@@ -1849,7 +1877,7 @@ impl SettingsDialog {
             )]),
             Section::Droid => {
                 let whole = Self::whole(Section::Droid, &q);
-                let mut parts = vec![
+                let parts = vec![
                 whole.then(|| titled(
                     "Factory",
                     vec![
@@ -1869,7 +1897,11 @@ impl SettingsDialog {
                     ],
                 )),
                 ];
-                parts.extend(self.render_voice(&q, cx));
+                #[cfg(feature = "voice")]
+                let parts: Vec<_> = parts
+                    .into_iter()
+                    .chain(self.render_voice(&q, cx))
+                    .collect();
                 stack_cards(parts)
             }
             Section::OpenCode => {
@@ -2715,6 +2747,7 @@ impl SettingsDialog {
     }
 
     /// Droid's questions read aloud: the cards under Droid's own.
+    #[cfg(feature = "voice")]
     fn render_voice(&self, q: &str, cx: &mut Context<Self>) -> Vec<Option<AnyElement>> {
         let busy = self.voice_busy;
         let key_set = self.voice_key == Some(true);
@@ -3429,6 +3462,7 @@ mod tests {
         assert!(!SettingsDialog::shows(Id::AutoUpdate, "island"));
         assert!(SettingsDialog::whole(Section::Droid, "factory"));
         assert!(!SettingsDialog::whole(Section::Droid, "elevenlabs"));
+        #[cfg(feature = "voice")]
         assert!(SettingsDialog::shows(Id::VoiceKey, "elevenlabs"));
     }
 }

@@ -160,9 +160,10 @@ impl Section {
             Section::Shortcuts => "Everything you can do without the mouse.",
             Section::Claude => "Claude Code's sign-in and what your plan has left.",
             Section::Codex => "Codex's sign-in: your ChatGPT plan or an OpenAI API key.",
-            Section::Droid => {
+            Section::Droid if cfg!(feature = "voice") => {
                 "Your Factory plan, what Droid loads in the visible environment, and its questions read aloud."
             }
+            Section::Droid => "Your Factory plan and what Droid loads in the visible environment.",
             Section::OpenCode => "The providers OpenCode signs in to, OpenCode Go among them.",
             Section::Devin => "Devin's sign-in: your Devin account or a Windsurf API key.",
             Section::Cursor => "Cursor's sign-in: your Cursor account or a Cursor API key.",
@@ -260,10 +261,15 @@ pub enum Id {
     UsageCounts,
     Feedback,
     Pilot,
+    #[cfg(feature = "voice")]
     ReadAloud,
+    #[cfg(feature = "voice")]
     VoiceTone,
+    #[cfg(feature = "voice")]
     VoiceKey,
+    #[cfg(feature = "voice")]
     VoiceName,
+    #[cfg(feature = "voice")]
     VoiceTest,
 }
 
@@ -372,10 +378,12 @@ fn set_background(_: bool) -> Saving {
     Saving::done()
 }
 
+#[cfg(feature = "voice")]
 fn read_aloud() -> bool {
     crate::voice::settings().enabled
 }
 
+#[cfg(feature = "voice")]
 fn set_read_aloud(on: bool) -> Saving {
     let mut s = crate::voice::settings();
     s.enabled = on;
@@ -903,7 +911,8 @@ pub static ALL: &[Entry] = &[
         keywords: "pilot worker cloudflare token address url connect",
         switch: None,
     },
-    // Droid
+    // Droid: its questions read aloud (the `voice` feature)
+    #[cfg(feature = "voice")]
     Entry {
         id: Id::ReadAloud,
         key: "set-voice",
@@ -914,6 +923,7 @@ pub static ALL: &[Entry] = &[
         keywords: "voice speech speak tts audio sound elevenlabs",
         switch: sw(read_aloud, set_read_aloud),
     },
+    #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceTone,
         key: "set-voice-tone",
@@ -924,6 +934,7 @@ pub static ALL: &[Entry] = &[
         keywords: "voice calm",
         switch: None,
     },
+    #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceKey,
         key: "set-voice-key",
@@ -934,6 +945,7 @@ pub static ALL: &[Entry] = &[
         keywords: "voice speech",
         switch: None,
     },
+    #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceName,
         key: "set-voice-id",
@@ -944,6 +956,7 @@ pub static ALL: &[Entry] = &[
         keywords: "speech library",
         switch: None,
     },
+    #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceTest,
         key: "set-voice-test",
@@ -969,7 +982,9 @@ mod tests {
             assert!(!e.card.is_empty(), "{:?} has no card", e.id);
         }
         // `entry` finds each one.
-        assert_eq!(entry(Id::VoiceTest).id, Id::VoiceTest);
+        for e in ALL {
+            assert_eq!(entry(e.id).key, e.key);
+        }
     }
 
     /// The dialog draws cards in registry order; a section's entries in one
@@ -993,6 +1008,7 @@ mod tests {
         );
         assert_eq!(entry(Id::Arcade).label, "Raccoon animation");
         assert_eq!(entry(Id::DrivePages).section, Section::Privacy);
+        #[cfg(feature = "voice")]
         assert_eq!(entry(Id::ReadAloud).section, Section::Droid);
     }
 
@@ -1020,6 +1036,7 @@ mod tests {
         assert!(found("secrets").contains(&Section::Privacy));
         assert!(found("drive").contains(&Section::Privacy));
         assert!(!found("drive any web page").contains(&Section::General));
+        #[cfg(feature = "voice")]
         assert!(found("elevenlabs").contains(&Section::Droid));
         assert!(found("factory").contains(&Section::Droid));
         assert!(found("github").contains(&Section::Account));
