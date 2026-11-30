@@ -7,9 +7,12 @@ name: Android release
 # Two ways in:
 #
 # - A release: release.yml calls this after its publish job, on the v* tag,
-#   so only a tag that passed CI and was published uploads. Pre-releases (a
-#   `-` in the tag) don't upload. The app's version is the tag's.
-# - By hand, for a test build between releases, on main or a v* tag:
+#   so only a tag that passed CI and was published uploads. It goes to the
+#   alpha track (closed testing), so testers get each release without a hand
+#   promoting it. Pre-releases (a `-` in the tag) don't upload. The app's
+#   version is the tag's.
+# - By hand, for a test build between releases, on main or a v* tag. It goes
+#   to the internal track unless asked:
 #
 #     gh workflow run android-release.yml --ref main
 #     gh workflow run android-release.yml --ref main -f track=beta -f status=draft
@@ -40,6 +43,15 @@ name: Android release
 
 on:
   workflow_call:
+    inputs:
+      track:
+        description: "Google Play track"
+        type: string
+        default: alpha
+      status:
+        description: "completed, or draft for an app Play has not reviewed yet"
+        type: string
+        default: completed
     # A called workflow gets an environment secret only when the caller passes
     # it; otherwise it is empty.
     secrets:
@@ -192,8 +204,8 @@ jobs:
         if: steps.key.outputs.ready == 'true'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          TRACK: ${{ inputs.track || 'internal' }}
-          STATUS: ${{ inputs.status || 'completed' }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.status }}
           VERSION: ${{ steps.version.outputs.version }}
           CODE: ${{ steps.version.outputs.code }}
         run: |

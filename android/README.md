@@ -77,7 +77,8 @@ a debug build and a release bundle (`.aab`) signed with a throwaway key, when
 `.github/workflows/android-release.yml` delivers the app: after a release is published
 (release.yml calls it on the `v*` tag, not for a pre-release), or by hand on main, it
 builds the bundle with Arakun's version, signs it with the upload key and uploads it to
-a Google Play track (internal unless asked):
+a Google Play track: the alpha track (closed testing) for a release, so testers get it
+without anyone promoting it, and the internal track for a run by hand unless asked:
 
 ```sh
 gh workflow run android-release.yml --ref main                    # internal track
