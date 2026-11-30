@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 use std::net::{TcpStream, ToSocketAddrs as _};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 
@@ -169,6 +169,30 @@ pub struct Channel {
 
 type Channels = Arc<Mutex<HashMap<u32, Channel>>>;
 
+/// How many image requests are made at once. More wait for a phone to ask
+/// again, so a phone asking for many cannot use up threads or memory.
+const IMAGE_WORKERS: usize = 4;
+
+/// One of the [`IMAGE_WORKERS`], given back when dropped, even by a panic.
+struct ImageSlot(Arc<AtomicUsize>);
+
+impl ImageSlot {
+    fn take(busy: &Arc<AtomicUsize>) -> Option<Self> {
+        let taken = busy
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < IMAGE_WORKERS).then_some(n + 1)
+            })
+            .is_ok();
+        taken.then(|| Self(busy.clone()))
+    }
+}
+
+impl Drop for ImageSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 /// A reply made off the connection thread, for a request that takes a while.
 struct Answer {
     /// The connection it was asked on: a channel's number may come again on
@@ -230,6 +254,7 @@ impl RelayClient {
             answers,
             answer_tx,
             connection: 0,
+            images_busy: Arc::default(),
             tx,
             status: None,
             channels: channels.clone(),
@@ -412,6 +437,8 @@ struct Link {
     answer_tx: std_mpsc::Sender<Answer>,
     /// Counts connections, so an answer from an old one is dropped.
     connection: u64,
+    /// Image requests being made now; see [`IMAGE_WORKERS`].
+    images_busy: Arc<AtomicUsize>,
     tx: mpsc::UnboundedSender<Incoming>,
     /// The last status told, so the same one is not told twice.
     status: Option<Status>,
@@ -578,6 +605,8 @@ impl Link {
     /// client leave.
     fn forget_channels(&mut self) {
         self.connection += 1;
+        // Answers for the channels that went: nobody to send them to.
+        while self.answers.try_recv().is_ok() {}
         self.channels.lock().unwrap().clear();
         for (channel, peer) in std::mem::take(&mut self.peers) {
             if matches!(peer, Peer::Ready { .. }) {
@@ -1158,9 +1187,23 @@ impl Link {
         );
         let (connection, asker) = (self.connection, device.to_string());
         let id = req["id"].clone();
+        let refuse = |reply| {
+            let _ = self.answer_tx.send(Answer {
+                connection: self.connection,
+                channel,
+                device: device.to_string(),
+                id: id.clone(),
+                reply,
+            });
+        };
+        let Some(slot) = ImageSlot::take(&self.images_busy) else {
+            refuse(super::Reply::error(503, "busy"));
+            return;
+        };
         let started = std::thread::Builder::new()
             .name("arakun-relay-image".into())
             .spawn(move || {
+                let _slot = slot;
                 let (reply, _) =
                     super::sealed_request(&req, &asker, super::Door::Relay, &access, now);
                 let answer = Answer {
@@ -1176,13 +1219,7 @@ impl Link {
             });
         // No thread to spare: the phone hears there is no image.
         if started.is_err() {
-            let _ = self.answer_tx.send(Answer {
-                connection: self.connection,
-                channel,
-                device: device.to_string(),
-                id,
-                reply: super::Reply::not_found(),
-            });
+            refuse(super::Reply::not_found());
         }
     }
 
@@ -1548,6 +1585,18 @@ mod tests {
     use ring::signature;
     use std::net::TcpListener;
     use tungstenite::protocol::frame::coding::CloseCode;
+
+    #[test]
+    fn image_requests_take_a_slot_and_give_it_back() {
+        let busy = Arc::new(AtomicUsize::new(0));
+        let slots: Vec<_> = (0..IMAGE_WORKERS)
+            .map(|_| ImageSlot::take(&busy).unwrap())
+            .collect();
+        assert!(ImageSlot::take(&busy).is_none(), "no more than the limit");
+        drop(slots);
+        assert_eq!(busy.load(Ordering::Acquire), 0);
+        assert!(ImageSlot::take(&busy).is_some());
+    }
 
     #[test]
     fn the_endpoint_is_the_machine_door_on_the_relay_host() {
