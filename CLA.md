@@ -1,7 +1,7 @@
 # Arakun Individual Contributor License Agreement
 
 Thank you for your interest in contributing to Arakun ("the Project"), maintained
-by Ivan Karlo Aldrete Vasquez ("Karlo Aldrete", "the Maintainer").
+by Arakun (https://arakun.dev, "Arakun").
 
 By signing this Contributor License Agreement (CLA) — via the automated check
 on your pull request — you accept the following terms for your present and
@@ -12,27 +12,29 @@ here, **you retain all right, title and interest in your Contributions.**
 
 **"Contribution"** means any original work of authorship, including any
 modifications or additions to existing work, that you intentionally submit to
-the Project for inclusion in it.
+the Project for inclusion in it, in any part of the Project: the parts under
+AGPL-3.0 as well as Arakun's cloud in `cloud/`, under the PolyForm Noncommercial
+License 1.0.0.
 
 **"You"** means the individual (or the legal entity you are authorized to
 represent) signing this agreement.
 
 ## 2. Grant of copyright license
 
-You grant the Maintainer and recipients of software distributed by the Project
+You grant Arakun and recipients of software distributed by the Project
 a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
 copyright license to reproduce, prepare derivative works of, publicly display,
 publicly perform, **sublicense and distribute your Contributions and derivative
 works under any license terms** — including open-source licenses and
 commercial/proprietary licenses.
 
-The Maintainer may assign or transfer the rights granted to the Maintainer under
-this agreement, in whole or in part, to any successor or to any entity the
-Maintainer controls, without further notice to You.
+Arakun may assign or transfer the rights granted to Arakun under this agreement,
+in whole or in part, to any successor or to any entity Arakun controls, without
+further notice to You.
 
 ## 3. Grant of patent license
 
-You grant the Maintainer and recipients of software distributed by the Project
+You grant Arakun and recipients of software distributed by the Project
 a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
 (except as stated below) patent license to make, have made, use, offer to sell,
 sell, import, and otherwise transfer your Contribution, where such license
@@ -59,13 +61,19 @@ by applicable law or agreed to in writing, your Contributions are provided
 
 ## 5. Notice
 
-You agree to notify the Maintainer if any of the above representations become
+You agree to notify Arakun if any of the above representations become
 inaccurate.
 
 ---
 
-_Why a CLA? The Project is licensed under AGPL-3.0 and always will be for the
-code already released. The CLA additionally lets the Maintainer offer the
-software under other terms (for example a commercial license) and keep the
-Project sustainable — without having to track down every past contributor for
+_Why a CLA? Everything outside `cloud/` is licensed under AGPL-3.0, and code
+already released under it stays available under it. Arakun's cloud in `cloud/` is
+licensed under the PolyForm Noncommercial License 1.0.0. The CLA additionally lets
+Arakun offer both under other terms (for example a commercial license) and keep
+the Project sustainable — without having to track down every past contributor for
 permission. You keep the copyright to your work._
+
+_Signatures given before 30 November 2026 accepted an earlier version of this
+agreement, which named Ivan Karlo Aldrete Vasquez as the Maintainer. Its section 2
+lets the Maintainer transfer the rights it grants to a successor or to an entity
+the Maintainer controls._
