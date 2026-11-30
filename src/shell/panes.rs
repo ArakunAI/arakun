@@ -612,6 +612,7 @@ impl Shell {
             TabKind::Linear => self.open_linear_tab(window, cx),
             TabKind::Doop => self.open_doop_tab(window, cx),
             TabKind::Usage => self.open_usage_tab(window, cx),
+            #[cfg(feature = "gallery")]
             TabKind::Gallery => self.open_gallery_tab(window, cx),
             TabKind::Artifacts => self.open_artifacts_tab(window, cx),
             TabKind::Marketplace => self.open_extensions_tab(window, cx),

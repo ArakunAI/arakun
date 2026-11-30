@@ -462,14 +462,14 @@ fi
 # --- warm build ---
 if [ $build = 1 ]; then
   say "building the tests (the first build takes a while)"
-  (cd "$here" && cargo test --locked --no-default-features --no-run)
+  (cd "$here" && cargo test --locked --no-default-features --features extras --no-run)
 fi
 
 say "ready. The checks CI runs (the full list is under \"Checks\" in CONTRIBUTING.md):"
 cat <<'EOF'
   tools/rustfmt.sh --check
-  cargo clippy --locked --all-targets --no-default-features -- -D warnings
-  cargo test --locked --no-default-features
+  cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+  cargo test --locked --no-default-features --features extras
   cargo deny check   # Cargo.toml, Cargo.lock or deny.toml changed (--ci-tools)
   zizmor .github     # .github/ changed (--ci-tools)
 EOF

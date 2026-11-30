@@ -93,12 +93,30 @@ For most work, build **without the browser**. You do not need CEF, and it is wha
 does:
 
 ```sh
-cargo run --no-default-features
+cargo run --no-default-features --features extras
 ```
 
 You only need the `browser` feature (and CEF) if you work on `src/browser` or
 `arakun page`. Dependencies are optimized in dev builds as well, so the first build takes
 a while and later ones are quick.
+
+### Optional parts
+
+A part of the app that is not central sits behind a cargo feature, so a build can
+leave it out. `extras` turns on all of them except the browser:
+
+| Feature | What it adds | In a release |
+| --- | --- | --- |
+| `browser` | Browser tabs and `arakun page`; needs CEF | yes |
+| `gallery` | The Design system tab, for work on Arakun's own interface | no |
+
+`--no-default-features` alone builds none of them. Always add `--features extras`, or
+the code behind a feature is not compiled, linted or tested. CI also runs Clippy once
+with no optional part, so gate everything that only the part uses: its module, its tab
+kind, its settings and the buttons that open it.
+
+To add one, name the feature in `[features]` in `Cargo.toml`, add it to `extras`, add it
+to `default` if releases ship it, and add a row here.
 
 The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams API, is a
 separate TypeScript project. It needs Node 24 or newer; see
@@ -129,7 +147,7 @@ OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
 
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
-you touched (`cargo test --locked --no-default-features <module>`, for example
+you touched (`cargo test --locked --no-default-features --features extras <module>`, for example
 `terminal` or `design_lint` for a UI change). For `phone/`, run
 `(cd phone && npm ci && npm test && npm run build)` and commit the rebuilt
 `phone/dist`. For `artifacts-kit/`, run
@@ -140,9 +158,10 @@ finds there. These are the commands CI runs:
 
 ```sh
 # the app and core/ (with CEF set up, you can leave out --no-default-features)
+# `extras` is every optional part but the browser; see "Optional parts"
 tools/rustfmt.sh --check
-cargo clippy --locked --all-targets --no-default-features -- -D warnings
-cargo test --locked --no-default-features
+cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+cargo test --locked --no-default-features --features extras
 
 # server/ or core/ changed
 cargo clippy --locked -p arakun-server -- -D warnings
@@ -309,7 +328,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   change it, run `ARAKUN_BLESS=1 cargo test -p arakun-core paths`. The shortcuts in
   docs/shortcuts.md and the commands in docs/cli.md come from `src/keymap.rs` and the
   help in `src/control.rs` the same way (`ARAKUN_BLESS=1 cargo test
-  --no-default-features keymap control`).
+  --no-default-features --features extras keymap control`).
 
 ### The iOS app
 
@@ -343,7 +362,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `.role(Role::…)` and `.aria_label(…)`, or `ui::labelled`. A test in
   `src/a11y_lint.rs` fails on an `on_click` element without a role. The files
   counted in `src/a11y_baseline.txt` may only get fewer; lower a count with
-  `ARAKUN_BLESS=1 cargo test --no-default-features --bin arakun a11y_lint`.
+  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun a11y_lint`.
 - **See your change.** `arakun dev start` runs a second, fresh Arakun from your build,
   with data of its own. On Linux it runs on a virtual display (it needs `Xvfb`). On
   macOS it opens a window that never takes the focus, and `dev shot` has it render
@@ -352,7 +371,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   directly, so it never touches your pointer, your keyboard or your own Arakun:
 
   ```sh
-  cargo build --no-default-features
+  cargo build --no-default-features --features extras
   ./target/debug/arakun dev start          # this checkout as its project
   ./target/debug/arakun dev click "Settings"
   ./target/debug/arakun dev shot after.png
@@ -372,7 +391,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   app on a display; a test in `src/design_lint.rs` checks the script itself.
 
   ```sh
-  cargo build --locked --no-default-features
+  cargo build --locked --no-default-features --features extras
   tools/layout-audit.sh
   ```
 - **Add a screenshot** to the pull request, before and after if something changed.

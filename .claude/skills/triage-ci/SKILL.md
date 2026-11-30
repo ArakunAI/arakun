@@ -20,8 +20,8 @@ summary.
 
 | Check | Run locally |
 | --- | --- |
-| Clippy (no warnings), "cargo fmt" step | `tools/rustfmt.sh --check`, then `cargo clippy --locked --all-targets --no-default-features -- -D warnings` |
-| Tests (Linux, no browser) | `cargo test --locked --no-default-features` (one test: add its name) |
+| Clippy (no warnings), "cargo fmt" step | `tools/rustfmt.sh --check`, then `cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings` |
+| Tests (Linux, no browser) | `cargo test --locked --no-default-features --features extras` (one test: add its name) |
 | Clippy (Linux, browser) | needs CEF; read the log, the error is usually in `core/src/browser/` or `arakun-helper` |
 | Clippy and tests (macOS, no browser) | not reproducible on Linux; see below |
 | Cloud (types and tests) | `(cd cloud && npm ci && npx tsc --noEmit && npx vitest run)` and `(cd phone && npm ci && npm test && tools/check-dist.sh)` |

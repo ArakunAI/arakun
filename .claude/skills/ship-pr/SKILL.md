@@ -46,15 +46,15 @@ Locally, run only the quick ones and leave the rest to CI on the draft:
 
 ```sh
 tools/rustfmt.sh --check        # fix with tools/rustfmt.sh, never plain cargo fmt
-cargo clippy --locked --all-targets --no-default-features -- -D warnings
-cargo test --locked --no-default-features <module>   # the modules you touched
+cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+cargo test --locked --no-default-features --features extras <module>   # the modules you touched
 (cd cloud && npx tsc --noEmit)  # cloud/ changed
 (cd phone && npm ci && npm test && npm run build)  # phone/ changed; commit phone/dist
 ```
 
 - Skip the full `cargo test`, `cargo deny check`, `zizmor`, the cloud tests and
   the other platforms. Run the phone tests, as above. CI runs them; if one goes red, step 5 handles it.
-- For a UI change, also run `cargo test --locked --no-default-features design_lint`.
+- For a UI change, also run `cargo test --locked --no-default-features --features extras design_lint`.
 - `cargo: command not found`: run `export PATH="$HOME/.cargo/bin:$PATH"` first.
 - Fix every warning. `#[allow(...)]` only with a comment saying why the lint is
   wrong there.

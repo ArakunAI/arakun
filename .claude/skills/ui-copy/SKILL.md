@@ -182,7 +182,7 @@ Before you hand over, read every string you added or changed aloud and check:
 3. Buttons are verbs that say what happens. Confirm buttons repeat the verb.
 4. Errors say what failed and what to do next, without blame or apology.
 5. The words match the glossary, and `cargo test --locked
-   --no-default-features words_lint` passes (Rust strings only).
+   --no-default-features --features extras words_lint` passes (Rust strings only).
 6. Sentence case, `…` not `...`, no period on fragments.
 
 When you review someone else's copy, quote the string, say which rule it

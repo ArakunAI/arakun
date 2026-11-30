@@ -51,7 +51,7 @@ jobs:
       - name: cargo clippy
         id: clippy
         continue-on-error: true
-        run: cargo +stable clippy --locked --all-targets --no-default-features --config 'profile.dev.package."*".opt-level=0' -- -D warnings
+        run: cargo +stable clippy --locked --all-targets --no-default-features --features extras --config 'profile.dev.package."*".opt-level=0' -- -D warnings
 
       # One open issue at a time, found by its exact title.
       - name: Open, update or close the issue

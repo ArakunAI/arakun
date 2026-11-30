@@ -37,6 +37,7 @@ const ACCENTS: [u32; 8] = [
 /// glass are the window's settings, so the window applies and saves them.
 pub enum CustomizeEvent {
     Close,
+    #[cfg(feature = "gallery")]
     OpenGallery,
     Grays(Grays),
     TypeScale(TypeScale),
@@ -1571,7 +1572,9 @@ impl CustomizeView {
     }
 
     /// The card at the foot of Colors and Shape: the colors in use, live, and
-    /// the way into the Design system tab, which shows every component.
+    /// the way into the Design system tab, which shows every component. Only a
+    /// build with that tab has the card.
+    #[cfg(feature = "gallery")]
     fn render_preview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let strip = [
             theme::text(),
@@ -1707,10 +1710,7 @@ impl Render for CustomizeView {
             .chain(self.render_sheet(cx))
             .chain(parts)
             .collect();
-        // The sidebar is beside the panel already; the card shows colors.
-        // Export and Import need the room more than it does.
-        let preview = self.tab != CustomizeTab::Sidebar && self.sheet.is_none();
-        div()
+        let page = div()
             .flex()
             .flex_col()
             .size_full()
@@ -1740,12 +1740,18 @@ impl Render for CustomizeView {
                                     .child(part)
                             })),
                     ),
-            )
-            .when(preview, |d| {
+            );
+        // The sidebar is beside the panel already; the card shows colors.
+        // Export and Import need the room more than it does.
+        #[cfg(feature = "gallery")]
+        let page = page.when(
+            self.tab != CustomizeTab::Sidebar && self.sheet.is_none(),
+            |d| {
                 d.child(self.render_preview(cx))
                     .child(div().h(px(8.)).flex_none())
-            })
-            .child(self.render_footer(cx))
+            },
+        );
+        page.child(self.render_footer(cx))
     }
 }
 

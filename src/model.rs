@@ -81,6 +81,7 @@ pub enum TabKind {
     /// What agent sessions used: cost, tokens and credits over time.
     Usage,
     /// The design system's tokens and components (`gallery_view`).
+    #[cfg(feature = "gallery")]
     Gallery,
     /// The pages of the environment's `artifacts/` folder (`artifacts_view`).
     Artifacts,
