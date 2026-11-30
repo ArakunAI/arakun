@@ -169,6 +169,17 @@ pub struct Channel {
 
 type Channels = Arc<Mutex<HashMap<u32, Channel>>>;
 
+/// A reply made off the connection thread, for a request that takes a while.
+struct Answer {
+    /// The connection it was asked on: a channel's number may come again on
+    /// the next one, for another device.
+    connection: u64,
+    channel: u32,
+    device: String,
+    id: Value,
+    reply: super::Reply,
+}
+
 /// The connection to the relay. Dropping it hangs up and ends the thread.
 /// Devices look like the server's clients, numbered by channel.
 pub struct RelayClient {
@@ -195,6 +206,7 @@ impl RelayClient {
         let label = identity.label();
         let (tx, rx) = mpsc::unbounded();
         let (cmd, commands) = std_mpsc::channel();
+        let (answer_tx, answers) = std_mpsc::channel();
         let channels: Channels = Arc::default();
         let stop = Arc::new(AtomicBool::new(false));
         let poller = Arc::new(Poller::new().expect("a poller can be made"));
@@ -215,6 +227,9 @@ impl RelayClient {
             // would only hold a place on the relay for nothing.
             session: account.session.filter(|_| account.github_id != 0),
             commands,
+            answers,
+            answer_tx,
+            connection: 0,
             tx,
             status: None,
             channels: channels.clone(),
@@ -392,6 +407,11 @@ struct Link {
     github_id: u64,
     session: Option<String>,
     commands: std_mpsc::Receiver<Command>,
+    /// Replies made on other threads, and where those threads send them.
+    answers: std_mpsc::Receiver<Answer>,
+    answer_tx: std_mpsc::Sender<Answer>,
+    /// Counts connections, so an answer from an old one is dropped.
+    connection: u64,
     tx: mpsc::UnboundedSender<Incoming>,
     /// The last status told, so the same one is not told twice.
     status: Option<Status>,
@@ -557,6 +577,7 @@ impl Link {
     /// The connection is gone, and every channel with it: the shell hears each
     /// client leave.
     fn forget_channels(&mut self) {
+        self.connection += 1;
         self.channels.lock().unwrap().clear();
         for (channel, peer) in std::mem::take(&mut self.peers) {
             if matches!(peer, Peer::Ready { .. }) {
@@ -789,6 +810,11 @@ impl Link {
                     }
                     Err(std_mpsc::TryRecvError::Empty) => break,
                     Err(std_mpsc::TryRecvError::Disconnected) => return Ended::Stopped,
+                }
+            }
+            while let Ok(answer) = self.answers.try_recv() {
+                if let Err(ended) = self.deliver(ws, answer) {
+                    return ended;
                 }
             }
             if ws.flush().is_err() {
@@ -1028,6 +1054,9 @@ impl Link {
                             &mut session,
                             &wire::error("bad message: not json"),
                         )?,
+                        Ok(msg) if is_image_request(&msg["req"]) => {
+                            self.answer_later(channel, &device, msg["req"].clone(), now);
+                        }
                         Ok(msg) if msg.get("req").is_some() => {
                             let req = &msg["req"];
                             let (reply, effect) = self.route(req, &device, now);
@@ -1118,6 +1147,59 @@ impl Link {
         Ok(Ok(()))
     }
 
+    /// An image `req` answered on a thread of its own: making a smaller copy
+    /// of a large photo takes a while, and this thread serves every channel.
+    /// The answer comes back through [`Answer`]; it changes nothing else.
+    fn answer_later(&self, channel: u32, device: &str, req: Value, now: u64) {
+        let (access, answers, poller) = (
+            self.access.clone(),
+            self.answer_tx.clone(),
+            self.poller.clone(),
+        );
+        let (connection, asker) = (self.connection, device.to_string());
+        let id = req["id"].clone();
+        let started = std::thread::Builder::new()
+            .name("arakun-relay-image".into())
+            .spawn(move || {
+                let (reply, _) =
+                    super::sealed_request(&req, &asker, super::Door::Relay, &access, now);
+                let answer = Answer {
+                    connection,
+                    channel,
+                    device: asker,
+                    id: req["id"].clone(),
+                    reply,
+                };
+                if answers.send(answer).is_ok() {
+                    let _ = poller.notify();
+                }
+            });
+        // No thread to spare: the phone hears there is no image.
+        if started.is_err() {
+            let _ = self.answer_tx.send(Answer {
+                connection: self.connection,
+                channel,
+                device: device.to_string(),
+                id,
+                reply: super::Reply::not_found(),
+            });
+        }
+    }
+
+    /// An answer made elsewhere, sent if its channel still has the device
+    /// that asked, on this connection.
+    fn deliver(&mut self, ws: &mut Socket, answer: Answer) -> Result<(), Ended> {
+        if answer.connection != self.connection {
+            return Ok(());
+        }
+        match self.peers.get_mut(&answer.channel) {
+            Some(Peer::Ready { session, device }) if *device == answer.device => {
+                respond(ws, answer.channel, session, &answer.id, answer.reply)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// A `req` from a client, answered as the HTTP it stands for, as `device`.
     fn route(&self, req: &Value, device: &str, now: u64) -> (super::Reply, Effect) {
         super::sealed_request(req, device, super::Door::Relay, &self.access, now)
@@ -1174,6 +1256,14 @@ impl Link {
 
 /// A `req`'s answer, sealed and sent in pieces the relay lets through: the
 /// first carries the status and type, each says whether more follow.
+/// A request for an image a prompt or a tool showed: `/image?p=…&s=…`.
+fn is_image_request(req: &Value) -> bool {
+    req["method"].as_str().unwrap_or("GET") == "GET"
+        && req["path"]
+            .as_str()
+            .is_some_and(|p| p.split('?').next() == Some("/image"))
+}
+
 fn respond(
     ws: &mut Socket,
     channel: u32,
@@ -1979,6 +2069,20 @@ mod tests {
         let me: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(me["id"], "sess1");
         assert_eq!(me["push_key"], "pk");
+
+        // An image is answered from another thread, the same way.
+        let dir = std::env::temp_dir().join(format!("arakun-relay-image-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("shot.png");
+        image::RgbImage::new(4, 3).save(&png).unwrap();
+        let key = access.lock().unwrap().image_key.clone();
+        let link = super::super::image_link(&key, &png);
+        let (status, body) = phone.req(&mut ws, "GET", &link, None);
+        assert_eq!(status, 200);
+        assert_eq!(body, std::fs::read(&png).unwrap());
+        let unsigned = link.replacen("s=", "s=0", 1);
+        assert_eq!(phone.req(&mut ws, "GET", &unsigned, None).0, 404);
+        std::fs::remove_dir_all(&dir).unwrap();
 
         // What it would say on its socket goes inside too, both ways.
         phone.say(&mut ws, json!({"type": "ping"}));

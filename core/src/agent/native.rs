@@ -1904,6 +1904,20 @@ impl Thread {
             if !paths.is_empty() {
                 params["imagePaths"] = json!(paths);
             }
+            // Stopped while the images were made: Droid has no turn to
+            // interrupt, so the message is not sent and the turn ends here.
+            let stopped = this
+                .update(cx, |t, cx| {
+                    let stopped = t.cancelling;
+                    if stopped {
+                        t.finish_turn(Ok(json!({"stopReason": "cancelled"})), cx);
+                    }
+                    stopped
+                })
+                .unwrap_or(true);
+            if stopped {
+                return;
+            }
             let request = conn.request("droid.add_user_message", params);
             // The reply only acknowledges the message; `agent_turn_completed` ends the turn.
             if let Err(e) = request.await {

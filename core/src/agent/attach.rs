@@ -406,9 +406,9 @@ pub fn sendable_image(path: &Path) -> Result<PathBuf, String> {
     if len > MAX_SOURCE_BYTES {
         return Err(format!("{name} is too large to make smaller than 5 MB"));
     }
-    // In the user's own cache folder, not the shared temp folder, where another
-    // user could put a file or link under a copy's name.
-    let dir = crate::paths::shared(crate::paths::CACHE).join("images");
+    let dir = copies_dir();
+    // Before the lookup, so a copy in use still goes after a week.
+    prune_copies(&dir);
     let key = copy_key(path, &meta);
     if let Some(copy) = ["png", "jpg"]
         .iter()
@@ -428,10 +428,12 @@ pub fn sendable_image(path: &Path) -> Result<PathBuf, String> {
     };
     let copy = dir.join(format!("{key}.{ext}"));
     let saved = std::fs::create_dir_all(&dir).and_then(|()| {
-        prune_copies(&dir);
         // Written aside and moved in place, so a send at the same time never
-        // reads half a copy.
-        let part = dir.join(format!("{key}.{}.part", std::process::id()));
+        // reads half a copy. A name of its own: the composer and a send can
+        // make the same copy at once in one process.
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let part = dir.join(format!("{key}.{}-{n}.part", std::process::id()));
         std::fs::write(&part, &small)?;
         std::fs::rename(&part, &copy)
     });
@@ -465,11 +467,25 @@ fn copy_key(path: &Path, meta: &std::fs::Metadata) -> String {
     format!("{:016x}", h.finish())
 }
 
+/// Where the smaller copies are kept: the user's own cache folder, not the
+/// shared temp folder, where another user could put a file or link under a
+/// copy's name.
+fn copies_dir() -> PathBuf {
+    crate::paths::shared(crate::paths::CACHE).join("images")
+}
+
+/// The smaller copies older than a week removed, for the start of the app:
+/// otherwise they only go when another image is sent. Returns how many went.
+pub fn remove_old_copies() -> usize {
+    prune_copies(&copies_dir())
+}
+
 /// Copies older than [`COPY_LIVES`] removed, so the cache does not grow.
-fn prune_copies(dir: &Path) {
+fn prune_copies(dir: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+        return 0;
     };
+    let mut removed = 0;
     for entry in entries.flatten() {
         let old = entry
             .metadata()
@@ -477,10 +493,11 @@ fn prune_copies(dir: &Path) {
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age > COPY_LIVES);
-        if old {
-            let _ = std::fs::remove_file(entry.path());
+        if old && std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
         }
     }
+    removed
 }
 
 /// An image scaled down to at most [`MAX_IMAGE_SIDE`] pixels on its long side
