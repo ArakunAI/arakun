@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// Cloudflare Access signs operators in before a request gets here; the
-// Worker checks its token on every request (worker/access.ts).
+// Cloudflare Access signs operators in before any request gets here. The
+// Worker checks the Access token again on every /api request
+// (worker/access.ts); the page itself holds no data.
 import { readOperator } from "./access";
 import { page, proxy } from "./proxy";
 import { error, json } from "./util";

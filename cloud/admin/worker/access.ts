@@ -106,7 +106,8 @@ function decode(part: string): Record<string, unknown> | null {
 }
 
 /// The team's key with this ID, fetching the keys when they are old or the
-/// ID is new to them.
+/// ID is new to them. Keys older than KEYS_SECONDS are never used, even when
+/// the fetch fails, so a retired key stops working.
 async function keyFor(team: string, kid: string, now: number): Promise<CryptoKey | null> {
   const fresh = cached?.team === team && now - cached.fetchedAt < KEYS_SECONDS;
   const key = fresh ? cached!.byKid.get(kid) : undefined;
@@ -114,6 +115,7 @@ async function keyFor(team: string, kid: string, now: number): Promise<CryptoKey
   if (fresh && now - cached!.fetchedAt < REFETCH_SECONDS) return null;
   const keys = await fetchKeys(team, now);
   if (keys) cached = keys;
+  else if (!fresh) return null;
   return cached?.team === team ? (cached.byKid.get(kid) ?? null) : null;
 }
 

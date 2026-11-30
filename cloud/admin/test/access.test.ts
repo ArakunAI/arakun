@@ -94,6 +94,17 @@ describe("readOperator", () => {
     quiet.mockRestore();
   });
 
+  it("stops using its keys after an hour, even when it cannot fetch new ones", async () => {
+    expect(await read(await token())).toEqual({ email: EMAIL });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    access.outage = 503;
+    const later = now() + 60 * 60 + 1;
+    const op = await readOperator(request(await token({ exp: later + 600 })), testEnv, later);
+    expect(op).toBeNull();
+    expect(access.fetches).toBe(2);
+    quiet.mockRestore();
+  });
+
   it("lets nobody in while Access is not configured", async () => {
     const jwt = await token();
     for (const env of [
