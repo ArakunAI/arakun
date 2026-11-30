@@ -71,6 +71,6 @@ export default defineConfig(async () => {
     // setup.ts empties the tables before each test, so none sees another's.
     // admin/ and artifacts/ are their own packages with their own vitest
     // config and bindings.
-    test: { setupFiles: ["./test/setup.ts"], maxWorkers: 1, isolate: false, exclude: [...configDefaults.exclude, "admin/**", "artifacts/**"] },
+    test: { setupFiles: ["./test/setup.ts"], maxWorkers: 1, isolate: false, exclude: [...configDefaults.exclude, "admin/**", "artifacts/**", "canvas/**"] },
   };
 });
