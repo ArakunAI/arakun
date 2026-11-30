@@ -231,23 +231,23 @@ opt-level = 2
 # Chromium's DMA-BUF frames copied into it on the GPU) and wgpu-hal (enables
 # VK_EXT_image_drm_format_modifier to import those frames).
 [patch."https://github.com/zed-industries/zed"]
-collections = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-derive_refineable = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e", version = "=0.2.2" }
-gpui_apple = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_linux = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_macos = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_macros = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_platform = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_shared_string = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e", version = "=0.1.0" }
-gpui_util = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_web = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_wgpu = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_windows = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-http_client = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-refineable = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-scheduler = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-sum_tree = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-ztracing = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-ztracing_macro = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
+collections = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+derive_refineable = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac", version = "=0.2.2" }
+gpui_apple = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_linux = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_macos = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_macros = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_platform = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_shared_string = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac", version = "=0.1.0" }
+gpui_util = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_web = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_wgpu = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_windows = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+http_client = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+refineable = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+scheduler = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+sum_tree = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+ztracing = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+ztracing_macro = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
 
