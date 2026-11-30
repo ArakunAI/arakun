@@ -408,6 +408,17 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   (`gh run rerun --failed`) once their run has finished. "Fix with agent" starts a
   session with the failed checks and the logs you opened; the agent fixes it in the
   checkout and doesn't push.
+- **Watch a pull request a session opened.** When a turn opens a pull request, the
+  session offers to watch it ("Watch" above the box, or the Watch chip on the Session
+  tab's pull request card). Arakun then reads it with `gh` about every three minutes.
+  New review threads, a bot's like cubic's or a person's, and new failed checks go
+  back to the session as a prompt, once each, and only while it is idle. The agent
+  fixes them, commits and pushes to the pull request's branch. It doesn't reply to or
+  resolve anything on GitHub; it lists what it did with each thread. After three
+  rounds of failed checks in a row it says so once and leaves them to you, until the
+  checks pass or you write to the session. Watching another pull request replaces the
+  watch. The watch ends when the pull request is merged or closed, or when
+  you click "Watching" on the card. A session on a server can't be watched.
 - **Review comments.** Under each thread on the diff, "Reply" answers it and "Resolve"
   (or "Reopen") marks it. In the Files tab, the open threads show under their lines,
   and a click on a line writes a comment on it. Those comments are kept as pending

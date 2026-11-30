@@ -472,6 +472,9 @@ pub struct SessionState {
     /// The GitHub Actions run it was started to fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci_run: Option<u64>,
+    /// The pull request it opened, while arakun watches it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<crate::github::pr::Watch>,
     /// The identifier of the Linear issue it was started for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear: Option<String>,
@@ -1276,6 +1279,7 @@ pub fn snapshot_with(
                                     #[cfg(feature = "coderlabs")]
                                     task: s.task.clone(),
                                     ci_run: s.ci_run,
+                                    watch: s.watch.clone(),
                                     linear: s.linear.as_ref().map(|l| l.to_string()),
                                     cli_model: s.cli_model.clone(),
                                     auto_allow: s.auto_allow,
@@ -1458,6 +1462,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                                 session.task = s.task;
                             }
                             session.ci_run = s.ci_run;
+                            session.watch = s.watch;
                             session.linear =
                                 s.linear.as_deref().and_then(crate::model::linear_mark);
                             session.cli_model = s.cli_model;

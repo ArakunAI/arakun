@@ -654,6 +654,11 @@ pub enum ThreadEvent {
         command: String,
         answer: CheckAnswer,
     },
+    /// The user answered the offer to watch the pull request at `url`.
+    WatchOffer {
+        url: String,
+        watch: bool,
+    },
     /// A subagent started (its id) or changed state (see [`Thread::subagents`]).
     SubagentsChanged {
         spawned: Option<String>,
@@ -890,6 +895,8 @@ pub struct Thread {
     /// A check arakun offers to set up for a project that has none, until answered.
     check_offer: Option<String>,
     check_offered: bool,
+    /// The pull request the session opened, which arakun offers to watch, until answered.
+    watch_offer: Option<String>,
     /// The checkout when the running turn started.
     turn_tree: Option<Shared<Task<Option<Snapshot>>>>,
     /// Working out what the last settled turn's shell commands changed.
@@ -1416,6 +1423,7 @@ impl Thread {
             rethink: None,
             check_offer: None,
             check_offered: false,
+            watch_offer: None,
             turn_tree: None,
             shell_pending: None,
             failure: None,
@@ -3461,6 +3469,32 @@ impl Thread {
     pub fn answer_check_offer(&mut self, answer: CheckAnswer, cx: &mut Context<Self>) {
         if let Some(command) = self.check_offer.take() {
             cx.emit(ThreadEvent::CheckOffer { command, answer });
+            cx.notify();
+        }
+    }
+
+    /// The pull request arakun offers to watch, while the offer stands.
+    pub fn watch_offer(&self) -> Option<&str> {
+        self.watch_offer.as_deref()
+    }
+
+    /// Offers to watch the pull request at `url`; a newer one replaces it.
+    pub fn offer_watch(&mut self, url: String, cx: &mut Context<Self>) {
+        self.watch_offer = Some(url);
+        cx.emit(ThreadEvent::Changed);
+        cx.notify();
+    }
+
+    /// Takes the offer away without an answer: the watch was set elsewhere.
+    pub fn drop_watch_offer(&mut self, cx: &mut Context<Self>) {
+        if self.watch_offer.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub fn answer_watch_offer(&mut self, watch: bool, cx: &mut Context<Self>) {
+        if let Some(url) = self.watch_offer.take() {
+            cx.emit(ThreadEvent::WatchOffer { url, watch });
             cx.notify();
         }
     }

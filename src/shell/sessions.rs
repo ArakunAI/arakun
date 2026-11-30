@@ -623,6 +623,11 @@ impl Shell {
                 }
                 cx.notify();
             }
+            ThreadEvent::WatchOffer { url, watch } => {
+                if *watch {
+                    self.set_watch(env_path, id, Some(url.clone()), cx);
+                }
+            }
             ThreadEvent::CheckOffer { command, answer } => {
                 self.check_offer_answered(
                     env_path,
@@ -769,6 +774,7 @@ impl Shell {
                 }
                 if linked {
                     self.session_connected(id, cx);
+                    self.offer_watch(env_path, id, thread, cx);
                 }
                 let path = state::transcript_path(id);
                 let key = id.to_string();
@@ -1045,6 +1051,7 @@ impl Shell {
             }
             self.ensure_live(&path, &id, window, cx);
             self.user_took_over(&id);
+            self.watch_took_over(&path, &id);
             if let Some(thread) = self.active_thread(cx) {
                 thread.update(cx, |t, cx| {
                     if let Some(note) = note {
@@ -1512,6 +1519,7 @@ impl Shell {
         let mut session = Session::new(id.clone(), old.title.clone(), agent);
         (session.added, session.removed) = (old.added, old.removed);
         session.ci_run = old.ci_run;
+        session.watch = old.watch.clone();
         session.linear = old.linear.clone();
         #[cfg(feature = "coderlabs")]
         {

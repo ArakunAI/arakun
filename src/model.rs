@@ -287,6 +287,9 @@ pub struct Session {
     pub task: Option<String>,
     /// The GitHub Actions run it was started to fix.
     pub ci_run: Option<u64>,
+    /// The pull request it opened, while arakun watches it for review
+    /// comments and failed checks to send back (`shell/pr_watch.rs`).
+    pub watch: Option<crate::github::pr::Watch>,
     /// The identifier of the Linear issue it was started for (`ENG-412`).
     /// Kept apart from the title, which the agent may replace.
     pub linear: Option<SharedString>,
@@ -339,6 +342,7 @@ impl Session {
             #[cfg(feature = "coderlabs")]
             task: None,
             ci_run: None,
+            watch: None,
             linear: None,
             cli_model: None,
             auto_allow: false,
