@@ -740,9 +740,26 @@ pub struct Transcript {
     /// goes out with the next prompt and is never shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<String>,
+    /// Notes for the agent that no prompt took yet. They go with the next
+    /// prompt, so a prompt still in `queue` keeps the note it came with.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     /// Subagents that ran as child sessions, with their own transcripts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subagents: Vec<SubagentRecord>,
+}
+
+/// Takes the notes out of saved prompts. Older servers saved a prompt
+/// together with the notes it arrived with, and the chat showed them.
+fn strip_saved_hints(entries: &mut [Arc<Entry>]) {
+    for e in entries {
+        if let Entry::User { text, .. } = &**e
+            && text.contains("<arakun-hint>")
+            && let Entry::User { text, .. } = Arc::make_mut(e)
+        {
+            super::chart::strip_hint(text);
+        }
+    }
 }
 
 /// A saved transcript made ready to show by [`Thread::read_restored`].
@@ -1236,6 +1253,7 @@ impl Thread {
             this.fork_point = t.fork_point;
             this.queue = t.queue;
             this.handoff = t.handoff;
+            this.notes = t.notes;
             if t.interrupted && t.resume {
                 this.queue.insert(0, RESTARTED.into());
             } else {
@@ -1788,6 +1806,7 @@ impl Thread {
             resume: false,
             queue: self.queue.clone(),
             handoff: self.handoff.clone(),
+            notes: self.notes.clone(),
             subagents: self.subagent_records(cx),
         }
     }
@@ -1816,7 +1835,9 @@ impl Thread {
 
     pub fn read_transcript(path: &Path) -> Result<Transcript> {
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        Ok(serde_json::from_slice(&bytes)?)
+        let mut t: Transcript = serde_json::from_slice(&bytes)?;
+        strip_saved_hints(&mut t.entries);
+        Ok(t)
     }
 
     /// Replaces the history with a saved transcript. Call right after [`Thread::start`]
@@ -2443,6 +2464,16 @@ impl Thread {
         std::mem::take(&mut self.notes)
     }
 
+    /// `prompt` without the notes it arrived with, which wait for the agent
+    /// instead. A server gets a prompt and its notes as one text, and kept
+    /// whole the chat would show them as typed.
+    fn take_prompt_notes(&mut self, mut prompt: String) -> String {
+        for note in super::chart::take_hints(&mut prompt) {
+            self.add_note(note);
+        }
+        prompt.trim().to_string()
+    }
+
     /// `text` with the notes waiting for the next prompt, each in a hint the
     /// chat doesn't show. They go with this prompt only.
     fn with_notes(&mut self, mut text: String) -> String {
@@ -2578,6 +2609,10 @@ impl Thread {
                 text: prompt,
                 now: false,
             }));
+            return;
+        }
+        let prompt = self.take_prompt_notes(prompt);
+        if prompt.is_empty() {
             return;
         }
         // The user moved on: the card's question is no longer theirs to answer.
@@ -3295,6 +3330,10 @@ impl Thread {
                 text: prompt,
                 now: true,
             }));
+            return;
+        }
+        let prompt = self.take_prompt_notes(prompt);
+        if prompt.is_empty() {
             return;
         }
         if !self.is_busy() {
@@ -5293,6 +5332,73 @@ mod tests {
         assert_eq!(shown, "fix it");
         // Used up: the prompt after it goes out as typed.
         assert_eq!(t.with_notes("and test it".into()), "and test it");
+    }
+
+    #[test]
+    fn a_prompt_that_arrives_with_notes_shows_without_them() {
+        // How a server gets a prompt from the app after a branch rename.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let note = "(renamed from a to b)";
+        let arrived = format!("continue{}", crate::agent::chart::hint(note));
+        assert_eq!(t.take_prompt_notes(arrived), "continue");
+        // The note still goes to the agent, with the prompt it came with.
+        assert!(t.with_notes("continue".into()).contains(note));
+        // A note in front of the prompt comes out too.
+        let first = format!("{} look at this", crate::agent::chart::hint(note).trim());
+        assert_eq!(t.take_prompt_notes(first), "look at this");
+    }
+
+    /// A saved transcript of `t` with `user` as its one prompt, as JSON.
+    fn saved_with(t: &Thread, user: &str, rest: serde_json::Value) -> serde_json::Value {
+        let prompt = Entry::User {
+            text: user.into(),
+            at: 0,
+            elapsed_ms: None,
+            message_id: None,
+            tokens: None,
+            shell_changes: Vec::new(),
+        };
+        let mut v = serde_json::json!({"version": 1, "meta": t.meta(), "entries": [prompt]});
+        v.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        v
+    }
+
+    #[test]
+    fn a_saved_prompt_with_notes_opens_without_them() {
+        let t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let saved = format!(
+            "fix it{}",
+            crate::agent::chart::hint("(renamed from a to b)")
+        );
+        let dir = std::env::temp_dir().join(format!("arakun-saved-hint-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.json");
+        let json = saved_with(&t, &saved, serde_json::json!({}));
+        std::fs::write(&path, json.to_string()).unwrap();
+        // Every reader goes through here, a server showing a saved chat too.
+        let read = Thread::read_transcript(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let Entry::User { text, .. } = &*read.entries[0] else {
+            panic!("not a prompt")
+        };
+        assert_eq!(text, "fix it");
+    }
+
+    #[test]
+    fn a_note_waiting_for_a_queued_prompt_is_saved_with_it() {
+        let t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let rest = serde_json::json!({"queue": ["continue"], "notes": ["(renamed from a to b)"]});
+        let back: Transcript = serde_json::from_value(saved_with(&t, "hi", rest)).unwrap();
+        assert_eq!(back.queue, ["continue"]);
+        assert_eq!(back.notes, ["(renamed from a to b)"]);
+        // Saved again, it keeps the note; a transcript without one leaves it out.
+        let again = serde_json::to_value(&back).unwrap();
+        assert_eq!(again["notes"][0], "(renamed from a to b)");
+        let none: Transcript =
+            serde_json::from_value(saved_with(&t, "hi", serde_json::json!({}))).unwrap();
+        assert!(serde_json::to_value(&none).unwrap().get("notes").is_none());
     }
 
     #[test]

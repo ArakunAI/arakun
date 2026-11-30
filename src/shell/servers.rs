@@ -923,6 +923,7 @@ fn transcript_of(f: &Following) -> Transcript {
         resume: false,
         queue: f.queue.prompts.clone(),
         handoff: None,
+        notes: Vec::new(),
         subagents: f.subagents.clone(),
     }
 }
@@ -4221,6 +4222,7 @@ fn empty_transcript(agent: AgentKind, title: &str) -> Transcript {
         resume: false,
         queue: Vec::new(),
         handoff: None,
+        notes: Vec::new(),
         subagents: Vec::new(),
     }
 }

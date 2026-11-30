@@ -2428,6 +2428,7 @@ mod tests {
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         };
         let dir = std::env::temp_dir().join(format!("arakun-headless-{}", std::process::id()));

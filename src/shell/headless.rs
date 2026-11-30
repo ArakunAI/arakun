@@ -256,6 +256,7 @@ impl Shell {
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         });
         SEEN.with(|seen| {
