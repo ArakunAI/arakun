@@ -364,30 +364,45 @@ pub fn list_prs(dir: &Path) -> Result<Vec<Pr>> {
     )
 }
 
-/// A merged or closed pull request: only its branch matters.
+/// A pull request where only its branch matters.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct EndedPr {
+struct BranchPr {
     head_ref_name: String,
 }
 
-/// The branches of the latest merged or closed pull requests. gh's
-/// `closed` takes in merged ones too.
-pub fn list_ended_prs(dir: &Path) -> Result<Vec<String>> {
-    let prs: Vec<EndedPr> = gh_json(
+/// The branches of pull requests in `state`, the latest `limit`.
+fn pr_branches(dir: &Path, state: &str, limit: &str) -> Result<Vec<String>> {
+    let prs: Vec<BranchPr> = gh_json(
         dir,
         &[
             "pr",
             "list",
             "--state",
-            "closed",
+            state,
             "-L",
-            "100",
+            limit,
             "--json",
             "headRefName",
         ],
     )?;
     Ok(prs.into_iter().map(|p| p.head_ref_name).collect())
+}
+
+/// The branches of the latest merged or closed pull requests (gh's `closed`
+/// takes in merged ones too) with no open one now. Every open branch is read,
+/// not just the page `list_prs` keeps: an older open pull request missing
+/// from it would make its session look done.
+pub fn list_ended_prs(dir: &Path) -> Result<Vec<String>> {
+    let closed = pr_branches(dir, "closed", "100")?;
+    let open = pr_branches(dir, "open", "1000")?;
+    Ok(still_ended(closed, &open))
+}
+
+/// `closed` without the branches that have an open pull request again.
+fn still_ended(mut closed: Vec<String>, open: &[String]) -> Vec<String> {
+    closed.retain(|b| !open.contains(b));
+    closed
 }
 
 /// What landed between a green commit and a failing one, from the local clone.
@@ -1000,8 +1015,8 @@ pub struct Repo {
     detail_at: HashMap<u64, Instant>,
     /// Open pull requests, and when they were read.
     pub prs: Vec<Pr>,
-    /// Branches of the latest merged or closed pull requests, read with
-    /// `prs`.
+    /// Branches of the latest merged or closed pull requests with no open
+    /// one, read with `prs`.
     pub ended: Vec<String>,
     prs_at: Option<Instant>,
     /// Branches pushed from arakun whose CI hasn't shown up yet, and when.
@@ -1134,7 +1149,8 @@ impl Repo {
     }
 
     /// `branch`'s pull request was merged or closed, and none is open for
-    /// it now: a branch can get a new one after the last closed.
+    /// it now: a branch can get a new one after the last closed. `prs` is
+    /// checked too, in case it was read after `ended`.
     pub fn pr_ended(&self, branch: &str) -> bool {
         self.pr_of(branch).is_none() && self.ended.iter().any(|b| b == branch)
     }
@@ -1291,7 +1307,9 @@ impl Ci {
                     let runs = list_runs(&dir);
                     let want = want_prs && runs.is_ok();
                     let prs = want.then(|| list_prs(&dir).ok()).flatten();
-                    let ended = want.then(|| list_ended_prs(&dir).ok()).flatten();
+                    // Only after the open read worked: `prs_at` holds off the
+                    // next read only then.
+                    let ended = prs.as_ref().and_then(|_| list_ended_prs(&dir).ok());
                     (runs, prs, ended)
                 }))
                 .await;
@@ -1725,6 +1743,13 @@ mod tests {
         // Closed once, open again: still in the works.
         assert!(!repo.pr_ended("feat"));
         assert!(!repo.pr_ended("new"));
+    }
+
+    #[test]
+    fn a_branch_open_again_beyond_the_first_page_is_not_ended() {
+        let closed = vec!["old".to_string(), "back".to_string()];
+        let open = ["back".to_string()];
+        assert_eq!(still_ended(closed, &open), ["old"]);
     }
 
     #[test]
