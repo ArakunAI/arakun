@@ -93,7 +93,7 @@ target\release\arakun.exe
 Without the browser (no CMake, Ninja or CEF download needed):
 
 ```powershell
-cargo build --release --no-default-features
+cargo build --release --no-default-features --features shipped
 ```
 
 A debug `cargo build` does not need `fxc.exe` (gpui compiles the shaders at run time).
@@ -397,7 +397,7 @@ Manager (Windows Credentials, Generic Credentials).
 - **`Failed to find fxc.exe`:** the Windows SDK is missing, or set `GPUI_FXC_PATH`.
 - **The build fails in `cef-dll-sys`:** CMake or Ninja is missing (see above), or CEF
   could not be downloaded. Without the browser, build with
-  `cargo build --release --no-default-features`.
+  `cargo build --release --no-default-features --features shipped`.
 - **`LNK` errors about missing libraries:** the *Desktop development with C++* workload or
   the Windows SDK is not installed.
 - **A git command fails with `Unable to create '...\.git\index.lock': File exists`:**

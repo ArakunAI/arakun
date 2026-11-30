@@ -943,7 +943,7 @@ def resolve_bin(path):
     else:
         b = next((p for p in [ROOT / "target/release/arakun", ROOT / "target/debug/arakun"] if p.exists()), None)
     if not b or not b.exists():
-        sys.exit("no arakun build; run `cargo build --release --locked --no-default-features` or pass --bin")
+        sys.exit("no arakun build; run `cargo build --release --locked --no-default-features --features shipped` or pass --bin")
     if "debug" in b.parts:
         log("note: a debug build; perf numbers from it don't say much about a release")
     return b
