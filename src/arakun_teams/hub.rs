@@ -2919,8 +2919,16 @@ impl Hub {
             self.open_channel(team_id, channel_id, cx);
         }
         // One no phone holds any more counts toward the cap again.
+        let linked = |hub: &Self| hub.channels.values().filter(|c| c.link.is_some()).count();
+        let before = linked(self);
         let in_view = self.viewing.clone().unwrap_or_default();
         self.close_spare_links(&in_view);
+        // Only when a socket closed: the shell calls this on every change
+        // while a phone's channel waits to be dialed, so a notify each time
+        // would never stop.
+        if linked(self) != before {
+            cx.notify();
+        }
     }
 
     /// Hangs up the channels asked for longest ago, beyond [`SPARE_LINKS`].
