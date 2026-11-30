@@ -1114,8 +1114,14 @@ pub fn stored_session() -> Result<(String, String), String> {
         return Err("the Teams fixture has no real session".into());
     }
     let base = api::base_url()?;
-    let session = load_session()
-        .ok_or("not signed in; sign in to your Arakun account in Settings › Account")?;
+    // Read, not looked up: a locked or missing keyring is not "signed out",
+    // and signing in again would not help.
+    let stored = keyring::read(&session_account())
+        .map_err(|e| format!("the keyring that keeps the sign-in could not be read: {e}"))?;
+    let session = stored.filter(|s| session_ok(s)).ok_or(
+        "not signed in; sign in to your Arakun account in Settings › Account. \
+         Without a keyring, Arakun keeps the sign-in only while it runs",
+    )?;
     Ok((base, session))
 }
 

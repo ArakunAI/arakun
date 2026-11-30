@@ -183,24 +183,28 @@ fn share(file: &str, cwd: &Path, account: Account) -> Result<String, String> {
     }
     let page = done.html.into_bytes();
     let size = page.len() as u64;
-    let since = crate::model::unix_now();
+    // What is up before, so an upload whose answer is lost can be told
+    // apart from an earlier share of the same page.
+    let before = cloud::artifact_shares(&base, &session).map_err(|e| said(&e))?;
     let share = match cloud::share_artifact(&base, &session, &title, page) {
         Ok(share) => share,
         // The page may be up all the same: look for it, so no link stays
         // open that nobody has.
-        Err(e) if cloud::share_answer_lost(&e) => match cloud::artifact_shares(&base, &session) {
-            Ok(list) => match cloud::find_share(&list, size, since) {
-                Some(share) => share.clone(),
-                None => return Err(format!("not shared: {}", said(&e))),
-            },
-            Err(_) => {
-                return Err(format!(
+        Err(e) if cloud::share_answer_lost(&e) => {
+            let unknown = || {
+                format!(
                     "{} It is not known whether the page was shared; \
-                         `arakun artifact shares` lists what is up",
+                     `arakun artifact shares` lists what is up",
                     said(&e)
-                ));
+                )
+            };
+            let after = cloud::artifact_shares(&base, &session).map_err(|_| unknown())?;
+            match made_by_upload(&before, &after, size, &title) {
+                Found::One(share) => share,
+                Found::None => return Err(format!("not shared: {}", said(&e))),
+                Found::Several => return Err(unknown()),
             }
-        },
+        }
         Err(e) => return Err(said(&e)),
     };
     eprintln!(
@@ -208,6 +212,33 @@ fn share(file: &str, cwd: &Path, account: Account) -> Result<String, String> {
         share.id
     );
     Ok(share.url)
+}
+
+/// What an upload whose answer was lost left up.
+#[derive(Debug, PartialEq)]
+enum Found {
+    One(cloud::ArtifactShare),
+    None,
+    /// More than one new share fits, so which is this upload's is unknown.
+    Several,
+}
+
+/// The share among `after` that the upload of `size` bytes under `title`
+/// made: new since `before`, with that size and title.
+fn made_by_upload(
+    before: &[cloud::ArtifactShare],
+    after: &[cloud::ArtifactShare],
+    size: u64,
+    title: &str,
+) -> Found {
+    let mut new = after
+        .iter()
+        .filter(|s| s.size == size && s.title == title && !before.iter().any(|b| b.id == s.id));
+    match (new.next(), new.next()) {
+        (Some(share), None) => Found::One(share.clone()),
+        (None, _) => Found::None,
+        (Some(_), Some(_)) => Found::Several,
+    }
 }
 
 fn shares(account: Account) -> Result<String, String> {
@@ -424,10 +455,36 @@ mod tests {
     }
 
     #[test]
-    fn an_upload_without_an_answer_says_it_may_be_up() {
+    fn a_lost_upload_is_only_the_share_it_made() {
+        let share = |id: &str, size, title: &str| cloud::ArtifactShare {
+            id: id.into(),
+            url: format!("https://artifacts.arakun.dev/{id}"),
+            title: title.into(),
+            size,
+            created_at: 0,
+        };
+        // An earlier share of the same page is not this upload's.
+        let before = [share("old", 10, "Plan")];
+        assert_eq!(made_by_upload(&before, &before, 10, "Plan"), Found::None);
+        let after = [share("new", 10, "Plan"), share("old", 10, "Plan")];
+        assert_eq!(
+            made_by_upload(&before, &after, 10, "Plan"),
+            Found::One(share("new", 10, "Plan"))
+        );
+        // Another page made meanwhile does not count.
+        let other = [share("x", 10, "Other"), share("y", 11, "Plan")];
+        assert_eq!(made_by_upload(&[], &other, 10, "Plan"), Found::None);
+        // Two that fit: which one is unknown.
+        let two = [share("a", 10, "Plan"), share("b", 10, "Plan")];
+        assert_eq!(made_by_upload(&[], &two, 10, "Plan"), Found::Several);
+    }
+
+    #[test]
+    fn an_unreachable_server_stops_before_the_upload() {
         let tmp = project_dir();
         let nobody = Ok(("http://127.0.0.1:9".to_string(), "s".to_string()));
         let e = share("artifacts/flow.html", tmp.path(), nobody).unwrap_err();
-        assert!(e.contains("arakun artifact shares"), "{e}");
+        // Listing first failed, so nothing went up and nothing is in doubt.
+        assert!(e.starts_with("Could not reach the server"), "{e}");
     }
 }
