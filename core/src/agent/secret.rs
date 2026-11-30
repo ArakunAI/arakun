@@ -1671,9 +1671,13 @@ mod tests {
         assert!(take(&h, Path::new("/proj")).is_err());
         assert_eq!(vault().get(&key), Ok(None), "and deleted");
 
+        // Only this handle expires: the vault is shared with the tests running
+        // beside this one, and a sweep at a later time would take theirs too.
         let h = kept("/proj", "tok-swept");
         let key = key_of(&h).unwrap();
-        vault().sweep(unix_now() + KEPT_FOR.as_secs() + 1);
+        let kept_value = vault().get(&key).unwrap().unwrap();
+        vault().put(&key, &kept_value, unix_now() - 1).unwrap();
+        vault().sweep(unix_now());
         assert_eq!(vault().get(&key), Ok(None), "the sweep forgets it");
     }
 
