@@ -500,7 +500,7 @@ impl Shell {
                         .overflow_y_scroll()
                         .when_some(pr, |d, pr| {
                             d.child(section_title("Pull request", None))
-                                .child(self.pr_section(pr, cx))
+                                .child(self.pr_section(pr, session.as_ref(), cx))
                         })
                         .child(section_title("Subagents", (count > 0).then_some(count)))
                         .when(rows.is_empty(), |d| {
@@ -546,7 +546,15 @@ impl Shell {
         pr_card(link.as_deref(), &env.branch, repo, env.pr.as_ref())
     }
 
-    fn pr_section(&self, pr: PrCard, cx: &mut Context<Self>) -> AnyElement {
+    fn pr_section(
+        &self,
+        pr: PrCard,
+        session: Option<&SharedString>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let env_path = self.env().path.clone();
+        // Whether the session watches it; None when it can't (on a server).
+        let watching = session.and_then(|id| Some((id.clone(), self.watching(&env_path, id)?)));
         let PrCard {
             number,
             url,
@@ -560,6 +568,7 @@ impl Shell {
         let failed_run = checks.and_then(|(s, id)| (s == ci::State::Failed).then_some(id));
         let checks = checks.and_then(|(s, _)| checks_label(s));
         let open = url.clone();
+        let watch_url = url.clone();
         div()
             .id("session-pr")
             .flex()
@@ -627,6 +636,28 @@ impl Shell {
                         })
                         .when_some(review, |d, (label, tone)| d.child(ui::badge(label, tone)))
                         .when(conflicts, |d| d.child(ui::badge("Conflicts", Tone::Danger))),
+                )
+            })
+            .when_some(watching, |d, (id, on)| {
+                let tip = if on {
+                    "New review comments and failed checks go to this session. Click to stop."
+                } else {
+                    "Send new review comments and failed checks to this session to fix"
+                };
+                d.child(
+                    div().flex().child(
+                        ui::chip(
+                            "session-pr-watch",
+                            if on { "Watching" } else { "Watch" },
+                            on,
+                        )
+                        .tooltip(ui::tip(tip))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            let url = (!on).then(|| watch_url.clone());
+                            this.set_watch(&env_path, &id, url, cx);
+                        })),
+                    ),
                 )
             })
             // Through the shell, as a chat link: the GitHub tab when it has the

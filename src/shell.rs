@@ -67,6 +67,7 @@ mod parts;
 mod phone;
 mod pinned;
 mod posthog;
+mod pr_watch;
 mod project_icon;
 mod rail;
 mod rail_blocks;
@@ -460,6 +461,8 @@ pub struct Shell {
     _control: Option<Task<()>>,
     /// Runs scheduled automations while the window is open.
     _scheduler: Option<Task<()>>,
+    /// Reads the pull requests sessions watch (`pr_watch`).
+    pr_watch: Option<Task<()>>,
     /// Merges seen and settled (`settle`).
     settle: settle::Watch,
     cleanup: cleanup::Watch,
@@ -1036,6 +1039,7 @@ impl Shell {
             shown_browsers: Vec::new(),
             _control: None,
             _scheduler: None,
+            pr_watch: None,
             settle: settle::Watch::default(),
             cleanup: cleanup::Watch::default(),
             housekept_at: None,
@@ -1205,6 +1209,7 @@ impl Shell {
         window.on_window_should_close(cx, crate::background::should_close);
         this.watch_headless(window, cx);
         this.start_scheduler(window, cx);
+        this.start_pr_watch(window, cx);
         this.start_rule_ticker(window, cx);
         this.restore_phone(window, cx);
         this.restore_servers(window, cx);

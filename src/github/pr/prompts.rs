@@ -1,6 +1,6 @@
 //! The prompts that hand a pull request or an issue to an agent.
 
-use arakun_core::github::prompts::{self, HANDS_OFF};
+use arakun_core::github::prompts::{self, Finish, HANDS_OFF};
 
 use super::*;
 
@@ -11,6 +11,17 @@ pub fn fix_checks_prompt(
     title: &str,
     pull: &Pull,
     failed: &[(&CheckRun, Option<&[crate::ci::LogLine]>)],
+) -> String {
+    fix_checks_prompt_for(item, title, pull, failed, Finish::Hand)
+}
+
+/// [`fix_checks_prompt`], ending as `finish` says.
+pub fn fix_checks_prompt_for(
+    item: &ItemRef,
+    title: &str,
+    pull: &Pull,
+    failed: &[(&CheckRun, Option<&[crate::ci::LogLine]>)],
+    finish: Finish,
 ) -> String {
     let failed: Vec<prompts::FailedCheck> = failed
         .iter()
@@ -25,7 +36,7 @@ pub fn fix_checks_prompt(
                 .collect(),
         })
         .collect();
-    prompts::fix_checks_prompt(&prompt_pull(item, title, Some(pull)), &failed)
+    prompts::fix_checks_prompt_for(&prompt_pull(item, title, Some(pull)), &failed, finish)
 }
 
 /// What the prompts in core read of a pull request. Without `pull`, only
@@ -96,6 +107,17 @@ pub fn open_threads(pull: &Pull) -> Vec<Thread> {
 /// replies nor resolves on GitHub: the user does that after reading its
 /// report.
 pub fn comments_prompt(item: &ItemRef, title: &str, pull: &Pull, open: &[Thread]) -> String {
+    comments_prompt_for(item, title, pull, open, Finish::Hand)
+}
+
+/// [`comments_prompt`], ending as `finish` says.
+pub fn comments_prompt_for(
+    item: &ItemRef,
+    title: &str,
+    pull: &Pull,
+    open: &[Thread],
+    finish: Finish,
+) -> String {
     let open: Vec<prompts::ReviewThread> = open
         .iter()
         .map(|t| prompts::ReviewThread {
@@ -117,10 +139,11 @@ pub fn comments_prompt(item: &ItemRef, title: &str, pull: &Pull, open: &[Thread]
                 .collect(),
         })
         .collect();
-    prompts::comments_prompt(
+    prompts::comments_prompt_for(
         &prompt_pull(item, title, Some(pull)),
         &open,
         &requested_changes(pull),
+        finish,
     )
 }
 
