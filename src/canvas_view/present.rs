@@ -14,6 +14,8 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, point, px,
 };
 
+use std::time::Instant;
+
 use super::{Camera, CanvasView, ZOOM_MAX, ZOOM_MIN};
 use crate::t;
 use crate::theme;
@@ -30,6 +32,9 @@ pub(super) struct Present {
     pub restore: Camera,
     /// Whether presenting made the window full screen, so ending gives it back.
     pub fullscreen: bool,
+    /// When the frame's page time 0 was, so its animations play from the start each
+    /// time it is shown. None while its first moment is still rendering.
+    pub started: Option<Instant>,
 }
 
 impl Present {
@@ -41,6 +46,7 @@ impl Present {
             actual: false,
             restore,
             fullscreen: !window_fullscreen,
+            started: None,
         }
     }
 
@@ -116,6 +122,51 @@ pub(super) fn camera(bw: f32, bh: f32, frame: (f32, f32, f32, f32), actual: bool
 }
 
 impl CanvasView {
+    /// Page time 0 of frame `i`: the canvas's clock, or presenting, when the frame
+    /// shown was shown (None for the others, and for it until its first moment is
+    /// drawn: they hold still at 0).
+    pub(super) fn page_origin(&self, i: usize) -> Option<Instant> {
+        match self.present.as_ref() {
+            None => Some(self.clock),
+            Some(p) if self.present_index() == Some(i) => p.started,
+            Some(_) => None,
+        }
+    }
+
+    /// Frame `i`'s page time at `now`, in ms.
+    pub(super) fn page_ms(&self, i: usize, now: Instant) -> f64 {
+        self.page_origin(i).map_or(0., |o| {
+            now.saturating_duration_since(o).as_secs_f64() * 1000.
+        })
+    }
+
+    /// Starts the frame presented from its first moment when its raster shows it;
+    /// otherwise it renders that moment first and starts once it lands.
+    pub(super) fn show_presented(&mut self) {
+        let Some(i) = self.present_index() else {
+            return;
+        };
+        let ready = self.at_zero.get(i).copied().unwrap_or(false)
+            && !self.stale.get(i).copied().unwrap_or(true)
+            && self.rendering.get(i).is_some_and(Option::is_none);
+        if !ready && let Some(s) = self.stale.get_mut(i) {
+            *s = true;
+        }
+        if let Some(p) = self.present.as_mut() {
+            p.started = ready.then(Instant::now);
+        }
+    }
+
+    /// The frame presented has drawn its first moment: its page time starts now.
+    pub(super) fn start_presented(&mut self) {
+        if let Some(p) = self.present.as_mut()
+            && p.started.is_none()
+        {
+            p.started = Some(Instant::now());
+            let _ = self.wake.unbounded_send(());
+        }
+    }
+
     /// The frame being presented, by its place on the page.
     pub(super) fn present_index(&self) -> Option<usize> {
         let p = self.present.as_ref()?;
@@ -183,6 +234,7 @@ impl CanvasView {
         if !fullscreen {
             window.toggle_fullscreen();
         }
+        self.show_presented();
         self.focus(window, cx);
         let _ = self.wake.unbounded_send(());
         cx.notify();
@@ -221,6 +273,9 @@ impl CanvasView {
             && let Some(f) = c.frames.get(next)
         {
             p.frame = f.id.clone();
+        }
+        if next != current {
+            self.show_presented();
         }
         self.pump();
         let _ = self.wake.unbounded_send(());
