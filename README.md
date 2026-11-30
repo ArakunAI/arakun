@@ -227,9 +227,9 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues 
 ## License
 
 Arakun is free software under the [GNU Affero General Public License v3.0](LICENSE)
-(AGPL-3.0-only). Commercial licenses are available from the copyright holder
-(Karlo Aldrete). Contributions require signing the [CLA](CLA.md); see
-[CONTRIBUTING.md](CONTRIBUTING.md). Third-party notices are in [NOTICE](NOTICE).
+(AGPL-3.0-only). Arakun holds the copyright and offers commercial licenses.
+Contributions require signing the [CLA](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md).
+Third-party notices are in [NOTICE](NOTICE).
 
 Arakun's cloud in [`cloud/`](cloud/) (the cloud Worker with the relay and sign-in,
 the admin panel and the cloud machine container image) has its own license, the
