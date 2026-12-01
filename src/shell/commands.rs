@@ -158,11 +158,11 @@ impl Shell {
             format!(" in {place} (not on screen)")
         };
         match req.cmd.as_str() {
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             "canvas" if arg == "--stats" => {
                 Reply::ok(self.canvas_view.update(cx, |v, _| v.take_stats()))
             }
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             "canvas" if arg == "--bench" => {
                 let num = |i: usize, d: f32| {
                     req.args
@@ -178,7 +178,7 @@ impl Shell {
                     Err(e) => Reply::err(e),
                 }
             }
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             "canvas" => {
                 self.open_canvas_tab(Some(arg.clone()), window, cx);
                 Reply::ok(format!("opening {arg} in the Canvas tab{where_}"))

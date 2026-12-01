@@ -108,7 +108,7 @@ pub(super) fn view_id(view: View) -> &'static str {
         #[cfg(feature = "coderlabs")]
         View::Site => "nav-site",
         View::Artifacts => "nav-artifacts",
-        #[cfg(feature = "coderlabs")]
+        #[cfg(feature = "canvas")]
         View::Canvas => "nav-canvas",
         View::Phone => "nav-phone",
         View::Servers => "nav-servers",
@@ -333,7 +333,7 @@ impl Shell {
             #[cfg(feature = "team")]
             View::Team => self.open_team_tab(window, cx),
             View::Artifacts => self.open_artifacts_tab(window, cx),
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             View::Canvas => self.open_canvas_tab(None, window, cx),
             View::Phone => self.open_phone_tab(window, cx),
             View::Servers => self.open_servers_tab(window, cx),

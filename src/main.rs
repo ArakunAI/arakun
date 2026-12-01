@@ -22,9 +22,9 @@ mod background;
 mod branch_history;
 mod branches;
 mod branches_view;
-#[cfg(feature = "coderlabs")]
+#[cfg(feature = "canvas")]
 mod canvas;
-#[cfg(feature = "coderlabs")]
+#[cfg(feature = "canvas")]
 mod canvas_view;
 mod ci;
 mod cleanup;

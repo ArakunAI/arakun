@@ -894,7 +894,7 @@ impl Shell {
             TabKind::Artifacts => icon("artboard", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             TabKind::Canvas => icon("artboard", 14.)
                 .text_color(theme::content())
                 .into_any_element(),

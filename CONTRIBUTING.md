@@ -174,6 +174,11 @@ cargo test --locked --no-default-features --features extras
 # server/ or core/ changed
 cargo clippy --locked -p arakun-server -- -D warnings
 
+# the Canvas tab (src/canvas*, the `canvas` feature) or lienzo (crates/lienzo)
+cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
+cargo test --locked -p lienzo
+cargo test --locked --no-default-features --features canvas --bin arakun canvas
+
 # Cargo.toml, Cargo.lock or deny.toml changed (tools/setup-dev.sh --ci-tools)
 cargo deny check
 
@@ -261,9 +266,9 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
   `core/src/phone/` changed. Apart from the secret scan, they check the files on disk, not only what you staged.
-- **On push:** `cargo test`, the cloud tests, on macOS the iOS
+- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
   and build, if the commits you push change those parts.
 - **On the commit message:** the Conventional Commits check (see

@@ -37,7 +37,7 @@ pub enum View {
     /// became this one, so a layout saved with it opens Artifacts.
     #[serde(alias = "isometric")]
     Artifacts,
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     Canvas,
     Phone,
     Servers,
@@ -71,7 +71,7 @@ impl View {
         #[cfg(feature = "coderlabs")]
         View::Site,
         View::Artifacts,
-        #[cfg(feature = "coderlabs")]
+        #[cfg(feature = "canvas")]
         View::Canvas,
         View::Phone,
         View::Servers,
@@ -125,7 +125,7 @@ impl View {
             #[cfg(feature = "coderlabs")]
             View::Site => "arakun.dev",
             View::Artifacts => "Artifacts",
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             View::Canvas => "Canvas",
             View::Phone => "Phone",
             View::Servers => "Computers",
@@ -157,7 +157,7 @@ impl View {
             #[cfg(feature = "coderlabs")]
             View::Site => "globe",
             View::Artifacts => "artboard",
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             View::Canvas => "artboard",
             View::Phone => "signal-full02",
             View::Servers => "computer",
@@ -190,7 +190,7 @@ impl View {
             #[cfg(feature = "coderlabs")]
             View::Site => "Your arakun.dev account",
             View::Artifacts => "Pages an agent made for you: to look at, keep and share",
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             View::Canvas => "Design frames, drawn natively",
             View::Phone => "Arakun on your phone",
             View::Servers => "This computer and your servers",

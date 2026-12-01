@@ -1,0 +1,747 @@
+//! Present: one frame over the whole window on a dark background, fitted to the
+//! screen, as Figma presents a prototype. Shift+Space or the play button starts it on
+//! the selected frame; Left and Right (or Page Up and Page Down) step through the
+//! page's frames in reading order; 1 fits the frame and 0 shows it at 100 %; Esc goes
+//! back to the canvas where its camera was.
+//!
+//! The frame is drawn by the stage itself with a camera of its own, so it renders at the
+//! scale the screen needs (and past the raster's cap with sharp tiles) like any frame
+//! zoomed in, and a scene frame plays.
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, Window, div, point, px,
+};
+
+use super::{Camera, CanvasView, ZOOM_MAX, ZOOM_MIN};
+use crate::theme;
+use crate::ui::{self, ButtonKind, Type, motion};
+
+/// A frame being presented.
+#[derive(Clone)]
+pub(super) struct Present {
+    /// The frame's id (a live edit can move it in the list).
+    pub frame: String,
+    /// At 100 % instead of fitted to the screen.
+    pub actual: bool,
+    /// The canvas's camera, for when it ends.
+    pub restore: Camera,
+    /// Whether presenting made the window full screen, so ending gives it back.
+    pub fullscreen: bool,
+}
+
+impl Present {
+    /// Presents `frame`, from a canvas whose camera is `restore`, in a window that is
+    /// full screen already or not.
+    pub(super) fn new(frame: String, restore: Camera, window_fullscreen: bool) -> Present {
+        Present {
+            frame,
+            actual: false,
+            restore,
+            fullscreen: !window_fullscreen,
+        }
+    }
+
+    /// Ends it: the canvas's camera back, and whether to leave full screen (only if
+    /// presenting went there and the window still is).
+    pub(super) fn end(self, window_fullscreen: bool) -> (Camera, bool) {
+        (
+            Camera {
+                fit: false,
+                ..self.restore
+            },
+            self.fullscreen && window_fullscreen,
+        )
+    }
+}
+
+/// The frames (x, y, w, h) in reading order: rows from the top, each from the left. A
+/// frame joins a row when its top is above the middle of the row's first frame.
+pub(super) fn reading_order(frames: &[(f32, f32, f32, f32)]) -> Vec<usize> {
+    let mut by_top: Vec<usize> = (0..frames.len()).collect();
+    by_top.sort_by(|&a, &b| {
+        let (fa, fb) = (frames[a], frames[b]);
+        fa.1.total_cmp(&fb.1).then(fa.0.total_cmp(&fb.0))
+    });
+    let mut out = Vec::with_capacity(frames.len());
+    let mut row: Vec<usize> = Vec::new();
+    let mut row_mid = f32::NEG_INFINITY;
+    for i in by_top {
+        let (_, y, _, h) = frames[i];
+        if !row.is_empty() && y >= row_mid {
+            row.sort_by(|&a, &b| frames[a].0.total_cmp(&frames[b].0));
+            out.append(&mut row);
+        }
+        if row.is_empty() {
+            row_mid = y + h / 2.;
+        }
+        row.push(i);
+    }
+    row.sort_by(|&a, &b| frames[a].0.total_cmp(&frames[b].0));
+    out.append(&mut row);
+    out
+}
+
+/// The frame `delta` steps from `current` in `order`, stopping at either end.
+pub(super) fn step(order: &[usize], current: usize, delta: isize) -> usize {
+    let Some(at) = order.iter().position(|&i| i == current) else {
+        return order.first().copied().unwrap_or(current);
+    };
+    let to = at
+        .saturating_add_signed(delta)
+        .min(order.len().saturating_sub(1));
+    order[to]
+}
+
+/// The camera that shows frame (x, y, w, h) in the middle of a `bw`×`bh` stage: fitted
+/// to it, or at 100 %.
+pub(super) fn camera(bw: f32, bh: f32, frame: (f32, f32, f32, f32), actual: bool) -> Camera {
+    let (x, y, w, h) = frame;
+    let zoom = if actual || w <= 0. || h <= 0. {
+        1.
+    } else {
+        (bw / w).min(bh / h)
+    }
+    .clamp(ZOOM_MIN, ZOOM_MAX);
+    Camera {
+        pan: point(
+            (bw - w * zoom) / 2. - x * zoom,
+            (bh - h * zoom) / 2. - y * zoom,
+        ),
+        zoom,
+        fit: false,
+    }
+}
+
+impl CanvasView {
+    /// The frame being presented, by its place on the page.
+    pub(super) fn present_index(&self) -> Option<usize> {
+        let p = self.present.as_ref()?;
+        self.canvas
+            .as_ref()?
+            .frames
+            .iter()
+            .position(|f| f.id == p.frame)
+    }
+
+    /// The camera the stage shows: presenting, the one fitted to the frame presented
+    /// (what the next paint sets, so a step renders for it before it paints), else the
+    /// canvas's.
+    pub(super) fn view_camera(&self) -> Camera {
+        let presented = self.present_index().zip(self.present.as_ref());
+        match (presented, self.stage.get(), self.canvas.as_ref()) {
+            (Some((i, p)), Some(b), Some(c)) => {
+                let f = &c.frames[i];
+                camera(
+                    b.size.width.as_f32(),
+                    b.size.height.as_f32(),
+                    (f.x, f.y, f.w as f32, f.h as f32),
+                    p.actual,
+                )
+            }
+            _ => self.camera.get(),
+        }
+    }
+
+    /// The page's frames in reading order.
+    pub(super) fn order(&self) -> Vec<usize> {
+        let Some(c) = self.canvas.as_ref() else {
+            return Vec::new();
+        };
+        let rects: Vec<_> = c
+            .frames
+            .iter()
+            .map(|f| (f.x, f.y, f.w as f32, f.h as f32))
+            .collect();
+        reading_order(&rects)
+    }
+
+    /// Presents the selected frame, or the page's first without one.
+    pub(super) fn start_present(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(canvas) = self.canvas.clone() else {
+            return;
+        };
+        let selected = match self.selection.as_slice() {
+            [id] => canvas.frames.iter().position(|f| &f.id == id),
+            _ => None,
+        };
+        let Some(index) = selected.or_else(|| self.order().first().copied()) else {
+            return;
+        };
+        self.glide.set(None);
+        self.gesture = None;
+        self.drag = None;
+        self.space = false;
+        let fullscreen = window.is_fullscreen();
+        self.present = Some(Present::new(
+            canvas.frames[index].id.clone(),
+            self.camera.get(),
+            fullscreen,
+        ));
+        if !fullscreen {
+            window.toggle_fullscreen();
+        }
+        self.focus(window, cx);
+        let _ = self.wake.unbounded_send(());
+        cx.notify();
+    }
+
+    /// Back to the canvas, with its camera where it was and the last frame shown
+    /// selected.
+    pub(super) fn stop_present(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = self.present.take() else { return };
+        let frame = p.frame.clone();
+        let (camera, leave_fullscreen) = p.end(window.is_fullscreen());
+        if leave_fullscreen {
+            window.toggle_fullscreen();
+        }
+        self.camera.set(camera);
+        let on_page = self
+            .canvas
+            .as_ref()
+            .is_some_and(|c| c.frames.iter().any(|f| f.id == frame));
+        if on_page {
+            self.selection = vec![frame];
+            self.send_presence(true);
+        }
+        self.pump();
+        let _ = self.wake.unbounded_send(());
+        cx.notify();
+    }
+
+    /// Shows the frame `delta` steps away in reading order.
+    pub(super) fn present_step(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(current) = self.present_index() else {
+            return;
+        };
+        let next = step(&self.order(), current, delta);
+        if let (Some(p), Some(c)) = (self.present.as_mut(), self.canvas.as_ref())
+            && let Some(f) = c.frames.get(next)
+        {
+            p.frame = f.id.clone();
+        }
+        self.pump();
+        let _ = self.wake.unbounded_send(());
+        cx.notify();
+    }
+
+    fn present_zoom(&mut self, actual: bool, cx: &mut Context<Self>) {
+        if let Some(p) = self.present.as_mut() {
+            p.actual = actual;
+        }
+        self.pump();
+        let _ = self.wake.unbounded_send(());
+        cx.notify();
+    }
+
+    /// A key while presenting: every key stops here, so none edits the canvas behind.
+    pub(super) fn present_key(
+        &mut self,
+        ev: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let k = &ev.keystroke;
+        match k.key.as_str() {
+            "escape" => self.stop_present(window, cx),
+            "space" if k.modifiers.shift && !ev.is_held => self.stop_present(window, cx),
+            "right" | "pagedown" => self.present_step(1, cx),
+            "left" | "pageup" => self.present_step(-1, cx),
+            "1" | "!" => self.present_zoom(false, cx),
+            "0" | ")" => self.present_zoom(true, cx),
+            "p" if !k.modifiers.modified() => {
+                self.paused = !self.paused;
+                let _ = self.wake.unbounded_send(());
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// The presentation over the whole window: the `stage` showing frame `index`, and a
+    /// bar to step, zoom and leave.
+    pub(super) fn present_overlay(
+        &self,
+        stage: AnyElement,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let order = self.order();
+        let at = order.iter().position(|&i| i == index).unwrap_or(0);
+        let name = self
+            .canvas
+            .as_ref()
+            .and_then(|c| c.frames.get(index))
+            .map(|f| f.name.clone())
+            .unwrap_or_default();
+        let actual = self.present.as_ref().is_some_and(|p| p.actual);
+        let last = order.len().saturating_sub(1);
+        let size = window.viewport_size();
+        let bar = div()
+            .id("canvas-present-bar")
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(ui::sp(6.))
+            .px(ui::sp(10.))
+            .py(ui::sp(4.))
+            .rounded(ui::rad(ui::RADIUS))
+            .bg(theme::raised())
+            .border_1()
+            .border_color(theme::border_subtle())
+            .opacity(0.6)
+            .hover(|s| s.opacity(1.))
+            .child(
+                ui::icon_button(
+                    "canvas-present-prev",
+                    "arrow-left01",
+                    14.,
+                    "Previous frame (Left)",
+                )
+                .when(at == 0, |b| b.opacity(0.4))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.present_step(-1, cx);
+                    this.focus(window, cx);
+                })),
+            )
+            .child(
+                ui::text(
+                    Type::Caption,
+                    theme::text_subtle(),
+                    format!("{name} · {} of {}", at + 1, order.len()),
+                )
+                .max_w(px(360.))
+                .truncate(),
+            )
+            .child(
+                ui::icon_button(
+                    "canvas-present-next",
+                    "arrow-right01",
+                    14.,
+                    "Next frame (Right)",
+                )
+                .when(at >= last, |b| b.opacity(0.4))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.present_step(1, cx);
+                    this.focus(window, cx);
+                })),
+            )
+            .child(
+                ui::button(
+                    "canvas-present-zoom",
+                    if actual { "Fit" } else { "100%" },
+                    ButtonKind::Ghost,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.present_zoom(!actual, cx);
+                    this.focus(window, cx);
+                })),
+            )
+            .child(
+                ui::icon_button(
+                    "canvas-present-exit",
+                    "cancel01",
+                    14.,
+                    "Exit presentation (Esc)",
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.stop_present(window, cx))),
+            );
+        let surface = div()
+            .id("canvas-present")
+            .occlude()
+            .w(size.width)
+            .h(size.height)
+            .flex()
+            .bg(theme::brand_ink())
+            .child(stage)
+            .child(
+                div()
+                    .absolute()
+                    .bottom(ui::sp(16.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(bar),
+            );
+        gpui::deferred(
+            gpui::anchored()
+                .position(point(px(0.), px(0.)))
+                .child(motion::fade_in(surface, "canvas-present-in", motion::BASE)),
+        )
+        .with_priority(1)
+        .into_any_element()
+    }
+
+    /// The dark of a presentation that just ended, fading off the canvas.
+    pub(super) fn present_leaving(&mut self, window: &mut Window) -> Option<AnyElement> {
+        let open = self.present.as_ref().map(|_| ());
+        let (_, t) = self.present_out.track(open.as_ref(), window)?;
+        let (opacity, _) = motion::leave_at(t, motion::From::Below, 0.);
+        let size = window.viewport_size();
+        Some(motion::inert(
+            gpui::deferred(
+                gpui::anchored().position(point(px(0.), px(0.))).child(
+                    div()
+                        .w(size.width)
+                        .h(size.height)
+                        .bg(theme::brand_ink())
+                        .opacity(opacity),
+                ),
+            )
+            .with_priority(1),
+        ))
+    }
+
+    /// The small play button over the selected frame's name, at its right end; None
+    /// while it is too small to hold it or something moves.
+    pub(super) fn frame_present_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let i = self.present_button_frame()?;
+        let f = self.canvas.as_ref()?.frames.get(i)?;
+        let cam = self.camera.get();
+        let x1 = cam.pan.x + (f.x + f.w as f32) * cam.zoom;
+        let y0 = cam.pan.y + f.y * cam.zoom;
+        Some(
+            div()
+                .absolute()
+                .left(px(x1 - ui::ICON_BUTTON))
+                .top(px(y0 - ui::ICON_BUTTON - 2.))
+                .child(
+                    ui::icon_button("canvas-frame-present", "play", 12., "Present (Shift+Space)")
+                        .occlude()
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.start_present(window, cx)),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The frame that shows the play button over its name: the one selected, when it is
+    /// wide enough on screen and nothing is being dragged.
+    pub(super) fn present_button_frame(&self) -> Option<usize> {
+        if self.gesture.is_some() || self.drag.is_some() || self.camera.get().fit {
+            return None;
+        }
+        let [id] = self.selection.as_slice() else {
+            return None;
+        };
+        let c = self.canvas.as_ref()?;
+        let i = c.frames.iter().position(|f| &f.id == id)?;
+        (c.frames[i].w as f32 * self.camera.get().zoom >= PRESENT_BUTTON_MIN_W).then_some(i)
+    }
+}
+
+/// How wide a selected frame must be on screen to hold the play button by its name.
+const PRESENT_BUTTON_MIN_W: f32 = 120.;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_read_in_rows_from_the_top_left() {
+        // two rows; the second frame of the first row starts a little lower
+        let frames = [
+            (900., 10., 400., 300.),  // 0: row 1, right
+            (0., 500., 400., 300.),   // 1: row 2, left
+            (0., 0., 400., 300.),     // 2: row 1, left
+            (450., 40., 400., 600.),  // 3: row 1, middle, taller
+            (500., 520., 400., 300.), // 4: row 2, right
+        ];
+        assert_eq!(reading_order(&frames), vec![2, 3, 0, 1, 4]);
+        assert!(reading_order(&[]).is_empty());
+    }
+
+    #[test]
+    fn stepping_stops_at_either_end() {
+        let order = [2, 3, 0, 1];
+        assert_eq!(step(&order, 2, 1), 3);
+        assert_eq!(step(&order, 0, 1), 1);
+        assert_eq!(step(&order, 1, 1), 1, "the last stays");
+        assert_eq!(step(&order, 2, -1), 2, "the first stays");
+        assert_eq!(step(&order, 1, -2), 3);
+        assert_eq!(step(&order, 9, 1), 2, "a frame gone starts over");
+    }
+
+    #[test]
+    fn the_frame_fits_the_screen_or_shows_at_100() {
+        let cam = camera(1920., 1080., (100., 200., 960., 720.), false);
+        assert_eq!(cam.zoom, 1.5);
+        // centered: its left edge on screen at (1920 - 1440) / 2
+        assert_eq!(cam.pan.x + 100. * cam.zoom, 240.);
+        assert_eq!(cam.pan.y + 200. * cam.zoom, 0.);
+        let cam = camera(1920., 1080., (100., 200., 960., 720.), true);
+        assert_eq!(cam.zoom, 1.);
+        assert_eq!(cam.pan.x + 100., 480.);
+    }
+
+    #[test]
+    fn ending_gives_back_the_camera_and_full_screen() {
+        let before = Camera {
+            pan: point(-40., 12.),
+            zoom: 0.37,
+            fit: false,
+        };
+        let p = Present::new("a".into(), before, false);
+        assert!(!p.actual && p.fullscreen, "it went full screen");
+        let (cam, leave) = p.clone().end(true);
+        assert_eq!(
+            (cam.pan, cam.zoom, cam.fit),
+            (before.pan, before.zoom, false)
+        );
+        assert!(leave);
+        // the window left full screen by itself meanwhile: nothing to undo
+        assert!(!p.end(false).1);
+        // already full screen before: it stays so
+        assert!(!Present::new("a".into(), before, true).end(true).1);
+    }
+
+    /// The exact path for a frame presented at a zoom between the powers of two: its
+    /// scale, its whole-pixel origin, and one raster pixel per screen pixel. Returns the
+    /// screen as the old path drew it (the 1x raster resampled to the zoom) and as the
+    /// exact path does, `sw`×`sh` 0xAARRGGBB pixels each.
+    fn present_exactly(
+        f: &crate::canvas::Frame,
+        base: Option<&str>,
+        sw: u32,
+        sh: u32,
+        sf: f32,
+    ) -> (Vec<u32>, Vec<u32>) {
+        use crate::canvas::exact::{self, Exact};
+        use crate::canvas::{raster, sharp};
+        let cam = camera(
+            sw as f32 / sf,
+            sh as f32 / sf,
+            (f.x, f.y, f.w as f32, f.h as f32),
+            false,
+        );
+        let device = cam.zoom * sf;
+        let (x0, y0) = (cam.pan.x + f.x * cam.zoom, cam.pan.y + f.y * cam.zoom);
+        // the pyramid renders at 1x and the GPU would resample it to the zoom
+        let pyramid = raster::rasterize(
+            &f.html,
+            f.w,
+            f.h,
+            base,
+            raster::scale_for(device, f.w, f.h),
+            0.,
+        )
+        .raster;
+        let levels: Vec<f32> = pyramid.levels.iter().map(|l| l.scale).collect();
+        let scale =
+            exact::exact_scale(device, f.w, f.h, &levels).expect("an exact render at this zoom");
+        assert_eq!(scale, device);
+        let key = sharp::FrameKey::of(f, base);
+        let mut cache = Exact::default();
+        assert!(cache.wants(&key, scale));
+        cache.start(key.clone(), scale);
+        let r = raster::rasterize_exact(&f.html, f.w, f.h, base, scale, 0.);
+        assert_eq!(
+            r.levels[0].tiles.iter().fold((0, 0), |(w, h), t| (
+                w.max(t.inner.x + t.inner.w),
+                h.max(t.inner.y + t.inner.h)
+            )),
+            (sharp::device_len(f.w, scale), sharp::device_len(f.h, scale)),
+        );
+        cache.landed(key.clone(), scale, Some(r), true);
+        // what the paint draws: the exact render, at whole device pixels, 1:1
+        let r = cache
+            .get(&key, device)
+            .expect("the paint finds the exact render");
+        let o = exact::origin(x0, y0, sf);
+        assert!((o.0 - x0 * sf).abs() <= 0.5 && (o.1 - y0 * sf).abs() <= 0.5);
+        for (t, rect) in exact::placed(&r, x0, y0, sf) {
+            for v in [rect.0, rect.1, rect.2, rect.3] {
+                assert!(
+                    ((v * sf) - (v * sf).round()).abs() < 1e-3,
+                    "{v} off the device grid"
+                );
+            }
+            assert!(((rect.2 - rect.0) * sf - t.inner.w as f32).abs() < 1e-3);
+            assert!(((rect.3 - rect.1) * sf - t.inner.h as f32).abs() < 1e-3);
+        }
+        let dark = 0xFF10_1010u32;
+        // after: the exact pixels at the whole-pixel origin
+        let (px, _, _) = raster::pixels_of(&r).swap_remove(0);
+        let mut after = vec![dark; (sw * sh) as usize];
+        // the paint cuts the part-covered last column and row
+        let c = exact::clip(o, f.w, f.h, scale, sf);
+        let (w, h) = (
+            ((c.2 - c.0) * sf).round() as u32,
+            ((c.3 - c.1) * sf).round() as u32,
+        );
+        let full_w = sharp::device_len(f.w, scale);
+        for y in 0..h {
+            for x in 0..w {
+                let (sx, sy) = (o.0 as i64 + x as i64, o.1 as i64 + y as i64);
+                if (0..sw as i64).contains(&sx) && (0..sh as i64).contains(&sy) {
+                    after[(sy as u32 * sw + sx as u32) as usize] = px[(y * full_w + x) as usize];
+                }
+            }
+        }
+        // before: the 1x level stretched over the snapped frame rect, sampled bilinearly
+        // as the GPU's linear sampler does
+        let li = pyramid.level_for(device);
+        let (lp, lw, lh) = raster::pixels_of(&pyramid).swap_remove(li);
+        let snap = |v: f32| (v * sf).round();
+        let (qx0, qy0) = (snap(x0), snap(y0));
+        let (qx1, qy1) = (
+            snap(x0 + f.w as f32 * cam.zoom),
+            snap(y0 + f.h as f32 * cam.zoom),
+        );
+        let mut before = vec![dark; (sw * sh) as usize];
+        for sy in (qy0.max(0.) as u32)..(qy1.min(sh as f32) as u32) {
+            for sx in (qx0.max(0.) as u32)..(qx1.min(sw as f32) as u32) {
+                let u = (sx as f32 + 0.5 - qx0) * lw as f32 / (qx1 - qx0) - 0.5;
+                let v = (sy as f32 + 0.5 - qy0) * lh as f32 / (qy1 - qy0) - 0.5;
+                let (u0, v0) = (u.floor(), v.floor());
+                let (fu, fv) = (u - u0, v - v0);
+                let at = |x: f32, y: f32| {
+                    let x = x.clamp(0., lw as f32 - 1.) as u32;
+                    let y = y.clamp(0., lh as f32 - 1.) as u32;
+                    lp[(y * lw + x) as usize]
+                };
+                let q = [
+                    at(u0, v0),
+                    at(u0 + 1., v0),
+                    at(u0, v0 + 1.),
+                    at(u0 + 1., v0 + 1.),
+                ];
+                let wts = [
+                    (1. - fu) * (1. - fv),
+                    fu * (1. - fv),
+                    (1. - fu) * fv,
+                    fu * fv,
+                ];
+                let mut out = 0u32;
+                for shift in [0, 8, 16, 24] {
+                    let c: f32 = q
+                        .iter()
+                        .zip(wts)
+                        .map(|(p, k)| ((p >> shift) & 0xFF) as f32 * k)
+                        .sum();
+                    out |= (c.round().clamp(0., 255.) as u32) << shift;
+                }
+                before[(sy * sw + sx) as usize] = out;
+            }
+        }
+        (before, after)
+    }
+
+    /// Mean absolute difference between horizontal neighbours' luminance: soft edges
+    /// score lower.
+    fn edge_energy(px: &[u32], w: u32) -> f64 {
+        let lum = |p: u32| {
+            0.2126 * ((p >> 16) & 0xFF) as f64
+                + 0.7152 * ((p >> 8) & 0xFF) as f64
+                + 0.0722 * (p & 0xFF) as f64
+        };
+        let mut sum = 0.;
+        for row in px.chunks(w as usize) {
+            for pair in row.windows(2) {
+                sum += (lum(pair[0]) - lum(pair[1])).abs();
+            }
+        }
+        sum / px.len() as f64
+    }
+
+    #[test]
+    fn a_frame_presented_between_the_powers_of_two_draws_pixel_for_pixel() {
+        // a 1280×1100 frame fitted to a 1920×1080 screen at 1x: zoom 0.98
+        let f = crate::canvas::Frame {
+            id: "a".into(),
+            name: "08 Product color".into(),
+            x: 2400.,
+            y: 130.,
+            w: 1280,
+            h: 1100,
+            html: "<body style='margin:0;background:#fff'><p style='font:15px sans-serif;margin:37px'>\
+                   Product color: Hamburgefonstiv 0123456789</p>"
+                .into(),
+            base_url: None,
+            loaded: true,
+            scene: false,
+            locked: false,
+        };
+        let cam = camera(1920., 1080., (f.x, f.y, 1280., 1100.), false);
+        assert!((cam.zoom - 1080. / 1100.).abs() < 1e-6);
+        let (before, after) = present_exactly(&f, None, 1920, 1080, 1.);
+        assert!(edge_energy(&after, 1920) > edge_energy(&before, 1920));
+        // on a 1.25x screen too
+        present_exactly(&f, None, 2400, 1350, 1.25);
+    }
+
+    /// `CANVAS_EXACT=<exported folder> CANVAS_EXACT_FRAME=<frame name> cargo test … --
+    /// --ignored present_exact`: presents the frame on a 1920×1080 screen at 1x, and
+    /// writes the screen as the 1x raster resampled to the zoom draws it (`before.png`)
+    /// and as the exact render does (`after.png`), with 3x crops, to
+    /// `$TMPDIR/canvas-exact`.
+    #[test]
+    #[ignore]
+    fn present_exact_frame() {
+        let (Ok(dir), Ok(name)) = (
+            std::env::var("CANVAS_EXACT"),
+            std::env::var("CANVAS_EXACT_FRAME"),
+        ) else {
+            return;
+        };
+        let doc = crate::canvas::load::load(&dir).expect("the export loads");
+        let f = doc
+            .pages
+            .iter()
+            .flat_map(|p| &p.frames)
+            .find(|f| f.name == name)
+            .expect("the frame");
+        let (sw, sh, sf) = (1920, 1080, 1.);
+        let cam = camera(
+            sw as f32 / sf,
+            sh as f32 / sf,
+            (f.x, f.y, f.w as f32, f.h as f32),
+            false,
+        );
+        let base = f.base_url.as_deref().or(doc.base_url.as_deref());
+        let (before, after) = present_exactly(f, base, sw, sh, sf);
+        let out = std::env::temp_dir().join("canvas-exact");
+        std::fs::create_dir_all(&out).unwrap();
+        let save = |px: &[u32], w: u32, h: u32, file: &str| {
+            let rgba: Vec<u8> = px
+                .iter()
+                .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8])
+                .collect();
+            image::RgbaImage::from_raw(w, h, rgba)
+                .unwrap()
+                .save(out.join(file))
+                .unwrap();
+        };
+        save(&before, sw, sh, "before.png");
+        save(&after, sw, sh, "after.png");
+        // 3x crops (nearest) of the frame's top left, where its title is
+        let x0 = ((cam.pan.x + f.x * cam.zoom) * sf).round().max(0.) as u32;
+        let y0 = ((cam.pan.y + f.y * cam.zoom) * sf).round().max(0.) as u32;
+        let (cw, ch, k) = (480u32, 300u32, 3u32);
+        for (px, file) in [(&before, "before-crop3x.png"), (&after, "after-crop3x.png")] {
+            let mut crop = Vec::with_capacity((cw * ch * k * k) as usize);
+            for y in 0..ch * k {
+                for x in 0..cw * k {
+                    let (sx, sy) = ((x0 + x / k).min(sw - 1), (y0 + y / k).min(sh - 1));
+                    crop.push(px[(sy * sw + sx) as usize]);
+                }
+            }
+            save(&crop, cw * k, ch * k, file);
+        }
+        eprintln!(
+            "{} {}×{} at zoom {:.4} ({}x render resampled before): edge energy before {:.3}, after {:.3}",
+            f.name,
+            f.w,
+            f.h,
+            cam.zoom,
+            crate::canvas::raster::scale_for(cam.zoom * sf, f.w, f.h),
+            edge_energy(&before, sw),
+            edge_energy(&after, sw),
+        );
+    }
+}

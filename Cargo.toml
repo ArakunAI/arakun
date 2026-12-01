@@ -29,8 +29,15 @@ base64.workspace = true
 # UI zoom wraps gpui's platform window (src/ui_zoom.rs); these name types in its traits
 raw-window-handle.workspace = true
 smallvec = "1"
-# the Canvas tab (src/canvas): Doop's HTML frames rendered natively, without a browser
-# (private crate: only the `coderlabs` build has it)
+# the Canvas tab (src/canvas): design frames' HTML drawn natively, without a browser
+# (crates/lienzo; only the `canvas` build has it)
+lienzo = { path = "crates/lienzo", optional = true }
+# the Canvas tab's scene frames (src/canvas/scene_engine): Rhai scripts, as the
+# widgets have them (core/Cargo.toml), rasterized with exact coverage and labels
+# drawn from glyph outlines. lienzo already pulls tiny-skia and skrifa in.
+rhai = { workspace = true, optional = true }
+tiny-skia = { workspace = true, optional = true }
+skrifa = { workspace = true, optional = true }
 # its renders run on a pool of their own, below the UI thread (gpui already pulls it in)
 rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
@@ -98,8 +105,9 @@ required-features = ["browser"]
 # examples. `arakun-server` is the server (core/src/server.rs) for a machine with no
 # display. A package of its own, because it takes GPUI without Wayland and X11, and
 # features are per package. Cargo commands run here leave it out; name it with
-# `-p arakun-server` (see server/Cargo.toml). `lienzo` (crates/lienzo), the renderer
-# of the design canvas, is not a dependency of the app; name it with `-p lienzo` too.
+# `-p arakun-server` (see server/Cargo.toml). `lienzo` (crates/lienzo) draws the
+# Canvas tab's frames and is only built with the `canvas` feature; name it with
+# `-p lienzo` too.
 [workspace]
 members = ["core", "server", "crates/lienzo"]
 default-members = [".", "core"]
@@ -129,6 +137,11 @@ qrcode = { version = "0.15.0", default-features = false }
 getrandom = "0.4"
 sha2 = "0.11"
 ring = "0.17"
+# Scripts with f32 numbers: core's widgets and the Canvas tab's scene frames.
+rhai = { version = "1", features = ["f32_float"] }
+# What crates/lienzo draws and reads fonts with; the Canvas tab's scenes use them too.
+tiny-skia = "0.11.4"
+skrifa = "0.49"
 libc = "0.2"
 cef = { version = "=156.3.0", default-features = false }
 uds_windows = "1.2"
@@ -185,8 +198,12 @@ extras = ["gallery", "shipped"]
 # The private team hub (src/team*, src/team_view*, src/shell/team.rs). Not in the public build.
 team = []
 # CoderLabs/owner-only parts (Lab, site analytics, X log, CoderSpace tasks, OKC, voice call,
-# meeting recorder, the borrowed Claude seat, the Canvas tab). Not in the public build.
+# meeting recorder, the borrowed Claude seat). Not in the public build.
 coderlabs = ["arakun-core/coderlabs", "dep:rayon"]
+# The Canvas tab and `arakun canvas` (src/canvas, src/canvas_view.rs): design frames
+# drawn by lienzo, on the canvas backend (cloud/canvas). Off by default: the backend
+# only lets in the accounts it is told to.
+canvas = ["dep:lienzo", "dep:rhai", "dep:tiny-skia", "dep:skrifa", "dep:rayon"]
 
 # Thin LTO and one codegen unit let the compiler inline across crates (GPUI, the
 # terminal, the parsers), which the app's hot paths cross every frame. Release builds

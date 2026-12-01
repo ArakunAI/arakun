@@ -1125,6 +1125,16 @@ pub fn stored_session() -> Result<(String, String), String> {
     Ok((base, session))
 }
 
+/// The stored session, for commands that run without the window (`arakun canvas`).
+/// Err when the keyring could not say, so a locked keyring is not "signed out".
+#[cfg(feature = "canvas")]
+pub fn canvas_session() -> Result<Option<String>, String> {
+    let found = keyring::read(&session_account()).map_err(String::from)?;
+    Ok(found
+        .map(|s| s.trim().to_string())
+        .filter(|s| session_ok(s)))
+}
+
 fn load_session() -> Option<String> {
     if fixture().is_some() {
         // A sign-in to play starts signed out.

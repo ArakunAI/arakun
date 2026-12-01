@@ -47,8 +47,11 @@ pub enum Target {
     Runs,
     Branches,
     GitHub,
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     Canvas,
+    /// The Canvas tab, asking for a folder to open in it.
+    #[cfg(feature = "canvas")]
+    CanvasOpen,
     /// A branch of the visible project, shown in the Branches tab.
     Branch(String),
     /// A CoderSpace task, by id.
