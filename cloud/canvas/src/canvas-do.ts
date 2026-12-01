@@ -280,6 +280,7 @@ export class CanvasDO extends DurableObject<Env> {
               client,
               account: input.account,
               now,
+              batch: start + 1,
               ...(input.base !== undefined ? { base: input.base } : {}),
             });
             numbered.push({ seq, at: now, client, account: input.account, op: applied.op });

@@ -41,15 +41,28 @@ describe("applyEdits", () => {
   });
   it("refuses a find that is missing or repeated, naming the edit", () => {
     expect(() => applyEdits("aa", [{ find: "a", replace: "x" }])).toThrow(/edit 0.*more than once/);
+    let err: unknown;
     try {
       applyEdits("abc", [
         { find: "a", replace: "x" },
         { find: "zz", replace: "y" },
       ]);
     } catch (e) {
-      expect((e as OpError).code).toBe("no_match");
-      expect((e as OpError).data.edit).toBe(1);
+      err = e;
     }
+    expect(err).toBeInstanceOf(OpError);
+    expect((err as OpError).code).toBe("no_match");
+    expect((err as OpError).data.edit).toBe(1);
+  });
+
+  it("refuses an edit that grows the source past the limit, even if a later one shrinks it", () => {
+    const big = "y".repeat(1_500_001);
+    expect(() =>
+      applyEdits("<p>x</p>", [
+        { find: "x", replace: big },
+        { find: big, replace: "z" },
+      ]),
+    ).toThrow(/edit 0/);
   });
 });
 
@@ -137,8 +150,23 @@ describe("applyOp", () => {
       { op: "patch_html", frame: "f", edits: [{ find: "world", replace: "there" }] },
       { base: 1, client: "c2" },
     );
+    // A sender without a client id cannot claim a change as its own.
+    run({ op: "set_html", frame: "f", html: "<p>hello there</p>" }, { client: null });
+    expect(
+      code(() =>
+        run(
+          { op: "patch_html", frame: "f", edits: [{ find: "hello", replace: "yo" }] },
+          { base: 1, client: null },
+        ),
+      ),
+    ).toBe("conflict");
+    // Earlier ops in the same batch are its own, with or without a client id.
+    run(
+      { op: "patch_html", frame: "f", edits: [{ find: "hello", replace: "hello" }] },
+      { base: 1, client: null, batch: 5 },
+    );
     // With a fresh base it applies.
-    run({ op: "patch_html", frame: "f", edits: [{ find: "hello", replace: "bye" }] }, { base: 5 });
+    run({ op: "patch_html", frame: "f", edits: [{ find: "hello", replace: "bye" }] }, { base: 9 });
     expect(s.frame("f")?.source).toBe("<p>bye there</p>");
     // Without a base (an agent that just read the frame) only the finds have to match.
     run(
@@ -188,6 +216,40 @@ describe("applyOp", () => {
     run({ op: "delete_component", component: "Badge" });
     expect(s.component("Badge")).toBeNull();
     expect(s.instances.size).toBe(0);
+  });
+
+  it("keeps component names unique and instance ids unique and escaped", () => {
+    const { s, run } = setup();
+    const c = run({ op: "upsert_component", name: "Badge", source: "<b>{{label}}</b>" });
+    // A new id with a taken name would replace Badge under its instances.
+    expect(code(() => run({ op: "upsert_component", id: "other", name: "Badge" }))).toBe("exists");
+    expect(s.component("Badge")?.id).toBe(c.id);
+
+    run({ op: "create_frame", id: "f", name: "F", w: 1, h: 1, html: "<body></body>" });
+    run({ op: "insert_instance", id: 'a"><script>x</script>', component: "Badge", frame: "f" });
+    expect(s.frame("f")?.source).toContain(
+      'data-instance="a&quot;&gt;&lt;script&gt;x&lt;/script&gt;"',
+    );
+    expect(s.frame("f")?.source).not.toContain("<script>");
+    run({ op: "insert_instance", id: "i1", component: "Badge", frame: "f" });
+    expect(
+      code(() => run({ op: "insert_instance", id: "i1", component: "Badge", frame: "f" })),
+    ).toBe("exists");
+    expect(s.component("Badge")?.instances).toBe(2);
+  });
+
+  it("counts a deleted frame's instances off their components", () => {
+    const { s, run } = setup();
+    run({ op: "upsert_component", name: "Badge", source: "<b>b</b>" });
+    run({ op: "create_frame", id: "f", name: "F", w: 1, h: 1 });
+    run({ op: "create_frame", id: "g", name: "G", w: 1, h: 1 });
+    run({ op: "insert_instance", component: "Badge", frame: "f" });
+    run({ op: "insert_instance", component: "Badge", frame: "f" });
+    run({ op: "insert_instance", component: "Badge", frame: "g" });
+    expect(s.component("Badge")?.instances).toBe(3);
+    run({ op: "delete", frame: "f" });
+    expect(s.component("Badge")?.instances).toBe(1);
+    expect(s.instances.size).toBe(1);
   });
 
   it("merges, replaces and removes tokens, keeping their order", () => {
@@ -250,6 +312,28 @@ describe("applyOp", () => {
     expect(
       code(() => run({ op: "create_frame", name: "F", w: 1, h: 1, html: "x".repeat(1_500_001) })),
     ).toBe("too_large");
+    // Text that is never stored whole still has to fit: patches, props, guideline bodies.
+    const half = "x".repeat(800_000);
+    expect(
+      code(() => run({ op: "patch_html", frame: "f", edits: [{ find: half, replace: half }] })),
+    ).toBe("invalid");
+    const props = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`p${i}`, "v"]));
+    expect(code(() => run({ op: "insert_instance", component: "B", frame: "f", props }))).toBe(
+      "invalid",
+    );
+    expect(
+      code(() =>
+        run({
+          op: "insert_instance",
+          component: "B",
+          frame: "f",
+          props: { a: "x".repeat(100_001) },
+        }),
+      ),
+    ).toBe("invalid");
+    expect(code(() => run({ op: "set_guideline", name: "g", body: "x".repeat(200_001) }))).toBe(
+      "invalid",
+    );
   });
 
   it("replaying normalized ops gives the same state", () => {

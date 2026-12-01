@@ -99,8 +99,10 @@ export interface Store {
   component(idOrName: string): Component | null;
   putComponent(c: Component): void;
   deleteComponent(id: string): void;
+  instance(id: string): Instance | null;
   putInstance(i: Instance): void;
-  deleteInstances(by: { component?: string; frame?: string }): void;
+  /** Removes the instances of a component or in a frame, and answers the ones removed. */
+  deleteInstances(by: { component?: string; frame?: string }): Instance[];
 
   tokens(): Token[];
   putToken(t: Token): void;
@@ -123,6 +125,8 @@ export interface ApplyContext {
   now: number;
   /** The last seq the client had seen. Absent on replay, where nothing can conflict. */
   base?: number;
+  /** The first seq of the batch this op is in: earlier ops in it are the sender's own. */
+  batch?: number;
   newId?: () => string;
 }
 
@@ -139,7 +143,7 @@ export function newId(): string {
 const encoder = new TextEncoder();
 export const byteLength = (s: string) => encoder.encode(s).length;
 
-function checkSize(source: string, what: string) {
+export function checkSize(source: string, what: string) {
   const bytes = byteLength(source);
   if (bytes > MAX_SOURCE_BYTES)
     throw new OpError("too_large", `${what} is ${bytes} bytes; the limit is ${MAX_SOURCE_BYTES}`);
@@ -168,6 +172,12 @@ export function applyEdits(source: string, edits: { find: string; replace: strin
     if (n > 1)
       throw new OpError("ambiguous", `edit ${i}: find text occurs more than once`, { edit: i });
     const at = out.indexOf(e.find);
+    // A string never has more UTF-16 units than UTF-8 bytes, so this cheap check stops an
+    // edit that grows the source past the limit, even when a later edit would shrink it.
+    if (out.length - e.find.length + e.replace.length > MAX_SOURCE_BYTES)
+      throw new OpError("too_large", `edit ${i}: the source would pass ${MAX_SOURCE_BYTES} bytes`, {
+        edit: i,
+      });
     out = out.slice(0, at) + e.replace + out.slice(at + e.find.length);
   });
   return out;
@@ -184,7 +194,7 @@ export function renderInstance(c: Component, instanceId: string, props: Record<s
   const body = c.source.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (_, k: string) =>
     escapeHtml(props[k] ?? ""),
   );
-  return `<div data-component="${escapeHtml(c.name)}" data-instance="${instanceId}">${body}</div>`;
+  return `<div data-component="${escapeHtml(c.name)}" data-instance="${escapeHtml(instanceId)}">${body}</div>`;
 }
 
 export interface Applied {
@@ -226,11 +236,13 @@ function setSource(f: Frame, source: string, ctx: ApplyContext): Frame {
 /**
  * patch_html made against an old view of a frame that someone else has since changed is
  * refused with the frame's current HTML, so the client can redo its edits on it. Edits from
- * the same client are its own history and never conflict.
+ * the same client, or earlier in the same batch, are its own history and never conflict. A
+ * sender without a client id cannot show a change was its own, so only its batch counts.
  */
 function checkBase(f: Frame, ctx: ApplyContext) {
-  if (ctx.base === undefined) return;
-  if (f.rev > ctx.base && f.revClient !== ctx.client)
+  if (ctx.base === undefined || f.rev <= ctx.base) return;
+  if (ctx.batch !== undefined && f.rev >= ctx.batch) return;
+  if (ctx.client === null || f.revClient !== ctx.client)
     throw new OpError("conflict", `frame ${f.id} changed since seq ${ctx.base}`, {
       frame: f.id,
       rev: f.rev,
@@ -324,7 +336,13 @@ export function applyOp(s: Store, op: Op, ctx: ApplyContext): Applied {
     }
     case "delete": {
       const f = needFrame(s, op.frame);
-      s.deleteInstances({ frame: f.id });
+      const gone = new Map<string, number>();
+      for (const i of s.deleteInstances({ frame: f.id }))
+        gone.set(i.component, (gone.get(i.component) ?? 0) + 1);
+      for (const [cid, n] of gone) {
+        const c = s.component(cid);
+        if (c) s.putComponent({ ...c, instances: Math.max(0, c.instances - n) });
+      }
       s.deleteFrame(f.id);
       return { op, id: f.id };
     }
@@ -378,7 +396,8 @@ export function applyOp(s: Store, op: Op, ctx: ApplyContext): Applied {
     case "upsert_component": {
       const byName = s.component(op.name);
       const existing = op.id ? s.component(op.id) : byName;
-      if (byName && existing && byName.id !== existing.id)
+      // A new id with a taken name would replace that component under its instances.
+      if (byName && byName.id !== existing?.id)
         throw new OpError("exists", `another component is named ${op.name}`, {
           component: byName.id,
         });
@@ -413,6 +432,7 @@ export function applyOp(s: Store, op: Op, ctx: ApplyContext): Applied {
       if (!c.source) throw new OpError("invalid", `component ${c.name} has no source to insert`);
       const f = needFrame(s, op.frame, "html");
       const iid = op.id ?? mint();
+      if (s.instance(iid)) throw new OpError("exists", `instance ${iid} already exists`);
       const markup = renderInstance(c, iid, op.props);
       let html: string;
       if (op.before) {
@@ -534,12 +554,20 @@ export class MemoryStore implements Store {
   deleteComponent(id: string) {
     this.components.delete(id);
   }
+  instance(id: string) {
+    return this.instances.get(id) ?? null;
+  }
   putInstance(i: Instance) {
     this.instances.set(i.id, i);
   }
   deleteInstances(by: { component?: string; frame?: string }) {
+    const gone: Instance[] = [];
     for (const [id, i] of this.instances)
-      if (i.component === by.component || i.frame === by.frame) this.instances.delete(id);
+      if (i.component === by.component || i.frame === by.frame) {
+        this.instances.delete(id);
+        gone.push(i);
+      }
+    return gone;
   }
   tokens() {
     return [...this.tokenMap.values()].sort((a, b) => a.position - b.position);

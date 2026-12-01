@@ -115,6 +115,14 @@ export const rowToToken = (r: Row): Token => ({
   position: num(r.position),
 });
 
+export const rowToInstance = (r: Row): Instance => ({
+  id: String(r.id),
+  component: String(r.component),
+  frame: String(r.frame),
+  props: json(r.props, {}),
+  createdAt: num(r.created_at),
+});
+
 export class SqlStore implements Store {
   /** Seq the dirty marks carry; the flush clears a mark only if no later write replaced it. */
   mark = 0;
@@ -216,6 +224,10 @@ export class SqlStore implements Store {
     this.sql.exec("DELETE FROM components WHERE id = ?", id);
     this.dirty("component", id);
   }
+  instance(id: string): Instance | null {
+    const r = this.sql.exec("SELECT * FROM instances WHERE id = ?", id).toArray()[0];
+    return r ? rowToInstance(r) : null;
+  }
   putInstance(i: Instance) {
     this.sql.exec(
       "INSERT OR REPLACE INTO instances (id, component, frame, props, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -230,15 +242,17 @@ export class SqlStore implements Store {
   deleteInstances(by: { component?: string; frame?: string }) {
     const rows = this.sql
       .exec(
-        "SELECT id FROM instances WHERE component = ? OR frame = ?",
+        "SELECT * FROM instances WHERE component = ? OR frame = ?",
         by.component ?? null,
         by.frame ?? null,
       )
-      .toArray();
+      .toArray()
+      .map(rowToInstance);
     for (const r of rows) {
       this.sql.exec("DELETE FROM instances WHERE id = ?", r.id);
-      this.dirty("instance", String(r.id));
+      this.dirty("instance", r.id);
     }
+    return rows;
   }
 
   tokens() {

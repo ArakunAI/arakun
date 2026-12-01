@@ -14,7 +14,31 @@ const size = z.number().finite().positive().max(100_000);
 const coord = num.min(-10_000_000).max(10_000_000);
 const z_ = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 
+export const MAX_SOURCE_BYTES = 1_500_000;
+
 const edit = z.object({ find: z.string().min(1), replace: z.string() });
+/** All of a patch's text together: more than a whole source is never needed. */
+const edits = z
+  .array(edit)
+  .min(1)
+  .max(500)
+  .refine(
+    (es) => es.reduce((n, e) => n + e.find.length + e.replace.length, 0) <= MAX_SOURCE_BYTES,
+    {
+      message: `the edits' text together is over ${MAX_SOURCE_BYTES} characters`,
+    },
+  );
+
+const MAX_PROPS = 100;
+const MAX_PROPS_BYTES = 100_000;
+/** Instance props are kept per instance and in the op log, so they are bounded too. */
+const props = z
+  .record(z.string().max(100), z.string().max(MAX_PROPS_BYTES))
+  .refine((p) => Object.keys(p).length <= MAX_PROPS, { message: `at most ${MAX_PROPS} props` })
+  .refine(
+    (p) => Object.entries(p).reduce((n, [k, v]) => n + k.length + v.length, 0) <= MAX_PROPS_BYTES,
+    { message: `props together are over ${MAX_PROPS_BYTES} characters` },
+  );
 
 const token = z.object({
   name: z.string().min(1).max(200),
@@ -42,7 +66,7 @@ export const opSchema = z.discriminatedUnion("op", [
     html: z.string().default(""),
   }),
   z.object({ op: z.literal("set_html"), frame: id, html: z.string() }),
-  z.object({ op: z.literal("patch_html"), frame: id, edits: z.array(edit).min(1).max(500) }),
+  z.object({ op: z.literal("patch_html"), frame: id, edits }),
   z.object({ op: z.literal("move"), frame: id, x: coord, y: coord }),
   z.object({ op: z.literal("resize"), frame: id, w: size, h: size }),
   z.object({ op: z.literal("set_page"), frame: id, page: id }),
@@ -80,7 +104,7 @@ export const opSchema = z.discriminatedUnion("op", [
     /** Id or name. */
     component: z.string().min(1).max(200),
     frame: id,
-    props: z.record(z.string(), z.string()).default({}),
+    props: props.default({}),
     /** Insert before this text (must occur exactly once); at the end of the body if absent. */
     before: z.string().min(1).optional(),
   }),
@@ -98,7 +122,7 @@ export const opSchema = z.discriminatedUnion("op", [
     name: z.string().min(1).max(200),
     title: z.string().max(500).optional(),
     summary: z.string().max(10_000).nullish(),
-    body: z.string().nullish(),
+    body: z.string().max(200_000).nullish(),
     delete: z.boolean().optional(),
   }),
   z.object({
@@ -128,8 +152,6 @@ export const submitSchema = z.object({
   base: z.number().int().min(0).optional(),
   ops: z.array(z.unknown()).min(1).max(1_000),
 });
-
-export const MAX_SOURCE_BYTES = 1_500_000;
 
 export type OpErrorCode =
   | "invalid"
