@@ -158,6 +158,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.posthog.android)
     implementation(libs.firebase.messaging)
+    implementation(libs.work.runtime)
     testImplementation(libs.kotlin.test.junit5)
     testRuntimeOnly(libs.junit.launcher)
 }

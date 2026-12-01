@@ -400,6 +400,12 @@ impl Connection {
         async move { rx.await.unwrap_or_else(|_| Err(RpcError::disconnected())) }
     }
 
+    /// CPU seconds the agent's process tree has used, where the platform tells;
+    /// None for an agent that runs in this process.
+    pub fn cpu_seconds(&self) -> Option<f64> {
+        self.tree.as_ref()?.cpu_seconds()
+    }
+
     pub fn notify(&self, method: &str, params: Value) {
         self.write(
             "notification",

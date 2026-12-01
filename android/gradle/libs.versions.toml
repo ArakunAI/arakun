@@ -10,6 +10,7 @@ serialization = "1.13.0"
 coroutines = "1.11.0"
 posthog = "4.0.0"
 firebase-messaging = "26.0.2"
+work = "2.12.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -29,6 +30,7 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 posthog-android = { module = "com.posthog:posthog-android", version.ref = "posthog" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebase-messaging" }
+work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }

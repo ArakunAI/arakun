@@ -744,6 +744,7 @@ mod tests {
             guidance: Vec::new(),
             picked: None,
             remember: None,
+            reviewed_head: None,
         }
     }
 

@@ -926,6 +926,32 @@ fn listed_status(t: &Thread) -> Status {
     status_of(t).listed(t.in_background())
 }
 
+/// One open turn in `status --json`.
+struct TurnActivity<'a> {
+    session: &'a str,
+    started: Option<Instant>,
+    last_event: Option<Instant>,
+    waiting_on_you: bool,
+    /// The ACP kind of the tool call that has run longest, and its start.
+    tool: Option<(&'a str, Instant)>,
+    cpu_seconds: Option<f64>,
+}
+
+impl TurnActivity<'_> {
+    /// Times as Unix seconds, so a reader in another process can use them.
+    fn json(&self, now: Instant, unix: u64) -> serde_json::Value {
+        let at = |i: Instant| unix.saturating_sub(now.saturating_duration_since(i).as_secs());
+        json!({
+            "session": self.session,
+            "started": self.started.map(at),
+            "last_event": self.last_event.map(at),
+            "waiting_on_you": self.waiting_on_you,
+            "tool": self.tool.map(|(kind, since)| json!({"kind": kind, "since": at(since)})),
+            "cpu_seconds": self.cpu_seconds.map(|s| (s * 100.0).round() / 100.0),
+        })
+    }
+}
+
 /// What a session is doing. A prompt still waiting for the agent to connect
 /// already counts as work: nobody is looking at a window here to see that it
 /// is on its way, and an agent that reads as idle is let go.
@@ -4695,6 +4721,7 @@ impl Daemon {
         }
         let arg = |i: usize| req.args.get(i).map_or("", String::as_str);
         match req.cmd.as_str() {
+            "status" if arg(0) == super::JSON_FLAG => Reply::ok(self.status_json(cx)),
             "status" => Reply::ok(self.status_text(cx)),
             "pair" => self.pair().into(),
             login::CHANGED => self.account_changed(cx),
@@ -4804,6 +4831,50 @@ impl Daemon {
             count(Status::NeedsInput),
             agents,
         )
+    }
+
+    /// `status --json`: what a cloud machine needs to tell work from a stuck
+    /// agent, as counts, times and CPU seconds. Nothing a session says: no
+    /// text, no tool titles, no paths.
+    fn status_json(&self, cx: &App) -> String {
+        let (now, unix) = (Instant::now(), unix_now());
+        let mut turns: Vec<serde_json::Value> = self
+            .live
+            .iter()
+            .filter_map(|(id, live)| {
+                let t = live.thread.read(cx);
+                let open = t.is_busy()
+                    || t.in_background()
+                    || matches!(status_of(t), Status::Working | Status::NeedsInput);
+                if !open {
+                    return None;
+                }
+                // A subagent's news is its parent turn's too.
+                let last_event = t
+                    .subagents()
+                    .iter()
+                    .filter_map(|s| s.thread.read(cx).last_event())
+                    .chain(t.last_event())
+                    .max();
+                Some(
+                    TurnActivity {
+                        session: id,
+                        started: t.turn_elapsed().map(|e| now - e),
+                        last_event,
+                        waiting_on_you: t.status() == ThreadStatus::NeedsInput,
+                        tool: t.longest_tool(),
+                        cpu_seconds: t.agent_cpu_seconds(),
+                    }
+                    .json(now, unix),
+                )
+            })
+            .collect();
+        turns.sort_by(|a, b| a["session"].as_str().cmp(&b["session"].as_str()));
+        json!({
+            "devices_connected": self.transport.connected_devices().len(),
+            "turns": turns,
+        })
+        .to_string()
     }
 
     /// Opens a pairing: the link a device opens (and its code, on the network),
@@ -6191,6 +6262,44 @@ fn checkout_origin(dir: &Path) -> Option<clone_source::CloneSource> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn turn_activity_is_unix_seconds_and_no_content() {
+        let now = Instant::now();
+        let ago = |s| now - Duration::from_secs(s);
+        let turn = TurnActivity {
+            session: "s1",
+            started: Some(ago(600)),
+            last_event: Some(ago(30)),
+            waiting_on_you: false,
+            tool: Some(("execute", ago(90))),
+            cpu_seconds: Some(12.3456),
+        };
+        assert_eq!(
+            turn.json(now, 1_000_000),
+            json!({
+                "session": "s1", "started": 999_400, "last_event": 999_970,
+                "waiting_on_you": false,
+                "tool": {"kind": "execute", "since": 999_910},
+                "cpu_seconds": 12.35,
+            })
+        );
+        let quiet = TurnActivity {
+            session: "s2",
+            started: None,
+            last_event: None,
+            waiting_on_you: true,
+            tool: None,
+            cpu_seconds: None,
+        };
+        assert_eq!(
+            quiet.json(now, 1_000_000),
+            json!({
+                "session": "s2", "started": null, "last_event": null,
+                "waiting_on_you": true, "tool": null, "cpu_seconds": null,
+            })
+        );
+    }
+
     #[test]
     fn a_turn_during_a_handover_shows_in_the_conversation() {
         let user = |text: &str| {

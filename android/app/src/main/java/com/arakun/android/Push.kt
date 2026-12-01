@@ -9,6 +9,7 @@ package com.arakun.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -37,7 +38,7 @@ object Push {
     private const val PREFS = "push"
     private const val ON = "on"
     private const val DONE = "done"
-    private const val INPUT = "input"
+    internal const val INPUT = "input"
     private const val ERROR = "error"
     private const val AWAY_AFTER = "away_after_secs"
     private const val MIN_TURN = "min_turn_secs"
@@ -174,42 +175,92 @@ object Push {
         NotificationManagerCompat.from(context).cancel(session, ID)
     }
 
-    @SuppressLint("MissingPermission")
     private fun show(context: Context, n: WebPush.Notice) {
+        val note = builder(context, n.session, n.kind, n.title, n.subtitle)
+            .setContentText(n.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
+        n.ask?.let { NoticeAnswers.offer(context, n, it, note) }
+        synchronized(lock) {
+            latest[n.session] = n.ask?.toolCallId
+            post(context, n.session, note.build())
+        }
+    }
+
+    /**
+     * Held while a session's notice is checked and replaced, so a notice
+     * that arrives meanwhile is never put back under an older one.
+     */
+    private val lock = Any()
+
+    /**
+     * The request each session's latest notice asks about, null for one that
+     * asks nothing, as this process posted them. Android's own list can lag
+     * just after a post.
+     */
+    private val latest = HashMap<String, String?>()
+
+    /**
+     * Shows `note` for the request `asks` in place of the session's notice,
+     * unless a newer notice about the session asks something else. With
+     * `onlyShown`, a notice the person already put away is not brought back.
+     */
+    internal fun replace(context: Context, session: String, asks: String, note: Notification, onlyShown: Boolean) {
+        synchronized(lock) {
+            val shown = shown(context, session)
+            if (shown == null && onlyShown) return
+            val current = if (session in latest) latest[session] else shown?.extras?.getString(ASKS)
+            if ((session in latest || shown != null) && current != asks) return
+            latest[session] = asks
+            post(context, session, note)
+        }
+    }
+
+    /** A notice about `session` as every one starts: a tap opens the session. */
+    internal fun builder(context: Context, session: String, kind: String, title: String, subtitle: String): NotificationCompat.Builder {
+        val open = Intent(context, MainActivity::class.java)
+            .setAction(OPEN_SESSION)
+            .putExtra(EXTRA_SESSION, session)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val tap = PendingIntent.getActivity(
+            context,
+            session.hashCode(),
+            open,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(context, channel(kind))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title.ifEmpty { "Arakun" })
+            .setSubText(subtitle.ifEmpty { null })
+            .setCategory(if (kind == INPUT) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(tap)
+    }
+
+    /** The notice's extra that names the request it asks about. */
+    internal const val ASKS = "com.arakun.android.asks"
+
+    /** Shows `note` as the session's notice, in place of the one before. */
+    @SuppressLint("MissingPermission")
+    private fun post(context: Context, session: String, note: Notification) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
-        val open = Intent(context, MainActivity::class.java)
-            .setAction(OPEN_SESSION)
-            .putExtra(EXTRA_SESSION, n.session)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val tap = PendingIntent.getActivity(
-            context,
-            n.session.hashCode(),
-            open,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val note = NotificationCompat.Builder(context, channel(n.kind))
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(n.title.ifEmpty { "Arakun" })
-            .setContentText(n.body)
-            .setSubText(n.subtitle.ifEmpty { null })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
-            .setCategory(if (n.kind == INPUT) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_STATUS)
-            .setAutoCancel(true)
-            .setContentIntent(tap)
-            .build()
         try {
-            NotificationManagerCompat.from(context).notify(n.session, ID, note)
+            NotificationManagerCompat.from(context).notify(session, ID, note)
         } catch (_: SecurityException) {
             // The permission was taken back meanwhile.
         }
     }
 
+    /** The session's notice on screen now, if any. */
+    private fun shown(context: Context, session: String): Notification? =
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications
+            ?.firstOrNull { it.tag == session && it.id == ID }?.notification
+
     /** One channel per kind, so each can be silenced or made louder in Android's settings. */
-    private fun channel(kind: String) = when (kind) {
+    internal fun channel(kind: String) = when (kind) {
         INPUT -> INPUT
         ERROR -> ERROR
         else -> DONE

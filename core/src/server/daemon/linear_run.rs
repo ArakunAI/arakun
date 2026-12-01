@@ -37,6 +37,7 @@ use crate::linear::issues::{self, Detail};
 use crate::linear::outbox::{Flushed, flush};
 use crate::linear::pr::{self, OpenPr};
 use crate::linear::ready;
+use crate::linear::review;
 use crate::linear::runs::{Added, Held, PlanItem, Report, ReportKind, Run, RunState, Runs};
 use crate::linear::start::{
     HIT_AN_ERROR, busy_line, guard_again, keep, may_read, next_branch, no_env_line,
@@ -270,6 +271,11 @@ impl Daemon {
             Ok(detail) => detail,
             Err(e) => return self.linear_refuse(&start, unreadable_line(&e.message()), cx),
         };
+        // A review keeps its draft in the app's GitHub tab, which a server
+        // has not got.
+        if detail.mention.as_ref().map(|m| task::mentioned(&m.body)) == Some(Task::Review) {
+            return self.linear_refuse(&start, review::server_line(&computer()), cx);
+        }
         let project = match self.linear_guard(&start.organization, &detail, start.picked.as_deref())
         {
             Ok(project) => project,
@@ -334,6 +340,7 @@ impl Daemon {
                 guidance: start.guidance.clone(),
                 picked: start.repository.clone(),
                 remember: None,
+                reviewed_head: None,
             },
             slots,
         );
@@ -609,9 +616,14 @@ impl Daemon {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 for (text, prepared) in texts {
-                    if kept_message(text.as_deref()).is_some_and(|m| task::task(m).0 == Task::Ready)
-                    {
+                    let asked = kept_message(text.as_deref()).map(|m| task::task(m).0);
+                    if asked == Some(Task::Ready) {
                         this.linear_ready(&agent_session, cx);
+                        continue;
+                    }
+                    if asked.is_some_and(review_word) {
+                        let line = review::server_line(&computer());
+                        this.linear_report(&agent_session, ReportKind::Thought, line, None, cx);
                         continue;
                     }
                     let message = match prepared {
@@ -774,6 +786,15 @@ impl Daemon {
         {
             self.linear_run.runs.mark_seen(&d.id);
             self.linear_ready(&d.agent_session, cx);
+            self.linear_accept(&d.id, cx);
+        } else if text
+            .as_deref()
+            .is_some_and(|t| review_word(task::task(message(t)).0))
+            && self.linear_has_run(&d)
+        {
+            self.linear_run.runs.mark_seen(&d.id);
+            let line = review::server_line(&computer());
+            self.linear_report(&d.agent_session, ReportKind::Thought, line, None, cx);
             self.linear_accept(&d.id, cx);
         } else {
             // The run may have changed during the read.
@@ -1635,6 +1656,12 @@ fn make_worktree(project: &Path, wanted: &str, identifier: &str, open: Option<&O
         }
     }
     Err(last)
+}
+
+/// `review`, `post` and `discard`: their drafts live in the app's GitHub
+/// tab, so a server turns them away.
+fn review_word(task: Task) -> bool {
+    matches!(task, Task::Review | Task::Post | Task::Discard)
 }
 
 #[cfg(test)]

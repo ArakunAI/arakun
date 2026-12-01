@@ -20,6 +20,7 @@ use crate::linear::attribution;
 use crate::linear::delegation::Delegation;
 use crate::linear::runs::{Held, ReportKind, RunState};
 use crate::linear::start::waiting_line;
+use crate::linear::task;
 use crate::model::unix_now;
 
 pub(super) use crate::linear::events::*;
@@ -73,9 +74,11 @@ impl Shell {
             background: t.left_work_running(),
         };
         let reply = matches!(event, Event::Finished(_)).then(|| turn_reply(t.entries()));
+        let review_waits = t.queued().iter().any(|q| task::is_review_prompt(q));
         let session_pr = t.meta().pr.clone();
         if matches!(event, Event::Finished(_)) {
             self.linear_link(id, session_pr.as_deref(), cx);
+            self.linear_check_head(id, review_waits, cx);
         }
         let Some(run) = self.linear_runs.by_session(id) else {
             return;

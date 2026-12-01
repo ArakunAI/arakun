@@ -869,6 +869,7 @@ mod tests {
             guidance: Vec::new(),
             picked: None,
             remember: None,
+            reviewed_head: None,
         };
         assert_eq!(run_state(Some(&run), "w1"), Some(RunState::Running));
         assert_eq!(run_state(Some(&run), "w2"), None);
