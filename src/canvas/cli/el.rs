@@ -806,6 +806,18 @@ fn explain_patch(e: client::Error) -> Fail {
     }
 }
 
+/// Lays `html`, the frame's edited HTML, out in place of what `laid` holds. Run before
+/// the edit is sent: a failure here means nothing was written.
+fn relayout(laid: &mut Laid, html: &str) -> Res {
+    let (w, h) = (laid.info.w.ceil() as u32, laid.info.h.ceil() as u32);
+    let html: Arc<str> = Arc::from(html);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        laid.session.apply(html, w, h, None, 0.)
+    }))
+    .map(|_| ())
+    .map_err(|_| Fail::Msg("nothing changed: lienzo could not lay the edited frame out".into()))
+}
+
 pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     let a = parse(
         "set",
@@ -860,6 +872,13 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             )
         })
         .collect();
+    // Lay the new HTML out before sending it, so a page lienzo can't lay out stops
+    // the command with nothing written. Style, attribute and text edits keep every path.
+    for p in &mut plans {
+        if let Some(patch) = &p.patch {
+            relayout(&mut p.laid, &patch.html)?;
+        }
+    }
     // One frame: refuse if it changed after the source read here.
     let base = (plans.len() == 1).then(|| plans[0].laid.info.rev);
     let applied = if ops.is_empty() {
@@ -871,20 +890,10 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
                 .map_err(explain_patch)?,
         )
     };
-    // Lay the new HTML out to show what took effect; style, attribute and text edits
-    // keep every path.
     let mut lines = String::new();
     let mut elements = Vec::new();
-    for p in &mut plans {
-        let Planned { laid, nodes, patch } = p;
-        if let Some(patch) = patch.take() {
-            let (w, h) = (laid.info.w.ceil() as u32, laid.info.h.ceil() as u32);
-            let html: Arc<str> = Arc::from(patch.html.as_str());
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                laid.session.apply(html, w, h, None, 0.)
-            }))
-            .map_err(|_| Fail::Msg("lienzo could not lay the edited frame out".into()))?;
-        }
+    for p in &plans {
+        let Planned { laid, nodes, .. } = p;
         let page = laid.page();
         let prefix = if prefixed {
             format!("{}:", laid.info.id)
@@ -990,16 +999,11 @@ pub(super) fn mv_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
             .map(|e| (e.find.clone(), e.replace.clone()))
             .collect(),
     };
+    relayout(&mut laid, &patch.html)?;
     let r = ctx
         .client()?
         .submit(&laid.canvas, &[op.to_json()], Some(laid.info.rev))
         .map_err(explain_patch)?;
-    let (w, h) = (laid.info.w.ceil() as u32, laid.info.h.ceil() as u32);
-    let html: Arc<str> = Arc::from(patch.html.as_str());
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        laid.session.apply(html, w, h, None, 0.)
-    }))
-    .map_err(|_| Fail::Msg("lienzo could not lay the edited frame out".into()))?;
     let page = laid.page();
     let hit = page.node_at_path(&landed).map(|n| Hit::of(page, n));
     if ctx.json {
