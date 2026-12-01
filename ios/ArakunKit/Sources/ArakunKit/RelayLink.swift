@@ -72,12 +72,12 @@ public final class RelayLink {
     /// A link to `machine`, one of the account's computers as `/machines`
     /// lists it, on the relay at `base`. `page` names this link to the relay;
     /// the app's own name unless given.
-    public init(machine: Machine, base: URL, session: SessionToken, page: String = RelayLink.page,
+    public init(machine: Machine, base: URL, session: SessionToken, page: String? = nil,
                 onEvent: @escaping (Event) -> Void) {
         self.machine = machine
         self.onEvent = onEvent
         key = machine.trustedKey
-        request = RelayLink.socketRequest(base: base, label: machine.label, page: page, session: session)
+        request = RelayLink.socketRequest(base: base, label: machine.label, page: page ?? RelayLink.page, session: session)
         accountHost = base.host ?? base.absoluteString
     }
 
