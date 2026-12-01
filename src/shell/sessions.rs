@@ -121,6 +121,9 @@ pub(super) struct QueuedPrompt {
     text: String,
     /// Where it was written: what it mentions is found there.
     from: PathBuf,
+    /// The blank New session tab it was written in: the session's own tab
+    /// takes its place once the worktree is made.
+    tab: Option<u64>,
     agent: AgentKind,
     draft_settings: Vec<(Setting, String)>,
     claude_settings: Vec<(Setting, String)>,
@@ -869,7 +872,13 @@ impl Shell {
     /// A first prompt that waits for its worktree, with the agent and settings
     /// picked where it was written.
     pub(super) fn queue_prompt(&self, text: String) -> QueuedPrompt {
-        queued_from(self.env(), text)
+        let mut prompt = queued_from(self.env(), text);
+        prompt.tab = self
+            .strip
+            .active()
+            .filter(|t| matches!(t.kind, TabKind::NewSession) && t.is_in(&prompt.from))
+            .map(|t| t.id);
+        prompt
     }
 
     /// Starts the session a queued prompt waited for, in the new worktree.
@@ -880,14 +889,44 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let agent = p.agent;
+        let (agent, tab) = (p.agent, p.tab);
         let Some(env) = self.find_env_mut(env_path) else {
             return;
         };
         let (text, from) = p.settle_in(env);
         let text = crate::agent::attach::move_mentions(&text, &from, env_path);
         let title = summary(&text);
-        self.start_session_in(env_path, agent, title, text, true, window, cx);
+        if self
+            .start_session_in(env_path, agent, title, text, true, window, cx)
+            .is_some()
+        {
+            self.close_written_tab(tab, &from, window, cx);
+        }
+    }
+
+    /// Closes the blank New session tab a queued prompt was written in, now
+    /// that its session shows in a tab of its own. It stays when something
+    /// was typed there since, or when it is a pane of a split.
+    fn close_written_tab(
+        &mut self,
+        tab: Option<u64>,
+        from: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = tab.and_then(|id| self.strip.position(id)) else {
+            return;
+        };
+        let t = &self.strip.tabs[index];
+        let blank = matches!(t.kind, TabKind::NewSession) && !self.strip.in_split(t.id);
+        let typed = self
+            .composer
+            .read(cx)
+            .draft(from)
+            .is_some_and(|d| !d.text.trim().is_empty());
+        if blank && !typed {
+            self.discard_tab(index, window, cx);
+        }
     }
 
     /// The worktree a queued prompt waited for could not be made: the text
@@ -2961,6 +3000,7 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
     QueuedPrompt {
         text,
         from: env.path.clone(),
+        tab: None,
         agent: env.agent,
         draft_settings: env.draft_settings.clone(),
         claude_settings: env.claude_settings.clone(),
