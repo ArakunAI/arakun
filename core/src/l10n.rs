@@ -295,7 +295,9 @@ pub fn name(tag: &str) -> Cow<'static, str> {
     Cow::Borrowed(known)
 }
 
-/// `en-XA`'s letters: the same word, with accents, so it still reads.
+/// `en-XA`'s letters: the same word, with accents, so it still reads. Only
+/// letters Geist has (assets/fonts): one it lacks comes from a fallback font
+/// and looks broken for a reason that isn't the interface's.
 fn accented(s: &str) -> Cow<'_, str> {
     Cow::Owned(
         s.chars()
@@ -303,7 +305,7 @@ fn accented(s: &str) -> Cow<'_, str> {
                 'a' => 'à',
                 'c' => 'ç',
                 'e' => 'é',
-                'g' => 'ĝ',
+                'g' => 'ğ',
                 'i' => 'î',
                 'n' => 'ñ',
                 'o' => 'ö',
@@ -326,17 +328,25 @@ fn accented(s: &str) -> Cow<'_, str> {
     )
 }
 
-/// `en-XA`'s length: brackets around the whole text and filler to about 35%
-/// more, as a translation into a longer language such as German runs.
+/// `en-XA`'s length: brackets around the whole text and words to about 35%
+/// more, as a translation into a longer language such as German runs. Words,
+/// not a run of one symbol, so the text wraps as a sentence would.
 fn pad(s: &str) -> String {
-    let n = s.chars().count();
-    let extra = (n * 35).div_ceil(100).saturating_sub(2);
-    let filler: String = "·".repeat(extra);
-    if filler.is_empty() {
-        format!("[{s}]")
-    } else {
-        format!("[{s} {filler}]")
+    const WORDS: [&str; 10] = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    let want = s.chars().count() + (s.chars().count() * 35).div_ceil(100);
+    let mut out = format!("[{s}");
+    for word in WORDS.iter().cycle() {
+        // The closing bracket counts too.
+        if out.chars().count() + 1 >= want {
+            break;
+        }
+        out.push(' ');
+        out.push_str(word);
     }
+    out.push(']');
+    out
 }
 
 #[cfg(test)]
@@ -521,10 +531,15 @@ mod tests {
     fn the_pseudo_language_accents_and_lengthens() {
         let xa = load(PSEUDO);
         let s = format(xa.active.as_ref().unwrap(), "settings-language-title", None).unwrap();
-        assert_eq!(s, "Làñĝûàĝé");
+        assert_eq!(s, "Làñğûàğé");
         let padded = pad(&s);
         assert!(padded.starts_with('[') && padded.ends_with(']'));
         assert!(padded.chars().count() as f32 >= s.chars().count() as f32 * 1.3);
+        assert_eq!(pad("Zoom"), "[Zoom]");
+        assert_eq!(
+            pad("Makes the whole interface bigger"),
+            "[Makes the whole interface bigger one two three]"
+        );
     }
 
     #[test]
