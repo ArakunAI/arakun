@@ -14,7 +14,7 @@ pub mod places;
 // them too.
 pub use arakun_core::linear::{
     ApiError, answer, attribution, delegation, env, events, follow, outbox, pr, prompt, ready,
-    remote, runs, start, task, uploads, watch,
+    remote, review, runs, start, task, uploads, watch,
 };
 
 use std::path::{Path, PathBuf};

@@ -124,23 +124,30 @@ impl Shell {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 for (text, prepared) in texts {
-                    if kept_message(text.as_deref()).is_some_and(|m| task::task(m).0 == Task::Ready)
-                    {
-                        this.linear_ready(&agent_session, cx);
+                    let asked = kept_message(text.as_deref()).map(|m| task::task(m).0);
+                    if let Some(t) = asked.filter(|t| t.direct()) {
+                        this.linear_direct(&agent_session, t, cx);
                         continue;
                     }
+                    let mut head = None;
                     let message = match prepared {
                         Some(Err(line)) => {
                             this.linear_report(&agent_session, ReportKind::Error, line, None, cx);
                             continue;
                         }
-                        Some(Ok(p)) => Some(p.prompt),
+                        Some(Ok(p)) => {
+                            head = p.head;
+                            Some(p.prompt)
+                        }
                         None => kept_message(text.as_deref()).map(str::to_string),
                     };
                     let sent = message.is_some_and(|m| {
                         this.linear_pass_on(&agent_session, m, false, window, cx)
                             .is_some()
                     });
+                    if sent && head.is_some() {
+                        this.linear_reviewing(&agent_session, head);
+                    }
                     if !sent {
                         let line = kept_unread_line(&computer());
                         this.linear_report(&agent_session, ReportKind::Thought, line, None, cx);
@@ -175,14 +182,15 @@ impl Shell {
         } else if !Delegation::load().enabled {
             // Turned off while the text was read.
             self.linear_turn_away(&d, reply_off_line(&computer()), cx);
-        } else if text
+        } else if let Some(direct) = text
             .as_deref()
-            .is_some_and(|t| task::task(message(t)).0 == Task::Ready)
+            .map(|t| task::task(message(t)).0)
+            .filter(|t| t.direct())
             && self.linear_has_run(&d)
         {
             // Saved with the report.
             self.linear_runs.mark_seen(&d.id);
-            self.linear_ready(&d.agent_session, cx);
+            self.linear_direct(&d.agent_session, direct, cx);
             self.linear_accept(&d.id, cx);
         } else {
             // The run may have changed during the read.
@@ -265,7 +273,7 @@ impl Shell {
     /// ready for review. Linear hears now that it waits, and the outcome
     /// later. A wait cut short by quitting is not resumed: `ready` again
     /// starts over.
-    fn linear_ready(&mut self, agent_session: &str, cx: &mut Context<Self>) {
+    pub(super) fn linear_ready(&mut self, agent_session: &str, cx: &mut Context<Self>) {
         let Some(target) = self.linear_task_target(agent_session) else {
             let line = ready::no_pr_line();
             return self.linear_report(agent_session, ReportKind::Error, line, None, cx);
@@ -358,23 +366,27 @@ impl Shell {
             }
             FollowUp::Send | FollowUp::Interrupt => {
                 let interrupt = decided == FollowUp::Interrupt;
-                let (text, asked) = match prepared {
-                    Some(Ok(p)) => (p.prompt, Some(task::asked_line(p.task, p.number))),
+                let (text, asked, head) = match prepared {
+                    Some(Ok(p)) => (p.prompt, Some(task::asked_line(p.task, p.number)), p.head),
                     _ => (
                         message(text.as_deref().unwrap_or_default()).to_string(),
                         None,
+                        None,
                     ),
                 };
-                let (kind, line) =
-                    match self.linear_pass_on(agent_session, text, interrupt, window, cx) {
-                        Some((_, true)) if interrupt => {
-                            (ReportKind::Thought, interrupted_line(&computer()))
-                        }
-                        Some((pending, busy)) => {
-                            (ReportKind::Thought, passed_line(&computer(), pending, busy))
-                        }
-                        None => (ReportKind::Error, no_session_line(&computer())),
-                    };
+                let passed = self.linear_pass_on(agent_session, text, interrupt, window, cx);
+                if passed.is_some() && head.is_some() {
+                    self.linear_reviewing(agent_session, head);
+                }
+                let (kind, line) = match passed {
+                    Some((_, true)) if interrupt => {
+                        (ReportKind::Thought, interrupted_line(&computer()))
+                    }
+                    Some((pending, busy)) => {
+                        (ReportKind::Thought, passed_line(&computer(), pending, busy))
+                    }
+                    None => (ReportKind::Error, no_session_line(&computer())),
+                };
                 Some(match asked {
                     Some(asked) if kind == ReportKind::Thought => (kind, format!("{asked} {line}")),
                     _ => (kind, line),
