@@ -3,12 +3,35 @@
 Issues and specs for this repository live in [Linear](https://linear.app/arakun), in
 the **Arakun** team. Linear syncs both ways with GitHub issues on `ArakunHQ/arakun`, so
 an issue made in one shows up in the other with its comments, status and assignee.
-The rules for filling in an issue are under "Tracking work in issues" in AGENTS.md;
-follow them. This file only says how the skills map onto Linear.
+AGENTS.md says when to open, claim and update an issue ("Every task"). This file says
+how to fill one in, and how the skills map onto Linear.
 
 Use the Linear MCP tools (`mcp__plugin_linear_linear__*`). Someone outside the
 ArakunHQ organization, or a session without Linear, uses `gh issue` on
 `ArakunHQ/arakun` instead, and the sync copies it into Linear.
+
+## Fields
+
+Fill in more than the title and body, so the issue can be sorted and planned. Set the
+fields when you create it, and update them when the plan changes.
+
+- **Team:** Arakun for everything in this repository. Its Website sub-team is only for
+  the website, which lives in its own repository.
+- **Labels:** one type, Bug, Feature or Improvement, plus the `area:` label for the
+  code it touches (`area: app`, `area: cloud`, `area: phone`, `area: browser`,
+  `area: artifacts`). Add `documentation` or `accessibility` when they fit.
+- **Priority:** Urgent (`1`) when it is broken for people now: a crash, lost data, a
+  security problem or a release blocker. High (`2`) for what comes next, such as a bug
+  many people hit. Medium (`3`) for planned work; the usual choice. Low (`4`) for nice
+  to have. Never No priority (`0`). A priority the user named wins.
+- **Estimate:** the size of the plan on the team's T-shirt scale: XS (`1`) a small
+  change in one place, S (`2`) a few files, M (`3`) a day or so, L (`5`) several days,
+  XL (`8`) too big: split it into sub-issues.
+- **Status:** In Progress once work starts; the linked pull request moves it on.
+- **Links:** the parent for a sub-issue, and blocked by when it waits on another issue.
+
+Unsure of a value? Choose the closest and say why in a comment; leave none blank. Ask
+the user before creating a team, label or cycle.
 
 ## Conventions
 
@@ -39,7 +62,10 @@ ArakunHQ organization, or a session without Linear, uses `gh issue` on
 ## Epics
 
 Work that needs several pull requests is a Linear **project** in the Arakun team, not
-one big issue. Each part is its own issue in that project, one per pull request.
+one big issue or a tracking issue. Search the projects first. Otherwise create one with
+a short summary, the goal in the description, the person running you as lead, and a
+priority. Each part is its own issue in that project, one per pull request, with every
+field above; split a part with steps into sub-issues.
 
 ## When a skill says "publish to the issue tracker"
 
