@@ -565,8 +565,17 @@ fn declarations(v: &str) -> Vec<Decl> {
     let (mut depth, mut quote, mut i) = (0i32, 0u8, 0);
     let mut push = |s: usize, e: usize| {
         let text = &v[s..e];
-        let lead = text.len() - text.trim_start().len();
-        let text_t = text.trim();
+        // comments before the name are not part of the declaration
+        let mut lead = 0;
+        loop {
+            let t = &text[lead..];
+            lead += t.len() - t.trim_start().len();
+            match text[lead..].strip_prefix("/*") {
+                Some(c) => lead += 2 + c.find("*/").map_or(c.len(), |e| e + 2),
+                None => break,
+            }
+        }
+        let text_t = text[lead..].trim_end();
         if text_t.is_empty() {
             return;
         }
@@ -778,7 +787,12 @@ pub fn set_text(html: &str, el: &SourceElement, text: &str) -> Option<Edit> {
     if is_void(&el.name) || (el.self_closing && el.end_tag.is_none() && el.content.is_empty()) {
         return None;
     }
-    let text = if matches!(el.name.as_str(), "style" | "script" | "xmp" | "plaintext") {
+    // the raw text elements (RCDATA ones, textarea and title, decode entities)
+    let raw = matches!(
+        el.name.as_str(),
+        "style" | "script" | "xmp" | "plaintext" | "iframe" | "noembed" | "noframes"
+    );
+    let text = if raw {
         text.to_string()
     } else {
         escape_text(text)
@@ -1036,6 +1050,27 @@ mod tests {
             "<a href='x' title=\"t\">1 &lt; 2 &amp; 3</a><br>"
         );
         assert_eq!(set_text(html, &els[1], "x"), None);
+        // raw text elements take the text as written
+        for tag in ["iframe", "noembed", "noframes"] {
+            let html = format!("<{tag}>a</{tag}>");
+            let els = parse(&html);
+            assert_eq!(
+                set_text(&html, &els[0], "<b>&</b>").unwrap().apply(&html),
+                format!("<{tag}><b>&</b></{tag}>")
+            );
+        }
+    }
+
+    #[test]
+    fn declarations_after_a_comment_are_found() {
+        assert_eq!(
+            set_declaration("/* note */ color:red;margin:0", "color", ""),
+            "/* note */ margin:0"
+        );
+        assert_eq!(
+            set_declaration("margin:0; /* a: b */ color: red", "color", "blue"),
+            "margin:0; /* a: b */ color: blue"
+        );
     }
 
     #[test]
