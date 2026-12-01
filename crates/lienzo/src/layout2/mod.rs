@@ -273,6 +273,9 @@ pub struct Ctx<'a> {
     results: HashMap<(usize, SpaceKey), Laid>,
     /// each inline formatting context's shaped content (inline::paragraph)
     paras: HashMap<usize, std::rc::Rc<inline::Para>>,
+    /// which edge of an out-of-flow box its static position is (0 start, 1 center,
+    /// 2 end, per axis): a flex container aligns its absolute children
+    pub static_edges: HashMap<usize, (u8, u8)>,
     /// results that depend on floats, keyed by what the box sees of the exclusion
     /// space, with the floats it placed itself
     float_results: HashMap<(usize, SpaceKey, u64), (Laid, Vec<excl::Float>, Lu)>,
@@ -309,6 +312,7 @@ impl<'a> Ctx<'a> {
             minmax: HashMap::new(),
             results: HashMap::new(),
             paras: HashMap::new(),
+            static_edges: HashMap::new(),
             float_results: HashMap::new(),
             excl: excl::Exclusions::default(),
             bfc_pos: (Lu(0), Lu(0)),
@@ -933,6 +937,7 @@ impl<'a> Ctx<'a> {
             let top = len_lu(it, Some(cb_h));
             let bottom = len_lu(ib, Some(cb_h));
             let is_replaced = matches!(self.tree.boxes[c].kind, Kind::Replaced(_));
+            let (ex, ey) = self.static_edges.get(&c).copied().unwrap_or((0, 0));
             // inline axis
             let w_spec = self.resolve_width(s.width, s, cb_w, bpad);
             let avail = cb_w - left.unwrap_or(Lu(0)) - right.unwrap_or(Lu(0)) - m.h();
@@ -955,7 +960,13 @@ impl<'a> Ctx<'a> {
                             avail
                         } else {
                             let a = if left.is_none() && right.is_none() {
-                                cb_w - sx - m.h()
+                                // the room on the static position's side(s)
+                                let room = match ex {
+                                    0 => cb_w - sx,
+                                    1 => (cb_w - sx).min(sx) * 2,
+                                    _ => sx,
+                                };
+                                room - m.h()
                             } else {
                                 avail
                             };
@@ -981,7 +992,7 @@ impl<'a> Ctx<'a> {
                 }
                 (Some(l), None) => l + ml,
                 (None, Some(r)) => cb_w - r - m.right - w,
-                (None, None) => sx + ml,
+                (None, None) => sx + ml - (w + m.h()) * ex as i32 / 2,
             };
             // block axis: lay out at the resolved width, then place
             let h_spec = self.resolve_height(s.height, s, Some(cb_h), bpad);
@@ -1022,7 +1033,7 @@ impl<'a> Ctx<'a> {
                     t + mt
                 }
                 (None, Some(bm)) => cb_h - bm - m.bottom - h,
-                (None, None) => sy + m.top,
+                (None, None) => sy + m.top - (h + m.v()) * ey as i32 / 2,
             };
             let (ox, oy) = if root_icb {
                 (Lu(0), Lu(0))
@@ -1324,5 +1335,17 @@ mod tests {
         );
         assert_eq!(rect(&geo, "p", 0), [380., 280., 20., 20.]);
         assert_eq!(rect(&geo, "span", 0), [5., 5., 10., 10.]);
+    }
+
+    #[test]
+    fn absolute_flex_child_follows_container_alignment() {
+        let geo = geometry_of(
+            r#"<body style="margin:0"><div style="display:flex;position:relative;width:200px;
+            height:100px;justify-content:center;align-items:flex-end">
+            <p style="position:absolute;width:40px;height:20px;margin:0"></p></div>"#,
+            400,
+            300,
+        );
+        assert_eq!(rect(&geo, "p", 0), [80., 80., 40., 20.]);
     }
 }

@@ -691,18 +691,23 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             if auto_me {
                 me = auto_m.next();
             }
-            let off = match it.align {
-                Align::Center => space_c / 2,
-                Align::Start | Align::Stretch => Lu(0),
-                Align::End => space_c,
-                Align::Baseline | Align::LastBaseline => {
-                    let b = if it.align == Align::LastBaseline {
-                        f.last_baseline
-                    } else {
-                        f.first_baseline
-                    };
-                    let asc = (if row { it.m.top } else { it.m.left }) + b.unwrap_or(size);
-                    l.major_ascent - asc
+            // auto cross margins take the place of align-self (css-flexbox §9.6 step 14)
+            let off = if auto_cs || auto_ce {
+                Lu(0)
+            } else {
+                match it.align {
+                    Align::Center => space_c / 2,
+                    Align::Start | Align::Stretch => Lu(0),
+                    Align::End => space_c,
+                    Align::Baseline | Align::LastBaseline => {
+                        let b = if it.align == Align::LastBaseline {
+                            f.last_baseline
+                        } else {
+                            f.first_baseline
+                        };
+                        let asc = (if row { it.m.top } else { it.m.left }) + b.unwrap_or(size);
+                        l.major_ascent - asc
+                    }
                 }
             };
             let cross_pos = line_offset + off + cs_m;
@@ -726,10 +731,31 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         }
         line_offset += l.cross + between_lines.next() + gap_lines;
     }
-    // out-of-flow children: static position at the content box start
+    // out-of-flow children: placed as if each were the sole flex item (css-flexbox
+    // §4.1), so the static position is the content box's start, center or end
+    let (cw, ch) = (frag.w - bpad.h(), frag.h - bpad.v());
     for c in ctx.tree.boxes[n].children.clone() {
         if ctx.tree.boxes[c].is_oof() {
-            frag.oof.push((c, bpad.left, bpad.top));
+            let main = match parse_content(s.justify_content.as_deref()) {
+                (Dist::Around | Dist::Evenly, _) => 1,
+                (Dist::Between | Dist::Stretch, _) => 0,
+                (_, Pos::Center) => 1,
+                (_, Pos::End) => 2,
+                _ => 0,
+            };
+            let main = if reverse { 2 - main } else { main };
+            let cross = match align_self(ctx, n, c) {
+                Align::Center => 1,
+                Align::End => 2,
+                _ => 0,
+            };
+            let (ex, ey) = if row { (main, cross) } else { (cross, main) };
+            ctx.static_edges.insert(c, (ex, ey));
+            frag.oof.push((
+                c,
+                bpad.left + cw * ex as i32 / 2,
+                bpad.top + ch * ey as i32 / 2,
+            ));
         }
     }
     let _ = Display::Flex;
@@ -792,5 +818,21 @@ fn item_space(
             fixed_h_definite: true,
             block_indefinite: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{geometry_of, rect};
+
+    #[test]
+    fn auto_cross_margin_overrides_align_self() {
+        let geo = geometry_of(
+            r#"<body style="margin:0"><div style="display:flex;height:100px;align-items:center">
+            <p style="margin:auto 0 0 0;width:20px;height:20px"></p></div>"#,
+            400,
+            300,
+        );
+        assert_eq!(rect(&geo, "p", 0)[1], 80.);
     }
 }
