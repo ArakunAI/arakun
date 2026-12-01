@@ -1799,6 +1799,7 @@ impl Shell {
             )
         });
         let on_screen = self.sessions_on_screen();
+        let listed: Vec<PathBuf> = self.projects.iter().map(|p| p.path.clone()).collect();
         let mut unread = false;
         let mut moving = take_misplaced(&mut self.projects, &keep);
         self.projects
@@ -1848,6 +1849,11 @@ impl Shell {
 
         // A server's projects go back to the places the person gave them.
         self.place_projects_by_order();
+        // A menu open on a project names it by index, which may now be
+        // another project's.
+        if !self.projects.iter().map(|p| &p.path).eq(&listed) {
+            self.menu = None;
+        }
         // An environment on screen that moved to another project is followed there.
         if let Some((path, env)) = active
             && let Some(pi) = env
