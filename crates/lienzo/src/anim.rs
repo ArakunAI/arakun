@@ -9,7 +9,8 @@
 //! 60 Hz begin frames from the first one the image is drawn in (page time 0): a frame is
 //! due on the tick at or before its desired time, catch-up advances until the next tick,
 //! and the loop count stops the animation on the last frame (no NETSCAPE extension
-//! plays once, a loop count of n reaches the last frame n times, 0 loops forever).
+//! plays once, a GIF loop count of n repeats n times after the first play, so it reaches
+//! the last frame n + 1 times, 0 loops forever).
 
 use std::sync::Arc;
 
@@ -54,32 +55,67 @@ fn find(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).position(|w| w == n)
 }
 
+/// How many images a GIF holds, counting to two: its blocks walked without decoding any
+/// pixels (the header, the global color table, then extensions and image descriptors,
+/// each with its data sub-blocks skipped).
 fn gif_frame_count(bytes: &[u8]) -> usize {
-    let Ok(mut d) = gif::DecodeOptions::new().read_info(std::io::Cursor::new(bytes)) else {
+    // the data sub-blocks from `i`: the index after their 0 terminator
+    let skip_sub_blocks = |mut i: usize| -> Option<usize> {
+        loop {
+            let len = *bytes.get(i)? as usize;
+            i += 1;
+            if len == 0 {
+                return Some(i);
+            }
+            i += len;
+        }
+    };
+    let color_table = |flags: u8| {
+        if flags & 0x80 != 0 {
+            3 << ((flags & 7) + 1)
+        } else {
+            0
+        }
+    };
+    let Some(&screen_flags) = bytes.get(10) else {
         return 0;
     };
+    let mut i = 13 + color_table(screen_flags);
     let mut n = 0;
-    while let Ok(Some(_)) = d.next_frame_info() {
-        n += 1;
-        if n > 1 {
-            break;
-        }
-        // skip the frame's data
-        let mut buf = vec![0; d.buffer_size()];
-        if d.read_into_buffer(&mut buf).is_err() {
-            break;
+    while let Some(&b) = bytes.get(i) {
+        match b {
+            0x21 => match skip_sub_blocks(i + 2) {
+                Some(next) => i = next,
+                None => break,
+            },
+            0x2C => {
+                n += 1;
+                if n > 1 {
+                    break;
+                }
+                let Some(&flags) = bytes.get(i + 9) else {
+                    break;
+                };
+                // the descriptor, its color table, the LZW code size, then the data
+                match skip_sub_blocks(i + 10 + color_table(flags) + 1) {
+                    Some(next) => i = next,
+                    None => break,
+                }
+            }
+            _ => break,
         }
     }
     n
 }
 
-/// The NETSCAPE2.0 loop count as Skia's GIF codec reports it through Blink.
+/// The NETSCAPE2.0 loop count as Skia's GIF codec reports it through Blink: n is the
+/// number of repetitions after the first play, so the image plays n + 1 times.
 fn gif_loops(bytes: &[u8]) -> Loops {
     match find(bytes, b"NETSCAPE2.0") {
         Some(i) => match bytes.get(i + 11..i + 15) {
             Some(&[3, 1, lo, hi]) => match u16::from_le_bytes([lo, hi]) {
                 0 => Loops::Infinite,
-                n => Loops::Times(n as u32),
+                n => Loops::Times(n as u32 + 1),
             },
             _ => Loops::Times(1),
         },
@@ -272,5 +308,53 @@ mod tests {
         // frame 13 is due at 260 ms, on the tick at 249.99 ms
         assert_eq!(fast.frame_at(250.), 13);
         assert_eq!(fast.frame_at(249.), 12);
+    }
+
+    /// A GIF of `frames` 1×1 images, with a NETSCAPE2.0 loop count when given.
+    fn gif(frames: usize, loops: Option<u16>) -> Vec<u8> {
+        let mut g = b"GIF89a".to_vec();
+        // 1×1 screen with a 2-color global table
+        g.extend([1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+        if let Some(n) = loops {
+            g.extend([0x21, 0xFF, 11]);
+            g.extend(b"NETSCAPE2.0");
+            g.extend([3, 1]);
+            g.extend(n.to_le_bytes());
+            g.push(0);
+        }
+        for _ in 0..frames {
+            // graphic control: 100 ms
+            g.extend([0x21, 0xF9, 4, 0, 10, 0, 0, 0]);
+            // descriptor with a 2-color local table, then LZW data for one pixel
+            g.extend([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x80, 0, 0, 0, 255, 0, 0]);
+            g.extend([2, 2, 0x44, 0x01, 0]);
+        }
+        g.push(0x3B);
+        g
+    }
+
+    #[test]
+    fn gifs_are_sniffed_by_their_blocks() {
+        assert!(!is_animated(&gif(1, None)));
+        assert!(is_animated(&gif(2, None)));
+        assert!(is_animated(&gif(3, Some(0))));
+        // cut short: not animated, and no panic
+        let g = gif(2, None);
+        for n in 0..g.len() {
+            let _ = is_animated(&g[..n]);
+        }
+        assert!(!is_animated(&g[..g.len() - 22]));
+    }
+
+    #[test]
+    fn a_gif_loop_count_repeats_after_the_first_play() {
+        assert_eq!(gif_loops(&gif(2, None)), Loops::Times(1));
+        assert_eq!(gif_loops(&gif(2, Some(0))), Loops::Infinite);
+        assert_eq!(gif_loops(&gif(2, Some(2))), Loops::Times(3));
+        let a = decode(&gif(2, Some(1))).unwrap();
+        assert_eq!(a.loops, Loops::Times(2));
+        // two plays of two 100 ms frames: still moving in the second
+        assert_eq!(a.frame_at(250.), 0);
+        assert_eq!(a.state_at(5000.), (1, None));
     }
 }
