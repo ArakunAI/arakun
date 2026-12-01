@@ -23,7 +23,9 @@ name: iOS release
 # certificate, and only an Admin key may use one. With App Manager the archive
 # still works, but the export fails with "Cloud signing permission error" and
 # "No profiles for 'com.arakun.ios'". With Admin, Xcode makes and renews the
-# certificate and the profile itself, so no certificate is stored here:
+# certificate and the profile itself, so no certificate is stored here. The
+# archive's development certificate is made fresh each run and revoked after
+# it (ios/tools/revoke-ci-certificates.py):
 #
 #   APPLE_API_KEY_ID      the key's id
 #   APPLE_API_ISSUER_ID   the issuer id shown above the keys
@@ -132,6 +134,17 @@ jobs:
           umask 077
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/AuthKey.p8"
 
+      # Each run's archive makes a development certificate whose private key
+      # leaves with the runner; revoke the earlier ones so the team stays under
+      # Apple's limit (ios/tools/revoke-ci-certificates.py says more).
+      - name: Revoke CI's old development certificates
+        if: steps.key.outputs.ready == 'true'
+        env:
+          ASC_KEY_ID: ${{ env.KEY_ID }}
+          ASC_ISSUER_ID: ${{ env.ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: python3 -I ios/tools/revoke-ci-certificates.py
+
       - name: Archive
         if: steps.key.outputs.ready == 'true'
         working-directory: ios
@@ -163,6 +176,15 @@ jobs:
           -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8"
           -authenticationKeyID "$KEY_ID"
           -authenticationKeyIssuerID "$ISSUER_ID"
+
+      # And this run's, so it leaves none behind, even when a step failed.
+      - name: Revoke this run's development certificate
+        if: always() && steps.key.outputs.ready == 'true'
+        env:
+          ASC_KEY_ID: ${{ env.KEY_ID }}
+          ASC_ISSUER_ID: ${{ env.ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: python3 -I ios/tools/revoke-ci-certificates.py
 
       - name: Remove the API key
         if: always() && steps.key.outputs.ready == 'true'
