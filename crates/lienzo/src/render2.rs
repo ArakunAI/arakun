@@ -406,12 +406,8 @@ impl Sources {
 
 fn sheet_sources(doc: &scraper::Html, res: &dyn Resources, base: Option<&str>) -> Sources {
     // <base href> moves what relative URLs resolve against
-    let base_tag = doc
-        .select(&scraper::Selector::parse("base[href]").unwrap())
-        .next()
-        .and_then(|b| b.value().attr("href"))
-        .map(|h| crate::embed::resolve(base, h).unwrap_or_else(|| h.to_string()));
-    let base = base_tag.as_deref().or(base);
+    let doc_base = crate::embed::document_base(doc, base);
+    let base = doc_base.as_deref();
     let mut sources: Vec<String> = Vec::new();
     // a style inside a declarative shadow root belongs to that root's sheet
     let mut shadow_sources: Vec<(ego_tree::NodeId, Vec<String>)> = Vec::new();
@@ -431,7 +427,13 @@ fn sheet_sources(doc: &scraper::Html, res: &dyn Resources, base: Option<&str>) -
             .map(str::trim)
             .filter(|m| !m.is_empty() && *m != "all");
         let css = if v.name() == "style" {
-            el.text().collect::<String>()
+            let css = el.text().collect::<String>();
+            // made absolute here, as a fetched sheet's are: @font-face sources are
+            // fetched as written
+            match base {
+                Some(b) => absolute_urls(&css, b),
+                None => css,
+            }
         } else {
             let rel = v.attr("rel").unwrap_or("").to_ascii_lowercase();
             let href = v.attr("href").unwrap_or("");

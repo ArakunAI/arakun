@@ -24,7 +24,9 @@ pub struct Options {
     pub fonts_dir: PathBuf,
     /// Images, fonts and Google Fonts stylesheets fetched over the network, kept on disk.
     pub cache_dir: PathBuf,
-    /// The page's URL: `/x.png` and `x.png` resolve against it. None leaves them unfetched.
+    /// The page's URL: `/x.png` and `x.png` resolve against it, or against the page's
+    /// `<base href>` when it has one. None (and no absolute `<base href>`) leaves them
+    /// unfetched.
     pub base_url: Option<String>,
     /// Follow HTTP caching (fresh, revalidated or refetched, over kept-alive connections)
     /// instead of keeping whatever was fetched once (reproducible renders).
@@ -89,14 +91,15 @@ impl Rendered {
 }
 
 /// `DiskCache` behind a base URL.
-struct Based<'a> {
+struct Based {
     disk: DiskCache,
-    base: Option<&'a str>,
+    base: Option<String>,
 }
 
-impl Resources for Based<'_> {
+impl Resources for Based {
     fn fetch(&self, url: &str) -> Option<Vec<u8>> {
-        match (self.base, resolve(self.base, url)) {
+        let base = self.base.as_deref();
+        match (base, resolve(base, url)) {
             (Some(_), Some(abs)) => self.disk.fetch(&abs),
             _ => self.disk.fetch(url),
         }
@@ -108,6 +111,8 @@ impl Resources for Based<'_> {
 }
 
 /// `url` against `base` when it is relative (no scheme); None when it already is absolute.
+/// RFC 3986 §5.2: a query-only reference keeps the base path, a fragment-only one the
+/// base path and query.
 pub fn resolve(base: Option<&str>, url: &str) -> Option<String> {
     let base = base?;
     let scheme = url.split_once(':').is_some_and(|(s, _)| {
@@ -123,19 +128,43 @@ pub fn resolve(base: Option<&str>, url: &str) -> Option<String> {
         return Some(format!("{proto}://{rest}"));
     }
     let (proto, after) = base.split_once("://")?;
-    let host_end = after.find('/').unwrap_or(after.len());
+    // the authority ends at the path, the query or the fragment
+    let host_end = after.find(['/', '?', '#']).unwrap_or(after.len());
     let origin = format!("{proto}://{}", &after[..host_end]);
-    if url.starts_with('/') {
-        return Some(format!("{origin}{url}"));
+    let rest = &after[host_end..];
+    let no_frag = rest.split('#').next().unwrap_or("");
+    let path = match no_frag.split('?').next() {
+        Some(p) if !p.is_empty() => p,
+        _ => "/",
+    };
+    if url.starts_with('#') {
+        let query = no_frag.find('?').map_or("", |i| &no_frag[i..]);
+        return Some(format!("{origin}{path}{query}{url}"));
     }
-    let path = &after[host_end..];
-    let path = path.split(['?', '#']).next().unwrap_or("");
+    if url.starts_with('?') {
+        return Some(format!("{origin}{path}{url}"));
+    }
+    if url.starts_with('/') {
+        return Some(format!("{origin}{}", remove_dot_segments(url)));
+    }
     let dir = &path[..path.rfind('/').map_or(0, |i| i + 1)];
     let dir = if dir.is_empty() { "/" } else { dir };
     Some(format!(
         "{origin}{}",
         remove_dot_segments(&format!("{dir}{url}"))
     ))
+}
+
+/// The URL relative references in `doc` resolve against: its first `<base href>`
+/// (itself resolved against `base`), else `base`.
+pub fn document_base(doc: &scraper::Html, base: Option<&str>) -> Option<String> {
+    doc.select(&scraper::Selector::parse("base[href]").unwrap())
+        .next()
+        .and_then(|b| b.value().attr("href"))
+        .map(str::trim)
+        .map(|h| resolve(base, h).unwrap_or_else(|| h.to_string()))
+        .filter(|u| u.contains("://"))
+        .or_else(|| base.map(str::to_string))
 }
 
 /// RFC 3986 remove_dot_segments on a path (with its query): `a/./b` → `a/b`,
@@ -189,7 +218,7 @@ pub fn render_html_at(
             dir: opts.cache_dir.clone(),
             http: opts.http_cache,
         },
-        base: opts.base_url.as_deref(),
+        base: opts.base_url.clone(),
     };
     let t = std::time::Instant::now();
     let mut page = render2::prepare_with(
@@ -200,6 +229,10 @@ pub fn render_html_at(
         opts.base_url.as_deref(),
     );
     page.scale = opts.scale;
+    let res = Based {
+        base: document_base(&page.doc, opts.base_url.as_deref()),
+        ..res
+    };
     let prepare = t.elapsed();
     let (pix, mut timings) =
         render2::render_at(&mut page, width as i32, height as i32, &res, time_ms);
@@ -227,6 +260,8 @@ pub struct Page {
     prepared: render2::Prepared,
     cache_dir: PathBuf,
     base_url: Option<String>,
+    /// what the page's relative URLs resolve against: its `<base href>`, else `base_url`
+    doc_base: Option<String>,
     http_cache: bool,
     /// the viewport (CSS px) of the last `render`, which `update` keeps
     viewport: Option<(u32, u32)>,
@@ -257,7 +292,7 @@ impl Page {
                 dir: opts.cache_dir.clone(),
                 http: opts.http_cache,
             },
-            base: opts.base_url.as_deref(),
+            base: opts.base_url.clone(),
         };
         let mut prepared = render2::prepare_with(
             html,
@@ -268,10 +303,12 @@ impl Page {
         );
         prepared.scale = opts.scale;
         let map = inspect::DocMap::build(&prepared.doc, html);
+        let doc_base = document_base(&prepared.doc, opts.base_url.as_deref());
         Page {
             prepared,
             cache_dir: opts.cache_dir.clone(),
             base_url: opts.base_url.clone(),
+            doc_base,
             http_cache: opts.http_cache,
             viewport: None,
             html: html.to_string(),
@@ -290,9 +327,10 @@ impl Page {
                 dir: self.cache_dir.clone(),
                 http: self.http_cache,
             },
-            base: self.base_url.as_deref(),
+            base: self.base_url.clone(),
         };
         render2::reprepare(&mut self.prepared, html, &res, self.base_url.as_deref());
+        self.doc_base = document_base(&self.prepared.doc, self.base_url.as_deref());
         self.map = inspect::DocMap::build(&self.prepared.doc, html);
         self.html = html.to_string();
         self.geo.replace(None);
@@ -342,6 +380,17 @@ impl Page {
         }
     }
 
+    /// The sub-resource cache behind the page's base URL.
+    fn resources(&self) -> Based {
+        Based {
+            disk: DiskCache {
+                dir: self.cache_dir.clone(),
+                http: self.http_cache,
+            },
+            base: self.doc_base.clone(),
+        }
+    }
+
     /// The device scale factor frames are rendered at.
     pub fn scale(&self) -> f32 {
         self.prepared.scale
@@ -362,13 +411,7 @@ impl Page {
         height: u32,
         time_ms: f64,
     ) -> (Rendered, crate::anim::Activity) {
-        let res = Based {
-            disk: DiskCache {
-                dir: self.cache_dir.clone(),
-                http: self.http_cache,
-            },
-            base: self.base_url.as_deref(),
-        };
+        let res = self.resources();
         self.viewport = Some((width, height));
         self.geo.replace(None);
         let f = render2::render_frame(
@@ -401,13 +444,7 @@ impl Page {
         time_ms: f64,
         dirty: &[[i32; 4]],
     ) -> (Rendered, crate::anim::Activity) {
-        let res = Based {
-            disk: DiskCache {
-                dir: self.cache_dir.clone(),
-                http: self.http_cache,
-            },
-            base: self.base_url.as_deref(),
-        };
+        let res = self.resources();
         let (w, h) = (previous.width as i32, previous.height as i32);
         // the viewport in CSS px: the last render's, else the frame's size without the scale
         let s = self.prepared.scale;
@@ -443,13 +480,7 @@ impl Page {
     /// paint any part of it (tiles, from any thread) without laying it out again.
     /// Later `render` calls keep the page's own scale.
     pub fn record(&mut self, width: u32, height: u32, time_ms: f64, scale: f32) -> Recorded {
-        let res = Based {
-            disk: DiskCache {
-                dir: self.cache_dir.clone(),
-                http: self.http_cache,
-            },
-            base: self.base_url.as_deref(),
-        };
+        let res = self.resources();
         self.geo.replace(None);
         let own = std::mem::replace(&mut self.prepared.scale, scale);
         let rec = render2::record(
@@ -576,8 +607,9 @@ pub fn prefetch(html: &str, opts: &Options) {
         return;
     }
     let dir = opts.cache_dir.join("http");
-    let base = opts.base_url.as_deref();
     let doc = scraper::Html::parse_document(html);
+    let doc_base = document_base(&doc, opts.base_url.as_deref());
+    let base = doc_base.as_deref();
     let sel = scraper::Selector::parse(
         "link[href], img[src], input[type=image][src], video[poster], style",
     )
@@ -659,6 +691,82 @@ mod tests {
         assert_eq!(resolve(b, "https://a/b.png"), None);
         assert_eq!(resolve(b, "data:image/png;base64,AA"), None);
         assert_eq!(resolve(None, "x.png"), None);
+    }
+
+    #[test]
+    fn query_and_fragment_references_keep_the_base_path() {
+        let b = Some("https://canvas.example/c/page.html?frame=1#top");
+        assert_eq!(
+            resolve(b, "?v=2").as_deref(),
+            Some("https://canvas.example/c/page.html?v=2")
+        );
+        assert_eq!(
+            resolve(b, "#x").as_deref(),
+            Some("https://canvas.example/c/page.html?frame=1#x")
+        );
+        // the authority ends at a query or a fragment too
+        assert_eq!(
+            resolve(Some("https://h.example?a=1"), "x.png").as_deref(),
+            Some("https://h.example/x.png")
+        );
+        assert_eq!(
+            resolve(Some("https://h.example#f"), "?q").as_deref(),
+            Some("https://h.example/?q")
+        );
+        assert_eq!(
+            resolve(Some("https://h.example/a/b"), "/c/../d.png").as_deref(),
+            Some("https://h.example/d.png")
+        );
+    }
+
+    #[test]
+    fn a_base_element_moves_what_relative_urls_resolve_against() {
+        let doc = |h: &str| scraper::Html::parse_document(h);
+        let page = Some("https://site.example/p/index.html");
+        let d = doc(r#"<head><base href="/assets/"></head>"#);
+        assert_eq!(
+            document_base(&d, page).as_deref(),
+            Some("https://site.example/assets/")
+        );
+        let d = doc(r#"<head><base href="https://cdn.example/x/"></head>"#);
+        assert_eq!(
+            document_base(&d, None).as_deref(),
+            Some("https://cdn.example/x/")
+        );
+        // a relative <base> with nothing to resolve it against is no base
+        assert_eq!(document_base(&doc(r#"<base href="x/">"#), None), None);
+        assert_eq!(document_base(&doc("<p>"), page).as_deref(), page);
+    }
+
+    #[test]
+    fn inline_font_faces_load_from_the_document_base() {
+        struct Seen(RefCell<Vec<String>>);
+        impl Resources for Seen {
+            fn fetch(&self, url: &str) -> Option<Vec<u8>> {
+                self.0.borrow_mut().push(url.to_string());
+                None
+            }
+        }
+        let html = r#"<head><base href="https://cdn.example/a/">
+            <style>@font-face { font-family: F; src: url(fonts/f.woff2) format("woff2") }</style>
+            </head><body style="font-family: F">x</body>"#;
+        let seen = Seen(RefCell::new(vec![]));
+        let o = Options::default();
+        render2::prepare_with(
+            html,
+            &o.fonts_dir,
+            &o.cache_dir,
+            &seen,
+            Some("https://site.example/"),
+        );
+        assert!(
+            seen.0
+                .borrow()
+                .iter()
+                .any(|u| u == "https://cdn.example/a/fonts/f.woff2"),
+            "{:?}",
+            seen.0.borrow()
+        );
     }
 
     #[test]
