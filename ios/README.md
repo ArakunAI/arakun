@@ -73,7 +73,10 @@ for the simulator when `ios/`, `phone/`, the mascot's drawing or the fonts chang
 every release that is not a pre-release, or by hand (`gh workflow run ios-release.yml --ref main`). It needs an
 App Store Connect API key, the `release` environment's one that macOS notarization uses
 too, with the Admin role (App Manager can't use cloud signing, so the export fails), and skips until there is one;
-the steps are at the top of that workflow.
+the steps are at the top of that workflow. Each run's archive makes an Apple Development
+certificate through that key; `ios/tools/revoke-ci-certificates.py` revokes the ones
+named "Created via API" before the archive and after the upload, so they never reach
+Apple's limit (`--dry-run` lists them).
 
 ## Signing in
 
