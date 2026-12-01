@@ -48,6 +48,12 @@ pre-commit:
       glob: ["phone/*", "phone/**/*", "core/src/phone/*"]
       run: cd phone && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
 
+    # The hook that stops agents' shared-checkout hazards, against the commands it
+    # must block and the ones it must let through. Needs jq.
+    - name: claude-hooks
+      glob: [".claude/hooks/block-shared-hazards*"]
+      run: .claude/hooks/block-shared-hazards.test.sh
+
 # The slower tests, once per push, for the commits you push.
 pre-push:
   parallel: true

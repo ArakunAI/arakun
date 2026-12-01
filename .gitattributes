@@ -1,2 +1,4 @@
 # The committed build of phone/ (npm run build). GitHub folds it in diffs.
 phone/dist/** linguist-generated=true
+# Claude Code's hooks run under sh, Git Bash's too on Windows; a CRLF checkout breaks them.
+.claude/hooks/*.sh text eol=lf
