@@ -36,7 +36,7 @@ fn main() {
     );
     let (dw, dh) = rec.size();
     let t = Instant::now();
-    let hit = page.hit(w as f32 / 2., h as f32 / 3.);
+    page.hit(w as f32 / 2., h as f32 / 3.);
     let first_hit = t.elapsed();
     let t = Instant::now();
     for i in 0..100 {
@@ -47,13 +47,16 @@ fn main() {
         ms(first_hit),
         t.elapsed().as_secs_f64() * 1e6 / 100.
     );
-    // a text element in view, and a container around it
-    let text_el = (0..page.node_count() as u32)
+    // a text element in view (the fourth, else the last there is), and a container
+    // around it
+    let texts: Vec<NodeRef> = (0..page.node_count() as u32)
         .map(NodeRef)
         .filter(|&n| page.text(n).is_some() && page.source(n).is_some() && page.rendered(n))
-        .nth(3)
-        .or(hit)
-        .expect("an element");
+        .collect();
+    let Some(&text_el) = texts.get(3).or(texts.last()) else {
+        eprintln!("no text element to edit in {}", a[1]);
+        std::process::exit(1);
+    };
     let container = page
         .parent(text_el)
         .filter(|&p| page.source(p).is_some())
@@ -67,6 +70,7 @@ fn main() {
     );
     let path_t = page.path(text_el);
     let path_c = page.path(container);
+    // an edit to a value the element already has is None: the page stays as it is
     type Make = Box<dyn Fn(&Page, usize) -> String>;
     let cases: Vec<(&str, Make)> = vec![
         (
@@ -74,8 +78,7 @@ fn main() {
             Box::new(move |p: &Page, i| {
                 let n = p.node_at_path(&path_t).unwrap();
                 p.set_inline_style(n, "color", if i % 2 == 0 { "#e33" } else { "#3a3" })
-                    .unwrap()
-                    .apply(p.html())
+                    .map_or_else(|| p.html().to_string(), |e| e.apply(p.html()))
             }),
         ),
         (
@@ -92,8 +95,7 @@ fn main() {
                             "Edited text, longer this time"
                         },
                     )
-                    .unwrap()
-                    .apply(p.html())
+                    .map_or_else(|| p.html().to_string(), |e| e.apply(p.html()))
                 }
             }),
         ),
@@ -102,8 +104,7 @@ fn main() {
             Box::new(move |p: &Page, i| {
                 let n = p.node_at_path(&path_c).unwrap();
                 p.set_inline_style(n, "padding-top", if i % 2 == 0 { "20px" } else { "4px" })
-                    .unwrap()
-                    .apply(p.html())
+                    .map_or_else(|| p.html().to_string(), |e| e.apply(p.html()))
             }),
         ),
     ];

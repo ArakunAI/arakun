@@ -55,22 +55,6 @@ fn main() {
         if rs.is_empty() {
             continue;
         }
-        let u = rs
-            .iter()
-            .fold([i32::MAX, i32::MAX, i32::MIN, i32::MIN], |a, r| {
-                [
-                    a[0].min(r[0]),
-                    a[1].min(r[1]),
-                    a[2].max(r[2]),
-                    a[3].max(r[3]),
-                ]
-            });
-        let _ = u;
-        dirty_px += rs
-            .iter()
-            .map(|r| ((r[2] - r[0]) * (r[3] - r[1])) as u64)
-            .sum::<u64>()
-            / 2;
         let base = prev.pixmap.clone();
         let s = Instant::now();
         let part = render_update(&mut page, w, h, &res, t, base, &prev_rs);
@@ -83,6 +67,8 @@ fn main() {
                 let inside = rs
                     .iter()
                     .any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+                // the regions overlap and move: count each pixel once
+                dirty_px += inside as u64;
                 if !inside && full.pixmap.data[i] != prev.pixmap.data[i] {
                     bad_outside += 1;
                 }
