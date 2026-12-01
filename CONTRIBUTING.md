@@ -677,10 +677,17 @@ which stacks don't support), do the same with Git and `gh pr`:
 
 ## License
 
-By contributing you agree that your contribution is released under the
-[GNU Affero General Public License v3.0](LICENSE), in addition to the grants in
-the [CLA](CLA.md). The exception is `cloud/`, Arakun's cloud (the cloud Worker, the
-admin panel and the cloud machine container image): a contribution there is released
-under the [PolyForm Noncommercial License 1.0.0](cloud/LICENSE), and only Arakun may
-sell it or use it commercially. Start every new file there with the SPDX line the
-others have, and don't copy code between `cloud/` and the rest of the repository.
+Where you contribute decides the license of your contribution (the table under
+"License" in the [README](README.md) lists the parts):
+
+- **Outside `cloud/`:** released under the
+  [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+- **In `cloud/`,** Arakun's cloud (the cloud Worker, the admin panel, the artifact
+  share server and the cloud machine image): released under the
+  [PolyForm Noncommercial License 1.0.0](cloud/LICENSE). Only Arakun may sell it or
+  use it commercially. Start every new file there that can hold a comment with the
+  SPDX line the others have.
+
+Don't copy code between `cloud/` and the rest of the repository. Both parts also
+come with the grants in the [CLA](CLA.md), which let Arakun offer them under
+commercial licenses.
