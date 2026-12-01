@@ -136,6 +136,18 @@ pub(super) struct Stats {
     tiles: Vec<f32>,
 }
 
+/// Samples kept per measure between two `--stats`. No one may ever ask, and a hover
+/// records one per pointer move, so past this the older half goes.
+const MAX_SAMPLES: usize = 4096;
+
+/// Adds `x` to `v`, keeping it at most `MAX_SAMPLES` long and its latest samples.
+fn sample(v: &mut Vec<f32>, x: f32) {
+    if v.len() >= MAX_SAMPLES {
+        v.drain(..MAX_SAMPLES / 2);
+    }
+    v.push(x);
+}
+
 impl Stats {
     /// One line for `arakun canvas --stats` (empty when nothing happened). Starts a new
     /// sample.
@@ -328,11 +340,11 @@ impl CanvasView {
             return;
         };
         if l.opened {
-            self.elements.stats.opens.push(l.ms);
+            sample(&mut self.elements.stats.opens, l.ms);
         }
         if let Some(a) = l.applied {
             let st = &mut self.elements.stats;
-            st.layouts.push(a.layout_ms);
+            sample(&mut st.layouts, a.layout_ms);
             if let Some(i) = index {
                 match (a.raster, l.base) {
                     (Some(next), Some(base))
@@ -340,9 +352,9 @@ impl CanvasView {
                             .as_ref()
                             .is_some_and(|r| Arc::ptr_eq(r, &base)) =>
                     {
-                        st.paints.push(a.paint_ms);
-                        st.dirty.push(a.dirty);
-                        st.tiles.push(a.tiles as f32);
+                        sample(&mut st.paints, a.paint_ms);
+                        sample(&mut st.dirty, a.dirty);
+                        sample(&mut st.tiles, a.tiles as f32);
                         self.gpu.borrow_mut().replace(&base, &next);
                         self.rasters[i] = Some(next);
                     }
@@ -501,10 +513,10 @@ impl CanvasView {
             return;
         };
         let n = element::pick(s.page(), x, y, self.elements.node, alt);
-        self.elements
-            .stats
-            .hits
-            .push(t.elapsed().as_secs_f32() * 1000.);
+        sample(
+            &mut self.elements.stats.hits,
+            t.elapsed().as_secs_f32() * 1000.,
+        );
         self.select_node(n);
     }
 
@@ -600,10 +612,10 @@ impl CanvasView {
                 let n = self
                     .session_for(id)
                     .and_then(|s| element::pick(s.page(), x, y, None, false));
-                self.elements
-                    .stats
-                    .hits
-                    .push(t.elapsed().as_secs_f32() * 1000.);
+                sample(
+                    &mut self.elements.stats.hits,
+                    t.elapsed().as_secs_f32() * 1000.,
+                );
                 n
             }
             _ => None,
@@ -975,5 +987,15 @@ mod tests {
         let line = s.take_line();
         assert!(line.contains("hit 3 p50 0.20"), "{line}");
         assert_eq!(s.take_line(), "");
+    }
+
+    #[test]
+    fn stats_keep_a_bounded_window_of_samples() {
+        let mut v = Vec::new();
+        for i in 0..MAX_SAMPLES * 3 {
+            sample(&mut v, i as f32);
+        }
+        assert!(v.len() <= MAX_SAMPLES);
+        assert_eq!(v.last(), Some(&((MAX_SAMPLES * 3 - 1) as f32)));
     }
 }
