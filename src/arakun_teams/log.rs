@@ -547,6 +547,12 @@ pub fn read(
             devices.insert(id, rows);
         }
         let got = p.entries.len();
+        // No honest log holds more, so don't keep reading what a server sends.
+        if entries.len().saturating_add(got) > MAX_LOG as usize {
+            return Err(ApiError::Local(format!(
+                "The team's membership log has more than {MAX_LOG} entries."
+            )));
+        }
         entries.extend(p.entries);
         // A page that says there is more but holds nothing would never end.
         if !p.more || got == 0 {
@@ -1194,6 +1200,28 @@ mod tests {
             })
         };
         assert_eq!(read(TEAM, stuck).unwrap().state.head(), None);
+    }
+
+    #[test]
+    fn stops_reading_a_log_longer_than_any_team_keeps() {
+        let o = person(1);
+        let t = Team::new(&o);
+        let mut pages = 0;
+        // A server that never stops sending entries.
+        let got = read(TEAM, |_| {
+            pages += 1;
+            Ok(LogPage {
+                entries: vec![t.entries[0].clone(); 100],
+                devices: HashMap::new(),
+                more: true,
+            })
+        });
+        let why = match got {
+            Err(ApiError::Local(why)) => why,
+            other => panic!("expected a refusal, got {other:?}"),
+        };
+        assert!(why.contains("more than 10000 entries"), "{why}");
+        assert_eq!(pages, MAX_LOG as usize / 100 + 1);
     }
 
     #[test]
