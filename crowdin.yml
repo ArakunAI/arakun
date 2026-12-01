@@ -1,0 +1,26 @@
+# Read by Crowdin's GitHub integration, not by a workflow (docs/adr/0003-localization.md).
+# It reads English from main and opens a pull request from l10n_main with the
+# approved translations. No credentials here: the integration holds them.
+#
+# Crowdin owns locales/<locale>/. Only change English, in locales/en/.
+
+preserve_hierarchy: true
+
+files:
+  - source: /locales/en/*.ftl
+    translation: /locales/%two_letters_code%/%original_file_name%
+    # A small change to the English keeps its translations, but they go back
+    # to unapproved until a proofreader checks them again.
+    update_option: update_as_unapproved
+
+# Only the locales that ship: at least 90% translated and proofread, so a
+# half-translated one stays out of the repository. Crowdin language IDs, not the
+# folder names. Dutch is here first to test the round trip.
+export_languages:
+  - nl
+
+# Crowdin's default message ends in [ci skip]; ours lets CI run, and passes the
+# pull request title check.
+commit_message: "chore(l10n): update translations"
+append_commit_message: false
+pull_request_title: "chore(l10n): update translations"

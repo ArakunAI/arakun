@@ -72,5 +72,5 @@ files and sets:
 - Only Geist is bundled, and it has no CJK. Chinese, Japanese and Korean fall back to
   system fonts and look different.
 - Translations of AGPL code are contributions, so the CLA (`CLA.md`) applies to them.
-  How translators agree to it is still open; it is settled when the Crowdin project
-  is set up.
+  Translators agree to it on Crowdin, where the project's description says so. The
+  translation pull requests are committed by `crowdin-bot`, which the CLA check skips.

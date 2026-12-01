@@ -29,9 +29,10 @@ const BRANCH = "cla-signatures";
 const FILE = "signatures/cla.json";
 // Finds our own comment again, so a pull request gets one, kept up to date.
 const MARKER = "<!-- arakun-cla -->";
-// Accounts that don't sign: the maintainer (KarloAldrete). By user id, which
-// survives a rename.
-const ALLOWED = new Set([66887635]);
+// Accounts that don't sign, by user id, which survives a rename: the maintainer
+// (KarloAldrete), and crowdin-bot, which commits the translations from Crowdin.
+// Translators agree to the CLA on Crowdin, in the project's description.
+const ALLOWED = new Set([66887635, 58779643]);
 // Coding agents that commits name as a co-author. They are tools, not people,
 // and can't sign; the person who ran them signs for the commit. By user id:
 // claude (Claude Code), codex (Codex), cursoragent (Cursor), Copilot.
