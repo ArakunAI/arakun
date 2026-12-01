@@ -1087,9 +1087,18 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_pid_another_program_now_has_is_not_arakun() {
-        let mut child = std::process::Command::new("sleep")
-            .arg("30")
+        use std::io::BufRead as _;
+        // Until the child execs it is a copy of this test binary, whose name
+        // starts with "arakun". The shell writes a line once it runs, so the
+        // pid is a shell or `sleep` by the time it is asked about.
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "echo; exec sleep 30"])
+            .stdout(std::process::Stdio::piped())
             .spawn()
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
             .unwrap();
         let running = arakun_running(child.id());
         let _ = child.kill();
