@@ -198,6 +198,17 @@ fn remove_dot_segments(p: &str) -> String {
     format!("{}{tail}", out.join("/"))
 }
 
+/// A device scale factor as the renderer uses it: one that is not a positive number is 1.
+/// Every entry point normalizes it, so the frame size and the viewport `update` derives
+/// from it agree with what was rendered.
+fn device_scale(scale: f32) -> f32 {
+    if scale.is_finite() && scale > 0. {
+        scale
+    } else {
+        1.
+    }
+}
+
 /// Renders `html` into a `width`×`height` viewport (CSS px), as the canvas shows a frame
 /// (every animation at time 0), at `opts.scale`.
 pub fn render_html(html: &str, width: u32, height: u32, opts: &Options) -> Rendered {
@@ -228,7 +239,7 @@ pub fn render_html_at(
         &res,
         opts.base_url.as_deref(),
     );
-    page.scale = opts.scale;
+    page.scale = device_scale(opts.scale);
     let res = Based {
         base: document_base(&page.doc, opts.base_url.as_deref()),
         ..res
@@ -301,7 +312,7 @@ impl Page {
             &res,
             opts.base_url.as_deref(),
         );
-        prepared.scale = opts.scale;
+        prepared.scale = device_scale(opts.scale);
         let map = inspect::DocMap::build(&prepared.doc, html);
         let doc_base = document_base(&prepared.doc, opts.base_url.as_deref());
         Page {
@@ -400,7 +411,7 @@ impl Page {
     /// decoded images are kept; the layout is redone at the new scale). A frame from
     /// before the change can't be passed to `update`: `render` again.
     pub fn set_scale(&mut self, scale: f32) {
-        self.prepared.scale = scale;
+        self.prepared.scale = device_scale(scale);
     }
 
     /// The page at document time `time_ms` in a `width`×`height` viewport (CSS px), and
@@ -482,7 +493,7 @@ impl Page {
     pub fn record(&mut self, width: u32, height: u32, time_ms: f64, scale: f32) -> Recorded {
         let res = self.resources();
         self.geo.replace(None);
-        let own = std::mem::replace(&mut self.prepared.scale, scale);
+        let own = std::mem::replace(&mut self.prepared.scale, device_scale(scale));
         let rec = render2::record(
             &mut self.prepared,
             width as i32,
@@ -1111,6 +1122,22 @@ mod tests {
             // nothing changed: nothing to repaint
             let html = page.html().to_string();
             assert_eq!(edit_and_patch(&mut page, &html, w, h, scale), 0.);
+        }
+    }
+
+    #[test]
+    fn invalid_scales_render_at_one() {
+        let html = "<body style='margin:0'><div style='width:10px;height:10px;background:red'>";
+        for bad in [0., -2., f32::NAN, f32::INFINITY] {
+            let r = render_html(html, 40, 20, &scaled(bad));
+            assert_eq!((r.width, r.height, r.scale), (40, 20, 1.), "{bad}");
+            let mut page = Page::new(html, &scaled(2.));
+            page.set_scale(bad);
+            assert_eq!(page.scale(), 1.);
+            let (first, _) = page.render(40, 20, 0.);
+            let (next, _) = page.update(first, 100., &[]);
+            assert_eq!((next.width, next.height), (40, 20));
+            assert_eq!(page.record(40, 20, 0., bad).scale(), 1.);
         }
     }
 
