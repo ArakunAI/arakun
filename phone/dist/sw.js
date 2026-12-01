@@ -7,7 +7,7 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (ev) => ev.waitUntil(self.clients.claim()));
 
-// A notice from the computer: { kind, session, title, body, env?, secs? }. The computer
+// A notice from the computer: { kind, session, title, body, env?, secs?, reply? }. The computer
 // already skips phones looking at that session; this covers the moment in
 // between, when the page is open on it but the computer has not heard yet.
 self.addEventListener("push", (ev) => {
@@ -21,6 +21,7 @@ self.addEventListener("push", (ev) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
       const looking = wins.some((w) => w.visibilityState === "visible" && showing(w.url) === String(msg.session));
       if (looking) return;
+      const buttons = replyButtons(msg.reply);
       return self.registration.showNotification(msg.title || "Arakun", {
         body: withSubtitle(subtitle(msg.env, msg.secs), msg.body || ""),
         icon: "icon-192.png",
@@ -28,7 +29,8 @@ self.addEventListener("push", (ev) => {
         // One notice per session on the shade: a newer one replaces the older.
         tag: `arakun-${msg.session}`,
         renotify: true,
-        data: { session: msg.session },
+        actions: buttons.map((b, i) => ({ action: String(i), title: b.title })),
+        data: { session: msg.session, title: msg.title || "Arakun", call: buttons.length ? msg.reply.call : "", buttons },
       });
     })
   );
@@ -61,10 +63,40 @@ function showing(url) {
   }
 }
 
-// Tapping the notice opens that session: in the page already open, or in a new one.
+// The buttons a notice gets from its `reply` (core/src/phone/notify.rs, `reply`):
+// Allow and Deny for a permission, one per choice for a short question. Each
+// holds what the page sends the computer. None where the browser shows fewer
+// buttons than there are, or none at all (iOS): half the choices would mislead.
+function replyButtons(reply) {
+  if (!reply || typeof reply !== "object" || typeof reply.call !== "string" || !reply.call) return [];
+  let buttons = [];
+  if (Array.isArray(reply.permission)) {
+    buttons = reply.permission
+      .filter((p) => p && typeof p.option === "string" && typeof p.name === "string")
+      .map((p) => ({ title: p.name, option: p.option }));
+  } else if (Array.isArray(reply.choices)) {
+    buttons = reply.choices.filter((c) => typeof c === "string" && c).map((c) => ({ title: c, answer: c }));
+  }
+  const max = (self.Notification && self.Notification.maxActions) || 0;
+  return buttons.length && buttons.length <= max ? buttons : [];
+}
+
+/// How long a tap on a button waits for the page to answer through its link.
+const REPLY_MS = 30_000;
+/// Pages opened to answer a tap, waiting for them to say they are ready.
+const opening = [];
+
+// Tapping the notice opens that session: in the page already open, or in a
+// new one. Tapping one of its buttons answers without opening it.
 self.addEventListener("notificationclick", (ev) => {
   ev.notification.close();
-  const session = ev.notification.data && ev.notification.data.session;
+  const data = ev.notification.data || {};
+  const session = data.session;
+  const button = ev.action && Array.isArray(data.buttons) ? data.buttons[Number(ev.action)] : null;
+  if (button && session && data.call) {
+    ev.waitUntil(answer(data, button));
+    return;
+  }
   const target = session ? `/#s=${encodeURIComponent(session)}` : "/";
   ev.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
@@ -77,3 +109,73 @@ self.addEventListener("notificationclick", (ev) => {
     })
   );
 });
+
+// The worker has no way to the computer of its own: the sealed link lives in
+// the page. So a page answers, one already open even in the background, or
+// else one opened for it. Then a quiet notice says how it went.
+async function answer(data, button) {
+  const reply = { session: data.session, call: data.call, title: button.title };
+  if (button.option !== undefined) reply.option = button.option;
+  else reply.answer = button.answer;
+  let outcome;
+  try {
+    const wins = await self.clients.matchAll({ type: "window" });
+    const win = wins[0] || (await opened(`/#s=${encodeURIComponent(data.session)}`));
+    outcome = win ? await ask(win, reply) : "offline";
+  } catch (e) {
+    outcome = "offline";
+  }
+  return self.registration.showNotification(data.title || "Arakun", {
+    body: said(outcome, button.title),
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: `arakun-${data.session}`,
+    silent: true,
+    data: { session: data.session },
+  });
+}
+
+// What the quiet notice says.
+function said(outcome, title) {
+  if (outcome === "done") return `Answered: ${title}`;
+  if (outcome === "answered") return "This was already answered.";
+  return "Could not reach the computer. Open the session to answer.";
+}
+
+// A page opened for a tap, once it says it is ready (`{ready: true}`), or null.
+async function opened(url) {
+  const win = await self.clients.openWindow(url);
+  if (!win) return null;
+  return new Promise((resolve) => {
+    const wait = { id: win.id };
+    const timer = setTimeout(() => wait.resolve(null), REPLY_MS);
+    wait.resolve = (ready) => {
+      clearTimeout(timer);
+      const at = opening.indexOf(wait);
+      if (at >= 0) opening.splice(at, 1);
+      resolve(ready);
+    };
+    opening.push(wait);
+  });
+}
+
+self.addEventListener("message", (ev) => {
+  if (!ev.data || !ev.data.ready || !ev.source) return;
+  for (const wait of opening.filter((w) => w.id === ev.source.id)) wait.resolve(ev.source);
+});
+
+// Hands the answer to page `win` and waits for its outcome: "done",
+// "answered" or "offline".
+function ask(win, reply) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const done = (o) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(o === "done" || o === "answered" ? o : "offline");
+    };
+    const timer = setTimeout(() => done("offline"), REPLY_MS);
+    channel.port1.onmessage = (ev) => done(ev.data && ev.data.outcome);
+    win.postMessage({ reply }, [channel.port2]);
+  });
+}

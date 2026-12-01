@@ -65,6 +65,19 @@ pub fn notice(
     }
 }
 
+/// `notice` with what the phone may answer from it (`notify::reply`), when
+/// that still fits in `MAX_NOTICE`. Without it the notice only opens the
+/// session, as before.
+pub fn with_reply(notice: String, reply: Option<serde_json::Value>) -> String {
+    let Some(reply) = reply else { return notice };
+    let Ok(serde_json::Value::Object(mut fields)) = serde_json::from_str(&notice) else {
+        return notice;
+    };
+    fields.insert("reply".into(), reply);
+    let out = serde_json::Value::Object(fields).to_string();
+    if out.len() <= MAX_NOTICE { out } else { notice }
+}
+
 /// `text` in at most `chars` characters, with an ellipsis where it was cut.
 fn shorten(text: &str, chars: usize) -> String {
     if text.chars().count() <= chars {
@@ -612,6 +625,21 @@ mod tests {
         assert!(out.len() <= MAX_NOTICE, "{} bytes", out.len());
         let n: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(n["body"].as_str().unwrap().chars().count() < TEXT_CHARS);
+    }
+
+    #[test]
+    fn a_reply_goes_in_when_it_fits() {
+        let reply = serde_json::json!({ "call": "c1", "choices": ["Yes", "No"] });
+        let base = notice("input", "s1", "t", "Ship it?", "", None);
+        let n: serde_json::Value =
+            serde_json::from_str(&with_reply(base.clone(), Some(reply.clone()))).unwrap();
+        assert_eq!(n["reply"], reply);
+        assert_eq!(n["body"], "Ship it?");
+        assert_eq!(with_reply(base.clone(), None), base);
+        // A notice already at the limit stays as it was: it still opens the session.
+        let full = notice("input", "s1", "x", &"\u{1}".repeat(600), "", None);
+        let big = serde_json::json!({ "call": "c", "choices": ["x".repeat(2600)] });
+        assert_eq!(with_reply(full.clone(), Some(big)), full);
     }
 
     /// `cargo test phone::push::tests::ring_the_real_phones -- --ignored --nocapture`.

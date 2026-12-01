@@ -71,3 +71,110 @@ test("the environment alone, and no subtitle without one", async () => {
   const [old] = await push([], "abc", {}, true);
   assert.equal(old.opts.body, "b");
 });
+
+/// The worker as a browser that shows `maxActions` buttons, with `windows`
+/// open. `answers` is what a page says back to a button.
+function worker({ windows = [], maxActions = 2, answers = "done", opens = null } = {}) {
+  const on = {};
+  const shown = [];
+  const handed = [];
+  let opened = 0;
+  const self = {
+    addEventListener: (type, fn) => (on[type] = fn),
+    skipWaiting() {},
+    Notification: { maxActions },
+    clients: {
+      matchAll: async () => windows,
+      claim: async () => {},
+      openWindow: async () => {
+        opened++;
+        return opens;
+      },
+    },
+    registration: { showNotification: async (title, opts) => shown.push({ title, opts }) },
+  };
+  for (const w of windows) {
+    w.postMessage = (msg, [port]) => {
+      handed.push(msg);
+      port.postMessage({ outcome: answers });
+    };
+  }
+  vm.runInNewContext(source, { self, MessageChannel, setTimeout, clearTimeout }, { filename: "sw.js" });
+  return {
+    shown,
+    handed,
+    opened: () => opened,
+    async push(msg) {
+      let done;
+      on.push({ data: { json: () => msg }, waitUntil: (p) => (done = p) });
+      await done;
+      return shown[shown.length - 1];
+    },
+    async click(notification, action = "") {
+      let done;
+      on.notificationclick({ notification: { ...notification, close() {} }, action, waitUntil: (p) => (done = p) });
+      await done;
+      return shown[shown.length - 1];
+    },
+  };
+}
+
+const allowDeny = { call: "c1", permission: [{ option: "ok", name: "Allow", allow: true }, { option: "no", name: "Deny", allow: false }] };
+
+test("a permission gets Allow and Deny where the browser shows two buttons", async () => {
+  const w = worker();
+  const n = await w.push({ kind: "input", session: "s1", title: "Fix", body: "Run: ls", reply: allowDeny });
+  assert.deepEqual(n.opts.actions.map((a) => ({ ...a })), [
+    { action: "0", title: "Allow" },
+    { action: "1", title: "Deny" },
+  ]);
+  assert.equal(n.opts.data.call, "c1");
+});
+
+test("no buttons where the browser shows fewer than the choices", async () => {
+  const none = await worker({ maxActions: 0 }).push({ kind: "input", session: "s1", reply: allowDeny });
+  assert.equal(none.opts.actions.length, 0);
+  const three = { call: "c2", choices: ["a", "b", "c"] };
+  const two = await worker({ maxActions: 2 }).push({ kind: "input", session: "s1", reply: three });
+  assert.equal(two.opts.actions.length, 0);
+  const plain = await worker().push({ kind: "input", session: "s1" });
+  assert.equal(plain.opts.actions.length, 0);
+});
+
+test("a button hands its answer to the open page and says how it went", async () => {
+  const page = win("https://h/#/inbox", "hidden");
+  const w = worker({ windows: [page] });
+  const n = await w.push({ kind: "input", session: "s1", title: "Fix", body: "Run: ls", reply: allowDeny });
+  const said = await w.click({ data: n.opts.data }, "1");
+  assert.deepEqual({ ...w.handed[0].reply }, { session: "s1", call: "c1", title: "Deny", option: "no" });
+  assert.equal(said.title, "Fix");
+  assert.equal(said.opts.body, "Answered: Deny");
+  assert.equal(said.opts.silent, true);
+  assert.equal(said.opts.tag, "arakun-s1");
+  assert.equal(w.opened(), 0);
+});
+
+test("a choice goes as the answer, and a late one says so", async () => {
+  const w = worker({ windows: [win("https://h/")], answers: "answered" });
+  const n = await w.push({ kind: "input", session: "s1", title: "Fix", reply: { call: "c2", choices: ["Yes", "No"] } });
+  const said = await w.click({ data: n.opts.data }, "0");
+  assert.equal(w.handed[0].reply.answer, "Yes");
+  assert.equal(said.opts.body, "This was already answered.");
+});
+
+test("without a page, one that cannot open says the computer was not reached", async () => {
+  const w = worker({ opens: null });
+  const n = await w.push({ kind: "input", session: "s1", title: "Fix", reply: allowDeny });
+  const said = await w.click({ data: n.opts.data }, "0");
+  assert.equal(w.opened(), 1);
+  assert.equal(said.opts.body, "Could not reach the computer. Open the session to answer.");
+});
+
+test("tapping the notice itself still opens the session", async () => {
+  const w = worker();
+  const n = await w.push({ kind: "input", session: "s1", title: "Fix", reply: allowDeny });
+  const count = w.shown.length;
+  await w.click({ data: n.opts.data });
+  assert.equal(w.opened(), 1);
+  assert.equal(w.shown.length, count);
+});
