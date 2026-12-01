@@ -2658,6 +2658,7 @@ impl Painter<'_> {
             "contain" => Fit::Contain,
             "cover" => Fit::Cover,
             "none" => Fit::None,
+            "scale-down" => Fit::ScaleDown,
             _ => Fit::Fill,
         };
         // downscales go through paint2's model of cc's decode cache

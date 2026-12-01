@@ -764,6 +764,27 @@ mod tests {
         s.shade_span(1, 0, 1, &mut out);
         assert_eq!(out[0] & 0xFF, (255 * 4 * 16) >> 8);
     }
+
+    #[test]
+    fn scale_down_is_none_or_contain_whichever_is_smaller() {
+        let r = |w: u32, h: u32| Replaced {
+            image: from_rgba(w, h, &vec![255; (w * h * 4) as usize], true),
+            fit: Fit::ScaleDown,
+            position: (super::super::Len::Pct(0.), super::super::Len::Pct(0.)),
+        };
+        let content = Rect {
+            left: 0.,
+            top: 0.,
+            right: 100.,
+            bottom: 50.,
+        };
+        // smaller than the box: its own size, not stretched
+        let (_, dst) = replaced_rects(content, &r(20, 10)).unwrap();
+        assert_eq!((dst.right, dst.bottom), (20., 10.));
+        // larger: contained
+        let (_, dst) = replaced_rects(content, &r(400, 100)).unwrap();
+        assert_eq!((dst.right, dst.bottom), (100., 25.));
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -776,6 +797,8 @@ pub enum Fit {
     Contain,
     Cover,
     None,
+    /// `none` or `contain`, whichever is smaller
+    ScaleDown,
 }
 
 /// A replaced image's content: the decoded image, object-fit and object-position.
@@ -808,14 +831,21 @@ pub fn replaced_rects(content: Rect, r: &Replaced) -> Option<(Rect, Rect)> {
         Fit::Fill if default_pos => (cw, ch),
         Fit::Fill => (cw, ch),
         Fit::None => (iw, ih),
-        Fit::Contain | Fit::Cover => {
+        Fit::Contain | Fit::Cover | Fit::ScaleDown => {
             // PhysicalSize::FitToAspectRatio with LayoutUnit::MulDiv
             let grow = r.fit == Fit::Cover;
             let constrained_h = cw * ih / iw;
-            if (grow && constrained_h < ch) || (!grow && constrained_h > ch) {
+            let fit = if (grow && constrained_h < ch) || (!grow && constrained_h > ch) {
                 (ch * iw / ih, ch)
             } else {
                 (cw, constrained_h)
+            };
+            // ComputeObjectFitAndPositionRect: scale-down falls through to none when
+            // contain would grow the image
+            if r.fit == Fit::ScaleDown && fit.0 > iw {
+                (iw, ih)
+            } else {
+                fit
             }
         }
     };
