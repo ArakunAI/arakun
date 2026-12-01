@@ -347,9 +347,13 @@ rotations and approvals from then on.
 
 ## Membership log
 
-The Worker stores, checks and serves the log (below). Arakun clients do not sign
-or check it yet ([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they
-do, the rules above hold and the server's rows are all there is.
+The Worker stores, checks and serves the log (below). Arakun clients sign every
+membership change, and start every new team on the log. Before a change they read
+the whole log, replay it and sign the next entry; on a `409` they read it again and
+sign again if another change came in between. They do not yet check the log before
+they trust a member, a role or a sender
+([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they do, the rules
+above hold and the server's rows are all there is.
 
 Each team keeps a log of who is in it and with which role. Every change to that is
 an entry signed by a device, and every entry chains to the one before it. A

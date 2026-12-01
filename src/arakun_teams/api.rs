@@ -3,11 +3,14 @@
 //! `cloud`. Every call blocks, so callers run them off the UI thread. The types
 //! mirror the server's JSON.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::secret::Secret;
 
 use super::crypto::{Envelope, Sealed, WireMessage};
+use super::log::Entry;
 
 pub use crate::cloud::{DEFAULT_URL, URL_ENV, base_url};
 /// The flag the server sets on accounts that may use Teams.
@@ -66,6 +69,8 @@ pub enum ApiError {
     Network(String),
     /// An answer that is not the JSON expected.
     Unreadable,
+    /// Refused here before anything was sent, with the reason to show.
+    Local(String),
 }
 
 impl std::fmt::Display for ApiError {
@@ -79,6 +84,7 @@ impl std::fmt::Display for ApiError {
             ApiError::Status(code, msg) => write!(f, "The server answered {code}: {msg}."),
             ApiError::Network(e) => write!(f, "Could not reach the server ({e})."),
             ApiError::Unreadable => write!(f, "The server's answer could not be read."),
+            ApiError::Local(why) => write!(f, "{why}"),
         }
     }
 }
@@ -251,6 +257,15 @@ pub struct TeamDetail {
     pub channels: Vec<ChannelRow>,
 }
 
+/// `GET /teams/<id>/log`: entries oldest first, and every device of each
+/// user they name, keyed by `github_id` as text.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct LogPage {
+    pub entries: Vec<Entry>,
+    pub devices: HashMap<String, Vec<DeviceRow>>,
+    pub more: bool,
+}
+
 /// One entry of `GET /teams/<id>/envelopes/stale`: a member's device whose
 /// key for `epoch` came from a device that is no longer an owner's or
 /// admin's, so it refuses that key until an admin seals it again.
@@ -412,6 +427,9 @@ const PENDING_LIMIT: u64 = 32 * 1024 * 1024;
 /// `GET /devices` answers for everyone in up to 50 teams of 25, with up to 20
 /// devices each: about 12 MiB at the most.
 const PEOPLE_LIMIT: u64 = 32 * 1024 * 1024;
+/// A log page holds up to 1,000 entries of about 400 bytes, and the devices
+/// of everyone they name: up to 2,000 people with up to 20 devices each.
+const LOG_LIMIT: u64 = 32 * 1024 * 1024;
 
 impl Call<'_> {
     fn send(
@@ -524,13 +542,26 @@ impl Call<'_> {
         sender_answer(status, &body)
     }
 
-    pub fn create_team(&self, name: &str) -> Result<String, ApiError> {
+    /// With `entry`, the log's `create`, whose `team_id` becomes the team's.
+    pub fn create_team(&self, name: &str, entry: Option<&Entry>) -> Result<String, ApiError> {
         #[derive(Deserialize)]
         struct Created {
             team_id: String,
         }
-        self.post::<Created>("POST", "/teams", serde_json::json!({ "name": name }))
+        let body = with_entry(serde_json::json!({ "name": name }), entry);
+        self.post::<Created>("POST", "/teams", body)
             .map(|c| c.team_id)
+    }
+
+    /// `GET /teams/<id>/log`: a page of the membership log, after entry
+    /// `after` or from its start.
+    pub fn log_page(&self, team_id: &str, after: Option<u64>) -> Result<LogPage, ApiError> {
+        let path = match after {
+            Some(seq) => format!("/teams/{team_id}/log?after={seq}"),
+            None => format!("/teams/{team_id}/log"),
+        };
+        let (status, body) = self.send("GET", &path, None, LOG_LIMIT)?;
+        json(status, &body)
     }
 
     pub fn teams(&self) -> Result<Vec<TeamRow>, ApiError> {
@@ -614,9 +645,10 @@ impl Call<'_> {
         devices: &[String],
         keyed_epoch: Option<u64>,
         envelopes: &[Envelope],
+        entry: Option<&Entry>,
     ) -> Result<(), ApiError> {
         let path = format!("/teams/{team_id}/pending/{github_id}/approve");
-        let body = approval(request_id, devices, keyed_epoch, envelopes);
+        let body = with_entry(approval(request_id, devices, keyed_epoch, envelopes), entry);
         self.post::<serde_json::Value>("POST", &path, body)
             .map(|_| ())
     }
@@ -658,16 +690,30 @@ impl Call<'_> {
     }
 
     /// `PUT /teams/<id>/members/<github_id>`: only an owner may.
-    pub fn set_role(&self, team_id: &str, github_id: u64, role: Role) -> Result<(), ApiError> {
+    pub fn set_role(
+        &self,
+        team_id: &str,
+        github_id: u64,
+        role: Role,
+        entry: Option<&Entry>,
+    ) -> Result<(), ApiError> {
         let path = format!("/teams/{team_id}/members/{github_id}");
-        let body = serde_json::json!({ "role": role });
+        let body = with_entry(serde_json::json!({ "role": role }), entry);
         let (status, body) = self.send("PUT", &path, Some(body), SMALL_LIMIT)?;
         nothing(status, &body)
     }
 
-    pub fn remove_member(&self, team_id: &str, github_id: u64) -> Result<(), ApiError> {
+    /// Removes a member, or leaves with the caller's own ID. The entry rides
+    /// in the DELETE's body.
+    pub fn remove_member(
+        &self,
+        team_id: &str,
+        github_id: u64,
+        entry: Option<&Entry>,
+    ) -> Result<(), ApiError> {
         let path = format!("/teams/{team_id}/members/{github_id}");
-        let (status, body) = self.send("DELETE", &path, None, SMALL_LIMIT)?;
+        let body = entry.map(|e| with_entry(serde_json::json!({}), Some(e)));
+        let (status, body) = self.send("DELETE", &path, body, SMALL_LIMIT)?;
         nothing(status, &body)
     }
 
@@ -858,6 +904,15 @@ fn approval(
     });
     if let Some(epoch) = keyed_epoch {
         body["keyed_epoch"] = epoch.into();
+    }
+    body
+}
+
+/// `body` with the membership change's log entry, for a team that keeps a
+/// log. A team made before the log takes the change without one.
+fn with_entry(mut body: serde_json::Value, entry: Option<&Entry>) -> serde_json::Value {
+    if let Some(e) = entry {
+        body["entry"] = serde_json::to_value(e).expect("an entry serializes");
     }
     body
 }
