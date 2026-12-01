@@ -19,7 +19,7 @@ const GRID_COLUMNS: usize = 6;
 /// Where `arakun canvas <doop url>` finds the agent key when DOOP_KEY is unset.
 const KEY_FILE: &str = ".config/arakun/doop_key";
 
-/// Reads `source`: a path or a Doop URL (`https://doop.arakun.dev/c/<id>`).
+/// Reads `source`: a path or a Doop URL (`https://doop.design/c/<id>`).
 pub fn load(source: &str) -> Result<Document, String> {
     if source.starts_with("http://") || source.starts_with("https://") {
         return doop(source);
@@ -68,7 +68,7 @@ pub fn load(source: &str) -> Result<Document, String> {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    from_json(unwrap_mcp(value)?, &dir, &default_name, source)
+    from_json(unwrap_mcp(value)?, Some(&dir), &default_name, source)
 }
 
 /// A saved MCP reply (`{"result":{"content":[{"text": "<json>"}]}}`) holds the canvas as text.
@@ -83,8 +83,15 @@ fn unwrap_mcp(v: Value) -> Result<Value, String> {
 /// laid out in a grid. A frame's HTML is inline (`html`), in a file (`html_path`, or
 /// `html` naming an existing `.html` file), or in `f_<id>.html` next to the JSON, the
 /// way Doop exports are saved. Frames go to the page their `pageId` names, in the
-/// order of `pages`; a frame on no known page goes to a last "Other" page.
-fn from_json(v: Value, dir: &Path, default_name: &str, source: &str) -> Result<Document, String> {
+/// order of `pages`; a frame on no known page goes to a last "Other" page. Without a
+/// `dir` (a canvas read from Doop) only inline HTML counts: a reply must not be able
+/// to name files on this machine and have them read into the canvas.
+fn from_json(
+    v: Value,
+    dir: Option<&Path>,
+    default_name: &str,
+    source: &str,
+) -> Result<Document, String> {
     let (name, list, placed) = match &v {
         Value::Array(list) => (default_name.to_string(), list.clone(), false),
         Value::Object(o) => {
@@ -176,7 +183,16 @@ fn file_url(path: &Path) -> Option<String> {
 }
 
 /// A frame's HTML, and the file it was read from when it was in one.
-fn frame_html(f: &Value, id: &str, dir: &Path) -> Result<(String, Option<PathBuf>), String> {
+fn frame_html(
+    f: &Value,
+    id: &str,
+    dir: Option<&Path>,
+) -> Result<(String, Option<PathBuf>), String> {
+    let Some(dir) = dir else {
+        return str_of(f, &["html"])
+            .map(|h| (h, None))
+            .ok_or_else(|| format!("frame {id} has no HTML"));
+    };
     let read = |p: PathBuf| {
         std::fs::read_to_string(&p)
             .map(|h| (h, Some(p.clone())))
@@ -255,6 +271,13 @@ fn parse_doop_url(url: &str) -> Option<(String, String)> {
     (!id.is_empty()).then(|| (format!("{scheme}://{host}"), id.to_string()))
 }
 
+/// Doop instances the agent key may go to: the hosted ones, and any the user signed
+/// in to in the Doop tab. Anything else could be a link made to collect the key.
+fn trusted_origin(origin: &str, signed_in: &[String]) -> bool {
+    const HOSTED: [&str; 2] = [crate::doop::DEFAULT_HOST, "https://doop.arakun.dev"];
+    HOSTED.contains(&origin) || signed_in.iter().any(|h| h.trim_end_matches('/') == origin)
+}
+
 fn doop_key() -> Result<String, String> {
     if let Some(k) = std::env::var("DOOP_KEY")
         .ok()
@@ -313,7 +336,16 @@ fn call(origin: &str, key: &str, tool: &str, args: Value) -> Result<Value, Strin
 /// written out in full: lienzo has no `<doop-use>`).
 fn doop(url: &str) -> Result<Document, String> {
     let (origin, id) =
-        parse_doop_url(url).ok_or("a Doop canvas URL looks like https://doop.arakun.dev/c/<id>")?;
+        parse_doop_url(url).ok_or("a Doop canvas URL looks like https://doop.design/c/<id>")?;
+    let signed_in: Vec<String> = crate::doop::sessions()
+        .into_iter()
+        .map(|s| s.host)
+        .collect();
+    if !trusted_origin(&origin, &signed_in) {
+        return Err(format!(
+            "{origin} is not a Doop instance this machine knows: sign in to it in the Doop tab first"
+        ));
+    }
     let key = doop_key()?;
     let mut canvas = call(&origin, &key, "get_canvas", json!({"canvas_id": id}))?;
     let frames = canvas["frames"].as_array().cloned().unwrap_or_default();
@@ -331,7 +363,7 @@ fn doop(url: &str) -> Result<Document, String> {
         with_html.push(f);
     }
     canvas["frames"] = Value::Array(with_html);
-    let mut out = from_json(canvas, Path::new("."), &id, url)?;
+    let mut out = from_json(canvas, None, &id, url)?;
     out.base_url = Some(format!("{origin}/c/{id}"));
     Ok(out)
 }
@@ -368,12 +400,40 @@ mod tests {
     }
 
     #[test]
+    fn the_agent_key_goes_only_to_known_doop_instances() {
+        let signed_in = ["https://doop.acme.dev/".to_string()];
+        assert!(trusted_origin("https://doop.design", &signed_in));
+        assert!(trusted_origin("https://doop.arakun.dev", &signed_in));
+        assert!(trusted_origin("https://doop.acme.dev", &signed_in));
+        assert!(!trusted_origin("https://evil.example", &signed_in));
+        assert!(!trusted_origin("http://doop.design", &signed_in));
+        assert!(!trusted_origin(
+            "https://doop.design.evil.example",
+            &signed_in
+        ));
+    }
+
+    #[test]
+    fn a_doop_reply_cannot_name_local_files() {
+        let v = json!({"name": "C", "frames": [
+            {"id": "a", "html_path": "/etc/passwd", "html": "<p>a</p>"},
+        ]});
+        let d = from_json(v, None, "x", "x").unwrap();
+        assert_eq!(&*d.pages[0].frames[0].html, "<p>a</p>");
+        let v = json!({"name": "C", "frames": [{"id": "a", "html": "secret.html"}]});
+        let d = from_json(v, None, "x", "x").unwrap();
+        assert_eq!(&*d.pages[0].frames[0].html, "secret.html");
+        let v = json!({"name": "C", "frames": [{"id": "a", "file": "/etc/passwd"}]});
+        assert!(from_json(v, None, "x", "x").is_err());
+    }
+
+    #[test]
     fn a_list_of_frames_is_laid_out_in_a_grid() {
         let v = json!([
             {"id": "a", "html": "<p>a</p>", "w": 100, "h": 50},
             {"id": "b", "html": "<p>b</p>", "w": 200, "h": 80},
         ]);
-        let d = from_json(v, Path::new("."), "x", "x").unwrap();
+        let d = from_json(v, Some(Path::new(".")), "x", "x").unwrap();
         let c = &d.pages[0];
         assert_eq!(
             (c.frames[1].x, c.frames[1].y, c.frames[1].w),
@@ -389,7 +449,7 @@ mod tests {
             {"id": "c", "pageId": "p2", "x": 400, "y": 0, "width": 300, "height": 400, "html": "<p>c</p>"},
             {"id": "d", "pageId": "gone", "html": "<p>d</p>"},
         ]});
-        let d = from_json(v, Path::new("."), "x", "x").unwrap();
+        let d = from_json(v, Some(Path::new(".")), "x", "x").unwrap();
         let pages: Vec<_> = d
             .pages
             .iter()

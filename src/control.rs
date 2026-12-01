@@ -368,7 +368,9 @@ const HELP_CANVAS: &str = "\
                              editable), a folder with canvas.json, a JSON
                              (Doop's get_canvas, or a list of frames), an .html, or a Doop canvas URL (read with
                              the agent key in DOOP_KEY or
-                             ~/.config/arakun/doop_key)
+                             ~/.config/arakun/doop_key, from doop.design,
+                             doop.arakun.dev or an instance signed in to in
+                             the Doop tab)
   arakun canvas --stats        frame times of the canvas while it last moved, and
                              what its animations cost since the last --stats
   arakun canvas --bench [zoom] [px/s]
