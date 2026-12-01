@@ -3205,11 +3205,6 @@ impl Shell {
             window,
             |this, _, ev: &SettingsEvent, window, cx| match ev {
                 SettingsEvent::Switched(id) => this.after_setting(*id, window, cx),
-                SettingsEvent::RailUsage(agent, on) => {
-                    usage_card::set_rail_shows(*agent, *on);
-                    this.save(cx);
-                    cx.notify();
-                }
                 SettingsEvent::ReduceMotion(r) => {
                     crate::ui::motion::set_choice(*r, cx);
                     this.save(cx);

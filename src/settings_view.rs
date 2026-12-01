@@ -40,7 +40,6 @@ pub enum SettingsEvent {
     OpenUsage,
     /// Close Settings and open the Customize panel.
     OpenCustomize,
-    RailUsage(AgentKind, bool),
     /// A switch of the registry changed; the shell does what follows from it.
     Switched(Id),
     /// The whole UI's zoom, in percent.
@@ -1566,16 +1565,6 @@ impl SettingsDialog {
                     }))
                     .into_any_element(),
                 ));
-                let mut chips = div().flex().flex_wrap().items_center().gap(crate::ui::sp(6.));
-                for (i, agent) in AgentKind::WITH_PLAN.into_iter().enumerate() {
-                    let on = crate::usage_card::rail_shows(agent);
-                    chips = chips.child(
-                        ui::chip((reg::entry(Id::UsageCard).key, i), agent.label(), on).on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(SettingsEvent::RailUsage(agent, !on));
-                            cx.notify();
-                        })),
-                    );
-                }
                 let links = self.switch_row_hint(
                     Id::LinksInArakun,
                     if crate::browser::ENABLED {
@@ -1600,7 +1589,6 @@ impl SettingsDialog {
                             (Id::AgentNotes, self.switch_row(Id::AgentNotes, cx)),
                         ],
                     ),
-                    Self::card(&q, vec![(Id::UsageCard, reg_stacked(Id::UsageCard, chips))]),
                     Self::card(&q, self.update_rows(cx)),
                     Self::card(&q, vec![(Id::LinksInArakun, links)]),
                 ])
