@@ -197,7 +197,8 @@ impl Shell {
                     ))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.select_project(pi, window, cx)),
-                    ),
+                    )
+                    .map(|d| self.project_drag(d, pi, cx)),
             );
         }
         list.child(

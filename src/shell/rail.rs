@@ -994,7 +994,8 @@ impl Shell {
                             });
                             cx.notify();
                         }),
-                    ),
+                    )
+                    .when(!only_open, |d| self.project_drag(d, pi, cx)),
             );
             if selected && show_envs {
                 // The open project alone: its environments get a heading

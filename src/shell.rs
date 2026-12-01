@@ -72,6 +72,7 @@ mod pinned;
 mod posthog;
 mod pr_watch;
 mod project_icon;
+mod project_order;
 mod rail;
 mod rail_blocks;
 mod rail_pick;
@@ -581,6 +582,11 @@ pub struct Shell {
     review_draft: Option<notes::ReviewDraft>,
     /// The session card being dragged.
     lifted: Option<SharedString>,
+    /// The project being dragged in the sidebar (`project_order`).
+    lifted_project: Option<std::path::PathBuf>,
+    /// Every project's path in the order the person put them, servers' too
+    /// (`project_order`).
+    project_order: Vec<std::path::PathBuf>,
     /// The tab being dragged onto a pane, while a drag is on.
     lifted_tab: Option<u64>,
     /// The gap in the tab bar a dragged tab would drop into: before the tab
@@ -1115,6 +1121,8 @@ impl Shell {
             checks: std::collections::HashMap::new(),
             review_draft: None,
             lifted: None,
+            lifted_project: None,
+            project_order: layout.order.clone(),
             lifted_tab: None,
             tab_drop: None,
             tab_drop_over: None,
@@ -1526,6 +1534,7 @@ impl Shell {
             ],
             ui_zoom: crate::ui_zoom::pct(),
             window: self.window_state.clone(),
+            order: self.project_order_to_save(),
         };
         let composer = self.composer.read(cx);
         state::snapshot_with(
@@ -1992,6 +2001,7 @@ impl Shell {
             return;
         }
         let project = self.projects.remove(pi);
+        self.forget_project_place(&project.path);
         let pids: Vec<String> = project
             .environments
             .iter()

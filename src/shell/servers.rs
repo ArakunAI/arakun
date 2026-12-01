@@ -1846,6 +1846,8 @@ impl Shell {
             unread |= sync_sessions(&self.strip, &on_screen, env, sessions);
         }
 
+        // A server's projects go back to the places the person gave them.
+        self.place_projects_by_order();
         // An environment on screen that moved to another project is followed there.
         if let Some((path, env)) = active
             && let Some(pi) = env
