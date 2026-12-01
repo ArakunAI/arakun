@@ -53,6 +53,11 @@ exceptions = [
     { allow = ["MPL-2.0"], crate = "option-ext" },
     # Through rhai (core/src/widget).
     { allow = ["MPL-2.0"], crate = "smartstring" },
+    # CSS parsing in crates/lienzo (the canvas renderer), through scraper.
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
 ]
 
 [licenses.private]

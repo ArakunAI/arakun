@@ -98,9 +98,10 @@ required-features = ["browser"]
 # examples. `arakun-server` is the server (core/src/server.rs) for a machine with no
 # display. A package of its own, because it takes GPUI without Wayland and X11, and
 # features are per package. Cargo commands run here leave it out; name it with
-# `-p arakun-server` (see server/Cargo.toml).
+# `-p arakun-server` (see server/Cargo.toml). `lienzo` (crates/lienzo), the renderer
+# of the design canvas, is not a dependency of the app; name it with `-p lienzo` too.
 [workspace]
-members = ["core", "server"]
+members = ["core", "server", "crates/lienzo"]
 default-members = [".", "core"]
 
 # What more than one package depends on, written once so all resolve to the same

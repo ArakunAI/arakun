@@ -12,8 +12,8 @@ runs:
   steps:
     - uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
       with:
-        packages: libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev
-        version: 1
+        packages: libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev libturbojpeg0-dev
+        version: 2
 
     - name: Libraries the cache left out
       shell: bash
@@ -26,7 +26,7 @@ runs:
         for entry in libxkbcommon-dev:xkbcommon libxkbcommon-x11-dev:xkbcommon-x11 \
           libwayland-dev:wayland-client libx11-xcb-dev:x11-xcb libxcb1-dev:xcb \
           libfontconfig1-dev:fontconfig libfreetype-dev:freetype2 libvulkan-dev:vulkan \
-          libssl-dev:openssl; do
+          libssl-dev:openssl libturbojpeg0-dev:libturbojpeg; do
           pkg-config --exists "${entry#*:}" || missing="$missing ${entry%%:*}"
         done
         [ -z "$missing" ] && exit 0
