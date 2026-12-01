@@ -246,7 +246,7 @@ fn clip_polygon(q: [P; 4], ops: Vec<DrawOp>) -> DrawOp {
 /// a layer only when it holds adjacent sides; each side is PaintSide: a curved one clips to
 /// its side polygon with soft miters (no adjacent side renders) and fills the border box
 /// (DrawCurvedBoxSide), a straight one fills its side rect (DrawSolidBoxSide without
-/// miters). None when a corner needs a hard (non-AA) miter.
+/// miters). A hard (non-AA) miter between two visible sides is clipped anti-aliased.
 pub(super) fn rounded_solid_sides(
     s: &BoxStyle,
     outer: &FloatRoundedRect,
@@ -308,11 +308,9 @@ pub(super) fn rounded_solid_sides(
             continue;
         }
         // ColorsMatchAtCorner: an adjacent side that renders in the same color is a hard
-        // miter, a non-AA polygon clip
-        let (adj1, adj2) = if side % 2 == 0 { (3, 1) } else { (0, 2) };
-        if has(adj1) || has(adj2) {
-            return None;
-        }
+        // miter, a non-AA polygon clip. The raster has no non-AA clip, so it is clipped
+        // anti-aliased like a soft one: only the pixels on the miter line differ, where
+        // dropping the border would lose all of it.
         let q = edge_quad(outer, inner, side);
         ops.push(clip_polygon(
             q,
@@ -337,4 +335,23 @@ pub(super) fn rounded_solid_sides(
         ops = vec![DrawOp::Clip(outer.to_sk(), ops)];
     }
     Some(ops)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::embed::{Options, render_html};
+
+    #[test]
+    fn adjacent_rounded_sides_paint() {
+        let html = "<body style='margin:0;background:#fff'><div style='margin:10px;width:60px;\
+                    height:40px;border-top:6px solid #00f;border-right:6px solid #00f;\
+                    border-radius:12px'></div>";
+        let r = render_html(html, 100, 80, &Options::default());
+        let px = |x: u32, y: u32| r.pixels[(y * r.width + x) as usize];
+        // the middle of the top side and of the right side
+        assert_eq!(px(40, 12) & 0xFF_FFFF, 0x00_00FF);
+        assert_eq!(px(73, 30) & 0xFF_FFFF, 0x00_00FF);
+        // inside the box: no border
+        assert_eq!(px(40, 30) & 0xFF_FFFF, 0xFF_FFFF);
+    }
 }
