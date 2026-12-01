@@ -56,14 +56,20 @@ pub fn own_text(page: &Page, n: NodeRef) -> String {
         .join(" ")
 }
 
-/// `raw` with comments and leftover tags (a `<br>`) as spaces.
+/// `raw` with comments and leftover tags (a `<br>`) as spaces. A `<` that cannot open
+/// a tag (`a < b`) is text, as it is to a browser.
 fn strip_tags(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
     while let Some(i) = rest.find('<') {
         out.push_str(&rest[..i]);
-        out.push(' ');
         let tail = &rest[i..];
+        if !tail[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!') {
+            out.push('<');
+            rest = &tail[1..];
+            continue;
+        }
+        out.push(' ');
         let end = if tail.starts_with("<!--") {
             tail.find("-->").map(|e| e + 3)
         } else {
@@ -610,6 +616,13 @@ mod tests {
         assert!(find_text(p, "  ").is_empty());
         let para = find_text(p, "say")[0];
         assert_eq!(own_text(p, para), "Say upgrade here");
+    }
+
+    #[test]
+    fn a_bare_less_than_is_text() {
+        assert_eq!(strip_tags("a < b and c<br>d"), "a < b and c d");
+        assert_eq!(strip_tags("1 <2 <!-- x --> 3</b>"), "1 <2   3 ");
+        assert_eq!(strip_tags("end <"), "end <");
     }
 
     #[test]
