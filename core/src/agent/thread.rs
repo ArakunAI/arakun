@@ -845,6 +845,9 @@ pub struct Thread {
     /// When each running tool call was first seen, for its timer. Not saved:
     /// a call replayed from a transcript has no clock worth showing.
     tool_started: HashMap<String, Instant>,
+    /// When the agent last sent something live: a piece of a message, a tool
+    /// call, a plan or a subagent's news. Not saved, and replays don't count.
+    last_event: Option<Instant>,
     /// Session tokens when the turn started, to stamp the turn with what it used.
     turn_tokens: u64,
     /// Session usage when the turn started, for the usage log.
@@ -1402,6 +1405,7 @@ impl Thread {
             },
             turn_started: None,
             tool_started: HashMap::new(),
+            last_event: None,
             turn_tokens: 0,
             turn_usage: Usage::default(),
             turn_tools: BTreeMap::new(),
@@ -1557,6 +1561,36 @@ impl Thread {
     /// How long a running tool call has been going.
     pub fn tool_elapsed(&self, id: &str) -> Option<Duration> {
         self.tool_started.get(id).map(Instant::elapsed)
+    }
+
+    /// When the agent last sent something live; see `last_event`.
+    pub fn last_event(&self) -> Option<Instant> {
+        self.last_event
+    }
+
+    /// The tool call that has run longest, by its ACP kind (never its title,
+    /// which can hold the command), and when it started.
+    pub fn longest_tool(&self) -> Option<(&str, Instant)> {
+        self.tool_started
+            .iter()
+            .min_by_key(|(_, at)| **at)
+            .map(|(id, &at)| {
+                let kind = self
+                    .tool_index
+                    .get(id)
+                    .and_then(|&ix| match self.entries.get(ix).map(|e| &**e) {
+                        Some(Entry::Tool(t)) => Some(t.kind.as_str()),
+                        _ => None,
+                    })
+                    .unwrap_or("other");
+                (kind, at)
+            })
+    }
+
+    /// CPU seconds the agent's processes have used so far, where that can be
+    /// read; see [`Connection::cpu_seconds`].
+    pub fn agent_cpu_seconds(&self) -> Option<f64> {
+        self.conn.as_ref()?.cpu_seconds()
     }
 
     /// How long the running turn has been going.
@@ -4210,6 +4244,9 @@ impl Thread {
         if history && self.replaying && self.suppress_replay {
             return;
         }
+        if !self.replaying && is_agent_event(kind) {
+            self.last_event = Some(Instant::now());
+        }
         if matches!(
             kind,
             "agent_message_chunk" | "agent_thought_chunk" | "tool_call"
@@ -5061,8 +5098,46 @@ pub fn staged_notice(staged: Result<Vec<String>, String>) -> (String, bool) {
     }
 }
 
+/// Whether a `session/update` of this kind shows the agent at work: what it
+/// says or thinks, its tool calls, its plan, its subagents. The commands it
+/// offers, its mode or its usage say nothing about progress.
+fn is_agent_event(kind: &str) -> bool {
+    matches!(
+        kind,
+        "agent_message_chunk"
+            | "agent_thought_chunk"
+            | "tool_call"
+            | "tool_call_update"
+            | "plan"
+            | "subagent_spawned"
+            | "subagent_state_update"
+            | "subagent_update"
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_agents_work_counts_as_an_event() {
+        use super::is_agent_event;
+        for kind in [
+            "agent_message_chunk",
+            "tool_call_update",
+            "plan",
+            "subagent_update",
+        ] {
+            assert!(is_agent_event(kind), "{kind}");
+        }
+        for kind in [
+            "user_message_chunk",
+            "available_commands_update",
+            "usage_update",
+            "",
+        ] {
+            assert!(!is_agent_event(kind), "{kind}");
+        }
+    }
+
     #[test]
     fn a_tool_keeps_its_images_and_says_image_for_the_rest() {
         use super::{ToolContent, parse_tool_content, parse_tool_content_keeping};
