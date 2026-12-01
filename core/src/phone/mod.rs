@@ -227,10 +227,14 @@ pub enum ClientMsg {
     Permission {
         session: String,
         option: String,
-        /// The request this answers, as the notice named it (`ask`). With it,
-        /// the answer goes only to that request, and an `answered` message
-        /// says whether it did. An answer from a notice can come late, when
-        /// another request waits.
+        /// The tool call id of the request answered, as the phone page and a
+        /// remote session send it: refused with an error when the session
+        /// now waits on another. Empty answers the one that waits.
+        #[serde(default)]
+        call: String,
+        /// The request this answers, as the iOS and Android apps send it from
+        /// a notice's `ask`. With it, the answer goes only to that request,
+        /// and an `answered` message says whether it did.
         #[serde(default)]
         tool_call_id: Option<String>,
     },
@@ -239,7 +243,10 @@ pub enum ClientMsg {
     Answer {
         session: String,
         answers: Vec<String>,
-        /// As `Permission`'s.
+        /// As for `Permission`.
+        #[serde(default)]
+        call: String,
+        /// As for `Permission`.
         #[serde(default)]
         tool_call_id: Option<String>,
     },
@@ -2400,6 +2407,7 @@ mod tests {
             ClientMsg::Permission {
                 session: "s1".into(),
                 option: "yes".into(),
+                call: String::new(),
                 tool_call_id: None,
             }
         );
@@ -2409,6 +2417,7 @@ mod tests {
             ClientMsg::Answer {
                 session: "s1".into(),
                 answers: vec!["A".into()],
+                call: String::new(),
                 tool_call_id: Some("t1".into()),
             }
         );

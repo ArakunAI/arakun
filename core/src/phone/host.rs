@@ -37,6 +37,8 @@ pub fn session_error(session: &str, message: &str) -> String {
     json!({ "type": "error", "id": session, "message": message }).to_string()
 }
 
+/// What a device hears when it answers a request that is no longer waiting.
+const ANSWERED: &str = "That was already answered";
 /// Why a questionnaire can't be answered: it was answered or dropped.
 const GONE: &str = "that question is gone";
 
@@ -45,6 +47,13 @@ const GONE: &str = "that question is gone";
 /// device, or the session moved on: the phone says so on the notice.
 pub fn answered(session: &str, tool_call_id: &str, ok: bool) -> String {
     json!({ "type": "answered", "id": session, "tool_call_id": tool_call_id, "ok": ok }).to_string()
+}
+
+/// Whether an answer for request `call` comes too late: the session now
+/// waits on `waiting`, or on nothing. An answer naming no request is for
+/// whatever waits.
+fn stale(call: &str, waiting: Option<&str>) -> bool {
+    !call.is_empty() && waiting != Some(call)
 }
 
 /// Answers the questionnaire a session waits on: one answer for each question.
@@ -218,24 +227,36 @@ pub fn dispatch<H: SessionHost>(
         ClientMsg::Permission {
             session,
             option,
+            call,
             tool_call_id,
         } => {
+            // The phone apps name the request as `tool_call_id` and hear
+            // `answered`; the phone page and a remote session name it as
+            // `call` and hear an error when it went.
+            let named = tool_call_id.clone().unwrap_or_else(|| call.clone());
             let thread = host.thread(&session);
-            let waiting = thread.as_ref().is_some_and(|thread| {
-                let t = thread.read(cx);
-                t.pending_permission()
-                    .is_some_and(|p| tool_call_id.as_ref().is_none_or(|id| *id == p.tool_call_id))
+            let waits = thread.as_ref().and_then(|t| {
+                t.read(cx)
+                    .pending_permission()
+                    .map(|p| p.tool_call_id.clone())
             });
-            if let Some(thread) = thread.filter(|_| waiting) {
-                thread.update(cx, |t, cx| t.respond_permission(&option, cx));
-            }
+            let took = match &thread {
+                Some(thread) if waits.is_some() && !stale(&named, waits.as_deref()) => {
+                    thread.update(cx, |t, cx| t.respond_permission(&option, cx));
+                    true
+                }
+                _ => false,
+            };
             if let Some(id) = tool_call_id {
-                host.reply(client, answered(&session, &id, waiting));
+                host.reply(client, answered(&session, &id, took));
+            } else if thread.is_some() && stale(&call, waits.as_deref()) {
+                host.reply(client, session_error(&session, ANSWERED));
             }
         }
         ClientMsg::Answer {
             session,
             answers,
+            call,
             tool_call_id,
         } => {
             let Some(thread) = host.thread(&session) else {
@@ -244,16 +265,18 @@ pub fn dispatch<H: SessionHost>(
                 }
                 return None;
             };
-            let asked = thread
+            let named = tool_call_id.clone().unwrap_or_else(|| call.clone());
+            let waits = thread
                 .read(cx)
                 .pending_question()
                 .map(|q| q.tool_call_id.clone());
-            let result = match (&tool_call_id, asked) {
-                (Some(id), Some(asked)) if *id != asked => Err(GONE.to_string()),
-                _ => answer_question(&thread, answers, cx),
+            let result = if stale(&named, waits.as_deref()) {
+                Err(ANSWERED.to_string())
+            } else {
+                answer_question(&thread, answers, cx)
             };
             match (tool_call_id, result) {
-                // Whoever names the request reads the outcome from `answered`.
+                // Whoever names the request as `tool_call_id` reads the outcome from `answered`.
                 (Some(id), result) => host.reply(client, answered(&session, &id, result.is_ok())),
                 (None, Err(e)) => host.reply(client, session_error(&session, &e)),
                 (None, Ok(())) => {}
@@ -313,6 +336,16 @@ mod tests {
             a,
             json!({ "type": "answered", "id": "s1", "tool_call_id": "t1", "ok": false })
         );
+    }
+
+    #[test]
+    fn an_answer_from_a_notice_is_for_that_request_only() {
+        assert!(!stale("c1", Some("c1")));
+        assert!(stale("c1", Some("c2")));
+        assert!(stale("c1", None));
+        // A device that names no request answers what waits, as before.
+        assert!(!stale("", Some("c2")));
+        assert!(!stale("", None));
     }
 
     #[test]

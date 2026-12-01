@@ -20,8 +20,8 @@ export interface InboxSession {
   updated?: number;
   added?: number;
   removed?: number;
-  /** What a waiting session asks, so the inbox alone says it. */
-  asks?: { kind: string; text: string };
+  /** What a waiting session asks, so the inbox alone says it. `call` is the request's tool call id (missing from an older computer). */
+  asks?: { kind: string; text: string; call?: string };
   [k: string]: unknown;
 }
 

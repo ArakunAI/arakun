@@ -690,9 +690,18 @@ pub enum RemoteAction {
     },
     /// Lets the paused queue go again.
     ResumeQueue,
-    /// The option picked for the permission asked.
-    Permission(String),
-    Answer(Vec<String>),
+    /// The option picked for the permission asked. `call` is the request's
+    /// tool call id, so the server refuses it once another request waits.
+    Permission {
+        option: String,
+        call: String,
+    },
+    /// One answer per question, and the questionnaire's tool call id, as for
+    /// `Permission`.
+    Answer {
+        answers: Vec<String>,
+        call: String,
+    },
     SkipQuestion,
     /// The secret card answered: what was typed, one value per field, or
     /// `None` to decline. Sent only over a private connection.
@@ -3550,9 +3559,10 @@ impl Thread {
             return;
         };
         if self.remote {
-            cx.emit(ThreadEvent::Remote(RemoteAction::Permission(
-                option_id.into(),
-            )));
+            cx.emit(ThreadEvent::Remote(RemoteAction::Permission {
+                option: option_id.into(),
+                call: req.tool_call_id,
+            }));
             cx.notify();
             return;
         }

@@ -1063,7 +1063,14 @@ impl Thread {
         if self.remote {
             let once = self.remote_answer_once();
             if once {
-                cx.emit(ThreadEvent::Remote(super::RemoteAction::Answer(answers)));
+                let call = self
+                    .pending_question()
+                    .map(|q| q.tool_call_id.clone())
+                    .unwrap_or_default();
+                cx.emit(ThreadEvent::Remote(super::RemoteAction::Answer {
+                    answers,
+                    call,
+                }));
             }
             return once;
         }

@@ -25,6 +25,7 @@ use super::api::{
 };
 use super::coord::{self, Event as PeerEvent, Grant};
 use super::crypto::{self, Body, Envelope, TeamKey, WireMessage};
+use super::log::{self, Change, Entry, FirstDevice};
 use super::socket::{self, Dial, Link};
 use super::store::{self, DeviceError, Kept, Local, Sealer};
 
@@ -535,6 +536,24 @@ impl Net {
             session: &self.session,
             device: Some(self.local.device.id()),
         }
+    }
+
+    /// Makes a membership change of `team_id` as user `by`: `send` makes the
+    /// request, with the change's log entry when the team keeps a log.
+    fn change<T>(
+        &self,
+        team_id: &str,
+        by: u64,
+        change: &Change,
+        mut send: impl FnMut(&Call<'_>, Option<&Entry>) -> Result<T, ApiError>,
+    ) -> Result<T, ApiError> {
+        log::make_change(
+            &self.local.device,
+            by,
+            change,
+            || log::read(team_id, |after| self.call().log_page(team_id, after)),
+            |entry| send(&self.call(), entry),
+        )
     }
 }
 
@@ -1795,7 +1814,13 @@ impl Hub {
                         "The device directory does not match this device.".into(),
                     ));
                 }
-                Ok((call.create_team(&name)?, mine))
+                // Every new team keeps a membership log from its start
+                // (docs/adr/0002-new-teams-start-on-the-membership-log.md).
+                let first_device = first_device(&mine).ok_or_else(|| {
+                    ApiError::Local("The device directory does not match this device.".into())
+                })?;
+                let entry = log::create(&crypto::ulid(), &net.local.device, me, first_device)?;
+                Ok((call.create_team(&name, Some(&entry))?, mine))
             },
             move |hub, result, cx| match result {
                 Ok((team_id, mine)) => {
@@ -2316,6 +2341,7 @@ impl Hub {
         }
         let p = reviewed.clone();
         let github_id = p.github_id;
+        let me = self.github_id();
         let trusted = trusted_devices(github_id, &p.devices);
         if trusted.len() != p.devices.len()
             || trusted.iter().any(|d| self.kept.mismatched(&d.device_id))
@@ -2329,6 +2355,14 @@ impl Hub {
             return;
         }
         self.save(cx);
+        // The log pins the first device of the devices the admin reviewed.
+        let Some(first_device) = first_device(&trusted) else {
+            return;
+        };
+        let add = Change::Add {
+            subject: github_id,
+            first_device,
+        };
         let keys = contiguous_tail(&self.kept.keys(team_id), |older, newer| {
             self.kept.skipped_between(team_id, older, newer)
         });
@@ -2362,14 +2396,17 @@ impl Hub {
                     let (newest, older) = parts.split_first().expect("keys is not empty");
                     let mut given = seal_all(net, &team_id, newest, &trusted)?;
                     still_trusted(&doubts, planned)?;
-                    net.call().approve(
-                        &team_id,
-                        github_id,
-                        &p.request_id,
-                        &reviewed,
-                        reviewed_epoch,
-                        &given,
-                    )?;
+                    net.change(&team_id, me, &add, |call, entry| {
+                        call.approve(
+                            &team_id,
+                            github_id,
+                            &p.request_id,
+                            &reviewed,
+                            reviewed_epoch,
+                            &given,
+                            entry,
+                        )
+                    })?;
                     for part in older {
                         let batch = seal_all(net, &team_id, part, &trusted)?;
                         if let Err(e) = still_trusted(&doubts, planned).and_then(|()| {
@@ -2458,8 +2495,9 @@ impl Hub {
             return;
         }
         let github_id = member.github_id;
+        let me = self.github_id();
         let team = &self.team[team_id];
-        if github_id != self.github_id()
+        if github_id != me
             && (!team.role.is_admin() || (member.role == Role::Owner && team.role != Role::Owner))
         {
             return;
@@ -2469,7 +2507,16 @@ impl Hub {
             cx,
             {
                 let team_id = team_id.clone();
-                move |net| net.call().remove_member(&team_id, github_id)
+                let change = if github_id == me {
+                    Change::Leave
+                } else {
+                    Change::Remove { subject: github_id }
+                };
+                move |net| {
+                    net.change(&team_id, me, &change, |call, entry| {
+                        call.remove_member(&team_id, github_id, entry)
+                    })
+                }
             },
             move |hub, result, cx| match result {
                 Ok(()) => hub.refresh(cx),
@@ -2508,10 +2555,19 @@ impl Hub {
             return;
         }
         let github_id = member.github_id;
+        let me = self.github_id();
         let team_id = team_id.to_string();
+        let change = Change::Role {
+            subject: github_id,
+            role: to,
+        };
         self.run(
             cx,
-            move |net| net.call().set_role(&team_id, github_id, to),
+            move |net| {
+                net.change(&team_id, me, &change, |call, entry| {
+                    call.set_role(&team_id, github_id, to, entry)
+                })
+            },
             move |hub, result, cx| {
                 hub.busy.remove(&busy);
                 match result {
@@ -2551,8 +2607,17 @@ impl Hub {
         self.run(
             cx,
             move |net| {
-                net.call().set_role(&team_id, github_id, Role::Owner)?;
-                match net.call().set_role(&team_id, me, Role::Admin) {
+                // Two entries: the second is signed on the head the first made.
+                let role = |subject, role| {
+                    net.change(
+                        &team_id,
+                        me,
+                        &Change::Role { subject, role },
+                        |call, entry| call.set_role(&team_id, subject, role, entry),
+                    )
+                };
+                role(github_id, Role::Owner)?;
+                match role(me, Role::Admin) {
                     Ok(()) => Ok(None),
                     Err(ApiError::Unauthorized) => Err(ApiError::Unauthorized),
                     Err(e) => Ok(Some(e)),
@@ -4634,6 +4699,14 @@ fn root_of(rows: &[DeviceRow]) -> Option<(String, String)> {
     Some((root.device_id.clone(), root.enc_pub.clone()))
 }
 
+/// The first device among a user's trusted devices, as a log entry pins it.
+fn first_device(trusted: &[DeviceRow]) -> Option<FirstDevice> {
+    trusted
+        .iter()
+        .find(|d| d.endorsed_by.is_none())
+        .map(FirstDevice::of)
+}
+
 fn pin_directory(kept: &mut Kept, gid: u64, trusted: &[DeviceRow]) -> bool {
     let Some(root) = root_of(trusted) else {
         return false;
@@ -6294,9 +6367,18 @@ mod tests {
             assert_eq!(id, d.id());
         }
 
-        // A makes the team, its first key and a channel, as create_team does.
-        let team = a.call().create_team("E2E").unwrap();
+        // A makes the team, on the log, its first key and a channel, as
+        // create_team does.
         let mine = trusted_devices(ma.github_id, &a.call().devices(ma.github_id).unwrap());
+        let start = log::create(
+            &crypto::ulid(),
+            &a.local.device,
+            ma.github_id,
+            first_device(&mine).unwrap(),
+        )
+        .unwrap();
+        let team = a.call().create_team("E2E", Some(&start)).unwrap();
+        assert_eq!(team, start.team_id);
         let key = crypto::new_team_key();
         let envelopes = seal_all(&a, &team, &[(1, key)], &mine).unwrap();
         assert!(!a.call().put_envelopes(&team, 0, 1, &envelopes).unwrap());
@@ -6333,16 +6415,38 @@ mod tests {
         )
         .unwrap();
         let reviewed: Vec<String> = p.devices.iter().map(|d| d.device_id.clone()).collect();
-        a.call()
-            .approve(
+        let add = Change::Add {
+            subject: mb.github_id,
+            first_device: first_device(&theirs).unwrap(),
+        };
+        // Without its entry the server refuses the change.
+        assert!(matches!(
+            a.call().approve(
                 &team,
                 mb.github_id,
                 &p.request_id,
                 &reviewed,
                 Some(1),
                 &envelopes,
+                None
+            ),
+            Err(ApiError::Status(409, _))
+        ));
+        a.change(&team, ma.github_id, &add, |call, entry| {
+            call.approve(
+                &team,
+                mb.github_id,
+                &p.request_id,
+                &reviewed,
+                Some(1),
+                &envelopes,
+                entry,
             )
-            .unwrap();
+        })
+        .unwrap();
+        let logged = log::read(&team, |after| b.call().log_page(&team, after)).unwrap();
+        assert_eq!(logged.state.role(mb.github_id), Some(Role::Member));
+        assert_eq!(logged.state.head().unwrap().seq, 1);
 
         // B reads the team as load_team does: the key, checked, and the channel.
         let read = read_team(&b, &team, false, &HashSet::new(), &Directory::Ask, &[]).unwrap();
@@ -6602,7 +6706,13 @@ mod tests {
 
         // A removes B: a new key for A's devices only, and B is out. Until
         // it is made, the server takes nothing, not even the old key.
-        a.call().remove_member(&team, mb.github_id).unwrap();
+        let remove = Change::Remove {
+            subject: mb.github_id,
+        };
+        a.change(&team, ma.github_id, &remove, |call, entry| {
+            call.remove_member(&team, mb.github_id, entry)
+        })
+        .unwrap();
         let mut closed = false;
         let old = crypto::seal_message(
             &team,

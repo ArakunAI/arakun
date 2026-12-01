@@ -2065,8 +2065,12 @@ impl Shell {
                 json!({ "type": "unqueue", "index": index, "text": text, "now": now })
             }
             RemoteAction::ResumeQueue => json!({ "type": "resume_queue" }),
-            RemoteAction::Permission(option) => json!({ "type": "permission", "option": option }),
-            RemoteAction::Answer(answers) => json!({ "type": "answer", "answers": answers }),
+            RemoteAction::Permission { option, call } => {
+                json!({ "type": "permission", "option": option, "call": call })
+            }
+            RemoteAction::Answer { answers, call } => {
+                json!({ "type": "answer", "answers": answers, "call": call })
+            }
             RemoteAction::SkipQuestion => json!({ "type": "skip_question" }),
             RemoteAction::Secret { id, values } => {
                 // The thread checks this too; plain http must not carry a secret.

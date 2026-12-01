@@ -143,7 +143,9 @@ jobs, the cloud job runs only when `cloud/`, `phone/`, `artifacts-kit/` or CI it
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
 alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
-`.github/` changes. Every pull request is scanned for secrets by TruffleHog, a required
+`.github/` changes. Every pull request also checks that the relative links and
+`#anchors` in the AGENTS.md and CLAUDE.md files, CONTRIBUTING.md and `docs/agents/`
+still point at a file and heading (`tools/check-doc-links.py`). Every pull request is scanned for secrets by TruffleHog, a required
 check: it fails on a secret in the new commits that it verified as live, and on any
 secret, verified or not, in a file the pull request adds. A fake secret in a new file,
 such as a test fixture, ends its line with a `trufflehog:ignore` comment. A pull request that changes a manifest,
@@ -191,6 +193,9 @@ cargo deny check
 # android/ changed (JDK 17 and the Android SDK)
 (cd android && ./gradlew :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
 # CI also builds the release bundle, signed with a throwaway key; R8 is slow, so leave it to CI.
+
+# AGENTS.md, CLAUDE.md, CONTRIBUTING.md or docs/agents/ changed, or a file they link to moved
+python3 tools/check-doc-links.py
 
 # .github/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
 zizmor .github
@@ -560,7 +565,8 @@ that keeps one on purpose goes on its allow-list.
 - **Coding agents are welcome.** Arakun is a tool for working with them, after all. You
   are still responsible for the change: read the diff, run the checks, and make sure you
   can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
-  (`CLAUDE.md` loads it for Claude Code). If you change a rule here, change it there too.
+  (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
+  from running the commands it bans). If you change a rule here, change it there too.
 
 You don't need to set labels. A workflow gives pull requests area labels
 (`area: cloud`, `area: ci`, ...) from the paths they change, and issues from

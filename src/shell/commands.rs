@@ -184,8 +184,10 @@ impl Shell {
                 Reply::ok(format!("opening {arg} in the Canvas tab{where_}"))
             }
             "browse" => {
-                let id =
-                    self.push_browser_tab(&env_path, arg.clone(), !req.side, false, window, cx);
+                // `-b`: the tab joins the strip behind the one in front.
+                let background = req.args.get(1).is_some_and(|a| a == "background");
+                let activate = !req.side && !background;
+                let id = self.push_browser_tab(&env_path, arg.clone(), activate, false, window, cx);
                 if req.side
                     && let Some(id) = id
                 {

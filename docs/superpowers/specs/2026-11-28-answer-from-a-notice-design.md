@@ -88,3 +88,11 @@ Without `tool_call_id`, both messages work as before and send no `answered`.
   a background worker, sending the answer, and waiting for `answered`.
 - Asking to unlock the phone before an allow action.
 - Showing the outcome on the notice.
+
+## The phone page
+
+The phone page (#1877) came first with its own fields: a notice carries
+`reply` (`{call, permission}` or `{call, choices}`, from `notify::reply`),
+and its answer names the request as `call`. A stale `call` gets an error
+message instead of `answered`. The computer sends both `ask` and `reply`,
+and takes either `tool_call_id` or `call`.
