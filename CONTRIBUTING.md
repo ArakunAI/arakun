@@ -565,7 +565,8 @@ that keeps one on purpose goes on its allow-list.
 - **Coding agents are welcome.** Arakun is a tool for working with them, after all. You
   are still responsible for the change: read the diff, run the checks, and make sure you
   can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
-  (`CLAUDE.md` loads it for Claude Code). If you change a rule here, change it there too.
+  (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
+  from running the commands it bans). If you change a rule here, change it there too.
 
 You don't need to set labels. A workflow gives pull requests area labels
 (`area: cloud`, `area: ci`, ...) from the paths they change, and issues from
