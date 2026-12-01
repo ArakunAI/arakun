@@ -34,7 +34,8 @@ const TEXT_CHARS: usize = 600;
 /// escaping still makes it too big.
 ///
 /// `env` names where the session runs and `secs` how long its turn took; each is
-/// left out when empty or `None`.
+/// left out when empty or `None`. `ask` is what the phone may answer from the
+/// notice (`notify::ask`); it is dropped if the notice can't fit it.
 pub fn notice(
     kind: &str,
     session: &str,
@@ -42,23 +43,35 @@ pub fn notice(
     text: &str,
     env: &str,
     secs: Option<u64>,
+    ask: Option<&serde_json::Value>,
 ) -> String {
     // A notice shows on a lock screen and passes through the push services.
     let title = shorten(&crate::secrets::scrub(title), TITLE_CHARS);
     let text = crate::secrets::scrub(text);
     let mut chars = TEXT_CHARS;
     loop {
-        let mut notice = serde_json::json!({
+        let mut n = serde_json::json!({
             "kind": kind, "session": session, "title": title, "body": shorten(&text, chars),
         });
         if !env.is_empty() {
-            notice["env"] = env.into();
+            n["env"] = env.into();
         }
         if let Some(secs) = secs {
-            notice["secs"] = secs.into();
+            n["secs"] = secs.into();
         }
-        let out = notice.to_string();
-        if out.len() <= MAX_NOTICE || chars == 0 {
+        if let Some(ask) = ask {
+            n["ask"] = ask.clone();
+        }
+        let out = n.to_string();
+        if out.len() <= MAX_NOTICE {
+            return out;
+        }
+        // The answer buttons are the part the app can do without: they go
+        // before any of the text does.
+        if ask.is_some() {
+            return notice(kind, session, &title, &text, env, secs, None);
+        }
+        if chars == 0 {
             return out;
         }
         chars /= 2;
@@ -347,6 +360,7 @@ mod tests {
             &format!("used {key}"),
             "",
             None,
+            None,
         );
         assert!(!n.contains(key), "{n}");
         assert!(
@@ -579,6 +593,7 @@ mod tests {
             "Finished its turn.",
             "",
             None,
+            None,
         ))
         .unwrap();
         assert_eq!(
@@ -590,11 +605,11 @@ mod tests {
     #[test]
     fn a_notice_carries_env_and_secs_only_when_given() {
         let n: serde_json::Value =
-            serde_json::from_str(&notice("done", "s1", "t", "b", "app", Some(65))).unwrap();
+            serde_json::from_str(&notice("done", "s1", "t", "b", "app", Some(65), None)).unwrap();
         assert_eq!(n["env"], "app");
         assert_eq!(n["secs"], 65);
         let n: serde_json::Value =
-            serde_json::from_str(&notice("done", "s1", "t", "b", "", None)).unwrap();
+            serde_json::from_str(&notice("done", "s1", "t", "b", "", None, None)).unwrap();
         assert!(n.get("env").is_none());
         assert!(n.get("secs").is_none());
     }
@@ -603,7 +618,7 @@ mod tests {
     fn a_long_notice_is_cut_to_fit_the_apps_push_service() {
         let title = "t".repeat(500);
         let error = "Ω".repeat(5000);
-        let out = notice("error", "s1", &title, &error, "", None);
+        let out = notice("error", "s1", &title, &error, "", None, None);
         assert!(out.len() <= MAX_NOTICE);
         let n: serde_json::Value = serde_json::from_str(&out).unwrap();
         let title = n["title"].as_str().unwrap();
@@ -619,9 +634,27 @@ mod tests {
     }
 
     #[test]
+    fn a_notice_too_big_drops_its_ask_before_its_text() {
+        let ask = serde_json::json!({ "type": "question", "choices": ["x".repeat(MAX_NOTICE)] });
+        let out = notice("input", "s1", "t", "Which?", "", None, Some(&ask));
+        assert!(out.len() <= MAX_NOTICE);
+        let n: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(n.get("ask").is_none());
+        assert_eq!(n["body"], "Which?");
+        // A long body stays whole when the ask is what makes it too big.
+        let text = "y".repeat(TEXT_CHARS);
+        let ask =
+            serde_json::json!({ "type": "question", "choices": ["x".repeat(MAX_NOTICE - 300)] });
+        let out = notice("input", "s1", "t", &text, "", None, Some(&ask));
+        let n: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(n.get("ask").is_none());
+        assert_eq!(n["body"], text.as_str());
+    }
+
+    #[test]
     fn text_that_escapes_long_is_cut_again() {
         // Each control character is six bytes in JSON.
-        let out = notice("error", "s1", "x", &"\u{1}".repeat(600), "", None);
+        let out = notice("error", "s1", "x", &"\u{1}".repeat(600), "", None, None);
         assert!(out.len() <= MAX_NOTICE, "{} bytes", out.len());
         let n: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(n["body"].as_str().unwrap().chars().count() < TEXT_CHARS);
@@ -630,14 +663,14 @@ mod tests {
     #[test]
     fn a_reply_goes_in_when_it_fits() {
         let reply = serde_json::json!({ "call": "c1", "choices": ["Yes", "No"] });
-        let base = notice("input", "s1", "t", "Ship it?", "", None);
+        let base = notice("input", "s1", "t", "Ship it?", "", None, None);
         let n: serde_json::Value =
             serde_json::from_str(&with_reply(base.clone(), Some(reply.clone()))).unwrap();
         assert_eq!(n["reply"], reply);
         assert_eq!(n["body"], "Ship it?");
         assert_eq!(with_reply(base.clone(), None), base);
         // A notice already at the limit stays as it was: it still opens the session.
-        let full = notice("input", "s1", "x", &"\u{1}".repeat(600), "", None);
+        let full = notice("input", "s1", "x", &"\u{1}".repeat(600), "", None, None);
         let big = serde_json::json!({ "call": "c", "choices": ["x".repeat(2600)] });
         assert_eq!(with_reply(full.clone(), Some(big)), full);
     }

@@ -223,14 +223,20 @@ pub enum ClientMsg {
     ResumeQueue {
         session: String,
     },
+    /// The permission the session waits on answered with `option`.
     Permission {
         session: String,
         option: String,
-        /// The tool call id of the request answered, from a notice: refused
-        /// when the session now waits on another. Empty answers the one
-        /// that waits.
+        /// The tool call id of the request answered, as the phone page and a
+        /// remote session send it: refused with an error when the session
+        /// now waits on another. Empty answers the one that waits.
         #[serde(default)]
         call: String,
+        /// The request this answers, as the iOS and Android apps send it from
+        /// a notice's `ask`. With it, the answer goes only to that request,
+        /// and an `answered` message says whether it did.
+        #[serde(default)]
+        tool_call_id: Option<String>,
     },
     /// The agent's questionnaire answered: one answer per question, picked
     /// options and any typed words joined with ", ".
@@ -240,6 +246,9 @@ pub enum ClientMsg {
         /// As for `Permission`.
         #[serde(default)]
         call: String,
+        /// As for `Permission`.
+        #[serde(default)]
+        tool_call_id: Option<String>,
     },
     SkipQuestion {
         session: String,
@@ -2387,6 +2396,31 @@ mod tests {
         let (mut quick, _) = listener.accept().unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         assert_eq!(read_body(&mut quick, 2, deadline), Some(b"{}".to_vec()));
+    }
+
+    #[test]
+    fn an_answer_may_name_its_request() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        // As the app sends it: whatever waits.
+        assert_eq!(
+            read(r#"{"type":"permission","session":"s1","option":"yes"}"#),
+            ClientMsg::Permission {
+                session: "s1".into(),
+                option: "yes".into(),
+                call: String::new(),
+                tool_call_id: None,
+            }
+        );
+        // As a notice sends it: only that request.
+        assert_eq!(
+            read(r#"{"type":"answer","session":"s1","answers":["A"],"tool_call_id":"t1"}"#),
+            ClientMsg::Answer {
+                session: "s1".into(),
+                answers: vec!["A".into()],
+                call: String::new(),
+                tool_call_id: Some("t1".into()),
+            }
+        );
     }
 
     #[test]

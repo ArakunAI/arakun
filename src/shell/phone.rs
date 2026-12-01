@@ -2533,6 +2533,7 @@ impl Shell {
         body: &str,
         env: &str,
         secs: Option<u64>,
+        ask: Option<serde_json::Value>,
         reply: Option<serde_json::Value>,
         window: &Window,
         cx: &mut Context<Self>,
@@ -2552,7 +2553,7 @@ impl Shell {
             kind,
             turn_secs: secs,
             payload: push::with_reply(
-                push::notice(kind.as_str(), id, title, body, env, secs),
+                push::notice(kind.as_str(), id, title, body, env, secs, ask.as_ref()),
                 reply,
             ),
         };

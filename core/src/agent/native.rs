@@ -1055,11 +1055,14 @@ impl Thread {
     }
 
     /// Answers the pending AskUser questionnaire, one answer per question.
-    pub fn answer_question(&mut self, answers: Vec<String>, cx: &mut Context<Self>) {
+    /// False when nothing took the answer: no questionnaire waits, or a
+    /// server's was answered already.
+    pub fn answer_question(&mut self, answers: Vec<String>, cx: &mut Context<Self>) -> bool {
         // A server's question stays until the server says it is answered: if
         // this does not reach it, the card and the typed answers are still here.
         if self.remote {
-            if self.remote_answer_once() {
+            let once = self.remote_answer_once();
+            if once {
                 let call = self
                     .pending_question()
                     .map(|q| q.tool_call_id.clone())
@@ -1069,10 +1072,10 @@ impl Thread {
                     call,
                 }));
             }
-            return;
+            return once;
         }
         let Some(req) = self.native.questions.pop_front() else {
-            return;
+            return false;
         };
         self.hide_secret_answer(&req, cx);
         let reply = if req.fields.is_empty() {
@@ -1087,6 +1090,7 @@ impl Thread {
             json!({"action": "accept", "content": form_content(&req, &answers)})
         };
         self.reply_question(req, reply, cx);
+        true
     }
 
     /// Whether the server's questionnaire on show can be answered: once,

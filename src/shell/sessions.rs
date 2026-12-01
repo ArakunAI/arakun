@@ -2346,6 +2346,11 @@ impl Shell {
             t.pending_permission(),
             t.pending_question(),
         );
+        // What the phone may answer from the notice, without opening the
+        // session: `ask` for the iOS and Android apps, `reply` for the phone page.
+        let ask = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::ask(t.pending_permission(), t.pending_question()))
+            .flatten();
         let reply = matches!(ev, ThreadEvent::NeedsPermission)
             .then(|| notify::reply(t.pending_permission(), t.pending_question()))
             .flatten();
@@ -2356,6 +2361,7 @@ impl Shell {
             &phone_body,
             &env.unwrap_or_default(),
             secs,
+            ask,
             reply,
             window,
             cx,

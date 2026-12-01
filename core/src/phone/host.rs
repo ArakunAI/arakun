@@ -38,7 +38,17 @@ pub fn session_error(session: &str, message: &str) -> String {
 }
 
 /// What a device hears when it answers a request that is no longer waiting.
+/// The phone page looks for these words (`phone/src/lib/reply.ts`).
 const ANSWERED: &str = "That was already answered";
+/// Why a questionnaire can't be answered: it was answered or dropped.
+const GONE: &str = "that question is gone";
+
+/// Whether an answer that named its request (`tool_call_id`) reached it. Not
+/// when the request was answered already, on the computer or from another
+/// device, or the session moved on: the phone says so on the notice.
+pub fn answered(session: &str, tool_call_id: &str, ok: bool) -> String {
+    json!({ "type": "answered", "id": session, "tool_call_id": tool_call_id, "ok": ok }).to_string()
+}
 
 /// Whether an answer for request `call` comes too late: the session now
 /// waits on `waiting`, or on nothing. An answer naming no request is for
@@ -58,10 +68,15 @@ pub fn answer_question(
         .pending_question()
         .is_some_and(|q| q.questions.len() == answers.len());
     if !fits {
-        return Err("that question is gone".into());
+        return Err(GONE.into());
     }
-    thread.update(cx, |t, cx| t.answer_question(answers, cx));
-    Ok(())
+    // A server's questionnaire takes one answer: a later one, from another
+    // device or a late notice, goes nowhere.
+    if thread.update(cx, |t, cx| t.answer_question(answers, cx)) {
+        Ok(())
+    } else {
+        Err(ANSWERED.into())
+    }
 }
 
 /// What `dispatch` needs of the side that holds the sessions: where they
@@ -214,37 +229,58 @@ pub fn dispatch<H: SessionHost>(
             session,
             option,
             call,
+            tool_call_id,
         } => {
-            if let Some(thread) = host.thread(&session) {
-                let waits = thread
-                    .read(cx)
+            // The phone apps name the request as `tool_call_id` and hear
+            // `answered`; the phone page and a remote session name it as
+            // `call` and hear an error when it went.
+            let named = tool_call_id.clone().unwrap_or_else(|| call.clone());
+            let thread = host.thread(&session);
+            let waits = thread.as_ref().and_then(|t| {
+                t.read(cx)
                     .pending_permission()
-                    .map(|p| p.tool_call_id.clone());
-                if stale(&call, waits.as_deref()) {
-                    host.reply(client, session_error(&session, ANSWERED));
-                } else {
+                    .map(|p| p.tool_call_id.clone())
+            });
+            let took = match &thread {
+                Some(thread) if waits.is_some() && !stale(&named, waits.as_deref()) => {
                     thread.update(cx, |t, cx| t.respond_permission(&option, cx));
+                    true
                 }
+                _ => false,
+            };
+            if let Some(id) = tool_call_id {
+                host.reply(client, answered(&session, &id, took));
+            } else if thread.is_some() && stale(&call, waits.as_deref()) {
+                host.reply(client, session_error(&session, ANSWERED));
             }
         }
         ClientMsg::Answer {
             session,
             answers,
             call,
+            tool_call_id,
         } => {
-            if let Some(thread) = host.thread(&session) {
-                let waits = thread
-                    .read(cx)
-                    .pending_question()
-                    .map(|q| q.tool_call_id.clone());
-                let answered = if stale(&call, waits.as_deref()) {
-                    Err(ANSWERED.to_string())
-                } else {
-                    answer_question(&thread, answers, cx)
-                };
-                if let Err(e) = answered {
-                    host.reply(client, session_error(&session, &e));
+            let Some(thread) = host.thread(&session) else {
+                if let Some(id) = tool_call_id {
+                    host.reply(client, answered(&session, &id, false));
                 }
+                return None;
+            };
+            let named = tool_call_id.clone().unwrap_or_else(|| call.clone());
+            let waits = thread
+                .read(cx)
+                .pending_question()
+                .map(|q| q.tool_call_id.clone());
+            let result = if stale(&named, waits.as_deref()) {
+                Err(ANSWERED.to_string())
+            } else {
+                answer_question(&thread, answers, cx)
+            };
+            match (tool_call_id, result) {
+                // Whoever names the request as `tool_call_id` reads the outcome from `answered`.
+                (Some(id), result) => host.reply(client, answered(&session, &id, result.is_ok())),
+                (None, Err(e)) => host.reply(client, session_error(&session, &e)),
+                (None, Ok(())) => {}
             }
         }
         ClientMsg::SkipQuestion { session } => {
@@ -292,6 +328,15 @@ mod tests {
                 assert_eq!(device_setting(s.key()), None, "{s:?}");
             }
         }
+    }
+
+    #[test]
+    fn answered_says_which_request_and_whether_it_got_there() {
+        let a: serde_json::Value = serde_json::from_str(&answered("s1", "t1", false)).unwrap();
+        assert_eq!(
+            a,
+            json!({ "type": "answered", "id": "s1", "tool_call_id": "t1", "ok": false })
+        );
     }
 
     #[test]
