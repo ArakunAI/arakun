@@ -187,10 +187,21 @@ fn gradient_shader(
             angle,
             stops: st,
             repeating,
-            ..
+            corner,
         } => {
-            let a = angle.to_radians();
-            let (dx, dy) = (a.sin(), -a.cos());
+            let (dx, dy) = match corner {
+                // `to <corner>`: perpendicular to the diagonal between the other two
+                // corners, so its angle depends on the box's shape
+                Some((right, bottom)) if w > 0. && h > 0. => {
+                    let (x, y) = (if *right { h } else { -h }, if *bottom { w } else { -w });
+                    let n = x.hypot(y);
+                    (x / n, y / n)
+                }
+                _ => {
+                    let a = angle.to_radians();
+                    (a.sin(), -a.cos())
+                }
+            };
             // gradient line length for the angle, as CSS defines it
             let len = (w * dx).abs() + (h * dy).abs();
             let (cx, cy) = (ox + w / 2., oy + h / 2.);
@@ -513,11 +524,24 @@ impl<'a> Painter<'a> {
         match &tree.boxes[i].kind {
             Kind::Text(p) if !st.visibility_hidden => {
                 let p = *p;
-                let clip_rect = clip.map(|_| [0., 0., pix.width() as f32, pix.height() as f32]);
                 let para = &mut tree.paragraphs[p];
                 para.measure(self.fonts, Some(content_w.max(0.) + 0.01));
-                para.draw(self.fonts, pix, content_x, content_y, clip_rect, alpha);
-                let _ = clip_rect;
+                match clip.zip(Pixmap::new(pix.width(), pix.height())) {
+                    // glyphs blend straight into the pixmap: under an overflow clip they
+                    // go to a layer that is drawn through the clip's mask
+                    Some((c, mut layer)) => {
+                        para.draw(self.fonts, &mut layer, content_x, content_y, None, alpha);
+                        pix.draw_pixmap(
+                            0,
+                            0,
+                            layer.as_ref(),
+                            &PixmapPaint::default(),
+                            Transform::identity(),
+                            Some(c),
+                        );
+                    }
+                    None => para.draw(self.fonts, pix, content_x, content_y, None, alpha),
+                }
             }
             Kind::Image(src) => {
                 let src = src.clone();
@@ -770,16 +794,26 @@ impl<'a> Painter<'a> {
                 pix.fill_path(path, &p, FillRule::Winding, Transform::identity(), clip);
             }
             _ => {
-                let (bw, bh) = (tw.min(w), th.min(h));
-                let bx = x + (w - bw) * st.background_position.0;
-                let by = y + (h - bh) * st.background_position.1;
-                if let Some(sh) = gradient_shader(img, bw, bh, bx, by, alpha) {
+                // the whole tile, positioned (a tile larger than the box starts before
+                // it), then cut to the box
+                let bx = x + (w - tw) * st.background_position.0;
+                let by = y + (h - th) * st.background_position.1;
+                if let Some(sh) = gradient_shader(img, tw, th, bx, by, alpha) {
                     let mut p = Paint::default();
                     p.shader = sh;
                     p.anti_alias = true;
-                    if (bw - w).abs() < 0.5 && (bh - h).abs() < 0.5 {
+                    let covers = bx <= x + 0.5
+                        && by <= y + 0.5
+                        && bx + tw >= x + w - 0.5
+                        && by + th >= y + h - 0.5;
+                    if covers {
                         pix.fill_path(path, &p, FillRule::Winding, Transform::identity(), clip);
-                    } else if let Some(r) = Rect::from_xywh(bx, by, bw, bh) {
+                    } else if let Some(r) = Rect::from_ltrb(
+                        bx.max(x),
+                        by.max(y),
+                        (bx + tw).min(x + w),
+                        (by + th).min(y + h),
+                    ) {
                         pix.fill_rect(r, &p, Transform::identity(), clip);
                     }
                 }
@@ -877,3 +911,70 @@ fn intersect(dst: &mut Mask, other: &Mask) {
 
 #[allow(dead_code)]
 fn unused(_: Len) {}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Engine, Resources};
+
+    struct NoNet;
+    impl Resources for NoNet {
+        fn fetch(&self, _: &str) -> Option<Vec<u8>> {
+            None
+        }
+    }
+
+    fn render(html: &str, w: u32, h: u32) -> tiny_skia::Pixmap {
+        let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
+        Engine::new(&[&fonts]).render(html, w, h, &NoNet)
+    }
+
+    fn rgb(p: &tiny_skia::Pixmap, x: u32, y: u32) -> (u8, u8, u8) {
+        let c = p.pixel(x, y).unwrap();
+        (c.red(), c.green(), c.blue())
+    }
+
+    #[test]
+    fn corner_gradients_follow_the_box_shape() {
+        // to top right: the top-left and bottom-right corners sit on the 50 % line
+        let p = render(
+            "<body style='margin:0'><div style='width:200px;height:50px;\
+             background:linear-gradient(to top right, #f00, #00f)'></div>",
+            200,
+            50,
+        );
+        let (a, b) = (rgb(&p, 0, 0), rgb(&p, 199, 49));
+        assert!(
+            a.0.abs_diff(b.0) <= 8 && a.2.abs_diff(b.2) <= 8,
+            "{a:?} {b:?}"
+        );
+    }
+
+    #[test]
+    fn a_gradient_tile_larger_than_the_box_keeps_its_size() {
+        let p = render(
+            "<body style='margin:0'><div style='width:100px;height:20px;\
+             background:linear-gradient(to right, #f00, #00f) no-repeat;\
+             background-size:200px 20px'></div>",
+            100,
+            20,
+        );
+        // the box shows the tile's left half: its right edge is halfway, not blue
+        let (r, _, b) = rgb(&p, 99, 10);
+        assert!(r > 100 && b < 160, "{r} {b}");
+    }
+
+    #[test]
+    fn text_is_cut_by_an_overflow_clip() {
+        let p = render(
+            "<body style='margin:0;background:#fff'><div style='width:20px;height:20px;\
+             overflow:hidden;font-size:40px;color:#000'>MMMMMMMM</div>",
+            200,
+            60,
+        );
+        for y in 0..60 {
+            for x in 24..200 {
+                assert_eq!(rgb(&p, x, y), (255, 255, 255), "({x}, {y})");
+            }
+        }
+    }
+}
