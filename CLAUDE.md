@@ -7,8 +7,10 @@
   `triage-ci` (a red check), `release-notes` (a version bump), `ui-change` and
   `ui-copy` (the interface and its words), `bench`, `arakun-artifacts`, `arakun-brand`.
 - **SuperMatt** (`svyatov/supermatt`, pinned in `.claude/settings.json`) adds the
-  engineering skills as `/supermatt:<name>`: `/supermatt:ask-supermatt` says which one
-  fits. Accept the plugin when Claude Code offers it, and turn off the
+  engineering skills as `/supermatt:<name>`. **Pick one with the `pick-skill` skill
+  at the start of every task and at each phase boundary**: it reads the
+  `ask-supermatt` router (which only a person can type) and runs the skill or gives
+  the user its command. Accept the plugin when Claude Code offers it, and turn off the
   `mattpocock-skills` plugin it replaces. Update it by bumping the `ref` in a pull
   request. Where a SuperMatt skill and a skill in `.claude/skills` do the same job,
   such as `ship-pr`, use ours.
