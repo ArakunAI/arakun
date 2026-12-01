@@ -222,9 +222,13 @@ fn subprocess_path() -> Option<PathBuf> {
 fn subprocess_path() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
+/// Linux: `/proc/self/exe`, which each child resolves to the image it was forked from.
+/// Left to itself Chromium runs the path that link reads as, and after an update has
+/// replaced the binary that path ends in " (deleted)": the zygote cannot start and
+/// Chromium aborts the whole process.
 #[cfg(target_os = "linux")]
 fn subprocess_path() -> Option<PathBuf> {
-    None
+    Some(PathBuf::from("/proc/self/exe"))
 }
 
 /// Whether Chromium's user-namespace sandbox can start. The same test Chromium makes
