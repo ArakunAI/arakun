@@ -347,15 +347,22 @@ rotations and approvals from then on.
 
 ## Membership log
 
-The Worker stores, checks and serves the log (below). Arakun clients do not sign
-or check it yet ([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they
-do, the rules above hold and the server's rows are all there is.
+The Worker stores, checks and serves the log (below). Arakun clients start every
+new team on the log, and sign every membership change on a team that has one; a
+team made before the log has none, and its changes go without an entry. Clients
+keep no head yet: before each change they read the whole log, replay it and sign
+the next entry, and on a `409` they read it again and sign again if another
+change came in between. They do not yet check the log before they trust a
+member, a role or a sender
+([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they do, the rules
+above hold and the server's rows are all there is. The client rules below, from
+trusting what the log supports to keeping a head, are what #373 brings.
 
 Each team keeps a log of who is in it and with which role. Every change to that is
 an entry signed by a device, and every entry chains to the one before it. A
-client replays the log from the team's start and trusts a member, a role or a
-member's first device only when the log supports it, so a server cannot add one
-on its own.
+client that checks the log replays it from the team's start and trusts a member,
+a role or a member's first device only when the log supports it, so a server
+cannot add one on its own.
 
 An entry:
 
@@ -409,10 +416,11 @@ The 25-member cap does not bound the log: every role change, and every member wh
 leaves and comes back, adds an entry. So a team's log holds at most 10,000
 entries, and a change that would add one more is refused (`409`) until a later
 version adds checkpoints signed by an owner. An entry is about 400 bytes, so a
-full log is about 4 MB. A client reads it in pages of entries after a `seq`, keeps
-the state it replayed with the pinned head, and reads only what came after that
-head. Only a client that joins, or one that lost its local state, replays the
-whole log.
+full log is about 4 MB. A client reads it in pages of entries after a `seq`. A
+client that checks the log keeps the state it replayed with the pinned head, and
+reads only what came after that head; only one that joins, or one that lost its
+local state, replays the whole log. Until clients keep a head, they replay the
+whole log before every change (above).
 
 Devices stay outside the log. A member's later devices chain to the first device
 the log pinned, as before; revoking a device
