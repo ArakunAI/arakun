@@ -15,5 +15,5 @@ ArakunHQ/arakun.
 When a skill mentions a role (for example "apply the AFK-ready triage label"), add the
 label from this table with `addLabels`, so the issue keeps its type and `area:` labels.
 
-These labels sit next to the labels AGENTS.md requires (one type, one `area:`); they
-never replace them. A `wontfix` issue also moves to the Canceled status.
+These labels sit next to the labels [issue-tracker.md](issue-tracker.md) requires
+(one type, one `area:`); they never replace them. A `wontfix` issue also moves to the Canceled status.

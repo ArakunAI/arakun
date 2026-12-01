@@ -1,1 +1,24 @@
 @AGENTS.md
+
+## Claude Code
+
+- **Skills** in `.claude/skills` carry the steps for the common tasks; use them:
+  `ship-pr` (checks, draft, wait, ready), `stack-pr` (stacked pull requests),
+  `triage-ci` (a red check), `release-notes` (a version bump), `ui-change` and
+  `ui-copy` (the interface and its words), `bench`, `arakun-artifacts`, `arakun-brand`.
+- **On the web**, `.claude/settings.json` runs `tools/setup-dev.sh` when the session
+  starts; its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in Linear (Arakun team), synced both ways with GitHub issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), next to the type and `area:` labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repository root, made when first needed. See `docs/agents/domain.md`.
