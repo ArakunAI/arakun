@@ -258,10 +258,28 @@ pub struct TeamDetail {
     pub rotation_pending: bool,
     pub members: Vec<MemberRow>,
     pub channels: Vec<ChannelRow>,
-    /// The newest entry of the team's log, as the server says; `None` for a
-    /// team without one, or from a Worker from before the log.
-    #[serde(default)]
-    pub log_head: Option<log::Head>,
+    /// The membership log's newest entry: `Some(None)` for a team made
+    /// before the log, `None` from a Worker that does not keep logs.
+    #[serde(default, deserialize_with = "present")]
+    pub log_head: Option<Option<log::Head>>,
+}
+
+impl TeamDetail {
+    /// The log's head as the server tells it: `None` both for a team without
+    /// a log and from a Worker that keeps none.
+    pub fn told_head(&self) -> Option<&log::Head> {
+        self.log_head.as_ref().and_then(Option::as_ref)
+    }
+}
+
+/// A field that is there, `null` or not: [`TeamDetail::log_head`] tells a
+/// `null` apart from a field the server leaves out.
+fn present<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(d).map(Some)
 }
 
 /// `GET /teams/<id>/log`: entries oldest first, and every device of each
@@ -569,6 +587,13 @@ impl Call<'_> {
         };
         let (status, body) = self.send("GET", &path, None, LOG_LIMIT)?;
         json(status, &body)
+    }
+
+    /// `POST /teams/<id>/log`: moves a team made before the log onto it with
+    /// the entries an owner signed for its members as they are now.
+    pub fn start_log(&self, team_id: &str, entries: &[Entry]) -> Result<log::Head, ApiError> {
+        let path = format!("/teams/{team_id}/log");
+        self.post("POST", &path, serde_json::json!({ "entries": entries }))
     }
 
     pub fn teams(&self) -> Result<Vec<TeamRow>, ApiError> {
@@ -950,6 +975,26 @@ pub(super) use crate::cloud::ipv4_first;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_team_without_a_log_is_told_apart_from_a_server_without_logs() {
+        let detail = |head: &str| {
+            let json = format!(
+                r#"{{"team_id":"T","name":"n","epoch":1,"roster_epoch":null,
+                "rotation_pending":false,"members":[],"channels":[]{head}}}"#
+            );
+            serde_json::from_str::<TeamDetail>(&json).unwrap().log_head
+        };
+        assert_eq!(detail(""), None);
+        assert_eq!(detail(r#","log_head":null"#), Some(None));
+        assert_eq!(
+            detail(r#","log_head":{"seq":3,"hash":"h"}"#),
+            Some(Some(log::Head {
+                seq: 3,
+                hash: "h".into()
+            }))
+        );
+    }
 
     #[test]
     fn a_new_team_must_keep_the_id_its_create_entry_signed() {

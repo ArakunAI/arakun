@@ -2762,6 +2762,102 @@ impl Hub {
         );
     }
 
+    /// Whether `team_id` was made before the membership log and has none
+    /// yet. `false` too while it is not read, or the Worker keeps no logs.
+    pub fn unsigned(&self, team_id: &str) -> bool {
+        self.team
+            .get(team_id)
+            .is_some_and(|t| t.detail.log_head == Some(None))
+    }
+
+    /// The members of a team made before the log, each with the first device
+    /// the log would pin for them: `None` when none of their devices checks
+    /// out, or this user marked it as not matching.
+    pub fn unsigned_roster(&self, team_id: &str) -> Vec<(MemberRow, Option<DeviceRow>)> {
+        let Some(t) = self.team.get(team_id) else {
+            return Vec::new();
+        };
+        t.detail
+            .members
+            .iter()
+            .map(|m| {
+                let trusted = t.devices.get(&m.github_id).map_or(&[][..], Vec::as_slice);
+                let first = trusted
+                    .iter()
+                    .find(|d| d.endorsed_by.is_none())
+                    .filter(|d| {
+                        !self.kept.mismatched(&d.device_id) && !t.untrusted.contains(&m.login)
+                    })
+                    .cloned();
+                (m.clone(), first)
+            })
+            .collect()
+    }
+
+    /// Moves a team made before the log onto it: signs its members, roles
+    /// and first devices as `reviewed`, what the owner saw on the review
+    /// page, and only while that is still what the team has.
+    pub(super) fn sign_log(
+        &mut self,
+        team_id: &str,
+        scope: Roster,
+        reviewed: &[(MemberRow, Option<DeviceRow>)],
+        cx: &mut Context<Self>,
+    ) {
+        let busy = format!("log:{team_id}");
+        let me = self.github_id();
+        let owner = self
+            .team
+            .get(team_id)
+            .is_some_and(|t| t.role == Role::Owner);
+        if !owner
+            || !self.unsigned(team_id)
+            || self.roster(team_id) != Some(scope)
+            || self.unsigned_roster(team_id) != reviewed
+            || self.busy.contains(&busy)
+        {
+            return;
+        }
+        let Some(roster) = reviewed
+            .iter()
+            .map(|(m, d)| {
+                d.as_ref().map(|d| log::Reviewed {
+                    github_id: m.github_id,
+                    role: m.role,
+                    first_device: FirstDevice::of(d),
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        self.busy.insert(busy.clone());
+        let team_id = team_id.to_string();
+        self.run(
+            cx,
+            move |net| {
+                let entries = log::start(&team_id, &net.local.device, me, &roster)?;
+                net.call().start_log(&team_id, &entries)
+            },
+            move |hub, result, cx| {
+                hub.busy.remove(&busy);
+                match result {
+                    Ok(_) => {}
+                    Err(ApiError::Status(409, _)) => {
+                        hub.error = Some(
+                            "The team's members changed while you signed. Review them again."
+                                .into(),
+                        )
+                    }
+                    Err(e) => {
+                        hub.error = Some(format!("Could not sign the team's membership: {e}"))
+                    }
+                }
+                hub.refresh(cx);
+            },
+        );
+    }
+
     /// Sends again the messages refused for a retired key, sealed with the
     /// key the team has now, once that key is newer than theirs. Until then
     /// they stay as they are, with their Send again.
@@ -5256,16 +5352,16 @@ fn read_team(
 ) -> Result<TeamRead, ApiError> {
     let call = net.call();
     let mut detail = call.team(team_id)?;
-    let mut log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+    let mut log = net.log(team_id, pinned, Some(detail.told_head()))?;
     // A change between the two reads: both again, so an honest server's rows
     // match the log and no one shows as untrusted for a moment. A server that
     // never agrees gets the log's word all the same.
     for _ in 1..TEAM_READS {
-        if log.state.head().is_none() || detail.log_head.as_ref() == log.state.head() {
+        if log.state.head().is_none() || detail.told_head() == log.state.head() {
             break;
         }
         detail = call.team(team_id)?;
-        log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+        log = net.log(team_id, pinned, Some(detail.told_head()))?;
     }
     let (detail, unlogged) = members_in_log(detail, &log.state);
     let ids: Vec<u64> = detail.members.iter().map(|m| m.github_id).collect();
@@ -6687,6 +6783,7 @@ mod tests {
 
     /// Two members against a real Teams Worker, through the same calls and
     /// crypto the hub makes: create a team with its first key and a channel,
+    /// move a team made without a log onto it,
     /// invite, accept, approve with sealed keys, chat both ways over the
     /// sockets with a reply while the team's stream tells the heads, read the
     /// history, then remove and rotate.
@@ -6737,6 +6834,26 @@ mod tests {
         .unwrap();
         let team = a.call().create_team("E2E", Some(&start)).unwrap();
         assert_eq!(team, start.team_id);
+        assert!(matches!(
+            a.call().team(&team).unwrap().log_head,
+            Some(Some(_))
+        ));
+
+        // A team made as before the log has none, until its owner signs it.
+        let v1 = a.call().create_team("E2E v1", None).unwrap();
+        assert_eq!(a.call().team(&v1).unwrap().log_head, Some(None));
+        let roster = [log::Reviewed {
+            github_id: ma.github_id,
+            role: Role::Owner,
+            first_device: first_device(&mine).unwrap(),
+        }];
+        let entries = log::start(&v1, &a.local.device, ma.github_id, &roster).unwrap();
+        let head = a.call().start_log(&v1, &entries).unwrap();
+        assert_eq!(a.call().team(&v1).unwrap().log_head, Some(Some(head)));
+        assert!(matches!(
+            a.call().start_log(&v1, &entries),
+            Err(ApiError::Status(409, _))
+        ));
         let key = crypto::new_team_key();
         let envelopes = seal_all(&a, &team, &[(1, key)], &mine).unwrap();
         assert!(!a.call().put_envelopes(&team, 0, 1, &envelopes).unwrap());
