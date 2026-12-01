@@ -1168,4 +1168,21 @@ mod tests {
         assert!(table[0] > 0., "{table:?}");
         assert!(table[3] >= div[3] - 1., "{table:?} {div:?}");
     }
+
+    #[test]
+    fn sub_and_sup_leave_the_baseline() {
+        let geo = geometry_of(
+            "<body style=margin:0><p style='margin:0;font-size:20px'>a<span>b</span><sub>c</sub><sup>d</sup></p>",
+            400,
+            200,
+        );
+        let (span, sub, sup) = (
+            rect(&geo, "span", 0),
+            rect(&geo, "sub", 0),
+            rect(&geo, "sup", 0),
+        );
+        // Both are smaller than the span, so on the baseline their tops would sit lower.
+        assert!(sub[1] > span[1] + 4., "{sub:?} {span:?}");
+        assert!(sup[1] < span[1], "{sup:?} {span:?}");
+    }
 }

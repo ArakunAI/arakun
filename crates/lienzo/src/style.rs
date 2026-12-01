@@ -1101,7 +1101,8 @@ pub struct Computed {
     pub list_style_none: bool,
     /// quotes: open and close strings of the first level (None: auto)
     pub quotes: Option<(String, String)>,
-    /// vertical-align as a length or percentage shift (keywords other than baseline: None)
+    /// vertical-align as a length or percentage shift; sub and super resolve to px, other
+    /// keywords to None
     pub vertical_align: Option<Len>,
     /// custom properties: the element's own over its parent's, shared
     pub vars: std::sync::Arc<Vars>,
@@ -2296,10 +2297,13 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
                 c.vertical_align = parent.vertical_align;
                 c.cell_valign = parent.cell_valign;
             } else {
-                c.vertical_align = if v == "baseline" {
-                    None
-                } else {
-                    len(v).filter(|l| *l != Len::Auto)
+                // Blink shifts sub and super by a fraction of the parent's font size
+                // (InlineBoxState), so they resolve to a length here, where the parent is known.
+                c.vertical_align = match v {
+                    "baseline" => None,
+                    "sub" => Some(Len::Px(-(parent.font_size / 5. + 1.))),
+                    "super" => Some(Len::Px(parent.font_size / 3. + 1.)),
+                    _ => len(v).filter(|l| *l != Len::Auto),
                 };
                 c.cell_valign = match v {
                     "middle" => 1,
