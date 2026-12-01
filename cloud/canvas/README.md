@@ -41,23 +41,29 @@ Every route but `GET /assets/…` needs `Authorization: Bearer <Arakun session>`
 account with the `canvas` flag or on the allowlist (see [Who gets in](#who-gets-in)). JSON
 in and out, compact. Errors are `{"error":{"code","message",…}}`.
 
-| Route                                                                 | What it does                                                                                                         |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `GET /canvases`                                                       | canvases the caller has a role on: id, name, frames, pages, bytes, seq, role                                         |
-| `POST /canvases` `{name, id?}`                                        | create one (with a first page); answers its state                                                                    |
-| `GET /canvases/:id`                                                   | seq, pages, frame index, components, tokens, themes, guidelines, decisions, web fonts                                |
-| `DELETE /canvases/:id`                                                | owner only; deletes it for good after a last snapshot (see below)                                                    |
-| `GET /canvases/:id/frames?ids=a,b,…`                                  | up to 100 frames' sources at once: `{frames:[{id, kind, rev, source}]}`; unknown ids are left out                    |
-| `GET /canvases/:id/components/:idOrName`                              | a component with its source, signature, description, usage, code and frame                                           |
-| `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; 409 on conflict, 404 when an op names a missing frame, page or component, 410 while the canvas is being deleted, 422 on any other bad op (with its `index`) |
-| `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                                                |
-| `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                                     |
-| `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2; no body is an unlabelled one, a body that is not `{label?}` is a 400               |
-| `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML; 409 `ambiguous` (with the canvases) when, without `canvas`, the id is in more than one |
-| `POST /assets[?name=N]`                                               | upload the body with its `Content-Type`; `{hash, path, url, type, bytes, deduped}`                                   |
-| `GET /assets/:sha256[.ext]`                                           | the file; no session, immutable                                                                                      |
-| `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` (with the canvases) while any canvas mentions the hash                               |
-| `POST /import` `{bundle, replace?}` / `{append: id, bundle:{frames}}` | load a canvas (see `src/bundle.ts`); at most 32 MiB and 2000 frames a request, more goes in `append` parts       |
+| Route                                                                 | What it does                                                                                      |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /canvases`                                                       | canvases the caller has a role on: id, name, frames, pages, bytes, seq, role                      |
+| `POST /canvases` `{name, id?}`                                        | create one (with a first page); answers its state                                                 |
+| `GET /canvases/:id`                                                   | seq, pages, frame index, components, tokens, themes, guidelines, decisions, web fonts             |
+| `DELETE /canvases/:id`                                                | owner only; deletes it for good after a last snapshot (see below)                                 |
+| `GET /canvases/:id/frames?ids=a,b,…`                                  | up to 100 frames' sources at once: `{frames:[{id, kind, rev, source}]}`; unknown ids are left out |
+| `GET /canvases/:id/components/:idOrName`                              | a component with its source, signature, description, usage, code and frame                        |
+| `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; errors below                             |
+| `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                             |
+| `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                  |
+| `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2; no body for no label                                             |
+| `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML; 409 `ambiguous` in several canvases       |
+| `POST /assets[?name=N]`                                               | upload the body with its `Content-Type`; `{hash, path, url, type, bytes, deduped}`                |
+| `GET /assets/:sha256[.ext]`                                           | the file; no session, immutable                                                                   |
+| `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` (with the canvases) while any canvas mentions the hash            |
+| `POST /import` `{bundle, replace?}` / `{append: id, bundle:{frames}}` | load a canvas (see `src/bundle.ts`); at most 32 MiB and 2000 frames a request                     |
+
+`POST /canvases/:id/ops` answers 409 on a conflict, 404 when an op names a frame, page or
+component that is not there, 410 while the canvas is being deleted and 422 for any other
+bad op, each with the op's `index`. A frame id is unique only within its canvas: without
+`?canvas=`, `GET /frames/:id` answers 409 `ambiguous`, with the canvases, when the caller
+has it in more than one. A bigger import goes in `append` parts.
 
 ### Deleting
 
