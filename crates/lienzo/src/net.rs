@@ -164,10 +164,11 @@ fn httpdate(s: &str) -> Option<u64> {
 /// still served.
 pub fn fetch(dir: &Path, url: &str) -> Option<Fetched> {
     // validated moments ago (by `prefetch`, for this same page load): no need to ask again
+    let key = (dir.to_path_buf(), url.to_string());
     if let Some(f) = recent()
         .lock()
         .unwrap()
-        .get(url)
+        .get(&key)
         .filter(|r| r.0.elapsed() < RECENT)
         .map(|r| r.1.clone())
     {
@@ -177,21 +178,26 @@ pub fn fetch(dir: &Path, url: &str) -> Option<Fetched> {
             fresh: true,
         });
     }
-    let r = fetch_uncached(dir, url);
-    recent().lock().unwrap().insert(
-        url.to_string(),
-        (
-            std::time::Instant::now(),
-            r.as_ref().map(|f| (f.body.clone(), f.url.clone())),
-        ),
-    );
+    let (r, store) = fetch_uncached(dir, url);
+    // a no-store response is not kept, not even for the page load
+    if store {
+        recent().lock().unwrap().insert(
+            key,
+            (
+                std::time::Instant::now(),
+                r.as_ref().map(|f| (f.body.clone(), f.url.clone())),
+            ),
+        );
+    }
     r
 }
 
 /// How long a validated response is reused without asking: one page load.
 const RECENT: Duration = Duration::from_secs(10);
 
-type Recent = std::collections::HashMap<String, (std::time::Instant, Option<(Vec<u8>, String)>)>;
+/// By cache directory and URL: two caches are two browsers.
+type Recent =
+    std::collections::HashMap<(PathBuf, String), (std::time::Instant, Option<(Vec<u8>, String)>)>;
 
 fn recent() -> &'static std::sync::Mutex<Recent> {
     static R: OnceLock<std::sync::Mutex<Recent>> = OnceLock::new();
@@ -225,7 +231,17 @@ pub fn prefetch(dir: &Path, urls: &[String]) {
     });
 }
 
-fn fetch_uncached(dir: &Path, url: &str) -> Option<Fetched> {
+/// `fetch` without the page-load memo; with whether the response may be kept
+/// (false for `no-store`).
+fn fetch_uncached(dir: &Path, url: &str) -> (Option<Fetched>, bool) {
+    match fetch_http(dir, url) {
+        Some((f, store)) => (f, store),
+        None => (None, true),
+    }
+}
+
+/// The HTTP cache and the network; None on a body read error.
+fn fetch_http(dir: &Path, url: &str) -> Option<(Option<Fetched>, bool)> {
     let path: PathBuf = dir.join(key(url));
     let meta_path = path.with_extension("meta");
     let meta = std::fs::read_to_string(&meta_path)
@@ -236,18 +252,17 @@ fn fetch_uncached(dir: &Path, url: &str) -> Option<Fetched> {
         && m.fresh_until > now()
     {
         if m.failed {
-            return None;
+            return Some((None, true));
         }
         if let Some(b) = &body {
-            return Some(Fetched {
-                body: b.clone(),
-                url: if m.url.is_empty() {
-                    url.to_string()
-                } else {
-                    m.url.clone()
-                },
-                fresh: true,
-            });
+            return Some((
+                Some(Fetched {
+                    body: b.clone(),
+                    url: stored_url(m, url),
+                    fresh: true,
+                }),
+                true,
+            ));
         }
     }
     let t = std::time::Instant::now();
@@ -270,13 +285,19 @@ fn fetch_uncached(dir: &Path, url: &str) -> Option<Fetched> {
     }
     let mut res = match res {
         Ok(r) => r,
-        // offline: what we have, stale or not
+        // offline: what we have, stale or not, from where it was redirected to
         Err(_) => {
-            return body.map(|b| Fetched {
-                body: b,
-                url: url.to_string(),
-                fresh: false,
-            });
+            let url = meta
+                .as_ref()
+                .map_or(url.to_string(), |m| stored_url(m, url));
+            return Some((
+                body.map(|b| Fetched {
+                    body: b,
+                    url,
+                    fresh: false,
+                }),
+                true,
+            ));
         }
     };
     let status = res.status().as_u16();
@@ -304,23 +325,29 @@ fn fetch_uncached(dir: &Path, url: &str) -> Option<Fetched> {
             m.etag = etag;
         }
         let _ = std::fs::write(&meta_path, m.write());
-        return Some(Fetched {
-            body: b,
-            url: m.url.clone(),
-            fresh: false,
-        });
+        return Some((
+            Some(Fetched {
+                body: b,
+                url: stored_url(&m, url),
+                fresh: false,
+            }),
+            fresh_for.is_some(),
+        ));
     }
     if status >= 400 {
-        // an error status is remembered for a while (Chrome caches 404s by their headers too)
-        let m = Meta {
-            fresh_until: now() + fresh_for.unwrap_or(0).max(600),
-            url: final_url,
-            failed: true,
-            ..Meta::default()
-        };
-        let _ = std::fs::write(&meta_path, m.write());
-        let _ = std::fs::write(&path, b"");
-        return None;
+        // an error status is remembered for a while (Chrome caches 404s by their headers
+        // too), unless the response says not to store it
+        if let Some(secs) = fresh_for {
+            let m = Meta {
+                fresh_until: now() + secs.max(600),
+                url: final_url,
+                failed: true,
+                ..Meta::default()
+            };
+            let _ = std::fs::write(&meta_path, m.write());
+            let _ = std::fs::write(&path, b"");
+        }
+        return Some((None, fresh_for.is_some()));
     }
     let mut out = Vec::new();
     res.body_mut()
@@ -339,11 +366,23 @@ fn fetch_uncached(dir: &Path, url: &str) -> Option<Fetched> {
         let _ = std::fs::write(&path, &out);
         let _ = std::fs::write(&meta_path, m.write());
     }
-    Some(Fetched {
-        body: out,
-        url: final_url,
-        fresh: false,
-    })
+    Some((
+        Some(Fetched {
+            body: out,
+            url: final_url,
+            fresh: false,
+        }),
+        fresh_for.is_some(),
+    ))
+}
+
+/// Where a stored response came from after redirects.
+fn stored_url(m: &Meta, url: &str) -> String {
+    if m.url.is_empty() {
+        url.to_string()
+    } else {
+        m.url.clone()
+    }
 }
 
 #[cfg(test)]
@@ -370,5 +409,87 @@ mod tests {
             (p.fresh_until, p.etag.as_deref(), p.url.as_str(), p.failed),
             (5, Some("\"a b\""), "https://x/y", false)
         );
+    }
+
+    /// A fresh, empty cache directory for one test.
+    fn temp_cache(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lienzo-net-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A server that answers one connection after another with `responses` (status line
+    /// and headers, then the body), and its base URL.
+    fn serve(responses: Vec<(&'static str, &'static str)>) -> String {
+        use std::io::Write;
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for (head, body) in responses {
+                let Ok((mut c, _)) = l.accept() else { return };
+                let mut req = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match c.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = write!(
+                    c,
+                    "{head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn offline_a_stored_body_keeps_its_redirect_target() {
+        let dir = temp_cache("offline");
+        // nothing listens on port 1
+        let url = "http://127.0.0.1:1/sheet.css";
+        std::fs::write(dir.join(key(url)), b"a{}").unwrap();
+        let m = Meta {
+            url: "https://cdn.example/v2/sheet.css".into(),
+            ..Meta::default()
+        };
+        std::fs::write(dir.join(key(url)).with_extension("meta"), m.write()).unwrap();
+        let f = fetch(&dir, url).unwrap();
+        assert_eq!(
+            (f.body.as_slice(), f.url.as_str()),
+            (&b"a{}"[..], m.url.as_str())
+        );
+    }
+
+    #[test]
+    fn no_store_responses_are_not_kept() {
+        let base = serve(vec![
+            ("HTTP/1.1 404 Not Found\r\nCache-Control: no-store", ""),
+            ("HTTP/1.1 200 OK\r\nCache-Control: no-store", "one"),
+            ("HTTP/1.1 200 OK\r\nCache-Control: no-store", "two"),
+        ]);
+        let dir = temp_cache("no-store");
+        let url = format!("{base}/x");
+        assert!(fetch(&dir, &url).is_none());
+        assert!(!dir.join(key(&url)).with_extension("meta").exists());
+        // neither the error nor the bodies are reused
+        assert_eq!(fetch(&dir, &url).unwrap().body, b"one");
+        assert_eq!(fetch(&dir, &url).unwrap().body, b"two");
+    }
+
+    #[test]
+    fn the_page_load_memo_is_per_cache() {
+        let base = serve(vec![
+            ("HTTP/1.1 200 OK\r\nCache-Control: max-age=0", "one"),
+            ("HTTP/1.1 200 OK\r\nCache-Control: max-age=0", "two"),
+        ]);
+        let url = format!("{base}/y");
+        let (a, b) = (temp_cache("memo-a"), temp_cache("memo-b"));
+        assert_eq!(fetch(&a, &url).unwrap().body, b"one");
+        assert_eq!(fetch(&a, &url).unwrap().body, b"one");
+        assert_eq!(fetch(&b, &url).unwrap().body, b"two");
     }
 }
