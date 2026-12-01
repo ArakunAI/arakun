@@ -1815,7 +1815,7 @@ impl Hub {
                     ));
                 }
                 // Every new team keeps a membership log from its start
-                // (docs/adr/0001-new-teams-start-on-the-membership-log.md).
+                // (docs/adr/0002-new-teams-start-on-the-membership-log.md).
                 let first_device = first_device(&mine).ok_or_else(|| {
                     ApiError::Local("The device directory does not match this device.".into())
                 })?;

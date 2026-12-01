@@ -549,8 +549,8 @@ impl Call<'_> {
             team_id: String,
         }
         let body = with_entry(serde_json::json!({ "name": name }), entry);
-        self.post::<Created>("POST", "/teams", body)
-            .map(|c| c.team_id)
+        let got = self.post::<Created>("POST", "/teams", body)?.team_id;
+        created(entry.map(|e| e.team_id.as_str()), got)
     }
 
     /// `GET /teams/<id>/log`: a page of the membership log, after entry
@@ -917,6 +917,18 @@ fn with_entry(mut body: serde_json::Value, entry: Option<&Entry>) -> serde_json:
     body
 }
 
+/// The ID of a new team, refused when it is not the one its `create` entry
+/// signed: a server from before the log ignores the entry and makes the team
+/// without one, which would leave every later change unsigned.
+fn created(signed: Option<&str>, team_id: String) -> Result<String, ApiError> {
+    match signed {
+        Some(id) if id != team_id => Err(ApiError::Local(
+            "The server made the team without a membership log. Ask its admin to update it.".into(),
+        )),
+        _ => Ok(team_id),
+    }
+}
+
 fn agent() -> &'static ureq::Agent {
     crate::cloud::http()
 }
@@ -931,6 +943,16 @@ pub(super) use crate::cloud::ipv4_first;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_team_must_keep_the_id_its_create_entry_signed() {
+        assert_eq!(created(Some("T1"), "T1".into()), Ok("T1".into()));
+        assert!(matches!(
+            created(Some("T1"), "T2".into()),
+            Err(ApiError::Local(_))
+        ));
+        assert_eq!(created(None, "T2".into()), Ok("T2".into()));
+    }
 
     #[test]
     fn event_sockets_are_at_the_servers_address() {
