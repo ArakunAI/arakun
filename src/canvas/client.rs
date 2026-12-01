@@ -63,6 +63,9 @@ pub enum Error {
         message: String,
         tries: u32,
     },
+    /// A 5xx other than 503 to a batch, which is not retried: the server may have
+    /// applied it before it failed.
+    Unsure { status: u16, message: String },
     /// The request never got an answer.
     Network(String),
     /// An answer this client does not understand.
@@ -122,9 +125,18 @@ impl fmt::Display for Error {
                 status,
                 message,
                 tries,
-            } => write!(
+            } => {
+                write!(f, "the canvas server answered {status} ({message})")?;
+                if *tries > 1 {
+                    write!(f, " {tries} times")?;
+                }
+                write!(f, "; try again in a minute")
+            }
+            Error::Unsure { status, message } => write!(
                 f,
-                "the canvas server answered {status} ({message}) {tries} times; try again in a minute"
+                "the canvas server answered {status} ({message}), and the batch may have been \
+                 applied; read the canvas again with `arakun canvas show` or `cat` before \
+                 re-running"
             ),
             Error::Network(e) => write!(
                 f,
@@ -629,7 +641,16 @@ impl Client {
         let path = format!("/canvases/{}/ops", seg(canvas));
         let (status, bytes) = self.call("POST", &path, &Body::Json(body.to_string()))?;
         if !(200..300).contains(&status) {
-            return Err(error_for(status, &bytes, ops));
+            return Err(match error_for(status, &bytes, ops) {
+                // `call` retries 429 and 503; any other 5xx may have come after the batch
+                // landed, so re-running it blindly could apply it twice.
+                Error::Busy {
+                    status, message, ..
+                } if (500..=599).contains(&status) && status != 503 => {
+                    Error::Unsure { status, message }
+                }
+                e => e,
+            });
         }
         let json = parse(&bytes)?;
         Ok(Answer {
@@ -1016,10 +1037,10 @@ mod tests {
             reply(200, r#"{"seq":1,"results":[]}"#),
         ]);
         let ops = [Op::Delete { frame: "f".into() }];
-        assert!(matches!(
-            client(&url).apply("c", &ops),
-            Err(Error::Busy { tries: 1, .. })
-        ));
+        let e = client(&url).apply("c", &ops).err().unwrap();
+        assert!(matches!(e, Error::Unsure { status: 500, .. }), "{e:?}");
+        let text = e.to_string();
+        assert!(text.contains("may have been applied") && !text.contains("try again"));
         assert_eq!(got.lock().unwrap().len(), 1);
     }
 
