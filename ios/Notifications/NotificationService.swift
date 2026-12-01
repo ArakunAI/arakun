@@ -7,6 +7,9 @@ import UserNotifications
 /// encrypted notice in `e`. Decrypted with this phone's push keys, the
 /// computer's own title and body replace it, grouped by session. When it
 /// does not decrypt, the alert shows as it came.
+///
+/// A notice the computer says can be answered (`ask`) gets buttons, or a
+/// reply field; the app sends what is pressed (Arakun/NoticeAnswers.swift).
 final class NotificationService: UNNotificationServiceExtension {
     override func didReceive(_ request: UNNotificationRequest,
                              withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
@@ -22,8 +25,66 @@ final class NotificationService: UNNotificationServiceExtension {
         if !notice.body.isEmpty { content.body = notice.body }
         content.subtitle = notice.subtitle
         content.threadIdentifier = notice.session
-        // Only what a tap needs stays; the sealed notice goes.
-        content.userInfo = ["session": notice.session, "kind": notice.kind]
-        contentHandler(content)
+        // Only what a tap or a button needs stays; the sealed notice goes.
+        var info: [String: Any] = ["session": notice.session, "kind": notice.kind]
+        guard let ask = notice.ask else {
+            content.userInfo = info
+            return contentHandler(content)
+        }
+        info["ask"] = ask.json
+        content.userInfo = info
+        content.categoryIdentifier = ask.category
+        let show = Show(content: content, handler: contentHandler)
+        Task {
+            await NoticeCategories.add(ask)
+            show.run()
+        }
+    }
+}
+
+/// The finished notice and the handler that shows it, carried into the task
+/// that registers its buttons. Nothing else touches the content after this,
+/// and iOS takes the handler's one call from any thread.
+private struct Show: @unchecked Sendable {
+    let content: UNNotificationContent
+    let handler: (UNNotificationContent) -> Void
+
+    func run() { handler(content) }
+}
+
+/// The notification categories that hold a notice's buttons. iOS takes only
+/// buttons registered before the notice shows, and these depend on what the
+/// computer asks, so each set is registered here as it comes.
+enum NoticeCategories {
+    /// Plenty for the notices on screen at once. Permissions mostly share
+    /// one set of buttons; questions bring their own.
+    static let most = 24
+
+    static func add(_ ask: NoticeAsk) async {
+        let center = UNUserNotificationCenter.current()
+        var all = await center.notificationCategories()
+        if all.contains(where: { $0.identifier == ask.category }) { return }
+        let ours = all.filter { $0.identifier.hasPrefix(NoticeAsk.categoryPrefix) }
+        if ours.count >= most {
+            // The system keeps no order; dropping any old set is the price of a bound.
+            for old in ours.prefix(ours.count - most + 1) { all.remove(old) }
+        }
+        all.insert(UNNotificationCategory(identifier: ask.category, actions: ask.actions.map(action),
+                                          intentIdentifiers: [], options: []))
+        center.setNotificationCategories(all)
+        // The set is written in the background; reading it back waits for it,
+        // so the notice doesn't show before its buttons exist.
+        _ = await center.notificationCategories()
+    }
+
+    static func action(_ a: NoticeAsk.Action) -> UNNotificationAction {
+        var options: UNNotificationActionOptions = []
+        if a.unlock { options.insert(.authenticationRequired) }
+        if a.destructive { options.insert(.destructive) }
+        if a.typed {
+            return UNTextInputNotificationAction(identifier: a.id, title: a.title, options: options,
+                                                 textInputButtonTitle: "Send", textInputPlaceholder: "Your answer")
+        }
+        return UNNotificationAction(identifier: a.id, title: a.title, options: options)
     }
 }

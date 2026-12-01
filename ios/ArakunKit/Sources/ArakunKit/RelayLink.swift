@@ -40,11 +40,15 @@ public final class RelayLink {
 
     /// This app's own name to the relay. It stays the same across reconnects,
     /// so a socket left behind by a network switch is replaced.
-    nonisolated static let page: String = {
+    nonisolated static let page: String = newPage()
+
+    /// A name of its own for a link that must not replace the app's, as one
+    /// that answers from a notice while the app is open.
+    public nonisolated static func newPage() -> String {
         var b = [UInt8](repeating: 0, count: 12)
         _ = SecRandomCopyBytes(kSecRandomDefault, b.count, &b)
         return b.map { String(format: "%02x", $0) }.joined()
-    }()
+    }
 
     private let machine: Machine
     private let key: Data?
@@ -66,12 +70,14 @@ public final class RelayLink {
     private var waiting: [Int: CheckedContinuation<Reply, Error>] = [:]
 
     /// A link to `machine`, one of the account's computers as `/machines`
-    /// lists it, on the relay at `base`.
-    public init(machine: Machine, base: URL, session: SessionToken, onEvent: @escaping (Event) -> Void) {
+    /// lists it, on the relay at `base`. `page` names this link to the relay;
+    /// the app's own name unless given.
+    public init(machine: Machine, base: URL, session: SessionToken, page: String = RelayLink.page,
+                onEvent: @escaping (Event) -> Void) {
         self.machine = machine
         self.onEvent = onEvent
         key = machine.trustedKey
-        request = RelayLink.socketRequest(base: base, label: machine.label, page: RelayLink.page, session: session)
+        request = RelayLink.socketRequest(base: base, label: machine.label, page: page, session: session)
         accountHost = base.host ?? base.absoluteString
     }
 
