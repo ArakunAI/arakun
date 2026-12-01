@@ -1368,6 +1368,31 @@ impl SettingsDialog {
         query.is_empty() || s.matches_itself(query)
     }
 
+    /// Language: the system's, or one this build has, each in its own name.
+    /// It applies at once: every window draws again with the new words.
+    fn language_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = crate::l10n::choice();
+        let choices = std::iter::once(None).chain(crate::l10n::languages().into_iter().map(Some));
+        let mut seg = ui::segmented();
+        for (i, tag) in choices.enumerate() {
+            let label: SharedString = match &tag {
+                None => crate::t!("settings-language-system"),
+                Some(tag) => crate::l10n::name(tag).into(),
+            };
+            let on = tag == chosen;
+            seg = seg.child(
+                ui::segment((reg::entry(Id::Language).key, i), None, label, on).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        let saving = crate::l10n::set_choice(tag.clone());
+                        this.watch_save(Id::Language, saving, cx);
+                        cx.refresh_windows();
+                    }),
+                ),
+            );
+        }
+        self.with_save_error(Id::Language, reg_row(Id::Language, seg))
+    }
+
     /// A registry switch, as the palette turns it too.
     fn switch_row(&self, id: Id, cx: &mut Context<Self>) -> AnyElement {
         self.switch_row_hint(id, reg::entry(id).hint, cx)
@@ -1441,8 +1466,8 @@ impl SettingsDialog {
     /// The card of `rows`, under the registry's caption for the first, with
     /// only the rows the search leaves. `None` when it leaves none.
     fn card(query: &str, rows: Vec<(Id, AnyElement)>) -> Option<AnyElement> {
-        let caption = reg::entry(rows.first()?.0).card;
-        Self::card_titled(caption, query, rows)
+        let caption = reg::entry(rows.first()?.0).card.get();
+        Self::card_titled(&caption, query, rows)
     }
 
     fn card_titled(caption: &str, query: &str, rows: Vec<(Id, AnyElement)>) -> Option<AnyElement> {
@@ -1568,13 +1593,14 @@ impl SettingsDialog {
                 let links = self.switch_row_hint(
                     Id::LinksInArakun,
                     if crate::browser::ENABLED {
-                        reg::entry(Id::LinksInArakun).hint
+                        reg::entry(Id::LinksInArakun).hint.get()
                     } else {
-                        "This build has no browser tabs, so leave it off: links then open in your own browser."
+                        "This build has no browser tabs, so leave it off: links then open in your own browser.".into()
                     },
                     cx,
                 );
                 stack_cards(vec![
+                    Self::card(&q, vec![(Id::Language, self.language_row(cx))]),
                     Self::card(&q, vec![(Id::Arcade, self.switch_row(Id::Arcade, cx))]),
                     Self::card(&q, island),
                     Self::card(&q, vec![(Id::Background, self.switch_row(Id::Background, cx))]),
@@ -2311,7 +2337,7 @@ impl SettingsDialog {
             .into_any_element();
         let zoom = {
             let pct = crate::ui_zoom::pct();
-            let step = |id: &'static str, icon: &'static str, label: &'static str, steps: i32| {
+            let step = |id: &'static str, icon: &'static str, label: SharedString, steps: i32| {
                 let to = crate::ui_zoom::next(pct, steps);
                 ui::icon_button(id, icon, 13., label)
                     .when(to != pct, |b| {
@@ -2329,7 +2355,12 @@ impl SettingsDialog {
                     .flex_none()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .child(step("set-zoom-out", "minus-sign", "Zoom out", -1))
+                    .child(step(
+                        "set-zoom-out",
+                        "minus-sign",
+                        crate::t!("settings-zoom-out"),
+                        -1,
+                    ))
                     .child(
                         div()
                             .w(px(44.))
@@ -2337,15 +2368,25 @@ impl SettingsDialog {
                             .text_size(px(ui::TEXT_SM))
                             .child(format!("{pct}%")),
                     )
-                    .child(step("set-zoom-in", "add01", "Zoom in", 1))
+                    .child(step(
+                        "set-zoom-in",
+                        "add01",
+                        crate::t!("settings-zoom-in"),
+                        1,
+                    ))
                     .child(
-                        ui::button("set-zoom-reset", "Reset", ButtonKind::Ghost, pct != 100)
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                if pct != 100 {
-                                    cx.emit(SettingsEvent::Zoom(100));
-                                    cx.notify();
-                                }
-                            })),
+                        ui::button(
+                            "set-zoom-reset",
+                            crate::t!("settings-zoom-reset"),
+                            ButtonKind::Ghost,
+                            pct != 100,
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            if pct != 100 {
+                                cx.emit(SettingsEvent::Zoom(100));
+                                cx.notify();
+                            }
+                        })),
                     ),
             )
         };
@@ -2631,14 +2672,14 @@ impl SettingsDialog {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(8.))
-                .child(ui::overline(reg::entry(Id::TabsPreset).card).px(crate::ui::sp(4.)))
+                .child(ui::overline(&reg::entry(Id::TabsPreset).card.get()).px(crate::ui::sp(4.)))
                 .when(presets, |d| {
                     d.child(
                         div()
                             .px(crate::ui::sp(4.))
                             .text_size(px(ui::TEXT_SM))
                             .text_color(theme::text_subtle())
-                            .child(reg::entry(Id::TabsPreset).hint),
+                            .child(reg::entry(Id::TabsPreset).hint.get()),
                     )
                     .child(tiles)
                 })
@@ -2759,15 +2800,17 @@ impl SettingsDialog {
                         .on_click(cx.listener(|this, _, _, cx| this.remove_key(cx))),
                 )
             });
-        let key_hint = match self.voice_key {
-            None => "Checking the system keyring…",
-            Some(true) => "Saved in the system keyring. Paste a new one and Save to replace it.",
-            Some(false) => reg::entry(Id::VoiceKey).hint,
+        let key_hint: SharedString = match self.voice_key {
+            None => "Checking the system keyring…".into(),
+            Some(true) => {
+                "Saved in the system keyring. Paste a new one and Save to replace it.".into()
+            }
+            Some(false) => reg::entry(Id::VoiceKey).hint.get(),
         };
-        let id_hint = if typed_id.is_empty() || id_ok {
-            reg::entry(Id::VoiceName).hint
+        let id_hint: SharedString = if typed_id.is_empty() || id_ok {
+            reg::entry(Id::VoiceName).hint.get()
         } else {
-            "A voice ID is only letters and digits."
+            "A voice ID is only letters and digits.".into()
         };
 
         let tone = self.voice.tone;

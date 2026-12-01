@@ -1306,6 +1306,16 @@ follows macOS's Reduce motion, GNOME's Animations switch or Windows' Animation e
 and picks up a change when Arakun's window comes to the front; On and Off ignore the
 system. The choice is kept in `state.json` as `reduce_motion`.
 
+Settings › General › Language picks the language of the interface: Same as the system
+(the default) or one of the languages this build ships, each listed in its own name.
+Same as the system uses the computer's language when Arakun ships it, and English
+otherwise. A change applies at once, without a restart. Agents, logs, the command line
+and git stay in English. Only part of the interface is translated so far; the rest shows
+in English. A development build also lists Pseudo (en-XA), English with accented letters
+and about a third more text in brackets, to find text that is cut off or not yet
+translated. The choice is kept in `settings.json` as `general.language`. Translations
+come from volunteers on Crowdin (see `docs/adr/0003-localization.md`).
+
 - **Colors.** Mode draws the color scheme on black or on a white background with dark text.
   There are built-in color schemes (Arakun Black, the default, then Calma, Arakun Night,
   Graphite, Midnight, Forest, Rosé). Only the center of the window is a sheet; the

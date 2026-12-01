@@ -27,6 +27,7 @@ pub mod host;
 pub mod housekeep;
 pub mod input;
 pub mod island;
+pub mod l10n;
 pub mod linear;
 pub mod mascot;
 pub mod model;

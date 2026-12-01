@@ -4,6 +4,7 @@
 //! names, so the two can't disagree.
 
 use crate::agent::AgentKind;
+use crate::l10n::Text::{self, Plain};
 use crate::settings::{Forced, Saving};
 
 /// Where a section sits in the list: Arakun's own settings, then the agents'.
@@ -216,6 +217,7 @@ impl Section {
 /// One row of the dialog. The variants are named after what the row sets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Id {
+    Language,
     Arcade,
     Island,
     Background,
@@ -291,13 +293,13 @@ pub struct Entry {
     pub id: Id,
     /// The element id of its row, and the palette row's id after `setting:`.
     pub key: &'static str,
-    pub label: &'static str,
+    pub label: Text,
     /// The hint under the label. A few rows say more, or less, as things
     /// change; this is what the search and the palette read.
-    pub hint: &'static str,
+    pub hint: Text,
     pub section: Section,
     /// The caption of the card it is in.
-    pub card: &'static str,
+    pub card: Text,
     /// Words the search matches besides the label, hint and card.
     pub keywords: &'static str,
     /// Set for a plain switch, which the palette turns on and off in place.
@@ -308,13 +310,20 @@ pub struct Entry {
 impl Entry {
     /// "Settings › General › Dynamic Island": where the row is.
     pub fn path(&self) -> String {
-        format!("Settings › {} › {}", self.section.title(), self.card)
+        format!("Settings › {} › {}", self.section.title(), self.card.get())
     }
 
+    /// In the language in use or in English, so an English word still finds
+    /// a translated row.
     pub fn matches(&self, query: &str) -> bool {
+        let words = |f: fn(Text) -> gpui::SharedString| {
+            format!("{} {} {}", f(self.label), f(self.hint), f(self.card))
+        };
         let text = format!(
-            "{} {} {} {}",
-            self.label, self.hint, self.card, self.keywords
+            "{} {} {}",
+            words(Text::get),
+            words(Text::english),
+            self.keywords
         )
         .to_lowercase();
         words_in(query, &text)
@@ -427,42 +436,59 @@ const fn sw_env(
 pub static ALL: &[Entry] = &[
     // General
     Entry {
+        id: Id::Language,
+        key: "set-language",
+        label: Text::Key("settings-language-title"),
+        hint: Text::Key("settings-language-description"),
+        section: S::General,
+        card: Text::Key("settings-language-title"),
+        // English words, so the setting is found from the English search too.
+        keywords: "language locale translation translate english interface",
+        switch: None,
+    },
+    Entry {
         id: Id::Arcade,
         key: "set-arcade",
-        label: "Raccoon animation",
-        hint: "Follows the cursor and acts out what agents do. Off, it holds still.",
+        label: Plain("Raccoon animation"),
+        hint: Plain("Follows the cursor and acts out what agents do. Off, it holds still."),
         section: S::General,
-        card: "Raccoon",
+        card: Plain("Raccoon"),
         keywords: "mascot animated motion arcade",
         switch: sw(crate::mascot::chosen, set_animated),
     },
     Entry {
         id: Id::Island,
         key: "set-island",
-        label: "Dynamic Island",
-        hint: "What every agent is doing, at the top of the screen, and a card when one finishes, needs you or fails. On Linux it needs Wayland.",
+        label: Plain("Dynamic Island"),
+        hint: Plain(
+            "What every agent is doing, at the top of the screen, and a card when one finishes, needs you or fails. On Linux it needs Wayland.",
+        ),
         section: S::General,
-        card: "Dynamic Island",
+        card: Plain("Dynamic Island"),
         keywords: "notch top bar overlay agents alerts notices wake word voice microphone",
         switch: sw(crate::island::enabled, set_island),
     },
     Entry {
         id: Id::Background,
         key: "set-background",
-        label: "Keep running in the background",
-        hint: "Closing the window hides it; agents, terminals and the island go on. Run arakun to bring it back, arakun quit to quit.",
+        label: Plain("Keep running in the background"),
+        hint: Plain(
+            "Closing the window hides it; agents, terminals and the island go on. Run arakun to bring it back, arakun quit to quit.",
+        ),
         section: S::General,
-        card: "Window",
+        card: Plain("Window"),
         keywords: "close hide tray quit",
         switch: sw(background_on, set_background),
     },
     Entry {
         id: Id::Notifications,
         key: "set-notifications",
-        label: "Desktop notifications",
-        hint: "When an agent finishes, needs you or fails and the island can't show the notice, it shows as a desktop notification.",
+        label: Plain("Desktop notifications"),
+        hint: Plain(
+            "When an agent finishes, needs you or fails and the island can't show the notice, it shows as a desktop notification.",
+        ),
         section: S::General,
-        card: "Notices",
+        card: Plain("Notices"),
         keywords: "notify desktop notification alerts system",
         switch: sw_env(
             crate::settings::notifications,
@@ -473,10 +499,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Memory,
         key: "set-memory",
-        label: "Memory",
-        hint: "Agents are told what they saved about this project and about you with arakun mem, and each session is recorded there. Off, they start without it and nothing new is recorded. The Memory view still shows what is kept.",
+        label: Plain("Memory"),
+        hint: Plain(
+            "Agents are told what they saved about this project and about you with arakun mem, and each session is recorded there. Off, they start without it and nothing new is recorded. The Memory view still shows what is kept.",
+        ),
         section: S::General,
-        card: "Agents",
+        card: Plain("Agents"),
         keywords: "remember mem recall sessions prompt",
         switch: sw_env(
             crate::settings::memory,
@@ -487,10 +515,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::AgentNotes,
         key: "set-agent-notes",
-        label: "Notes to agents",
-        hint: "Agents Arakun starts are told about the arakun command in their system prompt, so they can show their work in the window. Off, their prompts are their own, without memory either.",
+        label: Plain("Notes to agents"),
+        hint: Plain(
+            "Agents Arakun starts are told about the arakun command in their system prompt, so they can show their work in the window. Off, their prompts are their own, without memory either.",
+        ),
         section: S::General,
-        card: "Agents",
+        card: Plain("Agents"),
         keywords: "hint system prompt arakun command instructions",
         switch: sw_env(
             crate::settings::agent_notes,
@@ -501,10 +531,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::AutoUpdate,
         key: "set-auto-update",
-        label: "Update automatically",
-        hint: "Looks for a new release on GitHub every 6 hours and downloads it. It is installed when you quit Arakun.",
+        label: Plain("Update automatically"),
+        hint: Plain(
+            "Looks for a new release on GitHub every 6 hours and downloads it. It is installed when you quit Arakun.",
+        ),
         section: S::General,
-        card: "Updates",
+        card: Plain("Updates"),
         keywords: "updates automatic auto version release upgrade",
         switch: sw_env(
             crate::update::automatic,
@@ -515,10 +547,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Nightly,
         key: "set-nightly",
-        label: "Nightly builds",
-        hint: "Builds of main from every night, before they are released. For maintainers and testers.",
+        label: Plain("Nightly builds"),
+        hint: Plain(
+            "Builds of main from every night, before they are released. For maintainers and testers.",
+        ),
         section: S::General,
-        card: "Updates",
+        card: Plain("Updates"),
         keywords: "channel beta testers update",
         // It asks first, so it is turned on in the dialog only.
         switch: None,
@@ -526,20 +560,22 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Version,
         key: "set-update-check",
-        label: "Check for updates",
-        hint: "The version of Arakun you run, and what the last check for a new one found.",
+        label: Plain("Check for updates"),
+        hint: Plain("The version of Arakun you run, and what the last check for a new one found."),
         section: S::General,
-        card: "Updates",
+        card: Plain("Updates"),
         keywords: "update version release restart now",
         switch: None,
     },
     Entry {
         id: Id::LinksInArakun,
         key: "set-links-in-arakun",
-        label: "Open links in Arakun",
-        hint: "Links from sessions, the GitHub view and pins open in a browser tab. Off, they open in your own browser.",
+        label: Plain("Open links in Arakun"),
+        hint: Plain(
+            "Links from sessions, the GitHub view and pins open in a browser tab. Off, they open in your own browser.",
+        ),
         section: S::General,
-        card: "Links",
+        card: Plain("Links"),
         keywords: "browser web system default external",
         switch: sw(
             crate::browser::links_in_arakun,
@@ -550,50 +586,52 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::TabsPreset,
         key: "tabs-presets",
-        label: "Preset",
-        hint: "Start from a preset, then change what you like. Changes show in the window at once.",
+        label: Plain("Preset"),
+        hint: Plain(
+            "Start from a preset, then change what you like. Changes show in the window at once.",
+        ),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "classic focused everything layout",
         switch: None,
     },
     Entry {
         id: Id::SessionsIn,
         key: "tabs-sessions-in",
-        label: "Sessions live in",
-        hint: "Where every session of every project is listed",
+        label: Plain("Sessions live in"),
+        hint: Plain("Where every session of every project is listed"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "sidebar title bar both tree",
         switch: None,
     },
     Entry {
         id: Id::BarShows,
         key: "tabs-bar-shows",
-        label: "Title bar shows",
-        hint: "Pinned: only what you pull up from the sidebar",
+        label: Plain("Title bar shows"),
+        hint: Plain("Pinned: only what you pull up from the sidebar"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "tabs pinned pin this project all open",
         switch: None,
     },
     Entry {
         id: Id::StateMark,
         key: "tabs-state",
-        label: "State",
-        hint: "How a working, waiting or failed session shows",
+        label: Plain("State"),
+        hint: Plain("How a working, waiting or failed session shows"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "icon dot word",
         switch: None,
     },
     Entry {
         id: Id::GroupByProject,
         key: "tabs-group",
-        label: "Group by project",
-        hint: "Each project heads its own sessions",
+        label: Plain("Group by project"),
+        hint: Plain("Each project heads its own sessions"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "tree",
         // Some layouts have no groups; the dialog says when.
         switch: None,
@@ -601,90 +639,94 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::SortSessions,
         key: "tabs-sort",
-        label: "Sort sessions",
-        hint: "In the sidebar tree; Recent puts the last one that moved on top",
+        label: Plain("Sort sessions"),
+        hint: Plain("In the sidebar tree; Recent puts the last one that moved on top"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "sorting order latest newest recent alphabetical a-z",
         switch: None,
     },
     Entry {
         id: Id::QuietProjects,
         key: "tabs-quiet",
-        label: "Projects with nothing running",
-        hint: "In the sidebar tree",
+        label: Plain("Projects with nothing running"),
+        hint: Plain("In the sidebar tree"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "quiet idle open fold folded hidden",
         switch: None,
     },
     Entry {
         id: Id::LongTitles,
         key: "tabs-titles",
-        label: "Long titles",
-        hint: "In the sidebar; tabs always cut",
+        label: Plain("Long titles"),
+        hint: Plain("In the sidebar; tabs always cut"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "cut two lines",
         switch: None,
     },
     Entry {
         id: Id::SidebarWidth,
         key: "tabs-sidebar-w",
-        label: "Sidebar width",
-        hint: "The tree needs about 240 to show a title and its state",
+        label: Plain("Sidebar width"),
+        hint: Plain("The tree needs about 240 to show a title and its state"),
         section: S::Appearance,
-        card: "Tabs and sessions",
+        card: Plain("Tabs and sessions"),
         keywords: "wide narrow",
         switch: None,
     },
     Entry {
         id: Id::Colors,
         key: "set-customize-colors",
-        label: "Colors",
-        hint: "The color scheme, its accent and grays, edited in the Customize panel.",
+        label: Plain("Colors"),
+        hint: Plain("The color scheme, its accent and grays, edited in the Customize panel."),
         section: S::Appearance,
-        card: "Customize",
+        card: Plain("Customize"),
         keywords: "theme palette color scheme accent tint night graphite midnight forest rose diff colorblind high contrast grays gray mode dark light design system",
         switch: None,
     },
     Entry {
         id: Id::Shape,
         key: "set-customize-shape",
-        label: "Shape",
-        hint: "Corners, spacing, text size and glass, edited in the Customize panel.",
+        label: Plain("Shape"),
+        hint: Plain("Corners, spacing, text size and glass, edited in the Customize panel."),
         section: S::Appearance,
-        card: "Customize",
+        card: Plain("Customize"),
         keywords: "corners radius rounded round sharp spacing gap padding compact roomy density window glass blur transparent translucent text size font scale",
         switch: None,
     },
     Entry {
         id: Id::SidebarLook,
         key: "set-customize-sidebar",
-        label: "Sidebar",
-        hint: "Which views and blocks the sidebar shows, and in what order, edited in the Customize panel.",
+        label: Plain("Sidebar"),
+        hint: Plain(
+            "Which views and blocks the sidebar shows, and in what order, edited in the Customize panel.",
+        ),
         section: S::Appearance,
-        card: "Customize",
+        card: Plain("Customize"),
         keywords: "rail blocks order collapse icons",
         switch: None,
     },
     Entry {
         id: Id::Zoom,
         key: "set-zoom",
-        label: "Zoom",
-        hint: "Makes the whole interface bigger or smaller, like a browser's zoom. Ctrl+= and Ctrl+- do it too, Ctrl+0 goes back to 100%.",
+        label: Text::Key("settings-zoom-title"),
+        hint: Text::Key("settings-zoom-description"),
         section: S::Appearance,
-        card: "Window",
+        card: Text::Key("settings-appearance-window"),
         keywords: "bigger smaller scale",
         switch: None,
     },
     Entry {
         id: Id::ReduceMotion,
         key: "set-reduce-motion",
-        label: "Reduce motion",
-        hint: "Holds the mascot, spinners and the island's working dots still, and shows menus and dialogs without sliding them in. System follows your computer's setting.",
+        label: Plain("Reduce motion"),
+        hint: Plain(
+            "Holds the mascot, spinners and the island's working dots still, and shows menus and dialogs without sliding them in. System follows your computer's setting.",
+        ),
         section: S::Appearance,
-        card: "Window",
+        card: Plain("Window"),
         keywords: "animation accessibility still",
         switch: None,
     },
@@ -692,60 +734,70 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::SidebarViews,
         key: "set-sidebar-view",
-        label: "Optional tabs",
-        hint: "Tabs the sidebar shows once they are on, in every project.",
+        label: Plain("Optional tabs"),
+        hint: Plain("Tabs the sidebar shows once they are on, in every project."),
         section: S::Tabs,
-        card: "Arakun",
+        card: Plain("Arakun"),
         keywords: "sidebar views rail github notes memory usage cloudflare posthog linear doop artifacts scenes phone servers automations",
         switch: None,
     },
     Entry {
         id: Id::SetupScript,
         key: "set-project-setup",
-        label: "Setup script",
-        hint: "Runs in a terminal of every new environment of this project on this computer, right after it is created. Not on servers. Empty turns it off.",
+        label: Plain("Setup script"),
+        hint: Plain(
+            "Runs in a terminal of every new environment of this project on this computer, right after it is created. Not on servers. Empty turns it off.",
+        ),
         section: S::Project,
-        card: "This project",
+        card: Plain("This project"),
         keywords: "install new environment worktree",
         switch: None,
     },
     Entry {
         id: Id::CheckCommand,
         key: "set-project-check",
-        label: "Check command",
-        hint: "Runs in the environment after every agent turn that edits files. When it fails, Arakun sends the output back to the agent, up to 3 times in a row. Agents can run it themselves with arakun check. Empty turns it off.",
+        label: Plain("Check command"),
+        hint: Plain(
+            "Runs in the environment after every agent turn that edits files. When it fails, Arakun sends the output back to the agent, up to 3 times in a row. Agents can run it themselves with arakun check. Empty turns it off.",
+        ),
         section: S::Project,
-        card: "This project",
+        card: Plain("This project"),
         keywords: "test lint build verify",
         switch: None,
     },
     Entry {
         id: Id::BaseBranch,
         key: "set-project-base",
-        label: "Base branch",
-        hint: "New environments of this project on this computer start from this branch as it is on origin, fetched first, or from the local branch when origin has none. Empty uses origin's default branch, usually main.",
+        label: Plain("Base branch"),
+        hint: Plain(
+            "New environments of this project on this computer start from this branch as it is on origin, fetched first, or from the local branch when origin has none. Empty uses origin's default branch, usually main.",
+        ),
         section: S::Project,
-        card: "This project",
+        card: Plain("This project"),
         keywords: "start from origin main default",
         switch: None,
     },
     Entry {
         id: Id::PassEnv,
         key: "set-project-pass-env",
-        label: "Pass to agents",
-        hint: "Agents don't get Arakun's own variables that look like secrets, such as GH_TOKEN or a cloud key, sandboxed or not. Their own provider keys stay. Name the variables this project's agents need, separated by spaces. Terminals keep them all. Applies to sessions started afterwards.",
+        label: Plain("Pass to agents"),
+        hint: Plain(
+            "Agents don't get Arakun's own variables that look like secrets, such as GH_TOKEN or a cloud key, sandboxed or not. Their own provider keys stay. Name the variables this project's agents need, separated by spaces. Terminals keep them all. Applies to sessions started afterwards.",
+        ),
         section: S::Project,
-        card: "This project",
+        card: Plain("This project"),
         keywords: "secrets variables env token gh_token keys",
         switch: None,
     },
     Entry {
         id: Id::Sandbox,
         key: "set-project-sandbox",
-        label: "Sandbox agents",
-        hint: "Agents of this project run in a sandbox. They can write only the environment, its Git folder, build caches and temporary folders, and can't read other tools' logins or files that look like secrets.",
+        label: Plain("Sandbox agents"),
+        hint: Plain(
+            "Agents of this project run in a sandbox. They can write only the environment, its Git folder, build caches and temporary folders, and can't read other tools' logins or files that look like secrets.",
+        ),
         section: S::Project,
-        card: "This project",
+        card: Plain("This project"),
         keywords: "seatbelt bubblewrap isolate security",
         // It belongs to the open project, which the dialog knows.
         switch: None,
@@ -753,10 +805,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::SavedSecrets,
         key: "set-project-secrets",
-        label: "Saved secrets",
-        hint: "Secrets an agent asked for and you saved for this project, by name, with Rename, Replace and Remove, or read from a password manager such as 1Password.",
+        label: Plain("Saved secrets"),
+        hint: Plain(
+            "Secrets an agent asked for and you saved for this project, by name, with Rename, Replace and Remove, or read from a password manager such as 1Password.",
+        ),
         section: S::Project,
-        card: "Saved secrets",
+        card: Plain("Saved secrets"),
         keywords: "api key password keyring rename replace remove variable 1password op password manager reference",
         switch: None,
     },
@@ -764,50 +818,60 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::NameBranches,
         key: "set-namer",
-        label: "Name new branches",
-        hint: "After the first prompt, an agent names the branch after the task and Arakun renames it. The folder keeps its name.",
+        label: Plain("Name new branches"),
+        hint: Plain(
+            "After the first prompt, an agent names the branch after the task and Arakun renames it. The folder keeps its name.",
+        ),
         section: S::Branches,
-        card: "Naming",
+        card: Plain("Naming"),
         keywords: "branch name naming environment worktree rename agent claude droid",
         switch: None,
     },
     Entry {
         id: Id::NamingModel,
         key: "set-namer-model",
-        label: "Naming model",
-        hint: "A small, fast model, as the CLI names it: haiku, or a full ID. Empty uses the CLI's default.",
+        label: Plain("Naming model"),
+        hint: Plain(
+            "A small, fast model, as the CLI names it: haiku, or a full ID. Empty uses the CLI's default.",
+        ),
         section: S::Branches,
-        card: "Naming",
+        card: Plain("Naming"),
         keywords: "model haiku branch",
         switch: None,
     },
     Entry {
         id: Id::ArchiveAfterMerge,
         key: "set-settle-after-merge",
-        label: "Archive after merge",
-        hint: "Once an environment's pull request is merged: its open review threads are resolved on GitHub, its GitHub notifications are marked read, and the environment's sessions stop asking for you and are archived. The GitHub tab marks read the GitHub notifications of every merged pull request.",
+        label: Plain("Archive after merge"),
+        hint: Plain(
+            "Once an environment's pull request is merged: its open review threads are resolved on GitHub, its GitHub notifications are marked read, and the environment's sessions stop asking for you and are archived. The GitHub tab marks read the GitHub notifications of every merged pull request.",
+        ),
         section: S::Branches,
-        card: "After merge",
+        card: Plain("After merge"),
         keywords: "merge merged archive settle resolve threads review pull request",
         switch: sw(crate::settle::on, crate::settle::set),
     },
     Entry {
         id: Id::RemoveOldEnvironments,
         key: "set-env-cleanup",
-        label: "Remove old environments",
-        hint: "Removes an environment's folder once its pull request is merged or closed and nobody opened it for this long. Environments with uncommitted files, commits that aren't in the pull request or a working agent stay.",
+        label: Plain("Remove old environments"),
+        hint: Plain(
+            "Removes an environment's folder once its pull request is merged or closed and nobody opened it for this long. Environments with uncommitted files, commits that aren't in the pull request or a working agent stay.",
+        ),
         section: S::Branches,
-        card: "After merge",
+        card: Plain("After merge"),
         keywords: "cleanup clean up remove delete old stale environments",
         switch: None,
     },
     Entry {
         id: Id::DeleteMergedBranches,
         key: "set-delete-merged-branches",
-        label: "Delete merged branches",
-        hint: "When an old environment goes and its pull request was merged, its local branch goes too. A branch with commits that aren't in the pull request, the default branch and a branch open in another environment stay. A closed pull request that wasn't merged keeps its branch.",
+        label: Plain("Delete merged branches"),
+        hint: Plain(
+            "When an old environment goes and its pull request was merged, its local branch goes too. A branch with commits that aren't in the pull request, the default branch and a branch open in another environment stay. A closed pull request that wasn't merged keeps its branch.",
+        ),
         section: S::Branches,
-        card: "After merge",
+        card: Plain("After merge"),
         keywords: "cleanup clean up remove delete branch branches merged local git",
         switch: sw(
             crate::cleanup::delete_branches,
@@ -817,10 +881,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::RemoveArchivedSessions,
         key: "set-session-cleanup",
-        label: "Remove archived sessions after",
-        hint: "Removes an archived session, with its transcript and pasted images, once this long has passed since it was archived or last used. A session that is working, waiting for you, or open in a tab stays. Off keeps sessions until you remove them.",
+        label: Plain("Remove archived sessions after"),
+        hint: Plain(
+            "Removes an archived session, with its transcript and pasted images, once this long has passed since it was archived or last used. A session that is working, waiting for you, or open in a tab stays. Off keeps sessions until you remove them.",
+        ),
         section: S::Branches,
-        card: "After merge",
+        card: Plain("After merge"),
         keywords: "cleanup clean up remove delete old archived sessions transcripts disk days",
         switch: None,
     },
@@ -828,10 +894,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::HideSecrets,
         key: "set-hide-secrets",
-        label: "Hide secrets in sessions",
-        hint: "Keys, tokens and passwords an agent prints show as stars until you click them, and copying one asks first. Redacted mode hides them too, and doesn't show them on a click.",
+        label: Plain("Hide secrets in sessions"),
+        hint: Plain(
+            "Keys, tokens and passwords an agent prints show as stars until you click them, and copying one asks first. Redacted mode hides them too, and doesn't show them on a click.",
+        ),
         section: S::Privacy,
-        card: "On screen",
+        card: Plain("On screen"),
         keywords: "secret keys tokens mask reveal",
         switch: sw(
             crate::redact::hides_secrets,
@@ -841,30 +909,36 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Redacted,
         key: "set-redacted",
-        label: "Redacted mode",
-        hint: "For streams, demos and screen sharing: hides account emails, keys and tokens, pairing codes, addresses and your user name, in the views, the terminals and the agents' replies. Ctrl+Shift+H turns it on and off.",
+        label: Plain("Redacted mode"),
+        hint: Plain(
+            "For streams, demos and screen sharing: hides account emails, keys and tokens, pairing codes, addresses and your user name, in the views, the terminals and the agents' replies. Ctrl+Shift+H turns it on and off.",
+        ),
         section: S::Privacy,
-        card: "On screen",
+        card: Plain("On screen"),
         keywords: "redact hide streamer stream demo screen share sharing incognito",
         switch: sw(crate::redact::on, crate::redact::set),
     },
     Entry {
         id: Id::DrivePages,
         key: "set-drive-pages",
-        label: "Agents drive any web page",
-        hint: "Click, type and run scripts in any tab, with your signed-in accounts. Off, they drive local pages and only read the rest.",
+        label: Plain("Agents drive any web page"),
+        hint: Plain(
+            "Click, type and run scripts in any tab, with your signed-in accounts. Off, they drive local pages and only read the rest.",
+        ),
         section: S::Privacy,
-        card: "Browser",
+        card: Plain("Browser"),
         keywords: "browser web page drive click type scripts security accounts",
         switch: sw(crate::page_drive::any_page, crate::page_drive::set_any_page),
     },
     Entry {
         id: Id::CrashReports,
         key: "set-crash-reports",
-        label: "Crash reports",
-        hint: "Crashes, with their stack trace, and the kind of error when an agent stops. Paths, links, emails and key-like values are removed from a crash's message; its other words are sent.",
+        label: Plain("Crash reports"),
+        hint: Plain(
+            "Crashes, with their stack trace, and the kind of error when an agent stops. Paths, links, emails and key-like values are removed from a crash's message; its other words are sent.",
+        ),
         section: S::Privacy,
-        card: "Sent to Arakun",
+        card: Plain("Sent to Arakun"),
         keywords: "telemetry crash posthog data",
         // An environment variable can decide it; the dialog says which.
         switch: None,
@@ -872,20 +946,24 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::UsageCounts,
         key: "set-usage-counts",
-        label: "Usage counts",
-        hint: "Counts such as sessions started, with the agent's name. Never prompts, replies, files or URLs.",
+        label: Plain("Usage counts"),
+        hint: Plain(
+            "Counts such as sessions started, with the agent's name. Never prompts, replies, files or URLs.",
+        ),
         section: S::Privacy,
-        card: "Sent to Arakun",
+        card: Plain("Sent to Arakun"),
         keywords: "telemetry analytics posthog data",
         switch: None,
     },
     Entry {
         id: Id::Feedback,
         key: "set-feedback",
-        label: "Feedback",
-        hint: "A bug, an idea or anything else, sent to the Arakun team when you press Send.",
+        label: Plain("Feedback"),
+        hint: Plain(
+            "A bug, an idea or anything else, sent to the Arakun team when you press Send.",
+        ),
         section: S::Privacy,
-        card: "Sent to Arakun",
+        card: Plain("Sent to Arakun"),
         keywords: "bug report idea send",
         switch: None,
     },
@@ -893,10 +971,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Pilot,
         key: "set-pilot",
-        label: "arakun-pilot",
-        hint: "Your pull request agent on Cloudflare. With its address and token, the GitHub tab shows its board.",
+        label: Plain("arakun-pilot"),
+        hint: Plain(
+            "Your pull request agent on Cloudflare. With its address and token, the GitHub tab shows its board.",
+        ),
         section: S::Account,
-        card: "Pull request agent",
+        card: Plain("Pull request agent"),
         keywords: "pilot worker cloudflare token address url connect",
         switch: None,
     },
@@ -905,10 +985,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::ReadAloud,
         key: "set-voice",
-        label: "Read questions aloud",
-        hint: "When Droid asks you something, Arakun says the question and its options, even with the session on screen. It stops once you answer.",
+        label: Plain("Read questions aloud"),
+        hint: Plain(
+            "When Droid asks you something, Arakun says the question and its options, even with the session on screen. It stops once you answer.",
+        ),
         section: S::Droid,
-        card: "Read aloud",
+        card: Plain("Read aloud"),
         keywords: "voice speech speak tts audio sound elevenlabs",
         switch: sw(read_aloud, set_read_aloud),
     },
@@ -916,10 +998,10 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::VoiceTone,
         key: "set-voice-tone",
-        label: "Tone",
-        hint: "How much the voice acts out what it reads. Calm sounds the steadiest.",
+        label: Plain("Tone"),
+        hint: Plain("How much the voice acts out what it reads. Calm sounds the steadiest."),
         section: S::Droid,
-        card: "Read aloud",
+        card: Plain("Read aloud"),
         keywords: "voice calm",
         switch: None,
     },
@@ -927,10 +1009,12 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::VoiceKey,
         key: "set-voice-key",
-        label: "ElevenLabs API key",
-        hint: "From elevenlabs.io › Developers › API Keys. Arakun keeps it in the system keyring.",
+        label: Plain("ElevenLabs API key"),
+        hint: Plain(
+            "From elevenlabs.io › Developers › API Keys. Arakun keeps it in the system keyring.",
+        ),
         section: S::Droid,
-        card: "ElevenLabs",
+        card: Plain("ElevenLabs"),
         keywords: "voice speech",
         switch: None,
     },
@@ -938,10 +1022,10 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::VoiceName,
         key: "set-voice-id",
-        label: "Voice ID",
-        hint: "Add a voice from the Voice Library to My Voices, then copy its ID.",
+        label: Plain("Voice ID"),
+        hint: Plain("Add a voice from the Voice Library to My Voices, then copy its ID."),
         section: S::Droid,
-        card: "ElevenLabs",
+        card: Plain("ElevenLabs"),
         keywords: "speech library",
         switch: None,
     },
@@ -949,10 +1033,10 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::VoiceTest,
         key: "set-voice-test",
-        label: "Test voice",
-        hint: "Says a short sample with this key and voice.",
+        label: Plain("Test voice"),
+        hint: Plain("Says a short sample with this key and voice."),
         section: S::Droid,
-        card: "ElevenLabs",
+        card: Plain("ElevenLabs"),
         keywords: "speech sample",
         switch: None,
     },
@@ -968,7 +1052,7 @@ mod tests {
         for e in ALL {
             assert_eq!(ALL.iter().filter(|x| x.id == e.id).count(), 1, "{:?}", e.id);
             assert!(keys.insert(e.key), "{} twice", e.key);
-            assert!(!e.card.is_empty(), "{:?} has no card", e.id);
+            assert!(!e.card.get().is_empty(), "{:?} has no card", e.id);
         }
         // `entry` finds each one.
         for e in ALL {
@@ -995,7 +1079,7 @@ mod tests {
             entry(Id::Island).path(),
             "Settings › General › Dynamic Island"
         );
-        assert_eq!(entry(Id::Arcade).label, "Raccoon animation");
+        assert_eq!(entry(Id::Arcade).label.get(), "Raccoon animation");
         assert_eq!(entry(Id::DrivePages).section, Section::Privacy);
         #[cfg(feature = "voice")]
         assert_eq!(entry(Id::ReadAloud).section, Section::Droid);

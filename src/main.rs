@@ -2,10 +2,12 @@
 use arakun_core::{
     accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
     env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input,
-    island, mascot, password_manager, paths, phone, platform, poll, private_socket, redact,
+    island, l10n, mascot, password_manager, paths, phone, platform, poll, private_socket, redact,
     schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme, ui,
     widget, zoom,
 };
+// Interface text in the reader's language (core/src/l10n.rs).
+use arakun_core::t;
 // Times as web services write them (Retry-After, ISO 8601); only the PostHog tab
 // reads any so far.
 #[cfg(feature = "posthog")]
