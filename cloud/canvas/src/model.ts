@@ -134,9 +134,15 @@ const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 
 /** A 10-character random id, the shape Doop used, so imported and new ids look alike. */
 export function newId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  // Bytes from 248 up are dropped: 248 is the largest multiple of 62 below
+  // 256, so every character is equally likely.
+  const limit = 256 - (256 % ALPHABET.length);
   let s = "";
-  for (const b of bytes) s += ALPHABET[b % ALPHABET.length];
+  while (s.length < 10) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if (b < limit && s.length < 10) s += ALPHABET[b % ALPHABET.length];
+    }
+  }
   return s;
 }
 

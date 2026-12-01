@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { type ApplyContext, applyEdits, applyOp, MemoryStore } from "../src/model";
+import { type ApplyContext, applyEdits, applyOp, MemoryStore, newId } from "../src/model";
 import { OpError, parseOp } from "../src/ops";
 
 function setup() {
@@ -351,5 +351,17 @@ describe("applyOp", () => {
     expect([...copy.frames.values()]).toEqual([...s.frames.values()]);
     expect(copy.pages()).toEqual(s.pages());
     expect([...copy.components.values()]).toEqual([...s.components.values()]);
+  });
+});
+
+describe("newId", () => {
+  it("is 10 characters of the alphabet, and uses all of it", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 1000; i++) {
+      const id = newId();
+      expect(id).toMatch(/^[0-9A-Za-z]{10}$/);
+      for (const c of id) seen.add(c);
+    }
+    expect(seen.size).toBe(62);
   });
 });
