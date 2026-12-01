@@ -266,9 +266,9 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
   `core/src/phone/` changed. Apart from the secret scan, they check the files on disk, not only what you staged.
-- **On push:** `cargo test`, the cloud tests, on macOS the iOS
+- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
   and build, if the commits you push change those parts.
 - **On the commit message:** the Conventional Commits check (see
