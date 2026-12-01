@@ -280,6 +280,8 @@ describe("the staff webhook", () => {
     expect(staffMessage(op, "cloud.stop_all", null, null, { reason: "<@123> look", machines: 4 })).toBe(
       "**octocat** stopped every cloud machine (4 stopped) (the reason is in the admin panel)",
     );
+    expect(staffMessage(op, "operator.totp.reset", null, null, { github_id: 2002 })).toBe("**octocat** reset the sign-in code of GitHub ID 2002");
+    expect(staffMessage(op, "operator.totp.add", 7, "two", { github_id: 2002 })).toBe("**octocat** set up a sign-in code for `two` (account 7)");
     expect(staffMessage(op, "beta.admit", 7, "two", { platform: "ios" })).toBe("**octocat** admitted `two` (account 7) to the iOS beta");
     expect(staffMessage(op, "widget.pull", null, null, { id: "me/clock", version: "0.4.1", reason: "bad" })).toBe(
       "**octocat** pulled the widget `me/clock` `0.4.1` (the reason is in the admin panel)",

@@ -110,13 +110,15 @@ export function staffMessage(op: Operator, action: LogAction, accountId: number 
       : login !== null && GITHUB_LOGIN.test(login)
         ? `\`${login}\` (account ${accountId})`
         : `account ${accountId}`;
-  const name = (key: string, shape: RegExp = SAFE_NAME): string => {
-    const value = detail[key];
-    return typeof value === "string" && shape.test(value) ? `\`${value}\`` : "?";
-  };
   const count = (key: string): string => {
     const value = detail[key];
     return typeof value === "number" ? String(value) : "?";
+  };
+  // An operator may have no account yet; the row then keeps only their GitHub ID.
+  const operatorAccount = accountId === null ? `GitHub ID ${count("github_id")}` : account;
+  const name = (key: string, shape: RegExp = SAFE_NAME): string => {
+    const value = detail[key];
+    return typeof value === "string" && shape.test(value) ? `\`${value}\`` : "?";
   };
   const why = (key: string): string => (detail[key] ? " (the reason is in the admin panel)" : "");
   const widget = (): string => {
@@ -172,11 +174,11 @@ export function staffMessage(op: Operator, action: LogAction, accountId: number 
       case "beta.decline":
         return `declined the ${platformName(detail["platform"])} beta sign-up of ${account}`;
       case "operator.totp.add":
-        return `set up a sign-in code for ${account}`;
+        return `set up a sign-in code for ${operatorAccount}`;
       case "operator.totp.replace":
-        return `replaced the sign-in code of ${account}`;
+        return `replaced the sign-in code of ${operatorAccount}`;
       case "operator.totp.reset":
-        return `reset the sign-in code of ${account}`;
+        return `reset the sign-in code of ${operatorAccount}`;
       case "widget.list":
         return `listed the widget ${widget()}${detail["signed"] ? ", signed" : ""}`;
       case "widget.pull":
