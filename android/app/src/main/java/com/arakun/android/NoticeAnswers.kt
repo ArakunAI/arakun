@@ -45,9 +45,6 @@ object NoticeAnswers {
     /** The reply field's result key. */
     private const val REPLY = "reply"
 
-    /** The notice's extra that names the request it asks about. */
-    private const val ASKS = "com.arakun.android.asks"
-
     /** A sent answer's notice goes away after this, once it said so. */
     private const val SENT_SHOWS_FOR = 10_000L
 
@@ -97,7 +94,7 @@ object NoticeAnswers {
             }
         }
         actions.forEach(note::addAction)
-        note.addExtras(bundleOf(ASKS to ask.toolCallId))
+        note.addExtras(bundleOf(Push.ASKS to ask.toolCallId))
     }
 
     /** A button or the reply field was used: the notice says so, and the work sends it. */
@@ -148,18 +145,14 @@ object NoticeAnswers {
         gone: Boolean = false,
         showsFor: Long? = null,
     ) {
-        val shown = Push.shown(context, session)
-        if (shown == null && gone) return
-        val asks = shown?.extras?.getString(ASKS)
-        if (shown != null && asks != toolCallId) return
         val note = Push.builder(context, session, Push.INPUT, title, subtitle)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSilent(true)
             .setOnlyAlertOnce(true)
-            .addExtras(bundleOf(ASKS to toolCallId))
+            .addExtras(bundleOf(Push.ASKS to toolCallId))
         showsFor?.let(note::setTimeoutAfter)
-        Push.post(context, session, note.build())
+        Push.replace(context, session, toolCallId, note.build(), onlyShown = gone)
     }
 
     internal suspend fun send(context: Context, w: WorkerParameters): Boolean {

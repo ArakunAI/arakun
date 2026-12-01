@@ -180,7 +180,39 @@ object Push {
             .setContentText(n.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
         n.ask?.let { NoticeAnswers.offer(context, n, it, note) }
-        post(context, n.session, note.build())
+        synchronized(lock) {
+            latest[n.session] = n.ask?.toolCallId
+            post(context, n.session, note.build())
+        }
+    }
+
+    /**
+     * Held while a session's notice is checked and replaced, so a notice
+     * that arrives meanwhile is never put back under an older one.
+     */
+    private val lock = Any()
+
+    /**
+     * The request each session's latest notice asks about, null for one that
+     * asks nothing, as this process posted them. Android's own list can lag
+     * just after a post.
+     */
+    private val latest = HashMap<String, String?>()
+
+    /**
+     * Shows `note` for the request `asks` in place of the session's notice,
+     * unless a newer notice about the session asks something else. With
+     * `onlyShown`, a notice the person already put away is not brought back.
+     */
+    internal fun replace(context: Context, session: String, asks: String, note: Notification, onlyShown: Boolean) {
+        synchronized(lock) {
+            val shown = shown(context, session)
+            if (shown == null && onlyShown) return
+            val current = if (session in latest) latest[session] else shown?.extras?.getString(ASKS)
+            if ((session in latest || shown != null) && current != asks) return
+            latest[session] = asks
+            post(context, session, note)
+        }
     }
 
     /** A notice about `session` as every one starts: a tap opens the session. */
@@ -204,9 +236,12 @@ object Push {
             .setContentIntent(tap)
     }
 
+    /** The notice's extra that names the request it asks about. */
+    internal const val ASKS = "com.arakun.android.asks"
+
     /** Shows `note` as the session's notice, in place of the one before. */
     @SuppressLint("MissingPermission")
-    internal fun post(context: Context, session: String, note: Notification) {
+    private fun post(context: Context, session: String, note: Notification) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -220,7 +255,7 @@ object Push {
     }
 
     /** The session's notice on screen now, if any. */
-    internal fun shown(context: Context, session: String): Notification? =
+    private fun shown(context: Context, session: String): Notification? =
         context.getSystemService(NotificationManager::class.java)?.activeNotifications
             ?.firstOrNull { it.tag == session && it.id == ID }?.notification
 

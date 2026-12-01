@@ -128,8 +128,11 @@ notifications off, or signing out, deletes the FCM token.
 
 When the agent asks for a permission or asks a short question, the notification can
 answer it (`NoticeAnswers.kt`): a button per permission option (Allow, Deny), a button
-per choice, or an Answer field for a question without choices. Allowing and answering
-ask to unlock the phone first; denying does not. `AnswerWorker` then links to the
+per choice, or an Answer field. Android shows at most three buttons, so the computer
+sends no more than three options, and a question with more than three choices gets the
+Answer field instead; a permission ask with more than three options only opens the app.
+On Android 12 and later, allowing and answering ask to unlock the phone first; denying
+does not. Earlier versions have no unlock step. `AnswerWorker` then links to the
 account's computers in the background with the sign-in the Keystore seals, the one
 opened last first, and sends the answer to the computer whose inbox has the session. The
 answer names the request (`tool_call_id`), so a late tap never answers a newer one. The
