@@ -9,39 +9,87 @@ use std::time::Instant;
 
 use lienzo::embed::{self, Options};
 
-fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
-    let flag = |name: &str| {
-        args.iter()
-            .position(|a| a == name)
-            .and_then(|i| args.get(i + 1))
-            .cloned()
+const USAGE: &str = "usage: lienzo <in.html> <out.png> <width> <height> [--scale dsf] [--t ms] [--fonts dir] [--cache dir] [--base url]";
+
+/// The latest document time `--t` takes: a day. Animated images step through every frame
+/// up to it, so a time without a bound could run for hours.
+const MAX_T_MS: f64 = 86_400_000.;
+
+/// The command line: four positional arguments, then flags that each take a value.
+struct Args {
+    input: String,
+    output: String,
+    width: u32,
+    height: u32,
+    scale: Option<f32>,
+    time_ms: f64,
+    fonts: Option<PathBuf>,
+    cache: Option<PathBuf>,
+    base: Option<String>,
+}
+
+fn parse_args(args: &[String]) -> anyhow::Result<Args> {
+    // a typo must fail, not render with other settings
+    let [input, output, width, height, flags @ ..] = args else {
+        anyhow::bail!(USAGE);
     };
-    if args.len() < 5 {
-        anyhow::bail!(
-            "usage: lienzo <in.html> <out.png> <width> <height> [--scale dsf] [--t ms] [--fonts dir] [--cache dir] [--base url]"
-        );
+    let mut a = Args {
+        input: input.clone(),
+        output: output.clone(),
+        width: width.parse()?,
+        height: height.parse()?,
+        scale: None,
+        time_ms: 0.,
+        fonts: None,
+        cache: None,
+        base: None,
+    };
+    let mut it = flags.iter();
+    while let Some(flag) = it.next() {
+        let v = match flag.as_str() {
+            "--scale" | "--t" | "--fonts" | "--cache" | "--base" => it
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("{flag} needs a value\n{USAGE}"))?,
+            _ => anyhow::bail!("unknown argument {flag:?}\n{USAGE}"),
+        };
+        match flag.as_str() {
+            "--scale" => {
+                let s: f32 = v.parse()?;
+                anyhow::ensure!(s > 0. && s.is_finite(), "--scale must be a positive number");
+                a.scale = Some(s);
+            }
+            "--t" => {
+                let t: f64 = v.parse()?;
+                anyhow::ensure!(
+                    t.is_finite() && (0. ..=MAX_T_MS).contains(&t),
+                    "--t must be between 0 and {MAX_T_MS} ms"
+                );
+                a.time_ms = t;
+            }
+            "--fonts" => a.fonts = Some(PathBuf::from(v)),
+            "--cache" => a.cache = Some(PathBuf::from(v)),
+            _ => a.base = Some(v.clone()),
+        }
     }
-    let (input, output) = (&args[1], &args[2]);
-    let width: u32 = args[3].parse()?;
-    let height: u32 = args[4].parse()?;
+    Ok(a)
+}
+
+fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let a = parse_args(&args)?;
     let mut opts = Options::default();
-    if let Some(f) = flag("--fonts") {
-        opts.fonts_dir = PathBuf::from(f);
+    if let Some(f) = a.fonts {
+        opts.fonts_dir = f;
     }
-    if let Some(c) = flag("--cache") {
-        opts.cache_dir = PathBuf::from(c);
+    if let Some(c) = a.cache {
+        opts.cache_dir = c;
     }
-    opts.base_url = flag("--base");
-    if let Some(s) = flag("--scale") {
-        opts.scale = s.parse()?;
-        anyhow::ensure!(
-            opts.scale > 0. && opts.scale.is_finite(),
-            "--scale must be a positive number"
-        );
+    opts.base_url = a.base;
+    if let Some(s) = a.scale {
+        opts.scale = s;
     }
-    let time_ms: f64 = flag("--t").map_or(Ok(0.), |t| t.parse())?;
-    let html = std::fs::read_to_string(input)?;
+    let (width, height, time_ms) = (a.width, a.height, a.time_ms);
+    let html = std::fs::read_to_string(&a.input)?;
     let t0 = Instant::now();
     let r = embed::render_html_at(&html, width, height, &opts, time_ms);
     let t1 = Instant::now();
@@ -50,7 +98,7 @@ fn main() -> anyhow::Result<()> {
         height: r.height as i32,
         data: r.pixels,
     };
-    lienzo::png::save(&pix, std::path::Path::new(output))?;
+    lienzo::png::save(&pix, std::path::Path::new(&a.output))?;
     eprintln!(
         "render {:?} · png {:?} · {}x{} px (scale {})",
         t1 - t0,
@@ -60,4 +108,40 @@ fn main() -> anyhow::Result<()> {
         opts.scale
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(s: &str) -> anyhow::Result<Args> {
+        let v: Vec<String> = s.split_whitespace().map(str::to_string).collect();
+        parse_args(&v)
+    }
+
+    #[test]
+    fn flags_take_values() {
+        let a = parse("in.html out.png 80 60 --scale 2 --t 250 --base https://x/").unwrap();
+        assert_eq!((a.width, a.height, a.scale), (80, 60, Some(2.)));
+        assert_eq!(a.time_ms, 250.);
+        assert_eq!(a.base.as_deref(), Some("https://x/"));
+    }
+
+    #[test]
+    fn typos_and_missing_values_fail() {
+        assert!(parse("in.html out.png 80").is_err());
+        assert!(parse("in.html out.png 80 60 --scal 2").is_err());
+        assert!(parse("in.html out.png 80 60 extra").is_err());
+        assert!(parse("in.html out.png 80 60 --scale").is_err());
+        assert!(parse("in.html out.png 80 60 --scale 0").is_err());
+    }
+
+    #[test]
+    fn times_are_bounded() {
+        assert!(parse("in.html out.png 80 60 --t inf").is_err());
+        assert!(parse("in.html out.png 80 60 --t NaN").is_err());
+        assert!(parse("in.html out.png 80 60 --t -1").is_err());
+        assert!(parse("in.html out.png 80 60 --t 1e15").is_err());
+        assert!(parse("in.html out.png 80 60 --t 86400000").is_ok());
+    }
 }
