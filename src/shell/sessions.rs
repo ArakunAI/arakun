@@ -2346,6 +2346,10 @@ impl Shell {
             t.pending_permission(),
             t.pending_question(),
         );
+        // What the phone may answer from the notice, without opening the session.
+        let ask = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::ask(t.pending_permission(), t.pending_question()))
+            .flatten();
         self.notify_phones(
             &pid,
             kind,
@@ -2353,6 +2357,7 @@ impl Shell {
             &phone_body,
             &env.unwrap_or_default(),
             secs,
+            ask,
             window,
             cx,
         );

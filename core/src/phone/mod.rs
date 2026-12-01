@@ -223,15 +223,25 @@ pub enum ClientMsg {
     ResumeQueue {
         session: String,
     },
+    /// The permission the session waits on answered with `option`.
     Permission {
         session: String,
         option: String,
+        /// The request this answers, as the notice named it (`ask`). With it,
+        /// the answer goes only to that request, and an `answered` message
+        /// says whether it did. An answer from a notice can come late, when
+        /// another request waits.
+        #[serde(default)]
+        tool_call_id: Option<String>,
     },
     /// The agent's questionnaire answered: one answer per question, picked
     /// options and any typed words joined with ", ".
     Answer {
         session: String,
         answers: Vec<String>,
+        /// As `Permission`'s.
+        #[serde(default)]
+        tool_call_id: Option<String>,
     },
     SkipQuestion {
         session: String,
@@ -2379,6 +2389,29 @@ mod tests {
         let (mut quick, _) = listener.accept().unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         assert_eq!(read_body(&mut quick, 2, deadline), Some(b"{}".to_vec()));
+    }
+
+    #[test]
+    fn an_answer_may_name_its_request() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        // As the app sends it: whatever waits.
+        assert_eq!(
+            read(r#"{"type":"permission","session":"s1","option":"yes"}"#),
+            ClientMsg::Permission {
+                session: "s1".into(),
+                option: "yes".into(),
+                tool_call_id: None,
+            }
+        );
+        // As a notice sends it: only that request.
+        assert_eq!(
+            read(r#"{"type":"answer","session":"s1","answers":["A"],"tool_call_id":"t1"}"#),
+            ClientMsg::Answer {
+                session: "s1".into(),
+                answers: vec!["A".into()],
+                tool_call_id: Some("t1".into()),
+            }
+        );
     }
 
     #[test]

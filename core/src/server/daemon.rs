@@ -974,11 +974,12 @@ fn notice_payload(
     env: &str,
     body: &str,
     entries: &[Arc<Entry>],
+    ask: Option<&serde_json::Value>,
 ) -> String {
     let secs = (kind == notify::Kind::Done)
         .then(|| notify::turn_secs(entries))
         .flatten();
-    push::notice(kind.as_str(), id, title, body, env, secs)
+    push::notice(kind.as_str(), id, title, body, env, secs, ask)
 }
 
 /// How long an idle time an app told is trusted: it tells at least every 30 s.
@@ -4580,11 +4581,15 @@ impl Daemon {
         let secs = (kind == notify::Kind::Done)
             .then(|| notify::turn_secs(t.entries()))
             .flatten();
+        // What the phone may answer from the notice, without opening the session.
+        let ask = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::ask(t.pending_permission(), t.pending_question()))
+            .flatten();
         let c = notify::Candidate {
             session: id.to_string(),
             kind,
             turn_secs: secs,
-            payload: notice_payload(kind, id, &title, &env, &body, t.entries()),
+            payload: notice_payload(kind, id, &title, &env, &body, t.entries(), ask.as_ref()),
         };
         let now = offer_notice(
             &mut self.notifier,
@@ -7621,6 +7626,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             "app",
             &body,
             &entries,
+            None,
         ))
         .unwrap();
         assert_eq!(n["body"], "Done: 3 files");
@@ -7634,6 +7640,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             "app",
             "x",
             &entries,
+            None,
         ))
         .unwrap();
         assert!(n.get("secs").is_none());

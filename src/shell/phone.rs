@@ -2533,6 +2533,7 @@ impl Shell {
         body: &str,
         env: &str,
         secs: Option<u64>,
+        ask: Option<serde_json::Value>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -2550,7 +2551,7 @@ impl Shell {
             session: id.to_string(),
             kind,
             turn_secs: secs,
-            payload: push::notice(kind.as_str(), id, title, body, env, secs),
+            payload: push::notice(kind.as_str(), id, title, body, env, secs, ask.as_ref()),
         };
         let now = link.notifier.offer(
             c,

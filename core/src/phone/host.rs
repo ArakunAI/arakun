@@ -37,6 +37,16 @@ pub fn session_error(session: &str, message: &str) -> String {
     json!({ "type": "error", "id": session, "message": message }).to_string()
 }
 
+/// Why a questionnaire can't be answered: it was answered or dropped.
+const GONE: &str = "that question is gone";
+
+/// Whether an answer that named its request (`tool_call_id`) reached it. Not
+/// when the request was answered already, on the computer or from another
+/// device, or the session moved on: the phone says so on the notice.
+pub fn answered(session: &str, tool_call_id: &str, ok: bool) -> String {
+    json!({ "type": "answered", "id": session, "tool_call_id": tool_call_id, "ok": ok }).to_string()
+}
+
 /// Answers the questionnaire a session waits on: one answer for each question.
 pub fn answer_question(
     thread: &Entity<Thread>,
@@ -48,7 +58,7 @@ pub fn answer_question(
         .pending_question()
         .is_some_and(|q| q.questions.len() == answers.len());
     if !fits {
-        return Err("that question is gone".into());
+        return Err(GONE.into());
     }
     thread.update(cx, |t, cx| t.answer_question(answers, cx));
     Ok(())
@@ -200,16 +210,48 @@ pub fn dispatch<H: SessionHost>(
             Ok(thread) => thread.update(cx, |t, cx| t.resume_queue(cx)),
             Err(e) => host.reply(client, session_error(&session, &e)),
         },
-        ClientMsg::Permission { session, option } => {
-            if let Some(thread) = host.thread(&session) {
+        ClientMsg::Permission {
+            session,
+            option,
+            tool_call_id,
+        } => {
+            let thread = host.thread(&session);
+            let waiting = thread.as_ref().is_some_and(|thread| {
+                let t = thread.read(cx);
+                t.pending_permission()
+                    .is_some_and(|p| tool_call_id.as_ref().is_none_or(|id| *id == p.tool_call_id))
+            });
+            if let Some(thread) = thread.filter(|_| waiting) {
                 thread.update(cx, |t, cx| t.respond_permission(&option, cx));
             }
+            if let Some(id) = tool_call_id {
+                host.reply(client, answered(&session, &id, waiting));
+            }
         }
-        ClientMsg::Answer { session, answers } => {
-            if let Some(thread) = host.thread(&session)
-                && let Err(e) = answer_question(&thread, answers, cx)
-            {
-                host.reply(client, session_error(&session, &e));
+        ClientMsg::Answer {
+            session,
+            answers,
+            tool_call_id,
+        } => {
+            let Some(thread) = host.thread(&session) else {
+                if let Some(id) = tool_call_id {
+                    host.reply(client, answered(&session, &id, false));
+                }
+                return None;
+            };
+            let asked = thread
+                .read(cx)
+                .pending_question()
+                .map(|q| q.tool_call_id.clone());
+            let result = match (&tool_call_id, asked) {
+                (Some(id), Some(asked)) if *id != asked => Err(GONE.to_string()),
+                _ => answer_question(&thread, answers, cx),
+            };
+            match (tool_call_id, result) {
+                // Whoever names the request reads the outcome from `answered`.
+                (Some(id), result) => host.reply(client, answered(&session, &id, result.is_ok())),
+                (None, Err(e)) => host.reply(client, session_error(&session, &e)),
+                (None, Ok(())) => {}
             }
         }
         ClientMsg::SkipQuestion { session } => {
@@ -257,6 +299,15 @@ mod tests {
                 assert_eq!(device_setting(s.key()), None, "{s:?}");
             }
         }
+    }
+
+    #[test]
+    fn answered_says_which_request_and_whether_it_got_there() {
+        let a: serde_json::Value = serde_json::from_str(&answered("s1", "t1", false)).unwrap();
+        assert_eq!(
+            a,
+            json!({ "type": "answered", "id": "s1", "tool_call_id": "t1", "ok": false })
+        );
     }
 
     #[test]
