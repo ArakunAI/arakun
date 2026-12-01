@@ -116,7 +116,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const url = new URL(request.url);
   const { pathname } = url;
   try {
-    if (pathname.startsWith("/admin/")) return await admin(request, env, url);
+    if (pathname.startsWith("/admin/")) return await admin(request, env, url, ctx);
     // Before teams(), which refuses /teams/access to the account that asks.
     const asked = await accessRequests(request, env, url, ctx);
     if (asked) return asked;

@@ -452,6 +452,13 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put CLOUD_REQUESTS_WEBHOOK --env production
    ```
 
+   Optionally, a Discord webhook URL for the staff channel, which hears of each change
+   an operator makes (see the admin log). Without it, nothing is posted:
+
+   ```sh
+   npx wrangler secret put STAFF_WEBHOOK --env production
+   ```
+
    Optionally, the keys that let the iOS and Android apps get notices (see Push to
    the apps). Without them, `/push` answers 503 and the apps get none:
 
@@ -644,6 +651,12 @@ when, which operator, what was done, which account and a short detail. The Worke
 only appends to it and has no route that edits or deletes a row, and a row stays
 after its account is deleted. The reads above change nothing and write no row.
 
+With `STAFF_WEBHOOK` set, each row is also posted to that Discord webhook, such as
+"**octocat** granted the `teams` flag to `someone` (account 123)". The post goes out
+after the answer, so a slow or broken webhook never holds or fails the change. It pings
+no one, and it leaves out free text (the reason for a block, stop or pull, and a
+notice's text) and email addresses.
+
 The admin panel names the operator in the record with two optional headers,
 `X-Arakun-Operator-Id` (a GitHub ID) and `X-Arakun-Operator-Login`. The Worker reads
 them only after the bearer check. A call without them, such as the curl above, is
@@ -776,7 +789,8 @@ The admin Worker reaches them at `/admin/operators/<github_id>/totp` and never f
 the page there.
 
 Every change made in the panel is recorded in `admin_log` with the operator's name, and
-the panel shows it under Activity.
+the panel shows it under Activity. With `STAFF_WEBHOOK` set, each change is also posted
+to that Discord webhook, so staff see it as it happens (see the admin log).
 
 ### Running both Workers locally
 

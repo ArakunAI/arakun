@@ -193,11 +193,11 @@ async function drop(bucket: R2Bucket, env: Env, id: string): Promise<void> {
 // the account sharing more, take its `artifacts` flag away or block it.
 
 /// The answer for an admin route under /admin/artifacts/shares, or null.
-export async function adminShares(request: Request, env: Env, url: URL, op: Operator): Promise<Response | null> {
+export async function adminShares(request: Request, env: Env, url: URL, ctx: ExecutionContext, op: Operator): Promise<Response | null> {
   const { pathname } = url;
   if (pathname === "/admin/artifacts/shares" && request.method === "GET") return listAll(env, url);
   const one = /^\/admin\/artifacts\/shares\/([^/]+)$/.exec(pathname);
-  if (one && request.method === "DELETE") return removeAny(env, op, one[1]!);
+  if (one && request.method === "DELETE") return removeAny(env, ctx, op, one[1]!);
   return null;
 }
 
@@ -217,11 +217,11 @@ async function listAll(env: Env, url: URL): Promise<Response> {
   return Response.json(rows.results.map((r) => ({ ...shareJson(base, r), account_id: r.account_id, login: r.login })));
 }
 
-async function removeAny(env: Env, op: Operator, id: string): Promise<Response> {
+async function removeAny(env: Env, ctx: ExecutionContext, op: Operator, id: string): Promise<Response> {
   if (!env.ARTIFACTS) return error(503, NOT_SET_UP);
   const row = SHARE_ID.test(id) ? await env.DB.prepare("SELECT account_id FROM artifact_shares WHERE id = ?").bind(id).first<{ account_id: number }>() : null;
   if (!row) return error(404, "no such shared artifact");
   await drop(env.ARTIFACTS, env, id);
-  await record(env, op, "artifacts.share.remove", row.account_id, { share_id: id });
+  await record(env, ctx, op, "artifacts.share.remove", row.account_id, { share_id: id });
   return new Response(null, { status: 204 });
 }

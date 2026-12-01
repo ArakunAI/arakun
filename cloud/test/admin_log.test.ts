@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-import { env } from "cloudflare:test";
+import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ADMIN, call } from "./helpers";
+import { staffMessage } from "../src/admin_log";
+import worker from "../src/index";
+import { ADMIN, call, webhook } from "./helpers";
 
 const OP = { ...ADMIN, "X-Arakun-Operator-Id": "1001", "X-Arakun-Operator-Login": "octocat" };
 
@@ -205,5 +207,83 @@ describe("the admin log", () => {
   it("has no route that changes it", async () => {
     expect((await call("DELETE", "/admin/log", ADMIN)).status).toBe(404);
     expect((await call("PUT", "/admin/log/1", ADMIN)).status).toBe(404);
+  });
+});
+
+describe("the staff webhook", () => {
+  async function callWith(method: string, path: string, body: string | undefined, extra: Partial<Cloudflare.Env>): Promise<Response> {
+    const ctx = createExecutionContext();
+    const req = new Request(`https://teams.test${path}`, { method, headers: OP, body });
+    const res = await worker.fetch(req, { ...env, ...extra }, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+
+  async function named(id: number, login: string): Promise<void> {
+    await env.DB.prepare("INSERT INTO accounts (id, login, created_at, last_seen_at) VALUES (?1, ?2, 1, 0)").bind(id, login).run();
+  }
+
+  it("hears of each change, with no mentions and no free text", async () => {
+    await named(2101, "hooked");
+    const hook = { STAFF_WEBHOOK: webhook.url };
+    expect((await callWith("PUT", "/admin/users/2101/flags/teams", undefined, hook)).status).toBe(200);
+    expect((await callWith("PUT", "/admin/users/2101/block", JSON.stringify({ reason: "@everyone spam" }), hook)).status).toBe(204);
+    expect((await callWith("POST", "/admin/notices", JSON.stringify({ text: "@here hello" }), hook)).status).toBe(200);
+
+    const sent = webhook.bodies.map((b) => JSON.parse(b) as { content: string; allowed_mentions: unknown });
+    expect(sent.map((s) => s.content)).toEqual([
+      "**octocat** granted the `teams` flag to `hooked` (account 2101)",
+      "**octocat** blocked `hooked` (account 2101) (the reason is in the admin panel)",
+      "**octocat** sent a notice to everyone",
+    ]);
+    for (const s of sent) expect(s.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  it("never names an account by its email address", async () => {
+    await named(2104, "someone@example.com");
+    expect((await callWith("DELETE", "/admin/users/2104/block", undefined, { STAFF_WEBHOOK: webhook.url })).status).toBe(204);
+    expect(webhook.bodies.map((b) => (JSON.parse(b) as { content: string }).content)).toEqual(["**octocat** unblocked account 2104"]);
+  });
+
+  it("still makes the change when the webhook is down", async () => {
+    await named(2102, "down");
+    webhook.outage = 500;
+    expect((await callWith("PUT", "/admin/users/2102/plan", JSON.stringify({ plan: "pro" }), { STAFF_WEBHOOK: webhook.url })).status).toBe(204);
+    webhook.outage = "throw";
+    expect((await callWith("DELETE", "/admin/users/2102/block", undefined, { STAFF_WEBHOOK: webhook.url })).status).toBe(204);
+    expect(webhook.bodies).toHaveLength(2);
+    const { entries } = await log("?account_id=2102");
+    expect(entries.map((e) => e.action)).toEqual(["unblock", "plan.set"]);
+  });
+
+  it("is not called when unset", async () => {
+    await named(2103, "quiet");
+    expect((await callWith("PUT", "/admin/users/2103/flags/teams", undefined, { STAFF_WEBHOOK: undefined })).status).toBe(200);
+    expect(webhook.bodies).toHaveLength(0);
+  });
+
+  it("names each action and leaves out what it cannot vouch for", () => {
+    const op = { id: 1001, login: "octocat" };
+    const anon = { id: null, login: null };
+    expect(staffMessage(anon, "unblock", 7, null, {})).toBe("Someone with the admin secret unblocked account 7");
+    expect(staffMessage(op, "account.create", 7, null, { github_id: 2002 })).toBe("**octocat** made an account for GitHub ID 2002");
+    expect(staffMessage(op, "flag.revoke", 7, "", { flag: "cloud" })).toBe("**octocat** took the `cloud` flag from account 7");
+    expect(staffMessage(op, "plan.set", 7, "two", { plan: "`@everyone`" })).toBe("**octocat** put `two` (account 7) on the ? plan");
+    expect(staffMessage(op, "sessions.close", 7, "two", { closed: 3 })).toContain("out everywhere (3 sessions)");
+    expect(staffMessage(op, "block", 7, "two", { reason: null })).toBe("**octocat** blocked `two` (account 7)");
+    expect(staffMessage(op, "notice.delete", null, null, { notice_id: "ab" })).toBe("**octocat** took back a notice to everyone");
+    expect(staffMessage(op, "teams.grant", 7, "two", {})).toBe("**octocat** granted Teams access to `two` (account 7)");
+    expect(staffMessage(op, "artifacts.decline", 7, "two", {})).toBe("**octocat** declined the artifact sharing request of `two` (account 7)");
+    expect(staffMessage(op, "cloud.machine.sleep", 7, "two", { label: "abcdefghijklmnop" })).toBe(
+      "**octocat** put the cloud machine `abcdefghijklmnop` of `two` (account 7) to sleep",
+    );
+    expect(staffMessage(op, "cloud.stop_all", null, null, { reason: "<@123> look", machines: 4 })).toBe(
+      "**octocat** stopped every cloud machine (4 stopped) (the reason is in the admin panel)",
+    );
+    expect(staffMessage(op, "beta.admit", 7, "two", { platform: "ios" })).toBe("**octocat** admitted `two` (account 7) to the iOS beta");
+    expect(staffMessage(op, "widget.pull", null, null, { id: "me/clock", version: "0.4.1", reason: "bad" })).toBe(
+      "**octocat** pulled the widget `me/clock` `0.4.1` (the reason is in the admin panel)",
+    );
+    expect(staffMessage(op, "widget.unpull", null, null, { id: "https://evil", version: null, reason: null })).toBe("**octocat** put the widget ? back");
   });
 });
