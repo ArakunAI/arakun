@@ -1269,6 +1269,80 @@ impl ProcessTree {
             libc::kill(-self.group, libc::SIGKILL);
         }
     }
+
+    /// The CPU seconds the tree has used so far: what runs in it now, and the
+    /// children it has already reaped. It can go down when a process ends
+    /// before its parent reaps it. Linux only; None elsewhere.
+    pub fn cpu_seconds(&self) -> Option<f64> {
+        #[cfg(target_os = "linux")]
+        {
+            proc_cpu::tree_seconds(self.group)
+        }
+        #[cfg(not(target_os = "linux"))]
+        None
+    }
+}
+
+/// CPU use of a process tree, read from /proc. A tree is the root and what
+/// descends from it by parent pid: a build that starts its own process group
+/// still counts.
+#[cfg(target_os = "linux")]
+mod proc_cpu {
+    use std::collections::HashMap;
+
+    /// One process's line in /proc/<pid>/stat: its parent and its CPU ticks,
+    /// its own and its reaped children's.
+    #[derive(Debug, PartialEq)]
+    pub(super) struct Stat {
+        pub parent: i32,
+        pub ticks: u64,
+    }
+
+    /// Reads a stat line. The command name sits in parentheses and may hold
+    /// spaces or parentheses of its own, so the fields start after the last `)`.
+    pub(super) fn parse(line: &str) -> Option<Stat> {
+        let rest = &line[line.rfind(')')? + 1..];
+        let f: Vec<&str> = rest.split_whitespace().collect();
+        // After the name: state, ppid, … utime is field 14 of the line, so 11 here.
+        let num = |i: usize| f.get(i)?.parse::<u64>().ok();
+        Some(Stat {
+            parent: f.get(1)?.parse().ok()?,
+            ticks: num(11)? + num(12)? + num(13)? + num(14)?,
+        })
+    }
+
+    /// The ticks of `root` and every process under it.
+    pub(super) fn tree_ticks(procs: &HashMap<i32, Stat>, root: i32) -> Option<u64> {
+        procs.get(&root)?;
+        let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
+        for (&pid, s) in procs {
+            children.entry(s.parent).or_default().push(pid);
+        }
+        let (mut total, mut todo) = (0, vec![root]);
+        while let Some(pid) = todo.pop() {
+            total += procs.get(&pid).map_or(0, |s| s.ticks);
+            todo.extend(children.get(&pid).into_iter().flatten());
+        }
+        Some(total)
+    }
+
+    pub(super) fn tree_seconds(root: i32) -> Option<f64> {
+        let procs: HashMap<i32, Stat> = std::fs::read_dir("/proc")
+            .ok()?
+            .flatten()
+            .filter_map(|e| {
+                let pid: i32 = e.file_name().to_str()?.parse().ok()?;
+                let line = std::fs::read_to_string(e.path().join("stat")).ok()?;
+                Some((pid, parse(&line)?))
+            })
+            .collect();
+        // SAFETY: sysconf only reads a constant.
+        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+        if hz <= 0 {
+            return None;
+        }
+        Some(tree_ticks(&procs, root)? as f64 / hz as f64)
+    }
 }
 
 #[cfg(windows)]
@@ -2359,6 +2433,63 @@ mod tests {
     use super::*;
     #[cfg(unix)]
     use std::time::{Duration, Instant};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn stat_lines_parse_with_odd_names() {
+        use proc_cpu::{Stat, parse};
+        // pid (comm) state ppid pgrp session tty tpgid flags minflt cminflt majflt
+        // cmajflt utime stime cutime cstime …
+        let line = "42 (node (x) y) S 7 42 42 0 -1 0 1 2 3 4 100 20 5 6 20 0 1";
+        assert_eq!(
+            parse(line),
+            Some(Stat {
+                parent: 7,
+                ticks: 131
+            })
+        );
+        assert_eq!(parse("garbage"), None);
+        assert_eq!(parse("1 (init) S"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn tree_ticks_add_up_descendants_only() {
+        use proc_cpu::{Stat, tree_ticks};
+        let s = |parent, ticks| Stat { parent, ticks };
+        // 10 is the agent, 11 its CLI, 12 a build under it in its own group;
+        // 20 is someone else's.
+        let procs = [
+            (10, s(1, 5)),
+            (11, s(10, 7)),
+            (12, s(11, 100)),
+            (20, s(1, 999)),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(tree_ticks(&procs, 10), Some(112));
+        assert_eq!(tree_ticks(&procs, 11), Some(107));
+        assert_eq!(tree_ticks(&procs, 99), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_tree_that_works_uses_cpu() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done"])
+            .spawn()
+            .unwrap();
+        let tree = ProcessTree {
+            group: child.id() as i32,
+        };
+        let mut child = child;
+        let mut most = 0.0_f64;
+        while child.try_wait().unwrap().is_none() {
+            most = most.max(tree.cpu_seconds().unwrap_or(0.0));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(most > 0.0, "no CPU seen");
+    }
 
     #[test]
     fn login_path_parses_last_line_and_prepends_macos_defaults() {

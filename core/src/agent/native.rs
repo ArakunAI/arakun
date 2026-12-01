@@ -2038,7 +2038,11 @@ impl Thread {
             return;
         }
         let n = &params["notification"];
-        match n["type"].as_str().unwrap_or("") {
+        let kind = n["type"].as_str().unwrap_or("");
+        if is_native_work(kind) {
+            self.last_event = Some(std::time::Instant::now());
+        }
+        match kind {
             "settings_updated" => {
                 if let Some(s) = NativeSettings::from_json(&n["settings"])
                     && self.native.settings.as_ref() != Some(&s)
@@ -2526,10 +2530,42 @@ fn trim_one(x: f64, unit: &str) -> String {
     format!("{}{unit}", s.strip_suffix(".0").unwrap_or(&s))
 }
 
+/// Whether a Droid notification of this kind shows the agent at work, as
+/// [`super::is_agent_event`] does for ACP: its text, its thinking, its tool
+/// calls and their progress, a change in what it is doing. Retries, usage and
+/// settings say nothing about progress.
+fn is_native_work(kind: &str) -> bool {
+    matches!(
+        kind,
+        "assistant_text_delta"
+            | "thinking_text_delta"
+            | "create_message"
+            | "tool_call"
+            | "tool_execution_phase_changed"
+            | "tool_result"
+            | "droid_working_state_changed"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::Usage;
     use super::*;
+
+    #[test]
+    fn only_droids_work_counts_as_an_event() {
+        for kind in ["assistant_text_delta", "tool_call", "tool_result"] {
+            assert!(is_native_work(kind), "{kind}");
+        }
+        for kind in [
+            "llm_retry",
+            "session_token_usage_changed",
+            "settings_updated",
+            "",
+        ] {
+            assert!(!is_native_work(kind), "{kind}");
+        }
+    }
 
     #[test]
     fn claude_question_form_round_trips() {

@@ -199,7 +199,7 @@ arakun server send <id> <text>    # a follow-up
 arakun server approve <id>        # or deny: answer the permission it asks for
 arakun server stop <id>           # stop its turn; follow-ups waiting behind it are dropped
 arakun server devices             # paired devices; `unpair <device>` forgets one
-arakun server status
+arakun server status              # `--json`: open turns as times and CPU use, no content
 arakun server service install   # keep it running; see Keep it running
 ```
 
