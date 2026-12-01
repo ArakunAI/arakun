@@ -35,9 +35,9 @@ lienzo = { path = "crates/lienzo", optional = true }
 # the Canvas tab's scene frames (src/canvas/scene_engine): Rhai scripts, as the
 # widgets have them (core/Cargo.toml), rasterized with exact coverage and labels
 # drawn from glyph outlines. lienzo already pulls tiny-skia and skrifa in.
-rhai = { version = "1", features = ["f32_float"], optional = true }
-tiny-skia = { version = "0.11.4", optional = true }
-skrifa = { version = "0.49", optional = true }
+rhai = { workspace = true, optional = true }
+tiny-skia = { workspace = true, optional = true }
+skrifa = { workspace = true, optional = true }
 # its renders run on a pool of their own, below the UI thread (gpui already pulls it in)
 rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
@@ -137,6 +137,11 @@ qrcode = { version = "0.15.0", default-features = false }
 getrandom = "0.4"
 sha2 = "0.11"
 ring = "0.17"
+# Scripts with f32 numbers: core's widgets and the Canvas tab's scene frames.
+rhai = { version = "1", features = ["f32_float"] }
+# What crates/lienzo draws and reads fonts with; the Canvas tab's scenes use them too.
+tiny-skia = "0.11.4"
+skrifa = "0.49"
 libc = "0.2"
 cef = { version = "=156.3.0", default-features = false }
 uds_windows = "1.2"
