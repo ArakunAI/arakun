@@ -245,6 +245,13 @@ describe("WebSocket", () => {
     expect(r).toMatchObject({ t: "reject", error: { code: "forbidden" } });
     v.ws.send("not json");
     expect((await v.next((m) => m.t === "error")).message).toBe("not JSON");
+    for (const raw of ["null", "[]", "7"]) {
+      v.ws.send(raw);
+      expect((await v.next((m) => m.t === "error")).message).toBe("a message is a JSON object");
+    }
+    // The socket still works after them.
+    v.ws.send(JSON.stringify({ t: "nope" }));
+    expect((await v.next((m) => m.t === "error")).message).toBe("unknown message");
     v.ws.close();
   });
 });

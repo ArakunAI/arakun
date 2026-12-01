@@ -650,7 +650,14 @@ export class CanvasDO extends DurableObject<Env> {
     const peer = ws.deserializeAttachment() as Peer;
     let msg: Record<string, unknown>;
     try {
-      msg = JSON.parse(typeof message === "string" ? message : new TextDecoder().decode(message));
+      const parsed: unknown = JSON.parse(
+        typeof message === "string" ? message : new TextDecoder().decode(message),
+      );
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        ws.send(JSON.stringify({ t: "error", message: "a message is a JSON object" }));
+        return;
+      }
+      msg = parsed as Record<string, unknown>;
     } catch {
       ws.send(JSON.stringify({ t: "error", message: "not JSON" }));
       return;

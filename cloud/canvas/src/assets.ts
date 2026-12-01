@@ -81,8 +81,11 @@ export async function storeAsset(
 }
 
 export async function serveAsset(env: Pick<Env, "ASSETS">, hash: string, request: Request) {
+  // A matching hash proves the bytes, not that the asset is still here: it may be deleted.
   if (request.headers.get("if-none-match") === `"${hash}"`)
-    return new Response(null, { status: 304, headers: { etag: `"${hash}"` } });
+    return (await env.ASSETS.head(r2Key(hash)))
+      ? new Response(null, { status: 304, headers: { etag: `"${hash}"` } })
+      : new Response("not found", { status: 404 });
   const obj = await env.ASSETS.get(r2Key(hash));
   if (!obj) return new Response("not found", { status: 404 });
   return new Response(obj.body, {

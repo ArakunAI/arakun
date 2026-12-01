@@ -377,13 +377,18 @@ async function getComponent({ env, db, account }: Ctx, [, id, name]: string[]) {
 async function getFrame({ url, env, db, account }: Ctx, [, fid]: string[]) {
   let canvasId = url.searchParams.get("canvas");
   if (!canvasId) {
-    // The index can lag a new frame by a second; `?canvas=` skips the lookup.
+    // The index can lag a new frame by a second; `?canvas=` skips the lookup. Frame ids are
+    // unique only within a canvas, so two canvases with this id need `?canvas=` to choose.
     const rows = await db
       .select({ canvasId: schema.frames.canvasId })
       .from(schema.frames)
       .innerJoin(schema.permissions, eq(schema.permissions.canvasId, schema.frames.canvasId))
       .where(and(eq(schema.frames.id, fid as string), eq(schema.permissions.accountId, account.id)))
-      .limit(1);
+      .limit(2);
+    if (rows.length > 1)
+      return fail(409, "ambiguous", `frame ${fid} is in more than one canvas; add ?canvas=`, {
+        canvases: rows.map((r) => r.canvasId),
+      });
     canvasId = rows[0]?.canvasId ?? null;
     if (!canvasId) return fail(404, "not_found", `frame ${fid} not found`);
   }

@@ -57,6 +57,13 @@ describe("assets", () => {
     });
     expect(cached.status).toBe(304);
     expect((await api(`/assets/${"0".repeat(64)}.png`, { token: null })).status).toBe(404);
+    // A cached copy of an asset that is gone is not confirmed.
+    const gone = "1".repeat(64);
+    const stale = await api(`/assets/${gone}`, {
+      token: null,
+      headers: { "if-none-match": `"${gone}"` },
+    });
+    expect(stale.status).toBe(404);
   });
 
   it("needs a session, a content type and a body to upload", async () => {
