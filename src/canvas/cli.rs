@@ -2560,7 +2560,8 @@ mod tests {
 
     #[test]
     fn scene_shot_draws_a_local_script_without_a_session() {
-        let dir = std::env::temp_dir().join(format!("arakun-scene-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("arakun-scene-shot-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let rhai = dir.join("s.rhai");
         std::fs::write(&rhai, crate::canvas::scene::TEMPLATE).unwrap();
