@@ -801,6 +801,20 @@ impl TabStrip {
                 .any(|(i, t)| i != index && t.is_in(env))
     }
 
+    /// Whether tab `id` is a pane of a split, the one on screen or one put
+    /// aside: closing it would change that split.
+    pub fn in_split(&self, id: u64) -> bool {
+        let on_screen = self
+            .split
+            .as_ref()
+            .is_some_and(|s| s.others.contains(&id) || self.active().is_some_and(|t| t.id == id));
+        on_screen
+            || self
+                .parked
+                .values()
+                .any(|(s, focus)| *focus == id || s.others.contains(&id))
+    }
+
     /// The tab to show for the environment at `env`: the one it showed last,
     /// else its first.
     pub fn front_of(&self, env: &Path) -> Option<usize> {
@@ -2183,6 +2197,27 @@ mod tests {
         strip.bring_split(b, Some(ids[2]));
         assert_eq!(panes(&strip), (ids[0], ids[1]));
         assert_eq!(strip.tabs[strip.active_tab].id, ids[1]);
+    }
+
+    #[test]
+    fn a_tab_is_in_a_split_on_screen_or_put_aside() {
+        let mut strip = strip_of(&["a", "a", "b", "c"]);
+        let ids: Vec<u64> = strip.tabs.iter().map(|t| t.id).collect();
+        assert!(!ids.iter().any(|id| strip.in_split(*id)));
+        let split = |other| Split::pair(other, SplitDir::Right, true, 0.5);
+        // a1|a2 on screen, with a1 focused.
+        strip.split = Some(split(ids[1]));
+        strip.split_env = Some("a".into());
+        strip.active_tab = 0;
+        assert!(strip.in_split(ids[0]) && strip.in_split(ids[1]));
+        assert!(!strip.in_split(ids[2]));
+        // Put aside with `a` while `c` is on screen: its panes still count.
+        strip.split = None;
+        strip.split_env = None;
+        strip.parked.insert("a".into(), (split(ids[1]), ids[0]));
+        strip.active_tab = 3;
+        assert!(strip.in_split(ids[0]) && strip.in_split(ids[1]));
+        assert!(!strip.in_split(ids[2]) && !strip.in_split(ids[3]));
     }
 
     #[test]
