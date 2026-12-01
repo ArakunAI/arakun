@@ -565,7 +565,9 @@ pub fn read(
 /// with `read`, signs `change` as its next entry by `device` of user `by`,
 /// and sends it with `send`. A team without a log gets the change without an
 /// entry. On a `409` it reads the log again, and signs and sends again only
-/// if another change came in between; any other `409` is the answer.
+/// if another change came in between; any other `409` is the answer. When
+/// changes keep coming in first, it gives up with its own error, so a caller
+/// reads a `409` only as the server's reason.
 pub fn make_change<T>(
     device: &Device,
     by: u64,
@@ -577,10 +579,15 @@ pub fn make_change<T>(
     for attempt in 1.. {
         let entry = entry_for(&log, device, by, change)?;
         match send(entry.as_ref()) {
-            Err(ApiError::Status(409, why)) if attempt < ATTEMPTS => {
+            Err(ApiError::Status(409, why)) => {
                 let again = read()?;
                 if again.state.head() == log.state.head() {
                     return Err(ApiError::Status(409, why));
+                }
+                if attempt == ATTEMPTS {
+                    return Err(ApiError::Local(
+                        "Other changes to the team kept coming in first. Try again.".into(),
+                    ));
                 }
                 log = again;
             }
@@ -1348,7 +1355,11 @@ mod tests {
                 Err(ApiError::Status(409, "moved".into()))
             },
         );
-        assert_eq!(got, Err(ApiError::Status(409, "moved".into())));
+        let why = local(got);
+        assert!(
+            why.starts_with("Other changes to the team kept coming in first"),
+            "{why}"
+        );
         assert_eq!(tries, ATTEMPTS);
     }
 
