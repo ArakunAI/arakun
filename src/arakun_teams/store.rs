@@ -18,6 +18,7 @@ use sha2::Digest as _;
 
 use super::api::{DEFAULT_URL, DeviceRow, TeamDetail};
 use super::crypto::{self, Device, Envelope, TeamKey, b64, unb64};
+use super::log::Head;
 
 const DEVICE_ACCOUNT: &str = "teams-device";
 /// The default server's address before it moved to `DEFAULT_URL`. Its scope
@@ -380,6 +381,10 @@ pub struct Kept {
     /// Team → a keyed epoch → the newest epoch seen skipped right after it.
     #[serde(default)]
     skipped: BTreeMap<String, BTreeMap<u64, u64>>,
+    /// Team → the newest membership log entry this device checked. A log
+    /// that no longer holds it was rolled back or forked.
+    #[serde(default)]
+    log_heads: BTreeMap<String, Head>,
 }
 
 impl Kept {
@@ -405,6 +410,20 @@ impl Kept {
     }
 
     /// Adds a key; whether it was new.
+    pub fn log_head(&self, team_id: &str) -> Option<&Head> {
+        self.log_heads.get(team_id)
+    }
+
+    /// Keeps `head` as the team's log head, if it is newer; whether it was.
+    /// The read that found it checked it extends the one kept.
+    pub fn pin_log(&mut self, team_id: &str, head: &Head) -> bool {
+        if self.log_head(team_id).is_some_and(|h| h.seq >= head.seq) {
+            return false;
+        }
+        self.log_heads.insert(team_id.to_string(), head.clone());
+        true
+    }
+
     pub fn put_key(&mut self, team_id: &str, epoch: u64, key: &TeamKey) -> bool {
         let text = b64(key);
         let slot = self.keys.entry(team_id.to_string()).or_default();
@@ -1201,6 +1220,7 @@ mod tests {
             keyed_epoch: Some(3),
             roster_epoch: Some(4),
             rotation_pending: true,
+            log_head: None,
         };
         assert!(k.observe_grants(&team));
         assert!(!k.needs_delivery("T", 7, 10, "a", 2));
@@ -1233,5 +1253,20 @@ mod tests {
             serde_json::from_slice(&crypto::open_local(&key, &sealed).unwrap()).unwrap();
         assert_eq!(back, k);
         assert!(crypto::open_local(&[6u8; 32], &sealed).is_err());
+    }
+
+    #[test]
+    fn a_log_head_is_kept_only_when_newer() {
+        let mut k = Kept::default();
+        let head = |seq| Head {
+            seq,
+            hash: format!("h{seq}"),
+        };
+        assert!(k.pin_log("T", &head(2)));
+        assert!(!k.pin_log("T", &head(1)));
+        assert!(!k.pin_log("T", &head(2)));
+        assert_eq!(k.log_head("T"), Some(&head(2)));
+        assert!(k.pin_log("T", &head(3)));
+        assert_eq!(k.log_head("U"), None);
     }
 }

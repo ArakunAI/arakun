@@ -259,7 +259,7 @@ impl std::fmt::Display for LogError {
                     f,
                     "the log ends at entry {got}, before entry {pinned} seen earlier"
                 ),
-                None => write!(f, "the log is empty, but entry {pinned} was seen earlier"),
+                None => write!(f, "the log ends before entry {pinned}, seen earlier"),
             },
             LogError::Fork(seq) => write!(f, "log entry {seq} is not the one seen earlier"),
         }
@@ -274,8 +274,6 @@ impl State {
         }
     }
 
-    // The app reads members from the log in ARAKUN-512.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn members(&self) -> &BTreeMap<u64, Member> {
         &self.members
     }
@@ -528,16 +526,21 @@ pub struct Read {
     pub devices: HashMap<u64, Vec<DeviceRow>>,
 }
 
-/// Reads a team's whole log with `page` (the entries after a `seq`, or from
-/// the start) and replays it. It pins nothing: every change reads it again.
-pub fn read(
-    team_id: &str,
+/// Each user's device rows, by `github_id`.
+type Devices = HashMap<u64, Vec<DeviceRow>>;
+
+/// The entries after `after` (from the start with `None`) and the device
+/// rows their pages carried. `room` is how many entries may come: no honest
+/// log holds more, so a client stops reading what a server keeps sending.
+fn fetch(
+    after: Option<u64>,
+    room: u64,
     mut page: impl FnMut(Option<u64>) -> Result<LogPage, ApiError>,
-) -> Result<Read, ApiError> {
+) -> Result<(Vec<Entry>, Devices), ApiError> {
     let mut entries: Vec<Entry> = Vec::new();
     let mut devices = HashMap::new();
     loop {
-        let p = match page(entries.last().map(|e| e.seq)) {
+        let p = match page(entries.last().map(|e| e.seq).or(after)) {
             // A Worker from before the log has no such path: no team has one.
             Err(ApiError::Status(404, _)) if entries.is_empty() => break,
             p => p?,
@@ -547,8 +550,7 @@ pub fn read(
             devices.insert(id, rows);
         }
         let got = p.entries.len();
-        // No honest log holds more, so don't keep reading what a server sends.
-        if entries.len().saturating_add(got) > MAX_LOG as usize {
+        if entries.len().saturating_add(got) as u64 > room {
             return Err(ApiError::Local(format!(
                 "The team's membership log has more than {MAX_LOG} entries."
             )));
@@ -559,11 +561,73 @@ pub fn read(
             break;
         }
     }
-    let state = replay(team_id, &entries, &devices, None).map_err(|e| {
-        ApiError::Local(format!(
+    Ok((entries, devices))
+}
+
+/// What a log that does not check out says on the team.
+fn refused(e: LogError) -> ApiError {
+    match e {
+        LogError::Rollback { .. } | LogError::Fork(_) => ApiError::Local(format!(
+            "The server changed the team's membership log after this device checked it ({e}). Its members are not trusted."
+        )),
+        e => ApiError::Local(format!(
             "The team's membership log does not check out ({e})."
-        ))
-    })?;
+        )),
+    }
+}
+
+/// Reads a team's whole log with `page` (the entries after a `seq`, or from
+/// the start) and replays it. With `pinned`, the head kept from an earlier
+/// read, the log must still hold it.
+pub fn read(
+    team_id: &str,
+    pinned: Option<&Head>,
+    page: impl FnMut(Option<u64>) -> Result<LogPage, ApiError>,
+) -> Result<Read, ApiError> {
+    let (entries, devices) = fetch(None, MAX_LOG, page)?;
+    let state = replay(team_id, &entries, &devices, pinned).map_err(refused)?;
+    Ok(Read { state, devices })
+}
+
+/// Brings `known`, a log this device replayed before, up to the log's end,
+/// reading only from its head on. The server sends that head again, so a
+/// log rolled back or forked before it shows. Without `known`, or with one
+/// older than `pinned`, it replays the whole log as [`read`] does.
+pub fn sync(
+    team_id: &str,
+    known: Option<&Read>,
+    pinned: Option<&Head>,
+    page: impl FnMut(Option<u64>) -> Result<LogPage, ApiError>,
+) -> Result<Read, ApiError> {
+    let base = known.and_then(|k| {
+        let head = k.state.head()?;
+        pinned
+            .is_none_or(|p| head.seq >= p.seq)
+            .then_some((k, head))
+    });
+    let Some((known, head)) = base else {
+        return read(team_id, pinned, page);
+    };
+    let (entries, fresh) = fetch(head.seq.checked_sub(1), MAX_LOG - head.seq, page)?;
+    let mut entries = entries.into_iter();
+    match entries.next() {
+        None => {
+            return Err(refused(LogError::Rollback {
+                pinned: head.seq,
+                got: None,
+            }));
+        }
+        Some(e) if e.seq != head.seq || e.hash() != head.hash => {
+            return Err(refused(LogError::Fork(head.seq)));
+        }
+        Some(_) => {}
+    }
+    let mut state = known.state.clone();
+    let mut devices = known.devices.clone();
+    devices.extend(fresh);
+    for e in entries {
+        state.apply(&e, &devices).map_err(refused)?;
+    }
     Ok(Read { state, devices })
 }
 
@@ -1143,7 +1207,7 @@ mod tests {
     }
 
     fn read_of(t: &Team) -> Result<Read, ApiError> {
-        read(TEAM, |after| Ok(page_of(t, 2, after)))
+        read(TEAM, None, |after| Ok(page_of(t, 2, after)))
     }
 
     fn local(r: Result<(), ApiError>) -> String {
@@ -1168,7 +1232,7 @@ mod tests {
             },
         );
         let mut asked = Vec::new();
-        let got = read(TEAM, |after| {
+        let got = read(TEAM, None, |after| {
             asked.push(after);
             Ok(page_of(&t, 2, after))
         })
@@ -1187,10 +1251,10 @@ mod tests {
                 more: false,
             })
         };
-        assert_eq!(read(TEAM, empty).unwrap().state.head(), None);
+        assert_eq!(read(TEAM, None, empty).unwrap().state.head(), None);
         // A Worker from before the log has no such path.
         let old = |_| Err(ApiError::Status(404, String::new()));
-        assert_eq!(read(TEAM, old).unwrap().state.head(), None);
+        assert_eq!(read(TEAM, None, old).unwrap().state.head(), None);
         // A page that promises more but holds none ends the read.
         let stuck = |_| {
             Ok(LogPage {
@@ -1199,7 +1263,7 @@ mod tests {
                 more: true,
             })
         };
-        assert_eq!(read(TEAM, stuck).unwrap().state.head(), None);
+        assert_eq!(read(TEAM, None, stuck).unwrap().state.head(), None);
     }
 
     #[test]
@@ -1208,7 +1272,7 @@ mod tests {
         let t = Team::new(&o);
         let mut pages = 0;
         // A server that never stops sending entries.
-        let got = read(TEAM, |_| {
+        let got = read(TEAM, None, |_| {
             pages += 1;
             Ok(LogPage {
                 entries: vec![t.entries[0].clone(); 100],
@@ -1235,6 +1299,79 @@ mod tests {
             other => panic!("expected a refusal, got {other:?}"),
         };
         assert!(why.starts_with("The team's membership log does not check out"));
+    }
+
+    #[test]
+    fn a_known_log_reads_again_from_its_head() {
+        let (o, a, m) = (person(1), person(2), person(3));
+        let mut t = Team::new(&o);
+        t.add(&o, &a);
+        let known = read_of(&t).unwrap();
+        t.add(&o, &m);
+        t.ok(&m, Change::Leave);
+        let mut asked = Vec::new();
+        let got = sync(TEAM, Some(&known), None, |after| {
+            asked.push(after);
+            Ok(page_of(&t, 2, after))
+        })
+        .unwrap();
+        // From the head (entry 1) again, so its hash is checked.
+        assert_eq!(asked, [Some(0), Some(2)]);
+        assert_eq!(got.state, t.state);
+
+        // Nothing new: the head alone comes back.
+        let again = sync(TEAM, Some(&got), None, |after| Ok(page_of(&t, 2, after))).unwrap();
+        assert_eq!(again.state, t.state);
+    }
+
+    #[test]
+    fn a_known_log_rolled_back_or_forked_is_refused() {
+        let (o, a, b) = (person(1), person(2), person(3));
+        let mut t = Team::new(&o);
+        t.add(&o, &a);
+        let known = read_of(&t).unwrap();
+        let why = |r: Result<Read, ApiError>| match r {
+            Err(ApiError::Local(why)) => why,
+            other => panic!("expected a refusal, got {other:?}"),
+        };
+
+        // The server dropped entry 1.
+        let short = Team::new(&o);
+        let got = why(sync(TEAM, Some(&known), None, |after| {
+            Ok(page_of(&short, 2, after))
+        }));
+        assert!(got.contains("ends before entry 1"), "{got}");
+        assert!(got.starts_with("The server changed the team's membership log"));
+
+        // The server has another entry 1.
+        // The same entry 0: its hash leaves the signature out.
+        let mut other = Team::new(&o);
+        other.add(&o, &b);
+        let got = why(sync(TEAM, Some(&known), None, |after| {
+            Ok(page_of(&other, 2, after))
+        }));
+        assert!(got.contains("entry 1 is not the one seen earlier"), "{got}");
+    }
+
+    #[test]
+    fn a_pin_newer_than_the_known_log_reads_it_all() {
+        let (o, a, m) = (person(1), person(2), person(3));
+        let mut t = Team::new(&o);
+        let known = read_of(&t).unwrap();
+        t.add(&o, &a);
+        t.add(&o, &m);
+        let pin = t.state.head().unwrap().clone();
+        let mut asked = Vec::new();
+        sync(TEAM, Some(&known), Some(&pin), |after| {
+            asked.push(after);
+            Ok(page_of(&t, 5, after))
+        })
+        .unwrap();
+        assert_eq!(asked, [None]);
+        // No known log: the pin still holds.
+        t.entries.truncate(2);
+        let got = sync(TEAM, None, Some(&pin), |after| Ok(page_of(&t, 5, after)));
+        assert!(matches!(got, Err(ApiError::Local(why)) if why.contains("ends at entry 1")));
     }
 
     #[test]
