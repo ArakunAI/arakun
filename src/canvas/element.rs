@@ -356,6 +356,14 @@ pub fn text_edit(page: &Page, n: NodeRef, text: &str) -> Option<Edit> {
     if source::is_void(&el.name) {
         return None;
     }
+    // Raw text (CSS, JavaScript) and escaped-only text keep their line breaks as
+    // they are: a `<br>` in them is not a break but broken code or a literal tag.
+    if matches!(
+        el.name.as_str(),
+        "style" | "script" | "xmp" | "plaintext" | "textarea" | "title"
+    ) {
+        return page.set_text(n, text);
+    }
     let html = text
         .split('\n')
         .map(source::escape_text)
@@ -480,8 +488,8 @@ const BLOCKS: &[&str] = &[
 /// Elements that can't hold elements at all.
 const NO_CHILDREN: &[&str] = &[
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
-    "wbr", "textarea", "script", "style", "svg", "canvas", "video", "audio", "iframe", "select",
-    "option", "title", "template", "noscript", "head", "html",
+    "wbr", "textarea", "script", "style", "svg", "canvas", "video", "audio", "iframe", "option",
+    "title", "template", "noscript", "head", "html",
 ];
 
 /// Whether an element `child` may go into `parent` (tags, lowercase) as HTML allows,
@@ -504,6 +512,8 @@ pub fn accepts(parent: &str, child: &str) -> bool {
         "tr" => only(&["td", "th"]),
         "dl" => only(&["dt", "dd", "div"]),
         "colgroup" => only(&["col"]),
+        "select" => only(&["option", "optgroup"]),
+        "optgroup" => only(&["option"]),
         _ => true,
     };
     let child_ok = match child {
@@ -513,7 +523,8 @@ pub fn accepts(parent: &str, child: &str) -> bool {
         "thead" | "tbody" | "tfoot" | "caption" | "colgroup" => within(&["table"]),
         "dt" | "dd" => within(&["dl", "div"]),
         "col" => within(&["colgroup"]),
-        "option" | "optgroup" => within(&["select", "datalist", "optgroup"]),
+        "option" => within(&["select", "datalist", "optgroup"]),
+        "optgroup" => within(&["select"]),
         "body" | "head" | "html" => false,
         _ => true,
     };
@@ -1069,6 +1080,23 @@ mod tests {
         assert_eq!(one.text, "Plain");
         assert_eq!(split_br("a<br >b<brx>c"), ["a", "b<brx>c"]);
     }
+
+    #[test]
+    fn lines_in_a_style_or_script_stay_raw() {
+        let html = "<style>p{}</style><script>let a;</script><p>x</p>";
+        let s = Session::open("f".into(), Arc::from(html), 300, 200, None, 1., 0.);
+        let p = s.page();
+        let find = |tag: &str| {
+            (0..p.node_count() as u32)
+                .map(NodeRef)
+                .find(|&n| p.tag(n) == tag)
+                .unwrap()
+        };
+        let css = text_edit(p, find("style"), "a > b {}\np {}").unwrap();
+        assert_eq!(css.text, "a > b {}\np {}");
+        let js = text_edit(p, find("script"), "if (a < b)\n  go();").unwrap();
+        assert_eq!(js.text, "if (a < b)\n  go();");
+    }
     #[test]
     fn the_agent_prompt_names_the_element_and_the_cli() {
         let a = Ask {
@@ -1112,6 +1140,10 @@ mod tests {
         assert!(!accepts("img", "span") && !accepts("svg", "g") && !accepts("input", "b"));
         assert!(accepts("body", "section"));
         assert!(!accepts("div", "body"));
+        assert!(accepts("select", "option") && accepts("select", "optgroup"));
+        assert!(accepts("optgroup", "option") && !accepts("optgroup", "optgroup"));
+        assert!(!accepts("select", "div") && !accepts("optgroup", "span"));
+        assert!(!accepts("option", "span"));
     }
 
     #[test]
