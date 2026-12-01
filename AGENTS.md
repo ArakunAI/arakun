@@ -267,8 +267,9 @@ request that also fixes the new lints.
   (`CredentialStore.kt`); never log keys, tokens or message contents.
 - Do not add or change code behind the private `team` or `coderlabs` features.
 - `cloud/`, Arakun's cloud (the Worker, `cloud/admin/`, the artifact share server in
-  `cloud/artifacts/` and the cloud machine image in `cloud/machine/`), is under the PolyForm Noncommercial License
-  (`cloud/LICENSE`), not AGPL-3.0: only Arakun may sell it. Keep its SPDX line on
+  `cloud/artifacts/` and the cloud machine image in `cloud/machine/`), is under the
+  PolyForm Noncommercial License (`cloud/LICENSE`), not AGPL-3.0: only Arakun may
+  sell it. Keep its SPDX line on
   every file there that can hold a comment (not JSON, Markdown, generated files or
   applied migrations, which are never edited), and don't copy code between it and
   the rest of the repository.

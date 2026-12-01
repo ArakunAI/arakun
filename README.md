@@ -237,8 +237,9 @@ cloud in `cloud/` is source-available, not open source.
 What that means for you:
 
 - **The app** you may use, change and share for any purpose, commercial ones too. If
-  you share a changed version, or run one that people use over a network, you must
-  offer them its source under AGPL-3.0.
+  you share a build, changed or not, you must offer its source under AGPL-3.0. If you
+  change it and let people use it over a network, you must offer them your changed
+  source.
 - **The cloud** you may read, run, change and share for noncommercial purposes only.
   Selling it, or offering it as a paid or hosted service, needs a commercial license
   from Arakun.
