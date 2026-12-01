@@ -29,10 +29,15 @@ const BRANCH = "cla-signatures";
 const FILE = "signatures/cla.json";
 // Finds our own comment again, so a pull request gets one, kept up to date.
 const MARKER = "<!-- arakun-cla -->";
-// Accounts that don't sign, by user id, which survives a rename: the maintainer
-// (KarloAldrete), and crowdin-bot, which commits the translations from Crowdin.
-// Translators agree to the CLA on Crowdin, in the project's description.
-const ALLOWED = new Set([66887635, 58779643]);
+// Accounts that don't sign: the maintainer (KarloAldrete). By user id, which
+// survives a rename.
+const ALLOWED = new Set([66887635]);
+// crowdin-bot commits the translations from Crowdin; translators agree to the CLA
+// there, in the project's description. Anyone can put its email on a commit, so
+// it is skipped only on Crowdin's service branch in this repository, which only
+// the Crowdin integration and people with write access can push.
+const CROWDIN = 58779643;
+const CROWDIN_BRANCH = "l10n_main";
 // Coding agents that commits name as a co-author. They are tools, not people,
 // and can't sign; the person who ran them signs for the commit. By user id:
 // claude (Claude Code), codex (Codex), cursoragent (Cursor), Copilot.
@@ -69,22 +74,28 @@ export function rechecks(body) {
   return /\brecheck\b/i.test(body ?? "");
 }
 
-export function exempt(user) {
-  return user.type === "Bot" || user.login.endsWith("[bot]") || ALLOWED.has(user.id) || AGENTS.has(user.id);
+/** A pull request from Crowdin's service branch in this repository, not a fork. */
+export function fromCrowdin(pr) {
+  return pr.head?.ref === CROWDIN_BRANCH && pr.head?.repo?.id != null && pr.head.repo.id === pr.base?.repo?.id;
+}
+
+export function exempt(user, crowdin = false) {
+  return (crowdin && user.id === CROWDIN) || user.type === "Bot" || user.login.endsWith("[bot]") || ALLOWED.has(user.id) || AGENTS.has(user.id);
 }
 
 /**
  * Who has to sign for a pull request: its author and every author and
- * co-author (Co-authored-by) of its commits, leaving out bots, coding agents
- * and the allow-list. `unknown` holds the commits with an author or co-author
+ * co-author (Co-authored-by) of its commits, leaving out bots, coding agents,
+ * the allow-list and crowdin-bot on Crowdin's branch. `unknown` holds the commits with an author or co-author
  * whose email is not linked to a GitHub account, so no one can sign for them.
  * A commit's `coAuthors` are users, or null for one that isn't linked.
  */
 export function signers(pr, commits) {
   const users = new Map();
   const unknown = [];
+  const crowdin = fromCrowdin(pr);
   const add = (user) => {
-    if (user && !exempt(user)) users.set(user.id, user.login);
+    if (user && !exempt(user, crowdin)) users.set(user.id, user.login);
   };
   add(pr.user);
   for (const c of commits) {
