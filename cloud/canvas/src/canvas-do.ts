@@ -95,6 +95,7 @@ export class CanvasDO extends DurableObject<Env> {
   /** Creates the canvas's state the first time; later calls only report it. */
   async init(p: { id: string; name: string; owner: string }) {
     if (!this.meta("id")) {
+      this.deleting = false;
       this.ctx.storage.transactionSync(() => {
         this.setMeta("id", p.id);
         this.setMeta("name", p.name);
@@ -209,11 +210,41 @@ export class CanvasDO extends DurableObject<Env> {
   }
 
   /**
+   * Writes the whole canvas, gzipped, to R2 under versions/. With `freeze`, writes are refused
+   * from here until destroy() (or thaw()), so the snapshot a delete keeps is its last state.
+   */
+  async snapshot(opts: { freeze?: boolean } = {}): Promise<Snapshot> {
+    if (opts.freeze) this.deleting = true;
+    try {
+      const state = this.exported();
+      const gz = await new Response(
+        new Blob([state.json]).stream().pipeThrough(new CompressionStream("gzip")),
+      ).arrayBuffer();
+      const id = newId();
+      const key = `versions/${this.canvasId()}/${state.seq}-${id}.json.gz`;
+      await this.env.ASSETS.put(key, gz, {
+        httpMetadata: { contentType: "application/json", contentEncoding: "gzip" },
+      });
+      return { id, seq: state.seq, key, bytes: gz.byteLength };
+    } catch (e) {
+      if (opts.freeze) this.deleting = false;
+      throw e;
+    }
+  }
+
+  /** Takes writes again after a delete that failed between its snapshot and the wipe. */
+  async thaw() {
+    this.deleting = false;
+  }
+
+  /**
    * Deletes everything this canvas holds: sockets are told and closed, the pending flush is
    * dropped (so nothing writes the index back) and the storage is wiped. The Worker keeps a
-   * snapshot first and removes the D1 rows after.
+   * snapshot first (snapshot({freeze: true})) and removes the D1 rows after. Writes stay
+   * refused until the canvas is made again.
    */
   async destroy() {
+    this.deleting = true;
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(JSON.stringify({ t: "deleted" }));
@@ -264,6 +295,8 @@ export class CanvasDO extends DurableObject<Env> {
   }
 
   private apply(input: SubmitInput): SubmitResult {
+    if (this.deleting)
+      return { ok: false, error: { code: "gone", message: "the canvas is being deleted" } };
     const client = input.client ?? null;
     let parsed: Op[];
     try {
@@ -352,6 +385,9 @@ export class CanvasDO extends DurableObject<Env> {
     owner: string,
   ) {
     const sql = this.ctx.storage.sql;
+    // A canvas made again under a deleted one's id takes writes again.
+    if (mode === "replace" && !this.meta("id")) this.deleting = false;
+    if (this.deleting) throw new OpError("gone", "the canvas is being deleted");
     const now = Date.now();
     const id = this.canvasId();
     const seq = this.seq() + 1;
@@ -515,7 +551,7 @@ export class CanvasDO extends DurableObject<Env> {
   }
 
   /** The whole canvas with sources as JSON, for a snapshot in R2. */
-  async exportState(): Promise<{ seq: number; json: string }> {
+  private exported(): { seq: number; json: string } {
     const sql = this.ctx.storage.sql;
     const all = (t: string) => sql.exec(`SELECT * FROM ${t}`).toArray();
     const state = {

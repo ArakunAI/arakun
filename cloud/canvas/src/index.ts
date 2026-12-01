@@ -256,7 +256,7 @@ async function postOps({ request, env, db, account }: Ctx, [, id]: string[]) {
     account: account.id,
   });
   if (r.ok) return json({ seq: r.seq, results: r.results });
-  const status = r.error.code === "conflict" ? 409 : r.error.code === "not_found" ? 404 : 422;
+  const status = { conflict: 409, not_found: 404, gone: 410 }[r.error.code as string] ?? 422;
   return json({ error: r.error }, status);
 }
 
@@ -278,44 +278,41 @@ async function socket({ request, env, db, account }: Ctx, [, id]: string[]) {
   return canvasStub(env, id as string).fetch(new Request(request.url, { headers }));
 }
 
-/** Writes the whole canvas, gzipped, to R2 under versions/ and records it in D1. */
-async function snapshot(env: Env, db: Db, id: string, label: string | null, account: string) {
-  const state = await canvasStub(env, id).exportState();
-  const gz = await new Response(
-    new Blob([state.json]).stream().pipeThrough(new CompressionStream("gzip")),
-  ).arrayBuffer();
-  const vid = newId();
-  const key = `versions/${id}/${state.seq}-${vid}.json.gz`;
-  await env.ASSETS.put(key, gz, {
-    httpMetadata: { contentType: "application/json", contentEncoding: "gzip" },
-  });
+/** Records a snapshot the canvas's DO wrote to R2 in D1. */
+async function recordVersion(
+  db: Db,
+  id: string,
+  s: Snapshot,
+  label: string | null,
+  account: string,
+) {
   await db.insert(schema.versions).values({
-    id: vid,
+    id: s.id,
     canvasId: id,
-    seq: state.seq,
+    seq: s.seq,
     label,
-    r2Key: key,
-    bytes: gz.byteLength,
+    r2Key: s.key,
+    bytes: s.bytes,
     createdAt: Date.now(),
     createdBy: account,
   });
-  return { id: vid, seq: state.seq, bytes: gz.byteLength, key };
 }
+
+const versionRequest = z.object({ label: z.string().max(200).nullish() });
 
 async function postVersion({ request, env, db, account }: Ctx, [, id]: string[]) {
   await need(db, id as string, account.id, true);
-  const label =
-    request.headers.get("content-length") === "0"
-      ? null
-      : await request.json().then(
-          (v) =>
-            v && typeof (v as { label?: unknown }).label === "string"
-              ? (v as { label: string }).label.slice(0, 200)
-              : null,
-          () => null,
-        );
-  const { key: _, ...v } = await snapshot(env, db, id as string, label, account.id);
-  return json(v, 201);
+  // No body at all is an unlabelled snapshot; a body must be valid.
+  const text = await request.text();
+  const input = text.trim()
+    ? await body(new Request(request.url, { method: "POST", body: text }), (v) =>
+        versionRequest.safeParse(v),
+      )
+    : {};
+  const label = input.label ?? null;
+  const s = await canvasStub(env, id as string).snapshot();
+  await recordVersion(db, id as string, s, label, account.id);
+  return json({ id: s.id, seq: s.seq, bytes: s.bytes }, 201);
 }
 
 /**
@@ -327,8 +324,16 @@ async function deleteCanvas({ env, db, account }: Ctx, [, id]: string[]) {
   const canvasId = id as string;
   if ((await need(db, canvasId, account.id, true)) !== "owner")
     return fail(403, "forbidden", "only the owner can delete a canvas");
-  const kept = await snapshot(env, db, canvasId, "deleted", account.id);
-  await canvasStub(env, canvasId).destroy();
+  const stub = canvasStub(env, canvasId);
+  // Frozen from the snapshot on, so no edit lands after it only to be wiped.
+  const kept = await stub.snapshot({ freeze: true });
+  try {
+    await recordVersion(db, canvasId, kept, "deleted", account.id);
+  } catch (e) {
+    await stub.thaw();
+    throw e;
+  }
+  await stub.destroy();
   const t = schema;
   await db.batch([
     db.delete(t.pages).where(eq(t.pages.canvasId, canvasId)),

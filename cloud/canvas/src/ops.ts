@@ -161,7 +161,9 @@ export type OpErrorCode =
   | "ambiguous"
   | "conflict"
   | "too_large"
-  | "wrong_kind";
+  | "wrong_kind"
+  /** The canvas is being deleted. */
+  | "gone";
 
 export interface OpErrorData {
   index?: number;

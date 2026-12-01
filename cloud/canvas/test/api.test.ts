@@ -264,6 +264,12 @@ describe("canvases and ops", () => {
     const obj = await env.ASSETS.get(row?.r2_key as string);
     const text = await new Response(obj?.body?.pipeThrough(new DecompressionStream("gzip"))).text();
     expect(JSON.parse(text)).toMatchObject({ format: "lienzo-canvas/1", id: c.id, seq: 1 });
+
+    // No body is an unlabelled snapshot; a body that is not one is refused.
+    const bare = await apiJson(`/canvases/${c.id}/versions`, { method: "POST" });
+    expect(bare.status).toBe(201);
+    for (const body of ["{", '{"label": 7}', '"x"', "null"])
+      expect((await api(`/canvases/${c.id}/versions`, { method: "POST", body })).status).toBe(400);
   });
 });
 
@@ -341,6 +347,42 @@ describe("reads for clients and deletes", () => {
     });
     expect(again.status).toBe(201);
     expect(again.body.frames).toEqual([]);
+  });
+
+  it("keeps every edit it accepts during a delete in the last snapshot", async () => {
+    const c = await newCanvas("Racing");
+    await ops(c.id, [{ op: "create_frame", id: "r0", name: "R", w: 1, h: 1 }]);
+    const stub = env.CANVAS.getByName(c.id);
+    const del = api(`/canvases/${c.id}`, { method: "DELETE" });
+    const late = stub.submit({
+      ops: [{ op: "create_frame", id: "r1", name: "Late", w: 1, h: 1 }],
+      account: "1001",
+    });
+    const [res, sub] = await Promise.all([del, late]);
+    const body = (await res.json()) as { snapshot: { seq: number } };
+    expect(res.status).toBe(200);
+    // Either the edit came before the snapshot and is in it, or it was refused.
+    if (sub.ok) expect(sub.seq).toBeLessThanOrEqual(body.snapshot.seq);
+    else expect(sub.error.code).toBe("gone");
+    // Once deleted, the canvas takes no edits until it is made again.
+    const after = await stub.submit({
+      ops: [{ op: "create_page", name: "x" }],
+      account: "1001",
+    });
+    expect(after).toMatchObject({ ok: false, error: { code: "gone" } });
+  });
+
+  it("asks which canvas when a frame id is in more than one", async () => {
+    const a = await newCanvas("A");
+    const b = await newCanvas("B");
+    for (const c of [a, b])
+      await ops(c.id, [{ op: "create_frame", id: "twin", name: "T", w: 1, h: 1, html: c.id }]);
+    for (const c of [a, b]) await env.CANVAS.getByName(c.id).flush();
+    const r = await apiJson("/frames/twin");
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe("ambiguous");
+    expect([...r.body.error.canvases].sort()).toEqual([a.id, b.id].sort());
+    expect((await frame("twin", b.id)).source).toBe(b.id);
   });
 
   it("deletes an asset only for its uploader and only when nothing uses it", async () => {
