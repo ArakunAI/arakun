@@ -881,17 +881,43 @@ impl<'a> Ctx<'a> {
     /// Lays out the out-of-flow boxes that reached their containing block `n`
     /// (OutOfFlowLayoutPart; absolute_utils.cc ComputeOutOfFlow{Inline,Block}Dimensions).
     fn place_oof(&mut self, n: usize, frag: &mut Frag) {
-        let pending = std::mem::take(&mut frag.oof);
+        let is_root = n == self.tree.root;
+        let ns = self.style(n);
+        // fixed boxes belong to the viewport unless a transform or filter contains them
+        let holds_fixed = is_root || ns.transform.is_some() || ns.filter.is_some();
+        let mut kept = Vec::new();
+        let mut pending = std::mem::take(&mut frag.oof);
+        while !pending.is_empty() {
+            for (c, sx, sy) in pending {
+                if !holds_fixed && self.style(c).position == Position::Fixed {
+                    kept.push((c, sx, sy));
+                } else {
+                    self.place_one_oof(n, frag, c, sx, sy);
+                }
+            }
+            // the root also places the fixed boxes its absolute children passed up
+            pending = if is_root {
+                std::mem::take(&mut frag.oof)
+            } else {
+                Vec::new()
+            };
+        }
+        frag.oof.extend(kept);
+    }
+
+    fn place_one_oof(&mut self, n: usize, frag: &mut Frag, c: usize, sx: Lu, sy: Lu) {
         let b = borders(self.style(n));
         // the padding box
         let (cb_x, cb_y) = (b.left, b.top);
-        let (cb_w, cb_h) = if n == self.tree.root && self.style(n).position == Position::Static {
+        let root_icb = n == self.tree.root
+            && (self.style(n).position == Position::Static
+                || self.style(c).position == Position::Fixed);
+        let (cb_w, cb_h) = if root_icb {
             (self.viewport.0, self.viewport.1)
         } else {
             (frag.w - b.h(), frag.h - b.v())
         };
-        let root_icb = n == self.tree.root && self.style(n).position == Position::Static;
-        for (c, sx, sy) in pending {
+        {
             let s = self.style(c);
             // static position relative to the containing block's padding box
             let (sx, sy) = if root_icb {
@@ -1028,6 +1054,12 @@ pub fn layout_document_ex(
     scrollbar: bool,
 ) -> (Frag, Geometry) {
     fonts.set_locale(&tree.lang);
+    if tree.boxes[tree.root].style.display == Display::None {
+        // a hidden root element renders nothing: the canvas stays empty
+        let root_frag = Frag::new(usize::MAX, Lu::from_int(vw), Lu::from_int(vh));
+        let geo = geometry(tree, &root_frag);
+        return (root_frag, geo);
+    }
     let (laid, lw) = {
         let mut ctx = Ctx::new(tree, fonts, vw, vh);
         let root = tree.root;
@@ -1267,5 +1299,30 @@ mod tests {
             // no natural size: the default object height
             assert_eq!(rect(&geo, "img", 0)[2], 100., "aspect-ratio:{ratio}");
         }
+    }
+
+    #[test]
+    fn hidden_root_lays_out_nothing() {
+        let geo = geometry_of(
+            "<style>html{display:none}</style><body><div style=height:50px>x</div>",
+            400,
+            300,
+        );
+        assert!(geo.iter().all(|(_, r)| *r == [0.; 4]));
+    }
+
+    #[test]
+    fn fixed_box_skips_positioned_ancestors() {
+        let geo = geometry_of(
+            r#"<body style="margin:0"><div style="position:relative;margin:40px;height:100px">
+            <section style="position:absolute;top:10px;left:10px;width:50px;height:50px">
+            <p style="position:fixed;bottom:0;right:0;width:20px;height:20px;margin:0"></p>
+            </section><span style="position:fixed;top:5px;left:5px;width:10px;height:10px;display:block"></span>
+            </div>"#,
+            400,
+            300,
+        );
+        assert_eq!(rect(&geo, "p", 0), [380., 280., 20., 20.]);
+        assert_eq!(rect(&geo, "span", 0), [5., 5., 10., 10.]);
     }
 }
