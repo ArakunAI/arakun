@@ -393,7 +393,9 @@ pub fn ask(
         // scrubbed stays in the app.
         let fits: Vec<_> = p.options.iter().filter(|o| label_fits(&o.name)).collect();
         let mut options = fits.clone();
-        if options.len() > MAX_CHOICES {
+        // Counted before the filter: an agent offering more than fits still
+        // gets its plain pair, not whichever options happened to fit.
+        if p.options.len() > MAX_CHOICES {
             // Keep one way to allow and one to deny, the plain ones first.
             let pick = |allow: bool| {
                 let once = if allow { "allow_once" } else { "reject_once" };
@@ -695,6 +697,15 @@ mod tests {
             named_option("yes", "allow_once"),
             named_option("no", "reject_once"),
         ];
+        let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids, ["yes", "no"]);
+        // Too many, even when one would not fit: still the plain pair.
+        p.options.push(named_option("never", "reject_always"));
         let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
             .as_array()
             .unwrap()
