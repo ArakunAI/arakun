@@ -1209,7 +1209,7 @@ pub fn scale_root(ops: Vec<DrawOp>, scale: f32) -> Vec<DrawOp> {
                 if !run.is_empty() {
                     out.push(DrawOp::Transform(m, std::mem::take(&mut run)));
                 }
-                b.sigma *= scale;
+                b.sigma = filter::clamp_sigma(b.sigma * scale);
                 b.bounds = sr(&b.bounds);
                 b.clip = RRect::from_rect_radii(
                     sr(&b.clip.rect),
@@ -3249,7 +3249,7 @@ pub fn record_node(n: &BoxNode) -> Vec<DrawOp> {
             -origin.1,
         );
         return vec![DrawOp::Backdrop(Box::new(BackdropOp {
-            sigma,
+            sigma: filter::clamp_sigma(sigma),
             clip: n.style.outer().to_sk(),
             origin,
             bounds: v,

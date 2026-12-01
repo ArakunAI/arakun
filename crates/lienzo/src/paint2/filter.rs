@@ -44,11 +44,27 @@ pub fn div255_accurate(v: u32) -> u32 {
 
 /// SkBlurEngine::BoxBlurWindow
 pub fn box_window(sigma: f32) -> i32 {
+    let sigma = clamp_sigma(sigma);
     ((sigma * 3. * (2. * std::f32::consts::PI).sqrt() / 4. + 0.5).floor() as i32).max(1)
+}
+
+/// The largest blur sigma lienzo runs (Skia's kMaxBlurSigma). Past it Skia rescales the
+/// image rather than widen the kernel, and the result is close to flat anyway; the cap
+/// keeps the blur's buffers, which grow with 3σ on every side, bounded.
+pub const MAX_SIGMA: f32 = 532.;
+
+/// A blur sigma from CSS as the blur runs it: NaN and negative as none, capped.
+pub fn clamp_sigma(sigma: f32) -> f32 {
+    if sigma.is_nan() {
+        0.
+    } else {
+        sigma.clamp(0., MAX_SIGMA)
+    }
 }
 
 /// SkBlurEngine::SigmaToRadius
 pub fn sigma_radius(sigma: f32) -> i32 {
+    let sigma = clamp_sigma(sigma);
     if sigma <= 0.03 {
         0
     } else {
@@ -664,5 +680,13 @@ mod tests {
         assert_eq!(box_window(9.), 17);
         assert_eq!(sigma_radius(9.), 27);
         assert_eq!(sigma_radius(0.01), 0);
+    }
+
+    #[test]
+    fn huge_sigmas_are_capped() {
+        assert_eq!(sigma_radius(f32::INFINITY), sigma_radius(MAX_SIGMA));
+        assert_eq!(sigma_radius(1e30), 1596);
+        assert_eq!(sigma_radius(f32::NAN), 0);
+        assert_eq!(box_window(f32::INFINITY), box_window(MAX_SIGMA));
     }
 }

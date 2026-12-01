@@ -19,7 +19,7 @@
 //! layer) is drawn over with the legacy shader blitter (S32A_Opaque).
 
 use super::blend;
-use super::filter::{blur_8888, sigma_radius};
+use super::filter::{blur_8888, clamp_sigma, sigma_radius};
 use super::image::Bitmap;
 use super::rrect::{RRect, rrect_path};
 use crate::raster::{Canvas8, Ink, IntRect, Rect, fill_path_ex};
@@ -60,6 +60,7 @@ pub fn filtered(
     )
     .intersect(&IntRect::new(0, 0, fw, fh))?;
     let (w, h) = (r.width(), r.height());
+    let sigma = clamp_sigma(sigma);
     // the backdrop mirror-tiled out to the blur radius: all the decal blur reads for r
     let rad = sigma_radius(sigma);
     let src_b = IntRect::new(r.left - rad, r.top - rad, r.right + rad, r.bottom + rad);
@@ -137,5 +138,22 @@ mod tests {
         assert_eq!(lowp_src_over(0xFF12_3456, 0xFFAB_CDEF), 0xFF12_3456);
         // (200·127 + 255) >> 8 = 100, + 64
         assert_eq!(lowp_src_over(0x8040_4040, 0xFFC8_C8C8) & 0xFF, 164);
+    }
+
+    #[test]
+    fn a_blur_sigma_that_is_not_a_number_blurs_nothing() {
+        let fb = vec![0xFF33_6699u32; 16 * 16];
+        let clip = RRect::from_rect(Rect {
+            left: 2.,
+            top: 2.,
+            right: 10.,
+            bottom: 10.,
+        });
+        // (a huge sigma is capped in sigma_radius, see filter's tests)
+        for sigma in [f32::NAN, -5.] {
+            let (r, img) = filtered(&fb, 16, 16, &clip, (2, 2), sigma).unwrap();
+            assert_eq!((r.width(), r.height()), (8, 8));
+            assert_eq!(img.px.len(), 64);
+        }
     }
 }
