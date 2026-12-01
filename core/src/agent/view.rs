@@ -1752,8 +1752,9 @@ impl ThreadView {
         if !self.thread.read(cx).is_remote() {
             self.ask = None;
         }
-        self.thread
-            .update(cx, |t, cx| t.answer_question(answers, cx));
+        self.thread.update(cx, |t, cx| {
+            t.answer_question(answers, cx);
+        });
         self.remeasure_last();
         cx.notify();
     }

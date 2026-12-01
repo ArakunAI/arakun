@@ -66,19 +66,20 @@ pub fn notice(
         if out.len() <= MAX_NOTICE {
             return out;
         }
+        // The answer buttons are the part the app can do without: they go
+        // before any of the text does.
+        if ask.is_some() {
+            return notice(kind, session, &title, &text, env, secs, None);
+        }
         if chars == 0 {
-            // The answer buttons are the part the app can do without.
-            return match ask {
-                Some(_) => notice(kind, session, &title, &text, env, secs, None),
-                None => out,
-            };
+            return out;
         }
         chars /= 2;
     }
 }
 
 /// `text` in at most `chars` characters, with an ellipsis where it was cut.
-pub(crate) fn shorten(text: &str, chars: usize) -> String {
+fn shorten(text: &str, chars: usize) -> String {
     if text.chars().count() <= chars {
         return text.to_string();
     }
@@ -627,6 +628,14 @@ mod tests {
         let n: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(n.get("ask").is_none());
         assert_eq!(n["body"], "Which?");
+        // A long body stays whole when the ask is what makes it too big.
+        let text = "y".repeat(TEXT_CHARS);
+        let ask =
+            serde_json::json!({ "type": "question", "choices": ["x".repeat(MAX_NOTICE - 300)] });
+        let out = notice("input", "s1", "t", &text, "", None, Some(&ask));
+        let n: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(n.get("ask").is_none());
+        assert_eq!(n["body"], text.as_str());
     }
 
     #[test]

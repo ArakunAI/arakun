@@ -315,6 +315,11 @@ const MAX_CHOICES: usize = 3;
 /// How much of a button's label a notice carries.
 const CHOICE_CHARS: usize = 40;
 
+/// Whether a button can show `label` as it is: short enough, and nothing to scrub.
+fn label_fits(label: &str) -> bool {
+    label.chars().count() <= CHOICE_CHARS && crate::secrets::scrub(label) == label
+}
+
 /// What a phone may answer straight from an `input` notice, or `None` when
 /// only the session can answer it. A permission gives its options; a question
 /// gives its choices, or none when the phone should offer a typed reply.
@@ -332,15 +337,18 @@ pub fn ask(
         if p.secret.is_some() || p.tool_call_id.is_empty() {
             return None;
         }
-        let mut options: Vec<_> = p.options.iter().collect();
+        // A button says what it does: an option whose label would be cut or
+        // scrubbed stays in the app.
+        let fits: Vec<_> = p.options.iter().filter(|o| label_fits(&o.name)).collect();
+        let mut options = fits.clone();
         if options.len() > MAX_CHOICES {
             // Keep one way to allow and one to deny, the plain ones first.
             let pick = |allow: bool| {
                 let once = if allow { "allow_once" } else { "reject_once" };
-                p.options
-                    .iter()
+                fits.iter()
                     .find(|o| o.kind == once)
-                    .or_else(|| p.options.iter().find(|o| o.is_allow() == allow))
+                    .or_else(|| fits.iter().find(|o| o.is_allow() == allow))
+                    .copied()
             };
             options = [pick(true), pick(false)].into_iter().flatten().collect();
         }
@@ -349,10 +357,7 @@ pub fn ask(
         }
         let options: Vec<_> = options
             .iter()
-            .map(|o| {
-                let name = push::shorten(&crate::secrets::scrub(&o.name), CHOICE_CHARS);
-                json!({ "id": o.id, "name": name, "kind": o.kind })
-            })
+            .map(|o| json!({ "id": o.id, "name": o.name, "kind": o.kind }))
             .collect();
         return Some(
             json!({ "type": "permission", "tool_call_id": p.tool_call_id, "options": options }),
@@ -369,10 +374,7 @@ pub fn ask(
     // the phone asks for typed words instead.
     let buttons = !one.multi
         && (1..=MAX_CHOICES).contains(&one.options.len())
-        && one
-            .options
-            .iter()
-            .all(|o| o.chars().count() <= CHOICE_CHARS && crate::secrets::scrub(o) == *o);
+        && one.options.iter().all(|o| label_fits(o));
     let choices = if buttons {
         one.options.clone()
     } else {
@@ -620,6 +622,22 @@ mod tests {
             option("always", "allow_always"),
             option("yes", "allow_once"),
             option("never", "reject_always"),
+            option("no", "reject_once"),
+        ];
+        let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids, ["yes", "no"]);
+        // A label the notice would cut never makes a button.
+        p.options = vec![
+            crate::agent::PermissionOption {
+                name: "x".repeat(CHOICE_CHARS + 1),
+                ..option("long", "allow_always")
+            },
+            option("yes", "allow_once"),
             option("no", "reject_once"),
         ];
         let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]

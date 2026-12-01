@@ -60,8 +60,13 @@ pub fn answer_question(
     if !fits {
         return Err(GONE.into());
     }
-    thread.update(cx, |t, cx| t.answer_question(answers, cx));
-    Ok(())
+    // A server's questionnaire takes one answer: a later one, from another
+    // device or a late notice, goes nowhere.
+    if thread.update(cx, |t, cx| t.answer_question(answers, cx)) {
+        Ok(())
+    } else {
+        Err(GONE.into())
+    }
 }
 
 /// What `dispatch` needs of the side that holds the sessions: where they
