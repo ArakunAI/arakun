@@ -31,7 +31,8 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
   XL; split anything XL), and link a parent or blocking issue when there is one.
   Then it can be sorted and planned. An epic, work that needs several pull
   requests, is a Linear project with one issue per part and sub-issues for the
-  steps. AGENTS.md says how to choose each value.
+  steps. [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) says how to
+  choose each value.
 - **Coding agents track every task in an issue** the same way. Before it changes
   anything, the agent finds or opens the issue, assigns it to the person running the
   agent, sets it to In Progress in Linear, keeps the plan and progress in it up to

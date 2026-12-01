@@ -15,6 +15,10 @@ use crate::model::{
 pub struct State {
     #[serde(default)]
     pub projects: Vec<ProjectState>,
+    /// Every project's path in the order the sidebar shows them, servers'
+    /// projects too, which `projects` leaves out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<PathBuf>,
     #[serde(default)]
     pub active_project: usize,
     #[serde(default = "yes")]
@@ -279,6 +283,8 @@ pub struct Layout {
     pub rail_usage: [bool; 4],
     pub ui_zoom: u32,
     pub window: Option<WindowState>,
+    /// The projects' order (`State::order`).
+    pub order: Vec<PathBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1324,6 +1330,7 @@ pub fn snapshot_with(
             })
             .collect(),
         active_project: active_saved,
+        order: layout.order,
         dock_open: layout.dock_open,
         dock_height: layout.dock_height,
         rail_open: layout.rail_open,
@@ -1623,6 +1630,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
             state.ui_zoom
         },
         window: state.window,
+        order: state.order,
     };
     // State from before `last_agent` was kept: the agent of the latest session.
     let latest = projects
@@ -2178,6 +2186,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let (_, _, layout, _, _) =
             restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
@@ -2213,6 +2222,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let state: State = serde_json::from_slice(&snapshot(&projects, 3, layout)).unwrap();
         assert_eq!(state.projects.len(), 3);
@@ -2246,6 +2256,7 @@ mod tests {
             rail_usage: [true, false, true, false],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let (_, _, layout, _, _) =
             restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
@@ -2277,6 +2288,7 @@ mod tests {
             rail_usage: [true; 4],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let (_, _, layout, _, _) =
             restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
@@ -2310,6 +2322,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot(&[project], 0, layout);
         let state: State = serde_json::from_slice(&bytes).unwrap();
@@ -2343,6 +2356,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot(std::slice::from_ref(&project), 0, layout);
         let (mut projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
@@ -2379,6 +2393,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let saved = |env: &Path| {
             (env == here).then(|| ("fix the tests\nplease".to_string(), 3, Vec::new()))
@@ -2463,6 +2478,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot_with(std::slice::from_ref(&project), &strip, 0, layout, &|_| None);
         let (_, _, _, strip, _) = restore(serde_json::from_slice(&bytes).unwrap());
@@ -2513,6 +2529,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot(std::slice::from_ref(&project), 0, layout.clone());
         let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
@@ -2590,6 +2607,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot_with(
             std::slice::from_ref(&project),
@@ -2677,6 +2695,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let title = |strip: &TabStrip, i: usize| strip.tabs[i].title.to_string();
         let bytes = snapshot_with(
@@ -2731,6 +2750,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         }
     }
 

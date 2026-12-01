@@ -1385,6 +1385,23 @@ impl Shell {
                     )
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
                     .child(
+                        ui::menu_item("cm-move-up", "arrow-up01", "Move up", false, pi > 0)
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.nudge_project(pi, -1, cx)),
+                            ),
+                    )
+                    .child(
+                        ui::menu_item(
+                            "cm-move-down",
+                            "arrow-down01",
+                            "Move down",
+                            false,
+                            pi + 1 < self.projects.len(),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.nudge_project(pi, 1, cx))),
+                    )
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(
                         ui::menu_item(
                             "cm-remove",
                             "cancel-circle",

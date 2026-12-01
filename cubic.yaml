@@ -63,6 +63,8 @@ reviews:
       - ".github/**"
       - "AGENTS.md"
       - "CLAUDE.md"
+      - "*/AGENTS.md"
+      - "*/CLAUDE.md"
       - "CONTRIBUTING.md"
       - ".claude/**"
       - "cubic.yaml"
@@ -163,17 +165,23 @@ reviews:
     - name: Repository rules
       file_paths:
         - "AGENTS.md"
+        - "ios/AGENTS.md"
+        - "android/AGENTS.md"
+        - "cloud/AGENTS.md"
     - name: Contributor rules stay in step
       include:
         - "AGENTS.md"
         - "CLAUDE.md"
+        - "*/AGENTS.md"
+        - "*/CLAUDE.md"
         - "CONTRIBUTING.md"
+        - "docs/agents/**"
         - ".claude/**"
         - ".github/pull_request_template.md"
         - "cubic.yaml"
         - "lefthook.yml"
       description: |
-        AGENTS.md repeats CONTRIBUTING.md's rules for agents, and CONTRIBUTING.md wins when they disagree. Flag a diff that changes a rule, command or check in one of them (commit format, the checks to run before committing, pull request or stacking steps, code rules) while the other still says the old thing. `cubic.yaml`, `.github/pull_request_template.md` and the skills in `.claude/skills` quote these rules too; check they still match.
+        AGENTS.md is the short form of CONTRIBUTING.md for agents and links to its sections for the detail; CONTRIBUTING.md wins when they disagree. The AGENTS.md files in `ios/`, `android/` and `cloud/` hold the rules for those folders, and `docs/agents/issue-tracker.md` the Linear fields. Flag a diff that changes a rule, command or check in one of them (commit format, the checks to run before committing, pull request or stacking steps, code rules) while another still says the old thing, and a link into CONTRIBUTING.md whose heading no longer exists. `cubic.yaml`, `.github/pull_request_template.md` and the skills in `.claude/skills` quote these rules too; check they still match.
         `.claude/settings.json` and `.claude/hooks` run commands when a Claude Code session starts, including on the web; treat them like the setup scripts. Skills in `.claude/skills` tell agents what to run: check that every command, flag and path they name exists and matches CONTRIBUTING.md and AGENTS.md.
         lefthook.yml hooks run on contributors' machines. Each job's globs must match what the "What changed" job in `.github/workflows/ci.yml` uses to decide which checks run, and its command must match the one in CONTRIBUTING.md under "Checks".
         cubic.yaml must follow the schema at https://cubic.dev/schema/cubic-repository-config.schema.json. Flag a change that loosens the approval rules (a wider `auto_approve`, more `allow_open_issues`, fewer `exclude` paths, `exclude_external_contributors` off), or turns `external_contributors_require_manual_review` on (the Reviewers workflow needs cubic's check run on every ready pull request). `check_drafts` stays off to save cubic's review quota.

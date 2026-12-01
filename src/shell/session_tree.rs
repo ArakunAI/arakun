@@ -1375,6 +1375,7 @@ impl Shell {
                     cx.notify();
                 }),
             )
+            .map(|d| self.project_drag(d, pi, cx))
     }
 
     /// The quiet line after project `pi`'s live sessions: a check and
