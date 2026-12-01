@@ -40,6 +40,18 @@ A cloud machine stopping with its disk saved, to wake later where it left off.
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
+## Localization
+
+**Locale**:
+A language, sometimes with a region, that the interface can show: `de` or `pt-BR`.
+English is the source locale; every other one is a translation of it.
+_Avoid_: lang, culture, region
+
+**Translation key**:
+The readable name of one string in the interface, with its area first:
+`settings-telemetry-title`. Every **locale** gives its own text for the same key.
+_Avoid_: message id, string id, label key
+
 ## Teams
 
 **Membership log**:
