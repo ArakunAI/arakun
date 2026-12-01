@@ -556,6 +556,10 @@ Arakun starts, any draft that has not changed for 90 days goes.
   this stay quiet**: in the page's Settings tab, in Settings in the iOS app's inbox
   menu, or in Account in the Android app's inbox menu. The bell in a session mutes
   that session's notices on the phone.
+  In the Android app, a notice for a permission or a short question can be answered
+  where it shows: Allow or Deny, a button per choice, or an Answer field. Allowing and
+  answering unlock the phone first. A notice whose request was already answered says
+  so. A secret file read, a password or several questions still open the app.
   In the iOS and Android apps, the count of changed files on top of a session opens
   the files it changed, turn by turn, and each file its diff, read-only, as on the page.
   Anyone who signs in to your GitHub account, or holds one of its sessions, can reach

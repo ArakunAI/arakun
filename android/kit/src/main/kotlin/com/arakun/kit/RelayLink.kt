@@ -45,6 +45,8 @@ class RelayLink(
     private val scope: CoroutineScope,
     /** The HTTP client the socket goes through; tests swap it. */
     private val client: OkHttpClient = defaultClient,
+    /** This link's name to the relay, which replaces an older socket of the same name. */
+    private val page: String = PAGE,
     private val onEvent: (Event) -> Unit,
 ) {
     sealed interface Event {
@@ -112,7 +114,7 @@ class RelayLink(
             ?.addPathSegment("machines")
             ?.addPathSegment(label)
             ?.addPathSegment("ws")
-            ?.addQueryParameter("page", PAGE)
+            ?.addQueryParameter("page", page)
             ?.build() ?: return null
         return Request.Builder().url(url).header("Authorization", "Bearer $session").build()
     }
@@ -352,9 +354,12 @@ class RelayLink(
          * This app's own name to the relay. It stays the same across reconnects,
          * so a socket left behind by a network switch is replaced.
          */
-        val PAGE: String = ByteArray(12).also(E2E.random::nextBytes).joinToString("") { "%02x".format(it) }
+        val PAGE: String = newPage()
 
-        private val defaultClient: OkHttpClient by lazy {
+        /** A name no other link of this app uses. */
+        fun newPage(): String = ByteArray(12).also(E2E.random::nextBytes).joinToString("") { "%02x".format(it) }
+
+        internal val defaultClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 // The link pings and watches for silence itself.
                 .readTimeout(0, TimeUnit.MILLISECONDS)

@@ -46,6 +46,11 @@
             </intent-filter>
         </service>
 
+        <!-- Allow, Deny or an answer picked on a notice; AnswerWorker sends it. -->
+        <receiver
+            android:name=".NoticeReceiver"
+            android:exported="false" />
+
         <!-- A picture of a session, handed to another app to share; only the share can read it. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -17,6 +17,7 @@ android/
                      artifact pages (core/src/phone/mod.rs)
     Settings.kt      a session's model and reasoning, a new one's options, plan limits
     WebPush.kt       this phone's push keys, opening a sealed notice (core/src/phone/push.rs)
+    NoticeAnswer.kt  an answer given on a notice, sent to the computer with the session
   app/               the app: sign-in, computers, inbox, a live session and what it changed, new session
   tools/vectors.py   the brand's SVG icons and the raccoon as vector drawables
 ```
@@ -125,6 +126,17 @@ shows one notification per session. Tapping it opens the session on the computer
 or on the one opened last. A notice for the session on screen is not shown. Turning
 notifications off, or signing out, deletes the FCM token.
 
+When the agent asks for a permission or asks a short question, the notification can
+answer it (`NoticeAnswers.kt`): a button per permission option (Allow, Deny), a button
+per choice, or an Answer field for a question without choices. Allowing and answering
+ask to unlock the phone first; denying does not. `AnswerWorker` then links to the
+account's computers in the background with the sign-in the Keystore seals, the one
+opened last first, and sends the answer to the computer whose inbox has the session. The
+answer names the request (`tool_call_id`), so a late tap never answers a newer one. The
+notification then says it was sent, that the request was already answered, or that the
+computer could not be reached. A secret file read, a password and a questionnaire with
+several questions still only open the app.
+
 Firebase is set up in code, not with `google-services.json`: a build gets the Firebase
 app's options from `-PfcmProjectId= -PfcmAppId= -PfcmApiKey= -PfcmSenderId=` or the
 `ARAKUN_FCM_PROJECT_ID`, `ARAKUN_FCM_APP_ID`, `ARAKUN_FCM_API_KEY` and
@@ -211,6 +223,7 @@ says "Relay links are no longer used. Sign in to reach your computers."
   permission) or the camera. They are scaled down and sent as JPEG; a send that does
   not go out keeps them in the composer.
 - Notifications when a turn finishes, the agent needs you, or something goes wrong.
+  Allow, deny or answer a short question from the notification itself.
 
 Not yet: pairing on Same Wi-Fi or Tailscale inside the app, subagents, the images a
 tool returned, and completing `/` commands and `@` files in the box. The phone page
