@@ -84,6 +84,8 @@ pub(super) struct Remote {
     presence_at: Option<Instant>,
     /// Tells results of an earlier open from this one.
     epoch: u64,
+    /// Bumped by each reload of the index: only the latest one's answer is applied.
+    reloads: u64,
     _tasks: Vec<gpui::Task<()>>,
 }
 
@@ -286,6 +288,8 @@ impl CanvasView {
 
     pub(super) fn load_home(&mut self, cx: &mut Context<Self>) {
         self.home = Home::Loading;
+        self.home_loads += 1;
+        let load = self.home_loads;
         cx.notify();
         let task = cx.background_executor().spawn(async move {
             client::Client::from_env()
@@ -296,6 +300,10 @@ impl CanvasView {
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |v, cx| {
+                // a later refresh is on its way, or already here
+                if v.home_loads != load {
+                    return;
+                }
                 v.home = match r {
                     Ok(list) => Home::Loaded(list),
                     Err(e) => Home::Failed(e),
@@ -309,6 +317,8 @@ impl CanvasView {
     /// Back to the list of canvases.
     pub(super) fn go_home(&mut self, cx: &mut Context<Self>) {
         self.close_remote();
+        self.opens += 1;
+        self.loading = None;
         self.doc = None;
         self.canvas = None;
         self.generation += 1;
@@ -434,6 +444,8 @@ impl CanvasView {
     /// Opens canvas `id` from the backend: its index now, sources as they come into view.
     pub fn open_remote(&mut self, id: String, cx: &mut Context<Self>) {
         self.close_remote();
+        self.opens += 1;
+        let open = self.opens;
         self.loading = Some(format!("canvas {id}"));
         self.error = None;
         cx.notify();
@@ -448,6 +460,10 @@ impl CanvasView {
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |v, cx| {
+                // another canvas was opened since, or the tab went home
+                if v.opens != open {
+                    return;
+                }
                 v.loading = None;
                 match r {
                     Ok((c, state)) => v.start_remote(c, &state, cx),
@@ -515,6 +531,7 @@ impl CanvasView {
             cursor: None,
             presence_at: None,
             epoch: self.token,
+            reloads: 0,
             _tasks: vec![events, fetcher],
         });
         self.tool = super::Tool::Select;
@@ -785,15 +802,23 @@ impl CanvasView {
     /// Loads the canvas's index again (an import replaced it, or this copy fell behind)
     /// and keeps the sources that didn't change.
     fn reload_remote(&mut self, cx: &mut Context<Self>) {
-        let Some(r) = &self.remote else { return };
-        let (client, id, epoch) = (r.client.clone(), r.id.clone(), r.epoch);
+        let Some(r) = self.remote.as_mut() else {
+            return;
+        };
+        r.reloads += 1;
+        let (client, id, epoch, reload) = (r.client.clone(), r.id.clone(), r.epoch, r.reloads);
         let task = cx
             .background_executor()
             .spawn(async move { client.canvas(&id).map(|a| a.value) });
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |v, cx| {
-                let Some(r) = v.remote.as_mut().filter(|r| r.epoch == epoch) else {
+                // a later reload asked for newer state; this answer may be older
+                let Some(r) = v
+                    .remote
+                    .as_mut()
+                    .filter(|r| r.epoch == epoch && r.reloads == reload)
+                else {
                     return;
                 };
                 match res {
@@ -959,21 +984,23 @@ impl CanvasView {
         self.remote.as_ref()?.view.frames.get(id)
     }
 
-    /// Runs `then` once the sources of `ids` are here (undoing a delete or making a
-    /// duplicate needs them), fetching what's missing first.
+    /// Runs `then` on `ids` once their sources are here (undoing a delete or making a
+    /// duplicate needs them), fetching what's missing first. `then` gets the ids asked
+    /// for, not the selection when the fetch lands: it may have changed meanwhile.
     fn with_sources(
         &mut self,
         ids: Vec<String>,
-        then: fn(&mut Self, &mut Context<Self>),
+        then: fn(&mut Self, Vec<String>, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
         let Some(r) = &self.remote else { return };
         let missing: Vec<String> = ids
-            .into_iter()
-            .filter(|id| r.view.frames.get(id).is_some_and(|f| f.source.is_none()))
+            .iter()
+            .filter(|id| r.view.frames.get(*id).is_some_and(|f| f.source.is_none()))
+            .cloned()
             .collect();
         if missing.is_empty() {
-            return then(self, cx);
+            return then(self, ids, cx);
         }
         let (client, canvas, epoch) = (r.client.clone(), r.id.clone(), r.epoch);
         let task = cx
@@ -993,7 +1020,7 @@ impl CanvasView {
                                 .set_source(&s.id, s.rev, Arc::from(s.source));
                         }
                         v.refresh_view(cx);
-                        then(v, cx);
+                        then(v, ids, cx);
                     }
                     Err(e) => {
                         v.notice = Some(format!("Could not load frames: {e}"));
@@ -1019,15 +1046,19 @@ impl CanvasView {
         self.with_sources(ids, Self::delete_now, cx);
     }
 
-    fn delete_now(&mut self, cx: &mut Context<Self>) {
-        let ops: Vec<Op> = self
-            .movable()
-            .into_iter()
-            .map(|frame| Op::Delete { frame })
+    fn delete_now(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let ops: Vec<Op> = ids
+            .iter()
+            .filter(|id| self.view_frame(id).is_some_and(|f| !f.locked))
+            .map(|frame| Op::Delete {
+                frame: frame.clone(),
+            })
             .collect();
         if self.commit(ops, cx) {
-            self.selection.clear();
-            self.inspector.close();
+            self.selection.retain(|s| !ids.contains(s));
+            if self.selection.is_empty() {
+                self.inspector.close();
+            }
         }
     }
 
@@ -1036,11 +1067,11 @@ impl CanvasView {
         self.with_sources(ids, Self::duplicate_now, cx);
     }
 
-    fn duplicate_now(&mut self, cx: &mut Context<Self>) {
+    fn duplicate_now(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         let Some(r) = &self.remote else { return };
         let mut ops = Vec::new();
         let mut made = Vec::new();
-        for id in &self.selection {
+        for id in &ids {
             let Some(f) = r.view.frames.get(id) else {
                 continue;
             };
@@ -1644,7 +1675,11 @@ impl CanvasView {
         self.with_sources(ids, Self::open_html_now, cx);
     }
 
-    fn open_html_now(&mut self, cx: &mut Context<Self>) {
+    fn open_html_now(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        // Another frame selected while its source loaded: the editor is not for it.
+        if self.selection != ids {
+            return;
+        }
         let [id] = self.selection.as_slice() else {
             return;
         };

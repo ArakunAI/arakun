@@ -492,6 +492,11 @@ pub struct CanvasView {
     remote: Option<edit::Remote>,
     /// The account's canvases on the backend, listed when nothing is open.
     home: edit::Home,
+    /// Bumped by each refresh of `home`: only the latest one's answer is shown.
+    home_loads: u64,
+    /// Bumped by each open and by going home: a slow open that lands after a later one
+    /// (or after leaving it) is dropped.
+    opens: u64,
     /// A drag that moves, resizes or selects frames.
     gesture: Option<edit::Gesture>,
     /// The side panel for the selected frame: its name and HTML editors.
@@ -634,6 +639,8 @@ impl CanvasView {
             selection: Vec::new(),
             remote: None,
             home: edit::Home::default(),
+            home_loads: 0,
+            opens: 0,
             gesture: None,
             inspector: edit::Inspector::default(),
             elements: elements::Elements::default(),
@@ -667,6 +674,8 @@ impl CanvasView {
             return self.open_remote(id.to_string(), cx);
         }
         self.close_remote();
+        self.opens += 1;
+        let open = self.opens;
         self.loading = Some(source.clone());
         self.error = None;
         cx.notify();
@@ -676,6 +685,9 @@ impl CanvasView {
         cx.spawn(async move |this, cx| {
             let result = read.await;
             let _ = this.update(cx, |v, cx| {
+                if v.opens != open {
+                    return;
+                }
                 v.loading = None;
                 match result {
                     Ok(doc) => v.show_doc(doc),
