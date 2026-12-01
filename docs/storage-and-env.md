@@ -173,6 +173,8 @@ A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 | `ARAKUN_SERVER_DIR` | Another folder for `arakun server` (an absolute path), to run a second server. Default: `server` in the data folder. |
 | `ARAKUN_SERVER_TERMINAL` | A program `arakun server` starts its terminals through, with the terminal's command as its arguments. A cloud machine sets it to run them as its agents' user. |
 | `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.dev`. It must be `https://`, except for localhost. |
+| `ARAKUN_CANVAS_URL` | Another canvas server for the Canvas tab and `arakun canvas`. Default: `https://canvas.arakun.dev`. |
+| `ARAKUN_CANVAS_SESSION_FILE` | A file that holds the Arakun session for the Canvas tab and `arakun canvas`, read instead of the keyring. |
 | `ARAKUN_TELEMETRY` | `0` turns crash reports, usage counts and feedback off and skips the question. `1` turns crash reports and usage counts on. `DO_NOT_TRACK=1` wins over it. |
 | `ARAKUN_UPDATES` | `0` turns update checks off for one run. Settings › General › Updates says so and doesn't change. |
 | `ARAKUN_REDACTED` | `1` turns redacted mode on for one run. |
@@ -239,6 +241,7 @@ These need the default `browser` cargo feature.
 |---|---|
 | `ARAKUN_ACP_TRACE` | `1` prints every message between Arakun and its agents to stderr (see [Logs](#logs)). |
 | `ARAKUN_TIMING` | `1` prints startup and browser timings to stderr. |
+| `ARAKUN_CANVAS_TRACE` | `1` prints every Canvas scroll event and the zoom it made to stderr. |
 | `ARAKUN_CRASH_MARKER` | `1` lets a debug build leave the crash marker, to try the crash notice. |
 | `ARAKUN_SURVEY_NOW` | Debug builds: `1` shows the survey card at once. |
 | `ARAKUN_ISLAND_SOCKET` | Another island socket, for a test island. |
@@ -284,5 +287,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 | `ARAKUN_TEAMS_FIXTURE` | A stand-in Teams account, to see the Teams views offline. |
 | `ARAKUN_TEAMS_FIXTURE_SIGN_IN` | With the fixture, starts signed out and plays the sign-in to `ok`, `expired` or `denied`. |
 | `ARAKUN_TEAMS_E2E` | The account and sessions for the Teams end-to-end test. |
+| `ARAKUN_CANVAS_E2E` | The canvas the `arakun canvas` end-to-end test uses against the real canvas server. |
+| `ARAKUN_CANVAS_TAB_E2E` | `1` runs the Canvas tab's end-to-end test against the real canvas server. |
 | `ARAKUN_ISLAND_TEST_CHILD` | Marks a test's child process, which gets its own data folder. |
 | `ARAKUN_EQ_OUT` | Where an ignored agent-loop test writes its request, for the bench. |
