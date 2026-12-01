@@ -387,7 +387,7 @@ impl<'a> Builder<'a> {
                 self.flush_run(&mut run, &style, &mut children);
                 match item {
                     Item::Elem(ce, cs) => {
-                        let cs = blockify(cs);
+                        let cs = named_area(blockify(cs), &style);
                         if let Some(b) = self.element(ce, cs) {
                             children.push(b);
                         }
@@ -401,6 +401,8 @@ impl<'a> Builder<'a> {
                 }
             }
             self.flush_run(&mut run, &style, &mut children);
+            // items go in order-modified document order (a stable sort keeps DOM order)
+            children.sort_by_key(|&c| self.boxes[c].style.order);
         } else {
             let block_level = |it: &Item| match it {
                 Item::Elem(e, st) => {
@@ -409,20 +411,6 @@ impl<'a> Builder<'a> {
                         && st.position != CssPosition::Fixed
                         && e.value().name() != "br"
                 }
-                _ => false,
-            };
-            let atomic = |it: &Item| match it {
-                Item::Elem(e, st) => {
-                    st.position != CssPosition::Absolute
-                        && (matches!(
-                            st.display,
-                            CssDisplay::InlineBlock
-                                | CssDisplay::InlineFlex
-                                | CssDisplay::InlineGrid
-                        ) || matches!(e.value().name(), "img" | "svg")
-                            || decorated_inline(st))
-                }
-                Item::Pseudo(st, _) => st.position != CssPosition::Absolute && has_box_paint(st),
                 _ => false,
             };
             let any_block = items.iter().any(block_level);
@@ -439,28 +427,74 @@ impl<'a> Builder<'a> {
                 // block children stack; inline runs between them become anonymous paragraphs.
                 // A line mixing text with inline-blocks is laid out as a wrapping row.
                 inline_flow = !any_block;
-                let mut run: Vec<Item<'a>> = Vec::new();
-                for item in items {
-                    if block_level(&item) || (inline_flow && atomic(&item)) {
-                        self.flush_run(&mut run, &style, &mut children);
-                        if let Item::Elem(ce, cs) = item {
-                            if let Some(b) = self.element(ce, cs) {
-                                children.push(b);
-                            }
-                        } else if let Item::Pseudo(st, content) = item
-                            && let Some(b) = self.pseudo_box(st, content)
-                        {
-                            children.push(b);
+                if inline_flow {
+                    children = self.inline_flow_children(items, &style);
+                } else {
+                    let mut run: Vec<Item<'a>> = Vec::new();
+                    for item in items {
+                        if block_level(&item) {
+                            self.flush_mixed_run(&mut run, &style, &mut children);
+                            self.push_item(item, &mut children);
+                        } else {
+                            run.push(item);
                         }
-                    } else {
-                        run.push(item);
                     }
+                    self.flush_mixed_run(&mut run, &style, &mut children);
                 }
-                self.flush_run(&mut run, &style, &mut children);
             }
         }
         // painting order: later z-index on top; positioned boxes after in-flow ones
         Some(self.push(style, Kind::Element(tag), children, None, inline_flow))
+    }
+
+    fn push_item(&mut self, item: Item<'a>, children: &mut Vec<usize>) {
+        match item {
+            Item::Elem(ce, cs) => children.extend(self.element(ce, cs)),
+            Item::Pseudo(st, content) => children.extend(self.pseudo_box(st, content)),
+            Item::Text(_) => {}
+        }
+    }
+
+    /// Text and atomic inlines as the children of one wrapping row: the paragraphs
+    /// between atomic boxes and the boxes themselves.
+    fn inline_flow_children(&mut self, items: Vec<Item<'a>>, style: &Rc<Computed>) -> Vec<usize> {
+        let mut children = Vec::new();
+        let mut run: Vec<Item<'a>> = Vec::new();
+        for item in items {
+            if atomic(&item) {
+                self.flush_run(&mut run, style, &mut children);
+                self.push_item(item, &mut children);
+            } else {
+                run.push(item);
+            }
+        }
+        self.flush_run(&mut run, style, &mut children);
+        children
+    }
+
+    /// An inline run between block siblings. With atomic inlines in it, it goes into an
+    /// anonymous block laid out as a wrapping row, so its text and boxes share lines.
+    fn flush_mixed_run(
+        &mut self,
+        run: &mut Vec<Item<'a>>,
+        style: &Rc<Computed>,
+        children: &mut Vec<usize>,
+    ) {
+        if !run.iter().any(atomic) {
+            self.flush_run(run, style, children);
+            return;
+        }
+        let kids = self.inline_flow_children(std::mem::take(run), style);
+        let mut anon = style.inherit();
+        anon.display = CssDisplay::Block;
+        let b = self.push(
+            Rc::new(anon),
+            Kind::Element("::anon".into()),
+            kids,
+            None,
+            true,
+        );
+        children.push(b);
     }
 
     fn flush_run(
@@ -574,6 +608,22 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// An inline-level item laid out as a box of its own inside a line.
+fn atomic(it: &Item) -> bool {
+    match it {
+        Item::Elem(e, st) => {
+            st.position != CssPosition::Absolute
+                && (matches!(
+                    st.display,
+                    CssDisplay::InlineBlock | CssDisplay::InlineFlex | CssDisplay::InlineGrid
+                ) || matches!(e.value().name(), "img" | "svg")
+                    || decorated_inline(st))
+        }
+        Item::Pseudo(st, _) => st.position != CssPosition::Absolute && has_box_paint(st),
+        _ => false,
+    }
+}
+
 /// An inline element that paints a box of its own (a pill, a tag): laid out as an
 /// inline-block, since spans of shaped text carry no backgrounds or padding.
 fn decorated_inline(st: &Computed) -> bool {
@@ -594,6 +644,41 @@ fn has_box_paint(st: &Computed) -> bool {
         || st.width != Len::Auto
         || st.height != Len::Auto
         || st.display != CssDisplay::Inline
+}
+
+/// A grid item placed by a `grid-area` name: the rows and columns the name covers in
+/// the container's `grid-template-areas`, as line numbers.
+fn named_area(st: Rc<Computed>, grid: &Computed) -> Rc<Computed> {
+    let (Some(name), Some(areas)) = (st.grid_area.as_deref(), grid.grid_areas.as_deref()) else {
+        return st;
+    };
+    let mut rows = (usize::MAX, 0);
+    let mut cols = (usize::MAX, 0);
+    for (r, row) in areas.iter().enumerate() {
+        for (c, cell) in row.iter().enumerate() {
+            if cell == name {
+                rows = (rows.0.min(r), rows.1.max(r));
+                cols = (cols.0.min(c), cols.1.max(c));
+            }
+        }
+    }
+    if rows.0 == usize::MAX {
+        return st;
+    }
+    // (start line, end line + 1000): the explicit-end form `placement` reads
+    let lines = |(a, b): (usize, usize)| {
+        Some((
+            i16::try_from(a + 1).ok()?,
+            i16::try_from(b + 2 + 1000).ok()?,
+        ))
+    };
+    let (Some(r), Some(c)) = (lines(rows), lines(cols)) else {
+        return st;
+    };
+    let mut s = (*st).clone();
+    s.grid_row = Some(r);
+    s.grid_column = Some(c);
+    Rc::new(s)
 }
 
 /// Children of flex and grid containers are block-level.
@@ -893,12 +978,23 @@ pub fn layout(
         &Computed::root(),
     ));
     let mut b = Builder::new(sheet, fonts, res);
-    let root = b
-        .element(root_el, root_style.clone())
-        .expect("the root element renders");
+    let hidden = root_style.display == CssDisplay::None;
+    let root = match b.element(root_el, root_style.clone()) {
+        Some(r) => r,
+        // a root with display:none renders nothing: an empty box keeps the tree whole
+        None => b.push(
+            root_style.clone(),
+            Kind::Element("html".into()),
+            Vec::new(),
+            None,
+            false,
+        ),
+    };
     let mut tree = b.finish(root, width);
     // canvas background: html's, else body's
-    tree.canvas_color = if root_style.background_color.is_visible() {
+    tree.canvas_color = if hidden {
+        crate::value::Color::WHITE
+    } else if root_style.background_color.is_visible() {
         root_style.background_color
     } else {
         doc.root_element()
@@ -910,4 +1006,97 @@ pub fn layout(
             .unwrap_or(crate::value::Color::WHITE)
     };
     tree
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoResources;
+    impl Resources for NoResources {
+        fn fetch(&self, _: &str) -> Option<Vec<u8>> {
+            None
+        }
+    }
+
+    /// Lays out `html` 400px wide; returns each element box's tag and absolute rect.
+    fn boxes(html: &str) -> Vec<(String, [f32; 4])> {
+        let doc = Html::parse_document(html);
+        let css: Vec<String> = doc
+            .select(&scraper::Selector::parse("style").unwrap())
+            .map(|s| s.text().collect())
+            .collect();
+        let sheet = Stylesheet::parse(&css);
+        let mut fonts = Fonts::new(&[]);
+        let tree = layout(&doc, &sheet, &mut fonts, &NoResources, 400.);
+        let mut out = Vec::new();
+        fn walk(t: &Tree, i: usize, px: f32, py: f32, out: &mut Vec<(String, [f32; 4])>) {
+            let l = t.taffy.layout(t.boxes[i].node).unwrap();
+            let (x, y) = (px + l.location.x, py + l.location.y);
+            if let Kind::Element(tag) = &t.boxes[i].kind {
+                out.push((tag.clone(), [x, y, l.size.width, l.size.height]));
+            }
+            for &c in &t.boxes[i].children {
+                walk(t, c, x, y, out);
+            }
+        }
+        walk(&tree, tree.root, 0., 0., &mut out);
+        out
+    }
+
+    fn rect(b: &[(String, [f32; 4])], tag: &str, nth: usize) -> [f32; 4] {
+        b.iter()
+            .filter(|(t, _)| t == tag)
+            .nth(nth)
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("no <{tag}> #{nth}"))
+    }
+
+    #[test]
+    fn hidden_root_renders_nothing() {
+        let b = boxes("<style>html{display:none}</style><body>x</body>");
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].1[2], 0.);
+    }
+
+    #[test]
+    fn text_and_inline_blocks_share_a_line_beside_blocks() {
+        let b = boxes(
+            r#"<body style="margin:0"><div><p style="margin:0;height:10px"></p>text
+            <span style="display:inline-block;width:20px;height:10px"></span></div></body>"#,
+        );
+        let span = rect(&b, "span", 0);
+        let anon = rect(&b, "::anon", 0);
+        // one row below the block: the span sits after the text, inside the row
+        assert_eq!(anon[1], 10.);
+        assert!(span[0] > 0., "{span:?}");
+        assert!(span[1] + span[3] <= anon[1] + anon[3], "{span:?} {anon:?}");
+    }
+
+    #[test]
+    fn flex_items_follow_order() {
+        let b = boxes(
+            r#"<body style="margin:0"><div style="display:flex">
+            <a style="order:2;width:10px;height:5px"></a><i style="width:30px;height:5px"></i>
+            </div></body>"#,
+        );
+        assert_eq!(rect(&b, "i", 0)[0], 0.);
+        assert_eq!(rect(&b, "a", 0)[0], 30.);
+    }
+
+    #[test]
+    fn grid_items_take_their_named_area() {
+        let b = boxes(
+            r#"<body style="margin:0"><div style="display:grid;grid-template-columns:100px 100px;
+            grid-template-rows:20px 20px;grid-template-areas:'a b' 'c b'">
+            <i style="grid-area:b"></i><a style="grid-area:c"></a></div></body>"#,
+        );
+        assert_eq!(rect(&b, "i", 0), [100., 0., 100., 40.]);
+        assert_eq!(rect(&b, "a", 0), [0., 20., 100., 20.]);
+    }
+
+    #[test]
+    fn generated_content_keeps_escaped_quotes() {
+        assert_eq!(content_string(r#""a\"b" 'c'"#).as_deref(), Some(r#"a"bc"#));
+    }
 }
