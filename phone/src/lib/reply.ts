@@ -81,18 +81,21 @@ export async function replyFromNotice(link: Link, r: NoticeReply, wait = REPLY_W
     return a === "waits" ? "waits" : a === "gone" ? "answered" : undefined;
   });
   if (before !== "waits") return before;
+  // The link drops what it is handed while down.
+  if (!link.getState().connected) return "offline";
   const msg =
     r.option !== undefined
       ? { type: "permission", session: r.session, option: r.option, call: r.call }
       : { type: "answer", session: r.session, answers: [r.answer], call: r.call };
   link.send(msg);
-  // Sent is enough: the inbox may take longer than this to say so. An error
-  // for the session says the computer refused it, already answered.
+  // Sent is enough while the link stays up: the inbox may take longer than
+  // this to say so. Once it drops, whether the answer went is not known. An
+  // error for the session says the computer refused it, already answered.
   return until<ReplyOutcome>(
     link,
     taken,
     "done",
-    (s) => (asked(s, r) === "gone" ? "done" : undefined),
+    (s) => (!s.connected ? "offline" : asked(s, r) === "gone" ? "done" : undefined),
     (e) => (e.type === "error" && e.message === ANSWERED ? "answered" : undefined)
   );
 }

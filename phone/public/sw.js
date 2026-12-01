@@ -85,6 +85,9 @@ function replyButtons(reply) {
 const REPLY_MS = 30_000;
 /// Pages opened to answer a tap, waiting for them to say they are ready.
 const opening = [];
+/// Pages that said they are ready with nothing waiting yet, by client id, with
+/// when: a page may say so before `openWindow` gives the worker its id.
+const early = new Map();
 
 // Tapping the notice opens that session: in the page already open, or in a
 // new one. Tapping one of its buttons answers without opening it.
@@ -146,6 +149,11 @@ function said(outcome, title) {
 async function opened(url) {
   const win = await self.clients.openWindow(url);
   if (!win) return null;
+  const said = early.get(win.id);
+  if (said) {
+    early.delete(win.id);
+    return said.client;
+  }
   return new Promise((resolve) => {
     const wait = { id: win.id };
     const timer = setTimeout(() => wait.resolve(null), REPLY_MS);
@@ -161,7 +169,13 @@ async function opened(url) {
 
 self.addEventListener("message", (ev) => {
   if (!ev.data || !ev.data.ready || !ev.source) return;
-  for (const wait of opening.filter((w) => w.id === ev.source.id)) wait.resolve(ev.source);
+  const waits = opening.filter((w) => w.id === ev.source.id);
+  for (const wait of waits) wait.resolve(ev.source);
+  if (waits.length) return;
+  // Every page says it is ready when it loads; keep only the recent ones.
+  const now = Date.now();
+  for (const [id, said] of early) if (now - said.at > REPLY_MS) early.delete(id);
+  early.set(ev.source.id, { client: ev.source, at: now });
 });
 
 // Hands the answer to page `win` and waits for its outcome: "done",

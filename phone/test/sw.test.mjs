@@ -73,8 +73,9 @@ test("the environment alone, and no subtitle without one", async () => {
 });
 
 /// The worker as a browser that shows `maxActions` buttons, with `windows`
-/// open. `answers` is what a page says back to a button.
-function worker({ windows = [], maxActions = 2, answers = "done", opens = null } = {}) {
+/// open. `answers` is what a page says back to a button. `opens` is the page
+/// a tap opens; `readyFirst` has it say it is ready before `openWindow` returns.
+function worker({ windows = [], maxActions = 2, answers = "done", opens = null, readyFirst = false } = {}) {
   const on = {};
   const shown = [];
   const handed = [];
@@ -88,12 +89,13 @@ function worker({ windows = [], maxActions = 2, answers = "done", opens = null }
       claim: async () => {},
       openWindow: async () => {
         opened++;
+        if (opens && readyFirst) on.message({ data: { ready: true }, source: opens });
         return opens;
       },
     },
     registration: { showNotification: async (title, opts) => shown.push({ title, opts }) },
   };
-  for (const w of windows) {
+  for (const w of opens ? [...windows, opens] : windows) {
     w.postMessage = (msg, [port]) => {
       handed.push(msg);
       port.postMessage({ outcome: answers });
@@ -168,6 +170,16 @@ test("without a page, one that cannot open says the computer was not reached", a
   const said = await w.click({ data: n.opts.data }, "0");
   assert.equal(w.opened(), 1);
   assert.equal(said.opts.body, "Could not reach the computer. Open the session to answer.");
+});
+
+test("a page opened for a tap may say it is ready before the worker knows it", async () => {
+  const page = { id: "p1", url: "https://h/#s=s1", visibilityState: "visible" };
+  const w = worker({ opens: page, readyFirst: true });
+  const n = await w.push({ kind: "input", session: "s1", title: "Fix", reply: allowDeny });
+  const said = await w.click({ data: n.opts.data }, "0");
+  assert.equal(w.opened(), 1);
+  assert.equal(w.handed[0].reply.option, "ok");
+  assert.equal(said.opts.body, "Answered: Allow");
 });
 
 test("tapping the notice itself still opens the session", async () => {

@@ -1060,7 +1060,14 @@ impl Thread {
         // this does not reach it, the card and the typed answers are still here.
         if self.remote {
             if self.remote_answer_once() {
-                cx.emit(ThreadEvent::Remote(super::RemoteAction::Answer(answers)));
+                let call = self
+                    .pending_question()
+                    .map(|q| q.tool_call_id.clone())
+                    .unwrap_or_default();
+                cx.emit(ThreadEvent::Remote(super::RemoteAction::Answer {
+                    answers,
+                    call,
+                }));
             }
             return;
         }

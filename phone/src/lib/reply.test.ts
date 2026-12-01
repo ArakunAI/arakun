@@ -83,6 +83,15 @@ describe("replyFromNotice", () => {
     expect(await out).toBe("answered");
   });
 
+  it("does not say it went when the link drops before the computer took it", async () => {
+    const f = fakeLink({ connected: true, inbox: [waiting("c1")] });
+    const out = replyFromNotice(f.link, allow);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.sent.length).toBe(1);
+    f.set({ connected: false });
+    expect(await out).toBe("offline");
+  });
+
   it("gives up when the computer never comes", async () => {
     const f = fakeLink();
     const out = replyFromNotice(f.link, allow, 1000);

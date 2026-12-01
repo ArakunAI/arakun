@@ -308,7 +308,8 @@ const LABEL_CHARS: usize = 40;
 /// allow and one to refuse, or `{call, choices}` for one short question with
 /// a few choices. `call` is the request's tool call id, so an answer to a
 /// request that went meanwhile is refused. `None` for a plan, a secret file,
-/// a password, several questions or free text: those want the session open.
+/// a permission with no "once" way to allow or refuse, a password, several
+/// questions or free text: those want the session open.
 pub fn reply(
     permission: Option<&PermissionRequest>,
     question: Option<&AskUserRequest>,
@@ -318,15 +319,12 @@ pub fn reply(
         if p.plan.is_some() || p.secret.is_some() || p.tool_call_id.is_empty() {
             return None;
         }
-        // Once over always: "always" would change what is asked later, and
-        // that wants the session in view.
+        // Once only: "always" would change what is asked later, and that
+        // wants the session in view.
         let pick = |allow: bool| {
-            let of = |o: &&crate::agent::PermissionOption| o.is_allow() == allow;
             p.options
                 .iter()
-                .filter(of)
-                .find(|o| o.kind.ends_with("_once"))
-                .or_else(|| p.options.iter().find(of))
+                .find(|o| o.is_allow() == allow && o.kind.ends_with("_once"))
         };
         let (Some(yes), Some(no)) = (pick(true), pick(false)) else {
             return None;
@@ -627,15 +625,6 @@ mod tests {
                 { "option": "Deny", "name": "Deny", "allow": false },
             ] }))
         );
-        // Only "always" there: it is the one way to allow.
-        p.options = vec![
-            option("Always", "allow_always"),
-            option("No", "reject_always"),
-        ];
-        assert_eq!(
-            reply(Some(&p), None).unwrap()["permission"][0]["option"],
-            "Always"
-        );
     }
 
     #[test]
@@ -645,6 +634,13 @@ mod tests {
         // No way to refuse.
         p.options = vec![option("Allow", "allow_once")];
         assert_eq!(reply(Some(&p), None), None);
+        // Only "always" to allow: that changes what is asked later.
+        let mut always = p.clone();
+        always.options = vec![
+            option("Always", "allow_always"),
+            option("Deny", "reject_once"),
+        ];
+        assert_eq!(reply(Some(&always), None), None);
         p.options.push(option("Deny", "reject_once"));
         let mut secret = p.clone();
         secret.secret = Some(".env".into());
