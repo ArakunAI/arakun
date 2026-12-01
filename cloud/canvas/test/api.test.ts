@@ -39,6 +39,21 @@ describe("auth and permissions", () => {
     expect(write.status).toBe(403);
   });
 
+  it("gives a role it does not know no access at all", async () => {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO allowlist (account_id, created_at) VALUES ('777', 0)",
+    ).run();
+    const c = await newCanvas("Typo");
+    await env.DB.prepare(
+      "INSERT INTO permissions (canvas_id, account_id, role, created_at) VALUES (?, '777', 'editr', 0)",
+    )
+      .bind(c.id)
+      .run();
+    expect((await api(`/canvases/${c.id}`, { token: "viewer-token" })).status).toBe(404);
+    const write = await ops(c.id, [{ op: "create_page", name: "x" }], {}, "viewer-token");
+    expect(write.status).toBe(404);
+  });
+
   it("answers unknown routes and bad bodies with compact JSON errors", async () => {
     const r = await api("/nope");
     expect(r.status).toBe(404);

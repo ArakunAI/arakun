@@ -10,8 +10,8 @@
  *   or "token:account:canvas" for an account with the flag).
  *   It is never used when DEPLOY_ENV is "production" or ACCOUNT_ORIGIN is set.
  *
- * Being verified is not enough: the account must also have the `canvas` flag on the account
- * Worker, or be on this backend's D1 allowlist (index.ts).
+ * Being verified is not enough: the account must not be blocked, and must have the `canvas`
+ * flag on the account Worker or be on this backend's D1 allowlist (index.ts).
  */
 
 /** The account Worker's flag that lets an account in (granted by an operator). */
@@ -22,6 +22,8 @@ export interface Account {
   login?: string;
   /** The account Worker's flags for it; none from fixed tokens. */
   flags?: string[];
+  /** An operator blocked it: /me still answers for its session, so the caller refuses it. */
+  blocked?: boolean;
 }
 
 export interface Verifier {
@@ -41,7 +43,12 @@ export class AccountWorkerVerifier implements Verifier {
     });
     if (res.status === 401 || res.status === 403) return null;
     if (!res.ok) throw new Error(`account Worker answered ${res.status}`);
-    const me = (await res.json()) as { github_id?: unknown; login?: unknown; flags?: unknown };
+    const me = (await res.json()) as {
+      github_id?: unknown;
+      login?: unknown;
+      flags?: unknown;
+      blocked?: unknown;
+    };
     if (typeof me.github_id !== "number" && typeof me.github_id !== "string")
       throw new Error("account Worker answered without github_id");
     const flags = Array.isArray(me.flags)
@@ -51,6 +58,7 @@ export class AccountWorkerVerifier implements Verifier {
       id: String(me.github_id),
       ...(typeof me.login === "string" ? { login: me.login } : {}),
       flags,
+      ...(me.blocked === true ? { blocked: true } : {}),
     };
   }
 }
@@ -90,10 +98,14 @@ export function verifierFor(
   return nobody;
 }
 
-/** Verified tokens are remembered briefly per isolate, keyed by their hash. */
+/**
+ * Tokens that are not a live session are remembered briefly per isolate, keyed by their hash,
+ * so a client retrying a dead one does not ask the account Worker each time. Live ones are
+ * checked on every request: a sign-out or a block on the account Worker counts at once.
+ */
 const CACHE_MS = 60_000;
 const CACHE_MAX = 200;
-const cache = new Map<string, { account: Account | null; until: number }>();
+const cache = new Map<string, number>();
 
 async function sha256(s: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -102,12 +114,13 @@ async function sha256(s: string): Promise<string> {
 
 export async function verifyCached(v: Verifier, token: string): Promise<Account | null> {
   const key = await sha256(token);
-  const hit = cache.get(key);
-  if (hit && hit.until > Date.now()) return hit.account;
+  const until = cache.get(key);
+  if (until !== undefined && until > Date.now()) return null;
   const account = await v.verify(token);
+  if (account) return account;
   if (cache.size >= CACHE_MAX) cache.clear();
-  cache.set(key, { account, until: Date.now() + CACHE_MS });
-  return account;
+  cache.set(key, Date.now() + CACHE_MS);
+  return null;
 }
 
 export function bearer(request: Request): string | null {

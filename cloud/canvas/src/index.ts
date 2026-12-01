@@ -97,6 +97,7 @@ async function authenticate(request: Request, env: Env, db: Db): Promise<Account
     throw new HttpError(fail(503, "unavailable", "could not check the session; try again"));
   }
   if (!account) throw new HttpError(fail(401, "unauthorized", "the session is not valid"));
+  if (account.blocked) throw new HttpError(fail(403, "blocked", "this account is blocked"));
   // Who may come in is configuration, not code: the `canvas` flag an operator grants on the
   // account Worker, or a row in this backend's allowlist table.
   if (account.flags?.includes(CANVAS_FLAG)) return account;
@@ -117,7 +118,8 @@ async function roleOn(db: Db, canvasId: string, account: string): Promise<Role |
       and(eq(schema.permissions.canvasId, canvasId), eq(schema.permissions.accountId, account)),
     )
     .get();
-  return r?.role ?? null;
+  // The column takes any text; a role this code does not know gives no access at all.
+  return (schema.ROLES as readonly string[]).includes(r?.role ?? "") ? (r?.role as Role) : null;
 }
 
 /** The caller's role, or a 404 that does not say whether the canvas exists. */

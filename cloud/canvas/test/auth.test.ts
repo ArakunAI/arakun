@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { AccountWorkerVerifier, StaticVerifier, verifierFor } from "../src/auth";
+import {
+  type Account,
+  AccountWorkerVerifier,
+  StaticVerifier,
+  verifierFor,
+  verifyCached,
+} from "../src/auth";
 
 function fakeAccountWorker(status: number, body: unknown) {
   const calls: Request[] = [];
@@ -22,6 +28,32 @@ describe("verifiers", () => {
     expect(await v.verify("tok")).toEqual({ id: "1001", login: "ada", flags: ["canvas"] });
     expect(calls[0]?.url).toBe("https://accounts.test/me");
     expect(calls[0]?.headers.get("authorization")).toBe("Bearer tok");
+  });
+
+  it("passes a block on from /me", async () => {
+    const { f } = fakeAccountWorker(200, { github_id: 5, flags: ["canvas"], blocked: true });
+    expect(await new AccountWorkerVerifier("https://a.test", f).verify("t")).toMatchObject({
+      id: "5",
+      blocked: true,
+    });
+  });
+
+  it("asks again for a live session every time, so a sign-out counts at once", async () => {
+    let answer: Account | null = { id: "9" };
+    let calls = 0;
+    const v = {
+      verify: async () => {
+        calls++;
+        return answer;
+      },
+    };
+    expect(await verifyCached(v, "live-token")).toEqual({ id: "9" });
+    answer = null;
+    expect(await verifyCached(v, "live-token")).toBeNull();
+    expect(calls).toBe(2);
+    // A dead token is remembered for a while.
+    expect(await verifyCached(v, "live-token")).toBeNull();
+    expect(calls).toBe(2);
   });
 
   it("treats 401 as no session and other failures as errors", async () => {
