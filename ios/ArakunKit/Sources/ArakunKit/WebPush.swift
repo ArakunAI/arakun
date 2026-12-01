@@ -108,14 +108,18 @@ public struct PushNotice: Equatable, Sendable {
     public let env: String
     /// How long the turn took, sent with `done` only.
     public let secs: Int?
+    /// What can be answered from the notice, sent with some `input` ones.
+    public let ask: NoticeAsk?
 
-    public init(kind: String, session: String, title: String, body: String, env: String = "", secs: Int? = nil) {
+    public init(kind: String, session: String, title: String, body: String, env: String = "", secs: Int? = nil,
+                ask: NoticeAsk? = nil) {
         self.kind = kind
         self.session = session
         self.title = title
         self.body = body
         self.env = env
         self.secs = secs
+        self.ask = ask
     }
 
     /// The environment, and how long the turn took: `app`, `app · 4m 12s` from a
@@ -133,7 +137,8 @@ public struct PushNotice: Equatable, Sendable {
             return nil
         }
         self.init(kind: j["kind"].str, session: session, title: j["title"].str, body: j["body"].str,
-                  env: j["env"].str, secs: j["secs"].int.flatMap { $0 >= 0 ? $0 : nil })
+                  env: j["env"].str, secs: j["secs"].int.flatMap { $0 >= 0 ? $0 : nil },
+                  ask: j["kind"].str == "input" ? NoticeAsk(j["ask"]) : nil)
     }
 }
 

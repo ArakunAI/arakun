@@ -166,6 +166,9 @@ final class AppModel {
     /// The computer opened last, by label, to open again at the next launch.
     /// Only the label: it is no secret, and the session stays in the Keychain.
     private static let lastMachineKey = "arakun.machine"
+
+    /// The label of the computer opened last, which an answer from a notice tries first.
+    var lastMachine: String? { UserDefaults.standard.string(forKey: Self.lastMachineKey) }
     /// Set at the first launch. UserDefaults go with the app when it is
     /// deleted and the Keychain does not, so a session found without this was
     /// left by an install that is gone.
