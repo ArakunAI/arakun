@@ -1222,12 +1222,15 @@ impl Node {
                 lines.push((card, false));
             }
             Shape::Line { points } => {
+                // A point outside the clip breaks the line there rather than
+                // joining its neighbours across the gap.
                 let mut pen = Pen::default();
-                for p in points
-                    .iter()
-                    .filter(|p| (0..3).all(|i| p[i] >= c.min[i] && p[i] <= c.max[i]))
-                {
-                    pen.to(proj(*p));
+                for p in points {
+                    if (0..3).all(|i| p[i] >= c.min[i] && p[i] <= c.max[i]) {
+                        pen.to(proj(*p));
+                    } else {
+                        pen.lift();
+                    }
                 }
                 lines.push((pen.path, false));
             }
@@ -1727,6 +1730,27 @@ pub fn shoot(nodes: &[Node], frame: Rect) -> Vec<Item> {
                 Seg::Z => Seg::Z,
             };
         }
+        // Gradients and shadows are placed in screen points too: they move with
+        // their path, or the light slides off the shapes it lights.
+        let frame_tf = |f: [f32; 6]| {
+            let o = tf([f[0], f[1]]);
+            [
+                o[0],
+                o[1],
+                f[2] * scale,
+                f[3] * scale,
+                f[4] * scale,
+                f[5] * scale,
+            ]
+        };
+        match &mut item.paint {
+            Paint::Shade { frame, .. } | Paint::Soft { frame, .. } => *frame = frame_tf(*frame),
+            Paint::Fade { a, b } => {
+                *a = tf(*a);
+                *b = tf(*b);
+            }
+            Paint::Fill(_) | Paint::LineOnly(_) | Paint::Stroke { .. } => {}
+        }
     }
     out
 }
@@ -1986,6 +2010,20 @@ mod tests {
     }
 
     #[test]
+    fn a_clipped_line_breaks_where_it_leaves_the_clip() {
+        let line = Node::new(Shape::Line {
+            points: vec![[0., 0., 6.], [5., 0., 6.], [5., 0., 2.], [10., 0., 6.]],
+        })
+        .clip(Clip::above(5.));
+        let moves: usize = line
+            .items()
+            .iter()
+            .map(|i| i.path.iter().filter(|s| matches!(s, Seg::M(_))).count())
+            .sum();
+        assert_eq!(moves, 2, "the point below the clip lifts the pen");
+    }
+
+    #[test]
     fn named_layers_fade_together() {
         let coin = |l| {
             Node::new(Shape::Cylinder {
@@ -2064,6 +2102,37 @@ mod tests {
         };
         assert!((size(&close, false) / size(&rest, false) - 2.).abs() < 0.01);
         assert!((size(&close, true) - size(&rest, true)).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_camera_moves_a_body_and_its_light_together() {
+        let body = Node::new(Shape::Ellipsoid {
+            c: [20., 20., 10.],
+            axes: [[10., 0., 0.], [0., 10., 0.], [0., 0., 10.]],
+        });
+        let frame = rest_bounds(std::iter::once(vec![body.clone()])).unwrap();
+        let camera = Node::new(Shape::Camera {
+            focus: [0., 0., 0.],
+            zoom: 2.,
+        });
+        // How far the light's center sits from its path's middle, in units of
+        // the light's own axis: the same at rest and zoomed in.
+        let offset = |items: Vec<Item>| {
+            let shade = items
+                .iter()
+                .find(|i| matches!(i.paint, Paint::Shade { .. }))
+                .unwrap();
+            let Paint::Shade { frame: f, .. } = shade.paint else {
+                unreachable!()
+            };
+            let m = middle(bounds(std::slice::from_ref(shade)).unwrap());
+            let axis = f[2].hypot(f[3]);
+            ((f[0] - m[0]) / axis, (f[1] - m[1]) / axis, axis)
+        };
+        let rest = offset(shoot(std::slice::from_ref(&body), frame));
+        let close = offset(shoot(&[body, camera], frame));
+        assert!((rest.0 - close.0).abs() < 1e-3 && (rest.1 - close.1).abs() < 1e-3);
+        assert!((close.2 / rest.2 - 2.).abs() < 1e-3, "the light zooms too");
     }
 
     #[test]

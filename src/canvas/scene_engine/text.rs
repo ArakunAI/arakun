@@ -23,10 +23,14 @@ fn units_per_em(face: &FontRef<'_>) -> f32 {
         .units_per_em as f32
 }
 
-/// A glyph's advance in font units, if the font has one.
-fn advance_of(face: &FontRef<'_>, g: GlyphId) -> Option<f32> {
-    face.glyph_metrics(Size::unscaled(), LocationRef::default())
-        .advance_width(g)
+/// A glyph's advance in font units. A character the font lacks still takes half an
+/// em, so `width` and `outline` agree and a plate sized by one fits the other.
+fn advance_of(face: &FontRef<'_>, g: Option<GlyphId>) -> f32 {
+    g.and_then(|g| {
+        face.glyph_metrics(Size::unscaled(), LocationRef::default())
+            .advance_width(g)
+    })
+    .unwrap_or(units_per_em(face) / 2.)
 }
 
 /// Collects a glyph's outline in screen units, y down.
@@ -92,8 +96,7 @@ pub fn outline(text: &str, at: P2, size: f32, tracking: f32, align: f32) -> Vec<
     let scale = size / em;
     let charmap = face.charmap();
     let glyphs: Vec<_> = text.chars().map(|c| charmap.map(c)).collect();
-    let advance =
-        |g: Option<GlyphId>| g.and_then(|g| advance_of(face, g)).unwrap_or(em / 2.) * scale;
+    let advance = |g: Option<GlyphId>| advance_of(face, g) * scale;
     let width: f32 = glyphs.iter().map(|&g| advance(g)).sum::<f32>()
         + tracking * glyphs.len().saturating_sub(1) as f32;
     let cap = face
@@ -139,13 +142,7 @@ pub fn width(text: &str, size: f32, tracking: f32) -> f32 {
     let charmap = face.charmap();
     let n = text.chars().count();
     text.chars()
-        .map(|c| {
-            charmap
-                .map(c)
-                .and_then(|g| advance_of(face, g))
-                .unwrap_or(0.)
-                * scale
-        })
+        .map(|c| advance_of(face, charmap.map(c)) * scale)
         .sum::<f32>()
         + tracking * n.saturating_sub(1) as f32
 }
@@ -163,5 +160,23 @@ mod tests {
         );
         assert!(path.iter().filter(|s| matches!(s, Seg::Z)).count() >= 6);
         assert!(width("GHZ", 10., 1.) > width("GH", 10., 1.));
+    }
+
+    #[test]
+    fn a_missing_glyph_takes_the_room_outline_gives_it() {
+        let face = font().unwrap();
+        assert!(face.charmap().map('Σ').is_none(), "Geist Mono has no Σ");
+        assert!(width("AΣ", 10., 0.) > width("A", 10., 0.));
+        // right-aligned at 0, the outline starts where its width says
+        let w = width("ΣA", 10., 0.);
+        let path = outline("ΣA", [0., 0.], 10., 0., 1.);
+        let left = path
+            .iter()
+            .filter_map(|s| match s {
+                Seg::M(p) | Seg::L(p) => Some(p[0]),
+                _ => None,
+            })
+            .fold(f32::MAX, f32::min);
+        assert!(left >= -w && left < -w + 10., "{left} vs {w}");
     }
 }

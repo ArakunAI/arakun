@@ -38,7 +38,7 @@ error, not a frozen window).
 
 | call | |
 |---|---|
-| `scene(#{ name, about, seconds, look })` | Title, one-line description, loop length (default 4), `"paper"` or `"arakun"`. |
+| `scene(#{ name, about, seconds, look })` | Title, one-line description, loop length in seconds (default 4, 0.2 to 600), `"paper"` or `"arakun"`. |
 | `scene(#{ style: "soft" })` | The game-like finish: organic bodies (and their decals) lit with gradients and a sheen, walls darkening toward the ground, soft contact shadows (`shadow`), quieter outlines. Without it, the flat line-iso style. |
 
 ## Solids
@@ -89,6 +89,11 @@ Faces: `top(z)` (a = x, b = y), `left(y)` (a = x, b = z), `right(x)` (a = y, b =
 | `.reveal(x)` | On a label: 0..1 of the leader drawn, growing from the text toward the thing; the dot lands at the end. Animate it after the text fades in so the eye follows the line. |
 | `at_screen(sx, sy)` | The ground point that shows at screen (sx, sy): place captions and legends by where they appear. |
 | `card(at, [w, h], r)` | A rounded panel flat on the screen from its top-left `at` (use `at_screen`), in the page color with a muted edge: what captions sit on so the drawing can pass behind them. |
+| `text(at, "TEXT", size)` / `text(at, "TEXT", size, align)` | Text facing the viewer, vertically centered on `at`; `align` 0 left, 0.5 center, 1 right. |
+| `text_width("TEXT", size)` | Width it sets at, for layout. |
+
+Capitals get letter spacing; text with lowercase sets tight. Geist Mono has
+accents, `¡ ¿ ñ`, `● ○ • · —` and box blocks, but not `■ ◆ ▪`.
 
 ## Camera
 
@@ -100,11 +105,6 @@ Faces: `top(z)` (a = x, b = y), `left(y)` (a = x, b = z), `right(x)` (a = y, b =
 The resting view is the bounds of the world, captions and labels (at their
 shortest) over the loop. Blend camera shots between steps with weights that
 crossfade slower than the captions, and make the first and last shot zoom 1.
-| `text(at, "TEXT", size)` / `text(at, "TEXT", size, align)` | Text facing the viewer, vertically centered on `at`; `align` 0 left, 0.5 center, 1 right. |
-| `text_width("TEXT", size)` | Width it sets at, for layout. |
-
-Capitals get letter spacing; text with lowercase sets tight. Geist Mono has
-accents, `¡ ¿ ñ`, `● ○ • · —` and box blocks, but not `■ ◆ ▪`.
 
 ## Look (chain them: `slab(...).accent().alpha(a)`)
 
