@@ -174,9 +174,16 @@ pub fn rail_line(
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     on_options: impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
 ) -> Option<AnyElement> {
-    let (label, pct) = first_window(account, seats, go, devin, account::unix_now())?;
-    let shown = format!("{:.0}%", pct.ceil());
-    let name = format!("Plan usage, {label} {shown}");
+    // With every provider hidden the line still shows, so its menu can bring
+    // them back.
+    let window = first_window(account, seats, go, devin, account::unix_now());
+    if window.is_none() && !has_plan(account, seats, go, devin) {
+        return None;
+    }
+    let name = match &window {
+        Some((label, pct)) => format!("Plan usage, {label} {:.0}%", pct.ceil()),
+        None => "Plan usage".to_string(),
+    };
     Some(
         div()
             .id("rail-usage-line")
@@ -195,22 +202,26 @@ pub fn rail_line(
             .hover(|s| s.bg(theme::fill_selected()))
             .tooltip(ui::tip("Plan usage"))
             .child(icon("gauge", 15.).text_color(theme::text_faint()))
-            .child(div().flex_none().font_family(theme::FONT_MONO).child(label))
-            .child(bar(pct, 4.))
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(30.))
-                    .flex()
-                    .justify_end()
-                    .font_family(theme::FONT_MONO)
-                    .text_color(if pct >= 70. {
-                        bar_color(pct)
-                    } else {
-                        theme::text_muted()
-                    })
-                    .child(shown),
-            )
+            .map(|d| match window {
+                Some((label, pct)) => d
+                    .child(div().flex_none().font_family(theme::FONT_MONO).child(label))
+                    .child(bar(pct, 4.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(30.))
+                            .flex()
+                            .justify_end()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(if pct >= 70. {
+                                bar_color(pct)
+                            } else {
+                                theme::text_muted()
+                            })
+                            .child(format!("{:.0}%", pct.ceil())),
+                    ),
+                None => d.child(div().flex_1().truncate().child("Usage")),
+            })
             .on_click(on_click)
             .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                 cx.stop_propagation();
@@ -220,9 +231,6 @@ pub fn rail_line(
     )
 }
 
-/// The usage card at the foot of the rail: each shown provider under its own
-/// name, its windows as short bars. Clicking opens the Usage tab; right-click
-/// or the ⋯ button picks which providers it shows.
 /// Time left until a window resets, short enough for the rail: "42m", "2h 14m", "3d 4h".
 fn reset_in(at: u64, now: u64) -> String {
     let left = at.saturating_sub(now).div_ceil(60) * 60;
@@ -235,6 +243,20 @@ fn reset_in(at: u64, now: u64) -> String {
     }
 }
 
+/// Whether any plan is known, shown on the card or not: without one the
+/// card and the line stay away.
+fn has_plan(
+    account: &Account,
+    seats: Option<&Seats>,
+    go: Option<&PlanUsage>,
+    devin: Option<&PlanUsage>,
+) -> bool {
+    account.connected() || seats.is_some() || go.is_some() || devin.is_some()
+}
+
+/// The usage card at the foot of the rail: each shown provider under its own
+/// name, its windows as short bars. Clicking opens the Usage tab; right-click
+/// or the ⋯ button picks which providers it shows.
 pub fn rail_card(
     account: &Account,
     seats: Option<&Seats>,
@@ -244,8 +266,7 @@ pub fn rail_card(
     on_options: impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
 ) -> Option<AnyElement> {
     let plan = seats.and_then(Seats::active);
-    if !account.connected() && plan.is_none() && go.is_none() && devin.is_none() && seats.is_none()
-    {
+    if !has_plan(account, seats, go, devin) {
         return None;
     }
     let now = account::unix_now();

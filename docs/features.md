@@ -1337,7 +1337,9 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   usage on one line (5h, a bar, the percentage) above Settings. The Switcher is the same
   with only the open project and its environments. Which
   views get a row is yours: add a view from the chips, or remove its row and it moves
-  to More views. Select Usage to switch between the card and the line. A sidebar saved
+  to More views. Select Usage to switch between the card and the line. Clicking the
+  card or the line opens the Usage tab; right-click it (or the card's ⋯) to pick which
+  plans it shows. With every plan hidden the line still reads Usage. A sidebar saved
   on the Switcher, the default before, moves to Needs you first once, with its style
   kept; a layout you arranged yourself stays as it is, and the preset is a click away.
   A sidebar saved on the old Switcher with its row of view icons moves too. Every preset holds
