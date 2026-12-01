@@ -1479,6 +1479,17 @@ impl Thread {
         &self.cwd
     }
 
+    /// The folder the chat shows paths against. A server's session works in
+    /// a folder on the server, which its transcript names; `cwd` stays empty
+    /// there, as nothing on this computer may run in that path.
+    pub fn shown_cwd(&self) -> &Path {
+        if self.remote && !self.meta.cwd.as_os_str().is_empty() {
+            &self.meta.cwd
+        } else {
+            &self.cwd
+        }
+    }
+
     pub fn status(&self) -> ThreadStatus {
         self.status.clone()
     }
@@ -5300,6 +5311,25 @@ mod tests {
         assert_eq!(t.remote_sign_in(), Some("claude /login"));
         t.remote_sign_in = None;
         assert_eq!(t.remote_sign_in(), None);
+    }
+
+    #[test]
+    fn a_server_session_shows_its_paths_against_the_servers_folder() {
+        // As the app builds a viewer: no folder until the server names one.
+        let mut t = Thread::new(AgentKind::Claude, PathBuf::new(), None);
+        t.set_remote();
+        assert_eq!(t.shown_cwd(), Path::new(""));
+        t.meta.cwd = "/srv/notes".into();
+        assert_eq!(t.shown_cwd(), Path::new("/srv/notes"));
+        assert_eq!(t.cwd(), Path::new(""), "nothing here runs in it");
+        // So the page its agent wrote gets a card.
+        let page = Path::new("/srv/notes/artifacts/flow.html");
+        assert!(crate::artifact::is_page(t.shown_cwd(), page));
+        assert!(!crate::artifact::is_page(t.cwd(), page));
+
+        let mut local = Thread::new(AgentKind::Claude, "/p".into(), None);
+        local.meta.cwd = "/elsewhere".into();
+        assert_eq!(local.shown_cwd(), Path::new("/p"));
     }
 
     #[test]
