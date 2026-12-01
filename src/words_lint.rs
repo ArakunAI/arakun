@@ -4,7 +4,8 @@
 //!
 //! Only strings with a space in them count, so a git argument (`"worktree"`),
 //! a file name or a JSON key passes. Comments, log lines on stderr and the
-//! tests at the bottom of a file are skipped.
+//! tests at the bottom of a file are skipped. The English in `locales/en/` is
+//! read too.
 
 use std::path::Path;
 
@@ -176,6 +177,27 @@ fn the_interface_says_one_word_per_thing() {
                 for p in retired(&s) {
                     report.push(format!("{rel}:{}: {p}", n + 1));
                 }
+            }
+        }
+    }
+    // The English that moved to Fluent (core/src/l10n.rs): every message's text.
+    for entry in std::fs::read_dir(root.join("locales/en"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let file = entry.path();
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        for (n, line) in text.lines().enumerate() {
+            if line.starts_with('#') {
+                continue;
+            }
+            let prose = line.split_once('=').map_or(line, |(_, v)| v);
+            for p in retired(prose) {
+                report.push(format!("locales/en/{name}:{}: {p}", n + 1));
             }
         }
     }

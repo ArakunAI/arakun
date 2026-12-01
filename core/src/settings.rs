@@ -52,6 +52,10 @@ pub struct General {
     /// Agents Arakun starts are told about the `arakun` command in their
     /// system prompt.
     pub agent_notes: bool,
+    /// The interface's language as a tag such as `nl`; `None` follows the
+    /// system (see `l10n`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl Default for General {
@@ -64,6 +68,7 @@ impl Default for General {
             notifications: true,
             memory: true,
             agent_notes: true,
+            language: None,
         }
     }
 }

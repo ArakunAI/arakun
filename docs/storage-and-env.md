@@ -21,8 +21,8 @@ starts that part fresh. See [First launch](features.md#first-launch) for how to 
 What you pick in Settings › General, Privacy and Branches is kept in one file,
 `settings.json` in the same folder, with one section per page. You can back it up, copy
 it to another computer or edit it by hand; a setting it leaves out keeps its default.
-A running Arakun reads it again when it changes, except for the two Privacy switches,
-which a hand edit changes at the next start. Older versions kept each of these
+A running Arakun reads it again when it changes, except for the two Privacy switches
+and the language, which a hand edit changes at the next start. Older versions kept each of these
 settings in a file of its own (`redacted`, `show-secrets`, `drive-any-page`, `no-auto-update`,
 `open-links`, `update-channel`, `settle-after-merge`, `env-cleanup` and
 `branch-namer.json`); the first start moves them into `settings.json` and removes them.
