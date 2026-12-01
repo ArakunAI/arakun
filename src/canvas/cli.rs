@@ -2446,6 +2446,18 @@ mod tests {
     }
 
     #[test]
+    fn every_op_in_the_guide_is_json() {
+        for (at, _) in GUIDE.match_indices("{\"op\"") {
+            let mut one = serde_json::Deserializer::from_str(&GUIDE[at..]).into_iter::<Value>();
+            assert!(
+                matches!(one.next(), Some(Ok(_))),
+                "{}",
+                GUIDE[at..].lines().next().unwrap_or_default()
+            );
+        }
+    }
+
+    #[test]
     fn every_command_has_help() {
         for c in COMMANDS {
             assert!(command_help(c).is_some(), "{c}");

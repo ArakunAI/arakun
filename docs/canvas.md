@@ -61,7 +61,8 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   into itself). It prints the element's line at its new path.
 - `apply` takes one JSON op per line (or a JSON array); `guide ops` lists them.
 - `shot` renders with lienzo on this machine. A frame's relative asset paths load from the
-  server. The PNG goes to `$TMPDIR/arakun-canvas/` unless `-o` says otherwise. With
+  server. The PNG goes to `arakun-canvas/` in the system temp folder (`$TMPDIR`, else
+  `/tmp`; `%TEMP%` on Windows) unless `-o` says otherwise; the command prints its path. With
   `--el <path>` it paints only the element's border box and `--pad` px around it.
 - Scene frames hold a Rhai scene of isometric shapes ([canvas-scenes.md](canvas-scenes.md))
   instead of HTML: `scene new|put|cat|shot`, `guide scene`. `new` and

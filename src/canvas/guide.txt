@@ -72,7 +72,7 @@ Components are HTML snippets with {{prop}} placeholders, shown on a frame of the
 own. `comp ls <canvas>`, `comp get <canvas> <name> [--html]` (its frame's HTML).
 `comp new <canvas> --name Card --signature 'Card(title)' [--frame F] < card.html`
 `comp set <canvas> Card [--name …] [--signature …] [--frame F] [< card.html]`
-Place one: apply {"op":"insert_instance","component":"Card","frame":"F","props":{…}}.
+Place one: apply {"op":"insert_instance","component":"Card","frame":"F","props":{"title":"Hi"}}.
 
 ## assets
 `up logo.png hero.jpg` uploads (25 MB max each) and prints one URL per file;
