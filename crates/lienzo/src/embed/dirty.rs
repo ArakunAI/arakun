@@ -142,8 +142,9 @@ fn effects_hash(s: &Computed, h: &mut FxHasher) {
     }
 }
 
-/// How far a filter can move pixels (CSS px), roughly and on the safe side.
-fn filter_reach(f: &str) -> f32 {
+/// How far a filter can move pixels (CSS px), roughly and on the safe side; `font_size`
+/// for `em` lengths.
+fn filter_reach(f: &str, font_size: f32) -> f32 {
     let mut reach = 0f32;
     for part in f.split(')') {
         let Some((name, args)) = part.split_once('(') else {
@@ -152,11 +153,7 @@ fn filter_reach(f: &str) -> f32 {
         let name = name.trim();
         let nums: Vec<f32> = args
             .split(|c: char| c.is_whitespace() || c == ',')
-            .filter_map(|t| {
-                t.trim()
-                    .strip_suffix("px")
-                    .and_then(|v| v.parse::<f32>().ok())
-            })
+            .filter_map(|t| crate::value::parse_px(t, font_size))
             .collect();
         match name {
             "blur" => reach += 3. * nums.first().copied().unwrap_or(0.),
@@ -199,7 +196,10 @@ impl Sigs {
                     hd(&mut h, &r.xform);
                 }
                 ctx[b] = h.finish();
-                reach[b] = pr + s.filter.as_deref().map_or(0., filter_reach);
+                reach[b] = pr
+                    + s.filter
+                        .as_deref()
+                        .map_or(0., |f| filter_reach(f, s.font_size));
             } else {
                 ctx[b] = pc;
                 reach[b] = pr;
@@ -488,12 +488,16 @@ mod tests {
 
     #[test]
     fn filters_reach_past_the_box() {
-        assert_eq!(filter_reach("blur(4px)"), 12.);
+        assert_eq!(filter_reach("blur(4px)", 16.), 12.);
         assert_eq!(
-            filter_reach("drop-shadow(2px -3px 4px #000) blur(1px)"),
+            filter_reach("drop-shadow(2px -3px 4px #000) blur(1px)", 16.),
             20.
         );
-        assert_eq!(filter_reach("grayscale(1)"), 0.);
+        assert_eq!(filter_reach("grayscale(1)", 16.), 0.);
+        // other units than px
+        assert_eq!(filter_reach("blur(1em)", 10.), 30.);
+        assert_eq!(filter_reach("blur(3pt)", 16.), 12.);
+        assert_eq!(filter_reach("drop-shadow(0 0.5em 0 #000)", 20.), 10.);
     }
 
     #[test]
