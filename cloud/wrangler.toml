@@ -262,7 +262,7 @@ new_sqlite_classes = ["Events"]
 # The hosted Worker (`npx wrangler deploy --env production`), which
 # .github/workflows/cloud-deploy.yml deploys with each release. ADMIN_SECRET,
 # GITHUB_CLIENT_SECRET, CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK,
-# APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
+# STAFF_WEBHOOK, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
 # secrets. An
 # environment inherits no bindings, so they are all here again. The one route covers the account host
 # app.arakun.dev and the old label hosts, which tell old apps to update.

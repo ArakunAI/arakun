@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-import { env } from "cloudflare:test";
+import { createExecutionContext, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { admin } from "../src/admin";
 import { MIN_NEW_ACCOUNT_ID } from "../src/auth";
@@ -184,7 +184,7 @@ describe("without ADMIN_SECRET", () => {
     const unset = { ...env, ADMIN_SECRET: undefined };
     for (const authorization of ["Bearer test-secret", "Bearer ", "Bearer undefined"]) {
       const req = new Request("https://teams.test/admin/users/1001/flags/teams", { method: "PUT", headers: { Authorization: authorization } });
-      expect((await admin(req, unset, new URL(req.url))).status, authorization).toBe(401);
+      expect((await admin(req, unset, new URL(req.url), createExecutionContext())).status, authorization).toBe(401);
     }
   });
 });

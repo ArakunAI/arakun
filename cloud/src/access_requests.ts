@@ -444,6 +444,7 @@ export async function listRequests(env: Env, kind: AccessKind, url: URL): Promis
 export async function decideRequest(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   kind: AccessKind,
   idText: string,
   decision: "grant" | "decline",
@@ -479,7 +480,7 @@ export async function decideRequest(
       if (!row) return error(404, "no request from this account");
     } else {
       // A grant that only restores a revoked flag is a change too.
-      await record(env, op, `${kind.key}.grant`, id);
+      await record(env, ctx, op, `${kind.key}.grant`, id);
     }
   } else {
     // Only a pending request: a granted one is ended by revoking the flag.
@@ -492,7 +493,7 @@ export async function decideRequest(
       if (!row) return error(404, "no request from this account");
       return error(409, `the request is ${row.status}, not pending`);
     }
-    await record(env, op, `${kind.key}.decline`, id);
+    await record(env, ctx, op, `${kind.key}.decline`, id);
   }
   return Response.json(await requestFor(env, kind, id));
 }

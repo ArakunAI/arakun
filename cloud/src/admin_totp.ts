@@ -19,7 +19,7 @@ const MAX_BODY = 1024;
 /// base64url of the IV and the sealed key: about 70 characters.
 const SEALED = /^[A-Za-z0-9_-]{16,200}$/;
 
-export async function operatorTotp(request: Request, env: Env, op: Operator, idText: string, use: boolean): Promise<Response | null> {
+export async function operatorTotp(request: Request, env: Env, ctx: ExecutionContext, op: Operator, idText: string, use: boolean): Promise<Response | null> {
   const id = NUMERIC_ID.test(idText) ? Number(idText) : NaN;
   if (!Number.isSafeInteger(id)) return error(400, "the GitHub ID must be a positive integer");
   if (use) return request.method === "POST" ? useStep(request, env, id) : null;
@@ -28,9 +28,9 @@ export async function operatorTotp(request: Request, env: Env, op: Operator, idT
       return getKey(env, id);
     case "POST":
     case "PUT":
-      return putKey(request, env, op, id, request.method === "POST");
+      return putKey(request, env, ctx, op, id, request.method === "POST");
     case "DELETE":
-      return forget(env, op, id);
+      return forget(env, ctx, op, id);
   }
   return null;
 }
@@ -42,7 +42,7 @@ async function getKey(env: Env, id: number): Promise<Response> {
   return row ? Response.json(row) : error(404, "no key");
 }
 
-async function putKey(request: Request, env: Env, op: Operator, id: number, first: boolean): Promise<Response> {
+async function putKey(request: Request, env: Env, ctx: ExecutionContext, op: Operator, id: number, first: boolean): Promise<Response> {
   const body = await jsonBody(request, MAX_BODY);
   const sealed = isObject(body) ? body["sealed"] : undefined;
   const step = isObject(body) ? body["step"] : undefined;
@@ -56,7 +56,7 @@ async function putKey(request: Request, env: Env, op: Operator, id: number, firs
       .bind(id, sealed, step, now())
       .run();
     if (result.meta.changes === 0) return error(409, "a key exists");
-    await record(env, op, "operator.totp.add", await accountOf(env, id), { github_id: id });
+    await record(env, ctx, op, "operator.totp.add", await accountOf(env, id), { github_id: id });
     return new Response(null, { status: 201 });
   }
   await env.DB.prepare(
@@ -65,7 +65,7 @@ async function putKey(request: Request, env: Env, op: Operator, id: number, firs
   )
     .bind(id, sealed, step, now())
     .run();
-  await record(env, op, "operator.totp.replace", await accountOf(env, id), { github_id: id });
+  await record(env, ctx, op, "operator.totp.replace", await accountOf(env, id), { github_id: id });
   return new Response(null, { status: 204 });
 }
 
@@ -78,9 +78,9 @@ async function useStep(request: Request, env: Env, id: number): Promise<Response
   return result.meta.changes === 1 ? new Response(null, { status: 204 }) : error(409, "code used");
 }
 
-async function forget(env: Env, op: Operator, id: number): Promise<Response> {
+async function forget(env: Env, ctx: ExecutionContext, op: Operator, id: number): Promise<Response> {
   const result = await env.DB.prepare("DELETE FROM operator_totp WHERE github_id = ?").bind(id).run();
-  if (result.meta.changes > 0) await record(env, op, "operator.totp.reset", await accountOf(env, id), { github_id: id });
+  if (result.meta.changes > 0) await record(env, ctx, op, "operator.totp.reset", await accountOf(env, id), { github_id: id });
   return new Response(null, { status: 204 });
 }
 

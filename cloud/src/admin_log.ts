@@ -6,7 +6,12 @@
 //
 // The operator's name comes from two headers that the admin panel sets after
 // it has checked who is signed in. A call with the secret alone has none.
+//
+// With STAFF_WEBHOOK set, each row is also posted to that Discord webhook, so
+// staff see changes as they happen without opening the panel.
 
+import { postToWebhook } from "./access_requests";
+import { VERSION, WIDGET_ID } from "./widgets";
 import { NUMERIC_ID, GITHUB_LOGIN, error, now, type Env } from "./util";
 
 export type LogAction =
@@ -59,18 +64,140 @@ export function operator(request: Request): Operator {
   return { id, login };
 }
 
+export type Detail = Record<string, string | number | null>;
+
 /// Writes one row. Call it after the change succeeded; if the write fails it
-/// throws, and the router answers 500 for a change that did happen.
+/// throws, and the router answers 500 for a change that did happen. The post
+/// to the staff channel goes out after the answer, so a slow or broken webhook
+/// never holds or fails the change.
 export async function record(
   env: Env,
+  ctx: ExecutionContext,
   op: Operator,
   action: LogAction,
   accountId: number | null,
-  detail?: Record<string, string | number | null>,
+  detail?: Detail,
 ): Promise<void> {
   await env.DB.prepare("INSERT INTO admin_log (at, operator_id, operator_login, action, account_id, detail) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(now(), op.id, op.login, action, accountId, detail ? JSON.stringify(detail) : null)
     .run();
+  const webhook = env.STAFF_WEBHOOK;
+  if (webhook) ctx.waitUntil(notifyStaff(env, webhook, op, action, accountId, detail ?? {}));
+}
+
+async function notifyStaff(env: Env, webhook: string, op: Operator, action: LogAction, accountId: number | null, detail: Detail): Promise<void> {
+  let login: string | null = null;
+  if (accountId !== null) {
+    try {
+      const row = await env.DB.prepare("SELECT login FROM accounts WHERE id = ?").bind(accountId).first<{ login: string | null }>();
+      login = row?.login ?? null;
+    } catch {
+      // The post still names the account by its ID.
+    }
+  }
+  await postToWebhook(webhook, "staff", [staffMessage(op, action, accountId, login, detail)]);
+}
+
+/// What the staff channel reads for one change. Only names in the shapes the
+/// routes accept (GitHub logins, flags, plans, widget IDs) and numbers go in:
+/// never a reason or a notice's text, which are free text and could ping or
+/// link anything, and never an email address.
+export function staffMessage(op: Operator, action: LogAction, accountId: number | null, login: string | null, detail: Detail): string {
+  const who = op.login === null ? "Someone with the admin secret" : `**${op.login}**`;
+  const account =
+    accountId === null
+      ? "everyone"
+      : login !== null && GITHUB_LOGIN.test(login)
+        ? `\`${login}\` (account ${accountId})`
+        : `account ${accountId}`;
+  const count = (key: string): string => {
+    const value = detail[key];
+    return typeof value === "number" ? String(value) : "?";
+  };
+  // An operator may have no account yet; the row then keeps only their GitHub ID.
+  const operatorAccount = accountId === null ? `GitHub ID ${count("github_id")}` : account;
+  const name = (key: string, shape: RegExp = SAFE_NAME): string => {
+    const value = detail[key];
+    return typeof value === "string" && shape.test(value) ? `\`${value}\`` : "?";
+  };
+  const why = (key: string): string => (detail[key] ? " (the reason is in the admin panel)" : "");
+  const widget = (): string => {
+    const version = detail["version"];
+    return typeof version === "string" ? `${name("id", WIDGET_ID)} ${name("version", VERSION)}` : name("id", WIDGET_ID);
+  };
+  const what = ((): string => {
+    switch (action) {
+      case "account.create":
+        return `made an account for GitHub ID ${count("github_id")}`;
+      case "flag.grant":
+        return `granted the ${name("flag")} flag to ${account}`;
+      case "flag.revoke":
+        return `took the ${name("flag")} flag from ${account}`;
+      case "sessions.close":
+        return `signed ${account} out everywhere (${count("closed")} sessions)`;
+      case "block":
+        return `blocked ${account}${why("reason")}`;
+      case "unblock":
+        return `unblocked ${account}`;
+      case "plan.set":
+        return `put ${account} on the ${name("plan")} plan`;
+      case "notice.create":
+        return `sent a notice to ${account}`;
+      case "notice.delete":
+        return `took back a notice to ${account}`;
+      case "cloud.grant":
+        return `granted cloud access to ${account}`;
+      case "cloud.decline":
+        return `declined the cloud access request of ${account}`;
+      case "teams.grant":
+        return `granted Teams access to ${account}`;
+      case "teams.decline":
+        return `declined the Teams access request of ${account}`;
+      case "artifacts.grant":
+        return `granted artifact sharing to ${account}`;
+      case "artifacts.decline":
+        return `declined the artifact sharing request of ${account}`;
+      case "artifacts.share.remove":
+        return `removed a shared artifact of ${account}`;
+      case "cloud.machine.sleep":
+        return `put the cloud machine ${name("label", MACHINE_LABEL)} of ${account} to sleep`;
+      case "cloud.stop_all":
+        return `stopped every cloud machine (${count("machines")} stopped)${why("reason")}`;
+      case "cloud.resume_all":
+        return "let cloud machines wake again";
+      case "cloud.hold":
+        return `stopped the cloud machines of ${account} (${count("machines")} stopped)${why("reason")}`;
+      case "cloud.release":
+        return `let the cloud machines of ${account} wake again`;
+      case "beta.admit":
+        return `admitted ${account} to the ${platformName(detail["platform"])} beta`;
+      case "beta.decline":
+        return `declined the ${platformName(detail["platform"])} beta sign-up of ${account}`;
+      case "operator.totp.add":
+        return `set up a sign-in code for ${operatorAccount}`;
+      case "operator.totp.replace":
+        return `replaced the sign-in code of ${operatorAccount}`;
+      case "operator.totp.reset":
+        return `reset the sign-in code of ${operatorAccount}`;
+      case "widget.list":
+        return `listed the widget ${widget()}${detail["signed"] ? ", signed" : ""}`;
+      case "widget.pull":
+        return `pulled the widget ${widget()}${why("reason")}`;
+      case "widget.unpull":
+        return `put the widget ${widget()} back`;
+      case "widget.report.close":
+        return "closed a widget report";
+    }
+  })();
+  return `${who} ${what}`;
+}
+
+/// A flag or plan: the routes only take this shape.
+const SAFE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+const MACHINE_LABEL = /^[a-z2-7]{16}$/;
+
+function platformName(platform: unknown): string {
+  return platform === "ios" ? "iOS" : platform === "android" ? "Android" : "phone app";
 }
 
 interface Row {
