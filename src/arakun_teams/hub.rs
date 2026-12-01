@@ -4640,8 +4640,14 @@ type FoundFormer = (Vec<(u64, Former)>, HashSet<String>);
 /// one the server answered about, `404` included (an older server has no
 /// such lookup and answers that). A device whose lookup failed otherwise is
 /// left out, so its messages wait for the next read.
+///
+/// `log` is the team's log, `None` for a team without one. With it, a former
+/// member's devices count only when they chain to a first device the log
+/// pinned for them, so a server cannot place a message under a device of its
+/// own making.
 fn find_former(
     members: &HashMap<u64, Vec<DeviceRow>>,
+    log: Option<&log::State>,
     unknown: &[(String, String)],
     mut lookup: impl FnMut(&str, &str) -> Result<Option<SenderRow>, ApiError>,
 ) -> Result<FoundFormer, ApiError> {
@@ -4660,7 +4666,7 @@ fn find_former(
         match lookup(channel, device) {
             Ok(row) => {
                 looked_up.insert(device.clone());
-                if let Some(f) = row.and_then(|row| former_sender(device, row)) {
+                if let Some(f) = row.and_then(|row| former_sender(device, row, log)) {
                     former.push(f);
                 }
             }
@@ -4672,9 +4678,24 @@ fn find_former(
 }
 
 /// The person a sender lookup names, with their trusted devices, if
-/// `device` is one of them.
-fn former_sender(device: &str, row: SenderRow) -> Option<(u64, Former)> {
-    let trusted = trusted_devices(row.github_id, &row.devices);
+/// `device` is one of them. With a `log`, the devices chain to a first device
+/// it pinned for that person; someone it never had has none.
+fn former_sender(device: &str, row: SenderRow, log: Option<&log::State>) -> Option<(u64, Former)> {
+    let gid = row.github_id;
+    let trusted = match log {
+        None => trusted_devices(gid, &row.devices),
+        Some(log) => {
+            let mut trusted: Vec<DeviceRow> = Vec::new();
+            for first in log.first_devices(gid) {
+                for d in trusted_devices_from(gid, &row.devices, &first.device_id, &first.enc_pub) {
+                    if !trusted.iter().any(|t| t.device_id == d.device_id) {
+                        trusted.push(d);
+                    }
+                }
+            }
+            trusted
+        }
+    };
     if !trusted.iter().any(|d| d.device_id == device) {
         return None;
     }
@@ -5000,6 +5021,10 @@ fn seal_all(
     Ok(out)
 }
 
+/// How often a team read reads the team and its log while their heads
+/// disagree.
+const TEAM_READS: usize = 3;
+
 /// What reading one team gave.
 struct TeamRead {
     /// With the members and roles the log has, when the team keeps one.
@@ -5120,11 +5145,16 @@ fn read_team(
 ) -> Result<TeamRead, ApiError> {
     let call = net.call();
     let mut detail = call.team(team_id)?;
-    let log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
-    // A change between the two reads: the team again, so an honest server's
-    // rows match the log and no one shows as untrusted for a moment.
-    if log.state.head().is_some() && detail.log_head.as_ref() != log.state.head() {
+    let mut log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+    // A change between the two reads: both again, so an honest server's rows
+    // match the log and no one shows as untrusted for a moment. A server that
+    // never agrees gets the log's word all the same.
+    for _ in 1..TEAM_READS {
+        if log.state.head().is_none() || detail.log_head.as_ref() == log.state.head() {
+            break;
+        }
         detail = call.team(team_id)?;
+        log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
     }
     let (detail, unlogged) = members_in_log(detail, &log.state);
     let ids: Vec<u64> = detail.members.iter().map(|m| m.github_id).collect();
@@ -5154,7 +5184,8 @@ fn read_team(
         }
         devices.insert(m.github_id, trusted);
     }
-    let (former, looked_up) = find_former(&devices, unknown, |channel, device| {
+    let in_log = log.state.head().is_some().then_some(&log.state);
+    let (former, looked_up) = find_former(&devices, in_log, unknown, |channel, device| {
         call.sender(team_id, channel, device)
     })?;
     // An admin's device may hand out any team key, any member's device the
@@ -5345,6 +5376,46 @@ mod tests {
     }
 
     #[test]
+    fn a_former_member_counts_only_from_the_first_device_the_log_pinned() {
+        let [owner, root, laptop, other_root] = std::array::from_fn(|_| Device::generate());
+        // 21 was let in with `root`, then left.
+        let owner_rows = vec![row(&owner, 1, None)];
+        let theirs = vec![row(&root, 1, None), row(&laptop, 2, Some(&root))];
+        let devices = HashMap::from([(7, owner_rows.clone()), (21, theirs.clone())]);
+        let mut state = log::State::new("T");
+        for change in [
+            Change::Create {
+                first_device: FirstDevice::of(&owner_rows[0]),
+            },
+            Change::Add {
+                subject: 21,
+                first_device: FirstDevice::of(&theirs[0]),
+            },
+            Change::Remove { subject: 21 },
+        ] {
+            let entry = state.sign(&owner, 7, 1, change).unwrap();
+            state.apply(&entry, &devices).unwrap();
+        }
+        let answer = |github_id, devices| SenderRow {
+            github_id,
+            login: "gone".into(),
+            devices,
+        };
+        let found = former_sender(laptop.id(), answer(21, theirs.clone()), Some(&state));
+        assert_eq!(found.unwrap().1.devices, theirs);
+        // The server swaps in a first device of its own making.
+        let swapped = vec![
+            row(&other_root, 1, None),
+            row(&laptop, 2, Some(&other_root)),
+        ];
+        assert!(former_sender(laptop.id(), answer(21, swapped.clone()), Some(&state)).is_none());
+        // Without a log it counts, as before the log.
+        assert!(former_sender(laptop.id(), answer(21, swapped), None).is_some());
+        // Someone the log never had.
+        assert!(former_sender(laptop.id(), answer(22, theirs), Some(&state)).is_none());
+    }
+
+    #[test]
     fn finds_a_former_member_by_the_device_they_wrote_with() {
         let [member, root, laptop, forged, stranger, flaky] =
             std::array::from_fn(|_| Device::generate());
@@ -5371,7 +5442,7 @@ mod tests {
         .map(|(c, d)| (c.to_string(), d.to_string()))
         .into();
         let mut asked = Vec::new();
-        let (found, looked_up) = find_former(&members, &unknown, |channel, device| {
+        let (found, looked_up) = find_former(&members, None, &unknown, |channel, device| {
             asked.push((channel.to_string(), device.to_string()));
             if device == laptop.id() {
                 Ok(Some(answer(theirs.clone())))
@@ -5405,7 +5476,7 @@ mod tests {
         assert_eq!(looked_up, expect);
 
         // A session that ended stops the read, as any call does.
-        let ended = find_former(&HashMap::new(), &unknown[1..2], |_, _| {
+        let ended = find_former(&HashMap::new(), None, &unknown[1..2], |_, _| {
             Err(ApiError::Unauthorized)
         });
         assert!(matches!(ended, Err(ApiError::Unauthorized)));

@@ -226,6 +226,9 @@ pub struct Head {
 pub struct State {
     team_id: String,
     members: BTreeMap<u64, Member>,
+    /// Every first device the log pinned for each user, members who left
+    /// included, so what they wrote is checked against it too.
+    firsts: BTreeMap<u64, Vec<FirstDevice>>,
     head: Option<Head>,
 }
 
@@ -280,6 +283,12 @@ impl State {
 
     pub fn member(&self, github_id: u64) -> Option<&Member> {
         self.members.get(&github_id)
+    }
+
+    /// The first devices the log ever pinned for `github_id`, one per time
+    /// they were let in; none for someone it never had.
+    pub fn first_devices(&self, github_id: u64) -> &[FirstDevice] {
+        self.firsts.get(&github_id).map_or(&[], Vec::as_slice)
     }
 
     pub fn role(&self, github_id: u64) -> Option<Role> {
@@ -350,6 +359,16 @@ impl State {
     }
 
     fn change(&mut self, by: u64, change: Change) {
+        if let Change::Create { first_device } | Change::Add { first_device, .. } = &change {
+            let who = match &change {
+                Change::Add { subject, .. } => *subject,
+                _ => by,
+            };
+            let firsts = self.firsts.entry(who).or_default();
+            if !firsts.contains(first_device) {
+                firsts.push(first_device.clone());
+            }
+        }
         match change {
             Change::Create { first_device } => {
                 self.members.insert(
@@ -1299,6 +1318,17 @@ mod tests {
             other => panic!("expected a refusal, got {other:?}"),
         };
         assert!(why.starts_with("The team's membership log does not check out"));
+    }
+
+    #[test]
+    fn keeps_the_first_device_of_someone_who_left() {
+        let (o, a) = (person(1), person(2));
+        let mut t = Team::new(&o);
+        t.add(&o, &a);
+        t.ok(&a, Change::Leave);
+        assert_eq!(t.state.member(a.id), None);
+        assert_eq!(t.state.first_devices(a.id), [FirstDevice::of(&a.rows[0])]);
+        assert!(t.state.first_devices(99).is_empty());
     }
 
     #[test]

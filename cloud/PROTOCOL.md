@@ -354,8 +354,9 @@ each change a client reads the log on from its pinned head and signs the next
 entry, and on a `409` it reads it again and signs again if another change came
 in between.
 
-A client reads the log each time it reads the team, and for a team with a log
-trusts only what the log supports:
+A client reads the log, or reuses its replay while `log_head` has not moved (see
+below), each time it reads the team, and for a team with a log trusts only what
+the log supports:
 
 - Its members and their roles are the log's, not the rows of
   `GET /teams/<team_id>`. A person the server lists but the log does not have
@@ -363,6 +364,9 @@ trusts only what the log supports:
   member the log has but the server leaves out is not shown either.
 - A member's devices count only when they chain to the first device the log
   pinned for them, with its `enc_pub`.
+- A message from someone who has left counts only when its device chains to a
+  first device the log pinned for them while they were a member. Someone the
+  log never had is no former member.
 - It takes an envelope only from a device of an owner or admin in the log, or of
   any member in the log for the key that device made in a rotation.
 - It seals a rotation's key, a new device's keys and an approval's keys only to
