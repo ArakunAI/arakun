@@ -1905,7 +1905,7 @@ impl ThreadView {
         if permission.is_none() && question.is_none() && secret.is_none() {
             return None;
         }
-        let cwd = t.cwd().to_path_buf();
+        let cwd = t.shown_cwd().to_path_buf();
         Some(
             div()
                 .flex()
@@ -1952,7 +1952,7 @@ impl ThreadView {
         };
         let thread = self.thread.clone();
         let t = thread.read(cx);
-        let cwd = t.cwd().to_path_buf();
+        let cwd = t.shown_cwd().to_path_buf();
         let permission = t.pending_permission().cloned();
         let base = range.start + body_start;
         let Some(content) = t.entries().get(base..base + content_len) else {
@@ -1992,7 +1992,7 @@ impl ThreadView {
         let thread = self.thread.clone();
         let t = thread.read(cx);
         let kind = t.kind();
-        let cwd = t.cwd().to_path_buf();
+        let cwd = t.shown_cwd().to_path_buf();
         let entries = &t.entries()[range.clone()];
         let live = self.is_live(ix, t);
         let permission = t.pending_permission().cloned();
