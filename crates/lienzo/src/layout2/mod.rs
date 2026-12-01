@@ -660,9 +660,13 @@ impl<'a> Ctx<'a> {
         // through it with MulDiv, truncating
         let ratio = s
             .aspect_ratio
+            // a degenerate ratio is invalid (css-sizing-4): the natural ratio applies
+            .filter(|r| r.is_finite() && *r > 0.)
             .map(|r| (r, 1.))
             .or(intr.ratio)
-            .map(|(rw, rh)| unit::layout_ratio_from_sizef(rw, rh));
+            .map(|(rw, rh)| unit::layout_ratio_from_sizef(rw, rh))
+            // a ratio too small for a LayoutUnit can't transfer a size
+            .filter(|(rw, rh)| rw.0 > 0 && rh.0 > 0);
         let block_from = |a: Lu, (rw, rh): (Lu, Lu)| a.mul_div(rh, rw).max(Lu(0));
         let inline_from = |b: Lu, (rw, rh): (Lu, Lu)| b.mul_div(rw, rh).max(Lu(0));
         // natural sizes: PhysicalSize::FromSizeFRound
@@ -1213,6 +1217,55 @@ fn control_width(ctx: &mut Ctx, n: usize) -> Option<Lu> {
             let g = ctx.fonts.shape(&text, &spec);
             let w = fonts::FontDb::width_of(&g, 0..usize::MAX);
             Some(Lu::from_int(w.ceil() as i32 + 16))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoResources;
+    impl crate::Resources for NoResources {
+        fn fetch(&self, _: &str) -> Option<Vec<u8>> {
+            None
+        }
+    }
+
+    /// Lays out `html` in a `w`×`h` viewport and returns each element's (tag, rect).
+    pub(super) fn geometry_of(html: &str, w: i32, h: i32) -> Vec<(String, [f64; 4])> {
+        let doc = scraper::Html::parse_document(html);
+        let css: Vec<String> = doc
+            .select(&scraper::Selector::parse("style").unwrap())
+            .map(|s| s.text().collect())
+            .collect();
+        let mut sheet = crate::style::Stylesheet::parse(&css);
+        sheet.viewport = (w as f32, h as f32);
+        let tree = tree::Builder::build(&doc, &sheet, &NoResources);
+        let fonts_dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts"));
+        let mut fonts = FontDb::new(fonts_dir);
+        layout_document(&tree, &mut fonts, w, h).1.elements
+    }
+
+    /// The rect of the `nth` element with tag `tag`.
+    pub(super) fn rect(geo: &[(String, [f64; 4])], tag: &str, nth: usize) -> [f64; 4] {
+        geo.iter()
+            .filter(|(t, _)| t == tag)
+            .nth(nth)
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("no <{tag}> #{nth}"))
+    }
+
+    #[test]
+    fn degenerate_aspect_ratio_is_ignored() {
+        for ratio in ["0", "0 / 1", "-2"] {
+            let geo = geometry_of(
+                &format!(r#"<img style="aspect-ratio:{ratio};width:100px">"#),
+                400,
+                300,
+            );
+            // no natural size: the default object height
+            assert_eq!(rect(&geo, "img", 0)[2], 100., "aspect-ratio:{ratio}");
         }
     }
 }

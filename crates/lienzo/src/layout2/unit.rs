@@ -121,6 +121,14 @@ impl Lu {
     /// MulDiv: `this * m / d` in 64 bits, the quotient truncated.
     pub fn mul_div(self, m: Lu, d: Lu) -> Lu {
         let n = self.0 as i64 * m.0 as i64;
+        if d.0 == 0 {
+            // dividing by zero saturates instead of panicking
+            return Lu(match n.signum() {
+                0 => 0,
+                1 => i32::MAX,
+                _ => i32::MIN,
+            });
+        }
         Lu(sat_i64(n / d.0 as i64))
     }
     /// LayoutUnit * float → float (the C++ operator returns a float, not a unit).
@@ -304,6 +312,13 @@ mod tests {
             Lu(213)
         );
         assert_eq!(Lu(100) / 3, Lu(33));
+    }
+
+    #[test]
+    fn mul_div_by_zero_saturates() {
+        assert_eq!(Lu::from_int(5).mul_div(Lu::from_int(1), Lu(0)), Lu::MAX);
+        assert_eq!(Lu::from_int(-5).mul_div(Lu::from_int(1), Lu(0)), Lu::MIN);
+        assert_eq!(Lu(0).mul_div(Lu::from_int(1), Lu(0)), Lu(0));
     }
 
     #[test]
