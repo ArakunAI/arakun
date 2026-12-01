@@ -620,6 +620,16 @@ fn cli(args: Vec<String>) -> Cli {
             None => stopped(first, Stop::Help),
         };
     }
+    // `browse -b`: add the tab without switching to it, so an agent can show a
+    // page while the person keeps working in another tab.
+    let (background, rest) = match rest.split_first() {
+        Some((flag, tail))
+            if first == "browse" && matches!(flag.as_str(), "-b" | "--background") =>
+        {
+            (true, tail.to_vec())
+        }
+        _ => (false, rest),
+    };
     // These take no flags of their own: a dash there is a typo, unless `--`
     // comes first to let a message or a name start with one.
     let rest = if NO_FLAGS.contains(&first.as_str()) {
@@ -681,6 +691,10 @@ fn cli(args: Vec<String>) -> Cli {
             }
         },
         "browse" => match rest.as_slice() {
+            [target] if background => request(
+                "browse",
+                vec![browse_target(&cwd, target), "background".into()],
+            ),
             [target] => request("browse", vec![browse_target(&cwd, target)]),
             _ => return stopped(first, Stop::Usage),
         },
