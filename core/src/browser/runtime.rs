@@ -222,9 +222,13 @@ fn subprocess_path() -> Option<PathBuf> {
 fn subprocess_path() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
+/// Linux: `/proc/self/exe`, which each child resolves to the image it was forked from.
+/// Left to itself Chromium runs the path that link reads as, and after an update has
+/// replaced the binary that path ends in " (deleted)": the zygote cannot start and
+/// Chromium aborts the whole process.
 #[cfg(target_os = "linux")]
 fn subprocess_path() -> Option<PathBuf> {
-    None
+    Some(PathBuf::from("/proc/self/exe"))
 }
 
 /// Whether Chromium's user-namespace sandbox can start. The same test Chromium makes
@@ -241,10 +245,10 @@ pub(super) fn userns_sandbox_works() -> bool {
     // SAFETY: getuid and getgid cannot fail.
     let uid_map = format!("0 {} 1\n", unsafe { libc::getuid() });
     let gid_map = format!("0 {} 1\n", unsafe { libc::getgid() });
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
-    let mut cmd = Command::new(exe);
+    // `/proc/self/exe`, not `current_exe()`: after an update replaces the binary,
+    // `current_exe()` names a file that is gone, the probe fails to start, and a
+    // working sandbox would read as one AppArmor blocks.
+    let mut cmd = Command::new("/proc/self/exe");
     cmd.arg(super::SANDBOX_PROBE)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
