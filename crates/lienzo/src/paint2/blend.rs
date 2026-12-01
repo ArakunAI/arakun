@@ -156,7 +156,8 @@ pub enum BlendMode {
 impl BlendMode {
     /// A CSS mix-blend-mode keyword (None: normal, or a mode lowp can't run).
     pub fn parse(v: &str) -> Option<BlendMode> {
-        Some(match v.trim() {
+        // CSS keywords are ASCII case-insensitive
+        Some(match v.trim().to_ascii_lowercase().as_str() {
             "multiply" => BlendMode::Multiply,
             "screen" => BlendMode::Screen,
             "overlay" => BlendMode::Overlay,
@@ -317,6 +318,8 @@ mod tests {
         assert_eq!(blend_lowp(BlendMode::Multiply, 0xFFFF_FFFF, d), d);
         assert_eq!(blend_lowp(BlendMode::Difference, d, d) & 0xFF_FFFF, 0);
         assert_eq!(BlendMode::parse("normal"), None);
+        assert_eq!(BlendMode::parse(" Multiply "), Some(BlendMode::Multiply));
+        assert_eq!(BlendMode::parse("HARD-LIGHT"), Some(BlendMode::HardLight));
         assert_eq!(scale_lowp(0xFFFF_FFFF, 0.5), 0x8080_8080);
     }
 }

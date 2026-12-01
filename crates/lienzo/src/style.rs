@@ -1942,7 +1942,9 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
         }
         "transform" => c.transform = (v != "none").then(|| v.to_string()),
         "transform-origin" => c.transform_origin = Some(v.to_string()),
-        "mix-blend-mode" => c.mix_blend_mode = (v != "normal").then(|| v.to_string()),
+        "mix-blend-mode" => {
+            c.mix_blend_mode = (!v.trim().eq_ignore_ascii_case("normal")).then(|| v.to_string())
+        }
         "filter" => c.filter = (v != "none").then(|| v.to_string()),
         "backdrop-filter" | "-webkit-backdrop-filter" => {
             c.backdrop_blur = v
