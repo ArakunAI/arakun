@@ -138,4 +138,5 @@ processes.
   [Writing code](CONTRIBUTING.md#writing-code),
   [Pull requests](CONTRIBUTING.md#pull-requests) and
   [Stacked pull requests](CONTRIBUTING.md#stacked-pull-requests). When you change a
-  rule there or here, check the rules in `cubic.yaml` too.
+  rule there or here, check the rules in `cubic.yaml` too, and run
+  `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.
