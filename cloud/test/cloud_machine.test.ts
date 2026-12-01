@@ -617,7 +617,7 @@ describe("a machine's lifecycle", () => {
       expect(box.snapshots).toBe(1);
       expect(box.destroyed).toEqual(["stuck"]);
       expect(await storage.get("turns")).toBeUndefined();
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck")]);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", true)]);
     });
   });
 
@@ -632,7 +632,37 @@ describe("a machine's lifecycle", () => {
       await storage.put("last_active", Date.now() - IDLE_MS);
       await life.check();
       expect(box.running).toBe(false);
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting")]);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting", true)]);
+    });
+  });
+
+  it("does not say the files are saved when the snapshot failed", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.wake();
+      box.modelRemoval = 1;
+      box.statusJson = JSON.stringify({ devices_connected: 0, turns: [turn({ cpu_seconds: 5 })] });
+      await storage.put("turns", { s1: { cpu: 5, workedAt: Date.now() - STUCK_MS } });
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(box.snapshots).toBe(0);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", false)]);
+      expect(asleepText("stuck", false)).not.toContain("are saved");
+    });
+  });
+
+  it("keeps the turns' clocks through a failed status read", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.wake();
+      const turns = { s1: { cpu: 5, workedAt: Date.now() - STUCK_MS / 2 } };
+      await storage.put("turns", turns);
+      box.status = null;
+      await life.check();
+      expect(box.running).toBe(true);
+      expect(await storage.get("turns")).toEqual(turns);
     });
   });
 
@@ -650,12 +680,15 @@ describe("a machine's lifecycle", () => {
   it("sleeps at the next check once the account is blocked", async () => {
     const me = await owner();
     const box = new FakeBox();
-    await withLife(await machineOf(me), box, async (life) => {
+    await withLife(await machineOf(me), box, async (life, storage) => {
       await life.wake();
       box.status = statusText(1, 1, 1);
+      await storage.put("turns", { s1: { cpu: 5, workedAt: Date.now() } });
       await call("PUT", `/admin/users/${me.account_id}/block`, ADMIN);
       await life.check();
       expect(box.running).toBe(false);
+      // Every way to sleep forgets the turns, so a wake starts their clocks anew.
+      expect(await storage.get("turns")).toBeUndefined();
     });
   });
 

@@ -308,11 +308,14 @@ export function judge(now: number, lastActive: number, activity: Activity, befor
   return { sleep: idle ? (waiting ? "waiting" : "idle") : null, lastActive, turns };
 }
 
-/// What the owner reads when the machine slept for a turn.
-export function asleepText(why: "stuck" | "waiting"): string {
+/// What the owner reads when the machine slept for a turn. `saved` says
+/// whether the snapshot went through: without one, a wake restores the one
+/// before, so the files lose what changed since.
+export function asleepText(why: "stuck" | "waiting", saved: boolean): string {
+  const files = saved ? "Your files are saved." : "Your files could not be saved, so changes since it last slept are lost.";
   return why === "stuck"
-    ? `The cloud environment went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. Your files are saved. Wake it and tell the agent to go on.`
-    : `The cloud environment went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. Your files are saved. Wake it and tell the agent to go on.`;
+    ? `The cloud environment went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. ${files} Wake it and tell the agent to go on.`
+    : `The cloud environment went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. ${files} Wake it and tell the agent to go on.`;
 }
 
 /// The counts in `arakun-server status`, or null when it does not read as one.
@@ -614,7 +617,7 @@ export class MachineLife {
     // too, and its clock stops at the last check, as when it stopped is unknown.
     if (!box?.running) {
       await endCloudSession(this.env, m.label);
-      await this.storage.delete("metered_at");
+      await this.storage.delete(["metered_at", "turns"]);
       return;
     }
     // A flag taken away or a block stops the machine at the next check.
@@ -642,18 +645,18 @@ export class MachineLife {
       step = { sleep: old.sleep ? "idle" : null, lastActive: old.lastActive, turns: {} };
     }
     if (step.sleep) {
-      await this.storage.delete("turns");
-      await this.sleep(step.sleep);
+      const saved = await this.sleep(step.sleep);
       if (step.sleep !== "idle") {
         try {
-          await addNotice(this.env, m.githubId, asleepText(step.sleep));
+          await addNotice(this.env, m.githubId, asleepText(step.sleep, saved));
         } catch (e) {
           console.error(`cloud machine ${m.label}: could not tell the owner it slept (${step.sleep}):`, e);
         }
       }
       return;
     }
-    await this.storage.put("turns", step.turns);
+    // A failed read says nothing about the turns: keep their clocks.
+    if (read !== null && "turns" in read) await this.storage.put("turns", step.turns);
     await this.storage.put("last_active", step.lastActive);
     await box.setInactivityTimeout(BACKSTOP_MS);
     await this.storage.setAlarm(nextCheck(now, msLeft(budget, task)));
@@ -755,16 +758,19 @@ export class MachineLife {
   /// Ends the session, snapshots the disk and stops the container. A failed
   /// snapshot (over 20 GB, the API, or model credentials that would not go)
   /// still stops it; the next start is then from the image, and the work
-  /// since the last snapshot is lost.
-  async sleep(reason: string): Promise<void> {
+  /// since the last snapshot is lost. Returns whether the snapshot was
+  /// saved. Every way to sleep forgets the turns, so time asleep never
+  /// counts against them after a wake.
+  async sleep(reason: string): Promise<boolean> {
     const box = this.box;
     const m = await this.record();
-    if (!m) return;
+    if (!m) return false;
     await endCloudSession(this.env, m.label);
     this.tokens.clear();
+    await this.storage.delete("turns");
     if (!box?.running) {
       await this.storage.delete("metered_at");
-      return;
+      return false;
     }
     try {
       // The session is over, but its file has no business in a snapshot.
@@ -773,6 +779,7 @@ export class MachineLife {
       console.error(`cloud machine ${m.label}: could not remove the sign-in before the snapshot:`, e);
     }
     const image = await this.storage.get<string>("image");
+    let saved = false;
     try {
       if (!image) throw new Error("the image it runs is unknown");
       // The owner's key is worth more than the work since the last snapshot.
@@ -781,6 +788,7 @@ export class MachineLife {
       if (gone !== 0) throw new Error(`the model credentials could not be removed (model-env exited ${gone})`);
       const s = await box.snapshotContainer({ name: `${m.label}-${Date.now()}` });
       await this.storage.put("snap", { id: s.id, size: s.size, image, at: Date.now(), signin } satisfies Snap);
+      saved = true;
     } catch (e) {
       console.error(`cloud machine ${m.label}: snapshot failed (${reason}):`, e);
     }
@@ -793,6 +801,7 @@ export class MachineLife {
       console.error(`cloud machine ${m.label}: could not count the last of its time:`, e);
     }
     await this.storage.delete("metered_at");
+    return saved;
   }
 
   /// Stops the container and forgets everything: the key, the snapshot, the
@@ -832,8 +841,8 @@ export class CloudMachine extends DurableObject<Env> {
     return this.life.wake(origin);
   }
 
-  sleep(reason: string): Promise<void> {
-    return this.life.sleep(reason);
+  async sleep(reason: string): Promise<void> {
+    await this.life.sleep(reason);
   }
 
   stop(limit: Limit): Promise<void> {

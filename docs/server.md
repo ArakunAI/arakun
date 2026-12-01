@@ -19,8 +19,8 @@ minutes), and the section shows whether it is awake, why it stopped, and the hou
 this month, with **Wake**, **Stop** and **Remove**. The phone's Computers screen has the
 same. It goes to sleep 15 minutes after its sessions stop working and no device is
 connected, and keeps your files. A session waiting on you counts as stopped. An agent with
-no progress for 20 minutes looks stuck, and the environment sleeps at once. For these two
-you get a notice. In the Linear tab you can map a team or project to a project in your cloud
+no progress for 20 minutes looks stuck; if no device is connected and no other session is
+working, the environment sleeps at once. For these two you get a notice. In the Linear tab you can map a team or project to a project in your cloud
 environment, as to any server. An issue delegated there wakes the environment, so it runs
 with your computer off. The hours come from your allowance, also when a Linear automation
 delegated the issue for you. Linear never wakes an environment past the month's hours or
