@@ -74,6 +74,8 @@ pub(crate) struct Para {
     items: Vec<TextItem>,
     /// a soft break is allowed before atom i
     break_before: Vec<bool>,
+    /// atomic inlines inside a box that doesn't wrap (white-space: nowrap or pre)
+    nowrap_atomics: std::collections::HashSet<usize>,
 }
 
 fn collapses(s: &Computed) -> bool {
@@ -97,7 +99,7 @@ fn is_atomic(ctx: &Ctx, c: usize) -> bool {
     matches!(n.kind, Kind::Replaced(_))
         || matches!(
             n.style.display,
-            Display::InlineBlock | Display::InlineFlex | Display::InlineGrid
+            Display::InlineBlock | Display::InlineFlex | Display::InlineGrid | Display::InlineTable
         )
         || (!n.is_inline_level() && !matches!(n.kind, Kind::Text(_) | Kind::Br))
 }
@@ -121,8 +123,13 @@ fn collect(ctx: &mut Ctx, n: usize, p: &mut Para, prev_space: &mut bool) {
                 let mut chars = Vec::new();
                 let item = p.items.len();
                 let collapse = collapses(s);
+                // pre-line collapses spaces but keeps newlines as forced breaks
+                let keep_newlines = s.white_space == "pre-line";
                 for ch in text.chars() {
-                    if collapse && matches!(ch, ' ' | '\t' | '\n' | '\r' | '\x0c') {
+                    if collapse
+                        && matches!(ch, ' ' | '\t' | '\n' | '\r' | '\x0c')
+                        && !(keep_newlines && ch == '\n')
+                    {
                         if *prev_space {
                             continue;
                         }
@@ -135,7 +142,8 @@ fn collect(ctx: &mut Ctx, n: usize, p: &mut Para, prev_space: &mut bool) {
                         chars.push(' ');
                     } else if ch == '\n' {
                         p.atoms.push(Atom::Newline(item));
-                        *prev_space = false;
+                        // spaces after a pre-line break collapse away
+                        *prev_space = collapse;
                     } else {
                         *prev_space = false;
                         p.atoms.push(Atom::Char {
@@ -159,6 +167,9 @@ fn collect(ctx: &mut Ctx, n: usize, p: &mut Para, prev_space: &mut bool) {
                 *prev_space = true;
             }
             _ if is_atomic(ctx, c) => {
+                if !wraps(&ctx.tree.boxes[n].style) {
+                    p.nowrap_atomics.insert(c);
+                }
                 p.atoms.push(Atom::Atomic(c));
                 *prev_space = false;
             }
@@ -180,7 +191,7 @@ fn breaks(p: &mut Para) {
     let ch_of = |p: &Para, a: Atom| -> Option<(char, bool)> {
         match a {
             Atom::Char { item, i, .. } => Some((p.items[item].chars[i], p.items[item].wrap)),
-            Atom::Atomic(_) => Some(('\u{FFFC}', true)),
+            Atom::Atomic(c) => Some(('\u{FFFC}', !p.nowrap_atomics.contains(&c))),
             _ => None,
         }
     };
@@ -509,6 +520,7 @@ fn build_paragraph(ctx: &mut Ctx, n: usize) -> Para {
         atoms: Vec::new(),
         items: Vec::new(),
         break_before: Vec::new(),
+        nowrap_atomics: Default::default(),
     };
     let mut prev_space = true;
     collect(ctx, n, &mut p, &mut prev_space);
@@ -1116,4 +1128,44 @@ pub fn layout(ctx: &mut Ctx, n: usize, content_w: Lu, cb_h: Option<Lu>, co: (Lu,
     }
     out.height = y;
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{geometry_of, rect};
+
+    #[test]
+    fn pre_line_keeps_newlines() {
+        let geo = geometry_of(
+            "<body style=margin:0><p style='white-space:pre-line;margin:0;line-height:20px'>a\n  b</p><p style='margin:0;line-height:20px'>a\nb</p>",
+            400,
+            300,
+        );
+        assert_eq!(rect(&geo, "p", 0)[3], 40.);
+        assert_eq!(rect(&geo, "p", 1)[3], 20.);
+    }
+
+    #[test]
+    fn nowrap_keeps_atomic_inlines_on_one_line() {
+        let geo = geometry_of(
+            r#"<body style="margin:0"><div style="white-space:nowrap;width:50px">
+            <i style="display:inline-block;width:40px;height:10px"></i><i
+            style="display:inline-block;width:40px;height:10px"></i></div>"#,
+            400,
+            300,
+        );
+        assert_eq!(rect(&geo, "i", 0)[1], rect(&geo, "i", 1)[1]);
+    }
+
+    #[test]
+    fn inline_table_shares_the_line() {
+        let geo = geometry_of(
+            r#"<body style="margin:0"><div>a<table style="display:inline-table"><tr><td>x</td></tr></table>b</div>"#,
+            400,
+            300,
+        );
+        let (div, table) = (rect(&geo, "div", 0), rect(&geo, "table", 0));
+        assert!(table[0] > 0., "{table:?}");
+        assert!(table[3] >= div[3] - 1., "{table:?} {div:?}");
+    }
 }
