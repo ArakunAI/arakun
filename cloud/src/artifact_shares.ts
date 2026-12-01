@@ -66,7 +66,11 @@ function shareJson(origin: string, r: ShareRow) {
 
 /// The origin links start with, without a slash at the end, or null.
 function origin(env: Env): string | null {
-  return env.ARTIFACTS_ORIGIN ? env.ARTIFACTS_ORIGIN.replace(/\/+$/, "") : null;
+  if (!env.ARTIFACTS_ORIGIN) return null;
+  // A loop, not /\/+$/: that regex restarts at every slash of a long run.
+  let end = env.ARTIFACTS_ORIGIN.length;
+  while (end > 0 && env.ARTIFACTS_ORIGIN[end - 1] === "/") end--;
+  return env.ARTIFACTS_ORIGIN.slice(0, end);
 }
 
 /// The answer for /artifacts/shares, or null when the path is not under it.

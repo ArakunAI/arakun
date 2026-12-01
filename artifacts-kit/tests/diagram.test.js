@@ -302,6 +302,18 @@ test("a graph as data is filled in and checked", () => {
   assert.equal(graph.steps[1].caption, "Second");
 });
 
+test("a step names an edge with any arrow, and a long one stays fast", () => {
+  const { graph, errors } = normalize({
+    nodes: [{ id: "a" }, { id: "b" }],
+    edges: [{ from: "a", to: "b" }],
+    steps: [["a -.-> b"], ["a==>b"], ["a" + "--".repeat(50000)]],
+  });
+  assert.deepEqual([...graph.steps[0].edges], ["a->b"]);
+  assert.deepEqual([...graph.steps[1].edges], ["a->b"]);
+  assert.equal(graph.steps[2].edges.size, 0);
+  assert.equal(errors.length, 1, errors.join("\n"));
+});
+
 test("an edge to a subgraph is refused with a reason", () => {
   const { graph, errors } = normalize(read("flowchart TD\n a --> g\n subgraph g\n b\n end"));
   assert.match(errors[0], /cannot end at the subgraph "g"/);

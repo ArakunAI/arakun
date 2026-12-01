@@ -61,7 +61,8 @@ export function clearError() {
 function describe(error) {
   if (error instanceof Error) {
     // The first stack line inside the page says where; the rest is the kit.
-    const at = /\n\s*at (?:.*?\()?(?:[^()\s]*\/)?([^()\s/]+:\d+:\d+)\)?/.exec(error.stack ?? "");
+    // [ \t]*, not \s*: \s also matches \n, and a run of blank lines then backtracks.
+    const at = /\n[ \t]*at (?:.*?\()?(?:[^()\s]*\/)?([^()\s/]+:\d+:\d+)\)?/.exec(error.stack ?? "");
     return at && !at[1].startsWith("kit.js") ? `${error.message} (${at[1]})` : error.message;
   }
   return String(error);
