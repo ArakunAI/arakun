@@ -678,7 +678,8 @@ printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" | curl -fsS -X PUT -H @- \
 one: `204`, also on a second read; `404` for one that is not the caller's, has expired
 or does not exist.
 
-A blocked account can still sign in and read `/me`; `GET /machines` answers it
+A blocked account can still sign in and read `/me`, which then says `blocked: true` (the
+canvas backend refuses it on that); `GET /machines` answers it
 `403 { "error": "blocked", "reason": … }` with the reason given. The teams API
 answers it `403 { "error": "blocked" }`, and a channel closes its socket at the next
 message there. Its teams stay as they are: block a team's only owner and nobody can
@@ -1634,7 +1635,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `POST /auth/github` with `{"access_token": "..."}` | `200 {session, expires_at, account_id, github_id, login, flags}`, `github_id` being the account ID under its old name. `400` without a token, `401` if GitHub rejects it, another app issued it or it was already used to sign in, `413` for a body over 4 KiB, `429` after about 10 tries a minute from one IP (see the rate limit above), `502` if GitHub cannot be reached, fails or does not revoke the token, `503` without `GITHUB_CLIENT_SECRET`. |
 | `GET /auth/github/start` | The page's sign-in: `302` to GitHub, with the `state` in the cookie `__Host-arakun_oauth`. `302` to `/?sign_in=failed` without `GITHUB_CLIENT_SECRET`. |
 | `GET /auth/github/callback?code&state` | `302` to `/` with the session in the cookie `__Host-arakun_session`. `302` to `/?sign_in=failed` for a `state` that is not the cookie's, a refusal by GitHub, the sign-in rate limit or any other failure. Clears the state cookie either way. |
-| `GET /me` with the session | `200 {account_id, github_id, login, flags}`, or `401`. |
+| `GET /me` with the session | `200 {account_id, github_id, login, flags}`, with `blocked: true` for a blocked account, or `401`. |
 | `POST /auth/logout` with the session | `204`, and the session is gone. `401` if it was not valid. |
 | `PUT /admin/github/<github_id>` with `ADMIN_SECRET` | The account of a GitHub user, made if it has none: `200 {account_id, github_id, created}`. |
 | `PUT /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Grants the flag: `200 {account_id, flags}`. `404` without such an account, as for block and plan. |

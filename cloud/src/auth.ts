@@ -348,7 +348,16 @@ export async function me(request: Request, env: Env): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
   const flags = flagList(await accountFlagsQuery(env.DB, s.accountId).run());
-  return Response.json({ account_id: s.accountId, github_id: s.accountId, login: s.login, flags, plan: s.plan, notices: await unreadNotices(env, s.accountId) });
+  // Only a blocked account carries `blocked`, so the canvas backend, which trusts /me, can refuse it.
+  return Response.json({
+    account_id: s.accountId,
+    github_id: s.accountId,
+    login: s.login,
+    flags,
+    plan: s.plan,
+    notices: await unreadNotices(env, s.accountId),
+    ...(s.blocked ? { blocked: true } : {}),
+  });
 }
 
 export async function logout(request: Request, env: Env): Promise<Response> {
