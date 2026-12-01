@@ -39,3 +39,29 @@ _Avoid_: hung, frozen, dead
 A cloud machine stopping with its disk saved, to wake later where it left off.
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
+
+## Teams
+
+**Membership log**:
+The chain of signed **entries** that says who is in a team and with which role.
+_Avoid_: audit log, roster log, membership history
+
+**Entry**:
+One change to a team's members or roles in the **membership log**: create, add,
+remove, leave or role. A **signer** signs it, and it names the entry before it.
+_Avoid_: log record, event
+
+**Head**:
+The newest **entry** of a **membership log**, named by its position and hash.
+_Avoid_: tip, latest entry
+
+**Signer**:
+The member whose device signs an **entry**. Their role before that entry decides
+whether they may make the change. The `create` entry is the exception: its signer
+is not a member yet, and becomes the team's first owner by it.
+_Avoid_: author, actor
+
+**First device**:
+The device a member joined a team with, which the **membership log** pins by
+both its keys. The member's later devices count only when they chain to it.
+_Avoid_: root device, primary device
