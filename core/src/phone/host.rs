@@ -37,6 +37,16 @@ pub fn session_error(session: &str, message: &str) -> String {
     json!({ "type": "error", "id": session, "message": message }).to_string()
 }
 
+/// What a device hears when it answers a request that is no longer waiting.
+const ANSWERED: &str = "That was already answered";
+
+/// Whether an answer for request `call` comes too late: the session now
+/// waits on `waiting`, or on nothing. An answer naming no request is for
+/// whatever waits.
+fn stale(call: &str, waiting: Option<&str>) -> bool {
+    !call.is_empty() && waiting != Some(call)
+}
+
 /// Answers the questionnaire a session waits on: one answer for each question.
 pub fn answer_question(
     thread: &Entity<Thread>,
@@ -200,16 +210,41 @@ pub fn dispatch<H: SessionHost>(
             Ok(thread) => thread.update(cx, |t, cx| t.resume_queue(cx)),
             Err(e) => host.reply(client, session_error(&session, &e)),
         },
-        ClientMsg::Permission { session, option } => {
+        ClientMsg::Permission {
+            session,
+            option,
+            call,
+        } => {
             if let Some(thread) = host.thread(&session) {
-                thread.update(cx, |t, cx| t.respond_permission(&option, cx));
+                let waits = thread
+                    .read(cx)
+                    .pending_permission()
+                    .map(|p| p.tool_call_id.clone());
+                if stale(&call, waits.as_deref()) {
+                    host.reply(client, session_error(&session, ANSWERED));
+                } else {
+                    thread.update(cx, |t, cx| t.respond_permission(&option, cx));
+                }
             }
         }
-        ClientMsg::Answer { session, answers } => {
-            if let Some(thread) = host.thread(&session)
-                && let Err(e) = answer_question(&thread, answers, cx)
-            {
-                host.reply(client, session_error(&session, &e));
+        ClientMsg::Answer {
+            session,
+            answers,
+            call,
+        } => {
+            if let Some(thread) = host.thread(&session) {
+                let waits = thread
+                    .read(cx)
+                    .pending_question()
+                    .map(|q| q.tool_call_id.clone());
+                let answered = if stale(&call, waits.as_deref()) {
+                    Err(ANSWERED.to_string())
+                } else {
+                    answer_question(&thread, answers, cx)
+                };
+                if let Err(e) = answered {
+                    host.reply(client, session_error(&session, &e));
+                }
             }
         }
         ClientMsg::SkipQuestion { session } => {
@@ -257,6 +292,16 @@ mod tests {
                 assert_eq!(device_setting(s.key()), None, "{s:?}");
             }
         }
+    }
+
+    #[test]
+    fn an_answer_from_a_notice_is_for_that_request_only() {
+        assert!(!stale("c1", Some("c1")));
+        assert!(stale("c1", Some("c2")));
+        assert!(stale("c1", None));
+        // A device that names no request answers what waits, as before.
+        assert!(!stale("", Some("c2")));
+        assert!(!stale("", None));
     }
 
     #[test]

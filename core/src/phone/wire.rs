@@ -1311,11 +1311,13 @@ pub fn session_saved(
 
 /// What a waiting session asks, for its line in the inbox.
 pub fn asks(t: &Thread) -> Option<Value> {
+    // `call` lets a phone answering from a notice tell that request from a later one.
     t.pending_permission()
-        .map(|p| json!({ "kind": "permission", "text": p.title }))
+        .map(|p| json!({ "kind": "permission", "text": p.title, "call": p.tool_call_id }))
         .or_else(|| {
             let q = t.pending_question()?;
-            Some(json!({ "kind": "question", "text": q.questions.first()?.question }))
+            let text = &q.questions.first()?.question;
+            Some(json!({ "kind": "question", "text": text, "call": q.tool_call_id }))
         })
         .or_else(|| {
             let r = t.pending_secret()?;

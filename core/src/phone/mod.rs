@@ -226,12 +226,20 @@ pub enum ClientMsg {
     Permission {
         session: String,
         option: String,
+        /// The tool call id of the request answered, from a notice: refused
+        /// when the session now waits on another. Empty answers the one
+        /// that waits.
+        #[serde(default)]
+        call: String,
     },
     /// The agent's questionnaire answered: one answer per question, picked
     /// options and any typed words joined with ", ".
     Answer {
         session: String,
         answers: Vec<String>,
+        /// As for `Permission`.
+        #[serde(default)]
+        call: String,
     },
     SkipQuestion {
         session: String,

@@ -565,6 +565,15 @@ Arakun starts, any draft that has not changed for 90 days goes.
   where it shows: Allow or Deny, a button per choice (up to three), or an Answer field.
   On Android 12 and later, allowing and answering unlock the phone first. A notice whose request was already answered says
   so. A secret file read, a password or several questions still open the app.
+  Where the browser shows buttons on a notice (Chrome and Edge do, Safari on iOS does
+  not), a permission request has **Allow** and **Deny**, and one single-choice
+  question with up to three short choices has a button per choice, when the browser
+  shows that many buttons. The page answers with your pairing, in the background
+  when it is open and by opening it when it is not, and the notice then says the
+  answer went, that it was already answered, or that the computer could not be
+  reached and you should open the session. A plan, a secret file, a password, a
+  permission that can only be allowed always, and a question where you pick several
+  or that you type an answer to still open the session.
   In the iOS and Android apps, the count of changed files on top of a session opens
   the files it changed, turn by turn, and each file its diff, read-only, as on the page.
   Anyone who signs in to your GitHub account, or holds one of its sessions, can reach

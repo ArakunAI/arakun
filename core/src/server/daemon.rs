@@ -4582,6 +4582,9 @@ impl Daemon {
         if self.notified.insert(id.to_string(), kind) == Some(kind) {
             return;
         }
+        let reply = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::reply(t.pending_permission(), t.pending_question()))
+            .flatten();
         let title = self
             .store
             .session(id)
@@ -4610,7 +4613,10 @@ impl Daemon {
             session: id.to_string(),
             kind,
             turn_secs: secs,
-            payload: notice_payload(kind, id, &title, &env, &body, t.entries()),
+            payload: push::with_reply(
+                notice_payload(kind, id, &title, &env, &body, t.entries()),
+                reply,
+            ),
         };
         let now = offer_notice(
             &mut self.notifier,
