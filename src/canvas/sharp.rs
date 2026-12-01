@@ -96,9 +96,10 @@ pub fn ladder(scale: Scale, raster_scale: f32, has: &[Scale]) -> Vec<Scale> {
     out
 }
 
-/// A frame's content as rendered: its id, HTML and size. A live edit or a resize makes
-/// another key, so its old tiles are never shown for the new content. Equal by the HTML's
-/// pointer, which the key keeps alive.
+/// A frame's content as rendered: its id, HTML, size and the URL its relative links
+/// resolve against. A live edit or a resize makes another key, so its old tiles are
+/// never shown for the new content. Equal by the HTML's pointer, which the key keeps
+/// alive.
 #[derive(Clone)]
 pub struct FrameKey {
     pub id: Arc<str>,
@@ -122,7 +123,10 @@ impl FrameKey {
 
 impl PartialEq for FrameKey {
     fn eq(&self, o: &FrameKey) -> bool {
-        self.id == o.id && Arc::ptr_eq(&self.html, &o.html) && (self.w, self.h) == (o.w, o.h)
+        self.id == o.id
+            && Arc::ptr_eq(&self.html, &o.html)
+            && (self.w, self.h) == (o.w, o.h)
+            && self.base_url == o.base_url
     }
 }
 
@@ -133,6 +137,7 @@ impl Hash for FrameKey {
         self.id.hash(state);
         (Arc::as_ptr(&self.html) as *const u8 as usize).hash(state);
         (self.w, self.h).hash(state);
+        self.base_url.hash(state);
     }
 }
 
@@ -712,6 +717,8 @@ mod tests {
             ..f.clone()
         };
         assert!(k != FrameKey::of(&resized, None));
+        // the same HTML resolving its images against another file is another render
+        assert!(k != FrameKey::of(&f, Some("file:///elsewhere/a.html")));
     }
 
     #[test]
