@@ -29,10 +29,10 @@ A permission:
               { "id": "no", "name": "Deny", "kind": "reject_once" }] }
 ```
 
-At most three options, because Android shows no more than three buttons.
-When the agent offers more, the notice keeps one plain way to allow and one
-to deny (`allow_once` and `reject_once` first). `kind` tells the phone
-which buttons allow, so it can ask to unlock the phone for those.
+Two options: one way to allow and one to deny, both once only, so a tap
+never decides what is asked later. Without both, or when either label would
+be cut or scrubbed, there is no `ask`. `kind` tells the phone which button
+allows, so it can ask to unlock the phone for it.
 
 A question:
 

@@ -389,26 +389,19 @@ pub fn ask(
         if p.secret.is_some() || p.tool_call_id.is_empty() {
             return None;
         }
-        // A button says what it does: an option whose label would be cut or
-        // scrubbed stays in the app.
-        let fits: Vec<_> = p.options.iter().filter(|o| label_fits(&o.name)).collect();
-        let mut options = fits.clone();
-        // Counted before the filter: an agent offering more than fits still
-        // gets its plain pair, not whichever options happened to fit.
-        if p.options.len() > MAX_CHOICES {
-            // Keep one way to allow and one to deny, the plain ones first.
-            let pick = |allow: bool| {
-                let once = if allow { "allow_once" } else { "reject_once" };
-                fits.iter()
-                    .find(|o| o.kind == once)
-                    .or_else(|| fits.iter().find(|o| o.is_allow() == allow))
-                    .copied()
-            };
-            options = [pick(true), pick(false)].into_iter().flatten().collect();
-        }
-        if options.is_empty() {
+        // One way to allow and one to deny, both once only: a tap on a notice
+        // never decides what is asked later, as on the phone page (`reply`).
+        // A button says what it does, so an option whose label would be cut
+        // or scrubbed stays in the app, and so does the request.
+        let pick = |allow: bool| {
+            p.options
+                .iter()
+                .find(|o| o.is_allow() == allow && o.kind.ends_with("_once") && label_fits(&o.name))
+        };
+        let (Some(yes), Some(no)) = (pick(true), pick(false)) else {
             return None;
-        }
+        };
+        let options = [yes, no];
         let options: Vec<_> = options
             .iter()
             .map(|o| json!({ "id": o.id, "name": o.name, "kind": o.kind }))
@@ -692,9 +685,10 @@ mod tests {
         p.options = vec![
             crate::agent::PermissionOption {
                 name: "x".repeat(CHOICE_CHARS + 1),
-                ..named_option("long", "allow_always")
+                ..named_option("long", "allow_once")
             },
             named_option("yes", "allow_once"),
+            named_option("always", "allow_always"),
             named_option("no", "reject_once"),
         ];
         let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
@@ -713,6 +707,22 @@ mod tests {
             .map(|o| o["id"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(ids, ["yes", "no"]);
+        // Without a once-only way to allow and to deny, the app answers it:
+        // a tap never grants or refuses for good.
+        p.options = vec![
+            named_option("always", "allow_always"),
+            named_option("no", "reject_once"),
+        ];
+        assert_eq!(ask(Some(&p), None), None);
+        p.options = vec![
+            named_option("yes", "allow_once"),
+            named_option("never", "reject_always"),
+        ];
+        assert_eq!(ask(Some(&p), None), None);
+        p.options = vec![
+            named_option("yes", "allow_once"),
+            named_option("no", "reject_once"),
+        ];
         // A secret file read stays in the app.
         p.secret = Some(".env".into());
         assert_eq!(ask(Some(&p), None), None);
