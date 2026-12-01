@@ -213,10 +213,10 @@ impl Shell {
                     return;
                 }
                 if review_waits {
-                    if tip.is_some() {
-                        run.reviewed_head = tip;
-                        this.linear_save();
-                    }
+                    // An unread branch leaves no baseline: one from before
+                    // this turn would blame its changes on the review.
+                    run.reviewed_head = tip;
+                    this.linear_save();
                     return;
                 }
                 // The review is one turn: a reply after it may change the
