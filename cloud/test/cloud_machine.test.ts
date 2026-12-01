@@ -8,6 +8,7 @@ import { CLOUD_FLAG } from "../src/access_requests";
 import {
   BACKSTOP_MS,
   CHECK_MS,
+  IDLE_CPU_SECONDS,
   IDLE_MS,
   IMAGE,
   INSTANCE,
@@ -15,11 +16,17 @@ import {
   MachineLife,
   SIGNIN_VAR,
   SERVER_DIR,
+  STUCK_MS,
+  asleepText,
+  judge,
   newMachineKey,
   nextStep,
+  parseActivity,
   parseStatus,
   startEnv,
+  type Activity,
   type Box,
+  type TurnActivity,
   type GitHandler,
   type MachineRecord,
 } from "../src/cloud_machine";
@@ -69,6 +76,9 @@ class FakeBox implements Box {
   timeouts: number[] = [];
   /// What `arakun-server status` prints; null makes it fail.
   status: string | null = statusText(0, 0, 0);
+  /// What `arakun-server status --json` prints; null fails it, as an image
+  /// from before it does.
+  statusJson: string | null = null;
   /// The next exec of `true` throws, as when a snapshot does not restore.
   failNextStart = false;
   /// What removing the model credentials exits with.
@@ -105,9 +115,12 @@ class FakeBox implements Box {
       this.failNextStart = false;
       throw new Error("snapshot not found");
     }
-    const isStatus = cmd.join(" ") === "/usr/local/bin/arakun-server status";
-    const text = isStatus ? (this.status ?? "") : "";
-    const exitCode = isStatus && this.status === null ? 1 : cmd.join(" ") === `${MODEL_ENV} forget` ? this.modelRemoval : 0;
+    const line = cmd.join(" ");
+    const isStatus = line === "/usr/local/bin/arakun-server status";
+    const isJson = line === "/usr/local/bin/arakun-server status --json";
+    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : "";
+    const exitCode =
+      (isStatus && this.status === null) || (isJson && this.statusJson === null) ? 1 : line === `${MODEL_ENV} forget` ? this.modelRemoval : 0;
     return {
       stdin: null,
       stdout: null,
@@ -131,6 +144,15 @@ function statusText(working: number, busy: number, connected: number): string {
     "folders   1",
     `sessions  3 (${working} working, 0 waiting on you, ${busy} agents busy)`,
   ].join("\n");
+}
+
+/// An open turn, quiet unless told otherwise.
+function turn(fields: Partial<TurnActivity> = {}): TurnActivity {
+  return { session: "s1", started: null, last_event: null, waiting_on_you: false, tool: null, cpu_seconds: null, ...fields };
+}
+
+function activity(turns: TurnActivity[], connected = 0): Activity {
+  return { connected, turns };
 }
 
 /// Runs `body` with the lifecycle of a fresh machine object, over its real
@@ -364,6 +386,69 @@ describe("the server's status", () => {
   });
 });
 
+describe("the server's turns", () => {
+  const t = 100_000_000;
+  const secs = (ms: number) => Math.floor(ms / 1000);
+
+  it("reads `status --json` and turns down anything else", () => {
+    const one = turn({ last_event: 99_000, tool: { kind: "execute", since: 98_000 }, cpu_seconds: 12.5 });
+    expect(parseActivity(JSON.stringify({ devices_connected: 1, turns: [one] }))).toEqual({ connected: 1, turns: [one] });
+    expect(parseActivity(JSON.stringify({ devices_connected: 0, turns: [] }))).toEqual({ connected: 0, turns: [] });
+    for (const bad of [
+      "arakun server 0.35.0 on Cloud",
+      "null",
+      JSON.stringify({ turns: [] }),
+      JSON.stringify({ devices_connected: 0, turns: [{ ...one, session: 7 }] }),
+      JSON.stringify({ devices_connected: 0, turns: [{ ...one, tool: { kind: "execute" } }] }),
+      JSON.stringify({ devices_connected: 0, turns: [{ ...one, last_event: "soon" }] }),
+    ]) {
+      expect(parseActivity(bad), bad).toBeNull();
+    }
+  });
+
+  it("keeps a turn working while its agent sends events", () => {
+    const before = { s1: { cpu: null, workedAt: t - STUCK_MS - 1 } };
+    const step = judge(t, t - IDLE_MS, activity([turn({ last_event: secs(t - 60_000) })]), before);
+    expect(step).toEqual({ sleep: null, lastActive: t, turns: { s1: { cpu: null, workedAt: secs(t - 60_000) * 1000 } } });
+  });
+
+  it("keeps a quiet turn working while a tool uses CPU, and not without a tool", () => {
+    const before = { s1: { cpu: 100, workedAt: t - STUCK_MS } };
+    const build = turn({ tool: { kind: "execute", since: secs(t - STUCK_MS) }, cpu_seconds: 100 + IDLE_CPU_SECONDS });
+    expect(judge(t, 0, activity([build]), before).sleep).toBeNull();
+    // A process that ended takes its CPU with it: still work.
+    expect(judge(t, 0, activity([{ ...build, cpu_seconds: 40 }]), before).sleep).toBeNull();
+    // The tool idles.
+    expect(judge(t, 0, activity([{ ...build, cpu_seconds: 101 }]), before).sleep).toBe("stuck");
+    // CPU with no tool running is not the turn's work.
+    expect(judge(t, 0, activity([turn({ cpu_seconds: 500 })]), before).sleep).toBe("stuck");
+  });
+
+  it("lets a turn seen for the first time work, then finds it stuck after STUCK_MS", () => {
+    const quiet = turn({ last_event: secs(t - 2 * STUCK_MS), cpu_seconds: 3 });
+    const first = judge(t, 0, activity([quiet]), {});
+    expect(first).toMatchObject({ sleep: null, turns: { s1: { cpu: 3, workedAt: t } } });
+    expect(judge(t + STUCK_MS - 1, t, activity([quiet]), first.turns).sleep).toBeNull();
+    expect(judge(t + STUCK_MS, t, activity([quiet]), first.turns).sleep).toBe("stuck");
+  });
+
+  it("lets a turn waiting on you sleep the machine after the idle time", () => {
+    const asking = activity([turn({ waiting_on_you: true })]);
+    const before = { s1: { cpu: null, workedAt: t - 2 * STUCK_MS } };
+    expect(judge(t, t - IDLE_MS + 1, asking, before)).toMatchObject({ sleep: null, lastActive: t - IDLE_MS + 1 });
+    expect(judge(t, t - IDLE_MS, asking, before)).toMatchObject({ sleep: "waiting", turns: { s1: { workedAt: t } } });
+    // With nothing open it is the usual idle.
+    expect(judge(t, t - IDLE_MS, activity([]), {}).sleep).toBe("idle");
+  });
+
+  it("stays up for a stuck turn while a device is connected, or another turn works", () => {
+    const before = { s1: { cpu: null, workedAt: t - STUCK_MS }, s2: { cpu: null, workedAt: t } };
+    expect(judge(t, 0, activity([turn()], 1), before).sleep).toBeNull();
+    expect(judge(t, 0, activity([turn(), turn({ session: "s2", last_event: secs(t) })]), before).sleep).toBeNull();
+    expect(judge(t, 0, activity([turn(), turn({ session: "s2", waiting_on_you: true })]), before).sleep).toBe("stuck");
+  });
+});
+
 describe("a machine's lifecycle", () => {
   it("starts from the image with the key, then sleeps with a snapshot and no session", async () => {
     const me = await owner();
@@ -511,6 +596,43 @@ describe("a machine's lifecycle", () => {
       await life.check();
       expect(box.running).toBe(false);
       expect(box.snapshots).toBe(1);
+    });
+  });
+
+  it("sleeps a machine whose turn looks stuck, and tells the owner", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.wake();
+      box.statusJson = JSON.stringify({ devices_connected: 0, turns: [turn({ cpu_seconds: 5 })] });
+      await life.check();
+      expect(box.running).toBe(true);
+      expect(await storage.get("turns")).toMatchObject({ s1: { cpu: 5 } });
+      // The text is not asked for once the JSON answers.
+      expect(box.execs.filter((e) => e.cmd.join(" ") === "/usr/local/bin/arakun-server status")).toHaveLength(0);
+
+      await storage.put("turns", { s1: { cpu: 5, workedAt: Date.now() - STUCK_MS } });
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(box.snapshots).toBe(1);
+      expect(box.destroyed).toEqual(["stuck"]);
+      expect(await storage.get("turns")).toBeUndefined();
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck")]);
+    });
+  });
+
+  it("sleeps a machine that waited on you for the idle time, and tells the owner", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life, storage) => {
+      await life.wake();
+      box.statusJson = JSON.stringify({ devices_connected: 0, turns: [turn({ waiting_on_you: true })] });
+      // The old count calls a turn that asks busy; the JSON does not.
+      box.status = statusText(0, 1, 0);
+      await storage.put("last_active", Date.now() - IDLE_MS);
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting")]);
     });
   });
 

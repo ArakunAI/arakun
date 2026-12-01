@@ -36,11 +36,14 @@
 // from outside the container. The object keeps those tokens in memory only.
 //
 // Lifecycle. A device knocking at the machine's door wakes it (machines.ts).
-// An alarm checks every few minutes: while the server says an agent turn runs
-// or a device is connected, the container stays up and its inactivity timeout
-// is renewed, since work inside the container is no activity to Cloudflare.
-// After IDLE_MS of neither, the object snapshots the disk and stops the
-// container; the next wake restores the snapshot.
+// An alarm checks every few minutes: while the server says an agent turn
+// works or a device is connected, the container stays up and its inactivity
+// timeout is renewed, since work inside the container is no activity to
+// Cloudflare. After IDLE_MS of neither, the object snapshots the disk and
+// stops the container; the next wake restores the snapshot. A turn works while
+// its agent sends events, or runs a tool that uses CPU. One waiting on you
+// counts as idle, and one quiet for STUCK_MS looks stuck and sleeps the
+// machine at once; both leave the owner a notice (see `judge`).
 //
 // Metering (cloud_meter.ts). The clock starts when the container does and
 // stops after the snapshot. Each check adds what ran to the account's month
@@ -52,7 +55,7 @@ import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
-import { addAwake, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
+import { addAwake, addNotice, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
@@ -81,6 +84,10 @@ export const SERVER_USER = "arakun";
 export const MODEL_ENV = "/opt/arakun/bin/model-env";
 /// The variable the key for the sealed plan sign-ins goes in.
 export const SIGNIN_VAR = "ARAKUN_CLOUD_SIGNIN_KEY";
+/// A turn with no agent event and no CPU-using tool for this long looks stuck.
+export const STUCK_MS = 20 * 60 * 1000;
+/// Less CPU than this between two checks is a tool that does nothing.
+export const IDLE_CPU_SECONDS = 2;
 /// How long one `arakun-server status` may take.
 const STATUS_TIMEOUT_MS = 10_000;
 /// The soonest the alarm comes back, so a machine at its limit does not spin.
@@ -204,6 +211,108 @@ export function ringPkcs8(d: Uint8Array, publicRaw: Uint8Array): Uint8Array {
   ];
   const middle = [0xa1, 0x44, 0x03, 0x42, 0x00];
   return Uint8Array.from([...head, ...d, ...middle, ...publicRaw]);
+}
+
+/// One open turn in `arakun-server status --json`. Times are Unix seconds.
+/// It holds nothing a session says: no text, tool titles or paths.
+export interface TurnActivity {
+  session: string;
+  started: number | null;
+  last_event: number | null;
+  waiting_on_you: boolean;
+  /// The ACP kind of the tool call that has run longest, and its start.
+  tool: { kind: string; since: number } | null;
+  /// CPU the agent's processes have used so far; it may go down when one ends.
+  cpu_seconds: number | null;
+}
+
+/// What `arakun-server status --json` says.
+export interface Activity {
+  connected: number;
+  turns: TurnActivity[];
+}
+
+/// What the object keeps of a turn from one check to the next.
+export interface TurnMemory {
+  cpu: number | null;
+  /// When the turn last showed work, in milliseconds.
+  workedAt: number;
+}
+export type Turns = Record<string, TurnMemory>;
+
+/// Why the alarm puts a machine to sleep.
+export type Asleep = "idle" | "stuck" | "waiting";
+
+/// What the alarm does next, and what it keeps for the next check.
+export interface Step {
+  sleep: Asleep | null;
+  lastActive: number;
+  turns: Turns;
+}
+
+const isTime = (v: unknown): v is number | null => v === null || (typeof v === "number" && Number.isFinite(v));
+
+/// `status --json`, or null when it does not read as one.
+export function parseActivity(text: string): Activity | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof v !== "object" || v === null) return null;
+  const { devices_connected: connected, turns } = v as Record<string, unknown>;
+  if (!Number.isSafeInteger(connected) || !Array.isArray(turns)) return null;
+  const ok = turns.every((t: Record<string, unknown> | null) => {
+    if (typeof t !== "object" || t === null || typeof t.session !== "string" || typeof t.waiting_on_you !== "boolean") return false;
+    if (!isTime(t.started) || !isTime(t.last_event) || !isTime(t.cpu_seconds)) return false;
+    const tool = t.tool as Record<string, unknown> | null;
+    return tool === null || (typeof tool === "object" && typeof tool.kind === "string" && isTime(tool.since) && tool.since !== null);
+  });
+  return ok ? { connected: connected as number, turns: turns as TurnActivity[] } : null;
+}
+
+/// What the alarm does with what the server says, and what it remembers of
+/// each turn (`before`, from the last check).
+///
+/// A turn works while its agent sends events, or while a tool runs and the
+/// agent's processes used IDLE_CPU_SECONDS since the last check (a build, the
+/// tests). A turn seen for the first time works: there is nothing yet to
+/// measure its CPU against. One waiting on you does not keep the machine up,
+/// so it sleeps IDLE_MS after the rest went quiet. One that has not worked for
+/// STUCK_MS is stuck, and the machine sleeps now. A connected device keeps it
+/// up through all of these: someone is there to see it.
+export function judge(now: number, lastActive: number, activity: Activity, before: Turns): Step {
+  const turns: Turns = {};
+  let working = activity.connected > 0;
+  let stuck = false;
+  let waiting = false;
+  for (const t of activity.turns) {
+    const prev = before[t.session];
+    let workedAt = Math.max(prev?.workedAt ?? now, (t.started ?? 0) * 1000, (t.last_event ?? 0) * 1000);
+    if (t.tool && t.cpu_seconds !== null && prev?.cpu != null) {
+      const used = t.cpu_seconds - prev.cpu;
+      // Less than before: a process ended, which is work too.
+      if (used >= IDLE_CPU_SECONDS || used < 0) workedAt = now;
+    }
+    // Its clock waits with it, so an answer does not find it stuck.
+    if (t.waiting_on_you) workedAt = now;
+    turns[t.session] = { cpu: t.cpu_seconds, workedAt };
+    if (t.waiting_on_you) waiting = true;
+    else if (now - workedAt < STUCK_MS) working = true;
+    else stuck = true;
+  }
+  if (working) return { sleep: null, lastActive: now, turns };
+  if (stuck) return { sleep: "stuck", lastActive, turns };
+  const idle = now - lastActive >= IDLE_MS;
+  return { sleep: idle ? (waiting ? "waiting" : "idle") : null, lastActive, turns };
+}
+
+/// What the owner reads when the machine slept for a turn.
+export function asleepText(why: "stuck" | "waiting"): string {
+  return why === "stuck"
+    ? `The cloud environment went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. Your files are saved. Wake it and tell the agent to go on.`
+    : `The cloud environment went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. Your files are saved. Wake it and tell the agent to go on.`;
 }
 
 /// The counts in `arakun-server status`, or null when it does not read as one.
@@ -523,11 +632,28 @@ export class MachineLife {
       return;
     }
     const last = (await this.storage.get<number>("last_active")) ?? 0;
-    const step = nextStep(now, last, await this.status(box));
+    const read = await this.status(box);
+    let step: Step;
+    if (read !== null && "turns" in read) {
+      step = judge(now, last, read, (await this.storage.get<Turns>("turns")) ?? {});
+    } else {
+      // An image from before `status --json`: counts only.
+      const old = nextStep(now, last, read);
+      step = { sleep: old.sleep ? "idle" : null, lastActive: old.lastActive, turns: {} };
+    }
     if (step.sleep) {
-      await this.sleep("idle");
+      await this.storage.delete("turns");
+      await this.sleep(step.sleep);
+      if (step.sleep !== "idle") {
+        try {
+          await addNotice(this.env, m.githubId, asleepText(step.sleep));
+        } catch (e) {
+          console.error(`cloud machine ${m.label}: could not tell the owner it slept (${step.sleep}):`, e);
+        }
+      }
       return;
     }
+    await this.storage.put("turns", step.turns);
     await this.storage.put("last_active", step.lastActive);
     await box.setInactivityTimeout(BACKSTOP_MS);
     await this.storage.setAlarm(nextCheck(now, msLeft(budget, task)));
@@ -552,20 +678,28 @@ export class MachineLife {
     }
   }
 
-  /// What the server says it is doing; null when it does not answer.
-  private async status(box: Box): Promise<ServerStatus | null> {
-    try {
-      const proc = await box.exec(["/usr/local/bin/arakun-server", "status"], {
-        user: SERVER_USER,
-        env: { HOME: `/home/${SERVER_USER}`, ARAKUN_SERVER_DIR: SERVER_DIR },
-        stderr: "ignore",
-        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
-      });
-      const out = await proc.output();
-      return out.exitCode === 0 ? parseStatus(new TextDecoder().decode(out.stdout)) : null;
-    } catch {
-      return null;
-    }
+  /// What the server says it is doing: its turns, or only its counts on an
+  /// image from before `status --json`; null when it does not answer.
+  private async status(box: Box): Promise<Activity | ServerStatus | null> {
+    const run = async (args: string[]): Promise<string | null> => {
+      try {
+        const proc = await box.exec(["/usr/local/bin/arakun-server", "status", ...args], {
+          user: SERVER_USER,
+          env: { HOME: `/home/${SERVER_USER}`, ARAKUN_SERVER_DIR: SERVER_DIR },
+          stderr: "ignore",
+          signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+        });
+        const out = await proc.output();
+        return out.exitCode === 0 ? new TextDecoder().decode(out.stdout) : null;
+      } catch {
+        return null;
+      }
+    };
+    const json = await run(["--json"]);
+    const activity = json === null ? null : parseActivity(json);
+    if (activity) return activity;
+    const text = await run([]);
+    return text === null ? null : parseStatus(text);
   }
 
   private async stored(): Promise<Stored> {
