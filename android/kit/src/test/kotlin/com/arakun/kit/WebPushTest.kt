@@ -82,6 +82,40 @@ class WebPushTest {
     }
 
     @Test
+    fun anInputNoticeSaysWhatCanBeAnsweredFromIt() {
+        fun of(json: String) = WebPush.Notice.of(json.encodeToByteArray())!!.ask
+        val permission = of(
+            """{"kind":"input","session":"s1","title":"t","body":"b","ask":{"type":"permission","tool_call_id":"t1",""" +
+                """"options":[{"id":"yes","name":"Allow","kind":"allow_once"},{"id":"no","name":"Deny","kind":"reject_once"}]}}""",
+        )
+        assertEquals(
+            WebPush.Ask.Permission(
+                "t1",
+                listOf(WebPush.Ask.Option("yes", "Allow", "allow_once"), WebPush.Ask.Option("no", "Deny", "reject_once")),
+            ),
+            permission,
+        )
+        val options = (permission as WebPush.Ask.Permission).options
+        assertTrue(options[0].allows)
+        assertFalse(options[1].allows)
+        assertEquals(
+            WebPush.Ask.Question("t2", listOf("Postgres", "SQLite")),
+            of("""{"kind":"input","session":"s1","ask":{"type":"question","tool_call_id":"t2","choices":["Postgres","SQLite"]}}"""),
+        )
+        // No choices: a typed reply.
+        assertEquals(
+            WebPush.Ask.Question("t3", emptyList()),
+            of("""{"kind":"input","session":"s1","ask":{"type":"question","tool_call_id":"t3","choices":[]}}"""),
+        )
+        // Only the app: no ask, no request named, a kind this app does not know, or not `input`.
+        assertNull(of("""{"kind":"input","session":"s1"}"""))
+        assertNull(of("""{"kind":"input","session":"s1","ask":{"type":"question","choices":[]}}"""))
+        assertNull(of("""{"kind":"input","session":"s1","ask":{"type":"secret","tool_call_id":"t"}}"""))
+        assertNull(of("""{"kind":"input","session":"s1","ask":{"type":"permission","tool_call_id":"t","options":[]}}"""))
+        assertNull(of("""{"kind":"done","session":"s1","ask":{"type":"question","tool_call_id":"t","choices":[]}}"""))
+    }
+
+    @Test
     fun anythingElseIsRefused() {
         val keys = WebPush.Keys.generate()
         val body = seal(keys, "hi".encodeToByteArray())
