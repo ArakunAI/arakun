@@ -12,7 +12,7 @@
 
 import { session } from "./auth";
 import { deliver, endpointOf, pushSetUp, type Service } from "./push";
-import { error, fromB64url, isObject, jsonBody, now, b64url, utf8, type Env } from "./util";
+import { error, fromB64url, hex, isObject, jsonBody, now, b64url, sha256, utf8, type Env } from "./util";
 import { sealPush } from "./webpush";
 
 const ROUTE = "/push/subscription";
@@ -99,9 +99,15 @@ export async function teamPhones(env: Env, teamId: string, skip: number[]): Prom
 }
 
 /// Tells these phones that a channel of the team has new messages, up to
-/// `seq`. A phone Apple or Google say is gone is forgotten.
-export async function tellPhones(env: Env, phones: Phone[], teamId: string, channelId: string, seq: number): Promise<void> {
+/// `seq`, and answers the accounts with a phone that took it. A phone Apple
+/// or Google say is gone is forgotten.
+export async function tellPhones(env: Env, phones: Phone[], teamId: string, channelId: string, seq: number): Promise<Set<number>> {
   const notice = utf8(JSON.stringify({ kind: "teams", team_id: teamId, channel_id: channelId, seq }));
+  // Apple and Google read the collapse key in the clear, so it names the
+  // channel by a hash; the team is in it because a channel id is only unique
+  // within its team.
+  const collapse = `teams:${hex(await sha256(`${teamId}/${channelId}`)).slice(0, 32)}`;
+  const reached = new Set<number>();
   const gone: Phone[] = [];
   await Promise.all(
     phones.map(async (p) => {
@@ -115,11 +121,13 @@ export async function tellPhones(env: Env, phones: Phone[], teamId: string, chan
       }
       // Normal urgency: Apple and Google may hold it a little to save the
       // battery, which suits a chat a phone's owner is not in.
-      const sent = await deliver(env, p.service, p.token, b64url(sealed), { ttl: TTL, urgent: false, collapse: `teams:${channelId}` });
+      const sent = await deliver(env, p.service, p.token, b64url(sealed), { ttl: TTL, urgent: false, collapse });
+      if (sent === "sent") reached.add(p.account_id);
       if (sent === "gone") gone.push(p);
     }),
   );
   if (gone.length > 0) {
     await env.DB.batch(gone.map((p) => env.DB.prepare("DELETE FROM phone_push WHERE service = ? AND token = ?").bind(p.service, p.token)));
   }
+  return reached;
 }

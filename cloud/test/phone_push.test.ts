@@ -182,7 +182,10 @@ describe("a message in a channel", () => {
     expect(apple).toHaveLength(1);
     const { req, body } = apple[0]!;
     expect(req.url).toBe(`https://api.sandbox.push.apple.com/3/device/${token(7)}`);
-    expect(req.headers.get("apns-collapse-id")).toBe(`teams:${t.channelId}`);
+    // Apple reads the collapse key in the clear: a hash, not the channel id.
+    const collapse = req.headers.get("apns-collapse-id")!;
+    expect(collapse).toMatch(/^teams:[0-9a-f]{32}$/);
+    expect(collapse).not.toContain(t.channelId);
     expect(req.headers.get("apns-priority")).toBe("5");
     expect(JSON.stringify(body)).not.toContain("secret");
     const notice = JSON.parse(await open(memberKeys, fromB64url(body.e)!));
@@ -199,6 +202,22 @@ describe("a message in a channel", () => {
     await send(t, t.owner, "three");
     await settle();
     expect(apple).toHaveLength(1);
+  });
+
+  it("tries again on the next message when Apple did not take the last", async () => {
+    const t = await team();
+    const m = await join(t);
+    expect((await subscribe(await phoneOf(m.user), await phoneKeys())).status).toBe(204);
+    answer = () => new Response(null, { status: 503 });
+    await send(t, t.owner, "one");
+    await told(1);
+    await settle();
+    answer = () => new Response(null, { status: 200 });
+    await send(t, t.owner, "two");
+    await told(2);
+    await send(t, t.owner, "three");
+    await settle();
+    expect(apple).toHaveLength(2);
   });
 
   it("leaves a member alone whose computer is on", async () => {

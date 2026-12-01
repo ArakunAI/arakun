@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 -- Push subscriptions of the iOS and Android apps, so the Worker can tell a
 -- phone about Teams activity while no computer of its owner is on. One per
 -- signed-in app: it goes with the session, and with the account.

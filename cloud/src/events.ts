@@ -155,7 +155,13 @@ export class Events extends DurableObject<Env> {
       for (const id of new Set(phones.map((p) => p.account_id))) {
         this.sql.exec("INSERT OR REPLACE INTO pushed (channel_id, account_id, at) VALUES (?, ?, ?)", channelId, id, t);
       }
-      await tellPhones(this.env, phones, teamId, channelId, seq);
+      const reached = await tellPhones(this.env, phones, teamId, channelId, seq);
+      // A member none of whose phones took it stays unquiet, so the next
+      // message tries again. Only this push's rows: a newer one may have
+      // marked the member since.
+      for (const id of new Set(phones.map((p) => p.account_id))) {
+        if (!reached.has(id)) this.sql.exec("DELETE FROM pushed WHERE channel_id = ? AND account_id = ? AND at = ?", channelId, id, t);
+      }
     } catch (e) {
       // A lost notice: the phone still reads the channel when it opens.
       console.error("phone push failed:", e);
