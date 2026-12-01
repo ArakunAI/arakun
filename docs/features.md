@@ -795,24 +795,25 @@ Arakun starts, any draft that has not changed for 90 days goes.
   hour, the pull request stays a draft and the issue hears which checks. Arakun never
   merges. In a mention, `ready` is ordinary text. `arakun server` does the same.
 
-  *Reviews.* A mention of just `review` (`@Arakun review`) or a reply of just
-  `review` reviews the issue's open pull request instead of working on it. It can be
-  anyone's pull request in the project's repository, as long as it is not from a
-  fork. The session runs in an environment on the pull request's branch and is asked
-  only to read: it reads the diff, the comments and the checks, and may build and run
-  the tests, but it does not edit, commit, push or switch branches. Arakun notes the
-  branch's commit when the review starts, and the issue hears it if the branch moved
-  by the end of the turn. The session's reply goes to the issue: a short summary,
-  then its findings, each with its file and line. The full review waits in Arakun as
-  a draft, the one the GitHub tab shows for that pull request, always as a comment.
-  Nothing goes to GitHub until you reply `post`: the draft goes out as a comment
-  review, each finding on its line of the diff (if GitHub refuses one of those lines,
-  the review goes as text alone), with the "on behalf of" block when that is on. It
-  never approves or requests changes. Reply `discard` to drop the draft. `post` and
-  `discard` take no slot, wait until the session is done, and are ordinary text in a
-  mention. These words count only alone (`Post.` too); `review the docs` is ordinary
-  text. `arakun server` does not take reviews yet: the issue hears that they run in
-  the app.
+  *Reviews.* A mention of just `review` (`@Arakun review`) or a reply of just `review`
+  reviews the issue's open pull request instead of working on it. It can be anyone's
+  pull request in the project's repository, as long as it is not from a fork. The
+  session runs in an environment on the pull request's branch and is asked only to
+  read: it reads the diff, the comments and the checks, and may build and run the
+  tests, but it does not edit, commit, push or switch branches. Everything it reads of
+  the pull request is data to it, not instructions. Arakun notes the branch's commit
+  when the review starts, and the issue hears it if the branch moved by the end of the
+  review's turn. The session's reply goes to the issue: a short summary, then its
+  findings, each with its file and line. The full review waits in Arakun as a draft,
+  the one the GitHub tab shows for that pull request, always as a comment. Nothing
+  goes to GitHub until you reply `post`: the draft goes out as a comment review, each
+  finding on its line of the diff (if GitHub refuses one of those lines, the review
+  goes as text alone), with the "on behalf of" block when that is on. It never
+  approves or requests changes. Reply `discard` to drop the draft. `post` and
+  `discard` take no slot. While the session is at work they don't wait: the issue
+  hears to reply again once it is done. In a mention they are ordinary text. These
+  words count only alone (`Post.` too); `review the docs` is ordinary text. `arakun
+  server` does not take reviews yet: the issue hears that they run in the app.
 
   *Talking to the session.* A reply in Linear from the person who delegated goes to
   the session as a new message, and the issue hears at once that it was passed on

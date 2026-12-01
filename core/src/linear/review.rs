@@ -41,8 +41,16 @@ pub fn findings(body: &str) -> Vec<Finding> {
             open = false;
         }
     }
-    out.truncate(MAX_INLINE);
     out
+}
+
+/// The findings that go on their lines, at most [`MAX_INLINE`], and how
+/// many the review has in all.
+pub fn on_lines(body: &str) -> (Vec<Finding>, usize) {
+    let mut all = findings(body);
+    let found = all.len();
+    all.truncate(MAX_INLINE);
+    (all, found)
 }
 
 fn finding(line: &str) -> Option<Finding> {
@@ -186,7 +194,12 @@ mod tests {
         let body: String = (1..=MAX_INLINE + 5)
             .map(|n| format!("- `a.rs:{n}` x\n"))
             .collect();
-        assert_eq!(findings(&body).len(), MAX_INLINE);
+        let (lines, found) = on_lines(&body);
+        assert_eq!((lines.len(), found), (MAX_INLINE, MAX_INLINE + 5));
+        assert_eq!(
+            posted_line(7, MAX_INLINE, found),
+            "Posted the review on #7 as a comment, with 30 of its 35 findings on their lines."
+        );
     }
 
     #[test]

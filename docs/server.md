@@ -267,9 +267,10 @@ arakun server service install   # keep it running; see Keep it running
   instead; this needs `gh` signed in on the server. A mention or a reply that starts
   with `fix comments`, `fix checks` or `update branch` works on that pull request
   instead of the issue, as in the app, and a reply of `ready` waits for its required
-  checks and marks it ready for review, without a session. Reviews (`review`, `post`,
-  `discard`) do not run on a server yet: the issue hears that they run in the app. At most three run at
-  once; the rest wait, and a reply to one that waits is kept for when it starts. Replies
+  checks and marks it ready for review, without a session. Reviews run in the app, not
+  on a server yet: a `review` mention or reply, and a reply of `post` or `discard`, gets
+  a line that says so. In a mention, `post` and `discard` are ordinary text. At most
+  three run at once; the rest wait, and a reply to one that waits is kept for when it starts. Replies
   and stops from Linear reach the session (a reply that starts with `!` interrupts
   the turn), and the issue hears what it does. It needs the
   sign-in (`login`) and the relay. `linear-runs.json` in its folder holds the

@@ -78,7 +78,8 @@ impl Shell {
             let line = review::no_draft_line(&computer(), item.number);
             return self.linear_report(agent_session, ReportKind::Thought, line, None, cx);
         };
-        let comments: Vec<LineComment> = review::findings(&draft.body)
+        let (lines, found) = review::on_lines(&draft.body);
+        let comments: Vec<LineComment> = lines
             .into_iter()
             .map(|f| LineComment {
                 path: f.path,
@@ -93,7 +94,7 @@ impl Shell {
             Some(b) => attribution::with_block(&draft.body, b).unwrap_or(draft.body.clone()),
             None => draft.body.clone(),
         };
-        let (of, number, found) = (agent_session.to_string(), item.number, comments.len());
+        let (of, number) = (agent_session.to_string(), item.number);
         cx.spawn(async move |this, cx| {
             let posted = cx
                 .background_spawn(crate::guard::task(async move {
@@ -177,9 +178,17 @@ impl Shell {
         self.linear_save();
     }
 
-    /// A turn of a review ended: its branch must still be on the commit it
-    /// began on, read off the UI thread. Linear hears it once if it moved.
-    pub(super) fn linear_check_head(&mut self, session: &str, cx: &mut Context<Self>) {
+    /// A turn ended: if it was a review's, its branch must still be on the
+    /// commit it began on, read off the UI thread. Linear hears it once if
+    /// it moved. `review_waits` says the review is still in the session's
+    /// queue: the turn that ended was another, so the review begins from
+    /// where that one left the branch.
+    pub(super) fn linear_check_head(
+        &mut self,
+        session: &str,
+        review_waits: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(run) = self.linear_runs.by_session(session) else {
             return;
         };
@@ -199,15 +208,23 @@ impl Shell {
                 let Some(run) = this.linear_runs.by_agent_session(&of) else {
                     return;
                 };
-                // A newer review began meanwhile.
+                // A newer review was asked for meanwhile.
                 if run.reviewed_head.as_deref() != Some(head.as_str()) {
+                    return;
+                }
+                if review_waits {
+                    if tip.is_some() {
+                        run.reviewed_head = tip;
+                        this.linear_save();
+                    }
                     return;
                 }
                 // The review is one turn: a reply after it may change the
                 // branch.
                 run.reviewed_head = None;
                 this.linear_save();
-                if tip.as_deref() == Some(head.as_str()) {
+                // Unchanged, or unread: a failed read is no proof it moved.
+                if tip.is_none() || tip.as_deref() == Some(head.as_str()) {
                     return;
                 }
                 let line = review::moved_line(&branch);
