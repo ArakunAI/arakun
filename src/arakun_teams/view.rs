@@ -2092,6 +2092,7 @@ impl TeamsView {
         let admin = t.role.is_admin();
         let role = t.role;
         let members = t.detail.members.clone();
+        let unlogged = t.unlogged.clone();
         let devices: HashMap<u64, Vec<DeviceRow>> = t.devices.clone();
         let pending = t.pending.len();
         let problem = t.problem.clone();
@@ -2271,6 +2272,19 @@ impl TeamsView {
                         })),
                     )
                 }),
+            );
+        }
+        // A member the server added on its own: shown, so people notice,
+        // and trusted with nothing.
+        for m in &unlogged {
+            rows = rows.child(
+                Self::person_row(
+                    faces.avatar(&m.login, AVATAR),
+                    shown_login(&m.login, my_login.as_deref()),
+                    "The server lists them, but the team's membership log does not. No key goes to them, and none is taken from them.",
+                    false,
+                )
+                .child(ui::badge("Not trusted", Tone::Danger)),
             );
         }
         if admin {

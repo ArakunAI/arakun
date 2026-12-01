@@ -8,8 +8,8 @@
 //! checked against its sender's device before it shows.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
@@ -25,7 +25,7 @@ use super::api::{
 };
 use super::coord::{self, Event as PeerEvent, Grant};
 use super::crypto::{self, Body, Envelope, TeamKey, WireMessage};
-use super::log::{self, Change, Entry, FirstDevice};
+use super::log::{self, Change, Entry, FirstDevice, Head};
 use super::socket::{self, Dial, Link};
 use super::store::{self, DeviceError, Kept, Local, Sealer};
 
@@ -100,6 +100,9 @@ pub struct TeamState {
     pub devices: HashMap<u64, Vec<DeviceRow>>,
     /// Members with a device whose chain does not check out.
     pub untrusted: Vec<String>,
+    /// People the server lists as members but the team's membership log does
+    /// not have: no key goes to them and none is taken from them.
+    pub unlogged: Vec<MemberRow>,
     /// People who wrote in the team's channels and are not members now, with
     /// their devices whose chain checks out, so their messages still show.
     pub former: HashMap<u64, Former>,
@@ -527,6 +530,9 @@ struct Net {
     base: String,
     session: String,
     local: Arc<Local>,
+    /// Each team's log as this device last replayed it, so a read goes on
+    /// from its head instead of from the team's start.
+    logs: Arc<Mutex<HashMap<String, log::Read>>>,
 }
 
 impl Net {
@@ -538,12 +544,47 @@ impl Net {
         }
     }
 
+    /// The team's log, replayed and checked against `pinned`, the head this
+    /// device kept. It reads on from the log replayed before, if any, and not
+    /// at all when that one ends at `told`, the head the server says the log
+    /// has: were that a lie, the members stay the ones checked.
+    fn log(
+        &self,
+        team_id: &str,
+        pinned: Option<&Head>,
+        told: Option<Option<&Head>>,
+    ) -> Result<log::Read, ApiError> {
+        let known = self.logs.lock().ok().and_then(|l| l.get(team_id).cloned());
+        if let (Some(known), Some(told)) = (&known, told)
+            && known.state.head() == told
+            && pinned.is_none_or(|p| told.is_some_and(|h| h.seq >= p.seq))
+        {
+            return Ok(known.clone());
+        }
+        let read = log::sync(team_id, known.as_ref(), pinned, |after| {
+            self.call().log_page(team_id, after)
+        })?;
+        if let Ok(mut logs) = self.logs.lock() {
+            // Two reads at once: the one that got further stays.
+            let behind = logs
+                .get(team_id)
+                .and_then(|k| k.state.head())
+                .is_some_and(|h| read.state.head().is_none_or(|n| n.seq < h.seq));
+            if !behind {
+                logs.insert(team_id.to_string(), read.clone());
+            }
+        }
+        Ok(read)
+    }
+
     /// Makes a membership change of `team_id` as user `by`: `send` makes the
     /// request, with the change's log entry when the team keeps a log.
+    /// `pinned` is the head this device kept for the team.
     fn change<T>(
         &self,
         team_id: &str,
         by: u64,
+        pinned: Option<&Head>,
         change: &Change,
         mut send: impl FnMut(&Call<'_>, Option<&Entry>) -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
@@ -551,7 +592,15 @@ impl Net {
             &self.local.device,
             by,
             change,
-            || log::read(team_id, |after| self.call().log_page(team_id, after)),
+            || {
+                let mut read = self.log(team_id, pinned, None)?;
+                // The signer's own rows, fresh: a log read on from its head
+                // may not carry them, or not this device yet.
+                if read.state.head().is_some() {
+                    read.devices.insert(by, self.call().devices(by)?);
+                }
+                Ok(read)
+            },
             |entry| send(&self.call(), entry),
         )
     }
@@ -1057,6 +1106,7 @@ impl Hub {
                             base,
                             session,
                             local: Arc::new(local),
+                            logs: Arc::default(),
                         },
                         kept,
                     ))
@@ -1572,6 +1622,7 @@ impl Hub {
         }
         let held: HashSet<u64> = self.kept.keys(team_id).iter().map(|(e, _)| *e).collect();
         let unknown = self.unknown_senders(team_id);
+        let pinned = self.kept.log_head(team_id).cloned();
         let team_id = team_id.to_string();
         let admin = row.role.is_admin();
         let asked = Instant::now();
@@ -1582,7 +1633,17 @@ impl Hub {
             cx,
             {
                 let team_id = team_id.clone();
-                move |net| read_team(net, &team_id, admin, &held, &directory, &unknown)
+                move |net| {
+                    read_team(
+                        net,
+                        &team_id,
+                        admin,
+                        &held,
+                        &directory,
+                        &unknown,
+                        pinned.as_ref(),
+                    )
+                }
             },
             move |hub, result, cx| {
                 hub.busy.remove(&busy);
@@ -1639,6 +1700,19 @@ impl Hub {
 
     fn team_read(&mut self, team_id: &str, role: Role, read: TeamRead, cx: &mut Context<Self>) {
         let mut changed = false;
+        // This user's role is the log's too; one the log does not have here
+        // may do nothing an admin does.
+        let me = self.github_id();
+        let in_log = read.detail.members.iter().find(|m| m.github_id == me);
+        let not_in_log = read.log.is_some() && in_log.is_none();
+        let role = match (&read.log, in_log) {
+            (Some(_), Some(m)) => m.role,
+            (Some(_), None) => Role::Member,
+            (None, _) => role,
+        };
+        if let Some(head) = &read.log {
+            changed |= self.kept.pin_log(team_id, head);
+        }
         for (&gid, devices) in &read.devices {
             let known = self.kept.roots.contains_key(&gid);
             if !devices.is_empty() && !pin_directory(&mut self.kept, gid, devices) {
@@ -1704,7 +1778,14 @@ impl Hub {
             })
             .collect();
         let keyless = self.kept.keys(team_id).is_empty();
-        let problem = key_problem(read.bad_envelopes, read.from_non_admins);
+        let problem = if not_in_log {
+            Some(
+                "The team's membership log does not have you as a member, so you can't change the team from here."
+                    .into(),
+            )
+        } else {
+            key_problem(read.bad_envelopes, read.from_non_admins)
+        };
         let rotation = read.detail.rotation_pending;
         let epoch = read.detail.epoch;
         if self.peer_review.as_ref().is_some_and(|g| {
@@ -1724,6 +1805,7 @@ impl Hub {
                 role,
                 devices: read.devices,
                 untrusted: read.untrusted,
+                unlogged: read.unlogged,
                 former,
                 channels,
                 pending: read.pending,
@@ -2342,6 +2424,7 @@ impl Hub {
         let p = reviewed.clone();
         let github_id = p.github_id;
         let me = self.github_id();
+        let pinned = self.kept.log_head(team_id).cloned();
         let trusted = trusted_devices(github_id, &p.devices);
         if trusted.len() != p.devices.len()
             || trusted.iter().any(|d| self.kept.mismatched(&d.device_id))
@@ -2396,7 +2479,7 @@ impl Hub {
                     let (newest, older) = parts.split_first().expect("keys is not empty");
                     let mut given = seal_all(net, &team_id, newest, &trusted)?;
                     still_trusted(&doubts, planned)?;
-                    net.change(&team_id, me, &add, |call, entry| {
+                    net.change(&team_id, me, pinned.as_ref(), &add, |call, entry| {
                         call.approve(
                             &team_id,
                             github_id,
@@ -2496,6 +2579,7 @@ impl Hub {
         }
         let github_id = member.github_id;
         let me = self.github_id();
+        let pinned = self.kept.log_head(team_id).cloned();
         let team = &self.team[team_id];
         if github_id != me
             && (!team.role.is_admin() || (member.role == Role::Owner && team.role != Role::Owner))
@@ -2513,7 +2597,7 @@ impl Hub {
                     Change::Remove { subject: github_id }
                 };
                 move |net| {
-                    net.change(&team_id, me, &change, |call, entry| {
+                    net.change(&team_id, me, pinned.as_ref(), &change, |call, entry| {
                         call.remove_member(&team_id, github_id, entry)
                     })
                 }
@@ -2556,6 +2640,7 @@ impl Hub {
         }
         let github_id = member.github_id;
         let me = self.github_id();
+        let pinned = self.kept.log_head(team_id).cloned();
         let team_id = team_id.to_string();
         let change = Change::Role {
             subject: github_id,
@@ -2564,7 +2649,7 @@ impl Hub {
         self.run(
             cx,
             move |net| {
-                net.change(&team_id, me, &change, |call, entry| {
+                net.change(&team_id, me, pinned.as_ref(), &change, |call, entry| {
                     call.set_role(&team_id, github_id, to, entry)
                 })
             },
@@ -2603,6 +2688,7 @@ impl Hub {
         }
         let github_id = member.github_id;
         let login = member.login.clone();
+        let pinned = self.kept.log_head(team_id).cloned();
         let team_id = team_id.to_string();
         self.run(
             cx,
@@ -2612,6 +2698,7 @@ impl Hub {
                     net.change(
                         &team_id,
                         me,
+                        pinned.as_ref(),
                         &Change::Role { subject, role },
                         |call, entry| call.set_role(&team_id, subject, role, entry),
                     )
@@ -4553,8 +4640,14 @@ type FoundFormer = (Vec<(u64, Former)>, HashSet<String>);
 /// one the server answered about, `404` included (an older server has no
 /// such lookup and answers that). A device whose lookup failed otherwise is
 /// left out, so its messages wait for the next read.
+///
+/// `log` is the team's log, `None` for a team without one. With it, a former
+/// member's devices count only when they chain to a first device the log
+/// pinned for them, so a server cannot place a message under a device of its
+/// own making.
 fn find_former(
     members: &HashMap<u64, Vec<DeviceRow>>,
+    log: Option<&log::State>,
     unknown: &[(String, String)],
     mut lookup: impl FnMut(&str, &str) -> Result<Option<SenderRow>, ApiError>,
 ) -> Result<FoundFormer, ApiError> {
@@ -4573,7 +4666,7 @@ fn find_former(
         match lookup(channel, device) {
             Ok(row) => {
                 looked_up.insert(device.clone());
-                if let Some(f) = row.and_then(|row| former_sender(device, row)) {
+                if let Some(f) = row.and_then(|row| former_sender(device, row, log)) {
                     former.push(f);
                 }
             }
@@ -4585,9 +4678,24 @@ fn find_former(
 }
 
 /// The person a sender lookup names, with their trusted devices, if
-/// `device` is one of them.
-fn former_sender(device: &str, row: SenderRow) -> Option<(u64, Former)> {
-    let trusted = trusted_devices(row.github_id, &row.devices);
+/// `device` is one of them. With a `log`, the devices chain to a first device
+/// it pinned for that person; someone it never had has none.
+fn former_sender(device: &str, row: SenderRow, log: Option<&log::State>) -> Option<(u64, Former)> {
+    let gid = row.github_id;
+    let trusted = match log {
+        None => trusted_devices(gid, &row.devices),
+        Some(log) => {
+            let mut trusted: Vec<DeviceRow> = Vec::new();
+            for first in log.first_devices(gid) {
+                for d in trusted_devices_from(gid, &row.devices, &first.device_id, &first.enc_pub) {
+                    if !trusted.iter().any(|t| t.device_id == d.device_id) {
+                        trusted.push(d);
+                    }
+                }
+            }
+            trusted
+        }
+    };
     if !trusted.iter().any(|d| d.device_id == device) {
         return None;
     }
@@ -4913,9 +5021,17 @@ fn seal_all(
     Ok(out)
 }
 
+/// How often a team read reads the team and its log while their heads
+/// disagree.
+const TEAM_READS: usize = 3;
+
 /// What reading one team gave.
 struct TeamRead {
+    /// With the members and roles the log has, when the team keeps one.
     detail: TeamDetail,
+    /// The log's head, to pin; `None` for a team without a log.
+    log: Option<Head>,
+    unlogged: Vec<MemberRow>,
     devices: HashMap<u64, Vec<DeviceRow>>,
     untrusted: Vec<String>,
     /// Senders who are not members now, found by their devices.
@@ -4985,6 +5101,25 @@ fn member_devices(
     Ok(found)
 }
 
+/// The server's members as the team's log has them: only the ones it holds,
+/// each with the role it gives them, and apart the ones it does not. A team
+/// without a log keeps the server's rows, as before the log.
+fn members_in_log(mut detail: TeamDetail, log: &log::State) -> (TeamDetail, Vec<MemberRow>) {
+    if log.head().is_none() {
+        return (detail, Vec::new());
+    }
+    let logged = log.members();
+    let (mut members, unlogged): (Vec<MemberRow>, Vec<MemberRow>) = detail
+        .members
+        .into_iter()
+        .partition(|m| logged.contains_key(&m.github_id));
+    for m in &mut members {
+        m.role = logged[&m.github_id].role;
+    }
+    detail.members = members;
+    (detail, unlogged)
+}
+
 /// The device that sealed an envelope, if this device takes a key from it:
 /// an admin's device, or a member's for the key it made in a rotation.
 fn sender_of<'a>(
@@ -5006,9 +5141,22 @@ fn read_team(
     held: &HashSet<u64>,
     directory: &Directory,
     unknown: &[(String, String)],
+    pinned: Option<&Head>,
 ) -> Result<TeamRead, ApiError> {
     let call = net.call();
-    let detail = call.team(team_id)?;
+    let mut detail = call.team(team_id)?;
+    let mut log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+    // A change between the two reads: both again, so an honest server's rows
+    // match the log and no one shows as untrusted for a moment. A server that
+    // never agrees gets the log's word all the same.
+    for _ in 1..TEAM_READS {
+        if log.state.head().is_none() || detail.log_head.as_ref() == log.state.head() {
+            break;
+        }
+        detail = call.team(team_id)?;
+        log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+    }
+    let (detail, unlogged) = members_in_log(detail, &log.state);
     let ids: Vec<u64> = detail.members.iter().map(|m| m.github_id).collect();
     let mut rows_of = member_devices(
         &ids,
@@ -5020,13 +5168,24 @@ fn read_team(
     let mut untrusted = Vec::new();
     for m in &detail.members {
         let rows = rows_of.remove(&m.github_id).unwrap_or_default();
-        let trusted = trusted_devices(m.github_id, &rows);
+        // A member the log has trusts only devices that chain to the first
+        // device it pinned, not to one the server lists.
+        let trusted = match log.state.member(m.github_id) {
+            Some(l) => trusted_devices_from(
+                m.github_id,
+                &rows,
+                &l.first_device.device_id,
+                &l.first_device.enc_pub,
+            ),
+            None => trusted_devices(m.github_id, &rows),
+        };
         if trusted.len() != rows.len() {
             untrusted.push(m.login.clone());
         }
         devices.insert(m.github_id, trusted);
     }
-    let (former, looked_up) = find_former(&devices, unknown, |channel, device| {
+    let in_log = log.state.head().is_some().then_some(&log.state);
+    let (former, looked_up) = find_former(&devices, in_log, unknown, |channel, device| {
         call.sender(team_id, channel, device)
     })?;
     // An admin's device may hand out any team key, any member's device the
@@ -5093,6 +5252,8 @@ fn read_team(
     };
     Ok(TeamRead {
         detail,
+        log: log.state.head().cloned(),
+        unlogged,
         devices,
         untrusted,
         former,
@@ -5215,6 +5376,46 @@ mod tests {
     }
 
     #[test]
+    fn a_former_member_counts_only_from_the_first_device_the_log_pinned() {
+        let [owner, root, laptop, other_root] = std::array::from_fn(|_| Device::generate());
+        // 21 was let in with `root`, then left.
+        let owner_rows = vec![row(&owner, 1, None)];
+        let theirs = vec![row(&root, 1, None), row(&laptop, 2, Some(&root))];
+        let devices = HashMap::from([(7, owner_rows.clone()), (21, theirs.clone())]);
+        let mut state = log::State::new("T");
+        for change in [
+            Change::Create {
+                first_device: FirstDevice::of(&owner_rows[0]),
+            },
+            Change::Add {
+                subject: 21,
+                first_device: FirstDevice::of(&theirs[0]),
+            },
+            Change::Remove { subject: 21 },
+        ] {
+            let entry = state.sign(&owner, 7, 1, change).unwrap();
+            state.apply(&entry, &devices).unwrap();
+        }
+        let answer = |github_id, devices| SenderRow {
+            github_id,
+            login: "gone".into(),
+            devices,
+        };
+        let found = former_sender(laptop.id(), answer(21, theirs.clone()), Some(&state));
+        assert_eq!(found.unwrap().1.devices, theirs);
+        // The server swaps in a first device of its own making.
+        let swapped = vec![
+            row(&other_root, 1, None),
+            row(&laptop, 2, Some(&other_root)),
+        ];
+        assert!(former_sender(laptop.id(), answer(21, swapped.clone()), Some(&state)).is_none());
+        // Without a log it counts, as before the log.
+        assert!(former_sender(laptop.id(), answer(21, swapped), None).is_some());
+        // Someone the log never had.
+        assert!(former_sender(laptop.id(), answer(22, theirs), Some(&state)).is_none());
+    }
+
+    #[test]
     fn finds_a_former_member_by_the_device_they_wrote_with() {
         let [member, root, laptop, forged, stranger, flaky] =
             std::array::from_fn(|_| Device::generate());
@@ -5241,7 +5442,7 @@ mod tests {
         .map(|(c, d)| (c.to_string(), d.to_string()))
         .into();
         let mut asked = Vec::new();
-        let (found, looked_up) = find_former(&members, &unknown, |channel, device| {
+        let (found, looked_up) = find_former(&members, None, &unknown, |channel, device| {
             asked.push((channel.to_string(), device.to_string()));
             if device == laptop.id() {
                 Ok(Some(answer(theirs.clone())))
@@ -5275,7 +5476,7 @@ mod tests {
         assert_eq!(looked_up, expect);
 
         // A session that ended stops the read, as any call does.
-        let ended = find_former(&HashMap::new(), &unknown[1..2], |_, _| {
+        let ended = find_former(&HashMap::new(), None, &unknown[1..2], |_, _| {
             Err(ApiError::Unauthorized)
         });
         assert!(matches!(ended, Err(ApiError::Unauthorized)));
@@ -5960,10 +6161,12 @@ mod tests {
                     first_key_epoch: Some(epoch),
                 }],
                 channels: vec![],
+                log_head: None,
             },
             role: Role::Owner,
             devices: HashMap::from([(21, devices)]),
             untrusted: vec![],
+            unlogged: vec![],
             former: HashMap::new(),
             channels: vec![],
             pending: vec![],
@@ -5977,11 +6180,54 @@ mod tests {
         }
     }
 
+    #[test]
+    fn members_and_roles_come_from_the_log() {
+        let owner = Device::generate();
+        let rows = vec![row(&owner, 1, None)];
+        let mut state = log::State::new("T");
+        let create = state
+            .sign(
+                &owner,
+                7,
+                1,
+                Change::Create {
+                    first_device: FirstDevice::of(&rows[0]),
+                },
+            )
+            .unwrap();
+        state.apply(&create, &HashMap::from([(7, rows)])).unwrap();
+        let mut detail = delivery_team(vec![], 1).detail;
+        // The server says the owner is a member, and lists 21, whom the log
+        // never added.
+        detail.members.push(MemberRow {
+            github_id: 7,
+            login: "owner".into(),
+            role: Role::Member,
+            joined_at: 1,
+            first_key_epoch: Some(1),
+        });
+        let (logged, unlogged) = members_in_log(detail.clone(), &state);
+        let members: Vec<(u64, Role)> = logged
+            .members
+            .iter()
+            .map(|m| (m.github_id, m.role))
+            .collect();
+        assert_eq!(members, [(7, Role::Owner)]);
+        assert_eq!(unlogged.len(), 1);
+        assert_eq!(unlogged[0].github_id, 21);
+
+        // A team without a log keeps the server's rows.
+        let (rows, none) = members_in_log(detail.clone(), &log::State::new("T"));
+        assert_eq!(rows.members, detail.members);
+        assert!(none.is_empty());
+    }
+
     fn offline_net() -> Net {
         Net {
             base: String::new(),
             session: String::new(),
             local: Arc::new(Local::for_test(Device::generate())),
+            logs: Arc::default(),
         }
     }
 
@@ -6354,6 +6600,7 @@ mod tests {
             base: base.into(),
             session: session.into(),
             local: Arc::new(Local::for_test(Device::generate())),
+            logs: Arc::default(),
         };
         let (a, b) = (net(sa), net(sb));
         let me = |n: &Net| super::super::api::me(base, &n.session).unwrap();
@@ -6432,7 +6679,7 @@ mod tests {
             ),
             Err(ApiError::Status(409, _))
         ));
-        a.change(&team, ma.github_id, &add, |call, entry| {
+        a.change(&team, ma.github_id, None, &add, |call, entry| {
             call.approve(
                 &team,
                 mb.github_id,
@@ -6444,12 +6691,21 @@ mod tests {
             )
         })
         .unwrap();
-        let logged = log::read(&team, |after| b.call().log_page(&team, after)).unwrap();
+        let logged = log::read(&team, None, |after| b.call().log_page(&team, after)).unwrap();
         assert_eq!(logged.state.role(mb.github_id), Some(Role::Member));
         assert_eq!(logged.state.head().unwrap().seq, 1);
 
         // B reads the team as load_team does: the key, checked, and the channel.
-        let read = read_team(&b, &team, false, &HashSet::new(), &Directory::Ask, &[]).unwrap();
+        let read = read_team(
+            &b,
+            &team,
+            false,
+            &HashSet::new(),
+            &Directory::Ask,
+            &[],
+            None,
+        )
+        .unwrap();
         assert_eq!(read.keys, vec![(1, key)]);
         assert_eq!(read.bad_envelopes, 0);
         assert!(read.untrusted.is_empty());
@@ -6663,6 +6919,7 @@ mod tests {
             base: base.into(),
             session: sa.into(),
             local: Arc::new(Local::for_test(Device::generate())),
+            logs: Arc::default(),
         };
         let d2 = &second.local.device;
         assert!(matches!(
@@ -6701,7 +6958,16 @@ mod tests {
                 &seal_all(&a, &team, &[(1, key)], &fresh).unwrap(),
             )
             .unwrap();
-        let read2 = read_team(&second, &team, true, &HashSet::new(), &Directory::Ask, &[]).unwrap();
+        let read2 = read_team(
+            &second,
+            &team,
+            true,
+            &HashSet::new(),
+            &Directory::Ask,
+            &[],
+            None,
+        )
+        .unwrap();
         assert_eq!(read2.keys, vec![(1, key)]);
 
         // A removes B: a new key for A's devices only, and B is out. Until
@@ -6709,7 +6975,7 @@ mod tests {
         let remove = Change::Remove {
             subject: mb.github_id,
         };
-        a.change(&team, ma.github_id, &remove, |call, entry| {
+        a.change(&team, ma.github_id, None, &remove, |call, entry| {
             call.remove_member(&team, mb.github_id, entry)
         })
         .unwrap();
@@ -6746,6 +7012,7 @@ mod tests {
             &HashSet::from([1]),
             &Directory::Ask,
             &wrote,
+            None,
         )
         .unwrap();
         assert_eq!(read.former.len(), 1);

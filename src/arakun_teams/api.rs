@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::secret::Secret;
 
 use super::crypto::{Envelope, Sealed, WireMessage};
-use super::log::Entry;
+use super::log::{self, Entry};
 
 pub use crate::cloud::{DEFAULT_URL, URL_ENV, base_url};
 /// The flag the server sets on accounts that may use Teams.
@@ -255,6 +255,10 @@ pub struct TeamDetail {
     pub rotation_pending: bool,
     pub members: Vec<MemberRow>,
     pub channels: Vec<ChannelRow>,
+    /// The newest entry of the team's log, as the server says; `None` for a
+    /// team without one, or from a Worker from before the log.
+    #[serde(default)]
+    pub log_head: Option<log::Head>,
 }
 
 /// `GET /teams/<id>/log`: entries oldest first, and every device of each
