@@ -93,6 +93,8 @@ cloud/
   src/linear_seal.ts    seals Linear tokens with AES-GCM under LINEAR_TOKEN_KEY
   src/linear_expire.ts  what a session hears when a delivery waited 7 days unanswered
   src/push.ts           the native apps' push service: POST /push/v1/<service>/<token>
+  src/phone_push.ts     the apps' subscriptions here, and the Teams notices sent to them
+  src/webpush.ts        Web Push encryption (RFC 8291) for those notices
   src/teams.ts          devices, teams, invites, envelopes, members, channels
   src/channel.ts        the Channel Durable Object: messages, seq, live sockets
   src/events.ts         the Events Durable Object: live events, each team's channel heads
@@ -1301,6 +1303,17 @@ in a mutable alert to Apple, which the app's notification service opens, and in
 a data message to Google. Neither the Worker, Apple nor Google can read the
 notice. Each token gets 30 messages a minute.
 
+The Worker also tells phones about Teams activity itself, for when no computer of
+theirs is on. A signed-in app stores the same subscription here with
+`PUT /push/subscription`; it goes with the session, so signing out forgets it.
+When a channel moves, the team's events object seals
+`{"kind": "teams", "team_id", "channel_id", "seq"}` to each member's phones and
+sends it with the channel as the collapse key. Never a body, a name or who wrote
+it. It skips the sender, members with a socket open on the team's stream (a
+computer of theirs is on and tells the phone itself), and members it told about
+the same channel in the last two minutes. A report that the channel's alarm
+retries tells no phone. Apple's or Google's "gone" deletes the subscription.
+
 ## Linear
 
 Delegating an issue to Arakun in Linear starts a session on the delegator's own
@@ -1652,6 +1665,8 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `GET /admin/beta/signups[?platform=][&status=]` with `ADMIN_SECRET` | `200 [{account_id, github_id, login, platform, email, status, requested_at, decided_at, decided_by, retry_at, blocked, github: {...}}]`, pending first. |
 | `PUT /admin/beta/signups/<account_id>/<platform>/admit\|decline` with `ADMIN_SECRET`, `{"by"?: "..."}` | Marks it admitted or declined, from any state: `200` with the sign-up. The same decision again keeps its first time and name. `404` without a sign-up. |
 | `POST /push/v1/{apns,apns-sandbox,fcm}/<token>` with a Web Push request (`Content-Encoding: aes128gcm`, `Authorization: vapid t=..., k=...`, `TTL`, `Urgency`) | `201` once Apple or Google took it. `401` for a missing or bad VAPID token (wrong signature, audience or expiry), `404` for a token that is not one, `410` when Apple or Google say the token is gone, `413` for a body over 2800 bytes, `415` without `aes128gcm`, `429` after 30 a minute for one token or when the service is busy, `502` when it refuses or cannot be reached, `503` without its keys. |
+| `PUT /push/subscription` with a session of the iOS or Android app, `{endpoint, keys: {p256dh, auth}}` | Keeps the app's subscription for Teams notices: `204`. `endpoint` is this host's `/push/v1/<service>/<token>`; `p256dh` a P-256 key, uncompressed, and `auth` 16 bytes, both base64url. A second call from the session, or another session's call with the same token, replaces it. `400` for anything else, `401` without a session, `403` for a session that is not the app's. |
+| `DELETE /push/subscription` with the session | Forgets it: `204`, also when there was none. |
 | `GET /healthz` | `200 {"ok": true}` |
 
 The admin endpoints answer `401` without the exact secret and `400` for a bad ID or

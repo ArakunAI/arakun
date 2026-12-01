@@ -15,6 +15,7 @@
 // headers below. Sockets hibernate between events.
 
 import { DurableObject } from "cloudflare:workers";
+import { teamPhones, tellPhones } from "./phone_push";
 import { error, now, type Env } from "./util";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
@@ -59,6 +60,10 @@ const RECHECK = 60;
 /// whose session ended or whose user was blocked closes even when nothing
 /// is sent. Slower than RECHECK: an idle socket hears nothing anyway.
 const SWEEP = 5 * 60;
+/// How long after telling a member's phones about a channel the next message
+/// there stays quiet for them: a busy channel is one notice, not one per
+/// message. The phone replaces the shown notice with the newer one anyway.
+const PUSH_QUIET = 2 * 60;
 const CLOSE_FORBIDDEN = 4403;
 /// The check could not run: the client opens a new socket and reads again.
 const CLOSE_RECONNECT = 4503;
@@ -74,6 +79,10 @@ export class Events extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     // Only a team's object fills it.
     this.sql.exec("CREATE TABLE IF NOT EXISTS heads (channel_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID");
+    // When a member's phones last heard of a channel, for PUSH_QUIET.
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS pushed (channel_id TEXT NOT NULL, account_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel_id, account_id)) WITHOUT ROWID",
+    );
     // A client may ping to keep its connection up; the runtime answers
     // without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -104,8 +113,10 @@ export class Events extends DurableObject<Env> {
   }
 
   /// A channel's newest seq. Seqs only go up, so an older report than the
-  /// one kept changes nothing and tells nobody.
-  async head(channelId: string, seq: number, at: number): Promise<void> {
+  /// one kept changes nothing and tells nobody. `sent` comes with a report
+  /// right after a message: the members' phones hear of it too, but not the
+  /// sender's.
+  async head(channelId: string, seq: number, at: number, sent?: { teamId: string; from: number }): Promise<void> {
     const written = this.sql.exec(
       `INSERT INTO heads (channel_id, seq, at) VALUES (?1, ?2, ?3)
        ON CONFLICT (channel_id) DO UPDATE SET seq = excluded.seq, at = excluded.at WHERE excluded.seq > heads.seq`,
@@ -113,7 +124,48 @@ export class Events extends DurableObject<Env> {
       seq,
       at,
     ).rowsWritten;
-    if (written > 0) await this.broadcast({ type: "head", channel_id: channelId, seq, at });
+    if (written === 0) return;
+    await this.broadcast({ type: "head", channel_id: channelId, seq, at });
+    if (sent) this.ctx.waitUntil(this.push(sent.teamId, channelId, seq, sent.from));
+  }
+
+  /// Tells the phones of members who have not heard of this channel in
+  /// PUSH_QUIET. Not the sender's, and not those of a member with a socket
+  /// open here: a computer of theirs is on, hears this, and tells their
+  /// phone itself, with the message in it.
+  private async push(teamId: string, channelId: string, seq: number, from: number): Promise<void> {
+    const quiet = () => {
+      this.sql.exec("DELETE FROM pushed WHERE at <= ?", now() - PUSH_QUIET);
+      const skip = new Set([from]);
+      for (const r of this.sql.exec<{ account_id: number }>("SELECT account_id FROM pushed WHERE channel_id = ?", channelId)) skip.add(r.account_id);
+      for (const ws of this.ctx.getWebSockets()) {
+        const who = ws.readyState === WebSocket.OPEN ? this.who(ws) : null;
+        if (who) skip.add(who.accountId);
+      }
+      return skip;
+    };
+    try {
+      const found = await teamPhones(this.env, teamId, [...quiet()]);
+      // Again after the read, without an await before the rows below, so
+      // two messages in a row tell a phone once.
+      const skip = quiet();
+      const phones = found.filter((p) => !skip.has(p.account_id));
+      if (phones.length === 0) return;
+      const t = now();
+      for (const id of new Set(phones.map((p) => p.account_id))) {
+        this.sql.exec("INSERT OR REPLACE INTO pushed (channel_id, account_id, at) VALUES (?, ?, ?)", channelId, id, t);
+      }
+      const reached = await tellPhones(this.env, phones, teamId, channelId, seq);
+      // A member none of whose phones took it stays unquiet, so the next
+      // message tries again. Only this push's rows: a newer one may have
+      // marked the member since.
+      for (const id of new Set(phones.map((p) => p.account_id))) {
+        if (!reached.has(id)) this.sql.exec("DELETE FROM pushed WHERE channel_id = ? AND account_id = ? AND at = ?", channelId, id, t);
+      }
+    } catch (e) {
+      // A lost notice: the phone still reads the channel when it opens.
+      console.error("phone push failed:", e);
+    }
   }
 
   /// The heads kept, of every channel that reported one.
