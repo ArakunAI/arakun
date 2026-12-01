@@ -18,7 +18,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Bundle, BundleFrame, ImportCounts } from "./bundle";
 import { flushToD1 } from "./flush";
-import { applyOp, type Frame, newId } from "./model";
+import { applyOp, checkSize, type Frame, newId } from "./model";
 import { type Op, OpError, parseOp } from "./ops";
 import {
   type NumberedOp,
@@ -41,8 +41,22 @@ export interface SubmitInput {
   account: string;
 }
 
+export interface Snapshot {
+  id: string;
+  seq: number;
+  key: string;
+  bytes: number;
+}
+
 export class CanvasDO extends DurableObject<Env> {
   private store: SqlStore;
+  /**
+   * Set from a delete's snapshot until the wipe: writes are refused meanwhile, so none lands
+   * after the snapshot only to be wiped. In memory, because a delete is one request.
+   */
+  private deleting = false;
+  /** Flushes run one at a time, so an older one never writes D1 after a newer one. */
+  private flushing: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -344,6 +358,24 @@ export class CanvasDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.store.mark = seq;
       if (mode === "replace") {
+        // Every row there now is marked, so the flush deletes from the D1 index the ones the
+        // bundle does not bring back. A bundle that fails rolls this back with the rest, and
+        // the index stays as it was.
+        for (const [kind, table, key] of [
+          ["page", "pages", "id"],
+          ["frame", "frames", "id"],
+          ["component", "components", "id"],
+          ["instance", "instances", "id"],
+          ["token", "tokens", "name"],
+          ["guideline", "guidelines", "name"],
+          ["decision", "decisions", "id"],
+        ] as const)
+          sql.exec(
+            `INSERT INTO dirty (kind, id, mark) SELECT ?, ${key}, ? FROM ${table} WHERE true
+             ON CONFLICT (kind, id) DO UPDATE SET mark = excluded.mark`,
+            kind,
+            seq,
+          );
         for (const t of [
           "pages",
           "frames",
@@ -354,7 +386,6 @@ export class CanvasDO extends DurableObject<Env> {
           "guidelines",
           "decisions",
           "ops",
-          "dirty",
         ])
           sql.exec(`DELETE FROM ${t}`);
         this.setMeta("id", id);
@@ -367,7 +398,8 @@ export class CanvasDO extends DurableObject<Env> {
         pages.forEach((p, position) => {
           this.store.putPage({ id: p.id, name: p.name, position });
         });
-        for (const c of bundle.components ?? [])
+        for (const c of bundle.components ?? []) {
+          checkSize(c.source, `component ${c.name}`);
           this.store.putComponent({
             id: c.id ?? newId(),
             name: c.name,
@@ -380,6 +412,7 @@ export class CanvasDO extends DurableObject<Env> {
             instances: c.instances,
             updatedAt: now,
           });
+        }
         (bundle.tokens ?? []).forEach((t, position) => {
           this.store.putToken({
             name: t.name,
@@ -414,6 +447,7 @@ export class CanvasDO extends DurableObject<Env> {
       for (const f of bundle.frames) {
         if (!pageIds.has(f.page))
           throw new OpError("invalid", `frame ${f.id}: page ${f.page} not found`);
+        checkSize(f.source, `frame ${f.id}`);
         let z = f.z;
         if (z === undefined) {
           z = nextZ.get(f.page) ?? this.store.maxZ(f.page) + 1;
@@ -506,9 +540,12 @@ export class CanvasDO extends DurableObject<Env> {
 
   /** Writes what changed to the D1 index now. The alarm calls it; tests and import do too. */
   async flush(): Promise<number> {
-    const id = this.canvasId();
-    if (!id) return 0;
-    return flushToD1(this.ctx.storage.sql, this.env.DB, id);
+    const run = this.flushing.then(() => {
+      const id = this.canvasId();
+      return id ? flushToD1(this.ctx.storage.sql, this.env.DB, id) : 0;
+    });
+    this.flushing = run.catch(() => undefined);
+    return run;
   }
 
   override async alarm() {

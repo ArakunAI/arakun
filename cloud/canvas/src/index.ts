@@ -24,7 +24,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { MAX_ASSET_BYTES, r2Key, serveAsset, storeAsset } from "./assets";
 import { type Account, bearer, CANVAS_FLAG, verifierFor, verifyCached } from "./auth";
-import { type ImportCounts, importRequest } from "./bundle";
+import { type ImportCounts, importRequest, MAX_IMPORT_BYTES } from "./bundle";
+import type { Snapshot } from "./canvas-do";
 import { createDb, type Db, schema } from "./db/client";
 import { newId } from "./model";
 import { submitSchema } from "./ops";
@@ -440,6 +441,9 @@ async function deleteAsset({ env, db, account }: Ctx, [, hash]: string[]) {
 
 async function postImport({ request, env, db, account }: Ctx) {
   await limit(env.OPS_LIMITER, `ops:${account.id}`);
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_IMPORT_BYTES)
+    return fail(413, "too_large", `an import part is limited to ${MAX_IMPORT_BYTES} bytes`);
   const input = await body(request, (v) => importRequest.safeParse(v));
   const { bundle } = input;
 
@@ -467,29 +471,35 @@ async function postImport({ request, env, db, account }: Ctx) {
       return fail(409, "exists", `canvas ${id} already exists; send replace:true to overwrite it`);
     if ((await roleOn(db, id, account.id)) !== "owner")
       return fail(403, "forbidden", "only the owner can replace a canvas");
-    // The DO rewrites the whole index on import; drop the old rows so nothing stale stays.
-    const t = schema;
-    await db.batch([
-      db.delete(t.pages).where(eq(t.pages.canvasId, id)),
-      db.delete(t.frames).where(eq(t.frames.canvasId, id)),
-      db.delete(t.components).where(eq(t.components.canvasId, id)),
-      db.delete(t.componentInstances).where(eq(t.componentInstances.canvasId, id)),
-      db.delete(t.tokens).where(eq(t.tokens.canvasId, id)),
-      db.delete(t.tokenThemes).where(eq(t.tokenThemes.canvasId, id)),
-      db.delete(t.guidelines).where(eq(t.guidelines.canvasId, id)),
-      db.delete(t.decisions).where(eq(t.decisions.canvasId, id)),
-      db
-        .update(t.canvases)
-        .set({ name: bundle.name, source: bundle.source ?? null, updatedAt: Date.now() })
-        .where(eq(t.canvases.id, id)),
-    ]);
   } else {
     await createCanvas(db, id, bundle.name, account.id, bundle.source ?? null);
   }
-  return imported(
-    await canvasStub(env, id).importBundle({ ...bundle, id }, "replace", account.id),
-    exists ? 200 : 201,
-  );
+  // The DO's flush removes the index rows the new bundle drops, and only once it loaded: a
+  // bundle it refuses leaves a canvas and its index as they were, and no new canvas behind.
+  const dropNew = async () => {
+    if (!exists)
+      await db.batch([
+        db.delete(schema.permissions).where(eq(schema.permissions.canvasId, id)),
+        db.delete(schema.canvases).where(eq(schema.canvases.id, id)),
+      ]);
+  };
+  let r: ImportCounts | { error: string };
+  try {
+    r = await canvasStub(env, id).importBundle({ ...bundle, id }, "replace", account.id);
+  } catch (e) {
+    await dropNew();
+    throw e;
+  }
+  if ("error" in r) {
+    await dropNew();
+    return imported(r, 422);
+  }
+  if (exists)
+    await db
+      .update(schema.canvases)
+      .set({ name: bundle.name, source: bundle.source ?? null, updatedAt: Date.now() })
+      .where(eq(schema.canvases.id, id));
+  return imported(r, exists ? 200 : 201);
 }
 
 function imported(r: ImportCounts | { error: string }, status: number) {

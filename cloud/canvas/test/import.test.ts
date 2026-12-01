@@ -199,6 +199,12 @@ describe("import", () => {
     });
     expect(early.status).toBe(422);
     expect(early.body.error.message).toContain("frame frameBBBB2 not found");
+    // The refused replace left the canvas and its D1 index as they were.
+    const indexed = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM frames WHERE canvas_id = 'fixParts01'",
+    ).first<{ n: number }>();
+    expect(indexed?.n).toBe(3);
+    expect((await apiJson("/canvases/fixParts01")).body.frames).toHaveLength(3);
 
     const bad = await apiJson("/import", {
       method: "POST",
@@ -209,6 +215,67 @@ describe("import", () => {
     });
     expect(bad.status).toBe(422);
     ws.close();
+  });
+
+  it("drops the index rows a replace leaves out, and leaves no canvas behind a refused one", async () => {
+    const { bundle: b } = await bundle();
+    const body = { ...b, id: "fixDrop01" };
+    expect(
+      (await api("/import", { method: "POST", body: JSON.stringify({ bundle: body }) })).status,
+    ).toBe(201);
+    const smaller = {
+      ...body,
+      frames: body.frames.slice(0, 1),
+      instances: instancesFor(body.instances, body.frames.slice(0, 1)),
+    };
+    const r = await apiJson("/import", {
+      method: "POST",
+      body: JSON.stringify({ bundle: smaller, replace: true }),
+    });
+    expect(r.status).toBe(200);
+    const indexed = await env.DB.prepare(
+      "SELECT id FROM frames WHERE canvas_id = 'fixDrop01'",
+    ).all();
+    expect(indexed.results.map((x) => x.id)).toEqual([smaller.frames[0]?.id]);
+
+    const refused = await apiJson("/import", {
+      method: "POST",
+      body: JSON.stringify({
+        bundle: { ...body, id: "fixRefused1", frames: [{ ...body.frames[0], page: "nope" }] },
+      }),
+    });
+    expect(refused.status).toBe(422);
+    expect((await api("/canvases/fixRefused1")).status).toBe(404);
+    const row = await env.DB.prepare("SELECT id FROM canvases WHERE id = 'fixRefused1'").first();
+    expect(row).toBeNull();
+  });
+
+  it("takes only route-safe canvas ids and bounded bundles", async () => {
+    const { bundle: b } = await bundle();
+    for (const id of ["a/b", "a b", "x".repeat(65), "dots.too"]) {
+      const r = await api("/import", {
+        method: "POST",
+        body: JSON.stringify({ bundle: { ...b, id } }),
+      });
+      expect(r.status, id).toBe(400);
+    }
+    const append = await api("/import", {
+      method: "POST",
+      body: JSON.stringify({ append: "a/b", bundle: { frames: [] } }),
+    });
+    expect(append.status).toBe(400);
+    const big = { ...b.frames[0], source: "x".repeat(1_500_001) };
+    const tooBig = await api("/import", {
+      method: "POST",
+      body: JSON.stringify({ bundle: { ...b, id: "fixBig01", frames: [big] } }),
+    });
+    expect(tooBig.status).toBe(400);
+    const comp = { ...b.components?.[0], source: "x".repeat(1_500_001) };
+    const bigComponent = await api("/import", {
+      method: "POST",
+      body: JSON.stringify({ bundle: { ...b, id: "fixBig02", components: [comp] } }),
+    });
+    expect(bigComponent.status).toBe(400);
   });
 
   it("only lets the owner replace, and others cannot append", async () => {
