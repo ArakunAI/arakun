@@ -59,7 +59,9 @@ impl Engine {
             .select(&scraper::Selector::parse("style").unwrap())
             .map(|s| s.text().collect::<String>())
             .collect();
-        let sheet = style::Stylesheet::parse(&sources);
+        let mut sheet = style::Stylesheet::parse(&sources);
+        // @media and vw/vh resolve against the viewport being rendered
+        sheet.viewport = (width as f32, height as f32);
         let mut tree = layout::layout(&doc, &sheet, &mut self.fonts, res, width as f32);
         if std::env::var_os("LIENZO_DEBUG").is_some() {
             dump(&tree, tree.root, 0, 0., 0.);
@@ -92,5 +94,25 @@ fn dump(tree: &layout::Tree, i: usize, depth: usize, px: f32, py: f32) {
         for &c in &b.children {
             dump(tree, c, depth + 1, x, y);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoResources;
+    impl Resources for NoResources {
+        fn fetch(&self, _: &str) -> Option<Vec<u8>> {
+            None
+        }
+    }
+
+    #[test]
+    fn media_queries_see_the_requested_viewport() {
+        let html = "<style>@media (max-width: 500px) { html { background: #f00 } }</style>";
+        let pix = Engine::new(&[]).render(html, 400, 300, &NoResources);
+        let p = pix.pixel(10, 10).unwrap();
+        assert_eq!((p.red(), p.green(), p.blue()), (255, 0, 0));
     }
 }
