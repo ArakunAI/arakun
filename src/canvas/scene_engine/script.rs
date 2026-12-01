@@ -140,6 +140,18 @@ fn num(v: &Dynamic) -> Res<f32> {
     Err(format!("expected a number, got {}", v.type_name()).into())
 }
 
+/// The longest loop a scene may ask for. Anything longer plays as a still and keeps
+/// the clock's float far from where it loses precision.
+const MAX_SECONDS: f32 = 600.;
+
+/// A loop length from 0.2 s (shorter is raised to it) to `MAX_SECONDS`.
+fn loop_seconds(s: f32) -> Res<f32> {
+    if !s.is_finite() || s > MAX_SECONDS {
+        return Err(format!("seconds is a number up to {MAX_SECONDS}, got {s}").into());
+    }
+    Ok(s.max(0.2))
+}
+
 fn nums<const N: usize>(a: &Array, what: &str) -> Res<[f32; N]> {
     if a.len() != N {
         return Err(format!("{what} takes {N} numbers, got {}", a.len()).into());
@@ -250,7 +262,7 @@ fn engine(meta: Rc<RefCell<Meta>>) -> Engine {
             match k.as_str() {
                 "name" => meta.name = v.to_string(),
                 "about" => meta.about = v.to_string(),
-                "seconds" => meta.seconds = num(&v)?.max(0.2),
+                "seconds" => meta.seconds = loop_seconds(num(&v)?)?,
                 "look" => meta.look = Some(v.to_string()),
                 "steps" => meta.steps = num(&v)?.max(0.) as u32,
                 "hold" => meta.hold = num(&v)?.clamp(0.05, 0.98),
@@ -667,6 +679,22 @@ mod tests {
         let p = write("bad.rhai", "let a = 1;\nslab([0, 0], [1, 1, 1])\n");
         let err = ScriptScene::load(&p).err().unwrap();
         assert!(err.contains("line 2"), "{err}");
+    }
+
+    #[test]
+    fn the_loop_length_is_finite_and_bounded() {
+        for (src, ok) in [
+            ("scene(#{ seconds: parse_float(\"inf\") }); []", false),
+            ("scene(#{ seconds: 1e30 }); []", false),
+            ("scene(#{ seconds: parse_float(\"NaN\") }); []", false),
+            (
+                "scene(#{ seconds: 600 }); [slab([0, 0, 0], [1, 1, 1], 0)]",
+                true,
+            ),
+        ] {
+            let p = write("secs.rhai", src);
+            assert_eq!(ScriptScene::load(&p).is_ok(), ok, "{src}");
+        }
     }
 
     #[test]
