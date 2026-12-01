@@ -79,6 +79,10 @@ pub struct Glyph {
     pub dy: i32,
 }
 
+/// What a shaped text depends on: text, primary face, letter-spacing, families,
+/// weight and italic.
+type ShapeKey = (String, FaceKey, u32, Vec<String>, u32, bool);
+
 /// What text needs from a computed style.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontSpec {
@@ -132,7 +136,7 @@ pub struct FontDb {
     loaded: HashMap<(String, u32), usize>,
     /// web fonts not loaded yet, by file index: fetched bytes, or a URL to fetch first
     pending: HashMap<usize, Pending>,
-    shaped: HashMap<(String, FaceKey, u32), Arc<Vec<Glyph>>>,
+    shaped: HashMap<ShapeKey, Arc<Vec<Glyph>>>,
     /// shape plans by face and segment properties (and whether ligatures are off)
     plans: HashMap<PlanKey, harfrust::ShapePlan>,
     /// matching ignores the document's web fonts (an SVG image's own document)
@@ -912,7 +916,16 @@ impl FontDb {
         let Some(primary) = self.primary(spec) else {
             return Arc::new(Vec::new());
         };
-        let cache_key = (text.to_string(), primary, spec.letter_spacing.to_bits());
+        // the fallback families and the requested style pick the faces of characters
+        // the primary font lacks, so they are part of the key
+        let cache_key = (
+            text.to_string(),
+            primary,
+            spec.letter_spacing.to_bits(),
+            spec.families.clone(),
+            spec.weight.to_bits(),
+            spec.italic,
+        );
         if let Some(v) = self.shaped.get(&cache_key) {
             return v.clone();
         }
@@ -1328,5 +1341,47 @@ impl FontDb {
                 d.ranges.len()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(families: &[&str]) -> FontSpec {
+        FontSpec {
+            families: families.iter().map(|f| f.to_string()).collect(),
+            weight: 400.,
+            italic: false,
+            stretch: 100.,
+            size: 16.,
+            letter_spacing: 0.,
+        }
+    }
+
+    fn faces(g: &[Glyph]) -> Vec<usize> {
+        g.iter().map(|g| g.face.file).collect()
+    }
+
+    #[test]
+    fn shaping_cache_tells_fallback_lists_apart() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts"));
+        // characters the primary family lacks go to the second family
+        let text = "a\u{2192}\u{2116}\u{25CF}";
+        let inter = spec(&["instrument serif", "inter"]);
+        let mono = spec(&["instrument serif", "jetbrains mono"]);
+        let db = || {
+            let mut db = FontDb::new(dir);
+            for f in ["instrument serif", "inter", "jetbrains mono"] {
+                db.declare_face(f, "", None, false);
+            }
+            db
+        };
+        let mut shared = db();
+        let a = shared.shape(text, &inter);
+        let b = shared.shape(text, &mono);
+        assert_ne!(faces(&a), faces(&b));
+        let fresh = db().shape(text, &mono);
+        assert_eq!(faces(&b), faces(&fresh));
     }
 }
