@@ -487,11 +487,14 @@ mod tests {
         .into_iter()
         .map(Arc::new)
         .collect::<Vec<_>>();
-        let (restore, delete) = rewind_files(&entries, Path::new("/p"));
+        let cwd = Path::new("/p");
+        let (restore, delete) = rewind_files(&entries, cwd);
+        // Joined as the code joins them: with `\` on Windows.
+        let at = |name: &str| cwd.join(name).to_string_lossy().into_owned();
         assert_eq!(
             restore,
-            vec![json!({"filePath": "/p/a.rs", "content": "one"})]
+            vec![json!({"filePath": at("a.rs"), "content": "one"})]
         );
-        assert_eq!(delete, vec![json!({"filePath": "/p/b.rs"})]);
+        assert_eq!(delete, vec![json!({"filePath": at("b.rs")})]);
     }
 }
