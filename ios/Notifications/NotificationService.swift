@@ -36,8 +36,7 @@ final class NotificationService: UNNotificationServiceExtension {
         content.categoryIdentifier = ask.category
         let show = Show(content: content, handler: contentHandler)
         Task {
-            await NoticeCategories.add(ask)
-            show.run()
+            show.run(buttons: await NoticeCategories.add(ask))
         }
     }
 }
@@ -46,10 +45,14 @@ final class NotificationService: UNNotificationServiceExtension {
 /// that registers its buttons. Nothing else touches the content after this,
 /// and iOS takes the handler's one call from any thread.
 private struct Show: @unchecked Sendable {
-    let content: UNNotificationContent
+    let content: UNMutableNotificationContent
     let handler: (UNNotificationContent) -> Void
 
-    func run() { handler(content) }
+    /// Without its buttons the notice shows plain; a tap still opens the session.
+    func run(buttons: Bool) {
+        if !buttons { content.categoryIdentifier = "" }
+        handler(content)
+    }
 }
 
 /// The notification categories that hold a notice's buttons. iOS takes only
@@ -60,21 +63,33 @@ enum NoticeCategories {
     /// one set of buttons; questions bring their own.
     static let most = 24
 
-    static func add(_ ask: NoticeAsk) async {
+    /// Tries for a moment when two notices write the set at once.
+    static let tries = 4
+
+    /// Whether the notice's buttons are registered. The set is read and
+    /// written whole, so a notice arriving at the same time can write over
+    /// this one's; reading it back shows that, and the write is tried again.
+    static func add(_ ask: NoticeAsk) async -> Bool {
         let center = UNUserNotificationCenter.current()
-        var all = await center.notificationCategories()
-        if all.contains(where: { $0.identifier == ask.category }) { return }
-        let ours = all.filter { $0.identifier.hasPrefix(NoticeAsk.categoryPrefix) }
-        if ours.count >= most {
-            // The system keeps no order; dropping any old set is the price of a bound.
-            for old in ours.prefix(ours.count - most + 1) { all.remove(old) }
+        for _ in 0..<tries {
+            var all = await center.notificationCategories()
+            if all.contains(where: { $0.identifier == ask.category }) { return true }
+            let ours = all.filter { $0.identifier.hasPrefix(NoticeAsk.categoryPrefix) }
+            if ours.count >= most {
+                // The system keeps no order; dropping any old set is the price of a bound.
+                for old in ours.prefix(ours.count - most + 1) { all.remove(old) }
+            }
+            all.insert(UNNotificationCategory(identifier: ask.category, actions: ask.actions.map(action),
+                                              intentIdentifiers: [], options: []))
+            center.setNotificationCategories(all)
+            // The set is written in the background; reading it back waits for
+            // it, so the notice doesn't show before its buttons exist.
+            if await center.notificationCategories().contains(where: { $0.identifier == ask.category }) {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(Int.random(in: 20...120)))
         }
-        all.insert(UNNotificationCategory(identifier: ask.category, actions: ask.actions.map(action),
-                                          intentIdentifiers: [], options: []))
-        center.setNotificationCategories(all)
-        // The set is written in the background; reading it back waits for it,
-        // so the notice doesn't show before its buttons exist.
-        _ = await center.notificationCategories()
+        return false
     }
 
     static func action(_ a: NoticeAsk.Action) -> UNNotificationAction {

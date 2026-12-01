@@ -94,10 +94,10 @@ final class NoticeReply {
         guard !AppModel.isDemoLaunch, let token = model.keeper.token else {
             return .notSent("Not sent: sign in to Arakun again.")
         }
-        var machines = model.machines
-        if machines.isEmpty {
-            machines = (try? await model.keeper.call { c, t in try await c.machines(session: t) }) ?? []
-        }
+        // The app's list may be hours old after a wake in the background; a
+        // computer it shows offline may hold the session now.
+        let machines = (try? await model.keeper.call { c, t in try await c.machines(session: t) })
+            ?? model.machines
         let last = model.lastMachine
         let online = machines.filter(\.online)
         let order = online.filter { $0.label == last } + online.filter { $0.label != last }
