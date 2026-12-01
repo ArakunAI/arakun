@@ -4,7 +4,7 @@
 //! (fr sizes in raw LayoutUnits with the fractional leftover carried along) and
 //! StretchAutoTracks; items placed by auto-placement and aligned in their areas.
 
-use super::flex::{Align, parse_align};
+use super::flex::{Align, Dist, initial_offset, parse_align, parse_content};
 use super::tree::Kind;
 use super::{Ctx, Frag, Lu, Space, bp, len_lu, margins};
 use crate::style::Track;
@@ -771,6 +771,27 @@ fn offsets(sets: &[Set], gutter: Lu, start: Lu) -> Vec<Lu> {
     v
 }
 
+/// The content-distribution start offset and the gutter it widens to (justify-content
+/// and align-content over the tracks, as ComputeContentDistribution does): free space
+/// shifts or spreads the tracks instead of piling up after the last one.
+fn content_offsets(v: Option<&str>, free: Lu, sets: &[Set], gap: Lu) -> (Lu, Lu) {
+    let n: usize = sets.iter().map(|s| s.count).sum();
+    let d = parse_content(v);
+    let start = initial_offset(d, free, n, false);
+    let n = n as i32;
+    let between = if free > Lu(0) {
+        match d.0 {
+            Dist::Between if n > 1 => free / (n - 1),
+            Dist::Around if n > 0 => free / n,
+            Dist::Evenly => free / (n + 1),
+            _ => Lu(0),
+        }
+    } else {
+        Lu(0)
+    };
+    (start, gap + between)
+}
+
 fn self_align(v: Option<&str>, fallback: Option<&str>) -> Option<Align> {
     let v = v.filter(|v| *v != "auto").or(fallback).unwrap_or("normal");
     if v == "normal" || v == "legacy" {
@@ -800,10 +821,16 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         Constraint::Layout,
         col_gap,
     );
-    let col_off = offsets(&csets, col_gap, Lu(0));
+    let (col_start, col_gutter) = content_offsets(
+        s.justify_content.as_deref(),
+        inner_w - total_size(&csets, col_gap),
+        &csets,
+        col_gap,
+    );
+    let col_off = offsets(&csets, col_gutter, col_start);
     let area_w = |k: usize| -> (Lu, Lu) {
         let (a, b) = (cspans[2 * k], cspans[2 * k + 1]);
-        (col_off[a], col_off[b] - col_gap - col_off[a])
+        (col_off[a], col_off[b] - col_gutter - col_off[a])
     };
     // rows: contributions are the items' block sizes at their column widths
     let row_spans_lines: Vec<(usize, usize)> = items.iter().map(|i| i.row).collect();
@@ -838,18 +865,62 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     let h = ctx.block_size(n, space, content_h, bpad);
     let mut frag = Frag::new(n, w, h);
     frag.intrinsic_h = content_h + bpad.v();
-    let row_off = offsets(&rsets, row_gap, Lu(0));
-    for (k, it) in items.iter().enumerate() {
+    let (row_start, row_gutter) = content_offsets(
+        s.align_content.as_deref(),
+        h - bpad.v() - content_h,
+        &rsets,
+        row_gap,
+    );
+    let row_off = offsets(&rsets, row_gutter, row_start);
+    let area = |k: usize| {
         let (ax, aw) = area_w(k);
         let (ra, rb) = rspans[k];
-        let ay = row_off[ra];
-        let ah = row_off[rb] - row_gap - row_off[ra];
+        (ax, aw, row_off[ra], row_off[rb] - row_gutter - row_off[ra])
+    };
+    // baseline-sharing groups: items aligned to their first baseline in the same start
+    // row share the largest ascent, to their last baseline in the same end row the
+    // largest descent
+    let mut shared: std::collections::HashMap<(usize, bool), Lu> = Default::default();
+    for (k, it) in items.iter().enumerate() {
+        let cs = ctx.style(it.node);
+        let last = match self_align(cs.align_self.as_deref(), s.align_items.as_deref()) {
+            Some(Align::Baseline) => false,
+            Some(Align::LastBaseline) => true,
+            _ => continue,
+        };
+        let (_, aw, _, ah) = area(k);
+        let sp = item_space(ctx, n, it.node, aw, Some(ah), Some(ah));
+        let f = ctx.layout(it.node, &sp).frag;
+        let m = margins(cs, aw);
+        let (key, v) = if last {
+            let lb = f.last_baseline.unwrap_or(f.h);
+            (rspans[k].1, f.h - lb + m.bottom)
+        } else {
+            (rspans[k].0, m.top + f.first_baseline.unwrap_or(f.h))
+        };
+        let e = shared.entry((key, last)).or_insert(v);
+        *e = (*e).max(v);
+    }
+    for (k, it) in items.iter().enumerate() {
+        let (ax, aw, ay, ah) = area(k);
         let sp = item_space(ctx, n, it.node, aw, Some(ah), Some(ah));
         let mut f = ctx.layout(it.node, &sp).frag;
         let cs = ctx.style(it.node);
         let m = margins(cs, aw);
         let js = self_align(cs.justify_self.as_deref(), s.justify_items.as_deref());
         let al = self_align(cs.align_self.as_deref(), s.align_items.as_deref());
+        let auto_v = cs.margin[0] == Len::Auto || cs.margin[2] == Len::Auto;
+        let baseline_y = match al {
+            Some(Align::Baseline) if !auto_v => {
+                let asc = m.top + f.first_baseline.unwrap_or(f.h);
+                Some(m.top + shared[&(rspans[k].0, false)] - asc)
+            }
+            Some(Align::LastBaseline) if !auto_v => {
+                let desc = f.h - f.last_baseline.unwrap_or(f.h) + m.bottom;
+                Some(ah - m.bottom - f.h - (shared[&(rspans[k].1, true)] - desc))
+            }
+            _ => None,
+        };
         let off = |a: Option<Align>,
                    area: Lu,
                    size: Lu,
@@ -881,15 +952,17 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                 cs.margin[1] == Len::Auto,
             );
         let y = ay
-            + off(
-                al,
-                ah,
-                f.h,
-                m.top,
-                m.bottom,
-                cs.margin[0] == Len::Auto,
-                cs.margin[2] == Len::Auto,
-            );
+            + baseline_y.unwrap_or_else(|| {
+                off(
+                    al,
+                    ah,
+                    f.h,
+                    m.top,
+                    m.bottom,
+                    cs.margin[0] == Len::Auto,
+                    cs.margin[2] == Len::Auto,
+                )
+            });
         if k == 0 {
             frag.first_baseline = Some(bpad.top + y + f.first_baseline.unwrap_or(f.h));
         }
@@ -963,4 +1036,48 @@ fn areas_size(s: &crate::style::Computed) -> (usize, usize) {
     s.grid_areas
         .as_ref()
         .map_or((0, 0), |a| (a.first().map_or(0, |r| r.len()), a.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{geometry_of, rect};
+
+    #[test]
+    fn content_alignment_moves_the_tracks() {
+        let grid = |css: &str| {
+            let geo = geometry_of(
+                &format!(
+                    r#"<body style="margin:0"><div style="display:grid;width:500px;height:300px;
+                    grid-template-columns:100px 100px;grid-template-rows:50px;{css}">
+                    <p style="margin:0"></p><p style="margin:0"></p></div>"#
+                ),
+                800,
+                600,
+            );
+            (rect(&geo, "p", 0), rect(&geo, "p", 1))
+        };
+        let (a, b) = grid("justify-content:center;align-content:end");
+        assert_eq!((a[0], a[1], b[0]), (150., 250., 250.));
+        let (a, b) = grid("justify-content:space-between");
+        assert_eq!((a[0], b[0]), (0., 400.));
+        let (a, b) = grid("justify-content:space-evenly;column-gap:10px");
+        // 290px over three spaces, in LayoutUnits
+        assert_eq!((a[0], b[0]), (96.65625, 303.3125));
+    }
+
+    #[test]
+    fn baseline_items_share_a_baseline() {
+        let geo = geometry_of(
+            r#"<body style="margin:0"><div style="display:grid;grid-template-columns:100px 100px;
+            align-items:baseline;line-height:20px">
+            <p style="margin:0">a</p><p style="margin:0;padding-top:30px">b</p>
+            </div>"#,
+            800,
+            600,
+        );
+        let (a, b) = (rect(&geo, "p", 0), rect(&geo, "p", 1));
+        // the first item moves down by the second's padding
+        assert_eq!(a[1], 30.);
+        assert_eq!(b[1], 0.);
+    }
 }
