@@ -38,8 +38,8 @@ test/              Vitest in the Workers runtime
 ## API
 
 Every route but `GET /assets/…` needs `Authorization: Bearer <Arakun session>` from an
-account on the allowlist. JSON in and out, compact. Errors are
-`{"error":{"code","message",…}}`.
+account with the `canvas` flag or on the allowlist (see [Who gets in](#who-gets-in)). JSON
+in and out, compact. Errors are `{"error":{"code","message",…}}`.
 
 | Route                                                                 | What it does                                                                                                         |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -49,15 +49,15 @@ account on the allowlist. JSON in and out, compact. Errors are
 | `DELETE /canvases/:id`                                                | owner only; deletes it for good after a last snapshot (see below)                                                    |
 | `GET /canvases/:id/frames?ids=a,b,…`                                  | up to 100 frames' sources at once: `{frames:[{id, kind, rev, source}]}`; unknown ids are left out                    |
 | `GET /canvases/:id/components/:idOrName`                              | a component with its source, signature, description, usage, code and frame                                           |
-| `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; 409 on conflict, 422 on any other bad op (with its `index`) |
+| `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; 409 on conflict, 404 when an op names a missing frame, page or component, 410 while the canvas is being deleted, 422 on any other bad op (with its `index`) |
 | `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                                                |
 | `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                                     |
-| `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2                                                                                      |
-| `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML                                                               |
+| `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2; no body is an unlabelled one, a body that is not `{label?}` is a 400               |
+| `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML; 409 `ambiguous` (with the canvases) when, without `canvas`, the id is in more than one |
 | `POST /assets[?name=N]`                                               | upload the body with its `Content-Type`; `{hash, path, url, type, bytes, deduped}`                                   |
 | `GET /assets/:sha256[.ext]`                                           | the file; no session, immutable                                                                                      |
 | `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` (with the canvases) while any canvas mentions the hash                               |
-| `POST /import` `{bundle, replace?}` / `{append: id, bundle:{frames}}` | load a canvas (see `src/bundle.ts`)                                                                                  |
+| `POST /import` `{bundle, replace?}` / `{append: id, bundle:{frames}}` | load a canvas (see `src/bundle.ts`); at most 32 MiB and 2000 frames a request, more goes in `append` parts       |
 
 ### Deleting
 
@@ -85,14 +85,20 @@ ids, z and positions filled in), so a client that replays them with `model.apply
 server's state. A `patch_html` sent with a `base` seq is refused with `conflict` (and the
 frame's current HTML and rev) when another client changed that frame after `base`; the
 client redoes its edits on that HTML. Edits from the same client never conflict with each
-other, and an op without `base` only needs its finds to match.
+other, nor do earlier ops in the same batch; a sender without a `client` id has only its
+batch as its own. An op without `base` only needs its finds to match.
+
+`lock` guards against slips, as in other design tools: the app does not drag or resize a
+locked frame. The backend does not refuse ops on it, so an agent or `arakun canvas` that
+means to change one still can.
 
 ## Who gets in
 
 Every route but `GET /assets/…` needs `Authorization: Bearer <Arakun session>`, the
 session the app keeps from signing in to the cloud Worker. In production the Worker
 checks it with the cloud Worker's `GET /me`, through the `ACCOUNT` service binding.
-Being signed in is not enough: the account gets in only with one of
+Being signed in is not enough. An account the operator blocked (`/me` says
+`blocked: true`) is refused with 403 `blocked`; any other gets in only with one of
 
 - the `canvas` flag on the cloud Worker, which an operator grants like any other
   (`PUT /admin/users/<account_id>/flags/canvas`, or the admin panel; see "Granting
