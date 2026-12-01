@@ -239,8 +239,22 @@ pub struct LineComment {
 }
 
 /// One review of commit `sha` that carries `comments`, each on its line.
-/// The body is JSON on stdin: the comments are a list, which `-f` can't say.
 fn line_review_cmd(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<Cmd, Problem> {
+    if comments.is_empty() {
+        return Err(invalid("Write something first."));
+    }
+    comment_review_cmd(item, sha, "", comments)
+}
+
+/// A comment review of commit `sha`: its text, and `comments` each on its
+/// line. The body is JSON on stdin: the comments are a list, which `-f`
+/// can't say.
+fn comment_review_cmd(
+    item: &ItemRef,
+    sha: &str,
+    text: &str,
+    comments: &[LineComment],
+) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
         return Err(invalid("Not a repository name."));
@@ -250,7 +264,8 @@ fn line_review_cmd(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Resul
             "Arakun doesn't know which commit these lines are of; reload the diff.",
         ));
     }
-    if comments.is_empty() || comments.iter().any(|c| c.body.trim().is_empty()) {
+    let nothing = text.trim().is_empty() && comments.is_empty();
+    if nothing || comments.iter().any(|c| c.body.trim().is_empty()) {
         return Err(invalid("Write something first."));
     }
     let list: Vec<Value> = comments
@@ -264,7 +279,10 @@ fn line_review_cmd(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Resul
             })
         })
         .collect();
-    let body = serde_json::json!({"event": "COMMENT", "commit_id": sha, "comments": list});
+    let mut body = serde_json::json!({"event": "COMMENT", "commit_id": sha, "comments": list});
+    if !text.trim().is_empty() {
+        body["body"] = text.into();
+    }
     let path = format!("repos/{}/pulls/{}/reviews", item.repo, item.number);
     Ok(Cmd {
         args: strings(&[
@@ -416,6 +434,30 @@ pub fn set_thread_resolved(node: &str, resolve: bool) -> Result<(), Problem> {
 /// Sends the comments written on lines of commit `sha` as one review.
 pub fn review_lines(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<(), Problem> {
     act(line_review_cmd(item, sha, comments)).map(|_| ())
+}
+
+/// Posts a review as a comment, never as an approval or a request for
+/// changes: what a person sends from Linear. `comments` go on their lines of
+/// commit `sha`. GitHub refuses the whole review when one line is not in the
+/// diff, so it then goes again as the text alone. Gives how many comments
+/// went on their lines.
+pub fn post_as_comment(
+    item: &ItemRef,
+    body: &str,
+    sha: &str,
+    comments: &[LineComment],
+) -> Result<usize, Problem> {
+    if !comments.is_empty()
+        && is_sha(sha)
+        && act(comment_review_cmd(item, sha, body, comments)).is_ok()
+    {
+        return Ok(comments.len());
+    }
+    if is_sha(sha) {
+        review_at(item, Verdict::Comment, body, sha).map(|_| 0)
+    } else {
+        review(item, Verdict::Comment, body, sha).map(|_| 0)
+    }
 }
 
 /// Merges only if the head is still `head`, the commit the user saw.
@@ -652,6 +694,29 @@ mod tests {
         assert!(line_review_cmd(&pr, "abc", &comments).is_err());
         assert!(line_review_cmd(&pr, SHA, &[line("a", 1, false, " ")]).is_err());
         assert!(line_review_cmd(&item(ItemKind::Issue), SHA, &comments).is_err());
+    }
+
+    #[test]
+    fn a_comment_review_carries_its_text_and_its_lines() {
+        let pr = item(ItemKind::Pull);
+        let on_line = LineComment {
+            path: "src/a.rs".into(),
+            line: 12,
+            left: false,
+            body: "Hold the lock less.".into(),
+        };
+        let cmd =
+            comment_review_cmd(&pr, SHA, "Looks fine.", std::slice::from_ref(&on_line)).unwrap();
+        let sent: Value = serde_json::from_str(cmd.stdin.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            sent,
+            serde_json::json!({"event": "COMMENT", "commit_id": SHA, "body": "Looks fine.",
+                "comments": [{"path": "src/a.rs", "line": 12, "side": "RIGHT",
+                "body": "Hold the lock less."}]})
+        );
+        // The text alone is a review too; nothing at all is not.
+        assert!(comment_review_cmd(&pr, SHA, "Looks fine.", &[]).is_ok());
+        assert!(comment_review_cmd(&pr, SHA, " ", &[]).is_err());
     }
 
     #[test]

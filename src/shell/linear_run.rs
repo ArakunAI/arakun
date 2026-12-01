@@ -363,6 +363,7 @@ impl Shell {
                 guidance: start.guidance.clone(),
                 picked: start.repository.clone(),
                 remember: None,
+                reviewed_head: None,
             },
             slots,
         );
@@ -689,8 +690,12 @@ impl Shell {
         {
             settings.settle_in(env);
         }
-        let title = prompt::title(&detail).into();
         let asked = prepared.as_ref().map_or(Task::Issue, |p| p.task);
+        let title = match asked {
+            Task::Review => format!("Review: {}", prompt::title(&detail)).into(),
+            _ => prompt::title(&detail).into(),
+        };
+        let head = prepared.as_ref().and_then(|p| p.head.clone());
         let text = match prepared {
             Some(p) => p.prompt,
             None => prompt::delegated(&detail, &start.guidance, &files, start.pr.as_ref()),
@@ -709,6 +714,7 @@ impl Shell {
             run.state = RunState::Running;
             // In the first prompt now: no need to hold Linear's text longer.
             run.guidance = Vec::new();
+            run.reviewed_head = head;
         }
         self.linear_save();
         self.linear_watch(cx);

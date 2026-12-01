@@ -148,6 +148,10 @@ pub struct Run {
     /// never reaches the session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remember: Option<Remember>,
+    /// The commit the branch was on when a review from Linear began. The
+    /// session only reads, so the branch must still be there when a turn ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_head: Option<String>,
 }
 
 /// The progress of a run that Linear last heard.
@@ -215,6 +219,7 @@ impl std::fmt::Debug for Run {
             .field("kept", &self.kept.len())
             .field("comment", &self.comment)
             .field("guidance", &self.guidance.len())
+            .field("reviewed_head", &self.reviewed_head)
             .finish()
     }
 }
@@ -879,6 +884,7 @@ mod tests {
             guidance: Vec::new(),
             picked: None,
             remember: None,
+            reviewed_head: None,
         }
     }
 

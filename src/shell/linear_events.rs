@@ -76,6 +76,7 @@ impl Shell {
         let session_pr = t.meta().pr.clone();
         if matches!(event, Event::Finished(_)) {
             self.linear_link(id, session_pr.as_deref(), cx);
+            self.linear_check_head(id, cx);
         }
         let Some(run) = self.linear_runs.by_session(id) else {
             return;
