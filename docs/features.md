@@ -134,6 +134,11 @@ copy of it, rename it back, and start a version that can read it.
   Each project gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…" in
   the project's menu lets you draw it pixel by pixel (mirrored or not), shuffle a new
   one, start from a classic drawing, or change its color.
+- **Order your projects.** Drag a project in the sidebar to another place: in the
+  Projects list, on its heading in the session tree, or on its tile when the sidebar
+  is folded. A line shows where it lands. "Move up" and "Move down" in the project's
+  menu do the same from the keyboard. Every list of projects shows this order, and a
+  server's projects keep their place when the server connects again.
 - **Branch names from the task.** A new environment starts on a random branch name
   (`env/brave-otter`); after the first prompt, a small model names it after the task
   (`fix/terminal-tab-name`) and Arakun renames the branch. The folder keeps its name. By
