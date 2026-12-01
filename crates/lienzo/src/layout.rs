@@ -66,7 +66,7 @@ fn content_string(v: &str) -> Option<String> {
     while !rest.is_empty() {
         let c = rest.chars().next().unwrap();
         if c == '"' || c == '\'' {
-            let end = rest[1..].find(c)? + 1;
+            let end = crate::layout2::tree::closing_quote(&rest[1..], c)? + 1;
             out.push_str(&unescape(&rest[1..end]));
             rest = rest[end + 1..].trim_start();
         } else if let Some(i) = rest.find(|ch: char| ch.is_whitespace()) {

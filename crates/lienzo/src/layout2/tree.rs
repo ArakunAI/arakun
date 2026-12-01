@@ -100,7 +100,7 @@ fn content_string(
     while !rest.is_empty() {
         let c = rest.chars().next().unwrap();
         if c == '"' || c == '\'' {
-            let end = rest[1..].find(c)? + 1;
+            let end = closing_quote(&rest[1..], c)? + 1;
             out.push_str(&unescape(&rest[1..end]));
             rest = rest[end + 1..].trim_start();
             continue;
@@ -125,6 +125,19 @@ fn content_string(
         rest = rest[end..].trim_start();
     }
     Some(out)
+}
+
+/// The byte offset of the first `quote` in `s` that a backslash doesn't escape.
+pub(crate) fn closing_quote(s: &str, quote: char) -> Option<usize> {
+    let mut chars = s.char_indices();
+    while let Some((i, c)) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if c == quote {
+            return Some(i);
+        }
+    }
+    None
 }
 
 fn unescape(s: &str) -> String {
@@ -880,4 +893,20 @@ pub fn element_children<'b>(e: ElementRef<'b>) -> Vec<ElementRef<'b>> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escaped_quotes_stay_in_generated_content() {
+        let st = Computed::root();
+        let counters = HashMap::new();
+        let v = r#""say \"hi\" \\" 'it\'s'"#;
+        assert_eq!(
+            content_string(v, &st, "", &counters).as_deref(),
+            Some(r#"say "hi" \it's"#)
+        );
+    }
 }
