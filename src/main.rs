@@ -62,6 +62,8 @@ mod http;
 mod idle;
 mod island_host;
 mod keymap;
+#[cfg(test)]
+mod l10n_lint;
 #[cfg(feature = "coderlabs")]
 mod lab;
 mod linear;

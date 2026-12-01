@@ -31,7 +31,7 @@ const PASS_THROUGH: &[&str] = &["when", "when_some", "when_none", "when_else", "
 /// `text` with comments, strings and char literals blanked to spaces, the
 /// same length and with the same line breaks, so a byte offset in it is one
 /// in `text`: `"(x"` is not a paren, and `// .role(` is not a role.
-fn blank(text: &str) -> Vec<u8> {
+pub(crate) fn blank(text: &str) -> Vec<u8> {
     let b = text.as_bytes();
     let mut out = b.to_vec();
     let mut i = 0;
@@ -483,7 +483,7 @@ fn roleless(text: &str, makers: &HashSet<String>) -> Vec<usize> {
     out
 }
 
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = entry.path();
         if p.is_dir() {
