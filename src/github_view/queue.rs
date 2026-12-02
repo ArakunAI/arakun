@@ -9,6 +9,7 @@ use gpui::{
 
 use super::GitHubView;
 use crate::github::GitHub;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _, icon};
 use std::collections::BTreeSet;
@@ -25,9 +26,9 @@ impl GitHubView {
         let ids: BTreeSet<String> = to_mark.iter().cloned().collect();
         let armed = can_mark && self.confirm_all.as_ref() == Some(&ids);
         let mark_label = if armed {
-            format!("Mark {} read? GitHub can't undo it", to_mark.len())
+            t!("github-queue-mark-read-confirm", count = to_mark.len())
         } else {
-            format!("Mark all {} read", to_mark.len())
+            t!("github-queue-mark-all-read", count = to_mark.len())
         };
         let watch = g.watch().to_vec();
         let mut chips = div()
@@ -41,45 +42,59 @@ impl GitHubView {
             chips = chips.child(
                 ui::chip(("gh-watch", i), entry, false)
                     .child(icon("cancel01", 10.).text_color(theme::text_subtle()))
-                    .tooltip(ui::tip("Stop notices for this"))
+                    .tooltip(ui::tip_text(t!("github-queue-stop-notices")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.github.update(cx, |g, cx| g.remove_watch(&name, cx));
                     })),
             );
         }
         ui::menu_panel("gh-menu-panel", 300.)
-            .child(ui::menu_item("gh-refresh", "refresh01", "Refresh", false, true).on_click(cx.listener(|this, _, _, cx| {
-                this.menu_at = None;
-                this.refresh(cx);
-                cx.notify();
-            })))
             .child(
-                ui::menu_item("gh-mark-all", "tick-double02", mark_label, armed, can_mark).when(can_mark, |d| {
-                    d.on_click(cx.listener(move |this, _, _, cx| {
-                        if this.confirm_all.as_ref() != Some(&ids) {
-                            this.confirm_all = Some(ids.clone());
-                            cx.notify();
-                            return;
-                        }
-                        this.confirm_all = None;
-                        this.menu_at = None;
-                        let ids = to_mark.clone();
-                        this.github.update(cx, |g, cx| g.mark_all_read(ids, cx));
-                    }))
-                }),
+                ui::menu_item(
+                    "gh-refresh",
+                    "refresh01",
+                    t!("github-queue-refresh"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.menu_at = None;
+                    this.refresh(cx);
+                    cx.notify();
+                })),
+            )
+            .child(
+                ui::menu_item("gh-mark-all", "tick-double02", mark_label, armed, can_mark).when(
+                    can_mark,
+                    |d| {
+                        d.on_click(cx.listener(move |this, _, _, cx| {
+                            if this.confirm_all.as_ref() != Some(&ids) {
+                                this.confirm_all = Some(ids.clone());
+                                cx.notify();
+                                return;
+                            }
+                            this.confirm_all = None;
+                            this.menu_at = None;
+                            let ids = to_mark.clone();
+                            this.github.update(cx, |g, cx| g.mark_all_read(ids, cx));
+                        }))
+                    },
+                ),
             )
             .child({
                 let p = self.pilot.read(cx);
                 let label = if p.config().is_some() || p.config_problem().is_some() {
-                    "arakun-pilot settings…"
+                    t!("github-queue-pilot-settings")
                 } else {
-                    "Connect arakun-pilot…"
+                    t!("github-queue-pilot-connect")
                 };
-                ui::menu_item("gh-pilot", "link01", label, false, true).on_click(cx.listener(|this, _, _, cx| {
-                    this.menu_at = None;
-                    cx.emit(super::GitHubViewEvent::ConnectPilot);
-                    cx.notify();
-                }))
+                ui::menu_item("gh-pilot", "link01", label, false, true).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.menu_at = None;
+                        cx.emit(super::GitHubViewEvent::ConnectPilot);
+                        cx.notify();
+                    },
+                ))
             })
             // How pilot is doing, under its row: a quiet empty board and a
             // Worker that refuses the token look the same otherwise.
@@ -91,19 +106,23 @@ impl GitHubView {
                         .pb(crate::ui::sp(4.))
                         .line_clamp(2)
                         .ty(Type::Caption)
-                        .text_color(if bad { theme::error().into() } else { theme::text_subtle() })
+                        .text_color(if bad {
+                            theme::error().into()
+                        } else {
+                            theme::text_subtle()
+                        })
                         .child(text),
                 )
             })
             .child(ui::menu_divider())
-            .child(ui::menu_heading("Notices"))
+            .child(ui::menu_heading(&t!("github-queue-notices")))
             .child(
                 div()
                     .px(crate::ui::sp(8.))
                     .pb(crate::ui::sp(6.))
                     .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child("Review requests, mentions and assignments always send you a notice. Add an organization or a repository to get notices for everything there."),
+                    .child(t!("github-queue-notices-hint")),
             )
             .child(chips)
             .child(
@@ -129,12 +148,26 @@ impl GitHubView {
                             .child(self.watch_input.clone()),
                     )
                     .child(
-                        ui::button("gh-watch-add", "Add", ui::ButtonKind::Outline, true)
-                            .h(px(ui::CONTROL_H))
-                            .on_click(cx.listener(|this, _, _, cx| this.add_watch(cx))),
+                        ui::button(
+                            "gh-watch-add",
+                            t!("github-queue-watch-add"),
+                            ui::ButtonKind::Outline,
+                            true,
+                        )
+                        .h(px(ui::CONTROL_H))
+                        .on_click(cx.listener(|this, _, _, cx| this.add_watch(cx))),
                     ),
             )
-            .when_some(self.watch_note, |d, note| d.child(div().px(crate::ui::sp(8.)).pb(crate::ui::sp(4.)).ty(Type::Caption).text_color(theme::error()).child(note)))
+            .when_some(self.watch_note.clone(), |d, note| {
+                d.child(
+                    div()
+                        .px(crate::ui::sp(8.))
+                        .pb(crate::ui::sp(4.))
+                        .ty(Type::Caption)
+                        .text_color(theme::error())
+                        .child(note),
+                )
+            })
             .into_any_element()
     }
 }
@@ -196,7 +229,7 @@ impl GitHubView {
             ui::menu_item(
                 "gh-focus-all",
                 if focus.is_empty() { "tick02" } else { "github" },
-                "All repositories",
+                t!("github-queue-all-repositories"),
                 false,
                 true,
             )
@@ -208,7 +241,7 @@ impl GitHubView {
         if !owners.is_empty() {
             panel = panel
                 .child(ui::menu_divider())
-                .child(ui::menu_heading("Organizations"));
+                .child(ui::menu_heading(&t!("github-queue-organizations")));
             for (i, (name, n)) in owners.into_iter().enumerate() {
                 panel = panel.child(row(("gh-focus-owner", i), name, n, cx));
             }
@@ -225,7 +258,7 @@ impl GitHubView {
             }
             panel = panel
                 .child(ui::menu_divider())
-                .child(ui::menu_heading("Repositories"))
+                .child(ui::menu_heading(&t!("github-queue-repositories")))
                 .child(list);
         }
         panel
@@ -236,7 +269,7 @@ impl GitHubView {
                     .pb(crate::ui::sp(4.))
                     .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child("What is left out doesn't show, count or send a notice."),
+                    .child(t!("github-queue-focus-hint")),
             )
             .into_any_element()
     }

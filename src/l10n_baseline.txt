@@ -69,7 +69,6 @@ src/artifacts/ask.rs 7
 src/artifacts/mod.rs 1
 src/artifacts/server.rs 13
 src/artifacts_view.rs 40
-src/automations_view.rs 30
 src/background.rs 4
 src/canvas/client.rs 25
 src/canvas/element.rs 6
@@ -100,8 +99,6 @@ src/cloudflare/tail.rs 3
 src/crash.rs 3
 src/doop/mod.rs 31
 src/doop/oauth.rs 19
-src/doop_view.rs 18
-src/doop_view/accounts.rs 19
 src/env_name.rs 3
 src/flags.rs 5
 src/github/avatars.rs 3
@@ -118,16 +115,6 @@ src/github/pr/host.rs 1
 src/github/pr/review.rs 22
 src/github/pr/watch.rs 7
 src/github/queue.rs 30
-src/github_view/bandeja.rs 18
-src/github_view/connect.rs 22
-src/github_view/diff.rs 27
-src/github_view/item.rs 33
-src/github_view/mod.rs 58
-src/github_view/pilot.rs 22
-src/github_view/queue.rs 8
-src/github_view/sheet.rs 39
-src/github_view/threads.rs 20
-src/github_view/timeline.rs 23
 src/headless.rs 45
 src/headless/policy.rs 213
 src/http.rs 1
@@ -136,13 +123,7 @@ src/island_host/desktop.rs 2
 src/island_host/proto.rs 1
 src/keymap.rs 62
 src/linear/mod.rs 6
-src/linear_view.rs 9
-src/linear_view/accounts.rs 8
-src/linear_view/delegation.rs 34
-src/linear_view/list.rs 6
-src/linear_view/sheet.rs 5
 src/memory.rs 26
-src/memory_view.rs 10
 src/model.rs 3
 src/posthog/ask.rs 2
 src/posthog/defs.rs 1
