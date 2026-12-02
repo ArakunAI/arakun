@@ -70,10 +70,10 @@ impl EventEmitter<EventsEvent> for EventsTab {}
 
 impl EventsTab {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new("Search event definitions", cx));
-        let prop_key = cx.new(|cx| TextInput::new("key", cx).mono());
-        let prop_value = cx.new(|cx| TextInput::new("value", cx).mono());
-        let person = cx.new(|cx| TextInput::new("Person: email or distinct_id", cx));
+        let search = cx.new(|cx| TextInput::new(t!("posthog-events-search"), cx));
+        let prop_key = cx.new(|cx| TextInput::new(t!("posthog-events-prop-key"), cx).mono());
+        let prop_value = cx.new(|cx| TextInput::new(t!("posthog-events-prop-value"), cx).mono());
+        let person = cx.new(|cx| TextInput::new(t!("posthog-events-person-search"), cx));
         let subs = vec![
             cx.subscribe(&search, |this: &mut Self, _, e: &InputEvent, cx| match e {
                 InputEvent::Changed => cx.notify(),
@@ -428,8 +428,13 @@ fn filter_chip(id: usize, f: &PropFilter, cx: &mut Context<EventsTab>) -> AnyEle
         .text_color(theme::text())
         .child(format!("{} = {}", f.key, f.value))
         .child(
-            ui::icon_button(("ph-ev-chip-x", id), "cancel01", 12., "Remove")
-                .on_click(cx.listener(move |this, _, _, cx| this.remove_prop(id, cx))),
+            ui::icon_button(
+                ("ph-ev-chip-x", id),
+                "cancel01",
+                12.,
+                t!("posthog-events-remove-filter"),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.remove_prop(id, cx))),
         )
         .into_any_element()
 }
@@ -458,7 +463,7 @@ fn ticks(range: Range, now: u64) -> Vec<SharedString> {
     (0..5)
         .map(|i| {
             if i == 4 {
-                return "Now".into();
+                return t!("posthog-now");
             }
             let t = now.saturating_sub(span - span * i / 4);
             match range {
@@ -473,14 +478,19 @@ impl EventsTab {
     fn render_filters(&self, cx: &mut Context<Self>) -> AnyElement {
         let event = pill_button("ph-ev-pick")
             .child(icon("filter", 13.).text_color(theme::text_subtle()))
-            .child("Event")
+            .child(t!("posthog-events-event"))
             .child(
                 div()
                     .ty(Type::Mono)
                     .text_color(theme::text())
                     .max_w(px(240.))
                     .truncate()
-                    .child(self.filter.event.clone().unwrap_or("all events".into())),
+                    .child(
+                        self.filter
+                            .event
+                            .clone()
+                            .unwrap_or_else(|| t!("posthog-events-all-filter").to_string()),
+                    ),
             )
             .child(icon("unfold-more", 13.).text_color(theme::text_subtle()))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -490,7 +500,7 @@ impl EventsTab {
                     let total = this.defs.data.as_ref().map_or(0, |d| d.events.len());
                     this.search.update(cx, |i, cx| {
                         i.set_text("", cx);
-                        i.set_placeholder(format!("Search {total} event definitions"), cx);
+                        i.set_placeholder(t!("posthog-events-search-count", count = total), cx);
                     });
                     window.focus(&this.search.focus_handle(cx), cx);
                 }
@@ -523,14 +533,19 @@ impl EventsTab {
                         .child(self.prop_value.clone()),
                 )
                 .child(
-                    ui::button("ph-ev-prop-add", "Add", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.add_prop(cx))),
+                    ui::button(
+                        "ph-ev-prop-add",
+                        t!("posthog-events-prop-add"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.add_prop(cx))),
                 )
                 .into_any_element()
         } else {
             pill_button("ph-ev-prop")
                 .text_color(theme::text())
-                .child("+ Property")
+                .child(t!("posthog-events-add-prop"))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.adding = true;
                     this.picker = false;
@@ -596,7 +611,11 @@ impl EventsTab {
                 .flex_wrap()
                 .items_center()
                 .gap(ui::sp(6.))
-                .child(ui::text(Type::Caption, theme::text_faint(), "Keys"))
+                .child(ui::text(
+                    Type::Caption,
+                    theme::text_faint(),
+                    t!("posthog-events-keys"),
+                ))
                 .children(keys.into_iter().enumerate().map(|(i, k)| {
                     let pick = k.clone();
                     ui::chip(("ph-ev-key", i), k, false)
@@ -650,7 +669,11 @@ impl EventsTab {
             .overflow_y_scroll()
             .child(
                 row(usize::MAX, current.is_none())
-                    .child(ui::text(Type::Body, theme::text(), "All events"))
+                    .child(ui::text(
+                        Type::Body,
+                        theme::text(),
+                        t!("posthog-events-all"),
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| this.pick_event(None, cx))),
             );
         for (i, (name, volume, seen)) in events.into_iter().enumerate() {
@@ -706,28 +729,39 @@ impl EventsTab {
                     .pt(ui::sp(8.))
                     .pb(ui::sp(4.))
                     .child(div().w(px(14.)))
-                    .child(ui::text(Type::Caption, theme::text_faint(), "Event").flex_1())
                     .child(
-                        ui::text(Type::Caption, theme::text_faint(), "24 h")
+                        ui::text(
+                            Type::Caption,
+                            theme::text_faint(),
+                            t!("posthog-events-event"),
+                        )
+                        .flex_1(),
+                    )
+                    .child(
+                        ui::text(Type::Caption, theme::text_faint(), t!("posthog-events-24h"))
                             .w(px(70.))
                             .text_right(),
                     )
                     .child(
-                        ui::text(Type::Caption, theme::text_faint(), "Last seen")
-                            .w(px(80.))
-                            .text_right(),
+                        ui::text(
+                            Type::Caption,
+                            theme::text_faint(),
+                            t!("posthog-events-last-seen"),
+                        )
+                        .w(px(80.))
+                        .text_right(),
                     ),
             )
             .child(list)
             .when(self.defs.loading() && total == 0, |d| {
-                d.child(quiet("Reading the event definitions…").px(ui::sp(10.)))
+                d.child(quiet(t!("posthog-events-defs-reading")).px(ui::sp(10.)))
             })
             .when_some(missing, |d, scope| {
                 d.child(
                     ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        format!("Only events from the last 24 hours: the key lacks {scope}."),
+                        t!("posthog-events-defs-missing", scope = scope),
                     )
                     .px(ui::sp(10.))
                     .py(ui::sp(6.)),
@@ -752,7 +786,11 @@ impl EventsTab {
                     .w(px(160.))
                     .flex_none()
                     .pb(ui::sp(20.))
-                    .child(ui::text(Type::Body, theme::text_muted(), "Matching events"))
+                    .child(ui::text(
+                        Type::Body,
+                        theme::text_muted(),
+                        t!("posthog-events-matching"),
+                    ))
                     .child(ui::text(
                         Type::Subtitle,
                         theme::text(),
@@ -788,9 +826,8 @@ impl EventsTab {
         } else {
             self.keys.clone()
         };
-        let head = |t: &str| {
-            ui::text(Type::Label, theme::text_subtle(), t.to_string())
-                .font_weight(gpui::FontWeight::NORMAL)
+        let head = |t: SharedString| {
+            ui::text(Type::Label, theme::text_subtle(), t).font_weight(gpui::FontWeight::NORMAL)
         };
         let header = div()
             .flex()
@@ -800,13 +837,24 @@ impl EventsTab {
             .px(ui::sp(16.))
             .border_b_1()
             .border_color(theme::border_subtle())
-            .child(head("Time").w(px(TIME_W)).flex_none())
-            .child(head("Event").w(px(EVENT_W)).flex_shrink_0())
-            .child(head("Person").flex_1().min_w(px(PERSON_MIN_W)))
-            .children(
-                keys.iter()
-                    .map(|k| head(k).flex_1().min_w_0().max_w(px(KEY_W)).truncate()),
-            );
+            .child(head(t!("posthog-events-time")).w(px(TIME_W)).flex_none())
+            .child(
+                head(t!("posthog-events-event"))
+                    .w(px(EVENT_W))
+                    .flex_shrink_0(),
+            )
+            .child(
+                head(t!("posthog-events-person"))
+                    .flex_1()
+                    .min_w(px(PERSON_MIN_W)),
+            )
+            .children(keys.iter().map(|k| {
+                head(k.clone().into())
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(px(KEY_W))
+                    .truncate()
+            }));
         let mut rows = div().flex().flex_col();
         for (i, e) in self.events.iter().enumerate() {
             let on = self.selected == Some(i);
@@ -892,12 +940,12 @@ impl EventsTab {
                 Type::Body,
                 theme::text_subtle(),
                 if self.events.is_empty() {
-                    "No events match.".to_string()
+                    t!("posthog-events-none")
                 } else {
-                    format!(
-                        "Showing {} of {}, newest first",
-                        ev::group_digits(self.events.len() as u64),
-                        ev::group_digits(total.max(self.events.len() as u64))
+                    t!(
+                        "posthog-events-showing",
+                        shown = ev::group_digits(self.events.len() as u64),
+                        total = ev::group_digits(total.max(self.events.len() as u64))
                     )
                 },
             ))
@@ -912,9 +960,9 @@ impl EventsTab {
                     ui::button(
                         "ph-ev-more",
                         if self.loading_more {
-                            "Loading…"
+                            t!("posthog-loading-more")
                         } else {
-                            "Load 50 more"
+                            t!("posthog-events-load-more", count = PAGE)
                         },
                         ButtonKind::Outline,
                         !self.loading_more,
@@ -938,7 +986,7 @@ impl EventsTab {
     fn render_drawer(&self, e: &Event, cx: &mut Context<Self>) -> AnyElement {
         let (own, session) = ev::groups(e);
         let person = ev::person_rows(e);
-        let group = |title: String| {
+        let group = |title: SharedString| {
             div()
                 .flex()
                 .items_center()
@@ -976,17 +1024,25 @@ impl EventsTab {
         let summary = {
             let names: Vec<&str> = person.iter().take(3).map(|r| r.0.as_str()).collect();
             match person.len() {
-                0 => "none".to_string(),
+                0 => t!("posthog-events-person-none").to_string(),
                 n if n <= 3 => names.join(", "),
-                n => format!("{} and {} more", names.join(", "), n - 3),
+                n => t!(
+                    "posthog-events-person-more",
+                    names = names.join(", "),
+                    count = n - 3
+                )
+                .to_string(),
             }
         };
         let mut body = div()
             .flex()
             .flex_col()
-            .child(group(format!("EVENT · {}", own.len())))
+            .child(group(t!("posthog-events-group-event", count = own.len())))
             .children(own.into_iter().map(|(k, v)| line(k, v)))
-            .child(group(format!("SESSION · {}", session.len())))
+            .child(group(t!(
+                "posthog-events-group-session",
+                count = session.len()
+            )))
             .children(session.into_iter().map(|(k, v)| line(k, v)));
         body = body.child(
             div()
@@ -1012,7 +1068,7 @@ impl EventsTab {
                 .child(ui::text(
                     Type::Overline,
                     theme::text_muted(),
-                    format!("PERSON · {}", person.len()),
+                    t!("posthog-events-group-person", count = person.len()),
                 ))
                 .when(!self.person_open, |d| {
                     d.child(ui::text(Type::Caption, theme::text_faint(), summary))
@@ -1102,9 +1158,9 @@ impl EventsTab {
                             "ph-ev-copy",
                             Some(if self.copied { "tick02" } else { "copy01" }),
                             if self.copied {
-                                "Copied"
+                                t!("posthog-events-copied")
                             } else {
-                                "Copy as JSON"
+                                t!("posthog-events-copy-json")
                             },
                             ButtonKind::Outline,
                             true,
@@ -1119,7 +1175,7 @@ impl EventsTab {
                         ui::button_with(
                             "ph-ev-person",
                             Some("user"),
-                            "Person",
+                            t!("posthog-events-person"),
                             ButtonKind::Outline,
                             !target.0.is_empty(),
                         )
@@ -1134,7 +1190,7 @@ impl EventsTab {
                         ui::button_with(
                             "ph-ev-replay",
                             Some("video01"),
-                            "Replay",
+                            t!("posthog-events-replay"),
                             ButtonKind::Outline,
                             session_id.is_some(),
                         )
@@ -1148,11 +1204,11 @@ impl EventsTab {
                         ui::button_with(
                             "ph-ev-ask",
                             Some("sparkles"),
-                            "Ask about this event",
+                            t!("posthog-events-ask"),
                             ButtonKind::Outline,
                             false,
                         )
-                        .tooltip(ui::tip("Comes with the Ask tab")),
+                        .tooltip(ui::tip_text(t!("posthog-ask-later"))),
                     ),
             )
             .child(
@@ -1178,12 +1234,11 @@ impl Render for EventsTab {
             return div()
                 .size_full()
                 .child(super::scope::missing_scope(
-                    "Events",
+                    Tab::Events,
                     scope,
                     &t.session.email,
                     &t.session.host,
                     &[],
-                    "Overview, Flags and Errors",
                     cx.listener(move |_, _, _, cx| cx.emit(EventsEvent::Open(url.clone()))),
                     cx.listener(|this, _, _, cx| {
                         this.error = None;
@@ -1198,16 +1253,13 @@ impl Render for EventsTab {
             Some(ApiError::RateLimited(until)) => Some(notice(
                 "clock01",
                 Tone::Info,
-                format!(
-                    "This account used its queries for the hour. Showing what was read; the tab reads again after {}.",
-                    posthog::clock(*until)
-                ),
+                t!("posthog-events-rate-limited", time = posthog::clock(*until)),
             )),
             Some(e) => Some(notice("alert-circle", Tone::Warning, e.message())),
             None => None,
         };
         let body: AnyElement = if self.loading && self.events.is_empty() {
-            ui::loading("Reading events…").into_any_element()
+            ui::loading(t!("posthog-events-reading")).into_any_element()
         } else {
             self.render_table(cx)
         };

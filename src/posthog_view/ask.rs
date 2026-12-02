@@ -16,7 +16,7 @@ pub(super) struct Ask {
 }
 impl Ask {
     pub(super) fn new(cx: &mut Context<Self>) -> Self {
-        let question = cx.new(|cx| TextInput::new("Ask about this project's metrics", cx));
+        let question = cx.new(|cx| TextInput::new(t!("posthog-ask-placeholder"), cx));
         let input = cx.subscribe(
             &question,
             |this: &mut Self, _, ev: &InputEvent, cx| match ev {
@@ -91,7 +91,10 @@ impl Ask {
                 self.pins = pins;
                 self.answer.error = None;
             }
-            Err(e) => self.answer.error = Some(format!("Could not save the pinned answers: {e}")),
+            Err(e) => {
+                self.answer.error =
+                    Some(t!("posthog-ask-pin-failed", error = e.to_string()).to_string())
+            }
         }
         cx.notify();
     }
@@ -105,7 +108,11 @@ impl Render for Ask {
             .child(div().flex_1().child(self.question.clone()));
         let submit = ui::button(
             "ph-ask-run",
-            if loading { "Asking…" } else { "Ask" },
+            if loading {
+                t!("posthog-ask-asking")
+            } else {
+                t!("posthog-ask-run")
+            },
             ButtonKind::Primary,
             enabled,
         )
@@ -126,12 +133,9 @@ impl Render for Ask {
                     .child(field)
                     .child(submit),
             )
-            .child(quiet(
-                "The question goes to PostHog AI in this project, not to a coding agent. \
-                 It counts against the hourly query budget.",
-            ));
+            .child(quiet(t!("posthog-ask-note")));
         if loading {
-            main = main.child(quiet("PostHog AI is writing and running a query…"));
+            main = main.child(quiet(t!("posthog-ask-loading")));
         }
         if let Some(e) = &self.answer.error {
             main = main.child(notice("alert-circle", Tone::Warning, e.clone()));
@@ -144,7 +148,7 @@ impl Render for Ask {
                 .child(quiet(crate::redact::text(&a.text).into_owned()));
             if !a.sql.is_empty() {
                 main = main
-                    .child(ui::heading("HogQL from PostHog"))
+                    .child(ui::heading(t!("posthog-ask-sql-heading")))
                     .child(ui::text(
                         Type::Mono,
                         theme::text_muted(),
@@ -155,7 +159,11 @@ impl Render for Ask {
                 div().flex().child(
                     ui::button(
                         "ph-ask-pin",
-                        if pinned { "Unpin answer" } else { "Pin answer" },
+                        if pinned {
+                            t!("posthog-ask-unpin")
+                        } else {
+                            t!("posthog-ask-pin")
+                        },
                         ButtonKind::Outline,
                         can_pin,
                     )
@@ -167,12 +175,12 @@ impl Render for Ask {
         }
         let mut side = div().flex().flex_col().w(px(240.)).gap(ui::sp(8.));
         for (id, label, answers) in [
-            ("ph-pin", "Pinned", &self.pins),
-            ("ph-history", "Asked before", &self.history),
+            ("ph-pin", t!("posthog-ask-pinned"), &self.pins),
+            ("ph-history", t!("posthog-ask-history"), &self.history),
         ] {
             side = side.child(ui::heading(label));
             if answers.is_empty() {
-                side = side.child(quiet("None yet."));
+                side = side.child(quiet(t!("posthog-ask-none")));
             }
             for (i, a) in answers.iter().enumerate() {
                 let a = a.clone();

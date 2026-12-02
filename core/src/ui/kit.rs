@@ -430,7 +430,7 @@ pub fn radio(on: bool) -> gpui::Div {
 /// shows (COST | TOKENS). `ui::segmented` is the larger one for page modes.
 pub fn toggle_group<T: Copy + PartialEq + 'static>(
     id: &'static str,
-    options: &[(T, &'static str)],
+    options: &[(T, impl Into<SharedString> + Clone)],
     current: T,
     mut on_pick: impl FnMut(gpui::Stateful<gpui::Div>, T) -> gpui::Stateful<gpui::Div>,
 ) -> gpui::Div {
@@ -446,10 +446,11 @@ pub fn toggle_group<T: Copy + PartialEq + 'static>(
         .bg(theme::fill_raised());
     for (i, (value, label)) in options.iter().enumerate() {
         let on = *value == current;
+        let label: SharedString = label.clone().into();
         let seg = div()
             .id((id, i))
             .role(Role::RadioButton)
-            .aria_label(*label)
+            .aria_label(label.clone())
             .aria_toggled(crate::ui::toggled(on))
             .px(crate::ui::sp(8.))
             .h(px(20.))

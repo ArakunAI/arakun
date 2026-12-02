@@ -13,13 +13,13 @@ impl PostHogView {
     ) -> AnyElement {
         let now = crate::model::unix_now();
         let mut list = section(
-            "Errors",
-            Some("last 7 days · most people first".into()),
+            t!("posthog-tab-errors"),
+            Some(t!("posthog-errors-meta")),
             limit.map(|_| (o.issues.len(), Tab::Errors)),
             cx,
         );
         if o.issues.is_empty() {
-            list = list.child(quiet("No exceptions this week."));
+            list = list.child(quiet(t!("posthog-errors-empty")));
         }
         for (i, issue) in o
             .issues
@@ -28,16 +28,20 @@ impl PostHogView {
             .enumerate()
         {
             let detail = Detail::Issue(issue.id.clone());
-            let title = if issue.kind.is_empty() {
-                "Exception".to_string()
+            let title: SharedString = if issue.kind.is_empty() {
+                t!("posthog-exception")
             } else {
-                issue.kind.clone()
+                issue.kind.clone().into()
             };
             list = list.child(
                 ui::labelled(
                     div().id(("ph-issue", i)),
                     gpui::Role::Button,
-                    format!("Open {title}: {}", crate::redact::text(&issue.message)),
+                    t!(
+                        "posthog-errors-open",
+                        kind = &*title,
+                        message = crate::redact::text(&issue.message)
+                    ),
                 )
                 .map(ui::focusable)
                 .flex()
@@ -76,7 +80,11 @@ impl PostHogView {
                     ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        format!("{} people", count(issue.users)),
+                        t!(
+                            "posthog-errors-people",
+                            count = issue.users,
+                            shown = count(issue.users)
+                        ),
                     )
                     .w(px(70.)),
                 )
