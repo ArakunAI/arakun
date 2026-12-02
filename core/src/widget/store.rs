@@ -82,14 +82,17 @@ pub struct Source {
 }
 
 /// A newer version that asks for more than the user allowed. Its files are
-/// on disk; it runs once the user allows [`Waiting::asks`].
+/// on disk; it runs once the user allows [`Record::asks`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Waiting {
     pub version: String,
     pub source: Source,
     pub grant: Grant,
-    /// What it asks for beyond the grant, in plain lines.
-    pub asks: Vec<String>,
+    /// It no longer draws where the widget shows, so it has to move. What it
+    /// asks for is worked out when shown, not stored, so it follows the
+    /// Language setting.
+    #[serde(default)]
+    pub moves: bool,
 }
 
 /// One installed widget.
@@ -114,6 +117,19 @@ pub struct Record {
 }
 
 impl Record {
+    /// What the waiting update asks for beyond the grant, one plain line
+    /// each, in the language in use. Empty when no update waits.
+    pub fn asks(&self) -> Vec<String> {
+        let Some(w) = &self.waiting else {
+            return Vec::new();
+        };
+        let mut asks = self.grant.lacks(&w.grant);
+        if w.moves {
+            asks.push(t!("widget-more-move", place = self.place.key()).into());
+        }
+        asks
+    }
+
     pub fn author(&self) -> &str {
         self.id.split_once('/').map_or("", |(a, _)| a)
     }
@@ -242,13 +258,13 @@ impl Store {
             };
         }
         let next = Grant::of(&m);
-        let asks = rec.grant.lacks(&next);
+        let asks_more = !rec.grant.lacks(&next).is_empty();
         // A place the new version no longer draws in is a change too.
         let size = rec.place.size_for(&m);
         let old_version = rec.version.clone();
         self.write_files(&m, files)?;
         let rec = self.get_mut(&id)?;
-        if asks.is_empty() && size.is_some() {
+        if !asks_more && size.is_some() {
             rec.version = m.widget.version.clone();
             rec.source = source;
             rec.grant = next;
@@ -258,20 +274,17 @@ impl Store {
             self.remove_version(&id, &old_version);
             return Ok(Updated::Installed);
         }
-        let mut asks = asks;
-        if size.is_none() {
-            asks.push(t!("widget-more-move", place = rec.place.key()).into());
-        }
         if let Some(w) = rec.waiting.replace(Waiting {
             version: m.widget.version.clone(),
             source,
             grant: next,
-            asks: asks.clone(),
+            moves: size.is_none(),
         }) && w.version != m.widget.version
             && w.version != old_version
         {
             self.remove_version(&id, &w.version);
         }
+        let asks = self.get(&id).map(Record::asks).unwrap_or_default();
         self.save()?;
         Ok(Updated::Waiting(asks))
     }

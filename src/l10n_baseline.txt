@@ -265,7 +265,6 @@ src/shell/arrange.rs 4
 src/shell/automations.rs 3
 src/shell/beta_card.rs 8
 src/shell/branches.rs 2
-src/shell/browsers.rs 1
 src/shell/canvas_ask.rs 4
 src/shell/checks.rs 23
 src/shell/cleanup.rs 13

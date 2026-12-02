@@ -95,7 +95,8 @@ impl Runner {
             Err(Failure::Limit(why)) => {
                 self.limit_hits += 1;
                 if self.limit_hits >= LIMIT_HITS {
-                    self.status = Status::Stopped(Stop::Limit(format!("Stopped: {why}")));
+                    self.status =
+                        Status::Stopped(Stop::Limit(t!("widget-stopped-limit", why = why).into()));
                 } else {
                     self.fail(why, now);
                 }
@@ -328,7 +329,7 @@ mod tests {
         assert_eq!(cell(&rec, Column::Paired, ready), Cell::NotInstalled);
         assert_eq!(
             cell(&rec, Column::Cloud, ready).label(),
-            not_in_cloud().as_ref()
+            "Does not run in Cloud"
         );
         let token = Status::Stopped(Stop::NeedsToken("Needs your Vercel token".into()));
         assert_eq!(
@@ -339,7 +340,7 @@ mod tests {
             version: "0.5.0".into(),
             source: Source::default(),
             grant: Grant::default(),
-            asks: vec![],
+            moves: false,
         });
         assert_eq!(
             cell(&rec, Column::ThisComputer, ready).label(),

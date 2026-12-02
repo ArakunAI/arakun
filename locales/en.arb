@@ -144,17 +144,13 @@
   "@browser-home-nothing-running": {
     "description": "Browser tab, new tab page: the small label at the top, after the tab's name and the branch, when no dev server runs."
   },
-  "browser-home-title": "Nothing to look at",
+  "browser-home-title": "Nothing to look at {accent}.",
   "@browser-home-title": {
-    "description": "Browser tab, new tab page: the start of the big title \"Nothing to look at yet.\" The word in browser-home-title-accent follows it."
+    "description": "Browser tab, new tab page: the big title. $accent is browser-home-title-accent, drawn in the accent color; put it where the word goes in your language."
   },
   "browser-home-title-accent": "yet",
   "@browser-home-title-accent": {
-    "description": "Browser tab, new tab page: the last word of the big title \"Nothing to look at yet.\", in the accent color."
-  },
-  "browser-home-title-end": ".",
-  "@browser-home-title-end": {
-    "description": "Browser tab, new tab page: the full stop that ends the big title \"Nothing to look at yet.\""
+    "description": "Browser tab, new tab page: the word in the big title \"Nothing to look at yet.\" that is drawn in the accent color."
   },
   "browser-home-lede-empty": "No servers running in this environment. The raccoon refuses to inspect a blank page, so start something it can look at:",
   "@browser-home-lede-empty": {
@@ -3424,15 +3420,15 @@
   "@widget-needs-token": {
     "description": "A widget's panel, and its row in the Marketplace: it waits for a token. $label is the token's name as the author wrote it, such as \"Vercel token\"."
   },
-  "widget-can-reach-hours": "Reach {host} every {count} h",
+  "widget-can-reach-hours": "{count, plural, one {Reach {host} every {count} h} other {Reach {host} every {count} h}}",
   "@widget-can-reach-hours": {
     "description": "Marketplace › install a widget › \"It can\" list. $host is a site such as api.vercel.com, $count how many hours between two requests. h is short for hours."
   },
-  "widget-can-reach-minutes": "Reach {host} every {count} min",
+  "widget-can-reach-minutes": "{count, plural, one {Reach {host} every {count} min} other {Reach {host} every {count} min}}",
   "@widget-can-reach-minutes": {
     "description": "Marketplace › install a widget › \"It can\" list. $host is a site, $count how many minutes between two requests. min is short for minutes."
   },
-  "widget-can-reach-seconds": "Reach {host} every {count} s",
+  "widget-can-reach-seconds": "{count, plural, one {Reach {host} every {count} s} other {Reach {host} every {count} s}}",
   "@widget-can-reach-seconds": {
     "description": "Marketplace › install a widget › \"It can\" list. $host is a site, $count how many seconds between two requests. s is short for seconds."
   },
@@ -3595,6 +3591,10 @@
   "widget-limit-depth": "It called itself too deeply",
   "@widget-limit-depth": {
     "description": "A widget's panel, when its script's functions called each other without end."
+  },
+  "widget-stopped-limit": "Stopped: {why}",
+  "@widget-stopped-limit": {
+    "description": "Marketplace › a widget's row: the widget hit a limit three times in a row and stopped. $why is widget-limit-steps, widget-limit-size or widget-limit-depth."
   },
   "widget-manifest-name-length": "The name must be 1 to 40 characters",
   "@widget-manifest-name-length": {
@@ -3860,7 +3860,7 @@
   "@widget-fetch-header": {
     "description": "A widget's panel: an error in its script. fetch is a function; $header is the name of an HTTP header."
   },
-  "widget-fetch-too-often": "{host} was reached {count} times in its {seconds} s; wait for the next refresh",
+  "widget-fetch-too-often": "{count, plural, one {{host} was reached once in its {seconds} s; wait for the next refresh} other {{host} was reached {count} times in its {seconds} s; wait for the next refresh}}",
   "@widget-fetch-too-often": {
     "description": "A widget's panel: its script asked a site too often. $host is the site, $count how many requests it made and $seconds the length of the period in seconds."
   },
