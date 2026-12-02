@@ -25619,5 +25619,17 @@
   "usage-fix-subagent-model-coach-confirm": "Sets CLAUDE_CODE_SUBAGENT_MODEL={model} in ~/.claude/settings.json for every project. New subagents run on {model} unless asked for Opus.",
   "@usage-fix-subagent-model-coach-confirm": {
     "description": "Context Coach: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
+  },
+  "usage-fix-subagent-model-coach-note": "Subagents · not sent with every message",
+  "@usage-fix-subagent-model-coach-note": {
+    "description": "Context Coach: caption under the subagent model card. It is not part of the setup sent with every message."
+  },
+  "usage-fix-subagent-model-applied": "Applied",
+  "@usage-fix-subagent-model-applied": {
+    "description": "Context Coach: shown beside Undo once the subagent model is set."
+  },
+  "usage-fix-subagent-model-working": "Applying…",
+  "@usage-fix-subagent-model-working": {
+    "description": "Context Coach: the subagent model button while it saves."
   }
 }
