@@ -1255,12 +1255,14 @@ impl SettingsDialog {
     fn shortcut_matches(query: &str, line: &crate::keymap::Line) -> bool {
         let keys = Self::shortcut_keys(line);
         query.is_empty()
-            || line.label.to_lowercase().contains(query)
+            || line.label.get().to_lowercase().contains(query)
+            || line.label.english().to_lowercase().contains(query)
             || keys.to_lowercase().contains(query)
             || crate::platform::shortcut_label(&keys)
                 .to_lowercase()
                 .contains(query)
-            || line.group.to_lowercase().contains(query)
+            || line.group.get().to_lowercase().contains(query)
+            || line.group.english().to_lowercase().contains(query)
     }
 
     /// A line's keys as `keycaps` reads them: "Ctrl+K / Ctrl+P".
@@ -2634,10 +2636,7 @@ impl SettingsDialog {
                     .map(|(i, p)| preset_tile(i, p, chosen == Some(p), cx)),
             );
         let note = match chosen {
-            Some(p) => t!(
-                "settings-tabs-set-by",
-                preset = SharedString::from(p.label()).to_string()
-            ),
+            Some(p) => t!("settings-tabs-set-by", preset = p.label().to_string()),
             None => t!("settings-tabs-arranged"),
         };
         // A segmented control for one option; off when the other options
@@ -2750,14 +2749,7 @@ impl SettingsDialog {
             layout.applies(Opt::Sort),
             Sort::ALL
                 .into_iter()
-                .map(|v| {
-                    (
-                        v.label().into(),
-                        layout.sort == v,
-                        true,
-                        with(&|t| t.sort = v),
-                    )
-                })
+                .map(|v| (v.label(), layout.sort == v, true, with(&|t| t.sort = v)))
                 .collect(),
             cx,
         );
@@ -3101,7 +3093,7 @@ impl SettingsDialog {
 
     fn render_shortcuts(&self, cx: &App) -> AnyElement {
         let q = self.query(cx);
-        let mut groups: Vec<(&str, Vec<crate::keymap::Line>)> = Vec::new();
+        let mut groups: Vec<(crate::l10n::Text, Vec<crate::keymap::Line>)> = Vec::new();
         for line in crate::keymap::sheet()
             .into_iter()
             .filter(|line| Self::shortcut_matches(&q, line))
@@ -3125,7 +3117,7 @@ impl SettingsDialog {
                 .into_iter()
                 .map(|(name, items)| {
                     titled(
-                        name,
+                        &name.get(),
                         items
                             .into_iter()
                             .map(|line| {
@@ -3142,7 +3134,7 @@ impl SettingsDialog {
                                             .min_w_0()
                                             .text_size(px(ui::TEXT_MD))
                                             .text_color(theme::text_muted())
-                                            .child(line.label),
+                                            .child(line.label.get()),
                                     )
                                     .child(keycaps(&Self::shortcut_keys(&line)))
                                     .into_any_element()
@@ -3652,8 +3644,8 @@ mod tests {
     #[test]
     fn shortcut_search_reads_keys_and_words() {
         let sc = &crate::keymap::Line {
-            group: "Tabs and panes",
-            label: "Close the tab",
+            group: crate::l10n::Text::Key("keymap-group-tabs"),
+            label: crate::l10n::Text::Key("keymap-close-tab"),
             keys: vec!["ctrl-w"],
         };
         assert!(SettingsDialog::shortcut_matches("ctrl+w", sc));

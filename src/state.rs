@@ -1502,6 +1502,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     let sessions_open = tabs.len();
                     tabs.extend(e.browsers.into_iter().map(|url| {
                         let title = if url.is_empty() {
+                            // l10n: the default title as the tab stores it; the browser view shows its own
                             "New tab".to_string()
                         } else {
                             url.clone()

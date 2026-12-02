@@ -56,6 +56,7 @@ use crate::canvas::exact::{self, Exact};
 use crate::canvas::raster::{self, Player, Raster};
 use crate::canvas::sharp::{self, Sharp};
 use crate::canvas::{Canvas, Document, load};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
@@ -1615,6 +1616,7 @@ impl CanvasView {
             let mut ms = std::mem::take(&mut ex.rendered);
             ms.sort_by(f32::total_cmp);
             format!(
+                // l10n: `arakun canvas --stats` output, for the CLI
                 "exact renders: {} rendered, p50 {:.0} ms; {} kept, {:.0} MB",
                 ms.len(),
                 ms.get(ms.len() / 2).copied().unwrap_or(0.),
@@ -1661,6 +1663,7 @@ impl CanvasView {
         let present_line = self.present_line();
         let element_line = self.elements.stats.take_line();
         format!(
+            // l10n: `arakun canvas --stats` output, for the CLI
             "moving frames {n}: interval p10 {p10:.2} p50 {p50:.2} p90 {p90:.2} p99 {p99:.2} max {max:.1} ms; \
              dropped {dropped} (vs {vsync:.2} ms)\n\
              frames that uploaded tiles {nu} (p50 {u50:.2}, p99 {u99:.2} ms, {mbu:.0} MB), the rest p50 {s50:.2}, p99 {s99:.2} ms\n\
@@ -1700,21 +1703,23 @@ impl CanvasView {
             .as_ref()
             .map_or("none".to_string(), |r| format!("{}x", r.scale));
         let fails = &self.fails[i];
+        // l10n: the lines below are `arakun canvas --stats` output, for the CLI
         let failed = match (fails.dead, fails.cap) {
-            (true, _) => "failed at every scale".to_string(),
-            (false, Some(cap)) => format!("failed above {cap}x"),
-            (false, None) if fails.any() => "failed once, retrying".to_string(),
-            (false, None) => "no failures".to_string(),
+            (true, _) => "failed at every scale".to_string(), // l10n: CLI stats
+            (false, Some(cap)) => format!("failed above {cap}x"), // l10n: CLI stats
+            (false, None) if fails.any() => "failed once, retrying".to_string(), // l10n: CLI stats
+            (false, None) => "no failures".to_string(),       // l10n: CLI stats
         };
         let rendering = self.rendering[i].map_or(String::new(), |s| format!(", rendering {s}x"));
         let key = sharp::FrameKey::of(f, c.base_url.as_deref());
         let ex = self.exact.borrow();
         let exact = match (ex.scale_of(&key), ex.busy(&key)) {
-            (_, true) => "exact rendering".to_string(),
+            (_, true) => "exact rendering".to_string(), // l10n: CLI stats
             (Some(s), false) => format!("exact {s}x"),
-            (None, false) => "no exact render".to_string(),
+            (None, false) => "no exact render".to_string(), // l10n: CLI stats
         };
         format!(
+            // l10n: `arakun canvas --stats` output, for the CLI
             "\npresenting {} ({}): raster {has}, wants {}x{rendering}, screen {}x, {exact}; {failed}",
             f.id,
             f.name,
@@ -1735,7 +1740,7 @@ impl CanvasView {
             .count();
         let mut st = std::mem::take(&mut self.anim_stats);
         if animated == 0 {
-            return "no animated frames".into();
+            return "no animated frames".into(); // l10n: CLI stats
         }
         let secs = st.since.map_or(0., |t| t.elapsed().as_secs_f32()).max(1e-3);
         for v in [
@@ -1757,6 +1762,7 @@ impl CanvasView {
             }
         };
         format!(
+            // l10n: `arakun canvas --stats` output, for the CLI
             "animated frames {animated} ({playing} playing): {ticks} ticks in {secs:.1} s ({tps:.1}/s), \
              tick p50 {m50:.1} p90 {m90:.1} max {mmax:.1} ms (lienzo p50 {r50:.1}, cut p50 {c50:.1}; tiles p50 {t50}); \
              started late p50 {l50:.1} p90 {l90:.1} ms{paused}\n\
@@ -1771,7 +1777,7 @@ impl CanvasView {
             t50 = st.tiles.get(st.tiles.len() / 2).copied().unwrap_or(0),
             l50 = q(&st.late, 0.5),
             l90 = q(&st.late, 0.9),
-            paused = if self.paused { " (paused: P)" } else { "" },
+            paused = if self.paused { " (paused: P)" } else { "" }, // l10n: CLI stats
             ns = still.len(),
             s50 = q(still, 0.5),
             s90 = q(still, 0.9),
@@ -1789,6 +1795,7 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) -> Result<String, String> {
         if self.canvas.is_none() {
+            // l10n: a reply to `arakun canvas --bench`, for the CLI
             return Err("no canvas is open; `arakun canvas <file>` first".into());
         }
         *self.bench.borrow_mut() = Some(Bench {
@@ -1799,6 +1806,7 @@ impl CanvasView {
         self.stats.replace(Stats::default());
         cx.notify();
         Ok(format!(
+            // l10n: a reply to `arakun canvas --bench`, for the CLI
             "panning over every frame at {:.0}% and {speed:.0} px/s; `arakun canvas --stats` once it stops",
             zoom * 100.
         ))
@@ -2052,7 +2060,7 @@ impl CanvasView {
             files: true,
             directories: true,
             multiple: false,
-            prompt: Some("Open canvas".into()),
+            prompt: Some(t!("canvas-view-open-prompt")),
         });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
@@ -2145,26 +2153,44 @@ impl CanvasView {
                 .border_t_1()
                 .border_color(theme::border_subtle())
                 .child(
-                    ui::icon_button("canvas-page-rename", "pencil-edit01", 14., "Rename page")
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.start_page_rename(a.clone(), cx)
-                            }),
-                        ),
+                    ui::icon_button(
+                        "canvas-page-rename",
+                        "pencil-edit01",
+                        14.,
+                        t!("canvas-view-page-rename"),
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.start_page_rename(a.clone(), cx)),
+                    ),
                 )
                 .child(
-                    ui::icon_button("canvas-page-up", "arrow-up01", 14., "Move page up")
-                        .on_click(cx.listener(move |this, _, _, cx| this.move_page(&b, -1, cx))),
+                    ui::icon_button(
+                        "canvas-page-up",
+                        "arrow-up01",
+                        14.,
+                        t!("canvas-view-page-up"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.move_page(&b, -1, cx))),
                 )
                 .child(
-                    ui::icon_button("canvas-page-down", "arrow-down01", 14., "Move page down")
-                        .on_click(cx.listener(move |this, _, _, cx| this.move_page(&c, 1, cx))),
+                    ui::icon_button(
+                        "canvas-page-down",
+                        "arrow-down01",
+                        14.,
+                        t!("canvas-view-page-down"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.move_page(&c, 1, cx))),
                 )
                 .child(div().flex_1())
                 .when(empty, |row| {
                     row.child(
-                        ui::icon_button("canvas-page-delete", "delete02", 14., "Delete page")
-                            .on_click(cx.listener(move |this, _, _, cx| this.delete_page(&d, cx))),
+                        ui::icon_button(
+                            "canvas-page-delete",
+                            "delete02",
+                            14.,
+                            t!("canvas-view-page-delete"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.delete_page(&d, cx))),
                     )
                 })
         });
@@ -2184,16 +2210,21 @@ impl CanvasView {
                         .items_center()
                         .px(ui::sp(16.))
                         .pt(ui::sp(10.))
-                        .child(ui::overline(&format!(
-                            "PAGES · {} · {} FRAMES",
-                            doc.pages.len(),
-                            doc.frame_count()
+                        .child(ui::overline(&t!(
+                            "canvas-view-pages-heading",
+                            pages = doc.pages.len(),
+                            count = doc.frame_count()
                         )))
                         .child(div().flex_1())
                         .when(editable, |d| {
                             d.child(
-                                ui::icon_button("canvas-page-add", "add01", 14., "New page")
-                                    .on_click(cx.listener(|this, _, _, cx| this.add_page(cx))),
+                                ui::icon_button(
+                                    "canvas-page-add",
+                                    "add01",
+                                    14.,
+                                    t!("canvas-view-page-new"),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.add_page(cx))),
                             )
                         }),
                 )
@@ -2205,8 +2236,8 @@ impl CanvasView {
     fn toolbar(&self, cx: &mut Context<Self>) -> gpui::Div {
         let mut tools = ui::segmented();
         for (i, (tool, icon, label)) in [
-            (Tool::Hand, "hand", "Hand  H"),
-            (Tool::Select, "cursor01", "Select  V"),
+            (Tool::Hand, "hand", t!("canvas-view-tool-hand")),
+            (Tool::Select, "cursor01", t!("canvas-view-tool-select")),
         ]
         .into_iter()
         .enumerate()
@@ -2237,12 +2268,12 @@ impl CanvasView {
                     .filter(|(f, r)| f.dead && r.is_none())
                     .count();
                 let mut state = if done + failed + scenes < total {
-                    format!("rendering {}/{}", done, total - scenes)
+                    t!("canvas-view-rendering", done = done, total = total - scenes).to_string()
                 } else {
-                    plural(total, "frame")
+                    t!("canvas-view-frames", count = total).to_string()
                 };
                 if failed > 0 {
-                    state += &format!(" · {failed} failed to render");
+                    state += &t!("canvas-view-failed", count = failed);
                 }
                 let playing = self
                     .anims
@@ -2251,10 +2282,11 @@ impl CanvasView {
                     .filter(|a| a.next_ms.is_some())
                     .count();
                 if playing > 0 {
-                    state += &format!(
-                        " · {playing} animated{}",
-                        if self.paused { ", paused (P)" } else { "" }
-                    );
+                    state += &if self.paused {
+                        t!("canvas-view-animated-paused", count = playing)
+                    } else {
+                        t!("canvas-view-animated", count = playing)
+                    };
                 }
                 let source = self
                     .doc
@@ -2272,13 +2304,15 @@ impl CanvasView {
                 .and_then(|c| c.frames.iter().position(|f| &f.id == id)),
             _ => None,
         };
-        let many =
-            (self.selection.len() > 1).then(|| format!("{} frames selected", self.selection.len()));
+        let many = (self.selection.len() > 1)
+            .then(|| t!("canvas-view-selected", count = self.selection.len()).to_string());
         let selected = one
             .and_then(|i| self.canvas.as_ref()?.frames.get(i))
             .map(|f| {
                 let ms = one.and_then(|i| match self.anims.get(i)?.as_ref() {
-                    Some(a) if a.ticks > 0 => Some(format!(" · {:.0} ms a tick", a.cost_ms)),
+                    Some(a) if a.ticks > 0 => Some(
+                        t!("canvas-view-tick-cost", ms = format!("{:.0}", a.cost_ms)).to_string(),
+                    ),
                     _ => self
                         .rasters
                         .get(i)?
@@ -2339,7 +2373,7 @@ impl CanvasView {
             .child(div().flex_1())
             .when(self.remote.is_some(), |d| {
                 d.child(
-                    ui::icon_button("canvas-undo", "undo", 14., "Undo (Ctrl+Z)")
+                    ui::icon_button("canvas-undo", "undo", 14., t!("canvas-view-undo"))
                         .when(!can_undo, |b| b.opacity(0.4))
                         .on_click(cx.listener(|this, _, _, cx| this.undo(false, cx))),
                 )
@@ -2348,23 +2382,28 @@ impl CanvasView {
                         "canvas-redo",
                         "arrow-turn-forward",
                         14.,
-                        "Redo (Ctrl+Shift+Z)",
+                        t!("canvas-view-redo"),
                     )
                     .when(!can_redo, |b| b.opacity(0.4))
                     .on_click(cx.listener(|this, _, _, cx| this.undo(true, cx))),
                 )
                 .child(
-                    ui::icon_button("canvas-new-frame", "add01", 14., "New frame (N)")
-                        .on_click(cx.listener(|this, _, _, cx| this.new_frame(None, cx))),
+                    ui::icon_button(
+                        "canvas-new-frame",
+                        "add01",
+                        14.,
+                        t!("canvas-view-new-frame"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.new_frame(None, cx))),
                 )
                 .child(
-                    ui::icon_button("canvas-new-scene", "cube", 14., "New scene frame (Shift+N)")
+                    ui::icon_button("canvas-new-scene", "cube", 14., t!("canvas-view-new-scene"))
                         .on_click(cx.listener(|this, _, _, cx| this.new_scene_frame(cx))),
                 )
             })
             .when(one.is_some(), |d| {
                 d.child(
-                    ui::icon_button("canvas-present", "play", 14., "Present (Shift+Space)")
+                    ui::icon_button("canvas-present", "play", 14., t!("canvas-view-present"))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.start_present(window, cx)),
                         ),
@@ -2425,10 +2464,6 @@ impl CanvasView {
 }
 
 /// "1 frame", "11 frames".
-fn plural(n: usize, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
-}
-
 /// What one paint of the stage needs, taken from the view.
 struct Scene {
     canvas: Rc<Canvas>,
@@ -3332,13 +3367,6 @@ mod tests {
         assert_eq!(standin_order(0, 3), vec![1, 2]);
         assert_eq!(standin_order(3, 4), vec![2, 1, 0]);
         assert!(standin_order(0, 1).is_empty());
-    }
-
-    #[test]
-    fn counts_take_the_plural() {
-        assert_eq!(plural(11, "frame"), "11 frames");
-        assert_eq!(plural(1, "frame"), "1 frame");
-        assert_eq!(plural(0, "page"), "0 pages");
     }
 
     #[test]

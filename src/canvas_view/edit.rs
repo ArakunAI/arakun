@@ -27,6 +27,7 @@ use super::CanvasView;
 use crate::canvas::model::{self as cm, Op};
 use crate::canvas::{Canvas, Document, Frame, Page, client, lazy, live};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
@@ -235,10 +236,10 @@ pub(super) fn ago(ms: u64, now_ms: u64) -> String {
     }
     let s = now_ms.saturating_sub(ms) / 1000;
     match s {
-        0..60 => "just now".into(),
-        60..3600 => format!("{} min ago", s / 60),
-        3600..86_400 => format!("{} h ago", s / 3600),
-        _ => format!("{} d ago", s / 86_400),
+        0..60 => t!("canvas-view-ago-now").into(),
+        60..3600 => t!("canvas-view-ago-minutes", count = s / 60).into(),
+        3600..86_400 => t!("canvas-view-ago-hours", count = s / 3600).into(),
+        _ => t!("canvas-view-ago-days", count = s / 86_400).into(),
     }
 }
 
@@ -335,7 +336,7 @@ impl CanvasView {
         let mut count = 0;
         match &self.home {
             Home::Idle | Home::Loading => {
-                list = list.child(ui::loading("Loading canvases…"));
+                list = list.child(ui::loading(t!("canvas-view-loading")));
             }
             Home::Failed(e) => {
                 list = list.child(ui::text(Type::Caption, theme::error().into(), e.clone()));
@@ -344,7 +345,7 @@ impl CanvasView {
                 list = list.child(ui::text(
                     Type::Caption,
                     theme::text_subtle(),
-                    "No canvases on this account yet. Make one with `arakun canvas create <name>`.",
+                    t!("canvas-view-none"),
                 ));
             }
             Home::Loaded(items) => {
@@ -353,14 +354,20 @@ impl CanvasView {
                     let (id, name) = (c.id.clone(), c.name.clone());
                     let detail = format!(
                         "{} · {} · {}",
-                        super::plural(c.frames as usize, "frame"),
-                        super::plural(c.pages as usize, "page"),
+                        t!("canvas-view-frames", count = c.frames),
+                        t!("canvas-view-pages", count = c.pages),
                         ago(c.updated_at, now)
                     );
                     list = list.child(
                         div()
                             .id(("canvas-remote", i))
-                            .map(|d| ui::labelled(d, gpui::Role::Button, format!("Open {name}")))
+                            .map(|d| {
+                                ui::labelled(
+                                    d,
+                                    gpui::Role::Button,
+                                    t!("canvas-view-open-remote", name = name.clone()),
+                                )
+                            })
                             .flex()
                             .items_center()
                             .gap(ui::sp(10.))
@@ -402,14 +409,19 @@ impl CanvasView {
             }))
             .child(div().flex_1())
             .child(
-                ui::icon_button("canvas-home-refresh", "refresh01", 14., "Refresh")
-                    .on_click(cx.listener(|this, _, _, cx| this.load_home(cx))),
+                ui::icon_button(
+                    "canvas-home-refresh",
+                    "refresh01",
+                    14.,
+                    t!("canvas-view-refresh"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.load_home(cx))),
             )
             .child(
                 ui::button_with(
                     "canvas-open-empty",
                     Some("folder-open"),
-                    "Open canvas folder…",
+                    t!("canvas-view-open-folder"),
                     ButtonKind::Outline,
                     true,
                 )
@@ -650,7 +662,7 @@ impl CanvasView {
             }
             Err(e) => {
                 r.fetch_pause = Some(Instant::now() + FETCH_PAUSE);
-                self.notice = Some(format!("Could not load frames: {e}"));
+                self.notice = Some(t!("canvas-view-load-failed", error = e.to_string()).into());
                 cx.notify();
             }
         }
@@ -763,21 +775,16 @@ impl CanvasView {
                     // someone changed it first: show theirs; the editor keeps this text
                     let rev = e.get("rev").and_then(Value::as_u64).unwrap_or(0);
                     r.sync.confirmed.set_source(frame, rev, Arc::from(html));
-                    self.notice = Some(
-                        "The frame changed elsewhere first, so this edit wasn't saved. \
-                         Its HTML is up to date now; save again to apply yours over it."
-                            .into(),
-                    );
+                    self.notice = Some(t!("canvas-view-edit-conflict").into());
                 } else if patched {
                     // a find that no longer matches: this copy is behind the server's
-                    self.notice = Some(format!(
-                        "The frame changed elsewhere first, so this edit wasn't saved ({message}). \
-                         It shows the latest version now."
-                    ));
+                    self.notice =
+                        Some(t!("canvas-view-edit-behind", message = message.to_string()).into());
                     self.refresh_view(cx);
                     return self.reload_remote(cx);
                 } else {
-                    self.notice = Some(format!("The server refused the edit: {message}"));
+                    self.notice =
+                        Some(t!("canvas-view-edit-refused", message = message.to_string()).into());
                 }
                 self.refresh_view(cx);
             }
@@ -792,7 +799,7 @@ impl CanvasView {
             "reset" => return self.reload_remote(cx),
             "deleted" => {
                 self.go_home(cx);
-                self.error = Some("The canvas was deleted.".into());
+                self.error = Some(t!("canvas-view-deleted").into());
             }
             _ => {}
         }
@@ -840,7 +847,8 @@ impl CanvasView {
                         v.refresh_view(cx);
                     }
                     Err(e) => {
-                        v.notice = Some(format!("Could not reload the canvas: {e}"));
+                        v.notice =
+                            Some(t!("canvas-view-reload-failed", error = e.to_string()).into());
                         cx.notify();
                     }
                 }
@@ -924,7 +932,7 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(r) = self.remote.as_mut() else {
-            self.notice = Some("A canvas opened from a folder is read-only.".into());
+            self.notice = Some(t!("canvas-view-read-only").into());
             cx.notify();
             return false;
         };
@@ -946,7 +954,7 @@ impl CanvasView {
                 true
             }
             Err(e) => {
-                self.notice = Some(format!("Can't do that: {e}"));
+                self.notice = Some(t!("canvas-view-op-failed", error = e.to_string()).into());
                 cx.notify();
                 false
             }
@@ -971,10 +979,15 @@ impl CanvasView {
             }
             Err(e) => {
                 r.history.forget_last(redo);
-                self.notice = Some(format!(
-                    "Can't {} that any more: {e}",
-                    if redo { "redo" } else { "undo" }
-                ));
+                let error = e.to_string();
+                self.notice = Some(
+                    if redo {
+                        t!("canvas-view-redo-failed", error = error)
+                    } else {
+                        t!("canvas-view-undo-failed", error = error)
+                    }
+                    .into(),
+                );
                 cx.notify();
             }
         }
@@ -1023,7 +1036,8 @@ impl CanvasView {
                         then(v, ids, cx);
                     }
                     Err(e) => {
-                        v.notice = Some(format!("Could not load frames: {e}"));
+                        v.notice =
+                            Some(t!("canvas-view-load-failed", error = e.to_string()).into());
                         cx.notify();
                     }
                 }
@@ -1218,12 +1232,14 @@ impl CanvasView {
         let (mx, my) = self.screen_middle();
         let id = cm::new_id();
         let n = self.canvas.as_ref().map_or(0, |c| c.frames.len()) + 1;
+        // l10n: a frame's name is saved in the shared canvas, which agents read
         let name = if html.is_some() {
-            "Pasted frame".to_string()
+            "Pasted frame".to_string() // l10n: saved in the shared canvas
         } else {
             format!("Frame {n}")
         };
         let html = html.unwrap_or_else(|| {
+            // l10n: markup, not text
             "<!doctype html>\n<html>\n<body style=\"margin:0;background:#fff\">\n</body>\n</html>\n"
                 .into()
         });
@@ -1284,7 +1300,7 @@ impl CanvasView {
         if text.trim_start().starts_with('<') {
             self.new_frame(Some(text), cx);
         } else {
-            self.notice = Some("The clipboard has no HTML to make a frame from.".into());
+            self.notice = Some(t!("canvas-view-paste-no-html").into());
             cx.notify();
         }
     }
@@ -1337,7 +1353,7 @@ impl CanvasView {
             return;
         };
         let input = cx.new(|cx| {
-            let mut i = TextInput::new("Page name", cx);
+            let mut i = TextInput::new(t!("canvas-view-page-name"), cx);
             i.set_text(name, cx);
             i.select_all_text(cx);
             i
@@ -1792,7 +1808,7 @@ impl CanvasView {
             .map(|f| f.name.clone())
             .unwrap_or_default();
         let input = cx.new(|cx| {
-            let mut i = TextInput::new("Frame name", cx);
+            let mut i = TextInput::new(t!("canvas-view-frame-name"), cx);
             i.set_text(name, cx);
             i
         });
@@ -1865,11 +1881,7 @@ impl CanvasView {
             input.update(cx, |i, cx| i.set_text(now.to_string(), cx));
             self.inspector.html_base = Some(now);
         } else {
-            self.notice = Some(
-                "This frame changed elsewhere while you edit it. Save to apply your text over it, \
-                 or Revert to take theirs."
-                    .into(),
-            );
+            self.notice = Some(t!("canvas-view-html-changed").into());
         }
     }
 
@@ -1903,21 +1915,24 @@ impl CanvasView {
                 body = body.child(ui::text(
                     Type::Mono,
                     theme::text_subtle(),
-                    format!(
-                        "x {}  y {}  ·  {} × {}{}",
-                        f.x,
-                        f.y,
-                        f.w,
-                        f.h,
-                        if f.locked { "  ·  locked" } else { "" }
-                    ),
+                    if f.locked {
+                        t!(
+                            "canvas-view-frame-box-locked",
+                            x = f.x,
+                            y = f.y,
+                            w = f.w,
+                            h = f.h
+                        )
+                    } else {
+                        t!("canvas-view-frame-box", x = f.x, y = f.y, w = f.w, h = f.h)
+                    },
                 ));
             }
             None => {
                 body = body.child(ui::text(
                     Type::Label,
                     theme::text(),
-                    format!("{n} frames selected"),
+                    t!("canvas-view-selected", count = n),
                 ));
             }
         }
@@ -1926,13 +1941,8 @@ impl CanvasView {
             .flex_wrap()
             .gap(ui::sp(4.))
             .child(
-                ui::icon_button(
-                    "canvas-front",
-                    "arrow-up01",
-                    14.,
-                    "Bring to front (Ctrl+Shift+])",
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.restack(true, true, cx))),
+                ui::icon_button("canvas-front", "arrow-up01", 14., t!("canvas-view-front"))
+                    .on_click(cx.listener(|this, _, _, cx| this.restack(true, true, cx))),
             )
             .when(n == 1, |d| {
                 d.child(
@@ -1940,7 +1950,7 @@ impl CanvasView {
                         "canvas-forward",
                         "arrow-turn-forward",
                         14.,
-                        "Bring forward (Ctrl+])",
+                        t!("canvas-view-forward"),
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.restack(true, false, cx))),
                 )
@@ -1949,27 +1959,27 @@ impl CanvasView {
                         "canvas-backward",
                         "arrow-turn-backward",
                         14.,
-                        "Send backward (Ctrl+[)",
+                        t!("canvas-view-backward"),
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.restack(false, false, cx))),
                 )
             })
             .child(
-                ui::icon_button(
-                    "canvas-back",
-                    "arrow-down01",
-                    14.,
-                    "Send to back (Ctrl+Shift+[)",
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.restack(false, true, cx))),
+                ui::icon_button("canvas-back", "arrow-down01", 14., t!("canvas-view-back"))
+                    .on_click(cx.listener(|this, _, _, cx| this.restack(false, true, cx))),
             )
             .child(div().flex_1())
             .child(
-                ui::icon_button("canvas-duplicate", "copy01", 14., "Duplicate (Ctrl+D)")
-                    .on_click(cx.listener(|this, _, _, cx| this.duplicate_selected(cx))),
+                ui::icon_button(
+                    "canvas-duplicate",
+                    "copy01",
+                    14.,
+                    t!("canvas-view-duplicate"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.duplicate_selected(cx))),
             )
             .child(
-                ui::icon_button("canvas-delete", "delete02", 14., "Delete (Delete)")
+                ui::icon_button("canvas-delete", "delete02", 14., t!("canvas-view-delete"))
                     .on_click(cx.listener(|this, _, _, cx| this.delete_selected(cx))),
             );
         body = body.child(tools);
@@ -1982,9 +1992,9 @@ impl CanvasView {
                             "canvas-edit-html",
                             Some("file-code"),
                             if scene {
-                                "Edit scene (Enter)"
+                                t!("canvas-view-edit-scene")
                             } else {
-                                "Edit HTML (Enter)"
+                                t!("canvas-view-edit-html")
                             },
                             ButtonKind::Outline,
                             true,
@@ -1999,7 +2009,11 @@ impl CanvasView {
                         .as_deref()
                         .is_some_and(|b| b != input.read(cx).text());
                     body = body
-                        .child(ui::overline(if scene { "SCENE (RHAI)" } else { "HTML" }))
+                        .child(ui::overline(&if scene {
+                            t!("canvas-view-scene-heading")
+                        } else {
+                            t!("canvas-view-html-heading")
+                        }))
                         .child(
                             div()
                                 .rounded(ui::rad(ui::RADIUS))
@@ -2016,7 +2030,9 @@ impl CanvasView {
                                 .child(
                                     ui::button(
                                         "canvas-html-save",
-                                        "Save (Ctrl+Enter)",
+                                        crate::platform::shortcut_label(&t!(
+                                            "canvas-view-html-save"
+                                        )),
                                         ButtonKind::Primary,
                                         dirty,
                                     )
@@ -2025,7 +2041,7 @@ impl CanvasView {
                                 .child(
                                     ui::button(
                                         "canvas-html-revert",
-                                        "Revert",
+                                        t!("canvas-view-html-revert"),
                                         ButtonKind::Outline,
                                         dirty,
                                     )
@@ -2036,7 +2052,7 @@ impl CanvasView {
                         body = body.child(ui::text(
                             Type::Caption,
                             theme::text_subtle(),
-                            "The frame plays what you type; Save sends it.",
+                            t!("canvas-view-scene-hint"),
                         ));
                     }
                 }

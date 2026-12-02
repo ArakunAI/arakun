@@ -251,6 +251,7 @@ impl Tab {
 
     /// The blank tab an environment starts a session from.
     pub fn new_session(env: &Path) -> Self {
+        // l10n: the default title as the tab stores it; code matches on it
         Self::of(env, "New session", TabKind::NewSession)
     }
 
@@ -1380,6 +1381,7 @@ impl Environment {
     }
 
     pub fn set_branch(&mut self, branch: Option<String>) {
+        // l10n: what Git calls no branch; code matches on it
         let branch: SharedString = branch.unwrap_or_else(|| "detached HEAD".into()).into();
         self.name = if self.is_checkout || self.follow_branch {
             branch.clone()
@@ -1399,6 +1401,7 @@ impl Environment {
     /// The branch checked out here: None on a detached HEAD and outside a
     /// repository.
     pub fn checked_out(&self) -> Option<&str> {
+        // l10n: what Git calls no branch; code matches on it
         Some(self.branch.as_ref()).filter(|b| !b.is_empty() && *b != "detached HEAD")
     }
 

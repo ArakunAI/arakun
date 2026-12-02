@@ -18,6 +18,7 @@ use super::elements::Cmd;
 use crate::canvas::element;
 use crate::canvas::props::{self, Kind};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
 
@@ -220,7 +221,7 @@ impl CanvasView {
         let text = element::editable_text(page, n);
         if self.elements.fields.of != of {
             let ask = self.elements.fields.ask.take().unwrap_or_else(|| {
-                let input = cx.new(|cx| TextInput::new("Make it…", cx));
+                let input = cx.new(|cx| TextInput::new(t!("canvas-view-ask-placeholder"), cx));
                 let sub = cx.subscribe(&input, |this: &mut Self, input, ev: &InputEvent, cx| {
                     if let InputEvent::Submit = ev {
                         let text = input.read(cx).text().trim().to_string();
@@ -317,7 +318,16 @@ impl CanvasView {
                 },
                 cx,
             ),
-            None => self.notice = Some(format!("“{typed}” can't go in {}.", p.key)),
+            None => {
+                self.notice = Some(
+                    t!(
+                        "canvas-view-value-rejected",
+                        value = typed.to_string(),
+                        property = p.key
+                    )
+                    .into(),
+                )
+            }
         }
         cx.notify();
     }
@@ -410,12 +420,12 @@ impl CanvasView {
             body = body.child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
-                "A canvas opened from a folder is read-only.",
+                t!("canvas-view-read-only"),
             ));
         }
         if let Some((input, _)) = self.elements.fields.ask.as_ref().filter(|_| editable) {
             body = body
-                .child(ui::overline("ASK AN AGENT"))
+                .child(ui::overline(&t!("canvas-view-ask-heading")))
                 .child(
                     ui::field()
                         .flex()
@@ -427,18 +437,17 @@ impl CanvasView {
                 .child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
-                    "Enter sends it, with this element's HTML, to the agent of this environment. \
-                     Its edit shows here as it lands.",
+                    t!("canvas-view-ask-hint"),
                 ));
         }
         if let Some(input) = self.elements.fields.text.clone() {
             body = body
-                .child(ui::overline("TEXT"))
+                .child(ui::overline(&t!("canvas-view-text-heading")))
                 .child(ui::field().child(input))
                 .child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
-                    "Ctrl+Enter applies it; double-click the text on the stage to edit it there.",
+                    crate::platform::shortcut_label(&t!("canvas-view-text-hint")),
                 ));
         }
         for (title, list) in SECTIONS {

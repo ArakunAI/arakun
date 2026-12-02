@@ -13,6 +13,7 @@ use super::CanvasView;
 use super::elements::Cmd;
 use crate::canvas::{element, props};
 use crate::input::{self, InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 
 /// The text editor over an element.
@@ -43,7 +44,7 @@ impl CanvasView {
             return;
         };
         if self.remote.is_none() {
-            self.notice = Some("A canvas opened from a folder is read-only.".into());
+            self.notice = Some(t!("canvas-view-read-only").into());
             return;
         }
         let input = cx.new(|cx| {
