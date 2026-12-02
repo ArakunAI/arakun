@@ -57,6 +57,10 @@ export interface Session {
   /** Prompts the computer holds until the turn ends, and whether a Stop paused them. */
   queue?: string[];
   queue_paused?: boolean;
+  /** The computer has sent the session since it was opened here. */
+  loaded?: boolean;
+  /** The computer does not know the session, such as one deleted since a notice came. */
+  gone?: boolean;
   [k: string]: unknown;
 }
 
@@ -126,7 +130,8 @@ export type ServerMessage =
   | { type: "unsent"; id: string; sent: string; message: string }
   /** Page `name` of folder `place`'s artifacts/ as one file, or why not. */
   | { type: "artifact_page"; place: string; name: string; id?: number; title?: string; html?: string; error?: string }
-  | { type: "error"; message: string };
+  /** `id` is the session it is about, when the computer says. */
+  | { type: "error"; message: string; id?: string };
 
 /** An artifact page asked for: loading until `html` or `error` comes. */
 export interface ArtifactPage {
@@ -283,6 +288,16 @@ export function tookMe(s: LinkState, me: Me): LinkState {
   return { ...s, host: me.host || s.host, pushKey: me.push_key || "", me };
 }
 
+// What a computer says to an open of a session it does not have. The app
+// says it with no id, so the words are all there is to go by.
+export const SESSION_GONE = "that session is gone";
+
+/** Whether `msg` refuses the session open here, before it came. */
+export function refusedOpen(s: LinkState, msg: { message: string; id?: string }): s is LinkState & { session: Session } {
+  if (!s.session || s.session.loaded) return false;
+  return msg.id ? msg.id === s.session.id : msg.message === SESSION_GONE;
+}
+
 /** Whether `msg` is about the session open here. */
 function forOpen(s: LinkState, msg: { id: string }): s is LinkState & { session: Session } {
   return !!s.session && s.session.id === msg.id;
@@ -303,7 +318,7 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       // Opened again after a reconnect: the computer sends its last entries,
       // which overlap what is loaded here (older ones included).
       const overlaps = before.length > 0 && msg.from >= from && msg.from <= from + before.length;
-      const session: Session = { ...s.session, ...fields, elapsedAt: now };
+      const session: Session = { ...s.session, ...fields, elapsedAt: now, loaded: true };
       if (overlaps) {
         session.from = from;
         session.entries = before.slice(0, msg.from - from).concat(msg.entries);
@@ -325,7 +340,7 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       } else {
         entries = old.entries.slice(0, msg.from - old.from).concat(msg.entries);
       }
-      return { ...s, session: { ...old, count: msg.count, from, entries } };
+      return { ...s, session: { ...old, count: msg.count, from, entries, loaded: true } };
     }
     case "append": {
       if (!forOpen(s, msg)) return s;
@@ -374,6 +389,7 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
     case "started":
       return openSession(s, msg.id);
     case "error":
+      if (refusedOpen(s, msg)) return { ...s, session: { ...s.session, gone: true } };
       // An older computer refuses the ask for an artifact by name.
       if (s.artifact && !s.artifact.html && msg.message.startsWith("bad message: unknown variant `artifact_page`")) {
         return { ...s, artifact: { ...s.artifact, error: ARTIFACT_TOO_OLD } };
