@@ -100,6 +100,7 @@ fn profile_owner(profile: &std::path::Path) -> Option<String> {
 #[cfg(windows)]
 fn profile_owner(profile: &std::path::Path) -> Option<String> {
     let lock = profile.join("lockfile");
+    // l10n: for the log
     (lock.exists() && std::fs::remove_file(&lock).is_err()).then(|| "another process".to_string())
 }
 
@@ -357,19 +358,13 @@ fn adopt_ns_app() {
     }
 }
 
-/// Why browser tabs cannot start where Linux blocks Chromium's sandbox.
-#[cfg(target_os = "linux")]
-const NO_SANDBOX: &str = "This system blocks the sandbox Chromium keeps web pages in, so \
-Arakun does not start it. Ubuntu 23.10 and later block it with AppArmor; \
-\"Browser tabs on Ubuntu\" in docs/browser.md shows the rule that allows it.";
-
 fn start(cx: &mut App) -> Result<Arc<PumpSignal>, String> {
     let started = Instant::now();
     // Chromium aborts the whole process ("No usable sandbox!") on the first page
     // otherwise, taking every terminal and agent with it.
     #[cfg(target_os = "linux")]
     if !userns_sandbox_works() {
-        return Err(NO_SANDBOX.into());
+        return Err(crate::t!("browser-no-sandbox").to_string());
     }
     loader::load()?;
     let _ = cef::api_hash(cef::sys::CEF_API_VERSION_LAST, 0);
@@ -451,10 +446,11 @@ fn start(cx: &mut App) -> Result<Arc<PumpSignal>, String> {
         std::ptr::null_mut(),
     ) != 1
     {
-        return Err(format!(
-            "CEF failed to start (is another arakun using {}? see cef.log there)",
-            profile.display()
-        ));
+        return Err(crate::t!(
+            "browser-start-failed",
+            profile = profile.display().to_string()
+        )
+        .to_string());
     }
     CDP_PORT.store(port, Ordering::Relaxed);
     if timing() {

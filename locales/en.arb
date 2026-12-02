@@ -132,6 +132,182 @@
   "@app-menu-send-feedback": {
     "description": "Menu bar › Help: opens the feedback form."
   },
+  "browser-address-placeholder": "Search or enter address",
+  "@browser-address-placeholder": {
+    "description": "Browser tab: the grey text in the empty address bar."
+  },
+  "browser-new-tab": "New tab",
+  "@browser-new-tab": {
+    "description": "Browser tab: the name of a tab with no page in it yet."
+  },
+  "browser-home-nothing-running": "nothing running",
+  "@browser-home-nothing-running": {
+    "description": "Browser tab, new tab page: the small label at the top, after the tab's name and the branch, when no dev server runs."
+  },
+  "browser-home-title": "Nothing to look at",
+  "@browser-home-title": {
+    "description": "Browser tab, new tab page: the start of the big title \"Nothing to look at yet.\" The word in browser-home-title-accent follows it."
+  },
+  "browser-home-title-accent": "yet",
+  "@browser-home-title-accent": {
+    "description": "Browser tab, new tab page: the last word of the big title \"Nothing to look at yet.\", in the accent color."
+  },
+  "browser-home-title-end": ".",
+  "@browser-home-title-end": {
+    "description": "Browser tab, new tab page: the full stop that ends the big title \"Nothing to look at yet.\""
+  },
+  "browser-home-lede-empty": "No servers running in this environment. The raccoon refuses to inspect a blank page, so start something it can look at:",
+  "@browser-home-lede-empty": {
+    "description": "Browser tab, new tab page: the paragraph under the title when no dev server runs. A command to start one follows it. The raccoon is Arakun's mascot."
+  },
+  "browser-home-lede": "Type an address, open a server running in this environment, or let an agent bring the page it just built. The raccoon checks it either way.",
+  "@browser-home-lede": {
+    "description": "Browser tab, new tab page: the paragraph under the title when dev servers run. The raccoon is Arakun's mascot."
+  },
+  "browser-home-tagline": "Works on localhost. Works on staging. Works at 3am.",
+  "@browser-home-tagline": {
+    "description": "Browser tab, new tab page: a playful line under the address bar. localhost is the name of this computer on its own network; keep it."
+  },
+  "browser-home-open": "Open",
+  "@browser-home-open": {
+    "description": "Browser tab, new tab page: the button beside the address bar that opens the address."
+  },
+  "browser-home-devtools": "F12 · real DevTools",
+  "@browser-home-devtools": {
+    "description": "Browser tab, new tab page: a hint at the bottom. F12 is the key; DevTools is Chromium's developer tools, keep the name."
+  },
+  "browser-menu-open-link": "Open link in new tab",
+  "@browser-menu-open-link": {
+    "description": "Browser tab, right-click menu on a link."
+  },
+  "browser-menu-copy-link": "Copy link address",
+  "@browser-menu-copy-link": {
+    "description": "Browser tab, right-click menu on a link: copies the link's address."
+  },
+  "browser-menu-open-image": "Open image in new tab",
+  "@browser-menu-open-image": {
+    "description": "Browser tab, right-click menu on an image."
+  },
+  "browser-menu-copy-image": "Copy image address",
+  "@browser-menu-copy-image": {
+    "description": "Browser tab, right-click menu on an image: copies the image's address."
+  },
+  "browser-menu-cut": "Cut",
+  "@browser-menu-cut": {
+    "description": "Browser tab, right-click menu in a text field."
+  },
+  "browser-menu-copy": "Copy",
+  "@browser-menu-copy": {
+    "description": "Browser tab, right-click menu on selected text."
+  },
+  "browser-menu-paste": "Paste",
+  "@browser-menu-paste": {
+    "description": "Browser tab, right-click menu in a text field."
+  },
+  "browser-menu-select-all": "Select all",
+  "@browser-menu-select-all": {
+    "description": "Browser tab, right-click menu in a text field."
+  },
+  "browser-menu-back": "Back",
+  "@browser-menu-back": {
+    "description": "Browser tab, right-click menu on the page: goes back one page."
+  },
+  "browser-menu-forward": "Forward",
+  "@browser-menu-forward": {
+    "description": "Browser tab, right-click menu on the page: goes forward one page."
+  },
+  "browser-menu-reload": "Reload",
+  "@browser-menu-reload": {
+    "description": "Browser tab, right-click menu on the page: loads the page again."
+  },
+  "browser-menu-inspect": "Inspect",
+  "@browser-menu-inspect": {
+    "description": "Browser tab, right-click menu: opens the developer tools on what was clicked."
+  },
+  "browser-dialog-says": "{host} says",
+  "@browser-dialog-says": {
+    "description": "Browser tab: the title of a dialog a web page opened (alert, confirm or prompt). $host is the site, such as example.com."
+  },
+  "browser-dialog-page-says": "This page says",
+  "@browser-dialog-page-says": {
+    "description": "Browser tab: the title of a dialog a web page opened, when the page has no site name."
+  },
+  "browser-dialog-cancel": "Cancel",
+  "@browser-dialog-cancel": {
+    "description": "Browser tab, a web page's dialog: the button that dismisses it."
+  },
+  "browser-dialog-ok": "OK",
+  "@browser-dialog-ok": {
+    "description": "Browser tab, a web page's dialog: the button that accepts it."
+  },
+  "browser-open-system": "Open in your browser",
+  "@browser-open-system": {
+    "description": "Browser tab: a button, and a screen reader action, that opens the page in the system's web browser."
+  },
+  "browser-link-settings": "Link settings",
+  "@browser-link-settings": {
+    "description": "Browser tab in a build without the browser: a button that opens the settings for links."
+  },
+  "browser-error-crashed": "This page crashed",
+  "@browser-error-crashed": {
+    "description": "Browser tab: the title over the page when the page's process crashed."
+  },
+  "browser-error-unavailable": "The browser is not available",
+  "@browser-error-unavailable": {
+    "description": "Browser tab: the title over the page when the built-in browser could not start."
+  },
+  "browser-error-load": "This page could not be loaded",
+  "@browser-error-load": {
+    "description": "Browser tab: the title over the page when the page did not load."
+  },
+  "browser-retry": "Try again",
+  "@browser-retry": {
+    "description": "Browser tab: the button under a page that did not load. It loads the page again."
+  },
+  "browser-create-failed": "Chromium could not create the page",
+  "@browser-create-failed": {
+    "description": "Browser tab: the reason under \"The browser is not available\" when Chromium made no page. Chromium is a product name."
+  },
+  "browser-no-runtime": "This Arakun has no browser runtime at {path}. Quit Arakun and install it again: {command}",
+  "@browser-no-runtime": {
+    "description": "Browser tab: the reason under \"The browser is not available\" when its files are missing. $path is a file on disk, $command a command to paste in a terminal."
+  },
+  "browser-no-sandbox": "This system blocks the sandbox Chromium keeps web pages in, so Arakun does not start it. Ubuntu 23.10 and later block it with AppArmor; \"Browser tabs on Ubuntu\" in docs/browser.md shows the rule that allows it.",
+  "@browser-no-sandbox": {
+    "description": "Browser tab on Linux: the reason under \"The browser is not available\" when the system blocks Chromium's sandbox. AppArmor, Ubuntu and Chromium are names; docs/browser.md is a file and \"Browser tabs on Ubuntu\" a heading in it, both in English."
+  },
+  "browser-start-failed": "The browser failed to start. Is another Arakun using {profile}? See cef.log there.",
+  "@browser-start-failed": {
+    "description": "Browser tab: the reason under \"The browser is not available\" when Chromium did not start. $profile is a folder on disk. cef.log is a file name."
+  },
+  "browser-not-built-tabs": "This build has no browser tabs",
+  "@browser-not-built-tabs": {
+    "description": "Browser tab in a build without the browser: the title over an empty tab."
+  },
+  "browser-not-built-pages": "This build cannot show pages",
+  "@browser-not-built-pages": {
+    "description": "A page inside another tab (such as an artifact) in a build without the browser: the title over the empty space."
+  },
+  "browser-not-built-why-macos": "tools/install.sh builds Arakun with them.",
+  "@browser-not-built-why-macos": {
+    "description": "Browser tab in a build without the browser, on macOS: how to get one with it. tools/install.sh is a file."
+  },
+  "browser-not-built-why-windows": "A build with the `browser` cargo feature has them (see docs/windows.md).",
+  "@browser-not-built-why-windows": {
+    "description": "Browser tab in a build without the browser, on Windows: how to get one with it. `browser` is a cargo feature and docs/windows.md a file; keep both."
+  },
+  "browser-not-built-why": "Build Arakun with the `browser` cargo feature to get them.",
+  "@browser-not-built-why": {
+    "description": "Browser tab in a build without the browser, on Linux: how to get one with it. `browser` is a cargo feature; keep it."
+  },
+  "browser-not-built-links-here": "Turn off Open links in Arakun to send links to your own browser.",
+  "@browser-not-built-links-here": {
+    "description": "Browser tab in a build without the browser, when links open in Arakun. \"Open links in Arakun\" is the name of a setting."
+  },
+  "browser-not-built-links-system": "Links you click open in your own browser.",
+  "@browser-not-built-links-system": {
+    "description": "Browser tab in a build without the browser, when links open in the system's web browser."
+  },
   "composer-placeholder": "Ask, build, / for commands, @ for references...",
   "@composer-placeholder": {
     "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. \"/\" and \"@\" are what you type; keep them."
@@ -3167,5 +3343,597 @@
   "telemetry-point-never": "Never prompts, replies or files. A random id, not your account.",
   "@telemetry-point-never": {
     "description": "Crash reports dialog and the setup's Connect step: what is never sent."
+  },
+  "terminal-label": "Terminal",
+  "@terminal-label": {
+    "description": "Terminal: what a screen reader calls the terminal."
+  },
+  "terminal-find-placeholder": "Find",
+  "@terminal-find-placeholder": {
+    "description": "Terminal, find bar: the grey text in the empty search field."
+  },
+  "terminal-find-none": "No results",
+  "@terminal-find-none": {
+    "description": "Terminal, find bar: shown beside the field when the text is not in the terminal."
+  },
+  "widget-agents": "Runs in Arakun, for any agent",
+  "@widget-agents": {
+    "description": "Marketplace › a widget's row: the Agents column, the same for every widget."
+  },
+  "widget-not-in-cloud": "Does not run in Cloud",
+  "@widget-not-in-cloud": {
+    "description": "Marketplace › a widget's row: the Cloud column. Cloud is Arakun Cloud; keep the name."
+  },
+  "widget-cell-ready": "Ready",
+  "@widget-cell-ready": {
+    "description": "Marketplace › a widget's row: its state when it works."
+  },
+  "widget-cell-update": "Update {version}",
+  "@widget-cell-update": {
+    "description": "Marketplace › a widget's row: its state when a new version waits. $version is a number such as 0.4.2."
+  },
+  "widget-cell-not-installed": "Not installed",
+  "@widget-cell-not-installed": {
+    "description": "Marketplace › a widget's row: its state on a computer that does not have it."
+  },
+  "widget-cell-paused": "Paused",
+  "@widget-cell-paused": {
+    "description": "Marketplace › a widget's row: its state when the user turned it off."
+  },
+  "widget-cell-pulled": "Pulled: {why}",
+  "@widget-cell-pulled": {
+    "description": "Marketplace › a widget's row, and the error when it is opened: the Marketplace removed the widget. $why is the reason the Marketplace gave, in English."
+  },
+  "widget-kind-verified": "Widget · by {author} · Verified",
+  "@widget-kind-verified": {
+    "description": "Marketplace › a widget's row: the line under its name, when its author is verified. $author is a user name."
+  },
+  "widget-kind-not-verified": "Widget · by {author} · Not verified",
+  "@widget-kind-not-verified": {
+    "description": "Marketplace › a widget's row: the line under its name, when its author is not verified. $author is a user name."
+  },
+  "widget-set-for": "Just you, in {project}",
+  "@widget-set-for": {
+    "description": "Marketplace › a widget's row: who the widget is set up for. $project is a folder name."
+  },
+  "widget-place-workspace": "Workspace panel",
+  "@widget-place-workspace": {
+    "description": "Marketplace › a widget's row, and the place picker: the widget shows in the panel beside the sessions."
+  },
+  "widget-place-tab": "Its own tab",
+  "@widget-place-tab": {
+    "description": "Marketplace › a widget's row, and the place picker: the widget shows as a tab."
+  },
+  "widget-place-bar": "Bar",
+  "@widget-place-bar": {
+    "description": "Marketplace › a widget's row, and the place picker: the widget shows in the bar at the bottom of the window."
+  },
+  "widget-block-newer": "This widget needs a newer Arakun",
+  "@widget-block-newer": {
+    "description": "A widget's panel: shown in place of a part that this version of Arakun cannot draw."
+  },
+  "widget-ask-start-session": "Start a session with: {prompt}",
+  "@widget-ask-start-session": {
+    "description": "The question Arakun asks when a widget's button wants to start a session. $prompt is what the session would be told."
+  },
+  "widget-ask-open": "Open {url}",
+  "@widget-ask-open": {
+    "description": "The question Arakun asks when a widget's button wants to open a web address. $url is the address."
+  },
+  "widget-needs-token": "Needs your {label}",
+  "@widget-needs-token": {
+    "description": "A widget's panel, and its row in the Marketplace: it waits for a token. $label is the token's name as the author wrote it, such as \"Vercel token\"."
+  },
+  "widget-can-reach-hours": "Reach {host} every {count} h",
+  "@widget-can-reach-hours": {
+    "description": "Marketplace › install a widget › \"It can\" list. $host is a site such as api.vercel.com, $count how many hours between two requests. h is short for hours."
+  },
+  "widget-can-reach-minutes": "Reach {host} every {count} min",
+  "@widget-can-reach-minutes": {
+    "description": "Marketplace › install a widget › \"It can\" list. $host is a site, $count how many minutes between two requests. min is short for minutes."
+  },
+  "widget-can-reach-seconds": "Reach {host} every {count} s",
+  "@widget-can-reach-seconds": {
+    "description": "Marketplace › install a widget › \"It can\" list. $host is a site, $count how many seconds between two requests. s is short for seconds."
+  },
+  "widget-can-read": "Read {path} in this project",
+  "@widget-can-read": {
+    "description": "Marketplace › install a widget › \"It can\" list. $path is a file in the project."
+  },
+  "widget-can-secret": "Use your {label}, only with {host}",
+  "@widget-can-secret": {
+    "description": "Marketplace › install a widget › \"It can\" list. $label is a token's name, such as \"Vercel token\"; $host is the only site it is sent to."
+  },
+  "widget-can-secret-why": "Arakun adds it to the request. The widget never sees it.",
+  "@widget-can-secret-why": {
+    "description": "Marketplace › install a widget › \"It can\" list: the reason under \"Use your token, only with…\"."
+  },
+  "widget-can-git": "See the branch, the commit and the remote",
+  "@widget-can-git": {
+    "description": "Marketplace › install a widget › \"It can\" list. The branch, commit and remote are Git's."
+  },
+  "widget-can-git-why": "Nothing else from Git",
+  "@widget-can-git-why": {
+    "description": "Marketplace › install a widget › \"It can\" list: the reason under \"See the branch, the commit and the remote\"."
+  },
+  "widget-can-sessions": "See the title and state of this project's sessions",
+  "@widget-can-sessions": {
+    "description": "Marketplace › install a widget › \"It can\" list."
+  },
+  "widget-can-sessions-why": "Never their messages",
+  "@widget-can-sessions-why": {
+    "description": "Marketplace › install a widget › \"It can\" list: the reason under \"See the title and state of this project's sessions\"."
+  },
+  "widget-can-notices": "Show notices",
+  "@widget-can-notices": {
+    "description": "Marketplace › install a widget › \"It can\" list, and the list of what an update asks for."
+  },
+  "widget-can-notices-why": "At most one a minute, with its name",
+  "@widget-can-notices-why": {
+    "description": "Marketplace › install a widget › \"It can\" list: the reason under \"Show notices\"."
+  },
+  "widget-can-start-session": "Start a session, after asking you",
+  "@widget-can-start-session": {
+    "description": "Marketplace › install a widget › \"It can\" list."
+  },
+  "widget-can-open-address": "Open an address, after asking you",
+  "@widget-can-open-address": {
+    "description": "Marketplace › install a widget › \"It can\" list."
+  },
+  "widget-cant-commands": "Run commands",
+  "@widget-cant-commands": {
+    "description": "Marketplace › install a widget › \"It can't\" list."
+  },
+  "widget-cant-write": "Write or delete files",
+  "@widget-cant-write": {
+    "description": "Marketplace › install a widget › \"It can't\" list."
+  },
+  "widget-cant-messages": "Read your sessions' messages",
+  "@widget-cant-messages": {
+    "description": "Marketplace › install a widget › \"It can't\" list."
+  },
+  "widget-cant-secrets": "See your tokens or other secrets",
+  "@widget-cant-secrets": {
+    "description": "Marketplace › install a widget › \"It can't\" list."
+  },
+  "widget-cant-clipboard": "Read the clipboard",
+  "@widget-cant-clipboard": {
+    "description": "Marketplace › install a widget › \"It can't\" list."
+  },
+  "widget-cant-reach": "Reach an address it did not name",
+  "@widget-cant-reach": {
+    "description": "Marketplace › install a widget › \"It can't\" list."
+  },
+  "widget-more-refresh": "Refresh every {every}",
+  "@widget-more-refresh": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for. $every is a period as its author wrote it, such as 30s, 5m or 1h."
+  },
+  "widget-more-reach": "Reach {host}",
+  "@widget-more-reach": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for, and a line of the \"It can\" list. $host is a site."
+  },
+  "widget-more-reach-every": "Reach {host} every {every}",
+  "@widget-more-reach-every": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for. $host is a site, $every a period such as 30s, 5m or 1h."
+  },
+  "widget-more-read": "Read {path}",
+  "@widget-more-read": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for. $path is a file in the project."
+  },
+  "widget-more-secret": "Use your {label} with {host}",
+  "@widget-more-secret": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for. $label is a token's name, $host a site."
+  },
+  "widget-more-git": "See the branch and commit",
+  "@widget-more-git": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for."
+  },
+  "widget-more-sessions": "See this project's sessions",
+  "@widget-more-sessions": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for."
+  },
+  "widget-more-start-sessions": "Start sessions",
+  "@widget-more-start-sessions": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for."
+  },
+  "widget-more-open-addresses": "Open addresses",
+  "@widget-more-open-addresses": {
+    "description": "Marketplace › a widget's update: one line of what the new version asks for."
+  },
+  "widget-more-move": "{place, select, workspace {Move out of the workspace panel} tab {Move out of its own tab} other {Move out of the bar}}",
+  "@widget-more-move": {
+    "description": "Marketplace › a widget's update: the new version no longer fits where the widget shows, so it has to move."
+  },
+  "widget-denied-read": "It asked to read {path}, which you did not allow",
+  "@widget-denied-read": {
+    "description": "A widget's panel, when it stopped: its script did something the user did not allow. $path is a file."
+  },
+  "widget-denied-git": "It asked for Git, which you did not allow",
+  "@widget-denied-git": {
+    "description": "A widget's panel, when it stopped. Git is a product name."
+  },
+  "widget-denied-sessions": "It asked for your sessions, which you did not allow",
+  "@widget-denied-sessions": {
+    "description": "A widget's panel, when it stopped."
+  },
+  "widget-denied-notices": "It asked to show notices, which you did not allow",
+  "@widget-denied-notices": {
+    "description": "A widget's panel, when it stopped."
+  },
+  "widget-denied-reach": "It asked to reach {host}, which you did not allow",
+  "@widget-denied-reach": {
+    "description": "A widget's panel, when it stopped. $host is a site."
+  },
+  "widget-denied-secret-host": "It asked to send your {label} to {host}; you allowed it only for {allowed}",
+  "@widget-denied-secret-host": {
+    "description": "A widget's panel, when it stopped. $label is a token's name; $host is where the script sent it, $allowed the only site the user allowed."
+  },
+  "widget-denied-token": "It asked for a token named {name}, which you did not allow",
+  "@widget-denied-token": {
+    "description": "A widget's panel, when it stopped. $name is the name the script used for a token."
+  },
+  "widget-denied-while-drawing": "It called {function} while drawing, which no widget may do",
+  "@widget-denied-while-drawing": {
+    "description": "A widget's panel, when it stopped. $function is a function name, such as fetch."
+  },
+  "widget-denied-start-sessions": "It asked to start sessions, which you did not allow",
+  "@widget-denied-start-sessions": {
+    "description": "A widget's panel, when it stopped: one of its buttons starts a session."
+  },
+  "widget-denied-open-addresses": "It asked to open addresses, which you did not allow",
+  "@widget-denied-open-addresses": {
+    "description": "A widget's panel, when it stopped: one of its buttons opens a web address."
+  },
+  "widget-limit-steps": "It took too many steps",
+  "@widget-limit-steps": {
+    "description": "A widget's panel, when its script ran too long."
+  },
+  "widget-limit-size": "{what} grew too large",
+  "@widget-limit-size": {
+    "description": "A widget's panel, when its script used too much memory. $what is what grew, in English, such as \"Length of string\"."
+  },
+  "widget-limit-depth": "It called itself too deeply",
+  "@widget-limit-depth": {
+    "description": "A widget's panel, when its script's functions called each other without end."
+  },
+  "widget-manifest-name-length": "The name must be 1 to 40 characters",
+  "@widget-manifest-name-length": {
+    "description": "Marketplace › install a widget: an error in widget.toml."
+  },
+  "widget-manifest-about-length": "About must be 120 characters at most",
+  "@widget-manifest-about-length": {
+    "description": "Marketplace › install a widget: an error in widget.toml. About is the widget's one-line description."
+  },
+  "widget-manifest-blocks-zero": "blocks must be 1 or more",
+  "@widget-manifest-blocks-zero": {
+    "description": "Marketplace › install a widget: an error in widget.toml. blocks is a field."
+  },
+  "widget-manifest-blocks-newer": "It needs blocks version {needs}; this Arakun draws version {draws}. It needs a newer Arakun.",
+  "@widget-manifest-blocks-newer": {
+    "description": "Marketplace › install a widget: the widget is too new for this Arakun. $needs and $draws are version numbers."
+  },
+  "widget-manifest-sizes-empty": "sizes must name at least one size",
+  "@widget-manifest-sizes-empty": {
+    "description": "Marketplace › install a widget: an error in widget.toml. sizes is a field."
+  },
+  "widget-manifest-size-unknown": "Unknown size `{size}`: use {sizes}",
+  "@widget-manifest-size-unknown": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $size is what the author wrote, $sizes the list of sizes that exist."
+  },
+  "widget-manifest-size-twice": "The size `{size}` is listed twice",
+  "@widget-manifest-size-twice": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $size is a size's name."
+  },
+  "widget-manifest-host-twice": "The host {host} is listed twice",
+  "@widget-manifest-host-twice": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $host is a site."
+  },
+  "widget-manifest-file-twice": "The file {path} is listed twice",
+  "@widget-manifest-file-twice": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $path is a file."
+  },
+  "widget-manifest-secret-label": "The secret {name} needs a label",
+  "@widget-manifest-secret-label": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $name is a secret's name."
+  },
+  "widget-manifest-secret-host": "The secret {name} is for {host}, which is not in [[needs.net]]",
+  "@widget-manifest-secret-host": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $name is a secret's name, $host a site. Keep [[needs.net]] as written."
+  },
+  "widget-manifest-secret-format": "The secret {name}'s format needs one '{}'",
+  "@widget-manifest-secret-format": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $name is a secret's name; format is a field. Keep the two braces."
+  },
+  "widget-manifest-secret-get-one": "The secret {name}'s get_one must be https",
+  "@widget-manifest-secret-get-one": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $name is a secret's name; get_one is a field."
+  },
+  "widget-manifest-secret-twice": "The secret {name} is listed twice",
+  "@widget-manifest-secret-twice": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $name is a secret's name."
+  },
+  "widget-manifest-action-unknown": "Unknown action `{action}`: use {actions}",
+  "@widget-manifest-action-unknown": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $action is what the author wrote, $actions the list of actions that exist."
+  },
+  "widget-manifest-action-twice": "The action {action} is listed twice",
+  "@widget-manifest-action-twice": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $action is an action's name."
+  },
+  "widget-manifest-every-bad": "`{every}` is not a period: write 30s, 5m or 1h",
+  "@widget-manifest-every-bad": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $every is what the author wrote for how often it refreshes."
+  },
+  "widget-manifest-every-short": "every is {every}; the shortest is {shortest}",
+  "@widget-manifest-every-short": {
+    "description": "Marketplace › install a widget: an error in widget.toml. every is a field; $every is its value and $shortest the least allowed, such as 30s."
+  },
+  "widget-manifest-every-long": "every is {every}; the longest is 24h",
+  "@widget-manifest-every-long": {
+    "description": "Marketplace › install a widget: an error in widget.toml. every is a field; $every is its value."
+  },
+  "widget-manifest-why-missing": "{of} needs a why",
+  "@widget-manifest-why-missing": {
+    "description": "Marketplace › install a widget: an error in widget.toml. why is a field with the reason for a need; $of is the host, file or action that lacks one."
+  },
+  "widget-manifest-why-long": "The why for {of} is longer than 120 characters",
+  "@widget-manifest-why-long": {
+    "description": "Marketplace › install a widget: an error in widget.toml. why is a field; $of is the host, file or action it belongs to."
+  },
+  "widget-manifest-name-chars": "{what, select, secret {A secret's name `{name}` must be lower case letters, digits and -} author {The author `{name}` must be lower case letters, digits and -} other {The name in the id `{name}` must be lower case letters, digits and -}}",
+  "@widget-manifest-name-chars": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $name is the name the author wrote; $what says which name it is."
+  },
+  "widget-manifest-id": "The id `{id}` must be author/name",
+  "@widget-manifest-id": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $id is what the author wrote. Keep author/name as written: it is the form."
+  },
+  "widget-manifest-version": "The version `{version}` is not semver, like 0.4.1",
+  "@widget-manifest-version": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $version is what the author wrote. semver is the name of a way to number versions."
+  },
+  "widget-manifest-host-address": "The host `{host}` is an address; name a host",
+  "@widget-manifest-host-address": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $host is what the author wrote, a number address such as 10.0.0.1."
+  },
+  "widget-manifest-host-wildcard": "The host `{host}` has a wildcard; name each host",
+  "@widget-manifest-host-wildcard": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $host is what the author wrote, with a * in it."
+  },
+  "widget-manifest-host-case": "The host `{host}` must be lower case",
+  "@widget-manifest-host-case": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $host is what the author wrote."
+  },
+  "widget-manifest-host-name": "The host `{host}` is not a host name",
+  "@widget-manifest-host-name": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $host is what the author wrote."
+  },
+  "widget-manifest-host-private": "The host `{host}` is not on the public internet",
+  "@widget-manifest-host-private": {
+    "description": "Marketplace › install a widget, and a widget's panel when a request fails: $host is a name that only works on this computer or network."
+  },
+  "widget-manifest-file-inside-like": "The file `{path}` must be a path inside the project, like vercel.json",
+  "@widget-manifest-file-inside-like": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $path is what the author wrote. vercel.json is an example file name."
+  },
+  "widget-manifest-file-parts": "The file `{path}` must not have empty parts, . or ..",
+  "@widget-manifest-file-parts": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $path is what the author wrote. Keep . and .. as written."
+  },
+  "widget-manifest-file-inside": "The file `{path}` must be a path inside the project",
+  "@widget-manifest-file-inside": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $path is what the author wrote."
+  },
+  "widget-manifest-file-secret": "The file `{path}` is a secret file, which no widget may read",
+  "@widget-manifest-file-secret": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $path is a file that holds passwords or keys."
+  },
+  "widget-manifest-header": "A token can't go in the header `{header}`",
+  "@widget-manifest-header": {
+    "description": "Marketplace › install a widget: an error in widget.toml. $header is the name of an HTTP header."
+  },
+  "widget-file-missing": "{name} is missing",
+  "@widget-file-missing": {
+    "description": "Marketplace › install a widget: one of its files is not there. $name is a file name."
+  },
+  "widget-file-not-allowed": "{name} is not allowed: a widget has only {required} and {optional}",
+  "@widget-file-not-allowed": {
+    "description": "Marketplace › install a widget: it has a file it may not have. $name is a file name; $required and $optional are lists of file names."
+  },
+  "widget-file-not-in-widget": "{name} is not allowed in a widget",
+  "@widget-file-not-in-widget": {
+    "description": "Marketplace › install a widget from a folder: it has a file it may not have. $name is a file name."
+  },
+  "widget-file-not-plain": "{name} is not a plain file",
+  "@widget-file-not-plain": {
+    "description": "Marketplace › install a widget from a folder: $name is a folder or a link, not a file."
+  },
+  "widget-file-not-utf8": "{name} is not UTF-8",
+  "@widget-file-not-utf8": {
+    "description": "Marketplace › install a widget: one of its files is not text. $name is a file name. UTF-8 is the name of a text format."
+  },
+  "widget-file-large": "{name} is larger than 512 KB",
+  "@widget-file-large": {
+    "description": "Marketplace › install a widget from a folder: one file is too big. $name is a file name."
+  },
+  "widget-files-size": "The files take {size} KB; a widget may take 512 KB",
+  "@widget-files-size": {
+    "description": "Marketplace › install a widget: its files are too big together. $size is their size in KB."
+  },
+  "widget-files-large": "The files take more than 512 KB",
+  "@widget-files-large": {
+    "description": "Marketplace › install a widget: its files are too big together."
+  },
+  "widget-store-not-installed": "{id} is not installed",
+  "@widget-store-not-installed": {
+    "description": "Marketplace › a widget's actions: the widget is not on this computer. $id is its id, such as mrvn/deploy-board."
+  },
+  "widget-store-installed": "{name} is already installed",
+  "@widget-store-installed": {
+    "description": "Marketplace › install a widget: it is already there. $name is the widget's name."
+  },
+  "widget-store-cant-show": "{place, select, workspace {{name} can't show in the workspace panel} tab {{name} can't show in its own tab} other {{name} can't show in the bar}}",
+  "@widget-store-cant-show": {
+    "description": "Marketplace › install or move a widget: it has no layout for that place. $name is the widget's name."
+  },
+  "widget-store-changed": "{name} {version} changed after it was published",
+  "@widget-store-changed": {
+    "description": "Marketplace › update a widget: the same version now has other files, which is not allowed. $name is the widget's name, $version a number such as 0.4.1."
+  },
+  "widget-store-no-update": "{name} has no update waiting",
+  "@widget-store-no-update": {
+    "description": "Marketplace › update a widget: there is nothing to allow. $name is the widget's name."
+  },
+  "widget-store-files-changed": "Its files changed on disk since it was installed",
+  "@widget-store-files-changed": {
+    "description": "Marketplace › a widget's actions: someone changed its files after it was installed."
+  },
+  "widget-store-not-pinned": "The files are not the ones the index pinned",
+  "@widget-store-not-pinned": {
+    "description": "Marketplace › install a widget: the files that came are not the ones the Marketplace's index lists."
+  },
+  "widget-store-preview": "Its preview fails at {size}: {error}",
+  "@widget-store-preview": {
+    "description": "Marketplace › install a widget: its sample does not draw. $size is a size's name, such as wide; $error is what went wrong."
+  },
+  "widget-store-not-repo": "{repo} is not a GitHub repository",
+  "@widget-store-not-repo": {
+    "description": "Marketplace › install a widget: $repo is not a repository on GitHub."
+  },
+  "widget-store-not-commit": "{commit} is not a full commit",
+  "@widget-store-not-commit": {
+    "description": "Marketplace › install a widget: $commit is not the 40 characters of a Git commit."
+  },
+  "widget-store-github": "{name}: GitHub answered {status}",
+  "@widget-store-github": {
+    "description": "Marketplace › install a widget: GitHub did not give a file. $name is a file name, $status an HTTP status such as 403."
+  },
+  "widget-script-no-function": "{count, plural, one {main.rhai has no {name}() with {count} parameter} other {main.rhai has no {name}() with {count} parameters}}",
+  "@widget-script-no-function": {
+    "description": "Marketplace › install a widget: an error in main.rhai. $name is a function's name and $count how many parameters it must take."
+  },
+  "widget-sample-not-object": "sample.json must be an object",
+  "@widget-sample-not-object": {
+    "description": "Marketplace › install a widget: an error in sample.json. An object is JSON's { } form."
+  },
+  "widget-preview-no-network": "A preview has no network",
+  "@widget-preview-no-network": {
+    "description": "Marketplace › a widget's preview: its script asked for the network, which a preview does not have."
+  },
+  "widget-preview-no-files": "A preview has no files",
+  "@widget-preview-no-files": {
+    "description": "Marketplace › a widget's preview: its script asked for a file, which a preview does not have."
+  },
+  "widget-blocks-deep": "Blocks nest more than {count} deep",
+  "@widget-blocks-deep": {
+    "description": "A widget's panel: an error in its script. Blocks are the parts a widget draws; $count is how deep they may nest."
+  },
+  "widget-view-not-blocks": "view returned {kind}, not blocks",
+  "@widget-view-not-blocks": {
+    "description": "A widget's panel: an error in its script. view is a function; $kind is the script language's name for what it returned."
+  },
+  "widget-list-row": "A list row must be a map",
+  "@widget-list-row": {
+    "description": "A widget's panel: an error in its script. A map is the script language's name for a set of named values."
+  },
+  "widget-button-action": "A button can't `{action}`",
+  "@widget-button-action": {
+    "description": "A widget's panel: an error in its script. $action is what a button was told to do."
+  },
+  "widget-tone": "`{tone}` is not a tone: use success, error, attention, link, muted or category1 to 8",
+  "@widget-tone": {
+    "description": "A widget's panel: an error in its script. $tone is what the script wrote; the names after \"use\" are the tones that exist, keep them as written."
+  },
+  "widget-not-https": "`{url}` is not an https address",
+  "@widget-not-https": {
+    "description": "A widget's panel: an error in its script. $url is the address the script gave."
+  },
+  "widget-fetch-method": "fetch can't use {method}: use GET, POST or HEAD",
+  "@widget-fetch-method": {
+    "description": "A widget's panel: an error in its script. fetch is a function; $method is an HTTP method."
+  },
+  "widget-fetch-headers": "headers must be a map",
+  "@widget-fetch-headers": {
+    "description": "A widget's panel: an error in its script. headers is a field; a map is a set of named values."
+  },
+  "widget-fetch-header": "fetch can't set the header {header}",
+  "@widget-fetch-header": {
+    "description": "A widget's panel: an error in its script. fetch is a function; $header is the name of an HTTP header."
+  },
+  "widget-fetch-too-often": "{host} was reached {count} times in its {seconds} s; wait for the next refresh",
+  "@widget-fetch-too-often": {
+    "description": "A widget's panel: its script asked a site too often. $host is the site, $count how many requests it made and $seconds the length of the period in seconds."
+  },
+  "widget-fetch-https": "fetch takes https addresses only, not {url}",
+  "@widget-fetch-https": {
+    "description": "A widget's panel: an error in its script. fetch is a function; $url is the address the script gave."
+  },
+  "widget-fetch-user": "An address with a user name is not allowed",
+  "@widget-fetch-user": {
+    "description": "A widget's panel: an error in its script: an address like https://user@example.com."
+  },
+  "widget-fetch-port": "fetch can't use another port",
+  "@widget-fetch-port": {
+    "description": "A widget's panel: an error in its script. fetch is a function."
+  },
+  "widget-fetch-spaces": "An address can't have spaces",
+  "@widget-fetch-spaces": {
+    "description": "A widget's panel: an error in its script."
+  },
+  "widget-fetch-private": "{host} points at {address}, which is not on the public internet",
+  "@widget-fetch-private": {
+    "description": "A widget's panel: a request was refused. $host is the site and $address the number address it leads to."
+  },
+  "widget-fetch-redirect-nowhere": "{host} redirected nowhere",
+  "@widget-fetch-redirect-nowhere": {
+    "description": "A widget's panel: a request failed. $host is the site."
+  },
+  "widget-fetch-redirect-host": "{host} redirected to another host",
+  "@widget-fetch-redirect-host": {
+    "description": "A widget's panel: a request failed. $host is the site."
+  },
+  "widget-fetch-redirect-many": "{host} redirected too many times",
+  "@widget-fetch-redirect-many": {
+    "description": "A widget's panel: a request failed. $host is the site."
+  },
+  "widget-refresh-not-map": "refresh returned {kind}, not a map",
+  "@widget-refresh-not-map": {
+    "description": "A widget's panel: an error in its script. refresh is a function; $kind is the script language's name for what it returned."
+  },
+  "widget-state-deep": "The state nests too deep",
+  "@widget-state-deep": {
+    "description": "A widget's panel: an error in its script. The state is what the script keeps between refreshes."
+  },
+  "widget-state-not-data": "{kind} is not data",
+  "@widget-state-not-data": {
+    "description": "A widget's panel: an error in its script. $kind is the script language's name for a value that cannot be kept."
+  },
+  "widget-read-project": "The project: {error}",
+  "@widget-read-project": {
+    "description": "A widget's panel: it could not read a file. $error is the system's message."
+  },
+  "widget-read-missing": "{path} is not there",
+  "@widget-read-missing": {
+    "description": "A widget's panel: it could not read a file. $path is the file."
+  },
+  "widget-read-outside": "{path} leads out of the project",
+  "@widget-read-outside": {
+    "description": "A widget's panel: it could not read a file. $path is the file, which is a link to somewhere else."
+  },
+  "widget-read-secret": "{path} leads to a secret file",
+  "@widget-read-secret": {
+    "description": "A widget's panel: it could not read a file. $path is the file, which is a link to a file with passwords or keys."
+  },
+  "widget-read-not-file": "{path} is not a file",
+  "@widget-read-not-file": {
+    "description": "A widget's panel: it could not read a file. $path is a folder or something else."
+  },
+  "widget-read-large": "{path} is larger than 256 KB",
+  "@widget-read-large": {
+    "description": "A widget's panel: it could not read a file. $path is the file."
+  },
+  "widget-read-not-text": "{path} is not text",
+  "@widget-read-not-text": {
+    "description": "A widget's panel: it could not read a file. $path is the file."
   }
 }

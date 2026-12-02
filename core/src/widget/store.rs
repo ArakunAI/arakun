@@ -10,10 +10,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
 use super::manifest::{self, Files, Grant, Manifest, OPTIONAL, REQUIRED};
 use super::sandbox;
+use crate::t;
 
 /// The settings file in the widgets folder.
 pub const SETTINGS: &str = "widgets.toml";
@@ -41,11 +43,20 @@ impl Place {
     }
 
     /// What the Set for cell says under who it is for.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Place::Workspace => "Workspace panel",
-            Place::Tab => "Its own tab",
-            Place::Bar => "Bar",
+            Place::Workspace => t!("widget-place-workspace"),
+            Place::Tab => t!("widget-place-tab"),
+            Place::Bar => t!("widget-place-bar"),
+        }
+    }
+
+    /// Which place it is, for a message that names it in a sentence.
+    fn key(self) -> &'static str {
+        match self {
+            Place::Workspace => "workspace",
+            Place::Tab => "tab",
+            Place::Bar => "bar",
         }
     }
 
@@ -168,7 +179,7 @@ impl Store {
         self.widgets
             .iter_mut()
             .find(|r| r.id == id)
-            .ok_or_else(|| format!("{id} is not installed"))
+            .ok_or_else(|| not_installed(id))
     }
 
     fn version_dir(&self, id: &str, version: &str) -> PathBuf {
@@ -187,11 +198,11 @@ impl Store {
     ) -> Result<&Record, String> {
         let m = check(&source, files)?;
         if self.get(&m.widget.id).is_some() {
-            return Err(format!("{} is already installed", m.widget.name));
+            return Err(t!("widget-store-installed", name = m.widget.name.clone()).into());
         }
         let size = place
             .size_for(&m)
-            .ok_or_else(|| format!("{} can't show in the {}", m.widget.name, place.label()))?;
+            .ok_or_else(|| cant_show(&m.widget.name, place))?;
         self.write_files(&m, files)?;
         self.widgets.push(Record {
             id: m.widget.id.clone(),
@@ -215,19 +226,19 @@ impl Store {
     pub fn update(&mut self, source: Source, files: &Files) -> Result<Updated, String> {
         let m = check(&source, files)?;
         let id = m.widget.id.clone();
-        let rec = self
-            .get(&id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(&id).ok_or_else(|| not_installed(&id))?;
         if rec.version == m.widget.version {
             // A version is pinned once: the same number with other files is
             // a swap, not an update.
             return if rec.source.hash == source.hash {
                 Ok(Updated::Same)
             } else {
-                Err(format!(
-                    "{} {} changed after it was published",
-                    rec.name, rec.version
-                ))
+                Err(t!(
+                    "widget-store-changed",
+                    name = rec.name.clone(),
+                    version = rec.version.clone()
+                )
+                .into())
             };
         }
         let next = Grant::of(&m);
@@ -249,7 +260,7 @@ impl Store {
         }
         let mut asks = asks;
         if size.is_none() {
-            asks.push(format!("Move out of the {}", rec.place.label()));
+            asks.push(t!("widget-more-move", place = rec.place.key()).into());
         }
         if let Some(w) = rec.waiting.replace(Waiting {
             version: m.widget.version.clone(),
@@ -268,18 +279,16 @@ impl Store {
     /// The user allowed what the waiting update asks for (the Needs step
     /// again). `place` is where it shows now, if it moved.
     pub fn allow_update(&mut self, id: &str, place: Option<Place>) -> Result<(), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         let w = rec
             .waiting
             .clone()
-            .ok_or_else(|| format!("{} has no update waiting", rec.name))?;
+            .ok_or_else(|| t!("widget-store-no-update", name = rec.name.clone()).to_string())?;
         let place = place.unwrap_or(rec.place);
         let (m, _) = self.load_version(id, &w.version, &w.source.hash)?;
         let size = place
             .size_for(&m)
-            .ok_or_else(|| format!("{} can't show in the {}", m.widget.name, place.label()))?;
+            .ok_or_else(|| cant_show(&m.widget.name, place))?;
         let old = rec.version.clone();
         let rec = self.get_mut(id)?;
         rec.version = w.version;
@@ -300,13 +309,11 @@ impl Store {
 
     /// Moves it to another place, from the ⋯ menu.
     pub fn move_to(&mut self, id: &str, place: Place) -> Result<(), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         let (m, _) = self.load(id)?;
         let size = place
             .size_for(&m)
-            .ok_or_else(|| format!("{} can't show in the {}", rec.name, place.label()))?;
+            .ok_or_else(|| cant_show(&rec.name, place))?;
         let rec = self.get_mut(id)?;
         rec.place = place;
         rec.size = size.into();
@@ -339,7 +346,7 @@ impl Store {
             .widgets
             .iter()
             .position(|r| r.id == id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+            .ok_or_else(|| not_installed(id))?;
         let rec = self.widgets.remove(i);
         self.save()?;
         self.remove_files(id);
@@ -354,11 +361,9 @@ impl Store {
 
     /// The installed version's manifest and script, hashed again.
     pub fn load(&self, id: &str) -> Result<(Manifest, String), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         if let Some(why) = &rec.pulled {
-            return Err(format!("Pulled: {why}"));
+            return Err(t!("widget-cell-pulled", why = why.clone()).into());
         }
         self.load_version(id, &rec.version, &rec.source.hash)
     }
@@ -371,7 +376,7 @@ impl Store {
     ) -> Result<(Manifest, String), String> {
         let files = read_dir(&self.version_dir(id, version))?;
         if manifest::hash(&files) != hash {
-            return Err("Its files changed on disk since it was installed".into());
+            return Err(t!("widget-store-files-changed").into());
         }
         let m = Manifest::parse(&text(&files, "widget.toml")?)?;
         Ok((m, text(&files, "main.rhai")?))
@@ -405,20 +410,33 @@ pub fn token_account(id: &str, secret: &str) -> String {
     format!("widget:{id}:{secret}")
 }
 
+fn not_installed(id: &str) -> String {
+    t!("widget-store-not-installed", id = id.to_string()).into()
+}
+
+fn cant_show(name: &str, place: Place) -> String {
+    t!(
+        "widget-store-cant-show",
+        name = name.to_string(),
+        place = place.key()
+    )
+    .into()
+}
+
 /// Everything an install checks before a file is written: the set of files,
 /// the pinned hash, the manifest, and that the script compiles and draws its
 /// sample.
 fn check(source: &Source, files: &Files) -> Result<Manifest, String> {
     manifest::check_files(files)?;
     if manifest::hash(files) != source.hash {
-        return Err("The files are not the ones the index pinned".into());
+        return Err(t!("widget-store-not-pinned").into());
     }
     let m = Manifest::parse(&text(files, "widget.toml")?)?;
     let main = text(files, "main.rhai")?;
     let sample = text(files, "sample.json")?;
     for size in &m.widget.sizes {
         sandbox::preview(m.clone(), &main, &sample, size)
-            .map_err(|e| format!("Its preview fails at {size}: {e}"))?;
+            .map_err(|e| t!("widget-store-preview", size = size.clone(), error = e).to_string())?;
     }
     Ok(m)
 }
@@ -426,8 +444,9 @@ fn check(source: &Source, files: &Files) -> Result<Manifest, String> {
 fn text(files: &Files, name: &str) -> Result<String, String> {
     let bytes = files
         .get(name)
-        .ok_or_else(|| format!("{name} is missing"))?;
-    String::from_utf8(bytes.clone()).map_err(|_| format!("{name} is not UTF-8"))
+        .ok_or_else(|| t!("widget-file-missing", name = name.to_string()).to_string())?;
+    String::from_utf8(bytes.clone())
+        .map_err(|_| t!("widget-file-not-utf8", name = name.to_string()).into())
 }
 
 /// A widget's files from a folder: an author trying theirs, or an installed
@@ -443,14 +462,14 @@ pub fn read_dir(dir: &Path) -> Result<Files, String> {
         }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if !kind.is_file() {
-            return Err(format!("{name} is not a plain file"));
+            return Err(t!("widget-file-not-plain", name = name).into());
         }
         if !REQUIRED.contains(&name.as_str()) && !OPTIONAL.contains(&name.as_str()) {
-            return Err(format!("{name} is not allowed in a widget"));
+            return Err(t!("widget-file-not-in-widget", name = name).into());
         }
         let meta = entry.metadata().map_err(|e| e.to_string())?;
         if meta.len() > manifest::MAX_FILES as u64 {
-            return Err(format!("{name} is larger than 512 KB"));
+            return Err(t!("widget-file-large", name = name).into());
         }
         let bytes = std::fs::read(entry.path()).map_err(|e| format!("{name}: {e}"))?;
         files.insert(name, bytes);
@@ -475,9 +494,9 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
                             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
                 })
         })
-        .ok_or_else(|| format!("{repo} is not a GitHub repository"))?;
+        .ok_or_else(|| t!("widget-store-not-repo", repo = repo.to_string()).to_string())?;
     if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("{commit} is not a full commit"));
+        return Err(t!("widget-store-not-commit", commit = commit.to_string()).into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(30)))
@@ -493,7 +512,9 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
         match resp.status().as_u16() {
             200 => {}
             404 if OPTIONAL.contains(name) => continue,
-            s => return Err(format!("{name}: GitHub answered {s}")),
+            s => {
+                return Err(t!("widget-store-github", name = name.to_string(), status = s).into());
+            }
         }
         let bytes = resp
             .body_mut()
@@ -503,7 +524,7 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
             .map_err(|e| format!("{name}: {e}"))?;
         size += bytes.len();
         if size > manifest::MAX_FILES {
-            return Err("The files take more than 512 KB".into());
+            return Err(t!("widget-files-large").into());
         }
         files.insert(name.to_string(), bytes);
     }

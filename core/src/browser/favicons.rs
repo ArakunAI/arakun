@@ -269,14 +269,16 @@ fn file_name(key: &str) -> Option<String> {
 /// Writes the icon as a PNG. Its pixels go in as they are drawn (premultiplied, with
 /// blue and red swapped back to the PNG order), so a load gives the same bytes.
 fn store(dir: &Path, key: &str, icon: &Icon) -> std::io::Result<()> {
+    // l10n: these errors go to the log
     let name = file_name(key).ok_or_else(|| std::io::Error::other("site name too long"))?;
     if !fits(&icon.bgra, icon.width, icon.height) {
-        return Err(std::io::Error::other("icon too big"));
+        return Err(std::io::Error::other("icon too big")); // l10n: for the log
     }
     let mut rgba = icon.bgra.clone();
     swap_red_blue(&mut rgba);
     let mut png = Vec::new();
     image::RgbaImage::from_raw(icon.width, icon.height, rgba)
+        // l10n: for the log
         .ok_or_else(|| std::io::Error::other("bad icon size"))?
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .map_err(std::io::Error::other)?;

@@ -61,7 +61,7 @@ const EXEMPT: &[&str] = &[
 ];
 
 /// Macros whose text stays English: `t!` itself, logs, CLI output, panics,
-/// errors, and JSON for a service.
+/// errors, JSON for a service, and assembly.
 const ENGLISH_MACROS: &[&str] = &[
     "t",
     "eprintln",
@@ -90,6 +90,8 @@ const ENGLISH_MACROS: &[&str] = &[
     "json",
     "include_str",
     "compile_error",
+    "asm",
+    "global_asm",
 ];
 
 /// Methods and functions whose string arguments stay English: panic and
