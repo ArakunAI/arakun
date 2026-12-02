@@ -73,6 +73,13 @@ describe("the session screen", () => {
       expect(screen.queryByText("This session is gone")).toBeNull();
       await act(async () => vi.advanceTimersByTime(1000));
       expect(screen.getByText("This session is gone")).toBeTruthy();
+      // A reconnect asks again: the loader and a fresh wait, not the old verdict.
+      link.set({ connected: false });
+      link.set({ connected: true });
+      expect(screen.queryByText("This session is gone")).toBeNull();
+      expect(screen.getByRole("status").textContent).toContain("Loading…");
+      await act(async () => vi.advanceTimersByTime(GONE_AFTER_MS));
+      expect(screen.getByText("This session is gone")).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

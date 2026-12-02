@@ -100,11 +100,14 @@ function Opened({ link, id }: { link: Link; id: string }) {
   return <Waiting link={link} gone={!!s?.gone || late} />;
 }
 
-/** True once `waiting` has held for GONE_AFTER_MS; it starts over each time it turns true. */
+/** True once `waiting` has held for GONE_AFTER_MS; false again when it stops, so a reconnect waits anew. */
 function useLate(waiting: boolean) {
   const [late, setLate] = useState(false);
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting) {
+      setLate(false);
+      return;
+    }
     const timer = setTimeout(() => setLate(true), GONE_AFTER_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
