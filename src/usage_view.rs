@@ -3620,6 +3620,9 @@ impl UsageView {
                 )
                 .to_string()
             }
+            Fix::SubagentModel { model } => {
+                t!("usage-fix-subagent-model-record", model = model.as_str()).to_string()
+            }
             Fix::None => t!("usage-fix-record-nothing").to_string(),
         }
     }
@@ -3681,6 +3684,9 @@ fn fix_label(fix: &Fix) -> Option<String> {
         Fix::ServerOff { .. } => Some(t!("usage-fix-server-off").to_string()),
         Fix::SkillsOff { names } => {
             Some(t!("usage-fix-skills-off", count = names.len()).to_string())
+        }
+        Fix::SubagentModel { model } => {
+            Some(t!("usage-fix-subagent-model-button", model = model.as_str()).to_string())
         }
         Fix::None => None,
     }
@@ -3744,6 +3750,9 @@ fn confirm_text(
             text.push(' ');
             text.push_str(&t!("usage-fix-skills-move", count = names.len()));
             text
+        }
+        Fix::SubagentModel { model } => {
+            crate::t!("usage-fix-subagent-model-confirm", model = model.as_str()).to_string()
         }
         Fix::None => String::new(),
     }

@@ -377,7 +377,7 @@ fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
             Fix::ServerOff { name, .. } => s.kind == Kind::Server && s.name == *name,
             Fix::PluginOff { id } => s.plugin.as_deref() == Some(plugin_short(id)),
             Fix::SkillsOff { names } => s.kind == Kind::Skill && names.contains(&s.name),
-            Fix::None => false,
+            Fix::SubagentModel { .. } | Fix::None => false,
         })
         .map(|s| s.tokens)
         .sum()
@@ -439,6 +439,9 @@ fn fix_button(what: What, fix: &Fix, total: usize) -> String {
         Fix::SkillsOff { names } if names.len() != total => {
             t!("composer-coach-turn-count-off", count = names.len()).into()
         }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-short", model = model.as_str()).into()
+        }
         _ if what == What::Connector => t!("composer-coach-turn-off-here").into(),
         _ => t!("composer-coach-turn-off").into(),
     }
@@ -453,6 +456,9 @@ fn fix_button_long(fix: &Fix, project: &str) -> String {
         Fix::SkillsOff { names } => {
             t!("composer-coach-turn-skills-off", count = names.len()).into()
         }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-button", model = model.as_str()).into()
+        }
         Fix::None => String::new(),
     }
 }
@@ -462,6 +468,9 @@ fn confirm_button(block: &Block, fix: &Fix) -> String {
     match fix {
         Fix::SkillsOff { names } => {
             t!("composer-coach-turn-skills-off", count = names.len()).into()
+        }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-button", model = model.as_str()).into()
         }
         _ => t!("composer-coach-turn-name-off", name = &block.name).into(),
     }
@@ -476,6 +485,11 @@ fn confirm_text(block: &Block, fix: &Fix, project: &str, reach: &str) -> String 
         (_, Fix::SkillsOff { .. }) => t!("composer-coach-confirm-skills", reach = reach)
             .trim_start()
             .to_string(),
+        (_, Fix::SubagentModel { model }) => t!(
+            "usage-fix-subagent-model-coach-confirm",
+            model = model.as_str()
+        )
+        .into(),
         _ => String::new(),
     }
 }
@@ -2260,6 +2274,7 @@ mod tests {
             tools: Vec::new(),
             tools_total: 0,
             curve: Vec::new(),
+            subagents: Default::default(),
         }
     }
 
