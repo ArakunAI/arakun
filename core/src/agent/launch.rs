@@ -120,7 +120,19 @@ fn extra_dirs() -> Vec<PathBuf> {
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         dirs.push(PathBuf::from(local).join("agy").join("bin"));
     }
+    // rustup puts it on the user PATH in the registry, which an Arakun started
+    // earlier never reads: without it an agent's shell has no cargo.
+    dirs.push(cargo_bin(&home(), std::env::var_os("CARGO_HOME")));
     dirs
+}
+
+/// Where rustup puts cargo: `CARGO_HOME`'s bin, by default `~/.cargo/bin`.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn cargo_bin(home: &Path, cargo_home: Option<OsString>) -> PathBuf {
+    cargo_home
+        .filter(|h| !h.is_empty())
+        .map_or_else(|| home.join(".cargo"), PathBuf::from)
+        .join("bin")
 }
 
 pub fn child_path_env() -> OsString {
@@ -1222,6 +1234,22 @@ fn npm_install(npm: &Path, dir: &Path, package: &str, kind: AgentKind) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cargo_is_found_where_rustup_puts_it() {
+        let user = Path::new("user");
+        assert_eq!(cargo_bin(user, None), user.join(".cargo").join("bin"));
+        assert_eq!(
+            cargo_bin(user, Some(OsString::new())),
+            user.join(".cargo").join("bin")
+        );
+        assert_eq!(
+            cargo_bin(user, Some(OsString::from("rust"))),
+            Path::new("rust").join("bin")
+        );
+        #[cfg(windows)]
+        assert!(extra_dirs().contains(&cargo_bin(&home(), std::env::var_os("CARGO_HOME"))));
+    }
 
     #[test]
     fn claude_todo_tools_are_on_unless_the_user_set_them() {
