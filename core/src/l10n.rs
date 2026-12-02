@@ -356,7 +356,7 @@ pub fn set_choice(tag: Option<String>) -> crate::settings::Saving {
 pub fn name(tag: &str) -> Cow<'static, str> {
     let known = match tag {
         "en" => "English",
-        PSEUDO => "Pseudo (en-XA)",
+        PSEUDO => "Pseudo (en-XA)", // l10n: a dev build's test language, named for developers.
         "ar" => "العربية",
         "ca" => "Català",
         "cs" => "Čeština",
@@ -368,7 +368,7 @@ pub fn name(tag: &str) -> Cow<'static, str> {
         "fr" => "Français",
         "he" => "עברית",
         "hu" => "Magyar",
-        "id" => "Bahasa Indonesia",
+        "id" => "Bahasa Indonesia", // l10n: a language's own name, see above.
         "it" => "Italiano",
         "ja" => "日本語",
         "ko" => "한국어",
@@ -381,7 +381,7 @@ pub fn name(tag: &str) -> Cow<'static, str> {
         "sv" => "Svenska",
         "tr" => "Türkçe",
         "uk" => "Українська",
-        "vi" => "Tiếng Việt",
+        "vi" => "Tiếng Việt", // l10n: a language's own name, see above.
         "zh" => "中文",
         _ => return Cow::Owned(tag.to_string()),
     };

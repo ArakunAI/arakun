@@ -7,6 +7,7 @@ use super::*;
 use crate::cloudflare::fix::{self, Fix};
 use crate::logos;
 use crate::subnav::{Entry, Lead, Line};
+use crate::t;
 use crate::ui::{AreaChart, Format, Series, Tone, Type, Typography as _};
 
 /// Issues of one kind, shown as one card when there are several.
@@ -16,19 +17,22 @@ struct Group<'a> {
     issues: Vec<(usize, &'a Issue)>,
 }
 
-fn kind_of(subject: &Subject) -> (&'static str, &'static str) {
+fn kind_of(subject: &Subject) -> (&'static str, SharedString) {
     match subject {
-        Subject::Worker(_) => ("workers", "Workers logging errors"),
-        Subject::Zone(_) => ("zones", "Domains answering 5xx"),
-        Subject::Tunnel(_) => ("tunnels", "Tunnels down with live hostnames"),
-        Subject::Dns(_) => ("dns", "DNS records that route nowhere"),
-        Subject::Ssl(_) => ("ssl", "Weak SSL settings"),
-        Subject::Registration(_) => ("registrations", "Domain registrations"),
-        Subject::Pages(_) => ("pages", "Pages deployments failing"),
-        Subject::Gateway(_) => ("gateways", "AI Gateway failures"),
-        Subject::Workflow(_) => ("flows", "Workflows failing"),
-        Subject::Queue(_) => ("queues", "Queues"),
-        Subject::Cloudflared => ("cloudflared", "cloudflared on this machine"),
+        Subject::Worker(_) => ("workers", t!("cloudflare-overview-kind-workers")),
+        Subject::Zone(_) => ("zones", t!("cloudflare-overview-kind-zones")),
+        Subject::Tunnel(_) => ("tunnels", t!("cloudflare-overview-kind-tunnels")),
+        Subject::Dns(_) => ("dns", t!("cloudflare-overview-kind-dns")),
+        Subject::Ssl(_) => ("ssl", t!("cloudflare-overview-kind-ssl")),
+        Subject::Registration(_) => (
+            "registrations",
+            t!("cloudflare-overview-kind-registrations"),
+        ),
+        Subject::Pages(_) => ("pages", t!("cloudflare-overview-kind-pages")),
+        Subject::Gateway(_) => ("gateways", t!("cloudflare-overview-kind-gateways")),
+        Subject::Workflow(_) => ("flows", t!("cloudflare-overview-kind-workflows")),
+        Subject::Queue(_) => ("queues", t!("cloudflare-overview-kind-queues")),
+        Subject::Cloudflared => ("cloudflared", t!("cloudflare-overview-kind-cloudflared")),
     }
 }
 
@@ -68,7 +72,7 @@ impl CloudflareView {
     fn fix_button(&self, fix: &Fix, id: String, cx: &mut Context<Self>) -> AnyElement {
         let key = fix.key();
         if self.fixed.contains(&key) {
-            return ui::badge("Fixed ✓", Tone::Success).into_any_element();
+            return ui::badge(t!("cloudflare-overview-fixed"), Tone::Success).into_any_element();
         }
         if self.fixing.as_ref() == Some(&key) {
             return div()
@@ -78,7 +82,7 @@ impl CloudflareView {
                 .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(ui::spinner(12., theme::text_faint()))
-                .child("Applying…")
+                .child(t!("cloudflare-overview-applying"))
                 .into_any_element();
         }
         ui::button_with(
@@ -148,7 +152,7 @@ impl CloudflareView {
                     div()
                         .ty(Type::Caption)
                         .text_color(Tone::Danger.color())
-                        .child(format!("Cloudflare said: {e}"))
+                        .child(t!("cloudflare-overview-fix-failed", error = e))
                 }))
                 .child(
                     div()
@@ -158,7 +162,7 @@ impl CloudflareView {
                         .child(
                             ui::button(
                                 SharedString::from(format!("{id}-cancel")),
-                                "Cancel",
+                                t!("cloudflare-overview-cancel"),
                                 ButtonKind::Ghost,
                                 true,
                             )
@@ -172,7 +176,7 @@ impl CloudflareView {
                             ui::button_with(
                                 SharedString::from(format!("{id}-apply")),
                                 Some("checkmark-circle02"),
-                                "Apply",
+                                t!("cloudflare-overview-apply"),
                                 ButtonKind::Primary,
                                 self.fixing.is_none(),
                             )
@@ -237,7 +241,7 @@ impl CloudflareView {
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(ui::spinner(11., theme::text_faint()))
-                        .child("Updating analytics"),
+                        .child(t!("cloudflare-overview-updating")),
                 )
             })
             .child(ui::refresh_control(
@@ -257,7 +261,7 @@ impl CloudflareView {
                     ui::button_with(
                         "cf-dash",
                         Some("link-square02"),
-                        "Dashboard",
+                        t!("cloudflare-overview-dashboard"),
                         ButtonKind::Outline,
                         true,
                     )
@@ -404,33 +408,40 @@ impl CloudflareView {
 
         let kpis: Vec<AnyElement> = vec![
             kpi(
-                "Requests · 24h",
+                &t!("cloudflare-overview-kpi-requests"),
                 known(s.traffic, count(served)),
                 if served > 0 {
-                    format!("{} server errors", pct(bad, served))
+                    t!(
+                        "cloudflare-overview-kpi-server-errors",
+                        share = pct(bad, served)
+                    )
+                    .into()
                 } else {
-                    format!("{} domains", s.zones.len())
+                    t!("cloudflare-overview-kpi-domains", count = s.zones.len()).into()
                 },
                 if bad > 0 { Tone::Warning } else { Tone::Info },
                 Some(reqs.clone()),
             )
             .into_any_element(),
             kpi(
-                "Visitors · today",
+                &t!("cloudflare-overview-kpi-visitors"),
                 known(s.traffic, count(visitors)),
-                "unique, all domains".into(),
+                t!("cloudflare-overview-kpi-visitors-sub").into(),
                 Tone::Info,
                 Some(week.iter().map(|d| d.visitors as f64).collect()),
             )
             .into_any_element(),
             kpi(
-                "Worker requests · 24h",
+                &t!("cloudflare-overview-kpi-worker-requests"),
                 known(s.usage, count(worker_requests)),
-                format!(
-                    "{} errors in {failing} of {}",
-                    count(s.errors()),
-                    s.workers.len()
-                ),
+                t!(
+                    "cloudflare-overview-kpi-worker-errors",
+                    n = s.errors(),
+                    errors = count(s.errors()),
+                    failing = failing,
+                    count = s.workers.len()
+                )
+                .into(),
                 if failing > 0 {
                     Tone::Danger
                 } else {
@@ -440,16 +451,20 @@ impl CloudflareView {
             )
             .into_any_element(),
             kpi(
-                "Tunnels up",
+                &t!("cloudflare-overview-kpi-tunnels"),
                 if s.tunnels_read {
                     format!("{up}/{}", s.tunnels.len())
                 } else {
                     "—".into()
                 },
                 if s.tunnels.is_empty() {
-                    "none".into()
+                    t!("cloudflare-overview-kpi-tunnels-none").into()
                 } else {
-                    format!("{} down", s.tunnels.len() - up)
+                    t!(
+                        "cloudflare-overview-kpi-tunnels-down",
+                        count = s.tunnels.len() - up
+                    )
+                    .into()
                 },
                 if up < s.tunnels.len() {
                     Tone::Danger
@@ -460,12 +475,12 @@ impl CloudflareView {
             )
             .into_any_element(),
             kpi(
-                "Security findings",
+                &t!("cloudflare-overview-kpi-security"),
                 s.insights.len().to_string(),
                 if critical > 0 {
-                    format!("{critical} critical or high")
+                    t!("cloudflare-overview-kpi-critical", count = critical).into()
                 } else {
-                    "none critical".into()
+                    t!("cloudflare-overview-kpi-none-critical").into()
                 },
                 if critical > 0 {
                     Tone::Danger
@@ -485,21 +500,21 @@ impl CloudflareView {
         let ticks = vec![
             labels.first().cloned().unwrap_or_default(),
             labels.get(days / 2).cloned().unwrap_or_default(),
-            "Today".into(),
+            t!("cloudflare-overview-today"),
         ];
         let series = vec![
             Series {
-                name: "Requests".into(),
+                name: t!("cloudflare-overview-requests"),
                 color: Tone::Info.color(),
                 values: reqs,
             },
             Series {
-                name: "From cache".into(),
+                name: t!("cloudflare-overview-from-cache"),
                 color: Tone::Success.color(),
                 values: week.iter().map(|d| d.cached as f64).collect(),
             },
             Series {
-                name: "Threats".into(),
+                name: t!("cloudflare-overview-threats"),
                 color: Tone::Danger.color(),
                 values: week.iter().map(|d| d.threats as f64).collect(),
             },
@@ -516,7 +531,7 @@ impl CloudflareView {
                 cx,
             )
         });
-        let traffic = panel("Traffic · 7 days")
+        let traffic = panel(&t!("cloudflare-overview-traffic"))
             .flex_1()
             .min_w_0()
             .child(
@@ -524,14 +539,23 @@ impl CloudflareView {
                     .flex()
                     .flex_wrap()
                     .gap(crate::ui::sp(16.))
-                    .child(ui::legend("Requests", Tone::Info.color()))
-                    .child(ui::legend("From cache", Tone::Success.color()))
-                    .child(ui::legend("Threats", Tone::Danger.color())),
+                    .child(ui::legend(
+                        t!("cloudflare-overview-requests"),
+                        Tone::Info.color(),
+                    ))
+                    .child(ui::legend(
+                        t!("cloudflare-overview-from-cache"),
+                        Tone::Success.color(),
+                    ))
+                    .child(ui::legend(
+                        t!("cloudflare-overview-threats"),
+                        Tone::Danger.color(),
+                    )),
             )
             .child(if s.traffic {
                 self.chart.clone().into_any_element()
             } else {
-                quiet("Traffic analytics didn't come back this time.").into_any_element()
+                quiet(t!("cloudflare-overview-traffic-missing")).into_any_element()
             });
 
         let cards = [
@@ -574,12 +598,12 @@ impl CloudflareView {
                 Some(g) => g.issues.push((i, issue)),
                 None => groups.push(Group {
                     key,
-                    title: title.into(),
+                    title: title.to_string(),
                     issues: vec![(i, issue)],
                 }),
             }
         }
-        let review_label: SharedString = format!("Review with {}", agent_name(self.agent)).into();
+        let review_label = t!("cloudflare-overview-review", agent = agent_name(self.agent));
         let review = ui::button_with(
             SharedString::from("cf-review"),
             Some("sparkles"),
@@ -603,7 +627,7 @@ impl CloudflareView {
                     div()
                         .ty(Type::Heading)
                         .text_color(theme::text())
-                        .child("Needs attention"),
+                        .child(t!("cloudflare-overview-attention")),
                 )
                 .when(real > 0, |d| {
                     d.child(ui::badge(
@@ -630,7 +654,12 @@ impl CloudflareView {
                     .border_color(theme::border())
                     .bg(theme::fill_raised())
                     .child(icon("checkmark-circle02", 16.).text_color(Tone::Success.color()))
-                    .child(div().ty(Type::Body).text_color(theme::text_muted()).child("No Worker errors, failing domains, broken Tunnels or DNS, or stuck jobs right now.")),
+                    .child(
+                        div()
+                            .ty(Type::Body)
+                            .text_color(theme::text_muted())
+                            .child(t!("cloudflare-overview-all-clear")),
+                    ),
             );
         }
         for g in groups {
@@ -797,7 +826,7 @@ impl CloudflareView {
 
     fn security_card(&self, s: &Snapshot, cx: &mut Context<Self>) -> Div {
         let count_of = |sev: &str| s.insights.iter().filter(|i| i.severity == sev).count();
-        let mut card = panel("Security Center").child(
+        let mut card = panel(&t!("cloudflare-overview-security-center")).child(
             div().flex().gap(crate::ui::sp(8.)).children(
                 [
                     ("Critical", Tone::Danger),
@@ -869,7 +898,7 @@ impl CloudflareView {
             div().flex().child(
                 ui::button(
                     "cf-see-security",
-                    "See all findings",
+                    t!("cloudflare-overview-see-findings"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -888,7 +917,7 @@ impl CloudflareView {
             .iter()
             .filter(|a| a.name.to_lowercase().contains("budget"))
             .find_map(|a| cloudflare::spend_in(&a.detail).map(|v| (v, a.sent)));
-        let mut card = panel("Spend");
+        let mut card = panel(&t!("cloudflare-overview-spend"));
         card = card.child(match budget {
             Some((v, when)) => div()
                 .flex()
@@ -907,15 +936,15 @@ impl CloudflareView {
                         .pb(crate::ui::sp(3.))
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
-                        .child(format!(
-                            "this period · budget alert {}",
-                            cloudflare::ago(when, now)
+                        .child(t!(
+                            "cloudflare-overview-spend-period",
+                            ago = cloudflare::ago(when, now)
                         )),
                 ),
             None => div()
                 .ty(Type::Caption)
                 .text_color(theme::text_subtle())
-                .child("No budget alert has reported a figure yet."),
+                .child(t!("cloudflare-overview-spend-none")),
         });
         match &s.billing {
             Some(charges) if !charges.is_empty() => {
@@ -956,7 +985,7 @@ impl CloudflareView {
                     div()
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
-                        .child("No invoices yet."),
+                        .child(t!("cloudflare-overview-invoices-none")),
                 )
             }
             None => {
@@ -970,13 +999,13 @@ impl CloudflareView {
                                 .flex_1()
                                 .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
-                                .child("The cf sign-in can't read invoices."),
+                                .child(t!("cloudflare-overview-invoices-denied")),
                         )
                         .child(
                             ui::button_with(
                                 "cf-billing-open",
                                 Some("link-square02"),
-                                "Billing",
+                                t!("cloudflare-overview-billing"),
                                 ButtonKind::Outline,
                                 true,
                             )
@@ -1000,9 +1029,9 @@ impl CloudflareView {
             })
             .collect();
         certs.sort_by_key(|(_, c)| c.expires);
-        let mut card = panel("Certificates");
+        let mut card = panel(&t!("cloudflare-overview-certificates"));
         if certs.is_empty() {
-            return card.child(quiet("No edge certificates read."));
+            return card.child(quiet(t!("cloudflare-overview-certificates-none")));
         }
         for (zone, c) in certs.iter().take(4) {
             let days = c.days_left(now);
@@ -1034,9 +1063,9 @@ impl CloudflareView {
                             .ty(Type::Caption)
                             .text_color(tone.color())
                             .child(if days < 0 {
-                                "expired".to_string()
+                                t!("cloudflare-overview-cert-expired")
                             } else {
-                                format!("{days} days")
+                                t!("cloudflare-overview-cert-days", count = days)
                             }),
                     ),
             );
@@ -1092,10 +1121,10 @@ impl CloudflareView {
                                         div()
                                             .ty(Type::Caption)
                                             .text_color(theme::text_subtle())
-                                            .child(format!(
-                                                "{} · {} req/24h",
-                                                z.plan,
-                                                count(z.served())
+                                            .child(t!(
+                                                "cloudflare-overview-zone-line",
+                                                plan = &z.plan,
+                                                requests = count(z.served())
                                             )),
                                     ),
                             )
@@ -1114,7 +1143,7 @@ impl CloudflareView {
                             })
                             .when_some(cert, |d, days| {
                                 d.child(ui::badge(
-                                    format!("SSL {days}d"),
+                                    t!("cloudflare-overview-zone-cert", count = days),
                                     if days < 14 {
                                         Tone::Danger
                                     } else if days < 30 {
@@ -1125,7 +1154,10 @@ impl CloudflareView {
                                 ))
                             })
                             .when(z.email_enabled == Some(true), |d| {
-                                d.child(ui::badge("Email", Tone::Info))
+                                d.child(ui::badge(
+                                    t!("cloudflare-overview-email-badge"),
+                                    Tone::Info,
+                                ))
                             })
                             .when(z.settings.read, |d| {
                                 d.child(ui::badge(
@@ -1153,7 +1185,7 @@ impl CloudflareView {
                 div()
                     .ty(Type::Heading)
                     .text_color(theme::text())
-                    .child("Domains"),
+                    .child(t!("cloudflare-overview-domains")),
             )
             .child(grid(cards, cols(width, 240., 3)))
     }
@@ -1170,20 +1202,28 @@ impl CloudflareView {
             .filter_map(|i| fix::for_insight(i, s))
             .map(|f| f.key())
             .collect();
-        let mut out = div().flex().flex_col().gap(crate::ui::sp(20.)).child(page_head(
-            "Security Center",
-            &format!(
-                "{} findings Cloudflare's Security Center has for this account · {} changes here fix {} of them; it rescans within a day",
-                s.insights_total,
-                fixable.len(),
-                s.insights.iter().filter(|i| !fix::settled(i, s) && fix::for_insight(i, s).is_some()).count()
-            ),
-        ));
+        let mut out = div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(20.))
+            .child(page_head(
+                &t!("cloudflare-overview-security-center"),
+                &t!(
+                    "cloudflare-overview-security-sub",
+                    count = s.insights_total,
+                    fixes = fixable.len(),
+                    fixed = s
+                        .insights
+                        .iter()
+                        .filter(|i| !fix::settled(i, s) && fix::for_insight(i, s).is_some())
+                        .count()
+                ),
+            ));
         if s.insights.is_empty() {
             return out.child(ui::empty_state(
                 "shield-alert",
-                "No findings",
-                "Security Center has nothing open for this account.",
+                &t!("cloudflare-overview-security-empty"),
+                &t!("cloudflare-overview-security-empty-body"),
                 None,
             ));
         }
@@ -1218,7 +1258,10 @@ impl CloudflareView {
                     .as_ref()
                     .and_then(|f| self.fix_confirmation(f, id.clone(), cx));
                 let button = if settled {
-                    Some(ui::badge("Done · waiting for rescan", Tone::Success).into_any_element())
+                    Some(
+                        ui::badge(t!("cloudflare-overview-security-settled"), Tone::Success)
+                            .into_any_element(),
+                    )
                 } else {
                     fix.as_ref().map(|f| self.fix_button(f, id.clone(), cx))
                 };
@@ -1257,10 +1300,10 @@ impl CloudflareView {
                                     div()
                                         .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
-                                        .child(format!(
-                                            "{} · since {}",
-                                            i.subject,
-                                            if i.since > 0 {
+                                        .child(t!(
+                                            "cloudflare-overview-security-since",
+                                            subject = i.subject.clone(),
+                                            ago = if i.since > 0 {
                                                 cloudflare::ago(i.since, now)
                                             } else {
                                                 "—".into()
@@ -1274,7 +1317,7 @@ impl CloudflareView {
                                 ui::button_with(
                                     SharedString::from(format!("cf-ins-{sev}-{n}")),
                                     Some("link-square02"),
-                                    "Fix in dashboard",
+                                    t!("cloudflare-overview-fix-in-dashboard"),
                                     ButtonKind::Ghost,
                                     true,
                                 )
@@ -1323,8 +1366,8 @@ impl CloudflareView {
     pub(super) fn render_containers(&self, s: &Snapshot, cx: &mut Context<Self>) -> Div {
         let now = crate::model::unix_now();
         let head = page_head(
-            "Containers",
-            "Applications on Cloudflare Containers and the health of their instances",
+            &t!("cloudflare-overview-containers"),
+            &t!("cloudflare-overview-containers-sub"),
         );
         if s.containers.is_empty() {
             return div()
@@ -1334,8 +1377,8 @@ impl CloudflareView {
                 .child(head)
                 .child(ui::empty_state(
                     "cube",
-                    "No containers",
-                    "This account has no Containers applications.",
+                    &t!("cloudflare-overview-containers-empty"),
+                    &t!("cloudflare-overview-containers-empty-body"),
                     None,
                 ));
         }
@@ -1383,9 +1426,9 @@ impl CloudflareView {
                             )
                             .child(ui::status_dot(
                                 if c.failed > 0 {
-                                    format!("{} failed", c.failed)
+                                    t!("cloudflare-overview-container-failed", count = c.failed)
                                 } else {
-                                    format!("{} healthy", c.healthy)
+                                    t!("cloudflare-overview-container-healthy", count = c.healthy)
                                 },
                                 tone,
                             )),
@@ -1400,12 +1443,18 @@ impl CloudflareView {
                                     .flex()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
-                                    .child(format!(
-                                        "{} of {} instances",
-                                        c.instances, c.max_instances
+                                    .child(t!(
+                                        "cloudflare-overview-container-instances",
+                                        running = c.instances,
+                                        count = c.max_instances
                                     )),
                             )
-                            .child(ui::meter(format!("{} instances", c.name), pct, tone, 4.)),
+                            .child(ui::meter(
+                                t!("cloudflare-overview-container-meter", name = c.name.clone()),
+                                pct,
+                                tone,
+                                4.,
+                            )),
                     )
                     .child(
                         div()
@@ -1422,7 +1471,7 @@ impl CloudflareView {
         let open = ui::button_with(
             "cf-containers-open",
             Some("link-square02"),
-            "Open in dashboard",
+            t!("cloudflare-overview-open-dashboard"),
             ButtonKind::Outline,
             true,
         )
@@ -1440,18 +1489,21 @@ impl CloudflareView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(20.))
-            .child(page_head("Email Routing", "Where mail to each domain goes"));
+            .child(page_head(
+                &t!("cloudflare-overview-email"),
+                &t!("cloudflare-overview-email-sub"),
+            ));
         for z in &s.zones {
             let name = z.name.clone();
             let state = match z.email_enabled {
-                Some(true) => ui::badge("On", Tone::Success),
-                Some(false) => ui::badge("Off", Tone::Neutral),
-                None => ui::badge("Not readable", Tone::Warning),
+                Some(true) => ui::badge(t!("cloudflare-overview-email-on"), Tone::Success),
+                Some(false) => ui::badge(t!("cloudflare-overview-email-off"), Tone::Neutral),
+                None => ui::badge(t!("cloudflare-overview-email-unreadable"), Tone::Warning),
             };
             let mut rows = div().flex().flex_col().gap(crate::ui::sp(6.));
             for r in &z.email_rules {
                 let to = match (r.targets.is_empty(), r.action.as_str()) {
-                    (true, "drop") => "Dropped".to_string(),
+                    (true, "drop") => t!("cloudflare-overview-email-dropped").to_string(),
                     (true, other) => other.to_string(),
                     _ => r.targets.join(", "),
                 };
@@ -1515,11 +1567,13 @@ impl CloudflareView {
                             .child(self.open_button(
                                 format!("cf-email-{name}"),
                                 path,
-                                &format!("email routing for {name}"),
+                                &t!("cloudflare-overview-email-open", name = name.clone()),
                                 cx,
                             )),
                     )
-                    .when(z.email_rules.is_empty(), |d| d.child(quiet("No rules.")))
+                    .when(z.email_rules.is_empty(), |d| {
+                        d.child(quiet(t!("cloudflare-overview-email-no-rules")))
+                    })
                     .child(rows),
             );
         }
@@ -1793,21 +1847,22 @@ impl CloudflareView {
                         div()
                             .ty(Type::Body)
                             .text_color(theme::text())
-                            .child(format!("Listening to {w}")),
+                            .child(t!("cloudflare-overview-tail-listening", worker = w.clone())),
                     )
                     .child(
                         div()
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
-                            .child(format!(
-                                "{} events · {failed} failed",
-                                self.tail_events.len()
+                            .child(t!(
+                                "cloudflare-overview-tail-events",
+                                count = self.tail_events.len(),
+                                failed = failed
                             )),
                     ),
                 None => div()
                     .ty(Type::Body)
                     .text_color(theme::text_subtle())
-                    .child("Pick a Worker to see its requests as they happen."),
+                    .child(t!("cloudflare-overview-tail-pick")),
             })
             .child(div().flex_1())
             .child(
@@ -1822,7 +1877,7 @@ impl CloudflareView {
                         div()
                             .ty(Type::Label)
                             .text_color(theme::text_muted())
-                            .child("Errors only"),
+                            .child(t!("cloudflare-overview-tail-errors-only")),
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.tail_errors_only = !this.tail_errors_only;
@@ -1832,7 +1887,7 @@ impl CloudflareView {
             .child(
                 ui::button(
                     "cf-tail-clear",
-                    "Clear",
+                    t!("cloudflare-overview-tail-clear"),
                     ButtonKind::Ghost,
                     !self.tail_events.is_empty(),
                 )
@@ -1846,7 +1901,7 @@ impl CloudflareView {
                     ui::button_with(
                         "cf-tail-stop",
                         Some("pause"),
-                        "Stop",
+                        t!("cloudflare-overview-tail-stop"),
                         ButtonKind::Outline,
                         true,
                     )
@@ -1861,11 +1916,17 @@ impl CloudflareView {
             .border_color(theme::border())
             .overflow_hidden();
         if shown.is_empty() {
-            list = list.child(div().p(crate::ui::sp(16.)).ty(Type::Body).text_color(theme::text_subtle()).child(match (&current, self.tail_errors_only) {
-                (None, _) => "Nothing yet.",
-                (Some(_), true) => "No failed requests since listening started.",
-                (Some(_), false) => "Waiting for the Worker's next request… (connecting takes a few seconds)",
-            }));
+            list = list.child(
+                div()
+                    .p(crate::ui::sp(16.))
+                    .ty(Type::Body)
+                    .text_color(theme::text_subtle())
+                    .child(match (&current, self.tail_errors_only) {
+                        (None, _) => t!("cloudflare-overview-tail-nothing"),
+                        (Some(_), true) => t!("cloudflare-overview-tail-no-failed"),
+                        (Some(_), false) => t!("cloudflare-overview-tail-waiting"),
+                    }),
+            );
         }
         for (n, e) in shown.iter().enumerate() {
             let tone = if e.failed() {
@@ -1953,7 +2014,7 @@ impl CloudflareView {
                                     .flex_none()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_faint())
-                                    .child(format!("{} ms CPU", e.cpu_ms)),
+                                    .child(t!("cloudflare-overview-tail-cpu", ms = e.cpu_ms)),
                             ),
                     )
                     .children(e.exceptions.iter().map(|x| {
@@ -1982,7 +2043,10 @@ impl CloudflareView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(16.))
-            .child(page_head("Live logs", "Each request, cron and queue batch of a Worker as it runs, with its logs and exceptions (wrangler tail)"))
+            .child(page_head(
+                &t!("cloudflare-overview-logs"),
+                &t!("cloudflare-overview-logs-sub"),
+            ))
             .children(self.tail_error.clone().map(|e| note(e, true)))
             .child(chips)
             .child(bar)
@@ -2049,10 +2113,13 @@ impl CloudflareView {
             .bg(theme::background());
         let t = match self.traffic.get(&z.id) {
             None => {
-                return shell.child(ui::loading("Reading the last 24 hours…"));
+                return shell.child(ui::loading(t!("cloudflare-overview-traffic-reading")));
             }
             Some(Err(e)) => {
-                return shell.child(note(format!("Couldn't read the traffic: {e}"), true));
+                return shell.child(note(
+                    t!("cloudflare-overview-traffic-failed", error = e.clone()),
+                    true,
+                ));
             }
             Some(Ok(t)) => t,
         };
@@ -2070,7 +2137,7 @@ impl CloudflareView {
                     .rounded(crate::ui::rad(2.))
                     .bg(Tone::Info.color().opacity(0.7))
             }));
-        let top = |title: &'static str, rows: &[(String, u64)], mono: bool| {
+        let top = |title: SharedString, rows: &[(String, u64)], mono: bool| {
             let max = rows.iter().map(|r| r.1).max().unwrap_or(0).max(1) as f32;
             div()
                 .flex()
@@ -2078,7 +2145,7 @@ impl CloudflareView {
                 .flex_1()
                 .min_w_0()
                 .gap(crate::ui::sp(6.))
-                .child(ui::overline(title))
+                .child(ui::overline(&title))
                 .children(rows.iter().take(6).map(|(k, n)| {
                     div()
                         .flex()
@@ -2135,7 +2202,7 @@ impl CloudflareView {
                             .flex()
                             .items_center()
                             .gap(crate::ui::sp(8.))
-                            .child(ui::overline("Requests by hour · 24h"))
+                            .child(ui::overline(&t!("cloudflare-overview-traffic-hours")))
                             .child(
                                 div()
                                     .ty(Type::Caption)
@@ -2149,10 +2216,18 @@ impl CloudflareView {
                 div()
                     .flex()
                     .gap(crate::ui::sp(24.))
-                    .child(top("Top paths", &t.paths, true))
-                    .child(top("Hostnames", &t.hosts, true))
-                    .child(top("Countries", &t.countries, false))
-                    .child(top("Browsers", &t.browsers, false)),
+                    .child(top(t!("cloudflare-overview-traffic-paths"), &t.paths, true))
+                    .child(top(t!("cloudflare-overview-traffic-hosts"), &t.hosts, true))
+                    .child(top(
+                        t!("cloudflare-overview-traffic-countries"),
+                        &t.countries,
+                        false,
+                    ))
+                    .child(top(
+                        t!("cloudflare-overview-traffic-browsers"),
+                        &t.browsers,
+                        false,
+                    )),
             )
     }
 }

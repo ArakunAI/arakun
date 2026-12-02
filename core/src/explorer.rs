@@ -160,14 +160,15 @@ pub fn read_lines(path: &Path) -> Result<Vec<SharedString>, String> {
 pub fn read_text(path: &Path) -> Result<String, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > MAX_VIEW_BYTES {
-        return Err(format!(
-            "File is too large to preview ({:.1} MB)",
-            meta.len() as f64 / 1e6
-        ));
+        return Err(crate::t!(
+            "documents-file-too-large",
+            megabytes = format!("{:.1}", meta.len() as f64 / 1e6)
+        )
+        .to_string());
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if bytes.iter().take(8192).any(|&b| b == 0) {
-        return Err("Binary file".into());
+        return Err(crate::t!("documents-file-binary").to_string());
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

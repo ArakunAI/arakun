@@ -10,6 +10,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::l10n::Text;
+use crate::t;
 use crate::widget::blocks::Block;
 use crate::widget::manifest::{self, Manifest};
 use crate::widget::sandbox;
@@ -23,12 +25,15 @@ pub(super) const WIDGET_KEYS: &[&str] = &[];
 const MAX_INDEX: u64 = 16 * 1024 * 1024;
 
 /// What Report offers, as the cloud takes it, with the words the menu shows.
-pub(super) const REASONS: [(&str, &str); 5] = [
-    ("misleading", "It does something it doesn't say"),
-    ("harmful", "It is harmful or steals data"),
-    ("broken", "It doesn't work"),
-    ("copied", "It copies someone else's work"),
-    ("other", "Something else"),
+pub(super) const REASONS: [(&str, Text); 5] = [
+    (
+        "misleading",
+        Text::Key("extensions-index-reason-misleading"),
+    ),
+    ("harmful", Text::Key("extensions-index-reason-harmful")),
+    ("broken", Text::Key("extensions-index-reason-broken")),
+    ("copied", Text::Key("extensions-index-reason-copied")),
+    ("other", Text::Key("extensions-index-reason-other")),
 ];
 
 #[derive(Clone, Debug, Deserialize)]
@@ -137,9 +142,10 @@ pub(super) fn fetch() -> Result<Index, String> {
         MAX_INDEX,
     )?;
     if !reply.ok() {
-        return Err(format!("Arakun's widget index answered {}", reply.status));
+        return Err(t!("extensions-index-answered", status = reply.status).to_string());
     }
-    serde_json::from_str(&reply.text()).map_err(|e| format!("The widget index can't be read: {e}"))
+    serde_json::from_str(&reply.text())
+        .map_err(|e| t!("extensions-index-unreadable", error = e.to_string()).to_string())
 }
 
 /// Sends a report to Arakun. Runs off the main thread.
@@ -157,8 +163,8 @@ pub(super) fn report(id: &str, version: &str, reason: &str) -> Result<(), String
     )?;
     match reply.status {
         200..=299 => Ok(()),
-        429 => Err("Too many reports from here. Try again in a minute.".into()),
-        s => Err(format!("Arakun answered {s}: try again later")),
+        429 => Err(t!("extensions-index-report-too-many").to_string()),
+        s => Err(t!("extensions-index-report-failed", status = s).to_string()),
     }
 }
 
@@ -276,7 +282,7 @@ pub(super) fn fits(m: &Manifest, project: &Path) -> Option<String> {
         .file
         .iter()
         .find(|f| manifest::check_file(&f.path).is_ok() && project.join(&f.path).is_file())?;
-    Some(format!("{} in this project", file.path))
+    Some(t!("extensions-index-fits", file = &file.path).to_string())
 }
 
 #[cfg(test)]

@@ -1500,7 +1500,7 @@ impl Shell {
                 };
                 let _ = this.update(cx, |this, cx| {
                     let title = "Keys are kept in a private file";
-                    this.notify(crate::island::AlertKind::Warning, title, body, None, cx);
+                    this.notify(crate::island::AlertKind::Warning, title, &body, None, cx);
                 });
                 break;
             }
