@@ -274,7 +274,7 @@ routes = [{ pattern = "*.arakun.dev/*", zone_name = "arakun.dev" }]
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "prod-arakun-cloud"
-database_id = "c80d2c02-b6e0-4b08-a431-906f654075eb"
+database_id = "19563a7c-3f3c-4798-b358-7bb2efa77c2a"
 migrations_dir = "migrations"
 
 [[env.production.ratelimits]]
@@ -423,7 +423,7 @@ new_sqlite_classes = ["Events"]
 
 [[env.production.kv_namespaces]]
 binding = "CONFIG"
-id = "c6b6881faa8941e7aac00b98dbe0b45d"
+id = "6ccbf77e5299432d9248785d0767660d"
 
 [env.production.assets]
 directory = "../phone/dist"
