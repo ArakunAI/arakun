@@ -37,6 +37,7 @@ use serde_json::{Value, json};
 
 use super::AgentKind;
 use crate::secret::Secret;
+use crate::t;
 
 /// The MCP server's name, as agents show its tools (`mcp__arakun__…`).
 pub const SERVER: &str = "arakun";
@@ -67,6 +68,7 @@ const MAX_RUN_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// How much of a command's output goes back to the agent, from its end.
 const MAX_OUTPUT: usize = 20_000;
 /// What the card says before Arakun may write a secret to a file.
+// l10n: phones get it, and `from_wire` reads it back; the card uses `agent-secret-file-notice`
 pub const FILE_NOTICE: &str = "The agent's commands can read this. Arakun puts it in a file only you can read, and deletes the file after 24 hours.";
 
 /// How the agent gets a saved secret.
@@ -109,18 +111,23 @@ impl SecretRequest {
             match &args[k] {
                 Value::Null => Ok(None),
                 Value::String(s) if s.chars().count() > max => {
+                    // l10n: goes to the agent
                     Err(format!("`{k}` is longer than {max} characters"))
                 }
                 Value::String(s) => Ok(Some(s.trim().to_string()).filter(|s| !s.is_empty())),
+                // l10n: goes to the agent
                 _ => Err(format!("`{k}` must be a string")),
             }
         };
+        // l10n: goes to the agent
         let label = text("label", 80)?.ok_or("`label` is required: what the secret is")?;
+        // l10n: goes to the agent
         let reason = text("reason", 400)?.ok_or("`reason` is required: why you need it")?;
         let url = text("url", 2000)?;
         if let Some(u) = &url
             && !(u.starts_with("https://") || u.starts_with("http://"))
         {
+            // l10n: goes to the agent
             return Err("`url` must start with https:// or http://".into());
         }
         let fields = match &args["fields"] {
@@ -129,6 +136,7 @@ impl SecretRequest {
                 label: label.clone(),
             }],
             Value::Array(list) if list.is_empty() || list.len() > MAX_FIELDS => {
+                // l10n: goes to the agent
                 return Err(format!("`fields` takes 1 to {MAX_FIELDS} fields"));
             }
             Value::Array(list) => {
@@ -142,10 +150,12 @@ impl SecretRequest {
                             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
                     if !ok {
                         return Err(
-                            "each field needs a `name` of letters, digits, `_` or `-`".into()
+                            // l10n: goes to the agent
+                            "each field needs a `name` of letters, digits, `_` or `-`".into(),
                         );
                     }
                     if fields.iter().any(|g| g.name == name) {
+                        // l10n: goes to the agent
                         return Err(format!("the field `{name}` is there twice"));
                     }
                     let label = f["label"]
@@ -160,10 +170,12 @@ impl SecretRequest {
                 }
                 fields
             }
+            // l10n: goes to the agent
             _ => return Err("`fields` must be a list of {name, label}".into()),
         };
         let timeout = match &args["timeout_secs"] {
             Value::Null => DEFAULT_TIMEOUT,
+            // l10n: goes to the agent
             v => Duration::from_secs(v.as_u64().ok_or("`timeout_secs` must be a number")?)
                 .clamp(MIN_TIMEOUT, MAX_TIMEOUT),
         };
@@ -171,6 +183,7 @@ impl SecretRequest {
             Value::Null => Deliver::Handle,
             v if v == "handle" => Deliver::Handle,
             v if v == "file" => Deliver::File,
+            // l10n: goes to the agent
             _ => return Err("`deliver` is \"handle\" or \"file\"".into()),
         };
         Ok(Self {
@@ -246,10 +259,15 @@ impl Why {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            // l10n: goes to the agent, and over the wire as the reason's id
             Why::Stopped => "the user stopped the run",
+            // l10n: goes to the agent, and over the wire as the reason's id
             Why::NewMessage => "the user sent a new message",
+            // l10n: goes to the agent, and over the wire as the reason's id
             Why::TimedOut => "it timed out",
+            // l10n: goes to the agent, and over the wire as the reason's id
             Why::TurnEnded => "the turn ended",
+            // l10n: goes to the agent, and over the wire as the reason's id
             Why::Closed => "the session closed",
         }
     }
@@ -328,6 +346,7 @@ impl Outcome {
                     .collect::<Vec<_>>()
                     .join("\n");
                 format!(
+                    // l10n: goes to the agent
                     "The user saved it. These are handles, not the values. Redeem them with the `{RUN_TOOL}` tool, which sets each as an environment variable for one command; each works once, in this project, within 24 hours. Never type a handle into a page or a terminal:\n{list}"
                 )
             }
@@ -338,11 +357,14 @@ impl Outcome {
                     .collect::<Vec<_>>()
                     .join("\n");
                 format!(
+                    // l10n: goes to the agent
                     "The user saved it to files only they can read. Use a file in a command as \"$(cat <path>)\" or `< <path>`, and never print it. Arakun deletes the files after 24 hours:\n{list}"
                 )
             }
+            // l10n: goes to the agent
             Outcome::Declined => "The user declined. Do not ask for this secret in a message; go on without it, or stop and say what you need.".into(),
             Outcome::Cancelled(why) => format!(
+                // l10n: goes to the agent
                 "The request was cancelled: {}. Do not ask for this secret in a message.",
                 why.as_str()
             ),
@@ -359,6 +381,7 @@ pub struct Typed(pub Vec<String>);
 
 impl std::fmt::Debug for Typed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // l10n: Debug output, for logs
         write!(f, "Typed({} hidden)", self.0.len())
     }
 }
@@ -366,13 +389,14 @@ impl std::fmt::Debug for Typed {
 /// Why typed values are refused: the path they would take, or took, is not
 /// encrypted. Until the LAN path is (ARAKUN-150), only the relay, Tailscale
 /// and https carry them.
+// l10n: as the phone app says it; the card uses `agent-secret-not-private`
 pub const NOT_PRIVATE: &str = "This connection is not encrypted, so the secret can't be sent over it. Decline, or answer from a device that reaches the computer through your account or Tailscale.";
 
 /// What a device's answer comes to: `None` declines. Values that came, or
 /// would go, over a path that is not `private` are refused.
-pub fn answer(values: Option<Typed>, private: bool) -> Result<Option<Typed>, &'static str> {
+pub fn answer(values: Option<Typed>, private: bool) -> Result<Option<Typed>, String> {
     match values {
-        Some(_) if !private => Err(NOT_PRIVATE),
+        Some(_) if !private => Err(t!("agent-secret-not-private").to_string()),
         v => Ok(v),
     }
 }
@@ -432,6 +456,7 @@ impl Drop for Route {
     }
 }
 
+// l10n: goes to the agent
 const NOT_OPEN: &str = "this session is not open in Arakun";
 
 /// The project of the chat `token` names.
@@ -479,6 +504,7 @@ pub fn call(token: &str, args: &Value) -> Result<Answer, String> {
         Some("file") => pasted_to_file(token, &args["arguments"]).map(Answer::Now),
         Some("saved") => saved_list(token).map(Answer::Now),
         Some("use_saved") => use_saved(token, &args["arguments"]).map(Answer::Now),
+        // l10n: goes to the agent
         Some(other) => Err(format!("Arakun does not know the call `{other}`")),
     }
 }
@@ -490,8 +516,10 @@ fn redeem(token: &str, args: &Value) -> Result<Value, String> {
     let cwd = project_of(token)?;
     let handles: Vec<&str> = args["handles"]
         .as_array()
+        // l10n: goes to the agent
         .ok_or("`handles` must be a list")?
         .iter()
+        // l10n: goes to the agent
         .map(|h| h.as_str().ok_or("each handle must be a string"))
         .collect::<Result<_, _>>()?;
     for h in &handles {
@@ -510,9 +538,11 @@ fn pasted_to_file(token: &str, args: &Value) -> Result<Value, String> {
     let value = args["value"]
         .as_str()
         .filter(|v| !v.is_empty())
+        // l10n: goes to the agent
         .ok_or("`value` is required: the secret to put in the file")?;
     if value.starts_with(HANDLE_PREFIX) {
         return Err(format!(
+            // l10n: goes to the agent
             "that is a handle, not a secret; redeem it with `{RUN_TOOL}`"
         ));
     }
@@ -539,9 +569,11 @@ fn use_saved(token: &str, args: &Value) -> Result<Value, String> {
     let name = args["name"]
         .as_str()
         .filter(|n| !n.trim().is_empty())
+        // l10n: goes to the agent
         .ok_or("`name` is required: the saved secret's name")?;
     let list = super::sandbox::saved(&cwd);
     let saved = super::saved_secret::find(&list, name).ok_or_else(|| {
+        // l10n: goes to the agent
         format!("this project has no saved secret named \"{name}\"; call `{LIST_TOOL}` for the names, or ask with `{TOOL}`")
     })?;
     let value = super::saved_secret::value(saved)?;
@@ -552,6 +584,7 @@ fn use_saved(token: &str, args: &Value) -> Result<Value, String> {
             let path = write_file(&saved.name.replace(' ', "-"), value.expose())?;
             return Ok(json!({"name": saved.name, "path": path}));
         }
+        // l10n: goes to the agent
         _ => return Err("`deliver` is \"handle\" or \"file\"".into()),
     }
     let handles = keep(
@@ -564,6 +597,7 @@ fn use_saved(token: &str, args: &Value) -> Result<Value, String> {
         .into_iter()
         .next()
         .map(|(_, h)| h)
+        // l10n: goes to the agent
         .ok_or("Arakun made no handle")?;
     Ok(json!({"name": saved.name, "handle": handle}))
 }
@@ -573,6 +607,7 @@ fn use_saved(token: &str, args: &Value) -> Result<Value, String> {
 pub fn refuse_handle(text: &str) -> Result<(), String> {
     if text.contains(HANDLE_PREFIX) {
         return Err(format!(
+            // l10n: goes to the agent
             "That is a `{HANDLE_PREFIX}` handle, not the value, so Arakun does not type it. Redeem it with the `{RUN_TOOL}` tool, or ask for the secret with `deliver: \"file\"`."
         ));
     }
@@ -684,6 +719,7 @@ pub fn offered_to(kind: AgentKind) -> bool {
 }
 
 /// Told to the agents that have the tool.
+// l10n: a prompt to the agent
 pub const HINT: &str = "- Secrets: when only the user can give a login, token, PIN or password, call the `request_secret` tool (Arakun's MCP server); it shows the user a private card and gives you a handle, never the value. Use a handle only through `run_with_secrets`, never in a page or a terminal. When a command must read the value itself, ask with `deliver: \"file\"` for a private file. Before asking for one, call `list_saved_secrets`: the user may have saved it for the project, and `use_saved_secret` gives you a fresh handle for it. When the user pasted a secret in a message, move it to a file with `secret_to_file` and stop repeating it. Never ask for a secret in a message, and never put one in a task or prompt for another agent.\n";
 
 // ---- the values ------------------------------------------------------------
@@ -744,6 +780,7 @@ impl Vault for Keyring {
         Self::edit(|i| {
             i.insert(key.to_string(), until);
         });
+        // l10n: the keyring's label for the entry, read in other apps
         crate::secret_store::set(key, "arakun: a secret for an agent", kept)
     }
 
@@ -817,6 +854,7 @@ fn key_of(handle: &str) -> Result<String, String> {
     let rest = handle
         .strip_prefix(HANDLE_PREFIX)
         .filter(|r| !r.is_empty())
+        // l10n: goes to the agent
         .ok_or_else(|| format!("`{handle}` is not a `{HANDLE_PREFIX}` handle"))?;
     let digest = Sha256::digest(rest.as_bytes());
     Ok(format!("agent-secret:{}", hex(&digest[..16])))
@@ -860,6 +898,7 @@ fn salt() -> &'static [u8] {
         }
         let fresh = random_hex(32).unwrap_or_default();
         #[cfg(not(test))]
+        // l10n: the keyring's label for the entry, read in other apps
         if let Err(e) = crate::secret_store::set(ACCOUNT, "arakun: agent secret salt", &fresh) {
             eprintln!("arakun: no lasting key for secret handles: {e}");
         }
@@ -872,7 +911,7 @@ fn salt() -> &'static [u8] {
 /// A handle for one field of one card in one session: an HMAC of them, keyed
 /// by [`salt`], with random bytes so no two are alike.
 fn make_handle(session: &str, card: u64, field: &str) -> Result<String, String> {
-    let nonce = random_hex(16).ok_or("the system gave no random bytes")?;
+    let nonce = random_hex(16).ok_or_else(|| t!("agent-secret-no-random").to_string())?;
     let msg = [session, &card.to_string(), field, &nonce].join("\0");
     Ok(format!(
         "{HANDLE_PREFIX}{}",
@@ -906,13 +945,14 @@ pub fn keep(
                     vault().forget(&key);
                 }
             }
-            return Err(format!("Could not keep it: {e}"));
+            return Err(t!("agent-secret-keep-failed", error = e).to_string());
         }
         handles.push((name, handle));
     }
     Ok(handles)
 }
 
+// l10n: goes to the agent
 const GONE: &str = "that handle was used, has expired, or never was";
 
 /// The value behind `handle`, checked for the project in `cwd`, without
@@ -925,6 +965,7 @@ fn check_in(vault: &dyn Vault, handle: &str, cwd: &Path) -> Result<Kept, String>
     let raw = vault.get(&key_of(handle)?)?.ok_or(GONE)?;
     let kept: Kept = serde_json::from_str(&raw).map_err(|_| GONE)?;
     if kept.cwd != cwd {
+        // l10n: goes to the agent
         return Err("that handle was made for another project".into());
     }
     Ok(kept)
@@ -944,6 +985,7 @@ fn take_from(vault: &dyn Vault, handle: &str, cwd: &Path) -> Result<Secret, Stri
     let key = key_of(handle)?;
     vault.forget(&key);
     if !matches!(vault.get(&key), Ok(None)) {
+        // l10n: goes to the agent
         return Err("Arakun could not delete the stored secret, so it does not hand it out".into());
     }
     if kept.until <= unix_now() {
@@ -978,11 +1020,11 @@ pub fn write_file(name: &str, value: &str) -> Result<PathBuf, String> {
     } else {
         name
     };
-    let id = random_hex(12).ok_or("the system gave no random bytes")?;
+    let id = random_hex(12).ok_or_else(|| t!("agent-secret-no-random").to_string())?;
     let dir = files_dir();
     let path = dir.join(format!("{name}-{id}"));
     crate::durable::write_private(&path, value.as_bytes())
-        .map_err(|e| format!("Could not write the file: {e}"))?;
+        .map_err(|e| t!("agent-secret-file-write-failed", error = e.to_string()).to_string())?;
     // An older folder made by hand may be open to others.
     #[cfg(unix)]
     {
@@ -1050,28 +1092,38 @@ fn tools() -> Value {
     json!([
         {
             "name": TOOL,
+            // l10n: the MCP tool's schema, read by the agent
             "title": "Ask the user for a secret",
+            // l10n: the MCP tool's schema, read by the agent
             "description": format!("Ask the user for a secret only they can give (a login, API token, PIN, password or pairing code) with a private card in Arakun. Never ask for a secret in a message. The call waits until the user saves or declines, the run stops, or the timeout passes. It returns the outcome and, when saved, a `secret-ref:` handle per field, never the value: redeem a handle with `{RUN_TOOL}`. For a command that must read the value itself (such as `sudo -S` or a pairing CLI), set `deliver` to \"file\" to get the path of a private file instead. Never put a secret or a handle in a task for another agent."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    // l10n: the MCP tool's schema, read by the agent
                     "label": {"type": "string", "description": "What the secret is, as the card's title, such as \"GitHub token\"."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "reason": {"type": "string", "description": "Why you need it, in one or two plain sentences."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "url": {"type": "string", "description": "Where the user signs in or makes the secret, if there is such a page."},
                     "fields": {
                         "type": "array",
                         "maxItems": MAX_FIELDS,
+                        // l10n: the MCP tool's schema, read by the agent
                         "description": "The inputs, when there is more than one (a user name and a password). One field named `value` when left out.",
                         "items": {
                             "type": "object",
                             "properties": {
+                                // l10n: the MCP tool's schema, read by the agent
                                 "name": {"type": "string", "description": "Letters, digits, `_` or `-`; the handle comes back under it."},
+                                // l10n: the MCP tool's schema, read by the agent
                                 "label": {"type": "string", "description": "What the input is called on the card."}
                             },
                             "required": ["name"]
                         }
                     },
+                    // l10n: the MCP tool's schema, read by the agent
                     "deliver": {"type": "string", "enum": ["handle", "file"], "description": "\"handle\" (the default) for a one-use handle, or \"file\" for a private file your commands read with \"$(cat <path>)\" or `< <path>`. The card tells the user which."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "timeout_secs": {"type": "integer", "description": "How long the card stays open, in seconds. 600 when left out."}
                 },
                 "required": ["label", "reason"]
@@ -1079,13 +1131,18 @@ fn tools() -> Value {
         },
         {
             "name": RUN_TOOL,
+            // l10n: the MCP tool's schema, read by the agent
             "title": "Run a command with secrets",
+            // l10n: the MCP tool's schema, read by the agent
             "description": "Run one shell command in the project with `secret-ref:` handles redeemed into environment variables, such as {\"GITHUB_TOKEN\": \"secret-ref:…\"}. Each handle works once. The values are masked in the output that comes back.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    // l10n: the MCP tool's schema, read by the agent
                     "command": {"type": "string", "description": "The command, run by `sh -c` (`cmd /C` on Windows) in the project folder. Refer to the secrets as environment variables, such as \"$GITHUB_TOKEN\"."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Variable name to `secret-ref:` handle."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "timeout_secs": {"type": "integer", "description": "How long the command may run, in seconds. 120 when left out."}
                 },
                 "required": ["command", "env"]
@@ -1093,18 +1150,24 @@ fn tools() -> Value {
         },
         {
             "name": LIST_TOOL,
+            // l10n: the MCP tool's schema, read by the agent
             "title": "List the project's saved secrets",
+            // l10n: the MCP tool's schema, read by the agent
             "description": format!("List the secrets the user saved for this project, by name, and the environment variable each is set in for this project's agents, if any. Never the values. Get one with `{USE_TOOL}` instead of asking the user again."),
             "inputSchema": {"type": "object", "properties": {}}
         },
         {
             "name": USE_TOOL,
+            // l10n: the MCP tool's schema, read by the agent
             "title": "Use a saved secret",
+            // l10n: the MCP tool's schema, read by the agent
             "description": format!("Get a fresh `secret-ref:` handle for a secret the user saved for this project, by the name `{LIST_TOOL}` gives. Redeem it with `{RUN_TOOL}`; it works once, within 24 hours. With `deliver` \"file\" you get the path of a private file instead, for a command that must read the value itself."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    // l10n: the MCP tool's schema, read by the agent
                     "name": {"type": "string", "description": "The saved secret's name."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "deliver": {"type": "string", "enum": ["handle", "file"], "description": "\"handle\" (the default) or \"file\"."}
                 },
                 "required": ["name"]
@@ -1112,12 +1175,16 @@ fn tools() -> Value {
         },
         {
             "name": FILE_TOOL,
+            // l10n: the MCP tool's schema, read by the agent
             "title": "Move a pasted secret to a file",
+            // l10n: the MCP tool's schema, read by the agent
             "description": "When the user pasted a secret in a message, put it in a private file and use the path from then on, so you stop repeating the value. Read it in commands with \"$(cat <path>)\" or `< <path>`. Arakun deletes the file after 24 hours.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    // l10n: the MCP tool's schema, read by the agent
                     "value": {"type": "string", "description": "The secret, as the user pasted it."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "name": {"type": "string", "description": "A short name for the file, such as \"github-token\"."}
                 },
                 "required": ["value"]
@@ -1157,6 +1224,7 @@ where
                 let call = |tool: &str, args: &Value| {
                     if token.is_empty() {
                         return Err(
+                            // l10n: goes to the agent
                             "Arakun did not start this server for a session, so it has no card to show".into(),
                         );
                     }
@@ -1199,9 +1267,11 @@ pub fn run_tool(
         }
         FILE_TOOL => {
             let got = forward(&json!({"tool": "file", "arguments": args}))?;
+            // l10n: goes to the agent
             let path = got["path"].as_str().ok_or("Arakun wrote no file")?;
             Ok((
                 format!(
+                    // l10n: goes to the agent
                     "Saved to {path}, a file only the user can read. From now on use \"$(cat {path})\" or `< {path}` and never repeat the value. Arakun deletes the file after 24 hours."
                 ),
                 got,
@@ -1209,9 +1279,11 @@ pub fn run_tool(
         }
         LIST_TOOL => {
             let got = forward(&json!({"tool": "saved"}))?;
+            // l10n: goes to the agent
             let list = got["secrets"].as_array().ok_or("Arakun gave no list")?;
             let text = if list.is_empty() {
                 format!(
+                    // l10n: goes to the agent
                     "No secrets are saved for this project. Ask for one with `{TOOL}`; the user can save it for the project from the card."
                 )
             } else {
@@ -1221,6 +1293,7 @@ pub fn run_tool(
                         let name = s["name"].as_str()?;
                         Some(match s["env"].as_str() {
                             Some(var) => {
+                                // l10n: goes to the agent
                                 format!("- {name} (set as ${var} for this project's agents)")
                             }
                             None => format!("- {name}"),
@@ -1228,6 +1301,7 @@ pub fn run_tool(
                     })
                     .collect();
                 format!(
+                    // l10n: goes to the agent
                     "Saved for this project (names only). Get a handle with `{USE_TOOL}`:\n{}",
                     lines.join("\n")
                 )
@@ -1239,11 +1313,14 @@ pub fn run_tool(
             let name = got["name"].as_str().unwrap_or_default();
             let text = if let Some(path) = got["path"].as_str() {
                 format!(
+                    // l10n: goes to the agent
                     "{name} is in {path}, a file only the user can read. Use \"$(cat {path})\" or `< {path}` and never print it. Arakun deletes the file after 24 hours."
                 )
             } else {
+                // l10n: goes to the agent
                 let handle = got["handle"].as_str().ok_or("Arakun gave no handle")?;
                 format!(
+                    // l10n: goes to the agent
                     "A handle for {name}, not the value: {handle}\nRedeem it with `{RUN_TOOL}`; it works once, in this project, within 24 hours. Never type it into a page or a terminal."
                 )
             };
@@ -1256,16 +1333,19 @@ pub fn run_tool(
             let cwd = got["cwd"].as_str().map(PathBuf::from);
             let values: Vec<Secret> = got["values"]
                 .as_array()
+                // l10n: goes to the agent
                 .ok_or("Arakun gave no values")?
                 .iter()
                 .map(|v| v.as_str().map(Secret::new))
                 .collect::<Option<_>>()
                 .filter(|v: &Vec<Secret>| v.len() == run.env.len())
+                // l10n: goes to the agent
                 .ok_or("Arakun gave the wrong values")?;
             let (code, output) = run.run(cwd.as_deref(), &values)?;
             let text = format!("exit {code}\n{output}");
             Ok((text, json!({"exit_code": code, "output": output})))
         }
+        // l10n: goes to the agent
         other => Err(format!("unknown tool {other}")),
     }
 }
@@ -1285,11 +1365,13 @@ impl Run {
             .as_str()
             .map(str::trim)
             .filter(|c| !c.is_empty())
+            // l10n: goes to the agent
             .ok_or("`command` is required")?
             .to_string();
         let map = args["env"]
             .as_object()
             .filter(|m| !m.is_empty() && m.len() <= 8)
+            // l10n: goes to the agent
             .ok_or("`env` takes 1 to 8 variables, each a name and a handle")?;
         let mut env = Vec::with_capacity(map.len());
         for (name, handle) in map {
@@ -1299,16 +1381,19 @@ impl Run {
                 .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
             if !ok {
+                // l10n: goes to the agent
                 return Err(format!("`{name}` is not a variable name"));
             }
             let handle = handle
                 .as_str()
                 .filter(|h| h.starts_with(HANDLE_PREFIX))
+                // l10n: goes to the agent
                 .ok_or_else(|| format!("`{name}` must be a `{HANDLE_PREFIX}` handle"))?;
             env.push((name.clone(), handle.to_string()));
         }
         let timeout = match &args["timeout_secs"] {
             Value::Null => RUN_TIMEOUT,
+            // l10n: goes to the agent
             v => Duration::from_secs(v.as_u64().ok_or("`timeout_secs` must be a number")?)
                 .clamp(Duration::from_secs(1), MAX_RUN_TIMEOUT),
         };
@@ -1331,6 +1416,7 @@ impl Run {
             cmd.env(name, value.expose());
         }
         let out = crate::platform::output_within(&mut cmd, None, self.timeout)
+            // l10n: goes to the agent
             .map_err(|e| format!("could not run the command: {e}"))?;
         let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
         text.push_str(&String::from_utf8_lossy(&out.stderr));
@@ -1366,6 +1452,7 @@ pub fn mcp_reply(
         Ok(v) => v,
         Err(e) => {
             return Some(json!({"jsonrpc": "2.0", "id": null,
+                // l10n: JSON-RPC errors, for the agent
                 "error": {"code": -32700, "message": format!("parse error: {e}")}}));
         }
     };
@@ -1396,8 +1483,10 @@ pub fn mcp_reply(
             }
         }
         "tools/call" => Some(json!({"jsonrpc": "2.0", "id": id,
+            // l10n: JSON-RPC errors, for the agent
             "error": {"code": -32602, "message": format!("unknown tool {}", params["name"])}})),
         other => Some(json!({"jsonrpc": "2.0", "id": id,
+            // l10n: JSON-RPC errors, for the agent
             "error": {"code": -32601, "message": format!("method not found: {other}")}})),
     }
 }
@@ -1469,7 +1558,7 @@ mod tests {
     #[test]
     fn typed_values_go_only_over_a_private_path() {
         let typed = || Some(Typed(vec!["hunter2".into()]));
-        assert_eq!(answer(typed(), false), Err(NOT_PRIVATE));
+        assert_eq!(answer(typed(), false), Err(NOT_PRIVATE.to_string()));
         assert_eq!(answer(typed(), true), Ok(typed()));
         // Declining sends nothing, so any path may carry it.
         assert_eq!(answer(None, false), Ok(None));

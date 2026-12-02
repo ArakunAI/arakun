@@ -123,8 +123,8 @@ fn fetch(key: &str) -> Result<PlanUsage> {
 fn parse(json: &Value) -> PlanUsage {
     let windows = [
         ("rolling", "5-hour limit"),
-        ("weekly", "Weekly limit"),
-        ("monthly", "Monthly limit"),
+        ("weekly", "Weekly limit"),   // l10n: a window name, data
+        ("monthly", "Monthly limit"), // l10n: a window name, data
     ]
     .into_iter()
     .filter_map(|(key, label)| {

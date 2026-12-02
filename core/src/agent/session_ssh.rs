@@ -18,6 +18,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use sha2::{Digest as _, Sha256};
 
+use crate::t;
+
 const SCAN: &str = "/usr/bin/ssh-keyscan";
 const SSH: &str = "/usr/bin/ssh";
 const SCAN_LIMIT: usize = 8192;
@@ -35,7 +37,9 @@ pub(super) struct Target {
 
 impl Target {
     pub fn parse(destination: &str, port: &str) -> Result<Self, String> {
-        let (user, host) = destination.split_once('@').ok_or("Use user@host")?;
+        let (user, host) = destination
+            .split_once('@')
+            .ok_or_else(|| t!("agent-session-ssh-use-user-host").to_string())?;
         if user.is_empty()
             || user.len() > 64
             || !(user.as_bytes()[0].is_ascii_alphanumeric() || user.starts_with('_'))
@@ -43,18 +47,20 @@ impl Target {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         {
-            return Err("Use a literal SSH user name".into());
+            return Err(t!("agent-session-ssh-bad-user").to_string());
         }
-        let bad_host = "Use one literal host name or IP address";
+        let bad_host = || t!("agent-session-ssh-bad-host").to_string();
         let ip = if let Some(host) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
-            Some(IpAddr::V6(host.parse::<Ipv6Addr>().map_err(|_| bad_host)?))
+            Some(IpAddr::V6(
+                host.parse::<Ipv6Addr>().map_err(|_| bad_host())?,
+            ))
         } else {
             host.parse::<IpAddr>().ok()
         };
         let host = if let Some(ip) = ip {
             let addr = ip.to_canonical();
             if addr.is_unspecified() || addr.is_multicast() || addr == Ipv4Addr::BROADCAST {
-                return Err(bad_host.into());
+                return Err(bad_host());
             }
             ip.to_string()
         } else {
@@ -75,7 +81,7 @@ impl Target {
                             .is_some_and(|n| n.bytes().all(|b| b.is_ascii_hexdigit()))
                 })
             {
-                return Err(bad_host.into());
+                return Err(bad_host());
             }
             host.to_ascii_lowercase()
         };
@@ -83,7 +89,7 @@ impl Target {
             .parse::<u16>()
             .ok()
             .filter(|&p| p != 0 && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit()))
-            .ok_or("Use a port from 1 to 65535")?;
+            .ok_or_else(|| t!("agent-session-ssh-bad-port").to_string())?;
         Ok(Self {
             user: user.to_owned(),
             host,
@@ -127,7 +133,7 @@ pub(super) fn validate_command(command: &str) -> Result<(), String> {
         || command.trim().is_empty()
         || !command.bytes().all(|b| (b' '..=b'~').contains(&b))
     {
-        return Err("Use one nonempty line of printable ASCII, up to 4096 characters".into());
+        return Err(t!("agent-session-ssh-bad-command").to_string());
     }
     Ok(())
 }
@@ -136,10 +142,11 @@ pub(super) fn validate_command(command: &str) -> Result<(), String> {
 pub(super) fn probe(target: &Target, cancel: &AtomicBool) -> Result<HostKey, String> {
     let capture = execute(scan_command(target), cancel, CHECK_TIMEOUT, SCAN_LIMIT)?;
     if !capture.status.success() {
-        return Err(format!(
-            "SSH host key lookup failed: {}",
-            display(&capture.stderr)
-        ));
+        return Err(t!(
+            "agent-session-ssh-key-lookup-failed",
+            error = display(&capture.stderr)
+        )
+        .to_string());
     }
     scanned_key(target, &capture.stdout)
 }
@@ -157,7 +164,7 @@ pub(super) fn run(
 pub(super) fn check(target: &Target, key: &HostKey, cancel: &AtomicBool) -> Result<(), String> {
     let output = run_for(target, key, "true", cancel, CHECK_TIMEOUT)?;
     if !output.success {
-        return Err(format!("SSH login check failed: {}", output.text));
+        return Err(t!("agent-session-ssh-login-failed", error = output.text).to_string());
     }
     Ok(())
 }
@@ -178,25 +185,25 @@ fn scan_command(target: &Target) -> Command {
 }
 
 fn scanned_key(target: &Target, stdout: &[u8]) -> Result<HostKey, String> {
-    let invalid = "Expected one ED25519 host key for the selected host and port";
+    let invalid = || t!("agent-session-ssh-bad-host-key").to_string();
     let mut lines = std::str::from_utf8(stdout)
-        .map_err(|_| invalid)?
+        .map_err(|_| invalid())?
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'));
-    let mut fields = lines.next().ok_or(invalid)?.split_ascii_whitespace();
+    let mut fields = lines.next().ok_or_else(invalid)?.split_ascii_whitespace();
     let host = target.host_field();
     if fields.next() != Some(host.as_str()) || fields.next() != Some("ssh-ed25519") {
-        return Err(invalid.into());
+        return Err(invalid());
     }
-    let blob = fields.next().ok_or(invalid)?;
-    let raw = STANDARD.decode(blob).map_err(|_| invalid)?;
+    let blob = fields.next().ok_or_else(invalid)?;
+    let raw = STANDARD.decode(blob).map_err(|_| invalid())?;
     // RFC 8709: two SSH strings, the algorithm name and the 32-byte public key.
     if raw.len() != 51
         || !raw.starts_with(b"\0\0\0\x0bssh-ed25519\0\0\0\x20")
         || fields.next().is_some()
         || lines.next().is_some()
     {
-        return Err(invalid.into());
+        return Err(invalid());
     }
     Ok(HostKey {
         fingerprint: format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(&raw))),
@@ -211,10 +218,12 @@ struct Pin(PathBuf);
 impl Pin {
     fn create(target: &Target, key: &HostKey) -> Result<Self, String> {
         if *target != key.target {
-            return Err("The confirmed SSH key belongs to a different target".into());
+            return Err(t!("agent-session-ssh-key-other-target").to_string());
         }
         let mut nonce = [0u8; 16];
-        getrandom::fill(&mut nonce).map_err(|e| format!("Couldn't create SSH pin: {e}"))?;
+        getrandom::fill(&mut nonce).map_err(|e| {
+            t!("agent-session-ssh-pin-create-failed", error = e.to_string()).to_string()
+        })?;
         // Do not interpolate TMPDIR into an OpenSSH option: it expands tokens.
         let path = PathBuf::from(format!("/tmp/arakun-ssh-{}", URL_SAFE_NO_PAD.encode(nonce)));
         let mut file = OpenOptions::new()
@@ -222,10 +231,13 @@ impl Pin {
             .create_new(true)
             .mode(0o600)
             .open(&path)
-            .map_err(|e| format!("Couldn't create SSH pin: {e}"))?;
+            .map_err(|e| {
+                t!("agent-session-ssh-pin-create-failed", error = e.to_string()).to_string()
+            })?;
         let pin = Self(path);
-        writeln!(file, "{} ssh-ed25519 {}", target.host_field(), key.blob)
-            .map_err(|e| format!("Couldn't write SSH pin: {e}"))?;
+        writeln!(file, "{} ssh-ed25519 {}", target.host_field(), key.blob).map_err(|e| {
+            t!("agent-session-ssh-pin-write-failed", error = e.to_string()).to_string()
+        })?;
         Ok(pin)
     }
 }
@@ -317,13 +329,10 @@ fn command_output(capture: Capture) -> Result<Output, String> {
         // OpenSSH uses 255 for a changed host key or a failed login too, and
         // the exit code can't tell those from a command that exited 255. Fail
         // closed: end the connection, but keep the output readable.
-        return Err(format!(
-            "SSH, or the remote command, exited with status 255. \
-             Connect again to check the host key. Output: {text}"
-        ));
+        return Err(t!("agent-session-ssh-status-255", output = text).to_string());
     }
     if capture.status.code().is_none() {
-        return Err("SSH was interrupted".into());
+        return Err(t!("agent-session-ssh-interrupted").to_string());
     }
     Ok(Output {
         text,
@@ -356,7 +365,7 @@ struct Capture {
 
 fn not_cancelled(cancel: &AtomicBool) -> Result<(), String> {
     if cancel.load(Ordering::Relaxed) {
-        return Err("SSH session disconnected".into());
+        return Err(t!("agent-session-ssh-disconnected").to_string());
     }
     Ok(())
 }
@@ -376,10 +385,12 @@ fn execute(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
-            format!(
-                "Couldn't start {}: {e}",
-                cmd.get_program().to_string_lossy()
+            t!(
+                "agent-session-ssh-start-failed",
+                program = cmd.get_program().to_string_lossy().into_owned(),
+                error = e.to_string()
             )
+            .to_string()
         })?;
     let result = collect(&mut child, cancel, deadline, limit);
     if result.is_err() {
@@ -409,7 +420,7 @@ fn chunk(
 ) -> Result<Option<usize>, String> {
     let mut buf = [0u8; 4096];
     match reader.read(&mut buf) {
-        Ok(n) if n > *remaining => Err("SSH output limit exceeded; disconnected".into()),
+        Ok(n) if n > *remaining => Err(t!("agent-session-ssh-output-limit").to_string()),
         Ok(n) => {
             *remaining -= n;
             out.extend_from_slice(&buf[..n]);
@@ -423,7 +434,7 @@ fn chunk(
         {
             Ok(None)
         }
-        Err(e) => Err(format!("Couldn't read SSH output: {e}")),
+        Err(e) => Err(t!("agent-session-ssh-read-failed", error = e.to_string()).to_string()),
     }
 }
 
@@ -437,12 +448,12 @@ fn collect(
     let mut stderr = child.stderr.take().expect("piped stderr");
     nonblocking(&stdout)
         .and_then(|()| nonblocking(&stderr))
-        .map_err(|e| format!("Couldn't watch SSH output: {e}"))?;
+        .map_err(|e| t!("agent-session-ssh-watch-failed", error = e.to_string()).to_string())?;
     let (mut out, mut err) = (Vec::new(), Vec::new());
     loop {
         not_cancelled(cancel)?;
         if Instant::now() >= deadline {
-            return Err("SSH timed out; disconnected".into());
+            return Err(t!("agent-session-ssh-timed-out").to_string());
         }
         let a = chunk(&mut stdout, &mut out, &mut remaining)?;
         let b = chunk(&mut stderr, &mut err, &mut remaining)?;
@@ -450,9 +461,9 @@ fn collect(
         // leader's PID until the last writer closes both.
         if a == Some(0)
             && b == Some(0)
-            && let Some(status) = child
-                .try_wait()
-                .map_err(|e| format!("Couldn't wait for SSH: {e}"))?
+            && let Some(status) = child.try_wait().map_err(|e| {
+                t!("agent-session-ssh-wait-failed", error = e.to_string()).to_string()
+            })?
         {
             return Ok(Capture {
                 stdout: out,

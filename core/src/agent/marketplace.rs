@@ -802,6 +802,7 @@ pub fn preview(name: &str, install: &Install, scope: &str) -> String {
             url,
             headers,
         } => {
+            // l10n: a command, as typed in a terminal
             let mut s = format!("claude mcp add --transport {transport} -s {scope} {name} {url}");
             for h in headers {
                 s.push_str(&format!(
@@ -815,6 +816,7 @@ pub fn preview(name: &str, install: &Install, scope: &str) -> String {
         Install::Local {
             command, args, env, ..
         } => {
+            // l10n: a command, as typed in a terminal
             let mut s = format!("claude mcp add -s {scope} {name}");
             for e in env {
                 s.push_str(&format!(

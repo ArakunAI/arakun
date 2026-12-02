@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
+use crate::t;
+
 /// The Anthropic API rejects larger images, so a larger one goes as a smaller
 /// copy (see [`sendable_image`]).
 pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
@@ -281,13 +283,15 @@ fn title_text(text: &str) -> String {
 const TITLE_SCAN: usize = 4096;
 
 /// What a session is called when every line of its prompt is a secret.
-pub const UNTITLED: &str = "Untitled session";
+pub fn untitled() -> String {
+    t!("agent-attach-untitled").to_string()
+}
 
 /// The title a prompt gives its session: its first line with words in it, cut
 /// to `max` characters. Titles go to notices, the phone's lock screen and
 /// other models, so a secret never reaches one: a secret inside a line is
 /// replaced with [`crate::secrets::SECRET`], and a line that is only a secret
-/// is skipped. A prompt with nothing but secrets gets [`UNTITLED`].
+/// is skipped. A prompt with nothing but secrets gets [`untitled`].
 pub fn title(text: &str, max: usize) -> String {
     let text = title_text(text);
     let mut end = text.len().min(TITLE_SCAN);
@@ -306,7 +310,7 @@ pub fn title(text: &str, max: usize) -> String {
     };
     match lines.find(has_words) {
         Some(line) => crate::agent::log::head(line, max),
-        None if first.contains(crate::secrets::SECRET) => UNTITLED.to_string(),
+        None if first.contains(crate::secrets::SECRET) => untitled(),
         None => crate::agent::log::head(first, max),
     }
 }
@@ -375,7 +379,7 @@ pub fn save_tool_image(dir: &Path, session: &str, block: &Value) -> Option<PathB
 /// An ACP `image` content block, or why the file can't be sent.
 pub fn acp_block(path: &Path) -> Result<Value, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    mime_type(path).ok_or_else(|| format!("{name} is not an image"))?;
+    mime_type(path).ok_or_else(|| t!("agent-attach-not-image", name = &*name).to_string())?;
     let (mime, bytes) = image_bytes(path)?;
     Ok(json!({
         "type": "image",
@@ -402,9 +406,9 @@ pub fn sendable_image(path: &Path) -> Result<PathBuf, String> {
     {
         return Ok(path.to_path_buf());
     }
-    let too_large = || format!("{name} is larger than 5 MB and could not be made smaller");
+    let too_large = || t!("agent-attach-image-not-smaller", name = &*name).to_string();
     if len > MAX_SOURCE_BYTES {
-        return Err(format!("{name} is too large to make smaller than 5 MB"));
+        return Err(t!("agent-attach-image-too-large", name = &*name).to_string());
     }
     let dir = copies_dir();
     // Before the lookup, so a copy in use still goes after a week.
@@ -449,10 +453,11 @@ pub fn sendable_image(path: &Path) -> Result<PathBuf, String> {
 pub fn image_bytes(path: &Path) -> Result<(&'static str, Vec<u8>), String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let file = sendable_image(path)?;
-    let mime = mime_type(&file).ok_or_else(|| format!("{name} is not an image"))?;
+    let mime =
+        mime_type(&file).ok_or_else(|| t!("agent-attach-not-image", name = &*name).to_string())?;
     let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
     if bytes.len() as u64 > MAX_IMAGE_BYTES {
-        return Err(format!("{name} is larger than 5 MB"));
+        return Err(t!("agent-attach-image-over-limit", name = &*name).to_string());
     }
     Ok((mime, bytes))
 }
@@ -544,7 +549,7 @@ fn shrink(bytes: &[u8]) -> Result<(Vec<u8>, &'static str), String> {
             return Ok((out, "jpg"));
         }
         if side <= 256 {
-            return Err("still larger than 5 MB".into());
+            return Err(t!("agent-attach-still-too-large").to_string());
         }
         side /= 2;
     }
@@ -569,7 +574,7 @@ fn on_white(picture: &image::DynamicImage) -> image::RgbImage {
 pub fn acp_document_block(path: &Path) -> Result<Value, String> {
     if !is_pdf(path) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        return Err(format!("{name} is not a PDF"));
+        return Err(t!("agent-attach-not-pdf", name = &*name).to_string());
     }
     let data = read_base64(path, MAX_PDF_BYTES)?;
     Ok(json!({
@@ -589,7 +594,12 @@ fn read_base64(path: &Path, max: u64) -> Result<String, String> {
         .map_err(|e| format!("{name}: {e}"))?
         .len();
     if len > max {
-        return Err(format!("{name} is larger than {} MB", max / (1024 * 1024)));
+        return Err(t!(
+            "agent-attach-file-over-limit",
+            name = &*name,
+            mb = max / (1024 * 1024)
+        )
+        .to_string());
     }
     let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
@@ -654,15 +664,15 @@ mod tests {
             "the log"
         );
         // Nothing but secrets: a generic title.
-        assert_eq!(title(key, 80), UNTITLED);
+        assert_eq!(title(key, 80), untitled());
         let pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----";
-        assert_eq!(title(pem, 80), UNTITLED);
+        assert_eq!(title(pem, 80), untitled());
         // A handle saved in a secret's place is not a title either.
         assert_eq!(
             title("deploy with secret-ref:0a1b2c3d, then tag", 80),
             "deploy with [secret], then tag"
         );
-        assert_eq!(title("secret-ref:0a1b2c3d", 80), UNTITLED);
+        assert_eq!(title("secret-ref:0a1b2c3d", 80), untitled());
         // A secret is replaced before the title is cut, so none of it is left.
         let long = format!("{} {key}", "x".repeat(70));
         assert_eq!(title(&long, 80), format!("{} [secret]", "x".repeat(70)));
