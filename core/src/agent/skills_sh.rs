@@ -527,18 +527,16 @@ fn write_new(to: &Path, bytes: &[u8]) -> Result<()> {
 
 /// Moves the finished copy to `dest`, never over a folder someone made there.
 fn publish(staging: &Path, dest: &Path) -> Result<()> {
-    // On Unix a rename replaces an empty folder, so `dest` is claimed first: making
-    // it fails if it is there, and only this empty folder can then be replaced.
-    #[cfg(unix)]
+    // A rename replaces an empty folder (on Windows too), so `dest` is claimed
+    // first: making it fails if it is there, and only this empty folder can then
+    // be replaced.
     if let Err(e) = std::fs::create_dir(dest) {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
             bail!("{} already exists", dest.display());
         }
         return Err(e).with_context(|| format!("cannot create {}", dest.display()));
     }
-    // Elsewhere a rename onto a folder that is there fails by itself.
     std::fs::rename(staging, dest).map_err(|e| {
-        #[cfg(unix)]
         let _ = std::fs::remove_dir(dest);
         anyhow!(e).context(format!("cannot move it to {}", dest.display()))
     })
@@ -859,9 +857,7 @@ mod tests {
         let dest = dir.join("taken");
         std::fs::create_dir(&dest).unwrap();
         let e = publish(&staging, &dest).unwrap_err();
-        #[cfg(unix)]
         assert!(format!("{e:#}").contains("already exists"), "{e:#}");
-        let _ = e;
         assert!(staging.join("SKILL.md").is_file());
         assert!(!dest.join("SKILL.md").exists());
 
