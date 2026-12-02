@@ -79,9 +79,9 @@ gh stack push                      # force-with-lease, all branches or none
 ```
 
 On a conflict, fix the files, `git add` them and `gh stack rebase --continue`, or
-`gh stack rebase --abort` to put every branch back. cubic may push its own fixes to
-a branch: `git pull --rebase` on each branch it touched before you restack, or the
-force push drops its commit.
+`gh stack rebase --abort` to put every branch back. If someone else pushed to a
+branch, `git pull --rebase` on it before you restack, or the force push drops their
+commit.
 
 To add a step later, check out the top branch and `gh stack add pr/<topic>`. To
 insert, drop, reorder or fold branches, ask the user to run `gh stack modify`; it is

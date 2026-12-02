@@ -132,7 +132,7 @@ jobs:
               .claude/skills/arakun-artifacts/*) rust=true ;;
               # Nothing the Rust build or its tests read. Anything not listed
               # here, such as a new top-level folder, runs the Rust jobs.
-              docs/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | cubic.yaml) ;;
+              docs/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | .greptile/*) ;;
               */*) rust=true ;;
               *.md) ;;
               *) rust=true ;;
