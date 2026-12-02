@@ -582,16 +582,17 @@ impl Drop for Session {
 impl Session {
     pub fn new(kind: AgentKind, cwd: &Path) -> Result<Self> {
         let runner = hs::find_runner().ok_or_else(|| {
-            anyhow!(if cfg!(target_os = "macos") {
-                // l10n: an anyhow! error, English like the others
-                "sandbox-exec is not at /usr/bin/sandbox-exec. Turn off Sandbox agents in Settings › Project to run this agent without it."
-            } else if cfg!(windows) {
-                // l10n: an anyhow! error, English like the others
-                "Windows has no agent sandbox yet. Turn off Sandbox agents in Settings › Project to run this agent."
-            } else {
-                // l10n: an anyhow! error, English like the others
-                "bubblewrap (bwrap) is not installed. Install it (pacman -S bubblewrap / apt install bubblewrap), or turn off Sandbox agents in Settings › Project."
-            })
+            // The footer shows this as the turn's error, so it is translated.
+            anyhow!(
+                "{}",
+                if cfg!(target_os = "macos") {
+                    crate::t!("agent-sandbox-no-runner-macos")
+                } else if cfg!(windows) {
+                    crate::t!("agent-sandbox-no-runner-windows")
+                } else {
+                    crate::t!("agent-sandbox-no-runner-linux")
+                }
+            )
         })?;
         let real = |p: PathBuf| crate::platform::canonicalize(&p).unwrap_or(p);
         // Seatbelt matches real paths: a deny on a linked $HOME would match nothing.

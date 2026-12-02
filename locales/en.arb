@@ -924,6 +924,18 @@
   "@agent-view-tool-rows-more-lines": {
     "description": "Chat › tool row › output: below a shortened output, how many lines are left out."
   },
+  "agent-sandbox-no-runner-macos": "sandbox-exec is not at /usr/bin/sandbox-exec. Turn off Sandbox agents in Settings › Project to run this agent without it.",
+  "@agent-sandbox-no-runner-macos": {
+    "description": "Chat › footer, on macOS: the error when a sandboxed agent cannot start. Keep sandbox-exec and its path; Sandbox agents and Settings › Project name a setting and where it is."
+  },
+  "agent-sandbox-no-runner-windows": "Windows has no agent sandbox yet. Turn off Sandbox agents in Settings › Project to run this agent.",
+  "@agent-sandbox-no-runner-windows": {
+    "description": "Chat › footer, on Windows: the error when a sandboxed agent cannot start. Sandbox agents and Settings › Project name a setting and where it is."
+  },
+  "agent-sandbox-no-runner-linux": "bubblewrap (bwrap) is not installed. Install it (pacman -S bubblewrap / apt install bubblewrap), or turn off Sandbox agents in Settings › Project.",
+  "@agent-sandbox-no-runner-linux": {
+    "description": "Chat › footer, on Linux: the error when a sandboxed agent cannot start. Keep the commands and bwrap as they are; Sandbox agents and Settings › Project name a setting and where it is."
+  },
   "agent-seats-sign-in": "Sign-in",
   "@agent-seats-sign-in": {
     "description": "Usage › Claude seats: the name of the seat that is the claude.ai sign-in Claude Code already has. Also put into seat notices as {on}."
