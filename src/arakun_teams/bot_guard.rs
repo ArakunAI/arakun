@@ -20,6 +20,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::bot::Answer;
+use crate::t;
 
 /// What a secret is replaced with in the answer.
 pub const REDACTED: &str = crate::secrets::REDACTED;
@@ -56,22 +57,27 @@ pub struct Mirror {
 
 impl Mirror {
     /// What the answer says under "not checked" about what the copy left
-    /// out, so the run is not taken to have read the whole project.
+    /// out, so the run is not taken to have read the whole project. In
+    /// English: the answer is a message the whole team reads.
     pub fn notes(&self) -> Vec<String> {
         let files = |n: usize| {
             if n == 1 {
+                // l10n: part of @bot's answer, posted for the whole team.
                 "1 file of the project".to_string()
             } else {
+                // l10n: part of @bot's answer, posted for the whole team.
                 format!("{n} files of the project")
             }
         };
         let mut notes = Vec::new();
         if self.too_big > 0 {
             let verb = if self.too_big == 1 { "was" } else { "were" };
+            // l10n: part of @bot's answer, posted for the whole team.
             notes.push(format!("{} {verb} too large to read.", files(self.too_big)));
         }
         if self.failed > 0 {
             notes.push(format!(
+                // l10n: part of @bot's answer, posted for the whole team.
                 "{} could not be copied to read.",
                 files(self.failed)
             ));
@@ -79,6 +85,7 @@ impl Mirror {
         if self.binary > 0 {
             let verb = if self.binary == 1 { "is" } else { "are" };
             notes.push(format!(
+                // l10n: part of @bot's answer, posted for the whole team.
                 "{} {verb} not text and {} not read.",
                 files(self.binary),
                 if self.binary == 1 { "was" } else { "were" }
@@ -91,6 +98,7 @@ impl Mirror {
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .collect();
             notes.push(format!(
+                // l10n: part of @bot's answer, posted for the whole team.
                 "Submodules and nested repositories were not read: {}.",
                 names.join(", ")
             ));
@@ -109,7 +117,7 @@ impl Mirror {
 /// Fails with "stopped" once `stop` is set.
 pub fn mirror(project: &Path, into: &Path, stop: &AtomicBool) -> Result<Mirror, String> {
     let root = crate::platform::canonicalize(project)
-        .map_err(|e| format!("could not open the project: {e}"))?;
+        .map_err(|e| t!("teams-bot-project-unreadable", error = e.to_string()).to_string())?;
     let mut out = Mirror::default();
     let files = match git_files(&root) {
         Some(files) => files,
@@ -122,7 +130,7 @@ pub fn mirror(project: &Path, into: &Path, stop: &AtomicBool) -> Result<Mirror, 
     let mut total = 0u64;
     for rel in files {
         if stop.load(Ordering::Relaxed) {
-            return Err("stopped".into());
+            return Err(t!("teams-bot-stopped").to_string());
         }
         if crate::secrets::secret_path(&rel) {
             continue;

@@ -28,6 +28,7 @@ use super::crypto::{self, Body, Envelope, TeamKey, WireMessage};
 use super::log::{self, Change, Entry, FirstDevice, Head};
 use super::socket::{self, Dial, Link};
 use super::store::{self, DeviceError, Kept, Local, Sealer};
+use crate::t;
 
 /// How often a device that waits for an endorsement asks again.
 const ENDORSE_POLL: Duration = Duration::from_secs(5);
@@ -1031,6 +1032,7 @@ impl Hub {
         };
         if super::fixture().is_some() {
             self.device = DeviceState::Failed(DeviceError::Local(
+                // l10n: only a developer's test fixture shows it, never a release.
                 "ARAKUN_TEAMS_FIXTURE is set: there is no Teams server to talk to.".into(),
             ));
             return;
@@ -1092,9 +1094,7 @@ impl Hub {
                                 .map_err(|e| DeviceError::Server(e.to_string()))?;
                             let trusted = trusted_devices(me.github_id, &rows);
                             if trusted.len() != rows.len() {
-                                return Err(
-                                    "Could not verify this account's existing devices.".into()
-                                );
+                                return Err(t!("teams-hub-devices-unverified").to_string().into());
                             }
                             Ok(trusted)
                         },
@@ -1179,9 +1179,8 @@ impl Hub {
             if let Err(e) = task.await {
                 let _ = this.update(cx, |hub, cx| {
                     if hub.generation == generation {
-                        hub.error = Some(format!(
-                            "Could not save this device's Teams records: {e}. The next change tries again."
-                        ));
+                        hub.error =
+                            Some(t!("teams-hub-save-failed", error = e.to_string()).to_string());
                         cx.notify();
                     }
                 });
@@ -1339,9 +1338,8 @@ impl Hub {
                 hub.busy.remove(&busy);
                 match result {
                     Ok(rows) => {
-                        hub.info = Some(format!(
-                            "{name} can use Teams now. Your teams' admins give it the keys next."
-                        ));
+                        hub.info =
+                            Some(t!("teams-hub-device-added", name = name.as_str()).to_string());
                         hub.my_devices = rows;
                         hub.refresh(cx);
                     }
@@ -1498,7 +1496,7 @@ impl Hub {
             // The chat says so too, but only to someone who opens it; this
             // reaches a user on another team.
             if let Some(name) = self.kept.asked().get(t) {
-                self.info = Some(format!("You're in {name} now."));
+                self.info = Some(t!("teams-hub-joined", team = name.as_str()).to_string());
             }
             self.joined.insert(t.clone());
             changed |= self.kept.forget_ask(t);
@@ -1518,7 +1516,7 @@ impl Hub {
                 self.peer_review = None;
             }
             if let Some(was) = self.team.get(&t) {
-                self.info = Some(format!("You're no longer in {}.", was.detail.name));
+                self.info = Some(t!("teams-hub-left", team = was.detail.name.as_str()).to_string());
             }
             self.team.remove(&t);
             self.setup.remove(&t);
@@ -1585,7 +1583,10 @@ impl Hub {
                     Ok(Remind::TooSoon(at)) => {
                         hub.remind_after.insert(team_id, at);
                     }
-                    Err(e) => hub.error = Some(format!("Could not send the reminder: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-remind-failed", error = e.to_string()).to_string())
+                    }
                 }
             },
         );
@@ -1719,9 +1720,8 @@ impl Hub {
                 self.team.remove(team_id);
                 self.channels.retain(|_, c| c.team_id != team_id);
                 self.messages_rev += 1;
-                self.error = Some(format!(
-                    "The trusted device for account {gid} changed. Key delivery is paused."
-                ));
+                self.error =
+                    Some(t!("teams-hub-trusted-device-changed", account = gid).to_string());
                 return;
             }
             changed |= !known && !devices.is_empty();
@@ -1779,10 +1779,7 @@ impl Hub {
             .collect();
         let keyless = self.kept.keys(team_id).is_empty();
         let problem = if not_in_log {
-            Some(
-                "The team's membership log does not have you as a member, so you can't change the team from here."
-                    .into(),
-            )
+            Some(t!("teams-hub-not-in-log").to_string())
         } else {
             key_problem(read.bad_envelopes, read.from_non_admins)
         };
@@ -1878,8 +1875,7 @@ impl Hub {
                 if mine.iter().any(|d| doubted.contains(&d.device_id)) {
                     return Err(ApiError::Status(
                         0,
-                        "One of your devices is marked as not matching. Compare it again first."
-                            .into(),
+                        t!("teams-hub-device-doubted").to_string(),
                     ));
                 }
                 if mine.len() != rows.len()
@@ -1893,13 +1889,13 @@ impl Hub {
                 {
                     return Err(ApiError::Status(
                         0,
-                        "The device directory does not match this device.".into(),
+                        t!("teams-hub-directory-mismatch").to_string(),
                     ));
                 }
                 // Every new team keeps a membership log from its start
                 // (docs/adr/0002-new-teams-start-on-the-membership-log.md).
                 let first_device = first_device(&mine).ok_or_else(|| {
-                    ApiError::Local("The device directory does not match this device.".into())
+                    ApiError::Local(t!("teams-hub-directory-mismatch").to_string())
                 })?;
                 let entry = log::create(&crypto::ulid(), &net.local.device, me, first_device)?;
                 Ok((call.create_team(&name, Some(&entry))?, mine))
@@ -1912,7 +1908,8 @@ impl Hub {
                 }
                 Err(e) => {
                     hub.busy.remove("create-team");
-                    hub.error = Some(format!("Could not create the team: {e}"));
+                    hub.error =
+                        Some(t!("teams-hub-create-failed", error = e.to_string()).to_string());
                 }
             },
         );
@@ -1928,9 +1925,7 @@ impl Hub {
         if mine.iter().any(|d| self.kept.mismatched(&d.device_id)) {
             // The team exists; it gets no key until the check is cleared.
             self.busy.remove("create-team");
-            self.error = Some(
-                "One of your devices is marked as not matching, so the team got no key.".into(),
-            );
+            self.error = Some(t!("teams-hub-create-no-key").to_string());
             self.refresh(cx);
             return;
         }
@@ -1962,7 +1957,9 @@ impl Hub {
                     // it, then `team_read` finishes setup.
                     Err(e) => {
                         hub.busy.remove("create-team");
-                        hub.error = Some(format!("Could not make the team's first key: {e}"));
+                        hub.error = Some(
+                            t!("teams-hub-first-key-failed", error = e.to_string()).to_string(),
+                        );
                         hub.refresh(cx);
                         return;
                     }
@@ -2018,7 +2015,9 @@ impl Hub {
                     // lost, or the key changed. Reading the team tells which.
                     Err(ApiError::Status(409, _)) => hub.refresh(cx),
                     Err(e) => {
-                        hub.error = Some(format!("Could not create the team's first channel: {e}"));
+                        hub.error = Some(
+                            t!("teams-hub-first-channel-failed", error = e.to_string()).to_string(),
+                        );
                     }
                 }
             },
@@ -2045,15 +2044,9 @@ impl Hub {
                 .map(String::as_str)
                 .collect();
             let problem = if compared.is_empty() {
-                format!(
-                    "The team needs a new key, but a device of @{} does not check out, so none was made.",
-                    doubted.join(", @")
-                )
+                t!("teams-hub-rotate-doubted", logins = doubted.join(", @")).to_string()
             } else {
-                format!(
-                    "The team needs a new key, but a device of @{} did not match when you compared it, so none was made. Compare it again, or remove them.",
-                    compared.join(", @")
-                )
+                t!("teams-hub-rotate-mismatched", logins = compared.join(", @")).to_string()
             };
             if let Some(t) = self.team.get_mut(team_id) {
                 t.problem = Some(problem);
@@ -2105,7 +2098,9 @@ impl Hub {
                     Err(ApiError::Status(403, _)) if !admin => {}
                     Err(e) => {
                         if let Some(t) = hub.team.get_mut(&team_id) {
-                            t.problem = Some(format!("Could not make the team's new key: {e}"));
+                            t.problem = Some(
+                                t!("teams-hub-new-key-failed", error = e.to_string()).to_string(),
+                            );
                         }
                     }
                 }
@@ -2129,8 +2124,7 @@ impl Hub {
         let batch = next_backfill(&self.kept, t, mine);
         if t.detail.roster_epoch != Some(keyed_epoch) {
             if let Some(t) = self.team.get_mut(team_id) {
-                t.problem =
-                    Some("Update the Teams server to deliver historical keys safely.".into());
+                t.problem = Some(t!("teams-hub-server-too-old").to_string());
             }
             return;
         }
@@ -2172,8 +2166,9 @@ impl Hub {
                     }
                     Err(e) => {
                         if let Some(t) = hub.team.get_mut(&team_id) {
-                            t.problem =
-                                Some(format!("Could not give a new device the team's keys: {e}"));
+                            t.problem = Some(
+                                t!("teams-hub-backfill-failed", error = e.to_string()).to_string(),
+                            );
                         }
                     }
                 }
@@ -2184,9 +2179,7 @@ impl Hub {
     pub fn invite(&mut self, team_id: &str, login: String, cx: &mut Context<Self>) {
         // Say why nothing went out; the view keeps the login typed.
         if self.roster(team_id).is_none() {
-            self.error = Some(format!(
-                "The team is still loading. Invite @{login} again in a moment."
-            ));
+            self.error = Some(t!("teams-hub-invite-loading", login = login.as_str()).to_string());
             cx.notify();
             return;
         }
@@ -2245,10 +2238,12 @@ impl Hub {
                         hub.load_team(&team_id, cx);
                     }
                     Err(ApiError::Status(409, _)) => {
-                        hub.error =
-                            Some("They are a member already, or waiting for approval.".into())
+                        hub.error = Some(t!("teams-hub-invite-exists").to_string())
                     }
-                    Err(e) => hub.error = Some(format!("Could not invite: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-invite-failed", error = e.to_string()).to_string())
+                    }
                 }
             },
         );
@@ -2298,7 +2293,10 @@ impl Hub {
                         hub.invites_changed.insert(team_id.clone(), Instant::now());
                         hub.load_team(&team_id, cx);
                     }
-                    Err(e) => hub.error = Some(format!("Could not withdraw the invite: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-withdraw-failed", error = e.to_string()).to_string())
+                    }
                 }
             },
         );
@@ -2328,7 +2326,10 @@ impl Hub {
                         hub.invites.retain(|i| i.invite_id != id);
                         hub.refresh(cx);
                     }
-                    Err(e) => hub.error = Some(format!("Could not decline: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-decline-failed", error = e.to_string()).to_string())
+                    }
                 }
             },
         );
@@ -2357,7 +2358,10 @@ impl Hub {
                         hub.refresh(cx);
                     }
                     Err(e) => {
-                        hub.error = Some(format!("Could not show the team's invites again: {e}"))
+                        hub.error = Some(
+                            t!("teams-hub-invites-unhide-failed", error = e.to_string())
+                                .to_string(),
+                        )
                     }
                 }
             },
@@ -2390,7 +2394,10 @@ impl Hub {
                         hub.save(cx);
                         hub.refresh(cx);
                     }
-                    Err(e) => hub.error = Some(format!("Could not accept: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-accept-failed", error = e.to_string()).to_string())
+                    }
                 }
             },
         );
@@ -2430,10 +2437,8 @@ impl Hub {
             || trusted.iter().any(|d| self.kept.mismatched(&d.device_id))
             || !pin_directory(&mut self.kept, github_id, &trusted)
         {
-            self.error = Some(format!(
-                "A device of @{} does not check out, so they can't be approved from here.",
-                p.login
-            ));
+            self.error =
+                Some(t!("teams-hub-approve-doubted", login = p.login.as_str()).to_string());
             cx.notify();
             return;
         }
@@ -2450,7 +2455,7 @@ impl Hub {
             self.kept.skipped_between(team_id, older, newer)
         });
         if keys.is_empty() {
-            self.error = Some("This device holds no key of the team yet.".into());
+            self.error = Some(t!("teams-hub-no-team-key").to_string());
             cx.notify();
             return;
         }
@@ -2521,16 +2526,31 @@ impl Hub {
                         }
                         hub.load_team(&team_id, cx);
                         if let Some(e) = older {
-                            hub.error = Some(format!(
-                                "Approved @{login}, but their oldest team keys could not be given: {e}"
-                            ));
+                            hub.error = Some(
+                                t!(
+                                    "teams-hub-approved-without-old-keys",
+                                    login = login.as_str(),
+                                    error = e.to_string()
+                                )
+                                .to_string(),
+                            );
                         }
                     }
                     Err(ApiError::Status(409, e)) => {
-                        hub.error = Some(format!("Could not approve @{login}: {e}"));
+                        hub.error = Some(
+                            t!(
+                                "teams-hub-approve-login-failed",
+                                login = login.as_str(),
+                                error = e.to_string()
+                            )
+                            .to_string(),
+                        );
                         hub.load_team(&team_id, cx);
                     }
-                    Err(e) => hub.error = Some(format!("Could not approve: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-approve-failed", error = e.to_string()).to_string())
+                    }
                 }
             },
         );
@@ -2559,7 +2579,10 @@ impl Hub {
             },
             move |hub, result, cx| match result {
                 Ok(()) => hub.load_team(&team_id, cx),
-                Err(e) => hub.error = Some(format!("Could not turn the request down: {e}")),
+                Err(e) => {
+                    hub.error =
+                        Some(t!("teams-hub-turn-down-failed", error = e.to_string()).to_string())
+                }
             },
         );
     }
@@ -2605,9 +2628,12 @@ impl Hub {
             move |hub, result, cx| match result {
                 Ok(()) => hub.refresh(cx),
                 Err(ApiError::Status(409, _)) => {
-                    hub.error = Some("The last owner can't leave the team.".into())
+                    hub.error = Some(t!("teams-hub-last-owner").to_string())
                 }
-                Err(e) => hub.error = Some(format!("Could not remove: {e}")),
+                Err(e) => {
+                    hub.error =
+                        Some(t!("teams-hub-remove-failed", error = e.to_string()).to_string())
+                }
             },
         );
     }
@@ -2658,10 +2684,12 @@ impl Hub {
                 match result {
                     Ok(()) => {}
                     Err(ApiError::Status(409, _)) => {
-                        hub.error =
-                            Some("A team needs an owner. Make someone else an owner first.".into())
+                        hub.error = Some(t!("teams-hub-needs-owner").to_string())
                     }
-                    Err(e) => hub.error = Some(format!("Could not change the role: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-role-failed", error = e.to_string()).to_string())
+                    }
                 }
                 // The role is in the team list too, so read both again.
                 hub.refresh(cx);
@@ -2715,11 +2743,19 @@ impl Hub {
                 match result {
                     Ok(None) => {}
                     Ok(Some(e)) => {
-                        hub.error = Some(format!(
-                            "@{login} is an owner now, and so are you still: {e}"
-                        ))
+                        hub.error = Some(
+                            t!(
+                                "teams-hub-handover-partial",
+                                login = login.as_str(),
+                                error = e.to_string()
+                            )
+                            .to_string(),
+                        )
                     }
-                    Err(e) => hub.error = Some(format!("Could not hand the team over: {e}")),
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-handover-failed", error = e.to_string()).to_string())
+                    }
                 }
                 hub.refresh(cx);
             },
@@ -2767,8 +2803,7 @@ impl Hub {
     fn no_sending_key(&self, team_id: &str) -> String {
         self.team
             .get(team_id)
-            .map_or(NO_KEY, |t| no_key_reason(&t.detail))
-            .into()
+            .map_or_else(no_key, |t| no_key_reason(&t.detail))
     }
 
     pub fn create_channel(&mut self, team_id: &str, name: String, cx: &mut Context<Self>) {
@@ -2800,7 +2835,12 @@ impl Hub {
                 hub.busy.remove(&busy);
                 match result {
                     Ok(_) => hub.load_team(&team_id, cx),
-                    Err(e) => hub.error = Some(format!("Could not create the channel: {e}")),
+                    Err(e) => {
+                        hub.error = Some(
+                            t!("teams-hub-channel-create-failed", error = e.to_string())
+                                .to_string(),
+                        )
+                    }
                 }
             },
         );
@@ -2853,9 +2893,10 @@ impl Hub {
                     Err(ApiError::Status(409, _)) => {}
                     Err(e) => {
                         if let Some(t) = hub.team.get_mut(&team_id) {
-                            t.problem = Some(format!(
-                                "Could not seal the channel names with the team's new key: {e}"
-                            ));
+                            t.problem = Some(
+                                t!("teams-hub-seal-names-failed", error = e.to_string())
+                                    .to_string(),
+                            );
                         }
                     }
                 }
@@ -3206,7 +3247,7 @@ impl Hub {
                     let id = v["id"].as_str().unwrap_or_default().to_string();
                     let kind = refusal(&v);
                     let why = match kind {
-                        Refusal::OldKey => OLD_KEY.to_string(),
+                        Refusal::OldKey => old_key(),
                         _ => v["error"].as_str().unwrap_or("refused").to_string(),
                     };
                     let c = self.channels.get_mut(key).expect("looked up above");
@@ -3284,10 +3325,7 @@ impl Hub {
                                 .first()
                                 .is_some_and(|(s, _)| s.seq > after.saturating_add(1))
                         {
-                            hub.info = Some(
-                                "Some older messages are no longer in this channel's history."
-                                    .into(),
-                            );
+                            hub.info = Some(t!("teams-hub-history-trimmed").to_string());
                         }
                         let progress = !stored.is_empty();
                         if let Some((last, _)) = stored.last() {
@@ -3311,7 +3349,9 @@ impl Hub {
                     }
                     Err(e) => {
                         c.needs_history = true;
-                        hub.error = Some(format!("Could not read the channel: {e}"));
+                        hub.error = Some(
+                            t!("teams-hub-read-channel-failed", error = e.to_string()).to_string(),
+                        );
                     }
                 }
             },
@@ -3517,6 +3557,7 @@ impl Hub {
                     && let Some(caller) = grant.caller.take()
                 {
                     let _ = caller.send(crate::control::Reply::err(
+                        // l10n: a reply to `arakun`, printed in the terminal.
                         "The peer reported a blocked review. See the Teams channel.",
                     ));
                 }
@@ -3532,13 +3573,12 @@ impl Hub {
                 {
                     if let Some(caller) = grant.caller.take() {
                         let _ = caller.send(crate::control::Reply::err(
+                            // l10n: a reply to `arakun`, printed in the terminal.
                             "The peer is no longer available. Ask them to pair again.",
                         ));
                     }
                     self.peer_review = None;
-                    self.error = Some(
-                        "The paired review ended: the other member is no longer available.".into(),
-                    );
+                    self.error = Some(t!("teams-hub-review-peer-gone").to_string());
                 }
                 continue;
             }
@@ -3562,6 +3602,7 @@ impl Hub {
                                 && hub.review_epoch(&team, &channel) == Some(epoch)
                             {
                                 let body = PeerEvent::Blocked.body(
+                                    // l10n: posted in the channel, which every member reads.
                                     "This device's pairing ended before the review finished. Pair again.".into(),
                                     Some(id),
                                 );
@@ -3574,11 +3615,12 @@ impl Hub {
                         if hub.review_epoch(&team, &channel) != Some(epoch) {
                             if let Some(caller) = hub.peer_review.as_mut().and_then(|g| g.caller.take()) {
                                 let _ = caller.send(crate::control::Reply::err(
+                                    // l10n: a reply to `arakun`, printed in the terminal.
                                     "The channel changed before the review could be posted. Pair again.",
                                 ));
                             }
                             hub.peer_review = None;
-                            hub.error = Some("The paired review ended: the channel changed before its answer could be posted.".into());
+                            hub.error = Some(t!("teams-hub-review-channel-changed").to_string());
                             cx.notify();
                             return;
                         }
@@ -3588,10 +3630,11 @@ impl Hub {
                                 // The channel gets a fixed text; this device learns the
                                 // cause, or pairing again only repeats it.
                                 let why = failed.err().unwrap_or_else(|| {
-                                    "Claude Code's answer was empty or longer than 4000 bytes".into()
+                                    t!("teams-hub-review-answer-unusable").to_string()
                                 });
-                                hub.error = Some(format!("The paired review could not finish: {why}"));
+                                hub.error = Some(t!("teams-hub-review-failed", reason = why).to_string());
                                 cx.notify();
+                                // l10n: posted in the channel, which every member reads.
                                 PeerEvent::Blocked.body("Could not finish this review within its limits. A member can take over.".into(), Some(id))
                             }
                         };
@@ -3601,9 +3644,11 @@ impl Hub {
                             // A caller here asked at the same time as the peer, and the
                             // peer's request ran (`Grant::receive`).
                             crate::control::Reply::err(
+                                // l10n: a reply to `arakun`, printed in the terminal.
                                 "The other member asked at the same time; their review ran instead.",
                             )
                         } else {
+                            // l10n: a reply to `arakun`, printed in the terminal.
                             crate::control::Reply::err("No recommendation was available.")
                         };
                         let done = matches!(PeerEvent::read(&body), Some(PeerEvent::Done));
@@ -3688,6 +3733,7 @@ impl Hub {
         if self.review_epoch(&team, &channel) == Some(grant.epoch) {
             let body = grant
                 .withdrawn()
+                // l10n: posted in the channel, which every member reads.
                 .body("No longer available for the paired review.".into(), None);
             self.send_body(&team, &channel, body, cx);
         }
@@ -3702,12 +3748,11 @@ impl Hub {
         if grant.overdue() {
             if let Some(caller) = grant.caller.take() {
                 let _ = caller.send(crate::control::Reply::err(
+                    // l10n: a reply to `arakun`, printed in the terminal.
                     "The peer did not answer in time. Ask them to pair again.",
                 ));
             }
-            self.error = Some(
-                "The paired review ended: the other member's agent did not answer in time.".into(),
-            );
+            self.error = Some(t!("teams-hub-review-timed-out").to_string());
             self.peer_review = None;
         } else if !grant.live() {
             self.peer_review = None;
@@ -3768,12 +3813,11 @@ impl Hub {
         }
         if let Some(caller) = grant.caller.take() {
             let _ = caller.send(crate::control::Reply::err(format!(
+                // l10n: a reply to `arakun`, printed in the terminal.
                 "The server refused the review message: {why}"
             )));
         }
-        self.error = Some(format!(
-            "The paired review ended: the server refused its message: {why}"
-        ));
+        self.error = Some(t!("teams-hub-review-refused", reason = why).to_string());
         self.peer_review = None;
     }
 
@@ -3791,11 +3835,11 @@ impl Hub {
         }
         let key = channel_key(team, channel);
         if !self.teams_entity.read(cx).enabled() || self.bot.project.is_none() {
-            return Err("Open a local project with Teams enabled to pair an agent.".into());
+            return Err(t!("teams-hub-review-no-project").to_string());
         }
         let epoch = self
             .review_epoch(team, channel)
-            .ok_or("Wait for a connected channel with its current key.")?;
+            .ok_or_else(|| t!("teams-hub-review-no-channel").to_string())?;
         let me = self.github_id();
         let (event, text) = if let Some(login) = cmd.strip_prefix("pair @") {
             let peer = self.team[team]
@@ -3803,7 +3847,7 @@ impl Hub {
                 .members
                 .iter()
                 .find(|m| m.login.eq_ignore_ascii_case(login) && m.github_id != me)
-                .ok_or("Choose another current member by GitHub login.")?
+                .ok_or_else(|| t!("teams-hub-review-pick-member").to_string())?
                 .github_id;
             // A ticket for someone else, or in another channel, goes away here.
             self.end_review(cx);
@@ -3812,6 +3856,7 @@ impl Hub {
             self.peer_review = Some(grant);
             (
                 ready,
+                // l10n: posted in the channel, which every member reads.
                 format!("Available for one Claude review with @{login} for 15 minutes."),
             )
         } else if let Some(goal) = cmd.strip_prefix("review ") {
@@ -3819,11 +3864,11 @@ impl Hub {
                 .peer_review
                 .as_mut()
                 .filter(|g| g.channel == key && g.epoch == epoch && g.live())
-                .ok_or("Pair this device with a member first.")?;
+                .ok_or_else(|| t!("teams-hub-review-pair-first").to_string())?;
             // A ready from a peer who has since left the channel names a
             // grant that is likely gone; ask them to pair again instead.
             if !self.channels[&key].here.contains(&g.peer) {
-                return Err("The other member is not in this channel now. Ask them to open it and pair again.".into());
+                return Err(t!("teams-hub-review-peer-away").to_string());
             }
             let other = self.channels[&key]
                 .messages
@@ -3841,27 +3886,25 @@ impl Hub {
                         None
                     }
                 })
-                .ok_or("The other member must pair a device with you in this channel first.")?;
+                .ok_or_else(|| t!("teams-hub-review-peer-not-paired").to_string())?;
             if self.channels[&key].messages.iter().any(|m| {
                 m.github_id == g.peer
                     && m.delivery == Delivery::Sent
                     && matches!(PeerEvent::read(&m.body),
                         Some(PeerEvent::Withdrawn { ticket }) if ticket == other)
             }) {
-                return Err(
-                    "The other member is no longer available. Ask them to pair again.".into(),
-                );
+                return Err(t!("teams-hub-review-peer-unavailable").to_string());
             }
             let event = g
                 .request(other, goal)
-                .ok_or("This ticket is in use, or the goal is empty or longer than 4000 bytes.")?;
+                .ok_or_else(|| t!("teams-hub-review-bad-goal").to_string())?;
             (event, goal.into())
         } else {
-            return Err("Use /agents pair @login, /agents review <goal>, or /agents off.".into());
+            return Err(t!("teams-hub-review-usage").to_string());
         };
         let Some(sent) = self.send_review_body(team, channel, event.body(text, None), cx) else {
             self.peer_review = None;
-            return Err("Could not send the review event; pair again.".into());
+            return Err(t!("teams-hub-review-send-failed").to_string());
         };
         if let Some(g) = self.peer_review.as_mut() {
             g.posted = Some(sent);
@@ -4206,10 +4249,8 @@ impl Hub {
         );
         let frame = serde_json::json!({ "type": "send", "message": wire }).to_string();
         if !fits(&frame, &wire) {
-            self.error = Some(format!(
-                "This message is too long to send. A message holds about {} KB of text.",
-                MAX_MESSAGE_CT / 1024
-            ));
+            self.error =
+                Some(t!("teams-hub-message-too-long", size = MAX_MESSAGE_CT / 1024).to_string());
             cx.notify();
             return false;
         }
@@ -4296,14 +4337,13 @@ fn stored_already(
 /// `None` when the server did not say, as an older one does not.
 fn invite_sent(login: &str, state: Option<InviteeState>) -> Option<Result<String, String>> {
     match state? {
-        InviteeState::Ready => Some(Ok(format!("Invited @{login}. It shows in their Team tab."))),
-        InviteeState::NoAccount => Some(Ok(format!(
-            "Invited @{login}. They have not signed in to Arakun yet; it shows in their Team tab once they do."
-        ))),
-        InviteeState::NotEnabled => Some(Err(format!(
-            "Invited @{login}, but Teams is not on for their account yet, so they can't see it. \
-             Ask an Arakun admin to turn it on."
-        ))),
+        InviteeState::Ready => Some(Ok(t!("teams-hub-invited", login = login).to_string())),
+        InviteeState::NoAccount => Some(Ok(
+            t!("teams-hub-invited-no-account", login = login).to_string()
+        )),
+        InviteeState::NotEnabled => Some(Err(
+            t!("teams-hub-invited-not-enabled", login = login).to_string()
+        )),
         InviteeState::Unknown => None,
     }
 }
@@ -4403,11 +4443,14 @@ pub fn here_now<'a>(members: &'a [MemberRow], here: &[u64]) -> Vec<(&'a MemberRo
     out
 }
 
-const NO_KEY: &str = "This device does not hold the team's current key yet.";
+fn no_key() -> String {
+    t!("teams-hub-no-current-key").to_string()
+}
 
 /// Why a message the server refused for a retired key was not sent.
-const OLD_KEY: &str =
-    "the team is getting a new key because someone left. It sends by itself once the key is here";
+fn old_key() -> String {
+    t!("teams-hub-old-key").to_string()
+}
 
 /// How the client takes a refusal from the channel socket.
 #[derive(Debug, PartialEq)]
@@ -4464,11 +4507,11 @@ fn take_rekeyed(rekey: &mut Vec<(String, u64)>, epoch: u64) -> Vec<String> {
 /// A pending rotation is its own wait: a removed member holds the newest key
 /// with envelopes, so nothing new is sealed with it, and the server refuses
 /// it too.
-fn no_key_reason(detail: &TeamDetail) -> &'static str {
+fn no_key_reason(detail: &TeamDetail) -> String {
     if detail.rotation_pending && detail.keyed_epoch.is_some_and(|k| k > 0) {
-        "Someone left this team, so it needs a new key before anyone can send. Arakun makes it as soon as a member opens the team."
+        t!("teams-hub-rotation-pending").to_string()
     } else {
-        NO_KEY
+        no_key()
     }
 }
 
@@ -4485,20 +4528,10 @@ pub(super) fn may_give(mine: Role, members: &[MemberRow], member: &MemberRow, to
 fn key_problem(bad: usize, from_non_admins: usize) -> Option<String> {
     let mut said = Vec::new();
     if bad > 0 {
-        said.push(format!(
-            "{} team key{} for this device did not check out and {} ignored.",
-            bad,
-            if bad == 1 { "" } else { "s" },
-            if bad == 1 { "was" } else { "were" },
-        ));
+        said.push(t!("teams-hub-keys-bad", count = bad).to_string());
     }
     if from_non_admins > 0 {
-        said.push(format!(
-            "{} team key{} for this device came from someone who is no longer an owner or admin. An admin's Arakun sends {} again the next time it opens the team.",
-            from_non_admins,
-            if from_non_admins == 1 { "" } else { "s" },
-            if from_non_admins == 1 { "it" } else { "them" },
-        ));
+        said.push(t!("teams-hub-keys-from-non-admins", count = from_non_admins).to_string());
     }
     (!said.is_empty()).then(|| said.join(" "))
 }
@@ -4776,7 +4809,7 @@ fn history_since(
             if item.seq <= after {
                 return Err(ApiError::Status(
                     0,
-                    "Channel history did not advance.".into(),
+                    t!("teams-hub-history-stuck").to_string(),
                 ));
             }
             after = item.seq;
@@ -4957,7 +4990,7 @@ fn still_trusted(doubts: &AtomicU64, planned: u64) -> Result<(), ApiError> {
     } else {
         Err(ApiError::Status(
             0,
-            "A device check failed meanwhile, so key delivery stopped.".into(),
+            t!("teams-hub-delivery-stopped").to_string(),
         ))
     }
 }
@@ -4975,7 +5008,7 @@ fn upload_batch(
     if put(&envelopes)? {
         return Err(ApiError::Status(
             409,
-            "The team changed during key delivery.".into(),
+            t!("teams-hub-team-changed").to_string(),
         ));
     }
     Ok(batch)
@@ -6023,13 +6056,13 @@ mod tests {
     #[test]
     fn a_pending_rotation_is_not_a_missing_key() {
         let mut t = delivery_team(vec![], 4).detail;
-        assert_eq!(no_key_reason(&t), NO_KEY);
+        assert_eq!(no_key_reason(&t), no_key());
         t.epoch = 5;
         t.rotation_pending = true;
         assert!(no_key_reason(&t).starts_with("Someone left this team"));
         // A new team waits for its first key, not for a rotation.
         t.keyed_epoch = Some(0);
-        assert_eq!(no_key_reason(&t), NO_KEY);
+        assert_eq!(no_key_reason(&t), no_key());
     }
 
     #[test]

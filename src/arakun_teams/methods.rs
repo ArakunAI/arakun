@@ -16,6 +16,7 @@ use gpui::{
 use super::{Teams, email_error, fixture, poll_again};
 use crate::cloud::{self, Poll, SignInMethod};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind};
 
@@ -99,11 +100,11 @@ fn missing(methods: &[SignInMethod]) -> Vec<&'static str> {
         .collect()
 }
 
-fn provider_name(provider: &str) -> &str {
+fn provider_name(provider: &str) -> SharedString {
     match provider {
-        "github" => "GitHub",
-        "email" => "Email",
-        other => other,
+        "github" => "GitHub".into(),
+        "email" => t!("teams-methods-email"),
+        other => other.to_string().into(),
     }
 }
 
@@ -357,10 +358,11 @@ impl MethodsView {
         let hint = if can_remove {
             crate::redact::value(&m.name).to_string()
         } else {
-            format!(
-                "{}. The only way to sign in, so it stays until you add another.",
-                crate::redact::value(&m.name)
+            t!(
+                "teams-methods-only-one",
+                name = crate::redact::value(&m.name)
             )
+            .to_string()
         };
         let id = |what: &str| SharedString::from(format!("signin-method-{what}-{}", m.provider));
         let control = if confirming {
@@ -369,26 +371,38 @@ impl MethodsView {
                 .flex()
                 .gap(ui::sp(8.))
                 .child(
-                    ui::button(id("keep"), "Keep", ButtonKind::Ghost, true).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            if this.confirm.as_deref() == Some(keep.as_str()) {
-                                this.confirm = None;
-                            }
-                            cx.notify();
-                        },
-                    )),
+                    ui::button(
+                        id("keep"),
+                        t!("teams-methods-keep"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.confirm.as_deref() == Some(keep.as_str()) {
+                            this.confirm = None;
+                        }
+                        cx.notify();
+                    })),
                 )
                 .child(
-                    ui::button(id("remove-confirm"), "Remove", ButtonKind::Danger, true).on_click(
-                        cx.listener(move |this, _, _, cx| this.remove(provider.clone(), cx)),
-                    ),
+                    ui::button(
+                        id("remove-confirm"),
+                        t!("teams-methods-remove"),
+                        ButtonKind::Danger,
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.remove(provider.clone(), cx))),
                 )
                 .into_any_element()
         } else {
             let enabled = can_remove && self.removing.is_none();
             ui::button(
                 id("remove"),
-                if removing { "Removing…" } else { "Remove" },
+                if removing {
+                    t!("teams-methods-removing")
+                } else {
+                    t!("teams-methods-remove")
+                },
                 ButtonKind::Outline,
                 enabled,
             )
@@ -400,7 +414,7 @@ impl MethodsView {
             }))
             .into_any_element()
         };
-        crate::settings_view::row(provider_name(&m.provider).to_string(), hint, control)
+        crate::settings_view::row(provider_name(&m.provider), hint, control)
     }
 
     /// The row of a provider the account has none of.
@@ -408,23 +422,33 @@ impl MethodsView {
         let free = matches!(self.adding, Adding::None);
         match provider {
             "github" => {
-                let (hint, label): (String, &str) = match &self.adding {
-                    Adding::GitHubStarting => ("Asking GitHub for a code…".into(), "Adding…"),
-                    Adding::GitHubWaiting { user_code, uri } => (
-                        format!("Enter {} at {uri} to add your GitHub account.", crate::redact::value(user_code)),
-                        "Adding…",
+                let (hint, label): (SharedString, SharedString) = match &self.adding {
+                    Adding::GitHubStarting => (
+                        t!("teams-methods-github-asking"),
+                        t!("teams-methods-adding"),
                     ),
-                    Adding::GitHubFinishing => ("Adding your GitHub account…".into(), "Adding…"),
+                    Adding::GitHubWaiting { user_code, uri } => (
+                        t!(
+                            "teams-methods-github-enter",
+                            code = crate::redact::value(user_code),
+                            uri = &**uri
+                        ),
+                        t!("teams-methods-adding"),
+                    ),
+                    Adding::GitHubFinishing => (
+                        t!("teams-methods-github-adding"),
+                        t!("teams-methods-adding"),
+                    ),
                     _ => (
-                        "Sign in with GitHub too. A GitHub account that already has its own Arakun account can't be added here.".into(),
-                        "Add GitHub",
+                        t!("teams-methods-github-hint"),
+                        t!("teams-methods-github-add"),
                     ),
                 };
                 let waiting = matches!(self.adding, Adding::GitHubWaiting { .. });
                 let control = if waiting {
                     ui::button(
                         "signin-method-github-stop",
-                        "Cancel",
+                        t!("teams-methods-cancel"),
                         ButtonKind::Ghost,
                         true,
                     )
@@ -448,10 +472,18 @@ impl MethodsView {
                     let mailing = matches!(self.adding, Adding::Mailing);
                     let can_send = !mailing && self.typed_address(cx).is_some();
                     self.input_row(
-                        "Email",
-                        "We'll mail a code to the address. An address that already has its own Arakun account can't be added here.".into(),
+                        t!("teams-methods-email"),
+                        t!("teams-methods-email-hint"),
                         self.email.clone(),
-                        ("signin-method-email-send", if mailing { "Sending…" } else { "Email me a code" }, can_send),
+                        (
+                            "signin-method-email-send",
+                            if mailing {
+                                t!("teams-methods-sending")
+                            } else {
+                                t!("teams-methods-email-send")
+                            },
+                            can_send,
+                        ),
                         |this, cx| this.send_code(cx),
                         cx,
                     )
@@ -460,15 +492,19 @@ impl MethodsView {
                     let checking = matches!(self.adding, Adding::Checking { .. });
                     let can_check = !checking && self.typed_code(cx).is_some();
                     self.input_row(
-                        "Email",
-                        format!(
-                            "Type the code we mailed to {}.",
-                            crate::redact::value(email)
+                        t!("teams-methods-email"),
+                        t!(
+                            "teams-methods-email-code",
+                            address = crate::redact::value(email)
                         ),
                         self.code.clone(),
                         (
                             "signin-method-email-check",
-                            if checking { "Adding…" } else { "Add address" },
+                            if checking {
+                                t!("teams-methods-adding")
+                            } else {
+                                t!("teams-methods-email-add")
+                            },
                             can_check,
                         ),
                         |this, cx| this.check_code(cx),
@@ -476,11 +512,11 @@ impl MethodsView {
                     )
                 }
                 _ => crate::settings_view::row(
-                    "Email",
-                    "Sign in with a code mailed to an address too.",
+                    t!("teams-methods-email"),
+                    t!("teams-methods-email-add-hint"),
                     ui::button(
                         "signin-method-email-add",
-                        "Add address",
+                        t!("teams-methods-email-add"),
                         ButtonKind::Outline,
                         free,
                     )
@@ -498,16 +534,16 @@ impl MethodsView {
     /// A row with a text box and its button under the text, and Cancel.
     fn input_row(
         &self,
-        title: &str,
-        hint: String,
+        title: SharedString,
+        hint: SharedString,
         input: Entity<TextInput>,
-        (id, label, enabled): (&'static str, &'static str, bool),
+        (id, label, enabled): (&'static str, SharedString, bool),
         act: fn(&mut Self, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let busy = self.adding.busy();
         crate::settings_view::stacked_row(
-            title.to_string(),
+            title,
             hint,
             div()
                 .flex()
@@ -532,7 +568,7 @@ impl MethodsView {
                 .child(
                     ui::button(
                         "signin-method-email-cancel",
-                        "Cancel",
+                        t!("teams-methods-cancel"),
                         ButtonKind::Ghost,
                         !busy,
                     )
@@ -578,7 +614,7 @@ async fn github_flow(
     let token = loop {
         cx.background_executor().timer(interval).await;
         if Instant::now() >= deadline {
-            return Err(super::EXPIRED.into());
+            return Err(super::expired());
         }
         let device = code.device_code.clone();
         let id = client_id.clone();
@@ -599,8 +635,8 @@ async fn github_flow(
         match answer {
             Poll::Wait(pace) => interval = pace,
             Poll::Token(token) => break token,
-            Poll::Expired => return Err(super::EXPIRED.into()),
-            Poll::Denied => return Err("Adding GitHub was turned down on GitHub.".into()),
+            Poll::Expired => return Err(super::expired()),
+            Poll::Denied => return Err(t!("teams-methods-github-denied").to_string()),
             Poll::Failed(e) => return Err(format!("GitHub: {e}")),
         }
     };
@@ -623,19 +659,23 @@ impl Render for MethodsView {
         let rows: Vec<gpui::AnyElement> = match &self.list {
             _ if self.listed_for.is_none() => vec![
                 crate::settings_view::row(
-                    "Not signed in",
-                    "Sign in from your profile to see how your account signs in.",
+                    t!("teams-methods-signed-out"),
+                    t!("teams-methods-signed-out-hint"),
                     div().into_any_element(),
                 )
                 .into_any_element(),
             ],
             Listed::Loading => vec![
-                crate::settings_view::row("Asking your account…", "", div().into_any_element())
-                    .into_any_element(),
+                crate::settings_view::row(
+                    t!("teams-methods-loading"),
+                    "",
+                    div().into_any_element(),
+                )
+                .into_any_element(),
             ],
             Listed::Failed(why) => vec![
                 crate::settings_view::row(
-                    "Could not list them",
+                    t!("teams-methods-failed"),
                     crate::redact::text(why).into_owned(),
                     div().into_any_element(),
                 )
@@ -661,7 +701,10 @@ impl Render for MethodsView {
             .flex()
             .flex_col()
             .gap(ui::sp(8.))
-            .child(crate::settings_view::titled("Sign-in methods", rows))
+            .child(crate::settings_view::titled(
+                &t!("teams-methods-title"),
+                rows,
+            ))
             .when_some(error, |d, e| {
                 d.child(
                     div()
@@ -677,7 +720,7 @@ impl Render for MethodsView {
                     .px(ui::sp(4.))
                     .text_size(px(ui::TEXT_XS))
                     .text_color(theme::text_faint())
-                    .child("Each change is mailed to your account's addresses. Two accounts are never joined because their addresses match."),
+                    .child(t!("teams-methods-footer")),
             )
     }
 }

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::secret::Secret;
+use crate::t;
 
 use super::crypto::{Envelope, Sealed, WireMessage};
 use super::log::{self, Entry};
@@ -76,14 +77,16 @@ pub enum ApiError {
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ApiError::Unauthorized => write!(f, "The sign-in is no longer valid."),
-            ApiError::Status(429, _) => write!(f, "Too many sign-ins; try again in a minute."),
+            ApiError::Unauthorized => f.write_str(&t!("teams-api-signed-out")),
+            ApiError::Status(429, _) => f.write_str(&t!("teams-api-too-many")),
             ApiError::Status(code, msg) if msg.is_empty() => {
-                write!(f, "The server answered {code}.")
+                f.write_str(&t!("teams-api-status", code = code))
             }
-            ApiError::Status(code, msg) => write!(f, "The server answered {code}: {msg}."),
-            ApiError::Network(e) => write!(f, "Could not reach the server ({e})."),
-            ApiError::Unreadable => write!(f, "The server's answer could not be read."),
+            ApiError::Status(code, msg) => {
+                f.write_str(&t!("teams-api-status-said", code = code, error = msg))
+            }
+            ApiError::Network(e) => f.write_str(&t!("teams-api-unreachable", error = e)),
+            ApiError::Unreadable => f.write_str(&t!("teams-api-unreadable")),
             ApiError::Local(why) => write!(f, "{why}"),
         }
     }
@@ -927,7 +930,7 @@ fn with_entry(mut body: serde_json::Value, entry: Option<&Entry>) -> serde_json:
 fn created(signed: Option<&str>, team_id: String) -> Result<String, ApiError> {
     match signed {
         Some(id) if id != team_id => Err(ApiError::Local(
-            "The server made the team without a membership log. Ask its admin to update it.".into(),
+            t!("teams-api-no-membership-log").to_string(),
         )),
         _ => Ok(team_id),
     }

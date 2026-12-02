@@ -31,6 +31,7 @@ use gpui::{AppContext as _, AsyncApp, Context, SharedString, Task, WeakEntity};
 
 use crate::cloud::{self, Poll};
 use crate::platform::keyring;
+use crate::t;
 use api::{ApiError, Me};
 
 /// The keyring entry of the session. A server other than the default keeps
@@ -68,11 +69,11 @@ pub fn account_name(login: &str) -> String {
 }
 
 /// How the account signs in, for a line under its name.
-pub fn signed_in_with(login: &str) -> &'static str {
+pub fn signed_in_with(login: &str) -> SharedString {
     if login.contains('@') {
-        "Signed in by email"
+        t!("teams-account-signed-in-email")
     } else {
-        "Signed in with GitHub"
+        t!("teams-account-signed-in-github")
     }
 }
 
@@ -466,7 +467,7 @@ impl Teams {
                 self.session = None;
                 self.me = None;
                 self.forget_request();
-                self.error = Some("The Teams session ended. Sign in again.".into());
+                self.error = Some(t!("teams-account-session-ended"));
                 self.stop_retrying();
                 cx.background_spawn(async move { keyring::clear(&session_account()) })
                     .detach();
@@ -607,11 +608,11 @@ impl Teams {
                 match result {
                     Ok((signed, saved)) => this.signed_in_as(signed, saved, cx),
                     Err(Ended::Expired) => {
-                        this.error = Some(EXPIRED.into());
+                        this.error = Some(expired().into());
                         this.phase = Phase::Expired { user_code: code };
                     }
                     Err(Ended::Denied) => {
-                        this.error = Some(DENIED.into());
+                        this.error = Some(t!("teams-account-github-denied"));
                         this.phase = Phase::Denied { user_code: code };
                     }
                     Err(Ended::Failed(e)) => this.error = Some(e.into()),
@@ -693,6 +694,7 @@ impl Teams {
                     // In the fixture, 000000 is the wrong code.
                     if code.trim() == "000000" {
                         Err(email_error(&cloud::Error::Refused(
+                            // l10n: the fixture stands in for the server's words.
                             "the code is wrong or has run out; ask for a new one".into(),
                         )))
                     } else {
@@ -753,9 +755,9 @@ impl Teams {
             self.read_request(cx);
         }
         self.asked = Some(Instant::now());
-        self.error = saved.err().map(|e| {
-            format!("Signed in for now, but the keyring could not keep the session: {e}").into()
-        });
+        self.error = saved
+            .err()
+            .map(|e| t!("teams-account-keyring-failed", error = e));
     }
 
     /// Stops a sign-in that is waiting on GitHub, or puts away one that
@@ -1058,6 +1060,7 @@ async fn device_flow(
 fn keep_session(signed: &api::SignedIn) -> Result<(), String> {
     keyring::store(
         &session_account(),
+        // l10n: the keyring entry's name, the same in every language.
         "arakun: Teams session",
         signed.session.expose(),
     )
@@ -1086,8 +1089,10 @@ enum Ended {
     Failed(String),
 }
 
-const EXPIRED: &str = "The code ran out before it was entered on GitHub. Try again.";
-const DENIED: &str = "The sign-in was turned down on GitHub.";
+/// The code GitHub gave ran out before it was entered.
+fn expired() -> String {
+    t!("teams-account-github-expired").to_string()
+}
 
 /// Polls in a row that may get no answer before the sign-in gives up.
 const POLL_DROPS: u32 = 3;
@@ -1111,14 +1116,17 @@ fn session_ok(s: &str) -> bool {
 /// without the window, such as `arakun artifact share`.
 pub fn stored_session() -> Result<(String, String), String> {
     if fixture().is_some() {
+        // l10n: for `arakun artifact share` in a dev build, printed in the terminal.
         return Err("the Teams fixture has no real session".into());
     }
     let base = api::base_url()?;
     // Read, not looked up: a locked or missing keyring is not "signed out",
     // and signing in again would not help.
     let stored = keyring::read(&session_account())
+        // l10n: for commands without the window, printed in the terminal.
         .map_err(|e| format!("the keyring that keeps the sign-in could not be read: {e}"))?;
     let session = stored.filter(|s| session_ok(s)).ok_or(
+        // l10n: for commands without the window, printed in the terminal.
         "not signed in; sign in to your Arakun account in Settings › Account. \
          Without a keyring, Arakun keeps the sign-in only while it runs",
     )?;
@@ -1180,6 +1188,7 @@ async fn fixture_flow(
         "expired" => Err(Ended::Expired),
         "denied" => Err(Ended::Denied),
         _ => {
+            // l10n: the dev fixture only.
             let path = fixture().ok_or_else(|| Ended::Failed("no fixture".into()))?;
             let me = read_fixture(&path).map_err(|e| Ended::Failed(e.to_string()))?;
             Ok((
