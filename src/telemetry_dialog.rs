@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::l10n::Text;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
@@ -70,12 +71,12 @@ pub fn point(icon_name: &str, text: impl Into<SharedString>) -> impl IntoElement
 impl Render for TelemetryDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Equal width and the same kind: neither answer is the easy one.
-        let answer = |id: &'static str, label: &'static str, yes: bool| {
+        let answer = |id: &'static str, label: SharedString, yes: bool| {
             ui::button(id, label, ButtonKind::Outline, true)
                 .flex_1()
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(TelemetryEvent::Answered(yes))))
         };
-        ui::modal_panel("telemetry", 440., "Send crash reports and usage counts?")
+        ui::modal_panel("telemetry", 440., t!("telemetry-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" {
@@ -83,7 +84,7 @@ impl Render for TelemetryDialog {
                 }
             }))
             .child(ui::modal_header(
-                "Send crash reports and usage counts?",
+                t!("telemetry-title"),
                 None,
                 ui::close_button("telemetry-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(TelemetryEvent::Dismissed))),
@@ -97,9 +98,7 @@ impl Render for TelemetryDialog {
                     .text_size(px(ui::TEXT_SM))
                     .line_height(px(18.))
                     .text_color(theme::text_muted())
-                    .child(
-                        "They tell us what breaks and what gets used. Nothing is sent unless you say yes.",
-                    )
+                    .child(t!("telemetry-about"))
                     .children(POINTS.map(|(icon_name, text)| point(icon_name, text.get())))
                     .child(
                         div()
@@ -107,7 +106,7 @@ impl Render for TelemetryDialog {
                             .text_color(theme::accent())
                             .cursor_pointer()
                             .hover(|s| s.underline())
-                            .child("What is sent")
+                            .child(t!("telemetry-details"))
                             .on_click(
                                 cx.listener(|_, _, _, cx| cx.emit(TelemetryEvent::OpenDetails)),
                             ),
@@ -116,15 +115,15 @@ impl Render for TelemetryDialog {
                         div()
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_subtle())
-                            .child("Change it any time in Settings › Privacy."),
+                            .child(t!("telemetry-change-later")),
                     )
                     .child(
                         div()
                             .flex()
                             .gap(ui::sp(8.))
                             .pt(ui::sp(4.))
-                            .child(answer("telemetry-no", "Don't send", false))
-                            .child(answer("telemetry-yes", "Send reports", true)),
+                            .child(answer("telemetry-no", t!("telemetry-no"), false))
+                            .child(answer("telemetry-yes", t!("telemetry-yes"), true)),
                     ),
             )
     }

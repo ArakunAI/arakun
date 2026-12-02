@@ -40,6 +40,8 @@ const EXEMPT: &[&str] = &[
     "src/canvas/cli/",
     "src/dev.rs",
     "src/doctor.rs",
+    // `arakun fetch` and `arakun crawl`, for agents.
+    "core/src/fetch.rs",
     // `arakun page`: replies to the agent driving a tab, and the scripts it runs.
     "src/shell/pages.rs",
     // Prompts to agents, and what every agent is told about the app.
@@ -61,9 +63,33 @@ const EXEMPT: &[&str] = &[
     "core/src/l10n/message.rs",
     // Patterns that find secrets.
     "core/src/secrets.rs",
-    // The windowless server: its text goes to the terminal and to phones.
-    "core/src/server/daemon.rs",
-    "core/src/server/daemon/",
+    // What each data file holds, rendered into the docs, which stay English.
+    "core/src/paths.rs",
+    // Scripts for the shell, PowerShell and AppleScript, and the errors of
+    // system calls and the system keyrings, in English like the system's own.
+    "core/src/platform.rs",
+    // The windowless server and its commands: its text goes to the terminal
+    // and to devices.
+    "core/src/server.rs",
+    "core/src/server/",
+    // The headless agent's sandbox and broker: tool specs, errors and
+    // requests for the model and `arakun agent`, and the sandbox's profiles.
+    "core/src/headless/",
+    // What Arakun posts on a delegated Linear issue, in Linear.
+    "core/src/linear/events.rs",
+    "core/src/linear/follow.rs",
+    "core/src/linear/ready.rs",
+    "core/src/linear/review.rs",
+    "core/src/linear/start.rs",
+    "core/src/linear/task.rs",
+    "core/src/linear/watch.rs",
+    // The phone web app's protocol, replies and notices, which stay English.
+    "core/src/phone/e2e.rs",
+    "core/src/phone/host.rs",
+    "core/src/phone/lan.rs",
+    "core/src/phone/notify.rs",
+    "core/src/phone/push.rs",
+    "core/src/phone/wire.rs",
 ];
 
 /// Macros whose text stays English: `t!` itself, logs, CLI output, panics,

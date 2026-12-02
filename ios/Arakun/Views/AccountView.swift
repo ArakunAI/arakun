@@ -276,3 +276,38 @@ struct NoticeBanners: View {
         }
     }
 }
+
+/// The offer to turn notifications on, at the top of the inbox until taken or
+/// put away. The phone page's setup card says the same.
+struct NotificationOffer: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.offersNotifications {
+            HStack(alignment: .top, spacing: 10) {
+                Icon("notification01", size: 16).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Know when the agent needs you").font(.callout)
+                    Text("A notice for permissions, questions and finished turns.")
+                        .font(.small)
+                        .foregroundStyle(Color.textMuted)
+                    HStack(spacing: 8) {
+                        // The same path as the switch in Settings: the system asks first.
+                        Button("Turn on") { model.setNotifying(true) }
+                            .buttonStyle(.outline)
+                        Button("Not now") { model.hideNotificationOffer() }
+                            .buttonStyle(.plain)
+                            .font(.callout)
+                            .foregroundStyle(Color.textMuted)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 40)
+                    }
+                    .padding(.top, 8)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .card()
+        }
+    }
+}

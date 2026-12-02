@@ -48,6 +48,7 @@ use sha2::Digest as _;
 
 use crate::phone_page::Page;
 use crate::secret::Secret;
+use crate::t;
 
 pub const DEFAULT_PORT: u16 = 7474;
 /// How long a pairing code is good for.
@@ -776,7 +777,14 @@ impl Settings {
         let id = identity::Identity::generate();
         vault
             .set(account, &label(IDENTITY_KEY), &id.pkcs8_b64())
-            .map_err(|e| format!("The keyring could not keep the new {IDENTITY_KEY}: {e}"))?;
+            .map_err(|e| {
+                t!(
+                    "phone-keyring-set-failed",
+                    what = IDENTITY_KEY,
+                    error = e.to_string()
+                )
+                .to_string()
+            })?;
         self.identity = None;
         self.identity_public = Some(b64(id.public_raw()));
         self.devices.clear();
@@ -898,7 +906,9 @@ pub struct Keys {
 const IDENTITY: &str = "phone-identity";
 const VAPID: &str = "phone-vapid";
 /// What errors call them; the keyring's own app shows them with `label`.
+// l10n: the keyring item's name, as its app shows it.
 const IDENTITY_KEY: &str = "phone relay key";
+// l10n: the keyring item's name, as its app shows it.
 const VAPID_KEY: &str = "phone push key";
 
 fn label(what: &str) -> String {
@@ -1028,8 +1038,8 @@ fn private_key<T>(
     }
     match vault.get(account) {
         Ok(Some(secret)) => {
-            let key =
-                parse(&secret).ok_or_else(|| format!("The {what} in the keyring is damaged"))?;
+            let key = parse(&secret)
+                .ok_or_else(|| t!("phone-keyring-damaged", what = what).to_string())?;
             // A copy in the file that does not parse is of no use.
             *file = None;
             Ok(key)
@@ -1038,13 +1048,23 @@ fn private_key<T>(
             let (key, secret) = make();
             // Used only once the keyring has it: a key kept nowhere would be
             // paired with and then lost.
-            vault
-                .set(account, &label(what), &secret)
-                .map_err(|e| format!("The keyring could not keep the new {what}: {e}"))?;
+            vault.set(account, &label(what), &secret).map_err(|e| {
+                t!(
+                    "phone-keyring-set-failed",
+                    what = what,
+                    error = e.to_string()
+                )
+                .to_string()
+            })?;
             *file = None;
             Ok(key)
         }
-        Err(e) => Err(format!("The keyring could not give the {what}: {e}")),
+        Err(e) => Err(t!(
+            "phone-keyring-get-failed",
+            what = what,
+            error = e.to_string()
+        )
+        .to_string()),
     }
 }
 
@@ -1543,10 +1563,12 @@ impl Settings {
     fn read_from(path: &Path) -> Result<Option<Settings>, String> {
         match crate::durable::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-                format!(
-                    "{} is not what Arakun wrote ({e}); move it aside to start over",
-                    path.display()
+                t!(
+                    "phone-settings-unreadable",
+                    path = path.display().to_string(),
+                    error = e.to_string()
                 )
+                .to_string()
             }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(format!("{}: {e}", path.display())),
@@ -1572,6 +1594,7 @@ impl Settings {
             Ok(json) => drop(crate::durable::write_private_soon(
                 path,
                 json,
+                // l10n: for the log.
                 "could not save the phone settings",
             )),
             Err(e) => eprintln!("arakun: could not save {}: {e}", path.display()),
@@ -1778,6 +1801,7 @@ fn answer(
     };
     let Some(req) = Head::parse(&head) else {
         consume(&mut stream);
+        // l10n: HTTP for the phone page.
         let _ = respond(&mut stream, 400, "text/plain", b"bad request");
         return;
     };
@@ -1854,6 +1878,7 @@ impl Reply {
         Reply {
             status: 404,
             content_type: "text/plain",
+            // l10n: HTTP for the phone page.
             body: b"not found".to_vec(),
         }
     }
@@ -1890,6 +1915,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                     });
                     (Reply::json(200, &body), Effect::None)
                 }
+                // l10n: HTTP for the phone page.
                 None => (Reply::error(403, "not paired"), Effect::None),
             }
         }
@@ -1898,10 +1924,12 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
         ("POST", "/push") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(403, "not paired"), Effect::None);
             };
             let Some(ask) = body.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
             else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             };
             let sub = match ask.get("subscription") {
@@ -1909,6 +1937,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 Some(serde_json::Value::Null) => Some(None),
                 Some(v) => match push::Subscription::from_browser(v) {
                     Some(s) => Some(Some(s)),
+                    // l10n: HTTP for the phone page.
                     None => return (Reply::error(400, "bad subscription"), Effect::None),
                 },
             };
@@ -1916,6 +1945,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 None => None,
                 Some(v) => match serde_json::from_value::<NoticesChange>(v.clone()) {
                     Ok(n) => Some(n),
+                    // l10n: HTTP for the phone page.
                     Err(_) => return (Reply::error(400, "bad notices"), Effect::None),
                 },
             };
@@ -1951,6 +1981,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
         ("POST", "/mute") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(403, "not paired"), Effect::None);
             };
             #[derive(Deserialize)]
@@ -1959,9 +1990,11 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 muted: bool,
             }
             let Some(ask) = body.and_then(|b| serde_json::from_slice::<Mute>(&b).ok()) else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             };
             if ask.session.is_empty() {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             }
             let door = req.door();
@@ -1983,6 +2016,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
         ("POST", "/unpair") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(403, "not paired"), Effect::None);
             };
             access
@@ -2035,6 +2069,7 @@ pub fn sealed_request(
         .filter(|b| b.len() <= MAX_BODY);
     match Head::sealed(method, path, device, door) {
         Some(head) => route(&head, body, access, now),
+        // l10n: HTTP for the phone page.
         None => (Reply::error(400, "bad request"), Effect::None),
     }
 }
@@ -2197,8 +2232,11 @@ fn same_origin(req: &Head) -> bool {
 
 fn content_type(file: &str) -> &'static str {
     match file.rsplit('.').next() {
+        // l10n: HTTP for the phone page.
         Some("html") => "text/html; charset=utf-8",
+        // l10n: HTTP for the phone page.
         Some("js") => "text/javascript; charset=utf-8",
+        // l10n: HTTP for the phone page.
         Some("css") => "text/css; charset=utf-8",
         Some("json") | Some("webmanifest") => "application/json",
         Some("svg") => "image/svg+xml",
@@ -2217,6 +2255,7 @@ fn content_type(file: &str) -> &'static str {
 ///   under 'self'. The page talks only to the host that served it.
 /// - Images: `data:`, `blob:` and `https:` too, for pictures a session shows.
 /// - Styles: inline too, for the few `style` attributes the page writes.
+// l10n: HTTP for the phone page.
 const PAGE_POLICY: &str = "default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; \
     img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; \
     frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -2229,6 +2268,7 @@ pub const FRAME: &str = "/frame.html";
 /// the phone page, its keys and storage, is in reach. Only the phone page
 /// may hold it. A link it opens is a page of its own, as in the apps and on
 /// artifacts.arakun.dev: its opener is the frame, not the phone page.
+// l10n: HTTP for the phone page.
 const FRAME_POLICY: &str = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms; \
     default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'";
 
@@ -2259,13 +2299,16 @@ fn respond_with(
 ) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
+        // l10n: HTTP for the phone page.
         400 => "Bad Request",
         403 => "Forbidden",
+        // l10n: HTTP for the phone page.
         404 => "Not Found",
         _ => "Error",
     };
     write!(
         stream,
+        // l10n: HTTP for the phone page.
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nContent-Security-Policy: {policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
@@ -2330,6 +2373,7 @@ pub fn host_name() -> String {
             .iter()
             .flatten()
             .find_map(|name| clean_host_name(name))
+            // l10n: a name for this computer on phones and the relay.
             .unwrap_or_else(|| "this computer".into())
     })
     .clone()

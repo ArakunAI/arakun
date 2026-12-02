@@ -58,6 +58,7 @@ pub fn load_with<T>(path: &Path, parse: impl FnOnce(&[u8]) -> Result<T, String>)
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if !clear(path, crate::model::unix_now()) {
         return Err(std::io::Error::other(format!(
+            // l10n: an I/O error, for the log.
             "not saving {}: it holds data that could not be read",
             path.display()
         )));

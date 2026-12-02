@@ -358,6 +358,7 @@ impl Runs {
         serde_json::to_vec(self)
             .map_err(std::io::Error::other)
             .and_then(|bytes| crate::stored::write(file, &bytes))
+            // l10n: for the log.
             .map_err(|e| format!("Couldn't save the sessions started from Linear: {e}"))
     }
 
@@ -849,6 +850,7 @@ pub fn slots(chosen: Option<usize>) -> usize {
 /// A reply short enough for Linear; the whole of it stays in Arakun.
 pub fn cut(reply: &str) -> String {
     match reply.char_indices().nth(REPLY_LIMIT) {
+        // l10n: posted on the Linear issue.
         Some((end, _)) => format!("{}…\n\nThe rest is in Arakun.", &reply[..end]),
         None => reply.to_string(),
     }

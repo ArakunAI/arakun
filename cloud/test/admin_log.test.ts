@@ -124,6 +124,15 @@ describe("the admin log", () => {
     for (const e of entries) expect([e.operator_id, e.operator_login]).toEqual([null, null]);
   });
 
+  it("names an operator by their Cloudflare Access email", async () => {
+    const id = await account();
+    await call("PUT", `/admin/users/${id}/flags/teams`, { ...ADMIN, "X-Arakun-Operator-Email": "ops@example.com" });
+    await call("PUT", `/admin/users/${id}/flags/beta`, { ...ADMIN, "X-Arakun-Operator-Email": "not an email" });
+    const { entries } = await log();
+    expect(entries[1]).toMatchObject({ operator_id: null, operator_login: "ops@example.com", action: "flag.grant" });
+    expect(entries[0]).toMatchObject({ operator_id: null, operator_login: null, action: "flag.grant" });
+  });
+
   it("records nothing for a refused change", async () => {
     await ask(2002, "granted");
     expect((await call("PUT", "/admin/cloud/requests/2002/decline", OP)).status).toBe(409);
@@ -287,5 +296,10 @@ describe("the staff webhook", () => {
       "**octocat** pulled the widget `me/clock` `0.4.1` (the reason is in the admin panel)",
     );
     expect(staffMessage(op, "widget.unpull", null, null, { id: "https://evil", version: null, reason: null })).toBe("**octocat** put the widget ? back");
+  });
+
+  it("names an operator signed in with Access without their email address", () => {
+    expect(staffMessage({ id: null, login: "rik.v@arakun.dev" }, "unblock", 7, null, {})).toBe("**rik.v** unblocked account 7");
+    expect(staffMessage({ id: null, login: "a*b<@1>@arakun.dev" }, "unblock", 7, null, {})).toBe("**an operator** unblocked account 7");
   });
 });

@@ -312,6 +312,7 @@ pub fn standalone_within(html: &str, dir: &Path, budget: usize) -> Option<Standa
                     .collect();
                 let map = serde_json::json!({ "imports": imports });
                 let at = map_at.unwrap_or(0);
+                // l10n: HTML.
                 out.insert_str(at, &format!("<script type=\"importmap\">{map}</script>"));
             }
         }
@@ -707,17 +708,21 @@ fn close_proof(text: &str, element: &str) -> String {
 
 /// What is wrong with a page as an artifact, most serious first. Nothing here
 /// stops the tab from showing it.
+// l10n: for `arakun artifacts check`, which the agent that wrote the page reads.
 pub fn check(html: &str, dir: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     let (title, _) = super::meta(html);
     if title.is_none() {
+        // l10n: CLI output, see above.
         problems.push("no <title>: the tab lists it by its file name".to_string());
     }
     for url in standalone(html, dir).left {
         if url.ends_with(" (missing)") {
+            // l10n: CLI output, see above.
             problems.push(format!("{url}: no such file in the artifact's folder"));
         } else {
             problems.push(format!(
+                // l10n: CLI output, see above.
                 "{url}: loaded from elsewhere, so the exported file needs the network for it"
             ));
         }

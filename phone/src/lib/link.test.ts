@@ -268,6 +268,16 @@ describe("messages", () => {
     ]);
   });
 
+  it("an open refused before the session came is no toast: the screen says it", async () => {
+    const { link: l, ws } = await linkedLocal();
+    const events: LinkEvent[] = [];
+    l.subscribeEvents((e) => events.push(e));
+    l.send({ type: "open", session: "s1" });
+    ws.say({ type: "error", message: "that session is gone" });
+    expect(events).toEqual([]);
+    expect(l.getState().session?.gone).toBe(true);
+  });
+
   it("started opens the session and says so", async () => {
     const { link: l, ws } = await linkedLocal();
     const events: LinkEvent[] = [];

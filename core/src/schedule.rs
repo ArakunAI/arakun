@@ -44,13 +44,28 @@ impl Schedule {
     /// "Weekdays at 09:00", for lists.
     pub fn describe(&self) -> String {
         match *self {
-            Self::Manual => "Manual".into(),
-            Self::Hourly { minute } => format!("Hourly at :{minute:02}"),
-            Self::Daily { hour, minute } => format!("Daily at {hour:02}:{minute:02}"),
-            Self::Weekdays { hour, minute } => format!("Weekdays at {hour:02}:{minute:02}"),
-            Self::Weekly { day, hour, minute } => {
-                format!("{}s at {hour:02}:{minute:02}", WEEKDAYS[day as usize % 7])
-            }
+            Self::Manual => crate::t!("automations-schedule-manual").to_string(),
+            Self::Hourly { minute } => crate::t!(
+                "automations-schedule-hourly",
+                minute = format!("{minute:02}")
+            )
+            .to_string(),
+            Self::Daily { hour, minute } => crate::t!(
+                "automations-schedule-daily",
+                time = format!("{hour:02}:{minute:02}")
+            )
+            .to_string(),
+            Self::Weekdays { hour, minute } => crate::t!(
+                "automations-schedule-weekdays",
+                time = format!("{hour:02}:{minute:02}")
+            )
+            .to_string(),
+            Self::Weekly { day, hour, minute } => crate::t!(
+                "automations-schedule-weekly",
+                day = WEEKDAYS[day as usize % 7].to_ascii_lowercase(),
+                time = format!("{hour:02}:{minute:02}")
+            )
+            .to_string(),
         }
     }
 

@@ -39,7 +39,8 @@ Without an account or a computer, launch with `-demo` (Debug builds only): a
 signed-in sample account and sample sessions fill the app. `-demoOpen s1` opens a
 session, `-demoNew YES` the New session sheet, `-demoSignIn YES` the sign-in screen,
 `-demoMachines YES` the list of computers, `-demoSettings YES` (with `-demoOpen`)
-the session's model and reasoning, `-demoLimits YES` the plan limits, `-demoSecret private` (or `clear`, for a
+the session's model and reasoning, `-demoLimits YES` the plan limits, `-demoOffer YES` the inbox's
+offer to turn notifications on, `-demoSecret private` (or `clear`, for a
 connection that is not encrypted) the secret card in the open session, and
 `-demoMoods YES` every mood of the raccoon side by side:
 

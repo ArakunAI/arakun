@@ -36,6 +36,27 @@ function run(s: LinkState, msg: ServerMessage): LinkState {
 }
 
 describe("reduce", () => {
+  it("an opened session is loaded once the computer sends it", () => {
+    const s = openSession(emptyLink(), "a");
+    expect(s.session?.loaded).toBeFalsy();
+    const got = reduce(s, { type: "session", id: "a", from: 0, count: 0, entries: [] });
+    expect(got.session?.loaded).toBe(true);
+    const older = reduce(s, { type: "entries", id: "a", from: 0, count: 0, entries: [] });
+    expect(older.session?.loaded).toBe(true);
+  });
+
+  it("an open the computer refuses leaves the session gone", () => {
+    const s = openSession(emptyLink(), "a");
+    // The app says it with no id, a server with the session's.
+    expect(reduce(s, { type: "error", message: "that session is gone" }).session?.gone).toBe(true);
+    expect(reduce(s, { type: "error", message: "that session is gone", id: "a" }).session?.gone).toBe(true);
+    expect(reduce(s, { type: "error", message: "that session is gone", id: "b" }).session?.gone).toBeFalsy();
+    expect(reduce(s, { type: "error", message: "something else" }).session?.gone).toBeFalsy();
+    // Once it came, a later refusal is about something else.
+    const loaded = reduce(s, { type: "session", id: "a", from: 0, count: 0, entries: [] });
+    expect(reduce(loaded, { type: "error", message: "that session is gone" }).session?.gone).toBeFalsy();
+  });
+
   it("inbox sets the host, the sessions and the places", () => {
     const s = run(emptyLink(), { type: "inbox", host: "mbp", sessions: [s1], places: [place] });
     expect(s.host).toBe("mbp");
