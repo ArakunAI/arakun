@@ -94,6 +94,18 @@ describe("readOperator", () => {
     quiet.mockRestore();
   });
 
+  it("after a failed fetch, waits a minute before asking again", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    access.outage = 503;
+    for (let i = 0; i < 3; i++) expect(await read(await token({}, { header: { kid: `made-up-${i}` } }))).toBeNull();
+    expect(access.fetches).toBe(1);
+    access.outage = null;
+    const later = now() + 61;
+    expect(await readOperator(request(await token({ exp: later + 600 })), testEnv, later)).toEqual({ email: EMAIL });
+    expect(access.fetches).toBe(2);
+    quiet.mockRestore();
+  });
+
   it("stops using its keys after an hour, even when it cannot fetch new ones", async () => {
     expect(await read(await token())).toEqual({ email: EMAIL });
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});

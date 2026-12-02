@@ -30,6 +30,8 @@ const KEYS_SECONDS = 60 * 60;
 /// make the Worker fetch on every request.
 const REFETCH_SECONDS = 60;
 const MAX_TOKEN = 8192;
+/// A slow certs URL fails the request instead of holding it.
+const FETCH_MS = 5000;
 
 interface Keys {
   team: string;
@@ -38,10 +40,13 @@ interface Keys {
 }
 
 let cached: Keys | null = null;
+/// The last time the keys were asked for, whether or not that worked.
+let attempted: { team: string; at: number } | null = null;
 
 /// Forgets the team's keys, for tests.
 export function forgetKeys(): void {
   cached = null;
+  attempted = null;
 }
 
 /// The operator of a request, or null. Fails closed: with ACCESS_TEAM_DOMAIN
@@ -112,8 +117,13 @@ async function keyFor(team: string, kid: string, now: number): Promise<CryptoKey
   const fresh = cached?.team === team && now - cached.fetchedAt < KEYS_SECONDS;
   const key = fresh ? cached!.byKid.get(kid) : undefined;
   if (key) return key;
-  if (fresh && now - cached!.fetchedAt < REFETCH_SECONDS) return null;
+  // The limit counts attempts, not successes: while Access is down, a failed
+  // fetch holds back the next one as much as a good one does. Requests that
+  // come in during a fetch do not wait for it: a promise from another
+  // request's context can hang in Workers when that request is cancelled.
+  if (attempted?.team === team && now - attempted.at < REFETCH_SECONDS) return null;
   const keys = await fetchKeys(team, now);
+  attempted = { team, at: now };
   if (keys) cached = keys;
   else if (!fresh) return null;
   return cached?.team === team ? (cached.byKid.get(kid) ?? null) : null;
@@ -121,7 +131,7 @@ async function keyFor(team: string, kid: string, now: number): Promise<CryptoKey
 
 async function fetchKeys(team: string, now: number): Promise<Keys | null> {
   try {
-    const res = await fetch(`https://${team}/cdn-cgi/access/certs`);
+    const res = await fetch(`https://${team}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(FETCH_MS) });
     if (!res.ok) {
       console.error(`Access keys: ${res.status}`);
       return null;
