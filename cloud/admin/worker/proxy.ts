@@ -11,6 +11,8 @@ import { error } from "./util";
 const MAX_BODY = 4096;
 /// A grant or a decline is recorded under the operator's email, whatever the
 /// page sent.
+/// decided_by holds at most this many characters (migrations/0010 and on).
+const MAX_BY = 100;
 const DECISION = /^(cloud|teams|artifacts)\/requests\/[^/]+\/(grant|decline)$/;
 
 /// /api/<rest> → the cloud Worker's /admin/<rest>, as the operator.
@@ -38,7 +40,7 @@ export async function proxy(request: Request, env: Env, op: Operator): Promise<R
       headers.set("Content-Type", request.headers.get("Content-Type") ?? "application/json");
     }
     if (request.method === "PUT" && DECISION.test(rest)) {
-      body = new TextEncoder().encode(JSON.stringify({ by: op.email }));
+      body = new TextEncoder().encode(JSON.stringify({ by: decidedBy(op.email) }));
       headers.set("Content-Type", "application/json");
     }
   }
@@ -114,4 +116,10 @@ export async function page(request: Request, env: Env): Promise<Response> {
   out.headers.set("X-Content-Type-Options", "nosniff");
   out.headers.set("Referrer-Policy", "no-referrer");
   return out;
+}
+
+/// Who decided, as the request lists show it: the email, or the part before
+/// the @ for an address too long for decided_by. admin_log keeps the whole one.
+export function decidedBy(email: string): string {
+  return email.length <= MAX_BY ? email : email.slice(0, email.indexOf("@"));
 }

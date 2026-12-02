@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../worker/index";
+import { decidedBy } from "../worker/proxy";
 import wranglerToml from "../wrangler.toml?raw";
 import { EMAIL, fakeAccess, testEnv, token } from "./helpers";
 
@@ -227,5 +228,13 @@ describe("pages", () => {
       expect(await res.text()).toBe("<html></html>");
     }
     expect(seen).toEqual([]);
+  });
+});
+
+describe("decidedBy", () => {
+  it("fits the email into decided_by, which holds 100 characters", () => {
+    expect(decidedBy(EMAIL)).toBe(EMAIL);
+    const long = `${"a".repeat(64)}@${"b".repeat(60)}.com`;
+    expect(decidedBy(long)).toBe("a".repeat(64));
   });
 });
