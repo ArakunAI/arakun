@@ -8140,6 +8140,1682 @@
   "@phone-relay-hung-up": {
     "description": "Phone tab › address row, before \"Trying again in …\": the relay ended the connection with a reason this version does not know. {reason} is the relay's code for it."
   },
+  "phone-intro-title": "Arakun on your phone",
+  "@phone-intro-title": {
+    "description": "Phone tab: the title at the top."
+  },
+  "phone-intro": "Watch your sessions, read them live, send a message, stop a turn and answer the agent from your phone.",
+  "@phone-intro": {
+    "description": "Phone tab: the line under the title."
+  },
+  "phone-connected-count": "{count, plural, =0 {no phone connected} one {# phone connected} other {# phones connected}}",
+  "@phone-connected-count": {
+    "description": "Phone tab: in the header while the phone page is on, how many phones are connected right now."
+  },
+  "phone-firewall-note": "The first time, Windows may ask whether to allow Arakun on the network: choose private networks, or the phone cannot reach this computer.",
+  "@phone-firewall-note": {
+    "description": "Phone tab: a note under the Enable button on the same Wi-Fi, about the Windows firewall prompt."
+  },
+  "phone-enable": "Enable",
+  "@phone-enable": {
+    "description": "Phone tab: the button that turns the phone page on."
+  },
+  "phone-disable": "Disable",
+  "@phone-disable": {
+    "description": "Phone tab: the button that turns the phone page off."
+  },
+  "phone-beta-title": "Phone app beta",
+  "@phone-beta-title": {
+    "description": "Phone tab › Phone app beta: the section title."
+  },
+  "phone-beta-about": "Arakun for iOS and Android is in beta. Sign up and we add testers by hand, a few at a time. The invite comes by email: use your Apple ID for iOS and your Google account for Android.",
+  "@phone-beta-about": {
+    "description": "Phone tab › Phone app beta: the line under the section title."
+  },
+  "phone-beta-sign-in-first": "Sign in to sign up.",
+  "@phone-beta-sign-in-first": {
+    "description": "Phone tab › Phone app beta: shown when signed out of the Arakun account."
+  },
+  "phone-asking-account": "Asking your account…",
+  "@phone-asking-account": {
+    "description": "Phone tab: shown while the Arakun account is asked for the beta status, the signed-in devices or the computers."
+  },
+  "phone-beta-join-ios": "Join the iOS beta",
+  "@phone-beta-join-ios": {
+    "description": "Phone tab › Phone app beta: the button that signs up for the iPhone app's beta."
+  },
+  "phone-beta-join-android": "Join the Android beta",
+  "@phone-beta-join-android": {
+    "description": "Phone tab › Phone app beta: the button that signs up for the Android app's beta."
+  },
+  "phone-beta-pending": "Signed up. We add testers by hand; the {store} invite will go to {email}.",
+  "@phone-beta-pending": {
+    "description": "Phone tab › Phone app beta: after signing up, before being admitted. {store} is TestFlight or Google Play; {email} is the address the invite goes to."
+  },
+  "phone-beta-change-email": "Change email",
+  "@phone-beta-change-email": {
+    "description": "Phone tab › Phone app beta: the button that signs up again with the email in the field."
+  },
+  "phone-beta-admitted": "You are in. Look for the {store} invite at {email}.",
+  "@phone-beta-admitted": {
+    "description": "Phone tab › Phone app beta: once admitted. {store} is TestFlight or Google Play; {email} is the address the invite went to."
+  },
+  "phone-beta-declined": "Not this time. You can sign up again in {days, plural, one {# day} other {# days}}.",
+  "@phone-beta-declined": {
+    "description": "Phone tab › Phone app beta: after a sign-up was declined, with how long until signing up again is possible."
+  },
+  "phone-beta-declined-before": "Not last time, but you can sign up again.",
+  "@phone-beta-declined-before": {
+    "description": "Phone tab › Phone app beta: after a declined sign-up, once signing up again is possible."
+  },
+  "phone-beta-get": "Get Arakun for {platform} through {store}.",
+  "@phone-beta-get": {
+    "description": "Phone tab › Phone app beta: before signing up. {platform} is iOS or Android; {store} is TestFlight or Google Play."
+  },
+  "phone-beta-signing-up": "Signing up…",
+  "@phone-beta-signing-up": {
+    "description": "Phone tab › Phone app beta: the button's label while a sign-up is on its way."
+  },
+  "phone-sign-in": "Sign in",
+  "@phone-sign-in": {
+    "description": "Phone tab: the button that signs in to the Arakun account with GitHub."
+  },
+  "phone-reach-title": "How phones reach this computer",
+  "@phone-reach-title": {
+    "description": "Phone tab: the title of the section that picks Same Wi-Fi, Tailscale or Relay."
+  },
+  "phone-reach-lan": "Same Wi-Fi",
+  "@phone-reach-lan": {
+    "description": "Phone tab › How phones reach this computer: the choice for phones on the local network."
+  },
+  "phone-reach-lan-about": "Phones on the same Wi-Fi reach this computer directly, in the clear. Nothing leaves your network; use it on networks you trust.",
+  "@phone-reach-lan-about": {
+    "description": "Phone tab › How phones reach this computer: what Same Wi-Fi means."
+  },
+  "phone-reach-tailscale-about": "Phones in your tailnet reach this computer from anywhere over HTTPS, at its Tailscale name. Needs Tailscale on both, and HTTPS certificates turned on in the tailnet. Push notifications need this.",
+  "@phone-reach-tailscale-about": {
+    "description": "Phone tab › How phones reach this computer: what Tailscale means. Tailscale is a product; a tailnet is a Tailscale network."
+  },
+  "phone-reach-relay-about": "Phones signed in to your GitHub account reach this computer from anywhere through Arakun's relay, with nothing to install or set up. The relay only passes bytes along: everything is encrypted end to end between the phone and this computer, with a key the relay never sees.",
+  "@phone-reach-relay-about": {
+    "description": "Phone tab › How phones reach this computer: what Relay means."
+  },
+  "phone-awake-note": "In this mode the page comes from this computer, so it only opens while the computer is on and awake. Relay works from anywhere and says when the computer is offline.",
+  "@phone-awake-note": {
+    "description": "Phone tab › How phones reach this computer: a note under Same Wi-Fi and Tailscale. Relay is the name of the third choice."
+  },
+  "phone-use-relay": "Use Relay",
+  "@phone-use-relay": {
+    "description": "Phone tab › How phones reach this computer: the button that switches to Relay."
+  },
+  "phone-account-title": "Your account",
+  "@phone-account-title": {
+    "description": "Phone tab › Relay: the title of the account section."
+  },
+  "phone-checking-sign-in": "Checking your sign-in…",
+  "@phone-checking-sign-in": {
+    "description": "Phone tab › Your account: shown while the sign-in is read."
+  },
+  "phone-sign-in-prompt": "Sign in to reach this computer from anywhere",
+  "@phone-sign-in-prompt": {
+    "description": "Phone tab › Your account: shown when signed out, above the Sign in button."
+  },
+  "phone-sign-in-or-tailscale": "Since 0.19 phones paired by link must sign in to the same account. To use no account, pick Tailscale or Same Wi-Fi above.",
+  "@phone-sign-in-or-tailscale": {
+    "description": "Phone tab › Your account: under the Sign in button. 0.19 is an Arakun version."
+  },
+  "phone-signed-in-as": "Signed in as {login}",
+  "@phone-signed-in-as": {
+    "description": "Phone tab › Your account: who is signed in. {login} is the account's name, such as a GitHub login."
+  },
+  "phone-relay-open-page": "On your phone, open this page and sign in with the same GitHub account:",
+  "@phone-relay-open-page": {
+    "description": "Phone tab › Your account: above the relay's address and its QR code."
+  },
+  "phone-copy": "Copy",
+  "@phone-copy": {
+    "description": "Phone tab: the button that copies the relay's address."
+  },
+  "phone-copied": "Copied",
+  "@phone-copied": {
+    "description": "Phone tab: the copy button's label right after it copied."
+  },
+  "phone-copy-link": "Copy link",
+  "@phone-copy-link": {
+    "description": "Phone tab › Pair a phone: the button that copies the pairing link."
+  },
+  "phone-signed-in-title": "Signed-in devices",
+  "@phone-signed-in-title": {
+    "description": "Phone tab › Your account: the title of the list of devices signed in to the account."
+  },
+  "phone-device-last-used": "{kind} · last used {ago}",
+  "@phone-device-last-used": {
+    "description": "Phone tab › Signed-in devices: under a device's name. {kind} is what it is, such as Arakun app; {ago} is a time such as 5m ago."
+  },
+  "phone-device-kind-app": "Arakun app",
+  "@phone-device-kind-app": {
+    "description": "Phone tab › Signed-in devices: the kind of a device that is the desktop app."
+  },
+  "phone-device-kind-server": "server",
+  "@phone-device-kind-server": {
+    "description": "Phone tab › Signed-in devices: the kind of a device that is an Arakun server."
+  },
+  "phone-device-kind-phone": "phone page",
+  "@phone-device-kind-phone": {
+    "description": "Phone tab › Signed-in devices: the kind of a device that is the phone web page."
+  },
+  "phone-device-kind-ios": "iPhone app",
+  "@phone-device-kind-ios": {
+    "description": "Phone tab › Signed-in devices: the kind of a device that is the iPhone app."
+  },
+  "phone-device-kind-android": "Android app",
+  "@phone-device-kind-android": {
+    "description": "Phone tab › Signed-in devices: the kind of a device that is the Android app."
+  },
+  "phone-this-computer": "This computer",
+  "@phone-this-computer": {
+    "description": "Phone tab › Signed-in devices and Your computers: the badge on this computer's own row."
+  },
+  "phone-sign-out": "Sign out",
+  "@phone-sign-out": {
+    "description": "Phone tab › Signed-in devices: the button that signs a device out of the account."
+  },
+  "phone-computers-title": "Your computers",
+  "@phone-computers-title": {
+    "description": "Phone tab › Your account: the title of the list of the account's computers."
+  },
+  "phone-computer-online": "online",
+  "@phone-computer-online": {
+    "description": "Phone tab › Your computers: a computer that is connected now."
+  },
+  "phone-last-seen": "last seen {ago}",
+  "@phone-last-seen": {
+    "description": "Phone tab: when a computer or a phone was last connected. {ago} is a time such as 5m ago."
+  },
+  "phone-computer-seen": "Arakun app · {seen}",
+  "@phone-computer-seen": {
+    "description": "Phone tab › Your computers: under a computer's name. {seen} is online or last seen and a time."
+  },
+  "phone-remove": "Remove",
+  "@phone-remove": {
+    "description": "Phone tab › Your computers: the button that removes a computer from the account, and the one that confirms it."
+  },
+  "phone-remove-computer-question": "Remove {name} from your account? If it is still signed in, it comes back the next time it connects.",
+  "@phone-remove-computer-question": {
+    "description": "Phone tab › Your computers: the question before removing a computer. {name} is its name."
+  },
+  "phone-keep-it": "Keep it",
+  "@phone-keep-it": {
+    "description": "Phone tab: the button that cancels removing a computer or replacing this computer's key."
+  },
+  "phone-identity-question": "A new key makes this a new computer in your account, and forgets the phones paired here.",
+  "@phone-identity-question": {
+    "description": "Phone tab › Your account: the question before New identity replaces this computer's key."
+  },
+  "phone-identity-replace": "Replace it",
+  "@phone-identity-replace": {
+    "description": "Phone tab › Your account: the button that confirms New identity."
+  },
+  "phone-identity-about": "The relay knows this computer by a key only it has; phones check every connection against it.",
+  "@phone-identity-about": {
+    "description": "Phone tab › Your account: next to the New identity button."
+  },
+  "phone-identity-new": "New identity",
+  "@phone-identity-new": {
+    "description": "Phone tab › Your account: the button that makes this computer a new key for the relay."
+  },
+  "phone-relay-connected": "Connected to the relay.",
+  "@phone-relay-connected": {
+    "description": "Phone tab: shown when this computer is connected to Arakun's relay."
+  },
+  "phone-reach-at": "Phones reach this computer at",
+  "@phone-reach-at": {
+    "description": "Phone tab: before this computer's address on the network or the tailnet, which follows it."
+  },
+  "phone-qr-unavailable": "QR code unavailable",
+  "@phone-qr-unavailable": {
+    "description": "Phone tab: in place of a QR code that could not be made."
+  },
+  "phone-qr-hidden": "Hidden in redacted mode. Copy the link, or turn the mode off with Ctrl+Shift+H.",
+  "@phone-qr-hidden": {
+    "description": "Phone tab › Pair a phone: in place of the QR code while redacted mode is on. Keep Ctrl+Shift+H: it is the shortcut."
+  },
+  "phone-pair-how-code": "Scan the code with the phone's camera, or open the page on it and type this code:",
+  "@phone-pair-how-code": {
+    "description": "Phone tab › Pair a phone: above the pairing code, which follows it."
+  },
+  "phone-pair-how-link": "Scan the code with the phone's camera, or send it the link:",
+  "@phone-pair-how-link": {
+    "description": "Phone tab › Pair a phone: above the buttons, when pairing goes by link only."
+  },
+  "phone-pair-expires": "expires in {left}",
+  "@phone-pair-expires": {
+    "description": "Phone tab › Pair a phone: next to the pairing code. {left} is minutes and seconds, such as 4:59."
+  },
+  "phone-open-here": "Open here",
+  "@phone-open-here": {
+    "description": "Phone tab › Pair a phone: the button that opens the pairing page in a tab here."
+  },
+  "phone-cancel-pair": "Cancel",
+  "@phone-cancel-pair": {
+    "description": "Phone tab › Pair a phone: the button that drops the pairing code."
+  },
+  "phone-pair-code-once": "The code works once. The phone gets a key of its own, which you can revoke below.",
+  "@phone-pair-code-once": {
+    "description": "Phone tab › Pair a phone: under the buttons, when there is a code to type."
+  },
+  "phone-pair-link-once": "The link works once. The phone gets a key of its own, which you can revoke below.",
+  "@phone-pair-link-once": {
+    "description": "Phone tab › Pair a phone: under the buttons, when pairing goes by link only."
+  },
+  "phone-device-connected": "connected now",
+  "@phone-device-connected": {
+    "description": "Phone tab › Paired phones: a phone that is connected now."
+  },
+  "phone-device-paired": "paired {ago} · {seen}",
+  "@phone-device-paired": {
+    "description": "Phone tab › Paired phones: under a phone's name. {ago} is when it was paired, such as 3d ago; {seen} is connected now or last seen and a time."
+  },
+  "phone-unpair": "Unpair",
+  "@phone-unpair": {
+    "description": "Phone tab › Paired phones: the button that forgets a phone."
+  },
+  "phone-paired-title": "Paired phones",
+  "@phone-paired-title": {
+    "description": "Phone tab: the title of the list of paired phones."
+  },
+  "phone-none-paired": "No phone paired yet. Press Pair a phone and scan the code with it.",
+  "@phone-none-paired": {
+    "description": "Phone tab › Paired phones: shown when no phone is paired. Pair a phone is the button's name."
+  },
+  "phone-pair": "Pair a phone",
+  "@phone-pair": {
+    "description": "Phone tab › Paired phones: the button that makes a pairing code."
+  },
+  "gallery-title": "Design system",
+  "@gallery-title": {
+    "description": "Design system tab: the page title."
+  },
+  "gallery-subtitle": "The tokens and components every view builds from. Change them in Customize and they change here, live.",
+  "@gallery-subtitle": {
+    "description": "Design system tab: the line under the title. Customize is the name of the panel that changes the look."
+  },
+  "gallery-text-primary": "Primary: titles, values, what is selected",
+  "@gallery-text-primary": {
+    "description": "Design system tab › Color › Text: a sample line in the primary text color, naming what it is used for."
+  },
+  "gallery-text-muted": "Muted: names and descriptions (content at {percent}%)",
+  "@gallery-text-muted": {
+    "description": "Design system tab › Color › Text: a sample line in the muted text color. {percent} is how strong the color is, such as 72."
+  },
+  "gallery-text-subtle": "Subtle: labels, units, placeholders, axis ticks ({percent}%)",
+  "@gallery-text-subtle": {
+    "description": "Design system tab › Color › Text: a sample line in the subtle text color. {percent} is how strong the color is, such as 55."
+  },
+  "gallery-text-faint": "Faint: disabled text, icons ({percent}%)",
+  "@gallery-text-faint": {
+    "description": "Design system tab › Color › Text: a sample line in the faint text color. {percent} is how strong the color is, such as 38."
+  },
+  "gallery-specimen-text": "Text",
+  "@gallery-specimen-text": {
+    "description": "Design system tab › Color: the label above the text color samples."
+  },
+  "gallery-specimen-surfaces": "Surfaces",
+  "@gallery-specimen-surfaces": {
+    "description": "Design system tab › Color: the label above the background color samples."
+  },
+  "gallery-specimen-borders": "Borders",
+  "@gallery-specimen-borders": {
+    "description": "Design system tab › Color: the label above the border color samples."
+  },
+  "gallery-specimen-status": "Status",
+  "@gallery-specimen-status": {
+    "description": "Design system tab › Color: the label above the status color samples (info, success, warning, danger)."
+  },
+  "gallery-border-subtle": "rules between rows",
+  "@gallery-border-subtle": {
+    "description": "Design system tab › Color › Borders: what the subtle border is for."
+  },
+  "gallery-border-default": "cards and controls",
+  "@gallery-border-default": {
+    "description": "Design system tab › Color › Borders: what the default border is for."
+  },
+  "gallery-border-strong": "inputs",
+  "@gallery-border-strong": {
+    "description": "Design system tab › Color › Borders: what the strong border is for."
+  },
+  "gallery-categories": "Categories: chart series, project logos",
+  "@gallery-categories": {
+    "description": "Design system tab › Color: the label above the category colors, with what they are used for."
+  },
+  "gallery-sample-overline": "Raw token cost",
+  "@gallery-sample-overline": {
+    "description": "Design system tab › Type: sample text for the overline style, shown in capitals."
+  },
+  "gallery-sample-text": "Droid finished the session in 4m 12s",
+  "@gallery-sample-text": {
+    "description": "Design system tab › Type: sample text shown in each text style. Droid is an agent's name."
+  },
+  "gallery-radius-small": "4 · chips, badges",
+  "@gallery-radius-small": {
+    "description": "Design system tab › Space and shape › Radius: the small corner radius in pixels and what uses it."
+  },
+  "gallery-radius-default": "8 · controls",
+  "@gallery-radius-default": {
+    "description": "Design system tab › Space and shape › Radius: the default corner radius in pixels and what uses it."
+  },
+  "gallery-radius-large": "12 · cards, menus",
+  "@gallery-radius-large": {
+    "description": "Design system tab › Space and shape › Radius: the large corner radius in pixels and what uses it."
+  },
+  "gallery-radius-window": "16 · window cards",
+  "@gallery-radius-window": {
+    "description": "Design system tab › Space and shape › Radius: the largest corner radius in pixels and what uses it."
+  },
+  "gallery-height-badge": "Badge, kbd",
+  "@gallery-height-badge": {
+    "description": "Design system tab › Space and shape › Heights: the controls of this height. kbd is a key cap, such as Ctrl."
+  },
+  "gallery-height-icon-button": "Icon button",
+  "@gallery-height-icon-button": {
+    "description": "Design system tab › Space and shape › Heights: the controls of this height."
+  },
+  "gallery-height-chip": "Chip, segmented",
+  "@gallery-height-chip": {
+    "description": "Design system tab › Space and shape › Heights: the controls of this height."
+  },
+  "gallery-height-button": "Button",
+  "@gallery-height-button": {
+    "description": "Design system tab › Space and shape › Heights: the controls of this height."
+  },
+  "gallery-height-menu-row": "Menu row",
+  "@gallery-height-menu-row": {
+    "description": "Design system tab › Space and shape › Heights: the controls of this height."
+  },
+  "gallery-height-input": "Input",
+  "@gallery-height-input": {
+    "description": "Design system tab › Space and shape › Heights: the controls of this height."
+  },
+  "gallery-button-with-icon": "With icon",
+  "@gallery-button-with-icon": {
+    "description": "Design system tab › Controls › Buttons: a sample button with an icon before its label."
+  },
+  "gallery-icon-button-label": "Icon button",
+  "@gallery-icon-button-label": {
+    "description": "Design system tab › Controls › Icon buttons: the tooltip and screen reader name of each sample icon button."
+  },
+  "gallery-chip-this-week": "This week",
+  "@gallery-chip-this-week": {
+    "description": "Design system tab › Controls › Chips: a sample filter chip."
+  },
+  "gallery-chip-failed": "Failed",
+  "@gallery-chip-failed": {
+    "description": "Design system tab › Controls › Chips: a sample filter chip."
+  },
+  "gallery-switch-glass": "Glass",
+  "@gallery-switch-glass": {
+    "description": "Design system tab › Controls › Switches: a sample switch, named after the see-through window setting."
+  },
+  "gallery-switch-read-aloud": "Read aloud",
+  "@gallery-switch-read-aloud": {
+    "description": "Design system tab › Controls › Switches: a sample switch."
+  },
+  "gallery-search-placeholder": "Search sessions…",
+  "@gallery-search-placeholder": {
+    "description": "Design system tab › Controls › Input: the placeholder of a sample search field."
+  },
+  "gallery-mode-manual": "Manual",
+  "@gallery-mode-manual": {
+    "description": "Design system tab › Menus: a sample mode in a radio menu."
+  },
+  "gallery-mode-manual-about": "Always ask before making changes",
+  "@gallery-mode-manual-about": {
+    "description": "Design system tab › Menus: what the sample Manual mode means."
+  },
+  "gallery-mode-accept-edits": "Accept edits",
+  "@gallery-mode-accept-edits": {
+    "description": "Design system tab › Menus: a sample mode in a radio menu."
+  },
+  "gallery-mode-accept-edits-about": "Automatically accept all file edits",
+  "@gallery-mode-accept-edits-about": {
+    "description": "Design system tab › Menus: what the sample Accept edits mode means."
+  },
+  "gallery-mode-plan": "Plan",
+  "@gallery-mode-plan": {
+    "description": "Design system tab › Menus: a sample mode in a radio menu."
+  },
+  "gallery-mode-plan-about": "Create a plan before making changes",
+  "@gallery-mode-plan-about": {
+    "description": "Design system tab › Menus: what the sample Plan mode means."
+  },
+  "gallery-mode-bypass": "Bypass permissions",
+  "@gallery-mode-bypass": {
+    "description": "Design system tab › Menus: a sample mode in a radio menu."
+  },
+  "gallery-mode-bypass-about": "Accepts all permissions",
+  "@gallery-mode-bypass-about": {
+    "description": "Design system tab › Menus: what the sample Bypass permissions mode means."
+  },
+  "gallery-fast-mode": "Fast mode",
+  "@gallery-fast-mode": {
+    "description": "Design system tab › Menus: a sample switch row in a menu."
+  },
+  "gallery-reset-to-default": "Reset to default",
+  "@gallery-reset-to-default": {
+    "description": "Design system tab › Menus: a sample menu item."
+  },
+  "gallery-stat-processed": "Processed tokens",
+  "@gallery-stat-processed": {
+    "description": "Design system tab › Data › Stats: the label of a sample number."
+  },
+  "gallery-stat-processed-sub": "148M/active day",
+  "@gallery-stat-processed-sub": {
+    "description": "Design system tab › Data › Stats: the sample line under Processed tokens: 148 million tokens per day with use."
+  },
+  "gallery-stat-cached": "Cached input",
+  "@gallery-stat-cached": {
+    "description": "Design system tab › Data › Stats: the label of a sample number."
+  },
+  "gallery-stat-cached-sub": "94.7% of input",
+  "@gallery-stat-cached-sub": {
+    "description": "Design system tab › Data › Stats: the sample line under Cached input."
+  },
+  "gallery-stat-output": "Output",
+  "@gallery-stat-output": {
+    "description": "Design system tab › Data › Stats: the label of a sample number of output tokens."
+  },
+  "gallery-stat-output-sub": "227 sessions · 21 days",
+  "@gallery-stat-output-sub": {
+    "description": "Design system tab › Data › Stats: the sample line under Output."
+  },
+  "gallery-stat-savings": "Cache savings",
+  "@gallery-stat-savings": {
+    "description": "Design system tab › Data › Stats: the label of a sample amount saved by the cache."
+  },
+  "gallery-stat-savings-sub": "6.0× the raw cost",
+  "@gallery-stat-savings-sub": {
+    "description": "Design system tab › Data › Stats: the sample line under Cache savings."
+  },
+  "gallery-limit-five-hour": "5-hour limit",
+  "@gallery-limit-five-hour": {
+    "description": "Design system tab › Data › Limits: the name of a sample plan limit."
+  },
+  "gallery-limit-five-hour-resets": "resets in 2h 25m",
+  "@gallery-limit-five-hour-resets": {
+    "description": "Design system tab › Data › Limits: when the sample 5-hour limit resets."
+  },
+  "gallery-limit-core-week": "Core · Week",
+  "@gallery-limit-core-week": {
+    "description": "Design system tab › Data › Limits: the name of a sample plan limit, a plan's name and its period."
+  },
+  "gallery-limit-core-week-resets": "resets Oct 31",
+  "@gallery-limit-core-week-resets": {
+    "description": "Design system tab › Data › Limits: when the sample limit resets."
+  },
+  "gallery-limit-core-month": "Core · Month",
+  "@gallery-limit-core-month": {
+    "description": "Design system tab › Data › Limits: the name of a sample plan limit, a plan's name and its period."
+  },
+  "gallery-limit-core-month-resets": "resets Nov 8",
+  "@gallery-limit-core-month-resets": {
+    "description": "Design system tab › Data › Limits: when the sample limit resets."
+  },
+  "gallery-limit-standard-month": "Standard · Month",
+  "@gallery-limit-standard-month": {
+    "description": "Design system tab › Data › Limits: the name of a sample plan limit, a plan's name and its period."
+  },
+  "gallery-limit-standard-month-resets": "resets Nov 1",
+  "@gallery-limit-standard-month-resets": {
+    "description": "Design system tab › Data › Limits: when the sample limit resets."
+  },
+  "gallery-kv-priced": "Model priced",
+  "@gallery-kv-priced": {
+    "description": "Design system tab › Data › Key and value: a sample label, the share of tokens whose model has a known price."
+  },
+  "gallery-kv-unpriced": "Unpriced",
+  "@gallery-kv-unpriced": {
+    "description": "Design system tab › Data › Key and value: a sample label, the share of tokens whose model has no known price."
+  },
+  "gallery-kv-savings": "Cache savings",
+  "@gallery-kv-savings": {
+    "description": "Design system tab › Data › Key and value: a sample label."
+  },
+  "gallery-daily-cost": "Daily cost",
+  "@gallery-daily-cost": {
+    "description": "Design system tab › Data › Area chart: the heading of the sample chart."
+  },
+  "gallery-chart-day": "Oct {day}",
+  "@gallery-chart-day": {
+    "description": "Design system tab › Data › Area chart: a day on the sample chart's axis, in October. {day} is the day of the month."
+  },
+  "gallery-chart-note": "{millions}M tokens",
+  "@gallery-chart-note": {
+    "description": "Design system tab › Data › Area chart: the note on a day of the sample chart. {millions} is a number of millions of tokens, such as 112."
+  },
+  "gallery-tooltip-sample": "Read the logs again",
+  "@gallery-tooltip-sample": {
+    "description": "Design system tab › Feedback › Tooltip: the text of a sample tooltip."
+  },
+  "gallery-empty-title": "No usage in this range",
+  "@gallery-empty-title": {
+    "description": "Design system tab › Feedback › Empty state: the title of a sample empty state."
+  },
+  "gallery-empty-body": "Every turn Claude Code or Droid finishes shows up here, with its cost at API prices.",
+  "@gallery-empty-body": {
+    "description": "Design system tab › Feedback › Empty state: the text of a sample empty state. Claude Code and Droid are agents' names."
+  },
+  "gallery-empty-action": "Show 90 days",
+  "@gallery-empty-action": {
+    "description": "Design system tab › Feedback › Empty state: the button of a sample empty state."
+  },
+  "gallery-surface-title": "Review queue",
+  "@gallery-surface-title": {
+    "description": "Design system tab › Work surfaces: the title of a sample card."
+  },
+  "gallery-surface-subtitle": "ArakunHQ · 11 tracked",
+  "@gallery-surface-subtitle": {
+    "description": "Design system tab › Work surfaces: the line under the sample card's title. ArakunHQ is a GitHub organization."
+  },
+  "gallery-surface-waiting": "4 waiting on you",
+  "@gallery-surface-waiting": {
+    "description": "Design system tab › Work surfaces: a sample pill: four pull requests wait for your review."
+  },
+  "gallery-surface-row": "ci: add a weekly report on runner sizing",
+  "@gallery-surface-row": {
+    "description": "Design system tab › Work surfaces: the title of a sample pull request; ci: is a commit type."
+  },
+  "gallery-section-color": "Color",
+  "@gallery-section-color": {
+    "description": "Design system tab: a section title."
+  },
+  "gallery-section-color-about": "Roles, not numbers: views pick what a gray is for. The ramp behind them is Customize › Colors › Grays.",
+  "@gallery-section-color-about": {
+    "description": "Design system tab › Color: the line under the section title. Customize › Colors › Grays is where the setting is."
+  },
+  "gallery-section-type": "Type",
+  "@gallery-section-type": {
+    "description": "Design system tab: a section title, about text styles (typography)."
+  },
+  "gallery-section-type-about": "Each style is a size, a line height and a weight together. `.ty(Type::Body)` on any element.",
+  "@gallery-section-type-about": {
+    "description": "Design system tab › Type: the line under the section title. Keep `.ty(Type::Body)`: it is code."
+  },
+  "gallery-section-space": "Space and shape",
+  "@gallery-section-space": {
+    "description": "Design system tab: a section title."
+  },
+  "gallery-section-space-about": "Spacing in steps of 4 (2 for hairlines). Radii follow the rule of 4. Controls of a kind share a height.",
+  "@gallery-section-space-about": {
+    "description": "Design system tab › Space and shape: the line under the section title. The numbers are pixels."
+  },
+  "gallery-specimen-spacing": "Spacing",
+  "@gallery-specimen-spacing": {
+    "description": "Design system tab › Space and shape: the label above the spacing samples."
+  },
+  "gallery-specimen-radius": "Radius",
+  "@gallery-specimen-radius": {
+    "description": "Design system tab › Space and shape: the label above the corner radius samples."
+  },
+  "gallery-specimen-heights": "Heights",
+  "@gallery-specimen-heights": {
+    "description": "Design system tab › Space and shape: the label above the control height samples."
+  },
+  "gallery-section-controls": "Controls",
+  "@gallery-section-controls": {
+    "description": "Design system tab: a section title."
+  },
+  "gallery-section-controls-about": "Buttons for actions, segmented for modes, toggle groups for what a chart shows, chips for filters.",
+  "@gallery-section-controls-about": {
+    "description": "Design system tab › Controls: the line under the section title."
+  },
+  "gallery-specimen-buttons": "Buttons",
+  "@gallery-specimen-buttons": {
+    "description": "Design system tab › Controls: the label above the sample buttons."
+  },
+  "gallery-specimen-icon-buttons": "Icon buttons",
+  "@gallery-specimen-icon-buttons": {
+    "description": "Design system tab › Controls: the label above the sample icon buttons."
+  },
+  "gallery-specimen-segmented": "Segmented and toggle group",
+  "@gallery-specimen-segmented": {
+    "description": "Design system tab › Controls: the label above the sample segmented control and toggle group."
+  },
+  "gallery-specimen-chips": "Chips",
+  "@gallery-specimen-chips": {
+    "description": "Design system tab › Controls: the label above the sample filter chips."
+  },
+  "gallery-specimen-switches": "Switches",
+  "@gallery-specimen-switches": {
+    "description": "Design system tab › Controls: the label above the sample switches."
+  },
+  "gallery-specimen-badges": "Badges and status",
+  "@gallery-specimen-badges": {
+    "description": "Design system tab › Controls: the label above the sample badges and status dots."
+  },
+  "gallery-specimen-keys": "Keys",
+  "@gallery-specimen-keys": {
+    "description": "Design system tab › Controls: the label above the sample keyboard shortcuts."
+  },
+  "gallery-specimen-input": "Input",
+  "@gallery-specimen-input": {
+    "description": "Design system tab › Controls: the label above the sample text field."
+  },
+  "gallery-section-menus": "Menus",
+  "@gallery-section-menus": {
+    "description": "Design system tab: a section title."
+  },
+  "gallery-section-menus-about": "Hover a row with a chevron to open its choices beside it; radio rows say what each choice means.",
+  "@gallery-section-menus-about": {
+    "description": "Design system tab › Menus: the line under the section title."
+  },
+  "gallery-section-data": "Data",
+  "@gallery-section-data": {
+    "description": "Design system tab: a section title."
+  },
+  "gallery-section-data-about": "Numbers line up, health reads from color, and the chart explains any day you point at.",
+  "@gallery-section-data-about": {
+    "description": "Design system tab › Data: the line under the section title."
+  },
+  "gallery-specimen-stats": "Stats",
+  "@gallery-specimen-stats": {
+    "description": "Design system tab › Data: the label above the sample numbers with sparklines."
+  },
+  "gallery-specimen-limits": "Limits",
+  "@gallery-specimen-limits": {
+    "description": "Design system tab › Data: the label above the sample plan limit bars."
+  },
+  "gallery-specimen-key-value": "Key and value",
+  "@gallery-specimen-key-value": {
+    "description": "Design system tab › Data: the label above the sample label and value rows."
+  },
+  "gallery-specimen-area-chart": "Area chart",
+  "@gallery-specimen-area-chart": {
+    "description": "Design system tab › Data: the label above the sample chart."
+  },
+  "gallery-section-surfaces": "Work surfaces",
+  "@gallery-section-surfaces": {
+    "description": "Design system tab: a section title."
+  },
+  "gallery-section-surfaces-about": "A card of its own inside a view, the darker panel nested in it, round status chips, pills with their key, outlined tabs.",
+  "@gallery-section-surfaces-about": {
+    "description": "Design system tab › Work surfaces: the line under the section title."
+  },
+  "gallery-specimen-card": "Card and inset",
+  "@gallery-specimen-card": {
+    "description": "Design system tab › Work surfaces: the label above a sample card with a panel nested in it."
+  },
+  "gallery-specimen-pills": "Pills, tabs and people",
+  "@gallery-specimen-pills": {
+    "description": "Design system tab › Work surfaces: the label above sample pills, tabs and avatars."
+  },
+  "gallery-section-feedback": "Feedback",
+  "@gallery-section-feedback": {
+    "description": "Design system tab: a section title, about tooltips and empty states."
+  },
+  "gallery-section-feedback-about": "Tooltips name icon-only buttons; empty states say what a place is for and the one thing to do.",
+  "@gallery-section-feedback-about": {
+    "description": "Design system tab › Feedback: the line under the section title."
+  },
+  "gallery-specimen-tooltip": "Tooltip",
+  "@gallery-specimen-tooltip": {
+    "description": "Design system tab › Feedback: the label above a sample tooltip."
+  },
+  "gallery-specimen-empty": "Empty state",
+  "@gallery-specimen-empty": {
+    "description": "Design system tab › Feedback: the label above a sample empty state."
+  },
+  "customize-colors": "Colors",
+  "@customize-colors": {
+    "description": "Customize: the Colors tab's name, and the Colors row of the Export and Import cards."
+  },
+  "customize-shape": "Shape",
+  "@customize-shape": {
+    "description": "Customize: the Shape tab's name, and the Shape row of the Export and Import cards."
+  },
+  "customize-sidebar": "Sidebar",
+  "@customize-sidebar": {
+    "description": "Customize: the Sidebar tab's name, and the Sidebar row of the Export and Import cards."
+  },
+  "customize-import-placeholder": "Paste a look, a color scheme or a sidebar layout",
+  "@customize-import-placeholder": {
+    "description": "Customize › Import: the placeholder of the box a shared line is pasted into."
+  },
+  "customize-scheme-name-placeholder": "Name this color scheme",
+  "@customize-scheme-name-placeholder": {
+    "description": "Customize › Colors: the placeholder of the box that names your own color scheme."
+  },
+  "customize-scheme-added": "Color scheme added and in use.",
+  "@customize-scheme-added": {
+    "description": "Customize › Import: a short note after a pasted color scheme is added and put in use."
+  },
+  "customize-import-unknown": "That isn't a look (arakun:look/v1:…), a color scheme (arakun:palette/v1:…) or a sidebar layout.",
+  "@customize-import-unknown": {
+    "description": "Customize › Import: an error when the pasted text is none of what can be imported. Keep arakun:look/v1:… and arakun:palette/v1:… as written: they are how such a line starts."
+  },
+  "customize-applied-colors": "colors",
+  "@customize-applied-colors": {
+    "description": "Customize › Import: one of the parts named in the Applied note, lower case in English."
+  },
+  "customize-applied-shape": "shape",
+  "@customize-applied-shape": {
+    "description": "Customize › Import: one of the parts named in the Applied note, lower case in English."
+  },
+  "customize-applied-sidebar": "sidebar",
+  "@customize-applied-sidebar": {
+    "description": "Customize › Import: one of the parts named in the Applied note, lower case in English."
+  },
+  "customize-import-nothing": "Nothing was chosen, so nothing changed.",
+  "@customize-import-nothing": {
+    "description": "Customize › Import: a short note when Use is pressed with no part chosen."
+  },
+  "customize-import-applied": "Applied: {parts}.",
+  "@customize-import-applied": {
+    "description": "Customize › Import: a short note after an import. {parts} is a comma-separated list of the parts used, such as colors, shape."
+  },
+  "customize-look-copied": "Look copied. Anyone can paste it with Import and choose what to use.",
+  "@customize-look-copied": {
+    "description": "Customize › Export: a short note after the look is copied as one line."
+  },
+  "customize-export-colors": "{scheme}, {grays} grays, {diff} diff colors",
+  "@customize-export-colors": {
+    "description": "Customize › Export: what the Colors row holds, under its name. {scheme} is the color scheme's name; {grays} and {diff} are the names of the grays and diff colors, lower case."
+  },
+  "customize-export-colors-light": "{scheme}, {grays} grays, {diff} diff colors, light",
+  "@customize-export-colors-light": {
+    "description": "Customize › Export: what the Colors row holds when the light mode is on. {scheme} is the color scheme's name; {grays} and {diff} are the names of the grays and diff colors, lower case."
+  },
+  "customize-export-sidebar": "The layout and its style",
+  "@customize-export-sidebar": {
+    "description": "Customize › Export: what the Sidebar row holds, when no summary of it is known."
+  },
+  "customize-cancel": "Cancel",
+  "@customize-cancel": {
+    "description": "Customize › Export and Import cards: the button that closes the card."
+  },
+  "customize-export-title": "Export look",
+  "@customize-export-title": {
+    "description": "Customize › Export: the card's title. A look is the colors, shape and sidebar of the app."
+  },
+  "customize-export-hint": "Choose what travels. Whoever imports it chooses again.",
+  "@customize-export-hint": {
+    "description": "Customize › Export: the line under the card's title."
+  },
+  "customize-export-replaces-theirs": "Replaces theirs",
+  "@customize-export-replaces-theirs": {
+    "description": "Customize › Export: a tag on the Sidebar row, since importing it replaces the other person's sidebar."
+  },
+  "customize-copy": "Copy",
+  "@customize-copy": {
+    "description": "Customize › Export: the button that copies the chosen parts as one line."
+  },
+  "customize-import": "Import",
+  "@customize-import": {
+    "description": "Customize: the footer button that opens the Import card, and that card's title."
+  },
+  "customize-import-hint": "Paste a look, a color scheme line or a sidebar layout, then Read.",
+  "@customize-import-hint": {
+    "description": "Customize › Import: the line under the card's title. Read is the button beside the box."
+  },
+  "customize-read": "Read",
+  "@customize-read": {
+    "description": "Customize › Import: the button that reads the pasted line."
+  },
+  "customize-import-colors": "{scheme}, {grays} grays",
+  "@customize-import-colors": {
+    "description": "Customize › Import: what the pasted Colors part holds. {scheme} is a color scheme's name; {grays} is the name of its grays, lower case."
+  },
+  "customize-import-title": "Import look",
+  "@customize-import-title": {
+    "description": "Customize › Import: the card's title once a look is read. A look is the colors, shape and sidebar of the app."
+  },
+  "customize-import-choose": "Choose what to use. The rest of yours stays.",
+  "@customize-import-choose": {
+    "description": "Customize › Import: the line under the card's title once a look is read."
+  },
+  "customize-import-missing": "Not in this line",
+  "@customize-import-missing": {
+    "description": "Customize › Import: under a part the pasted line does not have."
+  },
+  "customize-import-shape": "Corners, spacing, window gap, text size and glass",
+  "@customize-import-shape": {
+    "description": "Customize › Import: what the pasted Shape part holds."
+  },
+  "customize-import-sidebar": "Its layout, without commands, which run on a click",
+  "@customize-import-sidebar": {
+    "description": "Customize › Import: what the pasted Sidebar part holds. Commands pinned to it are left out, since they would run on a click."
+  },
+  "customize-import-replaces-yours": "Replaces yours",
+  "@customize-import-replaces-yours": {
+    "description": "Customize › Import: a tag on the Sidebar row, since importing it replaces your sidebar."
+  },
+  "customize-scheme": "Color scheme",
+  "@customize-scheme": {
+    "description": "Customize › Colors: the heading over the color schemes."
+  },
+  "customize-scheme-yours": "Yours: edit it below",
+  "@customize-scheme-yours": {
+    "description": "Customize › Colors: the note beside the heading when the scheme in use is your own."
+  },
+  "customize-scheme-duplicate": "Duplicate one to edit it",
+  "@customize-scheme-duplicate": {
+    "description": "Customize › Colors: the note beside the heading when the scheme in use is a built-in one."
+  },
+  "customize-readable-ok": "Text and accent read well",
+  "@customize-readable-ok": {
+    "description": "Customize › Colors › your scheme: says its colors are readable as they are."
+  },
+  "customize-readable-bg": "The background is drawn darker so text stays readable",
+  "@customize-readable-bg": {
+    "description": "Customize › Colors › your scheme: says the background is adjusted when drawn."
+  },
+  "customize-readable-accent": "The accent is drawn lighter so it stays readable",
+  "@customize-readable-accent": {
+    "description": "Customize › Colors › your scheme: says the accent is adjusted when drawn."
+  },
+  "customize-readable-both": "Drawn with a darker background and a lighter accent so text stays readable",
+  "@customize-readable-both": {
+    "description": "Customize › Colors › your scheme: says both the background and the accent are adjusted when drawn."
+  },
+  "customize-delete": "Delete",
+  "@customize-delete": {
+    "description": "Customize › Colors › your scheme: the button that deletes it."
+  },
+  "customize-delete-confirm": "Delete it?",
+  "@customize-delete-confirm": {
+    "description": "Customize › Colors › your scheme: the same button after one click, asking to confirm."
+  },
+  "customize-tint": "Tint",
+  "@customize-tint": {
+    "description": "Customize › Colors › your scheme: the slider for its hue."
+  },
+  "customize-accent": "Accent",
+  "@customize-accent": {
+    "description": "Customize › Colors › your scheme: the slider for its accent color."
+  },
+  "customize-background": "Background",
+  "@customize-background": {
+    "description": "Customize › Colors › your scheme: the slider for how light its background is."
+  },
+  "customize-tint-strength": "Tint strength",
+  "@customize-tint-strength": {
+    "description": "Customize › Colors › your scheme: the slider for how strongly the hue tints the grays."
+  },
+  "customize-mode": "Mode",
+  "@customize-mode": {
+    "description": "Customize › Colors: the choice of dark, light or the system's mode."
+  },
+  "customize-grays": "Grays",
+  "@customize-grays": {
+    "description": "Customize › Colors: the choice of grays."
+  },
+  "customize-diff-colors": "Diff colors",
+  "@customize-diff-colors": {
+    "description": "Customize › Colors: the choice of colors for added and removed lines in a diff."
+  },
+  "customize-contrast": "Contrast",
+  "@customize-contrast": {
+    "description": "Customize › Colors: the choice of standard, high or the system's contrast."
+  },
+  "customize-contrast-windows": "High now, in your Windows high contrast theme's colors. Palette and mode come back with Standard.",
+  "@customize-contrast-windows": {
+    "description": "Customize › Colors › Contrast: the note on Windows while its high contrast theme's colors are drawn. Standard is a choice beside it."
+  },
+  "customize-contrast-system-high": "High now: the system asks for more contrast, so text, borders and grays are stronger and glass is off.",
+  "@customize-contrast-system-high": {
+    "description": "Customize › Colors › Contrast: the note under System while the system asks for more contrast."
+  },
+  "customize-contrast-system-standard": "Standard now; switches to high when the system asks for more contrast.",
+  "@customize-contrast-system-standard": {
+    "description": "Customize › Colors › Contrast: the note under System while the system does not ask for more contrast."
+  },
+  "customize-contrast-standard": "The usual grays, whatever the system asks for.",
+  "@customize-contrast-standard": {
+    "description": "Customize › Colors › Contrast: the note under Standard."
+  },
+  "customize-contrast-high": "Stronger text, borders and grays, and no glass, whatever the system asks for.",
+  "@customize-contrast-high": {
+    "description": "Customize › Colors › Contrast: the note under High."
+  },
+  "customize-text-size": "Text size",
+  "@customize-text-size": {
+    "description": "Customize › Shape: the choice of text size."
+  },
+  "customize-glass": "Glass",
+  "@customize-glass": {
+    "description": "Customize › Shape: the switch for a see-through window and sidebar."
+  },
+  "customize-glass-off-high-contrast": "Off while high contrast is on.",
+  "@customize-glass-off-high-contrast": {
+    "description": "Customize › Shape › Glass: the note while high contrast keeps glass off."
+  },
+  "customize-glass-hint": "See-through window and sidebar; the compositor blurs what is behind.",
+  "@customize-glass-hint": {
+    "description": "Customize › Shape › Glass: what the switch does."
+  },
+  "customize-corners": "Corners",
+  "@customize-corners": {
+    "description": "Customize › Shape: the slider and presets for how round corners are."
+  },
+  "customize-spacing": "Spacing",
+  "@customize-spacing": {
+    "description": "Customize › Shape: the slider and presets for the space between things."
+  },
+  "customize-window-gap": "Window gap",
+  "@customize-window-gap": {
+    "description": "Customize › Shape: the slider and presets for the gap around the window's cards."
+  },
+  "customize-start-from": "Start from",
+  "@customize-start-from": {
+    "description": "Customize › Sidebar: the heading over the sidebar's preset layouts."
+  },
+  "customize-arranged-by-you": "Arranged by you",
+  "@customize-arranged-by-you": {
+    "description": "Customize › Sidebar: the note beside Start from when the layout is no preset."
+  },
+  "customize-style": "Style",
+  "@customize-style": {
+    "description": "Customize › Sidebar: the choice of Card, Flush or Floating."
+  },
+  "customize-rows": "Rows",
+  "@customize-rows": {
+    "description": "Customize › Sidebar: the choice of how tall its rows are."
+  },
+  "customize-width": "Width",
+  "@customize-width": {
+    "description": "Customize › Sidebar: the slider for its width."
+  },
+  "customize-side": "Side",
+  "@customize-side": {
+    "description": "Customize › Sidebar: the choice of left or right."
+  },
+  "customize-when-hidden": "When hidden",
+  "@customize-when-hidden": {
+    "description": "Customize › Sidebar: the choice of what the sidebar does when hidden. Ctrl+B, which hides it, shows beside it."
+  },
+  "customize-preview-title": "See it on every component",
+  "@customize-preview-title": {
+    "description": "Customize › Colors and Shape: the title of the card at the foot that leads to the Design system tab."
+  },
+  "customize-preview-live": "Live",
+  "@customize-preview-live": {
+    "description": "Customize › Colors and Shape: a small label in capitals on that card, since its colors follow the choices."
+  },
+  "customize-open-design-system": "Open Design system",
+  "@customize-open-design-system": {
+    "description": "Customize: the button that opens the Design system tab, which shows every component."
+  },
+  "customize-reset-colors": "Reset colors",
+  "@customize-reset-colors": {
+    "description": "Customize › Colors: the footer button that puts the colors back as they came."
+  },
+  "customize-reset-shape": "Reset shape",
+  "@customize-reset-shape": {
+    "description": "Customize › Shape: the footer button that puts the shape back as it came."
+  },
+  "customize-reset-sidebar": "Reset sidebar",
+  "@customize-reset-sidebar": {
+    "description": "Customize › Sidebar: the footer button that puts the sidebar back as it came."
+  },
+  "customize-export": "Export…",
+  "@customize-export": {
+    "description": "Customize: the footer button that opens the Export card."
+  },
+  "customize-export-tip": "Copy the colors, shape or sidebar as one line to share",
+  "@customize-export-tip": {
+    "description": "Customize: the tooltip of the Export button."
+  },
+  "customize-summary-corners": "{preset} corners",
+  "@customize-summary-corners": {
+    "description": "Settings › Appearance and Customize › Export: part of the shape's summary. {preset} is a preset's name such as Round or Sharp."
+  },
+  "customize-summary-corners-percent": "{percent}% corners",
+  "@customize-summary-corners-percent": {
+    "description": "Settings › Appearance and Customize › Export: part of the shape's summary when the corners sit on no preset. {percent} is a whole number."
+  },
+  "customize-summary-spacing": "{preset} spacing",
+  "@customize-summary-spacing": {
+    "description": "Settings › Appearance and Customize › Export: part of the shape's summary. {preset} is a preset's name such as Compact or Roomy."
+  },
+  "customize-summary-spacing-percent": "{percent}% spacing",
+  "@customize-summary-spacing-percent": {
+    "description": "Settings › Appearance and Customize › Export: part of the shape's summary when the spacing sits on no preset. {percent} is a whole number."
+  },
+  "customize-summary-shape": "{corners} · {spacing} · {gap} px gap",
+  "@customize-summary-shape": {
+    "description": "Settings › Appearance and Customize › Export: the shape's summary, such as Round corners · Default spacing · 8 px gap. {gap} is a whole number of pixels."
+  },
+  "customize-summary-high-contrast": "High contrast",
+  "@customize-summary-high-contrast": {
+    "description": "Settings › Appearance: in the colors' summary, in place of the grays while high contrast is on."
+  },
+  "customize-summary-grays": "{grays} grays",
+  "@customize-summary-grays": {
+    "description": "Settings › Appearance: in the colors' summary. {grays} is the name of the grays, such as Neutral."
+  },
+  "customize-summary-left": "left",
+  "@customize-summary-left": {
+    "description": "Settings › Appearance: in the sidebar's summary, the side it is on, lower case in English."
+  },
+  "customize-summary-right": "right",
+  "@customize-summary-right": {
+    "description": "Settings › Appearance: in the sidebar's summary, the side it is on, lower case in English."
+  },
+  "customize-summary-sidebar": "{style}, {side} · {count, plural, one {# piece} other {# pieces}}",
+  "@customize-summary-sidebar": {
+    "description": "Settings › Appearance: the sidebar's summary, such as Card, left · 9 pieces. {style} is its style's name; {side} is left or right."
+  },
+  "usage-window-resets": "resets {when}",
+  "@usage-window-resets": {
+    "description": "Usage tab and the sidebar's usage card: when a plan limit's window starts over. {when} is a time such as \"in 2h 25m\" or a date such as \"Nov 8\"."
+  },
+  "usage-window-not-started": "not started",
+  "@usage-window-not-started": {
+    "description": "Usage tab and the sidebar's usage card: a plan limit's window that has not started counting yet."
+  },
+  "usage-window-short-five-hour": "5h",
+  "@usage-window-short-five-hour": {
+    "description": "Sidebar › usage card: the short name of the 5-hour plan limit, where rows are narrow. Keep it to two or three characters."
+  },
+  "usage-window-short-week": "Week",
+  "@usage-window-short-week": {
+    "description": "Sidebar › usage card: the short name of the weekly plan limit, where rows are narrow."
+  },
+  "usage-window-short-month": "Month",
+  "@usage-window-short-month": {
+    "description": "Sidebar › usage card: the short name of the monthly plan limit, where rows are narrow."
+  },
+  "usage-window-short-day": "Day",
+  "@usage-window-short-day": {
+    "description": "Sidebar › usage card: the short name of the daily plan limit, where rows are narrow."
+  },
+  "usage-rail": "Plan usage",
+  "@usage-rail": {
+    "description": "Sidebar › usage line: its tooltip, and its screen reader name when no limit is known."
+  },
+  "usage-rail-name": "Plan usage, {window} {percent}%",
+  "@usage-rail-name": {
+    "description": "Sidebar › usage line: its screen reader name. {window} is a limit's short name such as 5h or Week; {percent} is how much of it is used, a whole number."
+  },
+  "usage-rail-droid-core": "Droid · Core",
+  "@usage-rail-droid-core": {
+    "description": "Sidebar › usage card: the heading of Droid's limits while it runs on its Core pool. Droid is an agent's name; Core is Factory's name for the pool."
+  },
+  "usage-rail-droid-extra": "Droid · Extra",
+  "@usage-rail-droid-extra": {
+    "description": "Sidebar › usage card: the heading of Droid's limits while it runs on extra usage, paid beyond the plan. Droid is an agent's name."
+  },
+  "usage-rail-droid-blocked": "Droid · limit reached",
+  "@usage-rail-droid-blocked": {
+    "description": "Sidebar › usage card: the heading of Droid's limits once its plan limit is reached. Droid is an agent's name."
+  },
+  "usage-rail-all-hidden": "All providers hidden here",
+  "@usage-rail-all-hidden": {
+    "description": "Sidebar › usage card: shown when every provider is hidden from the card in its menu."
+  },
+  "usage-finding-plugin-unused": "The {plugin} plugin was never used (~{tokens} tokens a message)",
+  "@usage-finding-plugin-unused": {
+    "description": "Usage › Where tokens go: a finding about a Claude Code plugin none of whose skills or servers were called. {plugin} is its name; {tokens} is a rounded count such as 12k. Also listed by `arakun usage where`."
+  },
+  "usage-finding-plugin-unused-fix": "Turn off the {plugin} plugin if you don't need it.",
+  "@usage-finding-plugin-unused-fix": {
+    "description": "Usage › Where tokens go: the suggestion under an unused plugin's finding. {plugin} is its name."
+  },
+  "usage-finding-server-unused": "The {server} server was never called (~{tokens} tokens a message)",
+  "@usage-finding-server-unused": {
+    "description": "Usage › Where tokens go: a finding about an MCP server Claude Code never called. {server} is its name; {tokens} is a rounded count such as 12k."
+  },
+  "usage-finding-server-unused-fix": "Turn off the {server} server if you don't need it.",
+  "@usage-finding-server-unused-fix": {
+    "description": "Usage › Where tokens go: the suggestion under an unused MCP server's finding. {server} is its name."
+  },
+  "usage-finding-skills-unused": "{count, plural, one {# skill was never called} other {# skills were never called}} (~{tokens} tokens a message)",
+  "@usage-finding-skills-unused": {
+    "description": "Usage › Where tokens go: a finding about Claude Code skills that were never called. {tokens} is a rounded count such as 12k."
+  },
+  "usage-finding-skills-unused-fix": "Remove the ones you don't need: {names}.",
+  "@usage-finding-skills-unused-fix": {
+    "description": "Usage › Where tokens go: the suggestion under unused skills. {names} is a comma-separated list of skill names."
+  },
+  "usage-finding-skills-unused-fix-more": "Remove the ones you don't need: {names} and {count} more.",
+  "@usage-finding-skills-unused-fix-more": {
+    "description": "Usage › Where tokens go: the suggestion under unused skills when there are more than five. {names} is a comma-separated list of the first five names; {count} is how many more there are."
+  },
+  "usage-finding-file-large": "{file} is ~{tokens} tokens, sent with every message",
+  "@usage-finding-file-large": {
+    "description": "Usage › Where tokens go: a finding about a long instructions file such as CLAUDE.md. {file} is its path; {tokens} is a rounded count such as 12k."
+  },
+  "usage-finding-file-large-fix": "Split it: keep what every task needs, and move the rest to files the agent reads when it needs them.",
+  "@usage-finding-file-large-fix": {
+    "description": "Usage › Where tokens go: the suggestion under a long instructions file."
+  },
+  "usage-finding-hooks": "Hooks add ~{tokens} tokens to each session's context",
+  "@usage-finding-hooks": {
+    "description": "Usage › Where tokens go: a finding about what Claude Code hooks add to the context. {tokens} is a rounded count such as 12k."
+  },
+  "usage-finding-hooks-fix": "Check which plugin's hook adds it, and turn that plugin off if you don't need it.",
+  "@usage-finding-hooks-fix": {
+    "description": "Usage › Where tokens go: the suggestion under the hooks finding."
+  },
+  "usage-finding-tool-noisy": "{tool} results put ~{tokens} tokens in the context ({count, plural, one {# call} other {# calls}})",
+  "@usage-finding-tool-noisy": {
+    "description": "Usage › Where tokens go: a finding about a tool whose results fill the context. {tool} is the tool's name, such as bash git or Read; {tokens} is a rounded count such as 12k."
+  },
+  "usage-finding-tool-noisy-fix-bash": "Ask for less output: quieter flags, a filter, or arakun shrink.",
+  "@usage-finding-tool-noisy-fix-bash": {
+    "description": "Usage › Where tokens go: the suggestion under a noisy shell command. Keep `arakun shrink`: it is a command."
+  },
+  "usage-finding-tool-noisy-fix": "Ask for less at a time: a narrower search or a range of lines.",
+  "@usage-finding-tool-noisy-fix": {
+    "description": "Usage › Where tokens go: the suggestion under a noisy tool other than the shell."
+  },
+  "usage-finding-past-half": "{past} of {count, plural, one {# session} other {# sessions}} used more than half their context",
+  "@usage-finding-past-half": {
+    "description": "Usage › Where tokens go: a finding about sessions that ran long. {past} is how many went past half their context window."
+  },
+  "usage-finding-past-half-fix": "Start a new session for a new task: every message reads the whole context again.",
+  "@usage-finding-past-half-fix": {
+    "description": "Usage › Where tokens go: the suggestion under the long sessions finding."
+  },
+  "usage-range-days": "{count, plural, one {# day} other {# days}}",
+  "@usage-range-days": {
+    "description": "Usage tab: a choice of how many days the tab covers: 7, 30 or 90."
+  },
+  "usage-date-range": "{from} to {to}",
+  "@usage-date-range": {
+    "description": "Usage tab: under the title, the dates the tab covers, such as Nov 3 to Dec 2."
+  },
+  "usage-proxy-key-placeholder": "Management key",
+  "@usage-proxy-key-placeholder": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the placeholder of the field for the proxy's management key."
+  },
+  "usage-proxy-address-placeholder": "Address, e.g. 127.0.0.1:8317",
+  "@usage-proxy-address-placeholder": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the placeholder of the field for the proxy's address. Keep 127.0.0.1:8317 as is."
+  },
+  "usage-proxy-add": "Add CLIProxyAPI",
+  "@usage-proxy-add": {
+    "description": "Usage › Plan limits: the button that opens the form to add a CLIProxyAPI proxy. CLIProxyAPI is a product name."
+  },
+  "usage-proxy-add-hint": "Add the address and management key of a CLIProxyAPI to see the 5-hour and weekly limits of the Claude and Codex accounts behind it.",
+  "@usage-proxy-add-hint": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the line above the form that adds a proxy."
+  },
+  "usage-proxy-no-accounts": "CLIProxyAPI has no Claude or Codex accounts signed in.",
+  "@usage-proxy-no-accounts": {
+    "description": "Usage › Plan limits › CLIProxyAPI: shown when the proxy answers but has no accounts."
+  },
+  "usage-proxy-typed-needs-key": "CLIProxyAPI at {host}. Add its management key to see each account's 5-hour and weekly limits.",
+  "@usage-proxy-typed-needs-key": {
+    "description": "Usage › Plan limits › CLIProxyAPI: shown when a proxy address was typed in but it has no key yet. {host} is its address, such as 127.0.0.1:8317."
+  },
+  "usage-proxy-found-needs-key": "Claude Code runs on {host}. If that is CLIProxyAPI, add its management key to see each account's 5-hour and weekly limits.",
+  "@usage-proxy-found-needs-key": {
+    "description": "Usage › Plan limits › CLIProxyAPI: shown when Claude Code's endpoint may be a proxy that has no key yet. {host} is the endpoint's address."
+  },
+  "usage-proxy-refresh": "Refresh",
+  "@usage-proxy-refresh": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the button that reads the proxy's accounts again."
+  },
+  "usage-proxy-change-key": "Change key",
+  "@usage-proxy-change-key": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the button that opens the field to replace the management key."
+  },
+  "usage-proxy-cancel": "Cancel",
+  "@usage-proxy-cancel": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the button that closes the key field without saving."
+  },
+  "usage-proxy-forget-key": "Forget key",
+  "@usage-proxy-forget-key": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the button that deletes the saved management key."
+  },
+  "usage-proxy-change-address": "Change address",
+  "@usage-proxy-change-address": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the button that opens the field to change the proxy's address."
+  },
+  "usage-proxy-forget-address": "Forget address",
+  "@usage-proxy-forget-address": {
+    "description": "Usage › Plan limits › CLIProxyAPI: the button that deletes the proxy address typed in earlier."
+  },
+  "usage-proxy-cooling-until": "Cooling down, back {when}",
+  "@usage-proxy-cooling-until": {
+    "description": "Usage › Plan limits › CLIProxyAPI › an account: the proxy rests this account after a limit. {when} says when it is back, such as \"in 2h 5m\" or \"at 14:30\"."
+  },
+  "usage-proxy-cooling": "Cooling down",
+  "@usage-proxy-cooling": {
+    "description": "Usage › Plan limits › CLIProxyAPI › an account: the proxy rests this account after a limit, with no time given."
+  },
+  "usage-proxy-signed-out": "Signed out on the proxy. Sign in to this account there again.",
+  "@usage-proxy-signed-out": {
+    "description": "Usage › Plan limits › CLIProxyAPI › an account: its sign-in on the proxy ran out."
+  },
+  "usage-proxy-no-windows": "No windows reported.",
+  "@usage-proxy-no-windows": {
+    "description": "Usage › Plan limits › CLIProxyAPI › an account: the proxy gave no usage windows for it."
+  },
+  "usage-fix-stopped": "It stopped before it finished. Applied fixes below shows what changed.",
+  "@usage-fix-stopped": {
+    "description": "Usage › Where tokens go: a fix was cut off part way. \"Applied fixes\" is the list below; use the same words as usage-fixes-applied."
+  },
+  "usage-claude-plan-runs-on": "{plan} · runs on {access}",
+  "@usage-claude-plan-runs-on": {
+    "description": "Usage › Plan limits › Claude Code: the line beside its name. {plan} is the claude.ai plan, such as Max 20x; {access} is what Claude Code runs on, such as Bedrock or an API key."
+  },
+  "usage-extra-of": "of {limit}",
+  "@usage-extra-of": {
+    "description": "Usage › Plan limits › Claude Code › Extra usage: the detail after the bar when a monthly cap is set. {limit} is the cap, such as $50.00. Reads as \"[spent] of $50.00\"."
+  },
+  "usage-extra-this-month": "{spent} this month",
+  "@usage-extra-this-month": {
+    "description": "Usage › Plan limits › Claude Code › Extra usage: the detail after the bar when no cap is set. {spent} is the amount, such as $12.40."
+  },
+  "usage-extra-usage": "Extra usage",
+  "@usage-extra-usage": {
+    "description": "Usage › Plan limits › Claude Code: the name of the bar for paid usage past the plan's limits."
+  },
+  "usage-claude-no-plan": "Claude Code runs on an API key or another endpoint, which has no claude.ai plan limits. Sign in to see a plan's 5-hour and weekly limits.",
+  "@usage-claude-no-plan": {
+    "description": "Usage › Plan limits › Claude Code: shown when Claude Code uses an API key or a gateway rather than a claude.ai plan."
+  },
+  "usage-claude-sign-in-hint": "Sign in with your claude.ai account to see your 5-hour and weekly limits.",
+  "@usage-claude-sign-in-hint": {
+    "description": "Usage › Plan limits › Claude Code: shown when no claude.ai account is signed in."
+  },
+  "usage-sign-in": "Sign in",
+  "@usage-sign-in": {
+    "description": "Usage › Plan limits › Claude Code: the button that signs in to claude.ai."
+  },
+  "usage-seat-live-sessions": "{count, plural, =0 {No live sessions} one {# live session} other {# live sessions}}",
+  "@usage-seat-live-sessions": {
+    "description": "Usage › Plan limits › Claude seats: how many running sessions use this seat."
+  },
+  "usage-seat-read-failed": "Couldn't read it: {error}",
+  "@usage-seat-read-failed": {
+    "description": "Usage › Plan limits › Claude seats: reading a seat's usage failed. {error} is the reason."
+  },
+  "usage-seat-not-read": "Not read yet.",
+  "@usage-seat-not-read": {
+    "description": "Usage › Plan limits › Claude seats: a seat whose usage has not been read yet."
+  },
+  "usage-seat-refresh-failed": "Couldn't refresh it: {error}",
+  "@usage-seat-refresh-failed": {
+    "description": "Usage › Plan limits › Claude seats: reading again failed; the windows above are from the last good read. {error} is the reason."
+  },
+  "usage-seats-title": "Claude seats",
+  "@usage-seats-title": {
+    "description": "Usage › Plan limits: the title of the block of saved Claude accounts (seats) and their limits."
+  },
+  "usage-seats-live": "{count} live",
+  "@usage-seats-live": {
+    "description": "Usage › Plan limits › Claude seats: beside the title, how many sessions are running over all seats."
+  },
+  "usage-go-no-windows": "No usage windows reported yet.",
+  "@usage-go-no-windows": {
+    "description": "Usage › Plan limits › OpenCode Go: its endpoint gave no usage windows yet."
+  },
+  "usage-droid-extra-balance": "Extra usage balance",
+  "@usage-droid-extra-balance": {
+    "description": "Usage › Plan limits › Droid: the name of the row with the money left for usage past the plan."
+  },
+  "usage-reading": "Reading usage…",
+  "@usage-reading": {
+    "description": "Usage › Plan limits › Droid: shown while Factory's usage is being read."
+  },
+  "usage-droid-connect-hint": "Sign in to droid, or connect a Factory API key, to see Droid's plan limits.",
+  "@usage-droid-connect-hint": {
+    "description": "Usage › Plan limits › Droid: the first line of the form shown with no key. droid is the command; Factory is the company."
+  },
+  "usage-droid-key-hint": "Create a key in Factory under Settings → API Keys, then paste it here. Arakun keeps it in the system keyring and only reads usage with it; droid keeps its own login.",
+  "@usage-droid-key-hint": {
+    "description": "Usage › Plan limits › Droid: the second line of the form. Settings → API Keys is the path in Factory's site, in its words."
+  },
+  "usage-droid-open-keys": "Open API Keys page",
+  "@usage-droid-open-keys": {
+    "description": "Usage › Plan limits › Droid: the button that opens Factory's API Keys page in the browser."
+  },
+  "usage-droid-read-env": "Key from FACTORY_API_KEY · read {ago}",
+  "@usage-droid-read-env": {
+    "description": "Usage › Plan limits › Droid: where the key comes from and when usage was read. Keep FACTORY_API_KEY, the name of an environment variable. {ago} is how long ago, such as \"2m ago\"."
+  },
+  "usage-droid-read-login": "From droid's login · read {ago}",
+  "@usage-droid-read-login": {
+    "description": "Usage › Plan limits › Droid: usage was read with droid's own sign-in. {ago} is how long ago, such as \"2m ago\"."
+  },
+  "usage-droid-read": "Read {ago}",
+  "@usage-droid-read": {
+    "description": "Usage › Plan limits › Droid: when usage was read. {ago} is how long ago, such as \"2m ago\"."
+  },
+  "usage-droid-page": "Usage page",
+  "@usage-droid-page": {
+    "description": "Usage › Plan limits › Droid: the button that opens Factory's own usage page in the browser."
+  },
+  "usage-chart-no-usage": "No usage",
+  "@usage-chart-no-usage": {
+    "description": "Usage › Daily chart: the note of a day with no usage, shown when the pointer is over it."
+  },
+  "usage-chart-tokens-credits": "{tokens} tokens · {credits} credits",
+  "@usage-chart-tokens-credits": {
+    "description": "Usage › Daily chart: the note of a day, shown when the pointer is over it. {tokens} and {credits} are short numbers, such as 4.1M and 450k."
+  },
+  "usage-chart-tokens": "{tokens} tokens",
+  "@usage-chart-tokens": {
+    "description": "Usage › Daily chart: the note of a day, shown when the pointer is over it. {tokens} is a short number, such as 4.1M."
+  },
+  "usage-chart-api-prices": "{cost} at API prices",
+  "@usage-chart-api-prices": {
+    "description": "Usage › Daily chart: the note of a day when the chart shows tokens. {cost} is an amount, such as $12.40."
+  },
+  "usage-window-five-hour": "5-hour limit",
+  "@usage-window-five-hour": {
+    "description": "Usage › Plan limits: the name of a plan's 5-hour usage window."
+  },
+  "usage-window-weekly": "Weekly limit",
+  "@usage-window-weekly": {
+    "description": "Usage › Plan limits: the name of a plan's weekly usage window."
+  },
+  "usage-window-daily": "Daily limit",
+  "@usage-window-daily": {
+    "description": "Usage › Plan limits: the name of a plan's daily usage window."
+  },
+  "usage-window-monthly": "Monthly limit",
+  "@usage-window-monthly": {
+    "description": "Usage › Plan limits: the name of a plan's monthly usage window."
+  },
+  "usage-window-weekly-model": "Weekly · {model}",
+  "@usage-window-weekly-model": {
+    "description": "Usage › Plan limits: the name of a weekly window that limits one model. {model} is its name, such as Opus."
+  },
+  "usage-window-five-hour-model": "5-hour · {model}",
+  "@usage-window-five-hour-model": {
+    "description": "Usage › Plan limits: the name of a 5-hour window that limits one model. {model} is its name, such as GPT-5.3-Codex-Spark."
+  },
+  "usage-not-active": "Not active: {windows}",
+  "@usage-not-active": {
+    "description": "Usage › Plan limits: one quiet line for the usage windows not running now. {windows} is their names, separated by commas."
+  },
+  "usage-loading-history": "Reading agent usage history…",
+  "@usage-loading-history": {
+    "description": "Usage: shown while the agents' logs are read."
+  },
+  "usage-trend-vs-previous": "{count, plural, one {vs previous day} other {vs previous # days}}",
+  "@usage-trend-vs-previous": {
+    "description": "Usage › Raw token cost: after the change in percent, what it compares with, such as \"↑ 12% vs previous 7 days\"."
+  },
+  "usage-per-active-day": "{value}/active day",
+  "@usage-per-active-day": {
+    "description": "Usage: an amount or a token count per day with usage, such as \"$4.10/active day\" or \"1.2M/active day\"."
+  },
+  "usage-raw-cost": "Raw token cost",
+  "@usage-raw-cost": {
+    "description": "Usage: the label over the big amount, what the range's tokens cost at API prices. Shown in capitals."
+  },
+  "usage-raw-cost-note-billed": "* at full API rate; a key or endpoint may bill it",
+  "@usage-raw-cost-note-billed": {
+    "description": "Usage › Raw token cost: the footnote for the * after the amount, when an API key or another endpoint may bill these tokens."
+  },
+  "usage-raw-cost-note-plan": "* if billed at full API rate; your plans don't charge it",
+  "@usage-raw-cost-note-plan": {
+    "description": "Usage › Raw token cost: the footnote for the * after the amount, when the tokens are covered by a plan."
+  },
+  "usage-empty-range": "Nothing in this range yet.",
+  "@usage-empty-range": {
+    "description": "Usage: shown under the cost when no agent has usage in the range picked."
+  },
+  "usage-legend-filter": "Show only this agent; click again for all",
+  "@usage-legend-filter": {
+    "description": "Usage › Daily chart: the tooltip of an agent in the legend."
+  },
+  "usage-daily-cost": "Daily cost",
+  "@usage-daily-cost": {
+    "description": "Usage: the title of the chart when it shows cost per day."
+  },
+  "usage-daily-tokens": "Daily tokens",
+  "@usage-daily-tokens": {
+    "description": "Usage: the title of the chart when it shows tokens per day."
+  },
+  "usage-stat-processed": "Processed tokens",
+  "@usage-stat-processed": {
+    "description": "Usage › stats: the name of the total tokens."
+  },
+  "usage-stat-cached": "Cached input",
+  "@usage-stat-cached": {
+    "description": "Usage › stats: the name of the input tokens read from the cache."
+  },
+  "usage-stat-cached-share": "{share} of input",
+  "@usage-stat-cached-share": {
+    "description": "Usage › stats › Cached input: the share of input read from the cache. {share} is a percent, such as 94.7%."
+  },
+  "usage-stat-uncached": "Uncached input",
+  "@usage-stat-uncached": {
+    "description": "Usage › stats: the name of the input tokens not read from the cache."
+  },
+  "usage-stat-cache-writes": "{writes} cache writes",
+  "@usage-stat-cache-writes": {
+    "description": "Usage › stats › Uncached input: how many tokens were written to the cache. {writes} is a short number, such as 1.2M."
+  },
+  "usage-stat-sessions-days": "{sessions, plural, one {# session} other {# sessions}} · {days, plural, one {# day} other {# days}}",
+  "@usage-stat-sessions-days": {
+    "description": "Usage › stats › Output: how many sessions and days with usage the range has."
+  },
+  "usage-stat-savings": "Cache savings",
+  "@usage-stat-savings": {
+    "description": "Usage › stats and Cost quality: what the cache saved, at API prices."
+  },
+  "usage-stat-savings-times": "{times}× the raw cost",
+  "@usage-stat-savings-times": {
+    "description": "Usage › stats › Cache savings: the savings compared with the raw cost. {times} is a number with one decimal, such as 6.0."
+  },
+  "usage-show-less": "Show less",
+  "@usage-show-less": {
+    "description": "Usage: the link under a long list that folds it back."
+  },
+  "usage-show-more": "Show {count} more",
+  "@usage-show-more": {
+    "description": "Usage: the link under a long list that shows the rest. {count} is how many rows are hidden."
+  },
+  "usage-plan-limits": "Plan limits",
+  "@usage-plan-limits": {
+    "description": "Usage: the title of the column with each plan's usage windows."
+  },
+  "usage-cost-quality": "Cost quality",
+  "@usage-cost-quality": {
+    "description": "Usage: the title of the block that says how much of the cost is known."
+  },
+  "usage-model-priced": "Model priced",
+  "@usage-model-priced": {
+    "description": "Usage › Cost quality: the share of tokens whose model has a known price."
+  },
+  "usage-droid-credits": "Droid credits",
+  "@usage-droid-credits": {
+    "description": "Usage › Cost quality: the Droid credits used in the range."
+  },
+  "usage-where-title": "Where tokens go",
+  "@usage-where-title": {
+    "description": "Usage: the title of the block that finds what fills Claude Code's context."
+  },
+  "usage-where-subtitle": "Claude Code · estimates from the transcripts on this computer",
+  "@usage-where-subtitle": {
+    "description": "Usage › Where tokens go: the line beside the title."
+  },
+  "usage-where-reading": "Reading Claude Code transcripts…",
+  "@usage-where-reading": {
+    "description": "Usage › Where tokens go: shown while the transcripts are read."
+  },
+  "usage-where-no-sessions": "No Claude Code sessions in this range.",
+  "@usage-where-no-sessions": {
+    "description": "Usage › Where tokens go: shown when the range has no Claude Code sessions."
+  },
+  "usage-where-first-message": "First message ~{tokens} in {project}",
+  "@usage-where-first-message": {
+    "description": "Usage › Where tokens go: how large the first message is in the busiest project. {tokens} is a short number, such as 18k; {project} is the project's name."
+  },
+  "usage-where-past-half": "{past} of {count, plural, one {# session} other {# sessions}} past half their context",
+  "@usage-where-past-half": {
+    "description": "Usage › Where tokens go: how many sessions filled more than half of their context window. {past} is a number."
+  },
+  "usage-where-noisiest": "Noisiest tool results: {tool} ~{tokens}",
+  "@usage-where-noisiest": {
+    "description": "Usage › Where tokens go: the tool whose results put the most tokens in the context. {tool} is its name, such as Bash; {tokens} is a short number."
+  },
+  "usage-where-nothing": "Nothing stands out to fix.",
+  "@usage-where-nothing": {
+    "description": "Usage › Where tokens go: shown when no finding is worth fixing."
+  },
+  "usage-where-open-file": "Open file",
+  "@usage-where-open-file": {
+    "description": "Usage › Where tokens go › a finding: the button that opens the file it is about."
+  },
+  "usage-where-open-plugins": "Plugins",
+  "@usage-where-open-plugins": {
+    "description": "Usage › Where tokens go › a finding: the button that opens the plugins."
+  },
+  "usage-where-open-servers": "MCP servers",
+  "@usage-where-open-servers": {
+    "description": "Usage › Where tokens go › a finding: the button that opens the MCP servers."
+  },
+  "usage-where-open-skills": "Skills",
+  "@usage-where-open-skills": {
+    "description": "Usage › Where tokens go › a finding: the button that opens the skills."
+  },
+  "usage-fix-turning-on": "Turning on…",
+  "@usage-fix-turning-on": {
+    "description": "Usage › Where tokens go: shown while an applied fix is undone."
+  },
+  "usage-fix-turning-off": "Turning off…",
+  "@usage-fix-turning-off": {
+    "description": "Usage › Where tokens go: shown while a fix is applied."
+  },
+  "usage-fix-turned-off": "Turned off",
+  "@usage-fix-turned-off": {
+    "description": "Usage › Where tokens go › a finding: shown once its fix is applied."
+  },
+  "usage-fix-undo": "Undo",
+  "@usage-fix-undo": {
+    "description": "Usage › Where tokens go: the button that undoes an applied fix."
+  },
+  "usage-fix-reach-project": "In this project",
+  "@usage-fix-reach-project": {
+    "description": "Usage › Where tokens go › confirm: the choice to turn a server off only in this project."
+  },
+  "usage-fix-reach-everywhere": "Everywhere",
+  "@usage-fix-reach-everywhere": {
+    "description": "Usage › Where tokens go › confirm: the choice to turn a server off in every project."
+  },
+  "usage-fix-checking-skills": "Checking where each skill lives…",
+  "@usage-fix-checking-skills": {
+    "description": "Usage › Where tokens go › confirm: shown while Arakun finds each skill's folder."
+  },
+  "usage-fix-cancel": "Cancel",
+  "@usage-fix-cancel": {
+    "description": "Usage › Where tokens go › confirm: the button that closes it without changing anything."
+  },
+  "usage-fix-turned-off-on": "Turned off {date}",
+  "@usage-fix-turned-off-on": {
+    "description": "Usage › Applied fixes: when a fix was applied. {date} is a short date, such as Oct 31."
+  },
+  "usage-fix-left-on": "{name} left on: {why}",
+  "@usage-fix-left-on": {
+    "description": "Usage › Applied fixes: a skill the fix could not move. {name} is the skill; {why} is the reason."
+  },
+  "usage-fixes-applied": "Applied fixes",
+  "@usage-fixes-applied": {
+    "description": "Usage › Where tokens go: the title of the list of fixes applied, each with Undo."
+  },
+  "usage-fix-after": "Running sessions keep what they loaded; new ones start lighter.",
+  "@usage-fix-after": {
+    "description": "Usage › Where tokens go: said once a fix is applied, and beside the Applied fixes title."
+  },
+  "usage-fix-record-plugin": "The {plugin} plugin, everywhere",
+  "@usage-fix-record-plugin": {
+    "description": "Usage › Applied fixes: what a fix turned off. {plugin} is the plugin's short name, such as posthog."
+  },
+  "usage-fix-record-server-in": "The {name} server, in {place}",
+  "@usage-fix-record-server-in": {
+    "description": "Usage › Applied fixes: what a fix turned off. {name} is the MCP server; {place} is where, such as \"arakun (and all its environments)\"."
+  },
+  "usage-fix-record-plugin-server": "The {plugin} plugin, everywhere, for its {name} server",
+  "@usage-fix-record-plugin-server": {
+    "description": "Usage › Applied fixes: a fix that turned a whole plugin off for one of its MCP servers. {plugin} is the plugin; {name} is the server."
+  },
+  "usage-fix-record-server": "The {name} server, everywhere",
+  "@usage-fix-record-server": {
+    "description": "Usage › Applied fixes: what a fix turned off. {name} is the MCP server."
+  },
+  "usage-fix-record-skills": "{count, plural, one {Skill: {names}} other {Skills: {names}}}",
+  "@usage-fix-record-skills": {
+    "description": "Usage › Applied fixes: the skills a fix turned off. {names} is their names, separated by commas."
+  },
+  "usage-fix-record-nothing": "Nothing",
+  "@usage-fix-record-nothing": {
+    "description": "Usage › Applied fixes: a fix that turned nothing off."
+  },
+  "usage-fix-in-project": "{project} (and all its environments)",
+  "@usage-fix-in-project": {
+    "description": "Usage › Where tokens go: where a server fix \"In this project\" applies. {project} is the project's name."
+  },
+  "usage-fix-scope-user": "{count, plural, one {# is yours and turns off in every project} other {# are yours and turn off in every project}}",
+  "@usage-fix-scope-user": {
+    "description": "Usage › Where tokens go › confirm: how many of the skills are the user's own. Joined to the other parts with semicolons after \"Of these,\"."
+  },
+  "usage-fix-scope-project": "{count, plural, one {# is only in {project}} other {# are only in {project}}}",
+  "@usage-fix-scope-project": {
+    "description": "Usage › Where tokens go › confirm: how many of the skills belong to one project. {project} is its name. Joined to the other parts with semicolons after \"Of these,\"."
+  },
+  "usage-fix-scope-plugin": "{count, plural, one {# comes from a plugin (turn the plugin off instead)} other {# come from plugins (turn the plugin off instead)}}",
+  "@usage-fix-scope-plugin": {
+    "description": "Usage › Where tokens go › confirm: how many of the skills come with a plugin. Joined to the other parts with semicolons after \"Of these,\"."
+  },
+  "usage-fix-scope-unknown": "{count, plural, one {# is built into Claude Code or not found, and stays on} other {# are built into Claude Code or not found, and stay on}}",
+  "@usage-fix-scope-unknown": {
+    "description": "Usage › Where tokens go › confirm: how many of the skills Arakun can't move. Joined to the other parts with semicolons after \"Of these,\"."
+  },
+  "usage-fix-plugin-off": "Turn off plugin",
+  "@usage-fix-plugin-off": {
+    "description": "Usage › Where tokens go › a finding: the button that turns a plugin off."
+  },
+  "usage-fix-server-off": "Turn off server",
+  "@usage-fix-server-off": {
+    "description": "Usage › Where tokens go › a finding: the button that turns an MCP server off."
+  },
+  "usage-fix-skills-off": "{count, plural, one {Turn off # skill} other {Turn off # skills}}",
+  "@usage-fix-skills-off": {
+    "description": "Usage › Where tokens go › a finding: the button that turns skills off."
+  },
+  "usage-fix-back": "New sessions start without it; Undo brings it back.",
+  "@usage-fix-back": {
+    "description": "Usage › Where tokens go › confirm: the last sentence of a plugin or server fix. Undo is the button's name."
+  },
+  "usage-fix-confirm-plugin": "Claude Code stops loading the {plugin} plugin, with its skills and servers, in every project.",
+  "@usage-fix-confirm-plugin": {
+    "description": "Usage › Where tokens go › confirm: what turning a plugin off does. {plugin} is its short name, such as posthog."
+  },
+  "usage-fix-confirm-server-in": "Claude Code stops loading the {name} server in {place}.",
+  "@usage-fix-confirm-server-in": {
+    "description": "Usage › Where tokens go › confirm: what turning an MCP server off in one project does. {name} is the server; {place} is where, such as \"arakun (and all its environments)\"."
+  },
+  "usage-fix-confirm-plugin-server": "The {name} server comes with the {plugin} plugin, and Claude Code can't turn off one server of a plugin everywhere: the whole plugin goes off, in every project.",
+  "@usage-fix-confirm-plugin-server": {
+    "description": "Usage › Where tokens go › confirm: turning a plugin's MCP server off everywhere turns the plugin off. {name} is the server; {plugin} is the plugin."
+  },
+  "usage-fix-confirm-server": "Claude Code stops loading the {name} server in every project, and Arakun keeps its settings.",
+  "@usage-fix-confirm-server": {
+    "description": "Usage › Where tokens go › confirm: what turning an MCP server off everywhere does. {name} is the server."
+  },
+  "usage-fix-and-more": "{names} and {count} more",
+  "@usage-fix-and-more": {
+    "description": "Usage › Where tokens go › confirm: the first few skills' names, then how many more."
+  },
+  "usage-fix-confirm-skills": "Claude Code stops loading {names}.",
+  "@usage-fix-confirm-skills": {
+    "description": "Usage › Where tokens go › confirm: the first sentence of a skills fix. {names} is the skills' names, separated by commas."
+  },
+  "usage-fix-of-these": "Of these, {scopes}.",
+  "@usage-fix-of-these": {
+    "description": "Usage › Where tokens go › confirm: where the skills live. {scopes} is parts such as \"2 are yours and turn off in every project; 1 is only in arakun\"."
+  },
+  "usage-fix-skills-move": "{count, plural, one {Its folder moves to skills-off, next to skills. New sessions start without it; Undo brings it back.} other {Their folders move to skills-off, next to skills. New sessions start without them; Undo brings them back.}}",
+  "@usage-fix-skills-move": {
+    "description": "Usage › Where tokens go › confirm: the last sentences of a skills fix. Keep skills-off and skills, the names of folders. Undo is the button's name."
+  },
   "servers-remove-failed": "Could not remove the server: {error}",
   "@servers-remove-failed": {
     "description": "Computers tab › error line: a server could not be removed from the account. {error} is the reason."

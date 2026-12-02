@@ -18,6 +18,7 @@ use gpui::{
 use crate::cloud::BetaPlatform;
 use crate::input::{InputEvent, TextInput};
 use crate::phone::Reach;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Type, Typography as _, icon};
 
@@ -80,47 +81,42 @@ pub struct BetaStatus {
 }
 
 /// What a beta's row says, and the label of its button when it has one.
-fn beta_text(platform: BetaPlatform, b: &BetaStatus, now: u64) -> (String, Option<&'static str>) {
+fn beta_text(
+    platform: BetaPlatform,
+    b: &BetaStatus,
+    now: u64,
+) -> (SharedString, Option<SharedString>) {
     let email = b
         .email
         .as_deref()
         .map(crate::redact::value)
         .unwrap_or_default();
     let (store, join) = match platform {
-        BetaPlatform::Ios => ("TestFlight", "Join the iOS beta"),
-        BetaPlatform::Android => ("Google Play", "Join the Android beta"),
+        BetaPlatform::Ios => ("TestFlight", t!("phone-beta-join-ios")),
+        // l10n: the store's name, which stays as it is.
+        BetaPlatform::Android => ("Google Play", t!("phone-beta-join-android")),
     };
     match b.status.as_str() {
         "pending" => (
-            format!("Signed up. We add testers by hand; the {store} invite will go to {email}."),
-            Some("Change email"),
+            t!("phone-beta-pending", store = store, email = &email),
+            Some(t!("phone-beta-change-email")),
         ),
         "admitted" => (
-            format!("You are in. Look for the {store} invite at {email}."),
+            t!("phone-beta-admitted", store = store, email = &email),
             None,
         ),
         "declined" => match b.retry_at.filter(|t| *t > now) {
             Some(t) => {
                 let days = (t - now).div_ceil(24 * 60 * 60);
-                let when = if days == 1 {
-                    "1 day".to_string()
-                } else {
-                    format!("{days} days")
-                };
-                (
-                    format!("Not this time. You can sign up again in {when}."),
-                    None,
-                )
+                (t!("phone-beta-declined", days = days), None)
             }
-            None => (
-                "Not last time, but you can sign up again.".to_string(),
-                Some(join),
-            ),
+            None => (t!("phone-beta-declined-before"), Some(join)),
         },
         _ => (
-            format!(
-                "Get Arakun for {} through {store}.",
-                platform_name(platform)
+            t!(
+                "phone-beta-get",
+                platform = platform_name(platform),
+                store = store
             ),
             Some(join),
         ),
@@ -179,10 +175,11 @@ pub struct AccountComputer {
 /// What a Remove asks first, naming the machine: a computer still signed in
 /// comes back when it next connects, so that is said too.
 pub fn remove_question(name: &str) -> String {
-    format!(
-        "Remove {} from your account? If it is still signed in, it comes back the next time it connects.",
-        crate::redact::value(name)
+    t!(
+        "phone-remove-computer-question",
+        name = crate::redact::value(name)
     )
+    .to_string()
 }
 
 /// The account's signed-in devices, as far as the service has said.
@@ -207,14 +204,14 @@ pub struct SignedInDevice {
 }
 
 /// What a signed-in device is, in a word or two.
-fn kind_text(kind: &str) -> &str {
+fn kind_text(kind: &str) -> SharedString {
     match kind {
-        "app" => "Arakun app",
-        "server" => "server",
-        "phone" => "phone page",
-        "ios" => "iPhone app",
-        "android" => "Android app",
-        other => other,
+        "app" => t!("phone-device-kind-app"),
+        "server" => t!("phone-device-kind-server"),
+        "phone" => t!("phone-device-kind-phone"),
+        "ios" => t!("phone-device-kind-ios"),
+        "android" => t!("phone-device-kind-android"),
+        other => SharedString::from(other.to_string()),
     }
 }
 
@@ -296,12 +293,6 @@ pub struct PhoneView {
     focus: FocusHandle,
     _beta_email_sub: gpui::Subscription,
 }
-
-/// Under the sign-in button: phones paired by link before accounts stopped
-/// working through the relay, and the ways in that need no account.
-const SIGN_IN_OR_TAILSCALE: &str = "Since 0.19 phones paired by link must sign in to the same account. To use no account, pick Tailscale or Same Wi-Fi above.";
-/// Said next to the way in when the page comes from this computer.
-const AWAKE_NOTE: &str = "In this mode the page comes from this computer, so it only opens while the computer is on and awake. Relay works from anywhere and says when the computer is offline.";
 
 impl EventEmitter<PhoneEvent> for PhoneView {}
 
@@ -404,7 +395,7 @@ impl PhoneView {
         const QUIET: usize = 4;
         let code = qrcode::QrCode::new(url.as_bytes()).ok();
         let Some(code) = code else {
-            return div().child("QR code unavailable");
+            return div().child(t!("phone-qr-unavailable"));
         };
         let width = code.width();
         let colors = code.to_colors();
@@ -455,12 +446,10 @@ impl PhoneView {
             .text_color(theme::text_faint())
             .text_center()
             .child(icon("view-off", 20.).text_color(theme::text_subtle()))
-            .child(
-                "Hidden in redacted mode. Copy the link, or turn the mode off with Ctrl+Shift+H.",
-            )
+            .child(t!("phone-qr-hidden"))
     }
 
-    fn section_title(text: &'static str) -> impl IntoElement {
+    fn section_title(text: SharedString) -> impl IntoElement {
         div()
             .text_size(px(ui::TEXT_SM))
             .font_weight(FontWeight::SEMIBOLD)
@@ -470,7 +459,7 @@ impl PhoneView {
 
     /// The phone app betas: the email to invite and a row for each store.
     fn render_beta(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let note = |text: String, color: gpui::Hsla| {
+        let note = |text: SharedString, color: gpui::Hsla| {
             div()
                 .text_size(px(ui::TEXT_SM))
                 .text_color(color)
@@ -480,20 +469,17 @@ impl PhoneView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(10.))
-            .child(Self::section_title("Phone app beta"))
-            .child(note(
-                "Arakun for iOS and Android is in beta. Sign up and we add testers by hand, a few at a time. The invite comes by email: use your Apple ID for iOS and your Google account for Android.".into(),
-                theme::text_muted(),
-            ));
+            .child(Self::section_title(t!("phone-beta-title")))
+            .child(note(t!("phone-beta-about"), theme::text_muted()));
         match &self.beta {
             BetaState::SignedOut => section
-                .child(note("Sign in to sign up.".into(), theme::text_faint()))
+                .child(note(t!("phone-beta-sign-in-first"), theme::text_faint()))
                 .child(
                     div().flex().child(
                         ui::button_with(
                             "phone-beta-sign-in",
                             Some("user"),
-                            "Sign in",
+                            t!("phone-sign-in"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -502,11 +488,11 @@ impl PhoneView {
                 )
                 .into_any_element(),
             BetaState::Loading => section
-                .child(note("Asking your account…".into(), theme::text_faint()))
+                .child(note(t!("phone-asking-account"), theme::text_faint()))
                 .into_any_element(),
             BetaState::Failed(why) => section
                 .child(note(
-                    crate::redact::text(why).into_owned(),
+                    crate::redact::text(why).into_owned().into(),
                     theme::attention().into(),
                 ))
                 .into_any_element(),
@@ -556,7 +542,11 @@ impl PhoneView {
                             .child(text),
                     )
                     .when_some(action, |d, label| {
-                        let label = if b.busy { "Signing up…" } else { label };
+                        let label = if b.busy {
+                            t!("phone-beta-signing-up")
+                        } else {
+                            label
+                        };
                         d.child(
                             ui::button(
                                 match platform {
@@ -590,21 +580,15 @@ impl PhoneView {
     /// The ways in, and what each means.
     fn render_reach(reach: Reach, cx: &mut Context<Self>) -> impl IntoElement {
         let explain = match reach {
-            Reach::Lan => {
-                "Phones on the same Wi-Fi reach this computer directly, in the clear. Nothing leaves your network; use it on networks you trust."
-            }
-            Reach::Tailscale => {
-                "Phones in your tailnet reach this computer from anywhere over HTTPS, at its Tailscale name. Needs Tailscale on both, and HTTPS certificates turned on in the tailnet. Push notifications need this."
-            }
-            Reach::Relay => {
-                "Phones signed in to your GitHub account reach this computer from anywhere through Arakun's relay, with nothing to install or set up. The relay only passes bytes along: everything is encrypted end to end between the phone and this computer, with a key the relay never sees."
-            }
+            Reach::Lan => t!("phone-reach-lan-about"),
+            Reach::Tailscale => t!("phone-reach-tailscale-about"),
+            Reach::Relay => t!("phone-reach-relay-about"),
         };
         div()
             .flex()
             .flex_col()
             .gap(crate::ui::sp(10.))
-            .child(Self::section_title("How phones reach this computer"))
+            .child(Self::section_title(t!("phone-reach-title")))
             .child(
                 div().flex().child(
                     ui::segmented()
@@ -612,7 +596,7 @@ impl PhoneView {
                             ui::segment(
                                 "phone-reach-lan",
                                 Some("signal-full02"),
-                                "Same Wi-Fi",
+                                t!("phone-reach-lan"),
                                 reach == Reach::Lan,
                             )
                             .on_click(
@@ -664,13 +648,18 @@ impl PhoneView {
                             div()
                                 .text_size(px(ui::TEXT_XS))
                                 .text_color(theme::text_muted())
-                                .child(AWAKE_NOTE),
+                                .child(t!("phone-awake-note")),
                         )
                         .child(
-                            ui::button("phone-use-relay", "Use Relay", ButtonKind::Outline, true)
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(PhoneEvent::SetReach(Reach::Relay))
-                                })),
+                            ui::button(
+                                "phone-use-relay",
+                                t!("phone-use-relay"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(PhoneEvent::SetReach(Reach::Relay))
+                            })),
                         ),
                 )
             })
@@ -683,14 +672,14 @@ impl PhoneView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(10.))
-            .child(Self::section_title("Your account"));
+            .child(Self::section_title(t!("phone-account-title")));
         match &relay.account {
             RelayAccount::Checking => section
                 .child(
                     div()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_faint())
-                        .child("Checking your sign-in…"),
+                        .child(t!("phone-checking-sign-in")),
                 )
                 .into_any_element(),
             RelayAccount::SignedOut => section
@@ -698,14 +687,14 @@ impl PhoneView {
                     div()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_muted())
-                        .child("Sign in to reach this computer from anywhere"),
+                        .child(t!("phone-sign-in-prompt")),
                 )
                 .child(
                     div().flex().child(
                         ui::button_with(
                             "phone-sign-in",
                             Some("user"),
-                            "Sign in",
+                            t!("phone-sign-in"),
                             ButtonKind::Primary,
                             true,
                         )
@@ -716,7 +705,7 @@ impl PhoneView {
                     div()
                         .text_size(px(ui::TEXT_XS))
                         .text_color(theme::text_faint())
-                        .child(SIGN_IN_OR_TAILSCALE),
+                        .child(t!("phone-sign-in-or-tailscale")),
                 )
                 .into_any_element(),
             RelayAccount::SignedIn {
@@ -728,9 +717,9 @@ impl PhoneView {
                     div()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_muted())
-                        .child(format!(
-                            "Signed in as {}",
-                            crate::arakun_teams::account_name(login)
+                        .child(t!(
+                            "phone-signed-in-as",
+                            login = crate::arakun_teams::account_name(login)
                         )),
                 )
                 .child(self.render_page(&relay.url, cx))
@@ -762,7 +751,7 @@ impl PhoneView {
                         div()
                             .text_size(px(ui::TEXT_SM))
                             .text_color(theme::text_muted())
-                            .child("On your phone, open this page and sign in with the same GitHub account:"),
+                            .child(t!("phone-relay-open-page")),
                     )
                     .child(
                         div()
@@ -784,7 +773,11 @@ impl PhoneView {
                             .child(
                                 ui::button(
                                     "phone-relay-copy",
-                                    if copied { "Copied" } else { "Copy" },
+                                    if copied {
+                                        t!("phone-copied")
+                                    } else {
+                                        t!("phone-copy")
+                                    },
                                     ButtonKind::Outline,
                                     true,
                                 )
@@ -797,14 +790,14 @@ impl PhoneView {
     /// The account's signed-in devices, each but this computer with a way to
     /// sign it out.
     fn render_signed_in(devices: &SignedInList, cx: &mut Context<Self>) -> impl IntoElement {
-        let faint = |text: String| {
+        let faint = |text: SharedString| {
             div()
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::text_faint())
                 .child(text)
         };
         let list = match devices {
-            SignedInList::Loading => faint("Asking your account…".into()).into_any_element(),
+            SignedInList::Loading => faint(t!("phone-asking-account")).into_any_element(),
             SignedInList::Failed(why) => div()
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::attention())
@@ -823,7 +816,7 @@ impl PhoneView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(10.))
-            .child(Self::section_title("Signed-in devices"))
+            .child(Self::section_title(t!("phone-signed-in-title")))
             .child(list)
     }
 
@@ -859,19 +852,19 @@ impl PhoneView {
                         div()
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_faint())
-                            .child(format!(
-                                "{} · last used {}",
-                                kind_text(&d.kind),
-                                crate::memory::ago(d.last_used_at, now)
+                            .child(t!(
+                                "phone-device-last-used",
+                                kind = kind_text(&d.kind).to_string(),
+                                ago = crate::memory::ago(d.last_used_at, now)
                             )),
                     ),
             )
             .child(if d.current {
-                ui::badge("This computer", ui::Tone::Neutral).into_any_element()
+                ui::badge(t!("phone-this-computer"), ui::Tone::Neutral).into_any_element()
             } else {
                 ui::button(
                     SharedString::from(format!("phone-sign-out-{}", d.id)),
-                    "Sign out",
+                    t!("phone-sign-out"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -893,7 +886,7 @@ impl PhoneView {
             ComputerList::Loading => div()
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::text_faint())
-                .child("Asking your account…")
+                .child(t!("phone-asking-account"))
                 .into_any_element(),
             ComputerList::Failed(why) => div()
                 .text_size(px(ui::TEXT_SM))
@@ -913,7 +906,7 @@ impl PhoneView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(10.))
-            .child(Self::section_title("Your computers"))
+            .child(Self::section_title(t!("phone-computers-title")))
             .child(list)
     }
 
@@ -925,9 +918,13 @@ impl PhoneView {
     ) -> impl IntoElement {
         let label = c.label.clone();
         let seen = if c.online {
-            "online".to_string()
+            t!("phone-computer-online").to_string()
         } else {
-            format!("last seen {}", crate::memory::ago(c.last_seen_at, now))
+            t!(
+                "phone-last-seen",
+                ago = crate::memory::ago(c.last_seen_at, now)
+            )
+            .to_string()
         };
         let row = div()
             .id(SharedString::from(format!("phone-computer-{}", c.name)))
@@ -949,15 +946,15 @@ impl PhoneView {
                         div()
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_faint())
-                            .child(format!("Arakun app · {seen}")),
+                            .child(t!("phone-computer-seen", seen = seen)),
                     ),
             )
             .child(if c.this {
-                ui::badge("This computer", ui::Tone::Neutral).into_any_element()
+                ui::badge(t!("phone-this-computer"), ui::Tone::Neutral).into_any_element()
             } else {
                 ui::button(
                     SharedString::from(format!("phone-remove-{}", c.label)),
-                    "Remove",
+                    t!("phone-remove"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -981,7 +978,7 @@ impl PhoneView {
                     .child(
                         ui::button(
                             SharedString::from(format!("phone-remove-yes-{}", c.label)),
-                            "Remove",
+                            t!("phone-remove"),
                             ButtonKind::Danger,
                             true,
                         )
@@ -993,7 +990,7 @@ impl PhoneView {
                     .child(
                         ui::button(
                             SharedString::from(format!("phone-remove-no-{}", c.label)),
-                            "Keep it",
+                            t!("phone-keep-it"),
                             ButtonKind::Ghost,
                             true,
                         )
@@ -1027,23 +1024,27 @@ impl PhoneView {
                 .gap(crate::ui::sp(8.))
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::attention())
-                .child("A new key makes this a new computer in your account, and forgets the phones paired here.")
+                .child(t!("phone-identity-question"))
                 .child(
                     ui::button(
                         "phone-identity-confirm",
-                        "Replace it",
+                        t!("phone-identity-replace"),
                         ButtonKind::Outline,
                         true,
                     )
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PhoneEvent::NewIdentity))),
                 )
                 .child(
-                    ui::button("phone-identity-keep", "Keep it", ButtonKind::Ghost, true).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.confirm_identity = false;
-                            cx.notify();
-                        }),
-                    ),
+                    ui::button(
+                        "phone-identity-keep",
+                        t!("phone-keep-it"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.confirm_identity = false;
+                        cx.notify();
+                    })),
                 )
                 .into_any_element()
         } else {
@@ -1054,13 +1055,19 @@ impl PhoneView {
                 .gap(crate::ui::sp(8.))
                 .text_size(px(ui::TEXT_XS))
                 .text_color(theme::text_faint())
-                .child("The relay knows this computer by a key only it has; phones check every connection against it.")
-                .child(ui::button("phone-identity-new", "New identity", ButtonKind::Ghost, true).on_click(cx.listener(
-                    |this, _, _, cx| {
+                .child(t!("phone-identity-about"))
+                .child(
+                    ui::button(
+                        "phone-identity-new",
+                        t!("phone-identity-new"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.confirm_identity = true;
                         cx.notify();
-                    },
-                )))
+                    })),
+                )
                 .into_any_element()
         }
     }
@@ -1084,10 +1091,10 @@ impl PhoneView {
                         .rounded_full()
                         .bg(gpui::Hsla::from(theme::success())),
                 )
-                .child("Connected to the relay."),
+                .child(t!("phone-relay-connected")),
             Address::Ready(url) => row
                 .text_color(theme::text_muted())
-                .child("Phones reach this computer at")
+                .child(t!("phone-reach-at"))
                 .child(
                     div()
                         .font_family(theme::FONT_MONO)
@@ -1127,18 +1134,12 @@ impl PhoneView {
             pairing.seconds_left % 60
         );
         let how = match code {
-            Some(_) => {
-                "Scan the code with the phone's camera, or open the page on it and type this code:"
-            }
-            None => "Scan the code with the phone's camera, or send it the link:",
+            Some(_) => t!("phone-pair-how-code"),
+            None => t!("phone-pair-how-link"),
         };
         let works_once = match code {
-            Some(_) => {
-                "The code works once. The phone gets a key of its own, which you can revoke below."
-            }
-            None => {
-                "The link works once. The phone gets a key of its own, which you can revoke below."
-            }
+            Some(_) => t!("phone-pair-code-once"),
+            None => t!("phone-pair-link-once"),
         };
         div()
             .flex()
@@ -1177,7 +1178,7 @@ impl PhoneView {
                                 div()
                                     .text_size(px(ui::TEXT_XS))
                                     .text_color(theme::text_faint())
-                                    .child(format!("expires in {left}")),
+                                    .child(t!("phone-pair-expires", left = left)),
                             ),
                     )
                     .child(
@@ -1187,7 +1188,11 @@ impl PhoneView {
                             .child(
                                 ui::button(
                                     "phone-copy",
-                                    if copied { "Copied" } else { "Copy link" },
+                                    if copied {
+                                        t!("phone-copied")
+                                    } else {
+                                        t!("phone-copy-link")
+                                    },
                                     ButtonKind::Outline,
                                     true,
                                 )
@@ -1196,16 +1201,28 @@ impl PhoneView {
                                 ),
                             )
                             .child(
-                                ui::button("phone-open", "Open here", ButtonKind::Outline, true)
-                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                ui::button(
+                                    "phone-open",
+                                    t!("phone-open-here"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    move |_, _, _, cx| {
                                         cx.emit(PhoneEvent::OpenHere(url_open.clone()))
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
-                                ui::button("phone-cancel-pair", "Cancel", ButtonKind::Ghost, true)
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.emit(PhoneEvent::CancelPairing)
-                                    })),
+                                ui::button(
+                                    "phone-cancel-pair",
+                                    t!("phone-cancel-pair"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(PhoneEvent::CancelPairing)),
+                                ),
                             ),
                     )
                     .child(
@@ -1220,9 +1237,13 @@ impl PhoneView {
     fn render_device(d: &DeviceInfo, now: u64, cx: &mut Context<Self>) -> impl IntoElement {
         let id = d.id.clone();
         let seen = if d.connected {
-            "connected now".to_string()
+            t!("phone-device-connected").to_string()
         } else {
-            format!("last seen {}", crate::memory::ago(d.last_seen, now))
+            t!(
+                "phone-last-seen",
+                ago = crate::memory::ago(d.last_seen, now)
+            )
+            .to_string()
         };
         div()
             .flex()
@@ -1254,16 +1275,17 @@ impl PhoneView {
                         div()
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_faint())
-                            .child(format!(
-                                "paired {} · {seen}",
-                                crate::memory::ago(d.paired_at, now)
+                            .child(t!(
+                                "phone-device-paired",
+                                ago = crate::memory::ago(d.paired_at, now),
+                                seen = seen
                             )),
                     ),
             )
             .child(
                 ui::button(
                     SharedString::from(format!("phone-unpair-{}", d.id)),
-                    "Unpair",
+                    t!("phone-unpair"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -1286,7 +1308,7 @@ impl Render for PhoneView {
             .text_size(px(ui::TEXT_SM))
             .text_color(theme::text_subtle())
             .child(icon("signal-full02", 14.).text_color(theme::text_subtle()))
-            .child(div().flex_none().child("Phone"))
+            .child(div().flex_none().child(t!("phone-tab")))
             .child(div().flex_1())
             .when_some(
                 match &self.state {
@@ -1294,11 +1316,11 @@ impl Render for PhoneView {
                     PhoneState::Off { .. } => None,
                 },
                 |d, phones| {
-                    d.child(div().text_color(theme::text_faint()).child(match phones {
-                        0 => "no phone connected".to_string(),
-                        1 => "1 phone connected".to_string(),
-                        n => format!("{n} phones connected"),
-                    }))
+                    d.child(
+                        div()
+                            .text_color(theme::text_faint())
+                            .child(t!("phone-connected-count", count = phones)),
+                    )
                 },
             );
 
@@ -1307,18 +1329,25 @@ impl Render for PhoneView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(6.))
-            .child(div().text_size(px(ui::TEXT_LG)).font_weight(FontWeight::SEMIBOLD).child("Arakun on your phone"))
             .child(
-                div().text_size(px(ui::TEXT_SM)).text_color(theme::text_muted()).child(
-                    "Watch your sessions, read them live, send a message, stop a turn and answer the agent from your phone.",
-                ),
+                div()
+                    .text_size(px(ui::TEXT_LG))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("phone-intro-title")),
+            )
+            .child(
+                div()
+                    .text_size(px(ui::TEXT_SM))
+                    .text_color(theme::text_muted())
+                    .child(t!("phone-intro")),
             );
 
         // Only the LAN mode listens on the network; the loopback needs no firewall rule.
         let firewall = (reach == Reach::Lan).then(|| {
-            div().text_size(px(ui::TEXT_XS)).text_color(theme::text_faint()).child(
-                "The first time, Windows may ask whether to allow Arakun on the network: choose private networks, or the phone cannot reach this computer.",
-            )
+            div()
+                .text_size(px(ui::TEXT_XS))
+                .text_color(theme::text_faint())
+                .child(t!("phone-firewall-note"))
         });
 
         let relay = self
@@ -1326,58 +1355,9 @@ impl Render for PhoneView {
             .relay()
             .cloned()
             .map(|r| self.render_relay(&r, cx));
-        let body = match self.state.clone() {
-            PhoneState::Off { .. } => div()
-                .flex()
-                .flex_col()
-                .gap(crate::ui::sp(20.))
-                .child(intro)
-                .child(self.render_beta(cx))
-                .child(Self::render_reach(reach, cx))
-                .children(relay)
-                .when_some(self.error.clone(), |d, e| {
-                    d.child(
-                        div()
-                            .text_size(px(ui::TEXT_SM))
-                            .text_color(theme::error())
-                            .child(e),
-                    )
-                })
-                .child(
-                    div().flex().child(
-                        ui::button("phone-enable", "Enable", ButtonKind::Primary, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(PhoneEvent::Enable))),
-                    ),
-                )
-                .children(firewall)
-                .into_any_element(),
-            PhoneState::On {
-                address,
-                pairing,
-                devices,
-                ..
-            } => {
-                let ready = matches!(address, Address::Ready(_));
-                // Through the relay, devices come in by signing in: no code,
-                // and the account says whether to sign in at all.
-                let relay_reach = reach == Reach::Relay;
-                let signed_out = matches!(
-                    self.state.relay().map(|r| &r.account),
-                    Some(RelayAccount::SignedOut)
-                );
-                let now = crate::model::unix_now();
-                let mut list = div().flex().flex_col().gap(crate::ui::sp(6.));
-                if devices.is_empty() {
-                    list = list.child(
-                        div().text_size(px(ui::TEXT_SM)).text_color(theme::text_faint()).child(
-                            "No phone paired yet. Press Pair a phone and scan the code with it.",
-                        ),
-                    );
-                }
-                for d in &devices {
-                    list = list.child(Self::render_device(d, now, cx));
-                }
-                div()
+        let body =
+            match self.state.clone() {
+                PhoneState::Off { .. } => div()
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(20.))
@@ -1385,26 +1365,81 @@ impl Render for PhoneView {
                     .child(self.render_beta(cx))
                     .child(Self::render_reach(reach, cx))
                     .children(relay)
-                    .when(!(relay_reach && signed_out), |d| {
-                        d.child(Self::render_address(&address, reach, cx))
-                    })
-                    .when(!relay_reach, |d| {
+                    .when_some(self.error.clone(), |d, e| {
                         d.child(
                             div()
-                                .flex()
-                                .flex_col()
-                                .gap(crate::ui::sp(10.))
-                                .child(Self::section_title("Paired phones"))
-                                .child(list)
-                                .child(match &pairing {
-                                    Some(p) => self.render_pairing(p, cx).into_any_element(),
-                                    None => {
-                                        div()
+                                .text_size(px(ui::TEXT_SM))
+                                .text_color(theme::error())
+                                .child(e),
+                        )
+                    })
+                    .child(
+                        div().flex().child(
+                            ui::button(
+                                "phone-enable",
+                                t!("phone-enable"),
+                                ButtonKind::Primary,
+                                true,
+                            )
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(PhoneEvent::Enable))),
+                        ),
+                    )
+                    .children(firewall)
+                    .into_any_element(),
+                PhoneState::On {
+                    address,
+                    pairing,
+                    devices,
+                    ..
+                } => {
+                    let ready = matches!(address, Address::Ready(_));
+                    // Through the relay, devices come in by signing in: no code,
+                    // and the account says whether to sign in at all.
+                    let relay_reach = reach == Reach::Relay;
+                    let signed_out = matches!(
+                        self.state.relay().map(|r| &r.account),
+                        Some(RelayAccount::SignedOut)
+                    );
+                    let now = crate::model::unix_now();
+                    let mut list = div().flex().flex_col().gap(crate::ui::sp(6.));
+                    if devices.is_empty() {
+                        list = list.child(
+                            div()
+                                .text_size(px(ui::TEXT_SM))
+                                .text_color(theme::text_faint())
+                                .child(t!("phone-none-paired")),
+                        );
+                    }
+                    for d in &devices {
+                        list = list.child(Self::render_device(d, now, cx));
+                    }
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(crate::ui::sp(20.))
+                        .child(intro)
+                        .child(self.render_beta(cx))
+                        .child(Self::render_reach(reach, cx))
+                        .children(relay)
+                        .when(!(relay_reach && signed_out), |d| {
+                            d.child(Self::render_address(&address, reach, cx))
+                        })
+                        .when(!relay_reach, |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(crate::ui::sp(10.))
+                                    .child(Self::section_title(t!("phone-paired-title")))
+                                    .child(list)
+                                    .child(match &pairing {
+                                        Some(p) => self.render_pairing(p, cx).into_any_element(),
+                                        None => div()
                                             .flex()
                                             .child(
                                                 ui::button(
                                                     "phone-pair",
-                                                    "Pair a phone",
+                                                    t!("phone-pair"),
                                                     ButtonKind::Primary,
                                                     ready,
                                                 )
@@ -1414,21 +1449,25 @@ impl Render for PhoneView {
                                                     }))
                                                 }),
                                             )
-                                            .into_any_element()
-                                    }
-                                }),
-                        )
-                    })
-                    .children(firewall)
-                    .child(
-                        div().flex().child(
-                            ui::button("phone-disable", "Disable", ButtonKind::Outline, true)
+                                            .into_any_element(),
+                                    }),
+                            )
+                        })
+                        .children(firewall)
+                        .child(
+                            div().flex().child(
+                                ui::button(
+                                    "phone-disable",
+                                    t!("phone-disable"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PhoneEvent::Disable))),
-                        ),
-                    )
-                    .into_any_element()
-            }
-        };
+                            ),
+                        )
+                        .into_any_element()
+                }
+            };
 
         div()
             .track_focus(&self.focus)
@@ -1478,24 +1517,24 @@ mod tests {
         let now = 1_000_000;
         let (text, action) = beta_text(BetaPlatform::Ios, &status("none", None), now);
         assert!(text.contains("TestFlight"), "{text}");
-        assert_eq!(action, Some("Join the iOS beta"));
+        assert_eq!(action.as_deref(), Some("Join the iOS beta"));
         let (text, action) = beta_text(BetaPlatform::Android, &status("pending", None), now);
         assert!(
             text.contains("Google Play") && text.contains("me@icloud.com"),
             "{text}"
         );
-        assert_eq!(action, Some("Change email"));
+        assert_eq!(action.as_deref(), Some("Change email"));
         let (_, action) = beta_text(BetaPlatform::Ios, &status("admitted", None), now);
-        assert_eq!(action, None);
+        assert_eq!(action.as_deref(), None);
         let (text, action) = beta_text(
             BetaPlatform::Ios,
             &status("declined", Some(now + 2 * 86_400 - 5)),
             now,
         );
         assert!(text.contains("2 days"), "{text}");
-        assert_eq!(action, None);
+        assert_eq!(action.as_deref(), None);
         let (_, action) = beta_text(BetaPlatform::Ios, &status("declined", Some(now - 1)), now);
-        assert_eq!(action, Some("Join the iOS beta"));
+        assert_eq!(action.as_deref(), Some("Join the iOS beta"));
     }
 
     #[test]
