@@ -16,6 +16,7 @@
  * (index.ts); the account and role come in as arguments or, for sockets, as headers.
  */
 import { DurableObject } from "cloudflare:workers";
+import { type TransferOp, transferOp } from "../../src/transfer";
 import type { Bundle, BundleFrame, ImportCounts } from "./bundle";
 import { flushToD1 } from "./flush";
 import { applyOp, checkSize, type Frame, newId } from "./model";
@@ -588,6 +589,11 @@ export class CanvasDO extends DurableObject<Env> {
     await this.flush();
     const left = this.ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM dirty").one().n;
     if (Number(left) > 0) await this.ctx.storage.setAlarm(Date.now() + FLUSH_DELAY_MS);
+  }
+
+  /// Copies this object to another Cloudflare account (transfer.ts).
+  transfer(op: TransferOp): Promise<unknown> {
+    return transferOp(this.ctx.storage, op);
   }
 
   // ── sockets ─────────────────────────────────────────────────────────────

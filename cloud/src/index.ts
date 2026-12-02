@@ -13,6 +13,7 @@
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { teamsFetch } from "./teams-router";
+import { transferFetch, type TransferConfig } from "./transfer";
 import { error, type Env } from "./util";
 
 export { Channel } from "./channel";
@@ -24,6 +25,10 @@ export { Relay } from "./relay/relay";
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // Before the host checks: during a move to another Cloudflare account the
+    // new Worker is reached on workers.dev, not on ACCOUNT_HOST.
+    const transfer = await transferFetch(request, url, transferConfig(env));
+    if (transfer) return transfer;
     if (labelFrom(url.hostname, env)) return oldHost(request, env, url.pathname);
     if (env.ACCOUNT_HOST && url.hostname !== env.ACCOUNT_HOST.toLowerCase()) return error(404, "not found");
     return teamsFetch(request, env, ctx);
@@ -32,3 +37,22 @@ export default {
     ctx.waitUntil(keepWorkspaces(env));
   },
 } satisfies ExportedHandler<Env>;
+
+/// What /_transfer copies (transfer.ts): every Durable Object that can hold
+/// data, named as the code names them, and the shared artifacts.
+function transferConfig(env: Env): TransferConfig {
+  const names = async (query: string) => (await env.DB.prepare(query).raw<[string]>()).map((r) => r[0]);
+  return {
+    secret: env.TRANSFER_SECRET,
+    objects: {
+      RELAY: { ns: env.RELAY, names: () => names("SELECT label FROM machines ORDER BY label") },
+      CHANNEL: { ns: env.CHANNEL, names: () => names("SELECT team_id || '/' || channel_id FROM channels ORDER BY 1") },
+      EVENTS: {
+        ns: env.EVENTS,
+        names: () => names("SELECT 'team:' || team_id FROM teams UNION ALL SELECT 'user:' || id FROM accounts ORDER BY 1"),
+      },
+      ...(env.CLOUD_MACHINE ? { CLOUD_MACHINE: { ns: env.CLOUD_MACHINE, names: () => names("SELECT label FROM cloud_machines ORDER BY label") } } : {}),
+    },
+    buckets: env.ARTIFACTS ? { ARTIFACTS: env.ARTIFACTS } : {},
+  };
+}

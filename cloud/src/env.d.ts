@@ -72,6 +72,9 @@ declare namespace Cloudflare {
     EVENTS: DurableObjectNamespace<import("./events").Events>;
     /// Bearer for /admin, from `wrangler secret put ADMIN_SECRET`; unset = no admin.
     ADMIN_SECRET?: string;
+    /// Bearer for /_transfer (transfer.ts), set only while the Worker moves
+    /// to another Cloudflare account; unset = no such routes.
+    TRANSFER_SECRET?: string;
     /// The GitHub OAuth App's client ID (public, in wrangler.toml).
     GITHUB_CLIENT_ID?: string;
     /// Its client secret, from `wrangler secret put GITHUB_CLIENT_SECRET`; it

@@ -60,6 +60,7 @@ import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
+import { transferOp, type TransferOp } from "./transfer";
 
 /// Asleep after this long with no agent turn and no device connected.
 export const IDLE_MS = 15 * 60 * 1000;
@@ -875,6 +876,11 @@ export class CloudMachine extends DurableObject<Env> {
 
   clearModel(provider: Provider): Promise<{ model: ModelState[]; applied: boolean } | null> {
     return this.life.clearModel(provider);
+  }
+
+  /// Copies this object to another Cloudflare account (transfer.ts).
+  transfer(op: TransferOp): Promise<unknown> {
+    return transferOp(this.ctx.storage, op);
   }
 
   override async alarm(): Promise<void> {
