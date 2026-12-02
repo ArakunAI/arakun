@@ -1,0 +1,25 @@
+android/app/src/main/java/com/arakun/android/ui/SessionScreen.kt
+  s_1a3f203994bf1c::t_472dc827e4039c 59,68,71-100,105-117,171,189-191,193-196,239-240,338-339,382
+android/kit/src/test/kotlin/com/arakun/kit/ModelTest.kt
+  s_1a3f203994bf1c::t_cbc689514b877e 175-195
+android/kit/src/main/kotlin/com/arakun/kit/Models.kt
+  s_1a3f203994bf1c::t_f93163a37bbef9 255-258,260-269,289,296,317-324
+android/app/src/main/java/com/arakun/android/AppModel.kt
+  s_1a3f203994bf1c::t_f93163a37bbef9 997-1000
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5594f91c4b897da5c0496fc5884055a7fd7b833f",
+  "prompts": {},
+  "sessions": {
+    "s_1a3f203994bf1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21e0600-0f81-4572-aa6f-ecda7bd782e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
