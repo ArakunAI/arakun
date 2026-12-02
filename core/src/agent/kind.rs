@@ -1,7 +1,8 @@
-use gpui::{AnyElement, IntoElement, Styled as _, img, px};
+use gpui::{AnyElement, IntoElement, SharedString, Styled as _, img, px};
 use serde::{Deserialize, Serialize};
 
-use crate::ui;
+use crate::l10n::Text;
+use crate::{t, ui};
 
 /// Which agent backs a session. What Arakun knows about each one is in its
 /// [`AgentSpec`]: read a field of [`AgentKind::spec`] before adding a `match`.
@@ -44,12 +45,12 @@ pub struct AgentSpec {
     /// The arguments after the CLI that sign out.
     pub logout: Option<&'static [&'static str]>,
     /// What to do when the agent says it is not authenticated.
-    pub login_hint: &'static str,
+    pub login_hint: Text,
     /// The hosts the CLI's sign-in may be sent to (`cli_login::check`).
     pub sign_in_hosts: &'static [&'static str],
     /// Why there is no Arakun account, under the agent's Sign in button. It
     /// says what that button runs.
-    pub sign_in_notice: &'static str,
+    pub sign_in_notice: Text,
     /// The pinned npm package of the ACP adapter it runs through, if it does
     /// not speak ACP itself.
     pub adapter: Option<&'static str>,
@@ -61,16 +62,16 @@ pub struct AgentSpec {
 }
 
 const CLAUDE: AgentSpec = AgentSpec {
-    label: "Claude Code",
+    label: "Claude Code", // l10n: a product name
     id: "claude",
-    aliases: &["claude-code", "claude code"],
-    cli: "Claude Code",
+    aliases: &["claude-code", "claude code"], // l10n: names a user types
+    cli: "Claude Code",                       // l10n: a product name
     install_url: "https://code.claude.com/docs/en/setup",
     login: Some(&["/login"]),
     logout: Some(&["/logout"]),
-    login_hint: "Run `claude` in a terminal and sign in with /login, then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-claude"),
     sign_in_hosts: &["api.anthropic.com"],
-    sign_in_notice: "Arakun has no account of its own and never asks you to approve access. Sign in runs Claude Code's own login. Arakun only reads what Claude Code saves, sends it only to api.anthropic.com, and never changes it.",
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-claude"),
     adapter: Some(super::launch::CLAUDE_ACP_PACKAGE),
     override_var: Some("ARAKUN_CLAUDE_ACP"),
     plan: true,
@@ -86,16 +87,16 @@ const DROID: AgentSpec = AgentSpec {
     login: Some(&[]),
     // Droid is signed out from Factory's side.
     logout: None,
-    login_hint: "Run `droid` in a terminal and sign in, then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-droid"),
     sign_in_hosts: &["api.factory.ai"],
-    sign_in_notice: "Arakun has no account of its own and never asks you to approve access. It reads the login droid already has and never changes it; droid renews it itself. A Factory API key you connect here, or FACTORY_API_KEY, is used instead; a connected key is kept in the system keyring. Either one goes only to api.factory.ai.",
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-droid"),
     adapter: None,
     override_var: Some("ARAKUN_DROID"),
     plan: true,
 };
 
 /// OpenCode's sign-in serves OpenCode and Workers AI alike.
-const OPENCODE_NOTICE: &str = "Arakun has no account of its own and never asks you to approve access. Sign in and Connect run OpenCode's own login. Arakun only reads the keys OpenCode saves, sends the Go key only to opencode.ai and the Workers AI key only to api.cloudflare.com, and never changes them.";
+const OPENCODE_NOTICE: Text = Text::Key("agent-kind-sign-in-notice-opencode");
 
 const OPENCODE: AgentSpec = AgentSpec {
     label: "OpenCode",
@@ -107,7 +108,7 @@ const OPENCODE: AgentSpec = AgentSpec {
     login: Some(&["auth", "login"]),
     // Asks which provider.
     logout: Some(&["auth", "logout"]),
-    login_hint: "Run `opencode auth login` in a terminal, pick OpenCode Go (or another provider) and paste its API key, then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-opencode"),
     sign_in_hosts: &["opencode.ai"],
     sign_in_notice: OPENCODE_NOTICE,
     adapter: None,
@@ -124,11 +125,10 @@ const CODEX: AgentSpec = AgentSpec {
     // Signs in with ChatGPT in the browser.
     login: Some(&["login"]),
     logout: Some(&["logout"]),
-    login_hint: "Run `codex login` in a terminal and sign in with ChatGPT \
-                 (or set CODEX_API_KEY or OPENAI_API_KEY), then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-codex"),
     // Arakun reads only how Codex is signed in, never its tokens.
     sign_in_hosts: &[],
-    sign_in_notice: "Arakun has no account of its own and never asks you to approve access. Sign in runs the codex CLI's own login. Arakun only checks which kind of sign-in Codex has and never reads the tokens.",
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-codex"),
     adapter: Some(super::launch::CODEX_ACP_PACKAGE),
     override_var: Some("ARAKUN_CODEX_ACP"),
     plan: false,
@@ -142,11 +142,10 @@ const DEVIN: AgentSpec = AgentSpec {
     install_url: "https://docs.devin.ai/work-with-devin/devin-cli",
     login: Some(&["auth", "login"]),
     logout: Some(&["auth", "logout"]),
-    login_hint: "Run `devin auth login` in a terminal and sign in in the browser \
-                 (or set WINDSURF_API_KEY), then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-devin"),
     // The server `devin auth login` signs in with; `devin_plan` reads the quota there.
     sign_in_hosts: &["server.codeium.com"],
-    sign_in_notice: "Arakun has no account of its own and never asks you to approve access. Sign in runs the devin CLI's own login. Arakun reads the key Devin saves only to show your plan's quota, sends it only to server.codeium.com, and never changes it.",
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-devin"),
     adapter: None,
     override_var: Some("ARAKUN_DEVIN_ACP"),
     plan: true,
@@ -155,16 +154,15 @@ const DEVIN: AgentSpec = AgentSpec {
 const CURSOR: AgentSpec = AgentSpec {
     label: "Cursor",
     id: "cursor",
-    aliases: &["cursor-agent", "cursor agent"],
+    aliases: &["cursor-agent", "cursor agent"], // l10n: names a user types
     cli: "Cursor",
     install_url: "https://cursor.com/docs/cli/installation",
     login: Some(&["login"]),
     logout: Some(&["logout"]),
-    login_hint: "Run `cursor-agent login` in a terminal and sign in in the browser \
-                 (or set CURSOR_API_KEY), then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-cursor"),
     // Arakun checks only whether Cursor is signed in.
     sign_in_hosts: &[],
-    sign_in_notice: "Arakun has no account of its own and never asks you to approve access. Sign in runs the cursor-agent CLI's own login. Arakun only checks that Cursor has a sign-in and never reads the tokens.",
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-cursor"),
     adapter: None,
     override_var: Some("ARAKUN_CURSOR_ACP"),
     plan: false,
@@ -181,26 +179,24 @@ const ANTIGRAVITY: AgentSpec = AgentSpec {
     login: Some(&["acp", "--login"]),
     // agy signs out from inside its own session (`/logout`).
     logout: None,
-    login_hint: "Run `agy acp --login` in a terminal and sign in with Google \
-                 (or set GEMINI_API_KEY and pick the Gemini API in agy), then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-antigravity"),
     // Arakun checks only whether agy's sign-in file is there.
     sign_in_hosts: &[],
-    sign_in_notice: "Arakun has no account of its own and never asks you to approve access. Sign in runs the agy CLI's own login. Arakun only checks that agy's sign-in file is there and never reads it.",
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-antigravity"),
     adapter: None,
     override_var: Some("ARAKUN_ANTIGRAVITY_ACP"),
     plan: false,
 };
 
 const WORKERS_AI: AgentSpec = AgentSpec {
-    label: "Workers AI",
+    label: "Workers AI", // l10n: a product name
     id: "workers-ai",
-    aliases: &["workersai", "workers ai"],
+    aliases: &["workersai", "workers ai"], // l10n: names a user types
     cli: "OpenCode",
     install_url: "https://opencode.ai",
     login: Some(&["auth", "login"]),
     logout: None,
-    login_hint: "Run `opencode auth login`, pick Cloudflare Workers AI and paste an API token with Workers AI access \
-                 (or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID), then retry.",
+    login_hint: Text::Key("agent-kind-login-hint-workers-ai"),
     sign_in_hosts: &["api.cloudflare.com"],
     sign_in_notice: OPENCODE_NOTICE,
     adapter: None,
@@ -297,15 +293,12 @@ impl AgentKind {
     /// missing and where to get it, the same wherever it is noticed.
     pub fn missing(self) -> String {
         let spec = self.spec();
-        format!(
-            "{} was not found. Install it from {}, then try again.",
-            spec.cli, spec.install_url
-        )
+        t!("agent-kind-missing", cli = spec.cli, url = spec.install_url).to_string()
     }
 
     /// What the user should do when the agent says it is not authenticated.
-    pub fn login_hint(self) -> &'static str {
-        self.spec().login_hint
+    pub fn login_hint(self) -> SharedString {
+        self.spec().login_hint.get()
     }
 
     /// The same logos the shell draws: Claude's starburst, Factory's mark for Droid,

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{ApiError, Session};
+use crate::t;
 
 /// PostHog's query budget for an account when it sends no headers that say.
 pub const HOURLY_QUERIES: u64 = 120;
@@ -206,12 +207,7 @@ pub fn left(session: &str, now: u64) -> u64 {
 
 /// "2 queries · 116 left this hour", or "cached · …" when nothing was sent.
 pub fn budget_line(spent: u32, left: u64) -> String {
-    let what = match spent {
-        0 => "cached".to_string(),
-        1 => "1 query".to_string(),
-        n => format!("{n} queries"),
-    };
-    format!("{what} · {left} left this hour")
+    t!("posthog-budget-line", count = spent, left = left).to_string()
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,8 @@
-//! Reading the snapshot: what needs attention, the prompts that hand a
-//! problem to an agent session, and how numbers are written.
+//! Reading the snapshot: what needs attention, the agent sessions that take
+//! a problem on (their prompts are in `prompts.rs`), and how numbers are
+//! written.
+
+use gpui::SharedString;
 
 use super::*;
 
@@ -43,21 +46,21 @@ pub struct Ask {
 }
 
 /// What a 5xx Cloudflare answers with means.
-pub fn status_meaning(code: u16) -> &'static str {
+pub fn status_meaning(code: u16) -> SharedString {
     match code {
-        500 => "the Worker or origin threw an error",
-        502 => "the origin sent an invalid response",
-        503 => "the origin is unavailable or overloaded",
-        504 => "the origin or a subrequest timed out",
-        520 => "the origin returned an unexpected response",
-        521 => "the origin refused the connection",
-        522 => "the connection to the origin timed out",
-        523 => "the origin is unreachable",
-        524 => "the origin took too long to answer",
-        525 => "the SSL handshake with the origin failed",
-        526 => "the origin's SSL certificate isn't valid",
-        530 => "the origin can't be reached, often a Cloudflare Tunnel that's down",
-        _ => "server error",
+        500 => t!("cloudflare-status-500"),
+        502 => t!("cloudflare-status-502"),
+        503 => t!("cloudflare-status-503"),
+        504 => t!("cloudflare-status-504"),
+        520 => t!("cloudflare-status-520"),
+        521 => t!("cloudflare-status-521"),
+        522 => t!("cloudflare-status-522"),
+        523 => t!("cloudflare-status-523"),
+        524 => t!("cloudflare-status-524"),
+        525 => t!("cloudflare-status-525"),
+        526 => t!("cloudflare-status-526"),
+        530 => t!("cloudflare-status-530"),
+        _ => t!("cloudflare-status-other"),
     }
 }
 
@@ -73,34 +76,43 @@ impl Snapshot {
     pub fn issues(&self) -> Vec<Issue> {
         let mut out = Vec::new();
         for w in self.workers.iter().filter(|w| w.errors > 0) {
-            let errors = format!(
-                "{} {}",
-                count(w.errors),
-                plural(w.errors, "error", "errors")
-            );
             let issue = if w.bot_noise() {
                 Issue {
                     high: false,
                     bots: true,
-                    title: format!("{}: {errors} in 24 h, from bots probing for files", w.name),
-                    detail: format!(
-                        "Scanners asked for {}. Visitors aren't affected.",
-                        w.probed()
+                    title: t!(
+                        "cloudflare-issue-worker-bots",
+                        worker = w.name.as_str(),
+                        n = w.errors,
+                        errors = count(w.errors)
+                    )
+                    .to_string(),
+                    detail: t!(
+                        "cloudflare-issue-worker-bots-detail",
+                        paths = w
+                            .probed()
                             .iter()
                             .take(3)
                             .cloned()
                             .collect::<Vec<_>>()
                             .join(", ")
-                    ),
+                    )
+                    .to_string(),
                     subject: Subject::Worker(w.name.clone()),
                 }
             } else {
                 Issue {
                     high: w.errors >= 10,
                     bots: false,
-                    title: format!("{} logged {errors} in 24 h", w.name),
+                    title: t!(
+                        "cloudflare-issue-worker-errors",
+                        worker = w.name.as_str(),
+                        n = w.errors,
+                        errors = count(w.errors)
+                    )
+                    .to_string(),
                     detail: w.samples.first().map_or_else(
-                        || "Open the Worker's logs to see them.".into(),
+                        || t!("cloudflare-issue-worker-errors-detail").to_string(),
                         |s| one_line(&s.message),
                     ),
                     subject: Subject::Worker(w.name.clone()),
@@ -135,19 +147,23 @@ impl Snapshot {
                 .collect::<Vec<_>>()
                 .join(" · ");
             if gone > 0 {
-                detail.push_str(&format!(
-                    " · {} more from hostnames since removed",
-                    count(gone)
+                detail.push_str(" · ");
+                detail.push_str(&t!(
+                    "cloudflare-issue-zone-gone",
+                    n = gone,
+                    count = count(gone)
                 ));
             }
             out.push(Issue {
                 high: bad >= 100,
                 bots: false,
-                title: format!(
-                    "{} answered {} server errors (5xx) in 24 h",
-                    z.name,
-                    count(bad)
-                ),
+                title: t!(
+                    "cloudflare-issue-zone-errors",
+                    zone = z.name.as_str(),
+                    n = bad,
+                    errors = count(bad)
+                )
+                .to_string(),
                 detail,
                 subject: Subject::Zone(z.name.clone()),
             });
@@ -161,23 +177,27 @@ impl Snapshot {
             {
                 continue;
             }
-            let mut detail = format!(
-                "Latest: {} answered {} {}",
-                last.model,
-                last.status,
-                ago(last.when, self.fetched)
-            );
+            let mut detail = t!(
+                "cloudflare-issue-gateway-latest",
+                model = last.model.as_str(),
+                status = last.status.to_string(),
+                ago = ago(last.when, self.fetched)
+            )
+            .to_string();
             if last.status == 402 {
-                detail.push_str(". Out of credit: add funds or use your own provider key.");
+                detail.push_str(". ");
+                detail.push_str(&t!("cloudflare-issue-gateway-credit"));
             }
             out.push(Issue {
                 high: false,
                 bots: false,
-                title: format!(
-                    "AI Gateway {}: {failed} of the last {} requests failed",
-                    g.id,
-                    g.recent.len()
-                ),
+                title: t!(
+                    "cloudflare-issue-gateway-failing",
+                    gateway = g.id.as_str(),
+                    failed = failed,
+                    total = g.recent.len()
+                )
+                .to_string(),
                 detail,
                 subject: Subject::Gateway(g.id.clone()),
             });
@@ -186,13 +206,17 @@ impl Snapshot {
             out.push(Issue {
                 high: false,
                 bots: false,
-                title: format!(
-                    "Workflow {} has {} errored {}",
-                    f.name,
-                    f.errored,
-                    plural(f.errored, "run", "runs")
-                ),
-                detail: format!("Runs in the Worker {}", f.script),
+                title: t!(
+                    "cloudflare-issue-workflow",
+                    workflow = f.name.as_str(),
+                    count = f.errored
+                )
+                .to_string(),
+                detail: t!(
+                    "cloudflare-issue-workflow-detail",
+                    worker = f.script.as_str()
+                )
+                .to_string(),
                 subject: Subject::Workflow(f.name.clone()),
             });
         }
@@ -200,8 +224,8 @@ impl Snapshot {
             out.push(Issue {
                 high: false,
                 bots: false,
-                title: format!("Queue {} is paused", q.name),
-                detail: "Messages wait until delivery is resumed.".into(),
+                title: t!("cloudflare-issue-queue-paused", queue = q.name.as_str()).to_string(),
+                detail: t!("cloudflare-issue-queue-paused-detail").to_string(),
                 subject: Subject::Queue(q.name.clone()),
             });
         }
@@ -221,44 +245,46 @@ impl Snapshot {
                 } else {
                     u64::MAX
                 };
-                let routes = if t.hostnames.len() == 1 {
-                    "routes"
-                } else {
-                    "route"
-                };
+                let (tunnel, status) = (t.name.as_str(), t.status.as_str());
+                let (hosts, count) = (plural_list(&t.hostnames), t.hostnames.len());
                 let (high, title, detail) = if days <= 7 {
                     (
                         true,
-                        format!(
-                            "Tunnel {} is {}, but {} still {routes} to it",
-                            t.name,
-                            t.status,
-                            plural_list(&t.hostnames)
+                        t!(
+                            "cloudflare-issue-tunnel-down",
+                            tunnel = tunnel,
+                            status = status,
+                            hosts = hosts,
+                            count = count
                         ),
-                        "Visitors get a 530 error. Start its cloudflared again, or delete the DNS records if the site is gone.",
+                        t!("cloudflare-issue-tunnel-down-detail"),
                     )
                 } else {
-                    (
-                        false,
-                        format!(
-                            "Tunnel {} has been {} {}; {} still {routes} to it",
-                            t.name,
-                            t.status,
-                            if days == u64::MAX {
-                                "since it was created".to_string()
-                            } else {
-                                format!("for {days} days")
-                            },
-                            plural_list(&t.hostnames)
-                        ),
-                        "Those hostnames answer 530. Delete the DNS records (and the Tunnel) if the site is gone.",
-                    )
+                    let title = if days == u64::MAX {
+                        t!(
+                            "cloudflare-issue-tunnel-idle-always",
+                            tunnel = tunnel,
+                            status = status,
+                            hosts = hosts,
+                            count = count
+                        )
+                    } else {
+                        t!(
+                            "cloudflare-issue-tunnel-idle-days",
+                            tunnel = tunnel,
+                            status = status,
+                            days = days,
+                            hosts = hosts,
+                            count = count
+                        )
+                    };
+                    (false, title, t!("cloudflare-issue-tunnel-idle-detail"))
                 };
                 out.push(Issue {
                     high,
                     bots: false,
-                    title,
-                    detail: detail.into(),
+                    title: title.to_string(),
+                    detail: detail.to_string(),
                     subject: Subject::Tunnel(t.name.clone()),
                 });
             }
@@ -271,19 +297,19 @@ impl Snapshot {
                 out.push(Issue {
                     high: false,
                     bots: false,
-                    title: format!(
-                        "Tunnel {} runs cloudflared {}; the latest is {}",
-                        t.name, c.version, latest
-                    ),
-                    detail: format!(
-                        "{} from {}. Update and restart it: releases often carry security fixes.",
-                        plural(
-                            old.len() as u64,
-                            "1 connector",
-                            &format!("{} connectors", old.len())
-                        ),
-                        c.origin_ip
-                    ),
+                    title: t!(
+                        "cloudflare-issue-tunnel-outdated",
+                        tunnel = t.name.as_str(),
+                        version = c.version.as_str(),
+                        latest = latest.as_str()
+                    )
+                    .to_string(),
+                    detail: t!(
+                        "cloudflare-issue-tunnel-outdated-detail",
+                        count = old.len(),
+                        ip = c.origin_ip.as_str()
+                    )
+                    .to_string(),
                     subject: Subject::Tunnel(t.name.clone()),
                 });
             }
@@ -293,12 +319,13 @@ impl Snapshot {
             out.push(Issue {
                 high: false,
                 bots: false,
-                title: format!(
-                    "cloudflared on this machine is {}; the latest is {latest}",
-                    local.installed
-                ),
-                detail: "Update it before you run a Tunnel or share a local server from here."
-                    .into(),
+                title: t!(
+                    "cloudflare-issue-cloudflared-outdated",
+                    version = local.installed.as_str(),
+                    latest = latest.as_str()
+                )
+                .to_string(),
+                detail: t!("cloudflare-issue-cloudflared-outdated-detail").to_string(),
                 subject: Subject::Cloudflared,
             });
         }
@@ -313,8 +340,14 @@ impl Snapshot {
                 out.push(Issue {
                     high: false,
                     bots: false,
-                    title: format!("{}: {} {} to a deleted Tunnel", z.name, plural_list(&dangling), if dangling.len() == 1 { "points" } else { "point" }),
-                    detail: "Those hostnames answer 530. Delete the records or route them to a live Tunnel.".into(),
+                    title: t!(
+                        "cloudflare-issue-dns-dangling",
+                        zone = z.name.as_str(),
+                        hosts = plural_list(&dangling),
+                        count = dangling.len()
+                    )
+                    .to_string(),
+                    detail: t!("cloudflare-issue-dns-dangling-detail").to_string(),
                     subject: Subject::Dns(z.name.clone()),
                 });
             }
@@ -322,10 +355,8 @@ impl Snapshot {
                 out.push(Issue {
                     high: false,
                     bots: false,
-                    title: format!("{} isn't active yet", z.name),
-                    detail:
-                        "Its nameservers still point elsewhere, so Cloudflare doesn't serve it."
-                            .into(),
+                    title: t!("cloudflare-issue-zone-pending", zone = z.name.as_str()).to_string(),
+                    detail: t!("cloudflare-issue-zone-pending-detail").to_string(),
                     subject: Subject::Dns(z.name.clone()),
                 });
             }
@@ -334,8 +365,13 @@ impl Snapshot {
                 out.push(Issue {
                     high: st.ssl == "off",
                     bots: false,
-                    title: format!("{} uses SSL mode {}", z.name, st.ssl_label()),
-                    detail: "Cloudflare talks to the origin unencrypted. Use Full (strict) if the origin has a certificate.".into(),
+                    title: t!(
+                        "cloudflare-issue-ssl-weak",
+                        zone = z.name.as_str(),
+                        mode = st.ssl_label()
+                    )
+                    .to_string(),
+                    detail: t!("cloudflare-issue-ssl-weak-detail").to_string(),
                     subject: Subject::Ssl(z.name.clone()),
                 });
             }
@@ -343,9 +379,8 @@ impl Snapshot {
                 out.push(Issue {
                     high: false,
                     bots: false,
-                    title: format!("{} has Development Mode on", z.name),
-                    detail: "Nothing is cached while it's on; it turns itself off after 3 hours."
-                        .into(),
+                    title: t!("cloudflare-issue-dev-mode", zone = z.name.as_str()).to_string(),
+                    detail: t!("cloudflare-issue-dev-mode-detail").to_string(),
                     subject: Subject::Ssl(z.name.clone()),
                 });
             }
@@ -356,8 +391,13 @@ impl Snapshot {
                 out.push(Issue {
                     high: true,
                     bots: false,
-                    title: format!("{} expires in {days} days and won't renew", r.name),
-                    detail: "Turn on auto-renew or renew it in Registrar.".into(),
+                    title: t!(
+                        "cloudflare-issue-registration",
+                        domain = r.name.as_str(),
+                        days = days
+                    )
+                    .to_string(),
+                    detail: t!("cloudflare-issue-registration-detail").to_string(),
                     subject: Subject::Registration(r.name.clone()),
                 });
             }
@@ -366,24 +406,29 @@ impl Snapshot {
             out.push(Issue {
                 high: false,
                 bots: false,
-                title: format!(
-                    "Pages {}: the last deploy failed at {}",
-                    p.name,
-                    if p.stage.is_empty() {
-                        "an unknown stage"
-                    } else {
-                        &p.stage
-                    }
-                ),
-                detail: format!(
-                    "{}{}",
-                    if p.branch.is_empty() {
-                        String::new()
-                    } else {
-                        format!("Branch {} · ", p.branch)
-                    },
+                title: if p.stage.is_empty() {
+                    t!(
+                        "cloudflare-issue-pages-failed-unknown",
+                        project = p.name.as_str()
+                    )
+                } else {
+                    t!(
+                        "cloudflare-issue-pages-failed",
+                        project = p.name.as_str(),
+                        stage = p.stage.as_str()
+                    )
+                }
+                .to_string(),
+                detail: if p.branch.is_empty() {
                     ago(p.deployed, self.fetched)
-                ),
+                } else {
+                    t!(
+                        "cloudflare-issue-pages-branch",
+                        branch = p.branch.as_str(),
+                        ago = ago(p.deployed, self.fetched)
+                    )
+                    .to_string()
+                },
                 subject: Subject::Pages(p.name.clone()),
             });
         }
@@ -404,7 +449,7 @@ impl Snapshot {
                 let z = self.zones.iter().find(|z| &z.name == name)?;
                 let workers = self.workers_on(z);
                 Some(Ask {
-                    title: format!("5xx on {name}"),
+                    title: t!("cloudflare-ask-zone", zone = name.as_str()).to_string(),
                     prompt: zone_prompt(z, &workers, mcp),
                     workers: workers.iter().map(|w| w.name.clone()).collect(),
                 })
@@ -412,6 +457,7 @@ impl Snapshot {
             Subject::Gateway(id) => {
                 let g = self.gateways.iter().find(|g| &g.id == id)?;
                 Some(Ask {
+                    // l10n: Cloudflare's product name and the gateway's.
                     title: format!("AI Gateway {id}"),
                     prompt: gateway_prompt(g, mcp, now),
                     workers: Vec::new(),
@@ -419,24 +465,9 @@ impl Snapshot {
             }
             Subject::Workflow(name) => {
                 let f = self.flows.iter().find(|f| &f.name == name)?;
-                let prompt = format!(
-                    "The Cloudflare Workflow `{}` (Worker `{}`) has {} errored runs ({} complete, {} running).\n\nFind out why they fail and fix the cause in the code. {}",
-                    f.name,
-                    f.script,
-                    f.errored,
-                    f.complete,
-                    f.running,
-                    tools_hint(
-                        mcp,
-                        &format!(
-                            "list the errored instances of the workflow `{}` and read their step errors",
-                            f.name
-                        )
-                    )
-                );
                 Some(Ask {
                     title: format!("Workflow {name}"),
-                    prompt,
+                    prompt: workflow_prompt(f, mcp),
                     workers: vec![f.script.clone()],
                 })
             }
@@ -450,113 +481,46 @@ impl Snapshot {
             }
             Subject::Dns(zone) => {
                 let z = self.zone(zone)?;
-                let mut p = format!(
-                    "Check the DNS of my Cloudflare zone `{}` (status {}). Records:\n",
-                    z.name, z.status
-                );
-                for r in z.dns.iter().take(60) {
-                    let note = match r.tunnel() {
-                        Some(id) => match self.tunnels.iter().find(|t| t.id == id) {
-                            Some(t) => format!(" (Tunnel {}, {})", t.name, t.status),
-                            None if self.tunnels_read => " (a Tunnel that no longer exists)".into(),
-                            None => String::new(),
-                        },
-                        None => String::new(),
-                    };
-                    p.push_str(&format!(
-                        "- {} {} → {}{}{}\n",
-                        r.kind,
-                        r.name,
-                        r.content,
-                        if r.proxied { " · proxied" } else { "" },
-                        note
-                    ));
-                }
-                p.push_str("\nFind records that route nowhere (deleted Tunnels, Workers or hosts that no longer answer), records that expose an origin IP without the proxy, and anything missing (like www, or mail records). Say what each finding breaks and the exact change. Don't change DNS without asking me first.");
                 Some(Ask {
-                    title: format!("DNS of {zone}"),
-                    prompt: with_tools(p, mcp),
+                    title: t!("cloudflare-ask-dns", zone = zone.as_str()).to_string(),
+                    prompt: dns_prompt(self, z, mcp),
                     workers: Vec::new(),
                 })
             }
             Subject::Ssl(zone) => {
                 let z = self.zone(zone)?;
-                let st = &z.settings;
-                let p = format!(
-                    "My Cloudflare zone `{}` has SSL/TLS mode {}, Always Use HTTPS {}, minimum TLS {} and Development Mode {}.\n\nCheck whether the origins behind it (DNS records, Workers, Tunnels) can take Full (strict), and what else should change. Don't change settings without asking me first.",
-                    z.name,
-                    st.ssl_label(),
-                    on_off(st.always_https),
-                    if st.min_tls.is_empty() {
-                        "unknown"
-                    } else {
-                        &st.min_tls
-                    },
-                    on_off(st.dev_mode)
-                );
                 Some(Ask {
-                    title: format!("SSL of {zone}"),
-                    prompt: with_tools(p, mcp),
+                    title: t!("cloudflare-ask-ssl", zone = zone.as_str()).to_string(),
+                    prompt: ssl_prompt(z, mcp),
                     workers: Vec::new(),
                 })
             }
             Subject::Registration(name) => {
                 let r = self.registrations.iter().find(|r| &r.name == name)?;
-                let p = format!(
-                    "My domain `{}` is registered through Cloudflare and expires {} (auto-renew {}). Tell me what I need to do so it doesn't lapse; don't renew or pay for anything yourself.",
-                    r.name,
-                    date(r.expires),
-                    on_off(r.auto_renew)
-                );
                 Some(Ask {
-                    title: format!("Domain {name}"),
-                    prompt: with_tools(p, mcp),
+                    title: t!("cloudflare-ask-domain", domain = name.as_str()).to_string(),
+                    prompt: registration_prompt(r, mcp),
                     workers: Vec::new(),
                 })
             }
             Subject::Pages(name) => {
                 let pr = self.pages.iter().find(|p| &p.name == name)?;
-                let p = format!(
-                    "The latest deployment of my Cloudflare Pages project `{}`{} ended with status {} at the {} stage ({}).\n\nRead its build log, find why it failed and fix the cause in this project if the code lives here.",
-                    pr.name,
-                    if pr.repo.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" (repo {}, branch {})", pr.repo, pr.branch)
-                    },
-                    pr.status,
-                    pr.stage,
-                    ago(pr.deployed, now)
-                );
                 Some(Ask {
                     title: format!("Pages {name}"),
-                    prompt: with_tools(p, mcp),
+                    prompt: pages_prompt(pr, mcp, now),
                     workers: Vec::new(),
                 })
             }
-            Subject::Cloudflared => {
-                let p = format!(
-                    "`cloudflared` on this machine is {} and the latest release is {}. Update it the way it was installed (check with `which -a cloudflared` and the package manager) and confirm `cloudflared --version`. If a system service or container runs it, restart that too. Ask me before anything that needs sudo.",
-                    self.cloudflared.installed,
-                    self.latest_cloudflared()
-                );
-                Some(Ask {
-                    title: "Update cloudflared".into(),
-                    prompt: p,
-                    workers: Vec::new(),
-                })
-            }
+            Subject::Cloudflared => Some(Ask {
+                title: t!("cloudflare-ask-cloudflared").to_string(),
+                prompt: cloudflared_prompt(&self.cloudflared.installed, &self.latest_cloudflared()),
+                workers: Vec::new(),
+            }),
             Subject::Queue(name) => {
                 let q = self.queues.iter().find(|q| &q.name == name)?;
-                let prompt = format!(
-                    "The Cloudflare Queue `{}` has delivery paused (producers: {}; consumers: {}). Find out whether that's intended and what resuming it would do. Don't resume it without asking me.",
-                    q.name,
-                    list_or_none(&q.producers),
-                    list_or_none(&q.consumers)
-                );
                 Some(Ask {
                     title: format!("Queue {name}"),
-                    prompt,
+                    prompt: queue_prompt(q),
                     workers: q.consumers.clone(),
                 })
             }
@@ -565,94 +529,13 @@ impl Snapshot {
 
     /// A session that reviews the whole account.
     pub fn review(&self, mcp: bool, now: u64) -> Ask {
-        let mut p = format!(
-            "Review my Cloudflare account \"{}\". What Arakun sees right now:\n\n",
-            self.account_name
-        );
-        let issues = self.issues();
-        if issues.is_empty() {
-            p.push_str("- No open problems.\n");
-        }
-        for i in &issues {
-            p.push_str(&format!("- {}: {}\n", i.title, i.detail));
-        }
-        p.push_str(
-            "\nDomains (requests in 7 days · 5xx in 24 h · cache hit · SSL mode · DNS records):\n",
-        );
-        for z in &self.zones {
-            p.push_str(&format!(
-                "- {} ({}): {} · {} · {}% · {} · {}\n",
-                z.name,
-                z.plan,
-                count(z.requests()),
-                count(z.server_errors()),
-                z.cache_pct(),
-                z.settings.ssl_label(),
-                z.dns.len()
-            ));
-        }
-        if !self.tunnels.is_empty() {
-            p.push_str("\nTunnels (status · hostnames routed · connector versions):\n");
-            for t in &self.tunnels {
-                let versions: Vec<&str> = t.connectors.iter().map(|c| c.version.as_str()).collect();
-                p.push_str(&format!(
-                    "- {}: {} · {} · {}\n",
-                    t.name,
-                    t.status,
-                    list_or_none(&t.hostnames),
-                    if versions.is_empty() {
-                        "none".into()
-                    } else {
-                        versions.join(", ")
-                    }
-                ));
-            }
-        }
-        p.push_str("\nBusiest Workers in 24 h (requests · CPU p99):\n");
-        for w in self.workers.iter().filter(|w| w.requests > 0).take(8) {
-            p.push_str(&format!(
-                "- {}: {} · {}\n",
-                w.name,
-                count(w.requests),
-                ms(w.cpu_p99)
-            ));
-        }
-        let stored = self.r2_bytes();
-        if stored > 0 {
-            p.push_str(&format!(
-                "\nR2 stores {} (≈ ${:.0}/month at Standard rates); largest:\n",
-                bytes(stored),
-                self.r2_monthly()
-            ));
-            for b in self.buckets.iter().take(4) {
-                p.push_str(&format!(
-                    "- {}: {} in {} objects\n",
-                    b.name,
-                    bytes(b.size),
-                    count(b.objects)
-                ));
-            }
-        }
         let _ = now;
-        p.push_str(
-            "\nGive me the five most valuable things to do, ordered by impact: reliability first, then security, then cost. For each, say what you found, why it matters and the exact change. ",
-        );
-        if mcp {
-            p.push_str("Use the Cloudflare MCP server to dig into each one (DNS, Tunnels, SSL, Workers logs, R2 lifecycle rules). ");
-        }
-        p.push_str(CF_CLI);
-        p.push(' ');
-        p.push_str("This is a review: don't change anything in Cloudflare.");
         Ask {
-            title: "Cloudflare review".into(),
-            prompt: p,
+            title: t!("cloudflare-ask-review").to_string(),
+            prompt: review_prompt(self, mcp),
             workers: Vec::new(),
         }
     }
-}
-
-fn plural<'a>(n: u64, one: &'a str, many: &'a str) -> &'a str {
-    if n == 1 { one } else { many }
 }
 
 fn one_line(s: &str) -> String {
@@ -664,218 +547,20 @@ fn one_line(s: &str) -> String {
         .join(" ")
 }
 
-fn list_or_none(v: &[String]) -> String {
-    if v.is_empty() {
-        "none".into()
-    } else {
-        v.join(", ")
-    }
-}
-
-/// What a session can use to read the account.
-const CF_CLI: &str = "The `cf` CLI on this machine is signed in to this account with read access to everything (find a command with `cf cli search \"<what you want to do>\"`; `cf schema <command>` shows the API call).";
-
-fn tools_hint(mcp: bool, what: &str) -> String {
-    if mcp {
-        format!("The Cloudflare MCP server is connected: use it to {what}. {CF_CLI}")
-    } else {
-        format!("Use the `cf` CLI to {what}. {CF_CLI}")
-    }
-}
-
-fn with_tools(mut p: String, mcp: bool) -> String {
-    p.push_str("\n\n");
-    p.push_str(CF_CLI);
-    if mcp {
-        p.push_str(" The Cloudflare MCP server is connected too.");
-    }
-    p
-}
-
-fn on_off(b: bool) -> &'static str {
-    if b { "on" } else { "off" }
-}
-
 /// "a.dev", "a.dev and b.dev", "a.dev, b.dev and 3 more".
 fn plural_list(v: &[String]) -> String {
     match v {
         [] => String::new(),
         [a] => a.clone(),
-        [a, b] => format!("{a} and {b}"),
-        [a, b, rest @ ..] => format!("{a}, {b} and {} more", rest.len()),
-    }
-}
-
-/// The prompt about a Tunnel: down with hostnames routed to it, or connectors behind.
-pub fn tunnel_prompt(t: &Tunnel, latest: &str, now: u64) -> String {
-    let mut p = format!(
-        "My Cloudflare Tunnel `{}` ({}) is {}.",
-        t.name, t.id, t.status
-    );
-    if t.hostnames.is_empty() {
-        p.push_str(" No DNS record routes to it.");
-    } else {
-        p.push_str(&format!(" DNS routes {} to it.", t.hostnames.join(", ")));
-    }
-    if t.inactive_at > 0 && !t.up() {
-        p.push_str(&format!(
-            " Its last connector left {}.",
-            ago(t.inactive_at, now)
-        ));
-    }
-    p.push_str(if t.remote {
-        " It's configured from the dashboard."
-    } else {
-        " It's configured by a local config file (look in ~/.cloudflared)."
-    });
-    p.push('\n');
-    for c in &t.connectors {
-        p.push_str(&format!(
-            "\n- connector cloudflared {} from {} (connected {}, data centers {}){}",
-            c.version,
-            c.origin_ip,
-            ago(c.opened, now),
-            c.colos.join(", "),
-            if outdated(&c.version, latest) {
-                format!(" — older than the latest {latest}")
-            } else {
-                String::new()
-            }
-        ));
-    }
-    p.push_str("\n\nIf it's down: find which machine or container should run it and why it stopped; if it's no longer needed, say which DNS records to delete. If connectors are outdated: say how to update each one without dropping traffic. Don't delete Tunnels or DNS records without asking me first.\n\n");
-    p.push_str(CF_CLI);
-    p
-}
-
-/// The prompt that hands a Worker's errors to Droid.
-pub fn worker_prompt(w: &Worker, mcp: bool, now: u64) -> String {
-    let mut p = if w.errors > 0 {
-        format!(
-            "The Cloudflare Worker `{}` logged {} errors in the last 24 hours.",
-            w.name, w.errors
+        [a, b] => t!("cloudflare-list-two", a = a.as_str(), b = b.as_str()).to_string(),
+        [a, b, rest @ ..] => t!(
+            "cloudflare-list-more",
+            a = a.as_str(),
+            b = b.as_str(),
+            count = rest.len()
         )
-    } else {
-        format!("Check the health of the Cloudflare Worker `{}`.", w.name)
-    };
-    if !w.domains.is_empty() {
-        p.push_str(&format!(" It serves {}.", w.domains.join(", ")));
+        .to_string(),
     }
-    if w.requests > 0 {
-        p.push_str(&format!(
-            " In 24 h it handled {} requests; CPU per request p50 {}, p99 {}.",
-            w.requests,
-            ms(w.cpu_p50),
-            ms(w.cpu_p99)
-        ));
-    }
-    if w.bot_noise() {
-        p.push_str(&format!(
-            " Nearly all of them come from bots probing for files that don't exist ({}), so visitors aren't affected.",
-            w.probed().iter().take(6).cloned().collect::<Vec<_>>().join(", ")
-        ));
-    }
-    p.push('\n');
-    for (i, s) in w.samples.iter().take(3).enumerate() {
-        let what = if s.url.is_empty() {
-            s.trigger.clone()
-        } else {
-            format!(
-                "{} {}",
-                s.trigger.split(' ').next().unwrap_or_default(),
-                s.url
-            )
-        };
-        p.push_str(&format!(
-            "\n{} ({}, {}):\n```\n{}\n```\n",
-            if i == 0 {
-                "Latest error"
-            } else {
-                "Earlier error"
-            },
-            ago(s.when, now),
-            what.trim(),
-            s.message
-        ));
-    }
-    if w.bot_noise() {
-        p.push_str("\nIf this project doesn't hold the Worker's code, say so before changing anything. Check whether the zone already blocks these paths (a WAF custom rule) and whether real routes also log errors; if it's only bots, propose the smallest change that keeps them out of the Worker and its logs, without touching how real pages render.");
-    } else {
-        p.push_str("\nIf this project doesn't hold the Worker's code, say so before changing anything. Otherwise find the cause in the code and fix it.");
-    }
-    if mcp {
-        p.push_str(" The Cloudflare MCP server is connected: use it to query this Worker's logs (Workers Observability) for more context.");
-    } else {
-        p.push_str(&format!(
-            " For live logs you can run `npx wrangler tail {} --format pretty`.",
-            w.name
-        ));
-    }
-    p.push(' ');
-    p.push_str(CF_CLI);
-    p
-}
-
-/// The prompt that asks Droid where a domain's 5xx come from.
-pub fn zone_prompt(z: &Zone, workers: &[&Worker], mcp: bool) -> String {
-    let mut p = format!(
-        "The domain `{}` (Cloudflare zone, {} plan) answered {} server errors (5xx) out of {} requests in the last 24 hours.\n\nBy status:\n",
-        z.name,
-        z.plan,
-        z.server_errors(),
-        z.served()
-    );
-    for (code, n) in z.server_statuses() {
-        p.push_str(&format!("- {n} × {code}: {}\n", status_meaning(code)));
-    }
-    if !z.failing.is_empty() {
-        p.push_str("\nURLs with the most 5xx:\n");
-        for f in &z.failing {
-            p.push_str(&format!(
-                "- {} × {} https://{}{}\n",
-                f.count, f.status, f.host, f.path
-            ));
-        }
-    }
-    if !workers.is_empty() {
-        p.push_str("\nWorkers on this domain:\n");
-        for w in workers {
-            p.push_str(&format!("- {} ({})\n", w.name, w.domains.join(", ")));
-        }
-    }
-    p.push_str("\nFind out where each kind of error comes from and what fixes it. Tell real failures apart from bots probing for files that don't exist. ");
-    if mcp {
-        p.push_str("The Cloudflare MCP server is connected: use it to check the zone's DNS records, Cloudflare Tunnels, SSL/TLS mode and the Workers' logs. ");
-    }
-    p.push_str("Don't change Cloudflare settings without asking me first; if the fix is in this project's code, make it. ");
-    p.push_str(CF_CLI);
-    p
-}
-
-/// The prompt that asks Droid why AI Gateway requests fail.
-pub fn gateway_prompt(g: &Gateway, mcp: bool, now: u64) -> String {
-    let mut p = format!(
-        "Requests through my Cloudflare AI Gateway `{}` are failing: {} of the last {} failed ({} logged in total).\n\nLatest requests:\n",
-        g.id,
-        g.failures(),
-        g.recent.len(),
-        g.logged
-    );
-    for c in g.recent.iter().take(8) {
-        p.push_str(&format!(
-            "- {} {} → {} ({})\n",
-            c.provider,
-            c.model,
-            c.status,
-            ago(c.when, now)
-        ));
-    }
-    p.push_str("\nFind which app sends these requests and why they fail (for example, 401 is a bad key, 402 missing credits or billing, 429 a rate limit), then fix it if the cause is in this project. ");
-    p.push_str(&tools_hint(
-        mcp,
-        &format!("read the gateway `{}`'s logs and settings", g.id),
-    ));
-    p
 }
 
 /// "just now", "4m ago", "2h ago", "3d ago".
@@ -1013,7 +698,7 @@ mod tests {
                 "blog logged 108 errors in 24 h",
                 "example.com answered 1.7k server errors (5xx) in 24 h",
                 "api logged 1 error in 24 h",
-                "AI Gateway default: 1 of the last 1 requests failed",
+                "AI Gateway default: 1 of the last 1 request failed",
                 "site: 40 errors in 24 h, from bots probing for files",
             ]
         );

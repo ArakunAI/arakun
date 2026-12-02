@@ -42,7 +42,7 @@ pub const PUBLISHERS: &[(&str, &[&str], &[&str])] = &[
         &["databricks.com"],
     ),
     ("Datadog", &["datadog", "datadog-labs"], &["datadoghq.com"]),
-    ("dbt Labs", &["dbt-labs"], &["getdbt.com"]),
+    ("dbt Labs", &["dbt-labs"], &["getdbt.com"]), // l10n: a company's name
     (
         "DigitalOcean",
         &["digitalocean", "digitalocean-labs"],
@@ -84,7 +84,7 @@ pub const PUBLISHERS: &[(&str, &[&str], &[&str])] = &[
     ("HashiCorp", &["hashicorp"], &["hashicorp.com"]),
     ("Heroku", &["heroku"], &["heroku.com"]),
     ("HubSpot", &["hubspot"], &["hubspot.com"]),
-    ("Hugging Face", &["huggingface"], &["huggingface.co"]),
+    ("Hugging Face", &["huggingface"], &["huggingface.co"]), // l10n: a company's name
     ("Intercom", &["intercom"], &["intercom.com"]),
     ("JetBrains", &["jetbrains"], &["jetbrains.com"]),
     ("JFrog", &["jfrog"], &["jfrog.com"]),
@@ -111,7 +111,7 @@ pub const PUBLISHERS: &[(&str, &[&str], &[&str])] = &[
         &["neon.tech", "neon.com"],
     ),
     ("Netlify", &["netlify"], &["netlify.com"]),
-    ("New Relic", &["newrelic"], &["newrelic.com"]),
+    ("New Relic", &["newrelic"], &["newrelic.com"]), // l10n: a company's name
     ("Notion", &["makenotion"], &["notion.com", "notion.so"]),
     ("Okta", &["okta"], &["okta.com"]),
     ("OpenAI", &["openai"], &["openai.com"]),

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::github::Problem;
+use crate::t;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckState {
@@ -235,7 +236,7 @@ const CHECK_LOG_LINES: usize = 60;
 /// The end of the failing step's log of one job, as the Runs tab shows it.
 pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Problem> {
     if !valid_repo(&item.repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     let path = format!("repos/{}/actions/jobs/{job}/logs", item.repo);
     let out = crate::github::gh_run(
@@ -255,7 +256,7 @@ pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Pr
 pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     Ok(Cmd {
         args: strings(&[
@@ -273,7 +274,7 @@ pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Problem> {
 /// Starts the failed jobs of each of `runs` again (`rerunnable`).
 pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Problem> {
     if runs.is_empty() {
-        return Err(invalid("No failed run to start again."));
+        return Err(invalid(&t!("pr-no-failed-run")));
     }
     rerun_each(runs, |run| {
         act_with(crate::github::read_only(), rerun_cmd(item, run), |cmd| {
@@ -306,13 +307,18 @@ fn rerun_each(
     }
     let failed: Vec<String> = failed
         .iter()
-        .map(|(run, problem)| format!("run {run} ({})", problem.text()))
+        .map(|(run, problem)| {
+            t!("pr-rerun-failed-run", run = *run, problem = problem.text()).to_string()
+        })
         .collect();
-    Err(Problem::Other(format!(
-        "Started run {} again, but not {}.",
-        started.join(", "),
-        failed.join(", ")
-    )))
+    Err(Problem::Other(
+        t!(
+            "pr-rerun-partly",
+            started = started.join(", "),
+            failed = failed.join(", ")
+        )
+        .to_string(),
+    ))
 }
 
 #[cfg(test)]

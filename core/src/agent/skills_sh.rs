@@ -591,7 +591,7 @@ fn safe_relative(path: &str) -> Result<PathBuf> {
 fn head_commit(source: &str) -> Result<String> {
     let sha = github_get(
         &format!("repos/{source}/commits/HEAD"),
-        "Accept: application/vnd.github.sha",
+        "Accept: application/vnd.github.sha", // l10n: an HTTP header
     )?;
     let sha = String::from_utf8_lossy(&sha).trim().to_string();
     if sha.len() != 40 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -601,6 +601,7 @@ fn head_commit(source: &str) -> Result<String> {
 }
 
 fn github_json(path: &str) -> Result<Value> {
+    // l10n: an HTTP header
     let body = github_get(path, "Accept: application/vnd.github+json")?;
     let v: Value =
         serde_json::from_slice(&body).context("GitHub answered something that is not JSON")?;
@@ -618,7 +619,7 @@ fn github_get(path: &str, accept: &str) -> Result<Vec<u8>> {
         Some(token) => curl_with(
             &url,
             &[accept],
-            Some(&format!("Authorization: Bearer {token}")),
+            Some(&format!("Authorization: Bearer {token}")), // l10n: an HTTP header
         ),
         None => curl(&url, &[accept]),
     }

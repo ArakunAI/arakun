@@ -371,8 +371,9 @@ mod tests {
         std::fs::write(dir.join("src/main.rs"), "fn main() {}\n").unwrap();
         let ok = git::git(&dir).args(["init", "-q"]).status().unwrap();
         assert!(ok.success());
-        // Canonical, as git reports it (/tmp is a link on macOS).
-        dir.canonicalize().unwrap()
+        // Canonical, as git reports it (/tmp is a link on macOS); without the
+        // `\\?\` prefix Windows adds, which git cannot use.
+        crate::platform::canonicalize(&dir).unwrap()
     }
 
     fn filter(dir: &Path) -> Filter {

@@ -27,6 +27,7 @@ use super::chart::{self, Diagram};
 use super::search::{self, Find};
 use super::selection::{Chip, Seg, SelText, TextMap};
 use crate::highlight::{self, LineSpans};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
@@ -1056,23 +1057,27 @@ pub fn copy_button_sized(
     let text = text.into();
     let copied = was_copied(&text);
     if is_asking(&text) {
-        return crate::ui::labelled(div().id(id), gpui::Role::Button, "Copy the secret too?")
-            .h(px(box_size))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(4.))
-            .px(crate::ui::sp(6.))
-            .rounded(crate::ui::rad(if box_size < 24. { 4. } else { 6. }))
-            .cursor_pointer()
-            .bg(theme::fill_selected())
-            .hover(|s| s.bg(theme::mix(0.18)))
-            .text_size(px(crate::ui::TEXT_XS))
-            .text_color(theme::content())
-            .child(icon("shield-alert", icon_size - 2.).text_color(theme::needs_you()))
-            .child("Copy the secret too?")
-            .on_click(move |_, window, cx| copy_or_ask(&text, window, cx))
-            .into_any_element();
+        return crate::ui::labelled(
+            div().id(id),
+            gpui::Role::Button,
+            t!("agent-markdown-copy-secret-too"),
+        )
+        .h(px(box_size))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(if box_size < 24. { 4. } else { 6. }))
+        .cursor_pointer()
+        .bg(theme::fill_selected())
+        .hover(|s| s.bg(theme::mix(0.18)))
+        .text_size(px(crate::ui::TEXT_XS))
+        .text_color(theme::content())
+        .child(icon("shield-alert", icon_size - 2.).text_color(theme::needs_you()))
+        .child(t!("agent-markdown-copy-secret-too"))
+        .on_click(move |_, window, cx| copy_or_ask(&text, window, cx))
+        .into_any_element();
     }
     div()
         .id(id)
@@ -2160,9 +2165,9 @@ pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> Any
                 .text_color(gpui::white().opacity(0.6))
                 .child(div().max_w(px(600.)).truncate().child(name))
                 .child("·")
-                .child("Scroll to zoom, drag to move")
+                .child(t!("agent-markdown-preview-zoom-hint"))
                 .child("·")
-                .child("Esc to close"),
+                .child(t!("agent-markdown-preview-esc-hint")),
         )
         .map(|d| crate::ui::motion::fade_in(d, "image-preview-in", crate::ui::motion::FAST))
         .into_any_element()

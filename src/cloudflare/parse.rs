@@ -113,17 +113,20 @@ pub(super) fn parse_bindings(v: &Value) -> Vec<Binding> {
                 "d1" => ("D1", name.clone()),
                 "r2_bucket" => ("R2", or_name("bucket_name")),
                 "kv_namespace" => ("KV", name.clone()),
+                // l10n: Cloudflare's product name.
                 "durable_object_namespace" => ("Durable Object", or_name("class_name")),
                 "workflow" => ("Workflow", or_name("workflow_name")),
                 "queue" => ("Queue", or_name("queue_name")),
                 "service" => ("Service", or_name("service")),
                 "hyperdrive" => ("Hyperdrive", name.clone()),
                 "vectorize" => ("Vectorize", or_name("index_name")),
+                // l10n: Cloudflare's product name.
                 "ai" => ("Workers AI", name.clone()),
                 "browser" => ("Browser", name.clone()),
                 "send_email" => ("Email", name.clone()),
                 "analytics_engine" => ("Analytics", or_name("dataset")),
                 "images" => ("Images", name.clone()),
+                // l10n: Cloudflare's name for the binding.
                 "ratelimit" => ("Rate limit", name.clone()),
                 _ => return None,
             };
@@ -334,7 +337,7 @@ pub(super) fn parse_alerts(v: &Value) -> Vec<Alert> {
                 .and_then(|b| serde_json::from_str(b).ok())
                 .unwrap_or(Value::Null);
             let detail = match body["total_spend_dollars_formatted"].as_str() {
-                Some(spend) => format!("Spend this period: {spend}"),
+                Some(spend) => t!("cloudflare-alert-spend", spend = spend).to_string(),
                 None => {
                     let d = str_of(&a["description"]);
                     if d.is_empty() {

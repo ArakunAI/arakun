@@ -223,6 +223,7 @@ pub fn git_pin(dir: &Path) -> GitPin {
         let dot = root.join(".git");
         return if dot.is_dir() && std::fs::symlink_metadata(dot.join("commondir")).is_ok() {
             GitPin::Refused(format!(
+                // l10n: fails the way git does, in git's English
                 "{}: a main checkout's Git folder holds a commondir, which only a linked \
                  worktree's has; arakun won't run git here until it is gone",
                 dot.display()
@@ -234,6 +235,7 @@ pub fn git_pin(dir: &Path) -> GitPin {
     // A repository inside the sandboxed folder is the agent's to write, all of it.
     if root != top && root.starts_with(top) {
         return GitPin::Refused(format!(
+            // l10n: fails the way git does, in git's English
             "{}: a repository inside a sandboxed folder; arakun runs git only on the folder's own",
             root.display()
         ));
@@ -246,6 +248,7 @@ pub fn git_pin(dir: &Path) -> GitPin {
         },
         Ok(None) => GitPin::Open,
         Err(e) => GitPin::Refused(format!(
+            // l10n: fails the way git does, in git's English
             "{e}. Its agents run sandboxed, so arakun won't run git where that leads."
         )),
     }
@@ -275,16 +278,20 @@ fn git_dirs(ws: &Path) -> Result<Option<(PathBuf, PathBuf)>, String> {
                 Ok(None)
             }
             Some(d) if real(ws).is_some_and(|w| d.starts_with(w)) => Ok(Some((d.clone(), d))),
+            // l10n: fails the way git does, in git's English
             _ => bad("a link to a Git folder outside it"),
         };
     }
     let Some(text) = small_file(&dot) else {
+        // l10n: fails the way git does, in git's English
         return bad("not a folder nor a short file");
     };
     let Some(to) = text.trim().strip_prefix("gitdir:") else {
+        // l10n: fails the way git does, in git's English
         return bad("no gitdir line");
     };
     let Some(gitdir) = real(&ws.join(to.trim())) else {
+        // l10n: fails the way git does, in git's English
         return bad("it leads to a folder that is not there");
     };
     let common = small_file(&gitdir.join("commondir")).and_then(|c| real(&gitdir.join(c.trim())));
@@ -297,6 +304,7 @@ fn git_dirs(ws: &Path) -> Result<Option<(PathBuf, PathBuf)>, String> {
         {
             Ok(Some((common, gitdir)))
         }
+        // l10n: fails the way git does, in git's English
         _ => bad("its repository does not list this folder (git worktree repair fixes that)"),
     }
 }
@@ -574,13 +582,17 @@ impl Drop for Session {
 impl Session {
     pub fn new(kind: AgentKind, cwd: &Path) -> Result<Self> {
         let runner = hs::find_runner().ok_or_else(|| {
-            anyhow!(if cfg!(target_os = "macos") {
-                "sandbox-exec is not at /usr/bin/sandbox-exec. Turn off Sandbox agents in Settings › Project to run this agent without it."
-            } else if cfg!(windows) {
-                "Windows has no agent sandbox yet. Turn off Sandbox agents in Settings › Project to run this agent."
-            } else {
-                "bubblewrap (bwrap) is not installed. Install it (pacman -S bubblewrap / apt install bubblewrap), or turn off Sandbox agents in Settings › Project."
-            })
+            // The footer shows this as the turn's error, so it is translated.
+            anyhow!(
+                "{}",
+                if cfg!(target_os = "macos") {
+                    crate::t!("agent-sandbox-no-runner-macos")
+                } else if cfg!(windows) {
+                    crate::t!("agent-sandbox-no-runner-windows")
+                } else {
+                    crate::t!("agent-sandbox-no-runner-linux")
+                }
+            )
         })?;
         let real = |p: PathBuf| crate::platform::canonicalize(&p).unwrap_or(p);
         // Seatbelt matches real paths: a deny on a linked $HOME would match nothing.
@@ -810,6 +822,7 @@ impl Session {
     /// Up to `max` bytes of `path`, read from inside: a link the agent swaps in
     /// leads only where the agent itself could read.
     pub fn read(&self, path: &Path, max: usize) -> Result<Vec<u8>> {
+        // l10n: a shell script
         let script = "[ -f \"$1\" ] || { echo \"$1 is not a regular file\" >&2; exit 3; }; \
                       exec head -c \"$2\" -- \"$1\"";
         self.run(script, &[&path.to_string_lossy(), &max.to_string()], None)
@@ -817,6 +830,7 @@ impl Session {
 
     /// Writes `content` to `path` from inside, its folders too.
     pub fn write(&self, path: &Path, content: &[u8]) -> Result<()> {
+        // l10n: a shell script
         let script = "mkdir -p -- \"$(dirname -- \"$1\")\" && cat > \"$1\"";
         self.run(script, &[&path.to_string_lossy()], Some(content))
             .map(drop)
@@ -888,9 +902,11 @@ impl Session {
     /// The Seatbelt profile. A later rule wins over an earlier one only when both
     /// name the same operations, so each allow repeats its deny's.
     pub fn seatbelt_profile(&self) -> String {
+        // l10n: a Seatbelt profile
         let mut out = String::from("(version 1)\n(allow default)\n(deny appleevent-send)\n");
         // Logins stay in the keychain, so it stays; the clipboard and `open` don't.
         out.push_str(
+            // l10n: a Seatbelt profile
             "(deny mach-lookup (global-name \"com.apple.pasteboard.1\") \
              (global-name \"com.apple.coreservices.launchservicesd\"))\n",
         );
@@ -901,6 +917,7 @@ impl Session {
             Path::new("/private/var/folders"),
         ]);
         out.push_str(&format!(
+            // l10n: a Seatbelt profile
             "(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") \
              (literal \"/dev/zero\") (literal \"/dev/dtracehelper\") (literal \"/dev/tty\") \
              (regex #\"^/dev/fd/\"))\n",
@@ -910,6 +927,7 @@ impl Session {
         if self.writable.iter().any(|p| p.ends_with(".claude")) {
             let prefix = self.home.join(".claude.json");
             out.push_str(&format!(
+                // l10n: a Seatbelt profile
                 "(allow file-write* (regex #\"^{}\"))\n",
                 sbpl_regex_escape(&prefix.to_string_lossy())
             ));
@@ -918,6 +936,7 @@ impl Session {
         if !hidden.is_empty() {
             let list = sbpl_list(&hidden);
             out.push_str(&format!(
+                // l10n: a Seatbelt profile
                 "(deny {READ} {list})\n(deny file-write* {list})\n"
             ));
         }
@@ -928,6 +947,7 @@ impl Session {
         }
         if !self.shown_rw.is_empty() {
             out.push_str(&format!(
+                // l10n: a Seatbelt profile
                 "(allow file-write* {})\n",
                 sbpl_list(&paths(&self.shown_rw))
             ));
@@ -958,6 +978,7 @@ impl Session {
         let ws = sbpl_subpath(&self.workspace);
         let tmp = sbpl_subpath(&self.tmp);
         out.push_str(&format!(
+            // l10n: a Seatbelt profile
             "(deny network-outbound (remote unix-socket))\n\
              (allow network-outbound (remote unix-socket {ws}) (remote unix-socket {tmp}) \
              (remote unix-socket (path-literal {})) \

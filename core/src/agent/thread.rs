@@ -25,6 +25,7 @@ use super::loops::{self, Stuck};
 use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
 use super::shell_diff::{self, ShellChange, Snapshot};
+use crate::t;
 
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
@@ -104,6 +105,7 @@ fn exit_code(status: &str) -> Option<i64> {
         None => word.parse().ok()?,
     };
     match head.trim() {
+        // l10n: what Rust prints for an exit status, matched as is.
         "exit status" | "exit code" => Some(n),
         "signal" => Some(-n),
         _ => None,
@@ -526,14 +528,16 @@ impl PlanLimit {
         })
     }
 
-    fn window_label(&self) -> &str {
+    fn window_label(&self) -> SharedString {
         match self.window {
-            LimitWindow::FiveHour => "5h limit",
-            LimitWindow::SevenDay => "weekly limit",
-            LimitWindow::SevenDayOpus => "Opus weekly limit",
-            LimitWindow::SevenDaySonnet => "Sonnet weekly limit",
-            LimitWindow::Overage | LimitWindow::SevenDayOverageIncluded => "extra usage",
-            LimitWindow::Unknown => "plan limit",
+            LimitWindow::FiveHour => t!("agent-thread-limit-five-hour"),
+            LimitWindow::SevenDay => t!("agent-thread-limit-weekly"),
+            LimitWindow::SevenDayOpus => t!("agent-thread-limit-opus-weekly"),
+            LimitWindow::SevenDaySonnet => t!("agent-thread-limit-sonnet-weekly"),
+            LimitWindow::Overage | LimitWindow::SevenDayOverageIncluded => {
+                t!("agent-thread-limit-extra-usage")
+            }
+            LimitWindow::Unknown => t!("agent-thread-limit-plan"),
         }
     }
 
@@ -541,16 +545,28 @@ impl PlanLimit {
     pub fn label(&self) -> Option<String> {
         let name = self.window_label();
         if self.status == LimitStatus::Rejected {
-            let reset = self
-                .resets_at
-                .and_then(crate::platform::local_time)
-                .map(|t| format!(" · resets {:02}:{:02}", t.hour, t.minute))
-                .unwrap_or_default();
-            return Some(format!("{name} reached{reset}"));
+            let label = match self.resets_at.and_then(crate::platform::local_time) {
+                Some(at) => t!(
+                    "agent-thread-limit-reached-resets",
+                    name = name.as_ref(),
+                    time = format!("{:02}:{:02}", at.hour, at.minute)
+                ),
+                None => t!("agent-thread-limit-reached", name = name.as_ref()),
+            };
+            return Some(label.to_string());
         }
         match self.used_percent {
-            Some(p) => Some(format!("{name} {p}%")),
-            None if self.status == LimitStatus::AllowedWarning => Some(format!("{name} near")),
+            Some(p) => Some(
+                t!(
+                    "agent-thread-limit-percent",
+                    name = name.as_ref(),
+                    percent = p
+                )
+                .to_string(),
+            ),
+            None if self.status == LimitStatus::AllowedWarning => {
+                Some(t!("agent-thread-limit-near", name = name.as_ref()).to_string())
+            }
             None => None,
         }
     }
@@ -781,6 +797,7 @@ pub struct Restored(Transcript);
 
 /// What a session interrupted by `arakun restart` is told when it comes back.
 const RESTARTED: &str =
+    // l10n: a prompt to the agent.
     "Arakun restarted while you were working (a new build). Continue where you left off.";
 
 #[derive(Default)]
@@ -1202,7 +1219,7 @@ fn continued_entries(mut entries: Vec<Arc<Entry>>, kind: AgentKind) -> Vec<Arc<E
         }
     }
     entries.push(Arc::new(Entry::Notice {
-        text: format!("Continued with {}", kind.label()),
+        text: t!("agent-thread-continued-with", agent = kind.label()).to_string(),
         error: false,
         mark: None,
         places: Vec::new(),
@@ -1250,9 +1267,7 @@ impl Thread {
             }
             if !t.resume {
                 entries.push(Arc::new(Entry::Notice {
-                    text:
-                        "Arakun closed while this turn was running. Send a message to pick it up."
-                            .into(),
+                    text: t!("agent-thread-closed-mid-turn").to_string(),
                     error: false,
                     mark: None,
                     places: Vec::new(),
@@ -1512,7 +1527,7 @@ impl Thread {
 
     pub fn title(&self) -> SharedString {
         if self.meta.title.is_empty() {
-            "New session".into()
+            t!("agent-thread-new-session")
         } else {
             self.meta.title.clone().into()
         }
@@ -2170,7 +2185,7 @@ impl Thread {
         };
         let conn = Rc::new(conn);
         self.conn = Some(conn.clone());
-        self.status_detail = Some(format!("Connecting to {}…", self.kind.label()).into());
+        self.status_detail = Some(t!("agent-thread-connecting", agent = self.kind.label()));
         cx.notify();
         self._pump = Some(cx.spawn(async move |this, cx| {
             while let Some(msg) = rx.next().await {
@@ -2232,7 +2247,8 @@ impl Thread {
                 Ok(v) => v,
                 Err(e) => {
                     let _ = this.update(cx, |t, cx| {
-                        let msg = format!("initialize failed: {e}");
+                        let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string())
+                            .to_string();
                         t.fail(FailedAt::Initialize(e.code), msg, cx)
                     });
                     return;
@@ -2278,26 +2294,28 @@ impl Thread {
                 if have_history && resume_cap {
                     match conn.request("session/resume", params.clone()).await {
                         Ok(v) => session = Some((id.clone(), v)),
+                        // l10n: a trace line for the log.
                         Err(e) => log_note(&format!("session/resume failed: {e}")),
                     }
                 }
                 if session.is_none() && load {
                     let _ = this.update(cx, |t, cx| {
                         t.replaying = true;
-                        t.status_detail = Some("Loading the session…".into());
+                        t.status_detail = Some(t!("agent-thread-loading-session"));
                         cx.notify();
                     });
                     let r = conn.request("session/load", params).await;
                     let _ = this.update(cx, |t, _| t.replaying = false);
                     match r {
                         Ok(v) => session = Some((id.clone(), v)),
+                        // l10n: a trace line for the log.
                         Err(e) => log_note(&format!("session/load failed: {e}")),
                     }
                 }
                 if session.is_none() {
                     let _ = this.update(cx, |t, cx| {
                         t.notice(
-                            "The agent could not reopen this session, so it starts fresh with no memory of the messages above.",
+                            t!("agent-thread-reopen-failed").to_string(),
                             false,
                             cx,
                         )
@@ -2317,7 +2335,7 @@ impl Thread {
                         Some(id) => session = Some((id, v)),
                         None => {
                             let _ = this.update(cx, |t, cx| {
-                                let msg = "session/new returned no sessionId".into();
+                                let msg = crate::t!("agent-thread-no-session-id").to_string();
                                 t.fail(FailedAt::Session(None), msg, cx)
                             });
                             return;
@@ -2325,7 +2343,8 @@ impl Thread {
                     },
                     Err(e) => {
                         let _ = this.update(cx, |t, cx| {
-                            let msg = t.describe_error(&e, "Starting the session failed");
+                            let msg =
+                                t.describe_error(&e, &t!("agent-thread-start-failed"));
                             t.fail(FailedAt::Session(Some(e.code)), msg, cx)
                         });
                         return;
@@ -2401,12 +2420,17 @@ impl Thread {
     fn describe_error(&mut self, e: &RpcError, what: &str) -> String {
         if e.code == RpcError::AUTH_REQUIRED || e.message.to_lowercase().contains("auth") {
             self.needs_login = true;
-            let mut msg = format!("{} is not signed in.", self.kind.label());
-            if let Some(hint) = &self.auth_hint {
-                msg.push_str(&format!(" ({hint})"));
+            let mut msg = match &self.auth_hint {
+                Some(hint) => t!(
+                    "agent-thread-not-signed-in-hint",
+                    agent = self.kind.label(),
+                    hint = hint.as_str()
+                ),
+                None => t!("agent-thread-not-signed-in", agent = self.kind.label()),
             }
+            .to_string();
             msg.push(' ');
-            msg.push_str(self.kind.login_hint());
+            msg.push_str(&self.kind.login_hint());
             msg
         } else if let Some(failure) = self.failure.take() {
             format!("{what}: {failure}")
@@ -2805,10 +2829,7 @@ impl Thread {
         }
         if !images.is_empty() && !self.caps.image {
             self.notice(
-                format!(
-                    "{} does not accept images, so only the text is sent.",
-                    self.kind.label()
-                ),
+                t!("agent-thread-no-images", agent = self.kind.label()).to_string(),
                 false,
                 cx,
             );
@@ -2847,7 +2868,12 @@ impl Thread {
                     Ok(b) => prompt.push(b),
                     Err(e) => {
                         let _ = this.update(cx, |t, cx| {
-                            t.notice(format!("Not attached: {e}"), false, cx)
+                            let why = e.to_string();
+                            t.notice(
+                                t!("agent-thread-not-attached", error = why).to_string(),
+                                false,
+                                cx,
+                            )
                         });
                     }
                 }
@@ -2906,7 +2932,7 @@ impl Thread {
                 }
             }
             Err(e) if e.code != RpcError::DISCONNECTED => {
-                let msg = self.describe_error(e, "The turn failed");
+                let msg = self.describe_error(e, &t!("agent-thread-turn-failed"));
                 self.notice(msg, true, cx);
             }
             Err(_) => {}
@@ -3256,12 +3282,12 @@ impl Thread {
                 let stop = str_of(&v, "stopReason").unwrap_or_else(|| "end_turn".into());
                 match stop.as_str() {
                     "cancelled" => self.notice("Stopped", false, cx),
-                    "refusal" => self.notice("The agent declined to continue.", true, cx),
+                    "refusal" => self.notice(t!("agent-thread-refused").to_string(), true, cx),
                     "max_tokens" => {
-                        self.notice("Stopped: the reply hit the token limit.", true, cx)
+                        self.notice(t!("agent-thread-token-limit").to_string(), true, cx)
                     }
                     "max_turn_requests" => {
-                        self.notice("Stopped: too many model requests in one turn.", true, cx)
+                        self.notice(t!("agent-thread-too-many-requests").to_string(), true, cx)
                     }
                     _ => {}
                 }
@@ -3275,12 +3301,13 @@ impl Thread {
             }
             Err(e) => {
                 let (at, msg) = if e.code == RpcError::DISCONNECTED {
-                    let msg = format!("{} stopped responding.", self.kind.label());
+                    let msg = t!("agent-thread-stopped-responding", agent = self.kind.label())
+                        .to_string();
                     (FailedAt::Disconnected, msg)
                 } else {
                     (
                         FailedAt::Turn(e.code),
-                        self.describe_error(&e, "The turn failed"),
+                        self.describe_error(&e, &t!("agent-thread-turn-failed")),
                     )
                 };
                 self.fail(at, msg, cx);
@@ -3967,7 +3994,7 @@ impl Thread {
                 };
                 let title = str_of(tool, "title")
                     .or(known_title)
-                    .unwrap_or_else(|| "Run a tool".into());
+                    .unwrap_or_else(|| t!("agent-thread-run-a-tool").to_string());
                 let options: Vec<PermissionOption> = params["options"]
                     .as_array()
                     .into_iter()
@@ -4106,6 +4133,7 @@ impl Thread {
                 })
                 .detach();
             }
+            // l10n: a JSON-RPC error to the agent.
             _ => conn.respond_error(id, -32601, &format!("method not found: {method}")),
         }
     }
@@ -4205,10 +4233,12 @@ impl Thread {
         if allowed {
             self.serve_fs_read(req.rpc_id.clone(), params, cx);
         } else if let Some(conn) = &self.conn {
+            // l10n: a JSON-RPC error to the agent.
             let file = req.secret.as_deref().unwrap_or("the file");
             conn.respond_error(
                 req.rpc_id.clone(),
                 -32002,
+                // l10n: a JSON-RPC error to the agent.
                 &format!("the user did not let the agent read {file}, which holds secrets"),
             );
         }
@@ -4967,13 +4997,24 @@ pub(super) fn retry_label(title: &str) -> String {
         ))
     });
     let what = if reconnect {
-        "Connection lost"
+        t!("agent-thread-connection-lost")
     } else {
-        "API error"
+        t!("agent-thread-api-error")
     };
+    let what = what.as_ref();
     match counts {
-        Some((n, m, tail)) if tail.is_empty() => format!("{what} · retrying ({n}/{m})…"),
-        Some((n, m, tail)) => format!("{what} · retrying ({n}/{m})… {tail}"),
+        Some((n, m, tail)) if tail.is_empty() => {
+            t!("agent-thread-retrying", what = what, attempt = n, of = m).to_string()
+        }
+        // The tail is Claude Code's own words, so it stays as it came.
+        Some((n, m, tail)) => t!(
+            "agent-thread-retrying-detail",
+            what = what,
+            attempt = n,
+            of = m,
+            detail = tail
+        )
+        .to_string(),
         None => title.to_string(),
     }
 }
@@ -5102,20 +5143,17 @@ pub fn edited_files(entries: &[Arc<Entry>], cwd: &Path) -> Vec<PathBuf> {
 /// What `/stage` says once it ran: the text, and whether it is an error.
 pub fn staged_notice(staged: Result<Vec<String>, String>) -> (String, bool) {
     match staged {
-        Ok(files) if files.is_empty() => (
-            "Nothing this session changed is left to stage.".to_string(),
-            false,
-        ),
+        Ok(files) if files.is_empty() => (t!("agent-thread-stage-nothing").to_string(), false),
         Ok(files) => (
-            format!(
-                "Staged {} {} this session changed: {}",
-                files.len(),
-                if files.len() == 1 { "file" } else { "files" },
-                files.join(", ")
-            ),
+            t!(
+                "agent-thread-staged",
+                count = files.len(),
+                files = files.join(", ")
+            )
+            .to_string(),
             false,
         ),
-        Err(e) => (format!("Staging failed: {e}"), true),
+        Err(e) => (t!("agent-thread-stage-failed", error = e).to_string(), true),
     }
 }
 

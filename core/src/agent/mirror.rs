@@ -24,11 +24,13 @@ use serde_json::{Map, Value, json};
 
 use super::launch;
 use super::skills_sh::{self, SkillEntry};
+use crate::t;
 
 const CLI_TIMEOUT: Duration = Duration::from_secs(30);
 const MARKETPLACE_TIMEOUT: Duration = Duration::from_secs(180);
 /// Where macOS keeps Claude Code's sign-ins.
 #[cfg(target_os = "macos")]
+// l10n: the name of the keychain item Claude Code reads
 const KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
 
 /// What this computer has, for a server to add what it lacks. Its `Debug`
@@ -155,10 +157,11 @@ impl Where {
     /// Its name in the picker, for the project `project`.
     pub fn name(self, project: &str) -> String {
         match self {
-            Where::Shared => format!("Everyone in {project}"),
-            Where::Mine => format!("Just me, in {project}"),
-            Where::User => "Me, in every project".to_string(),
+            Where::Shared => t!("agent-mirror-where-shared", project = project),
+            Where::Mine => t!("agent-mirror-where-mine", project = project),
+            Where::User => t!("agent-mirror-where-user"),
         }
+        .to_string()
     }
 
     /// The file or folder an item of `kind` is written to, as people know it.
@@ -175,12 +178,12 @@ impl Where {
     }
 
     /// What the file is to the project, after the file in the picker.
-    pub fn note(self, kind: ItemKind) -> &'static str {
+    pub fn note(self, kind: ItemKind) -> gpui::SharedString {
         match (kind, self) {
-            (_, Where::Shared) => "committed",
-            (ItemKind::Server, Where::Mine) => "this project",
-            (_, Where::Mine) => "kept out of git",
-            (_, Where::User) => "every project",
+            (_, Where::Shared) => t!("agent-mirror-note-committed"),
+            (ItemKind::Server, Where::Mine) => t!("agent-mirror-note-this-project"),
+            (_, Where::Mine) => t!("agent-mirror-note-kept-out-of-git"),
+            (_, Where::User) => t!("agent-mirror-note-every-project"),
         }
     }
 
@@ -189,10 +192,11 @@ impl Where {
     pub fn done(self, kind: ItemKind, project: &str) -> String {
         let file = self.file(kind);
         match self {
-            Where::Shared => format!("in {file} in {project}, for everyone who clones it"),
-            Where::Mine => format!("in {file}, for you in {project}"),
-            Where::User => format!("in {file}, for you in every project"),
+            Where::Shared => t!("agent-mirror-done-shared", file = file, project = project),
+            Where::Mine => t!("agent-mirror-done-mine", file = file, project = project),
+            Where::User => t!("agent-mirror-done-user", file = file),
         }
+        .to_string()
     }
 }
 
@@ -764,8 +768,9 @@ pub fn apply(s: Snapshot, places: &[PathBuf], device: Option<&str>) -> Value {
         match written {
             Ok(names) => names
                 .into_iter()
+                // l10n: a server's answer, English like its errors
                 .for_each(|n| note(format!("sign-in for {n}"), Ok(()))),
-            Err(e) => note("MCP sign-ins".into(), Err(e)),
+            Err(e) => note("MCP sign-ins".into(), Err(e)), // l10n: a server's answer
         }
     }
 

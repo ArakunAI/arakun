@@ -510,7 +510,7 @@ fn prs(dir: &Path) -> Result<Vec<(String, Pr)>, String> {
     let out = crate::platform::output_within(&mut cmd, None, crate::platform::GIT_REMOTE).map_err(
         |e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                crate::github::NO_GH.to_string()
+                crate::github::no_gh()
             } else {
                 e.to_string()
             }
@@ -522,7 +522,7 @@ fn prs(dir: &Path) -> Result<Vec<(String, Pr)>, String> {
             if err.contains("no git remotes") || err.contains("none of the git remotes") {
                 NO_REMOTE.into()
             } else if err.to_lowercase().contains("gh auth login") {
-                crate::github::SIGNED_OUT.into()
+                crate::github::signed_out()
             } else {
                 err.lines().next().unwrap_or(&err).to_string()
             },
