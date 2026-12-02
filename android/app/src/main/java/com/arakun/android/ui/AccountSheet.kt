@@ -240,7 +240,8 @@ fun rememberTurnOn(model: AppModel, answered: (Boolean) -> Unit = {}): () -> Uni
         if (yes) model.notifications(true)
     }
     return {
-        if (Build.VERSION.SDK_INT >= 33 && !Push.allowed(context)) {
+        // The demo asks Android for nothing and stores no answer.
+        if (model.demo == null && Build.VERSION.SDK_INT >= 33 && !Push.allowed(context)) {
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             model.notifications(true)
@@ -258,7 +259,7 @@ fun offersNotifications(model: AppModel): Boolean {
         allowed = Push.allowed(context)
         onPauseOrDispose {}
     }
-    model.demo?.let { return it.offer }
+    if (model.demo != null) return model.demoOffer
     return Push.offers(allowed)
 }
 
@@ -280,7 +281,7 @@ fun NotificationOffer(model: AppModel) {
             Text("A notice for permissions, questions and finished turns.", style = Type.small, color = c.textMuted)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlineButton("Turn on", turnOn)
-                TextButton(onClick = { Push.hideOffer() }) {
+                TextButton(onClick = model::hideNotificationOffer) {
                     Text("Not now", color = c.textMuted, style = geist(14f, FontWeight.Medium))
                 }
             }

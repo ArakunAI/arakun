@@ -1285,6 +1285,10 @@ final class AppModel {
     /// "Not now" on the offer: gone for good; the switch in Settings stays.
     func hideNotificationOffer() {
         offerHidden = true
+        #if DEBUG
+        // The demo's choice is not kept: the next demo launch offers again.
+        if Self.isDemo { return }
+        #endif
         UserDefaults.standard.set(true, forKey: PushSetup.hideOfferKey)
     }
 
@@ -1460,6 +1464,7 @@ extension AppModel {
         let offer = defaults.bool(forKey: "demoOffer")
         notifying = !offer
         permission = offer ? .ask : .granted
+        if offer { offerHidden = false }
         if defaults.bool(forKey: "demoMachines") { return }
         machine = machines[0]
         connection = .connected
