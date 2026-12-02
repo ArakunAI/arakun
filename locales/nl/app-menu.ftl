@@ -47,7 +47,7 @@ app-menu-show-palette = Show Palette
 # Menu bar › View: shows or hides the sidebar.
 app-menu-toggle-sidebar = Zijbalk in-/uitschakelen
 # Menu bar › View: opens Customize.
-app-menu-customize = Customize…
+app-menu-customize = Pas aan…
 # Menu bar › View: opens the sidebar's part of Customize.
 app-menu-customize-sidebar = Sidebar… aanpassen
 # Menu bar › View: shows or hides the workspace panel.
