@@ -73,7 +73,11 @@ if [ "$(uname)" = Darwin ]; then
   set --
   [ $debug = 1 ] || set -- --strip
   if [ $browser = 1 ]; then
-    framework=$(ls -d .cef-sdk/*/cef_macos_*/"Chromium Embedded Framework.framework" 2>/dev/null | tail -1)
+    # The glob sorts like `ls`, so the last match is the newest CEF.
+    framework=
+    for f in .cef-sdk/*/cef_macos_*/"Chromium Embedded Framework.framework"; do
+      [ -e "$f" ] && framework=$f
+    done
     [ -n "$framework" ] || { echo "install: the build left no CEF framework in .cef-sdk" >&2; exit 1; }
     set -- "$@" --framework "$framework"
   fi

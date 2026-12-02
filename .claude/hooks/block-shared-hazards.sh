@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2016 # the messages quote commands in Markdown backticks
 # Claude Code's PreToolUse hook for Bash. Environments on one machine share one .git and
 # one set of processes, so some commands reach into other environments, and merging is a
 # person's job. AGENTS.md bans these; this stops them and says what to do instead.
