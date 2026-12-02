@@ -3527,6 +3527,9 @@ impl UsageView {
                     moved.join(", ")
                 )
             }
+            Fix::SubagentModel { model } => {
+                crate::t!("usage-fix-subagent-model-record", model = model.as_str()).to_string()
+            }
             Fix::None => "Nothing".into(),
         }
     }
@@ -3600,6 +3603,9 @@ fn fix_label(fix: &Fix) -> Option<String> {
         Fix::ServerOff { .. } => Some("Turn off server".into()),
         Fix::SkillsOff { names } if names.len() == 1 => Some("Turn off 1 skill".into()),
         Fix::SkillsOff { names } => Some(format!("Turn off {} skills", names.len())),
+        Fix::SubagentModel { model } => {
+            Some(crate::t!("usage-fix-subagent-model-button", model = model.as_str()).to_string())
+        }
         Fix::None => None,
     }
 }
@@ -3660,6 +3666,9 @@ fn confirm_text(
                  skills. New sessions start without {it}; Undo brings {it} back.",
                 shown.join(", ")
             )
+        }
+        Fix::SubagentModel { model } => {
+            crate::t!("usage-fix-subagent-model-confirm", model = model.as_str()).to_string()
         }
         Fix::None => String::new(),
     }

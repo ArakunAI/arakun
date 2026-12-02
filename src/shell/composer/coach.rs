@@ -380,7 +380,7 @@ fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
             Fix::ServerOff { name, .. } => s.kind == Kind::Server && s.name == *name,
             Fix::PluginOff { id } => s.plugin.as_deref() == Some(plugin_short(id)),
             Fix::SkillsOff { names } => s.kind == Kind::Skill && names.contains(&s.name),
-            Fix::None => false,
+            Fix::SubagentModel { .. } | Fix::None => false,
         })
         .map(|s| s.tokens)
         .sum()
@@ -436,6 +436,9 @@ fn skills_sentence(scopes: &[(String, SkillScope)], plugins: usize) -> String {
 fn fix_button(what: What, fix: &Fix, total: usize) -> String {
     match fix {
         Fix::SkillsOff { names } if names.len() != total => format!("Turn {} off", names.len()),
+        Fix::SubagentModel { model } => {
+            crate::t!("usage-fix-subagent-model-short", model = model.as_str()).to_string()
+        }
         _ if what == What::Connector => "Turn off here".into(),
         _ => "Turn off".into(),
     }
@@ -449,6 +452,9 @@ fn fix_button_long(fix: &Fix, project: &str) -> String {
         Fix::PluginOff { .. } => "Turn the plugin off".into(),
         Fix::SkillsOff { names } if names.len() == 1 => "Turn the skill off".into(),
         Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
+        Fix::SubagentModel { model } => {
+            crate::t!("usage-fix-subagent-model-button", model = model.as_str()).to_string()
+        }
         Fix::None => String::new(),
     }
 }
@@ -458,6 +464,9 @@ fn confirm_button(block: &Block, fix: &Fix) -> String {
     match fix {
         Fix::SkillsOff { names } if names.len() == 1 => "Turn the skill off".into(),
         Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
+        Fix::SubagentModel { model } => {
+            crate::t!("usage-fix-subagent-model-button", model = model.as_str()).to_string()
+        }
         _ => format!("Turn {} off", block.name),
     }
 }
@@ -481,6 +490,11 @@ fn confirm_text(block: &Block, fix: &Fix, project: &str, reach: &str) -> String 
                 .trim_start()
                 .to_string()
         }
+        (_, Fix::SubagentModel { model }) => crate::t!(
+            "usage-fix-subagent-model-coach-confirm",
+            model = model.as_str()
+        )
+        .to_string(),
         _ => String::new(),
     }
 }
@@ -2209,6 +2223,7 @@ mod tests {
             tools: Vec::new(),
             tools_total: 0,
             curve: Vec::new(),
+            subagents: Default::default(),
         }
     }
 

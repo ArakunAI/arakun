@@ -3935,5 +3935,37 @@
   "widget-read-not-text": "{path} is not text",
   "@widget-read-not-text": {
     "description": "A widget's panel: it could not read a file. $path is the file."
+  },
+  "usage-where-subagents-opus-title": "{count, plural, one {1 subagent message ran on Opus (~{tokens} tokens)} other {{count} subagent messages ran on Opus (~{tokens} tokens)}}",
+  "@usage-where-subagents-opus-title": {
+    "description": "Usage › Where tokens go: finding title when subagents ran on Opus. $count is how many subagent messages, $tokens the approximate tokens they used."
+  },
+  "usage-where-subagents-opus-set": "Set CLAUDE_CODE_SUBAGENT_MODEL=sonnet so subagents don't inherit Opus by default.",
+  "@usage-where-subagents-opus-set": {
+    "description": "Usage › Where tokens go: suggestion when CLAUDE_CODE_SUBAGENT_MODEL is not yet set to a lighter model. Keep CLAUDE_CODE_SUBAGENT_MODEL=sonnet as-is."
+  },
+  "usage-where-subagents-opus-already": "CLAUDE_CODE_SUBAGENT_MODEL is already set to {model}; these Opus calls came from earlier sessions or explicit overrides.",
+  "@usage-where-subagents-opus-already": {
+    "description": "Usage › Where tokens go: suggestion when CLAUDE_CODE_SUBAGENT_MODEL is already set to a lighter model. Keep CLAUDE_CODE_SUBAGENT_MODEL as-is. $model is the model it is set to."
+  },
+  "usage-fix-subagent-model-record": "Subagents default to {model}",
+  "@usage-fix-subagent-model-record": {
+    "description": "Usage › Where tokens go: applied fix summary for setting the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-button": "Use {model} for subagents",
+  "@usage-fix-subagent-model-button": {
+    "description": "Usage › Where tokens go and Context Coach: button label to set the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-short": "Use {model}",
+  "@usage-fix-subagent-model-short": {
+    "description": "Context Coach: short card button label to set the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-confirm": "Sets CLAUDE_CODE_SUBAGENT_MODEL={model} in ~/.claude/settings.json so new subagents run on {model} instead of inheriting Opus. Running sessions keep what they loaded; Undo restores the previous setting.",
+  "@usage-fix-subagent-model-confirm": {
+    "description": "Usage › Where tokens go: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
+  },
+  "usage-fix-subagent-model-coach-confirm": "Sets CLAUDE_CODE_SUBAGENT_MODEL={model} in ~/.claude/settings.json for every project. New subagents run on {model} unless asked for Opus.",
+  "@usage-fix-subagent-model-coach-confirm": {
+    "description": "Context Coach: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
   }
 }
