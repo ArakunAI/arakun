@@ -4,10 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{App, Context, SharedString, Window};
+use futures::channel::oneshot;
+use gpui::{App, AppContext as _, Context, SharedString, Window};
 
-use super::Shell;
 use super::sessions::{opencode_draft, status_of};
+use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
 use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, workers_ai};
 use crate::control::{self, Reply, Request};
@@ -25,7 +26,14 @@ impl Shell {
         let arg = |i: usize| req.args.get(i).map_or("", String::as_str);
         let sub = arg(0);
         if sub == "new" {
-            return self.agent_new(req, window, cx);
+            let mut deferred = false;
+            let reply = self.agent_new(req, None, &mut deferred, window, cx);
+            // `agent new --worktree` is routed to `agent_new_worktree` before this.
+            return if deferred {
+                Reply::err("could not create the environment here")
+            } else {
+                reply
+            };
         }
         if sub == "ls" {
             let mut all = false;
@@ -136,7 +144,18 @@ impl Shell {
 
     /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree]`
     /// (older clients omit trailing optional elements).
-    fn agent_new(&mut self, req: &Request, window: &mut Window, cx: &mut Context<Self>) -> Reply {
+    ///
+    /// With `--worktree` and no `made` environment yet, everything is checked
+    /// and `deferred` is set instead of starting: the caller makes the worktree
+    /// off the window thread and calls again with its path.
+    fn agent_new(
+        &mut self,
+        req: &Request,
+        made: Option<PathBuf>,
+        deferred: &mut bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
         let (model, dir, title, ask, prompt, effort, mode, worktree) = match &req.args[..] {
             [_, model, dir, title, ask, prompt] => (model, dir, title, ask, prompt, "", "", false),
             [_, model, dir, title, ask, prompt, effort] => {
@@ -183,8 +202,12 @@ impl Shell {
             } else {
                 PathBuf::from(dir)
             };
-            let env_path = match self.target_env(&dir, worktree, window, cx) {
-                Ok(path) => path,
+            let env_path = match self.target_env(&dir, worktree, made, window, cx) {
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    *deferred = true;
+                    return Reply::ok("");
+                }
                 Err(e) => return Reply::err(e),
             };
             let title: SharedString = match title.as_str() {
@@ -253,8 +276,12 @@ impl Shell {
         } else {
             PathBuf::from(dir)
         };
-        let env_path = match self.target_env(&dir, worktree, window, cx) {
-            Ok(path) => path,
+        let env_path = match self.target_env(&dir, worktree, made, window, cx) {
+            Ok(Some(path)) => path,
+            Ok(None) => {
+                *deferred = true;
+                return Reply::ok("");
+            }
             Err(e) => return Reply::err(e),
         };
         let title: SharedString = match title.as_str() {
@@ -339,18 +366,100 @@ impl Shell {
         Reply::ok(format!("{id}  {picked}  {}", env_path.display()))
     }
 
-    /// The environment to start a session in: a fresh git worktree when
-    /// `worktree` is set, else the existing environment holding `dir`.
+    /// The environment to start a session in: the `made` worktree, else the
+    /// existing environment holding `dir`. `None`: `worktree` asks for a new
+    /// one, which [`Self::agent_new_worktree`] makes first.
     fn target_env(
         &mut self,
         dir: &Path,
         worktree: bool,
+        made: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<PathBuf, String> {
-        if !worktree {
-            return self.env_holding(dir, window, cx);
+    ) -> Result<Option<PathBuf>, String> {
+        match made {
+            Some(path) => Ok(Some(path)),
+            None if worktree => Ok(None),
+            None => self.env_holding(dir, window, cx).map(Some),
         }
+    }
+
+    /// `arakun agent new --worktree`: the request is checked, the worktree is
+    /// made on the background executor so the window stays responsive, and
+    /// `done` is answered once the session started in it (or that failed).
+    pub(super) fn agent_new_worktree(
+        &mut self,
+        req: Request,
+        done: oneshot::Sender<Reply>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut deferred = false;
+        let reply = self.agent_new(&req, None, &mut deferred, window, cx);
+        if !deferred {
+            let _ = done.send(reply);
+            return;
+        }
+        let dir = match req.args.get(2).map(String::as_str) {
+            Some("") | None => req.cwd.clone(),
+            Some(d) => PathBuf::from(d),
+        };
+        let plan = match self.worktree_plan(&dir, window, cx) {
+            Ok(plan) => plan,
+            Err(e) => {
+                let _ = done.send(Reply::err(e));
+                return;
+            }
+        };
+        let WorktreePlan {
+            repo,
+            project_name,
+            start,
+            name,
+        } = plan;
+        self.pending_envs.push(PendingEnv {
+            repo: repo.clone(),
+            name: name.clone(),
+        });
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let (key, shown) = (repo.clone(), name.clone());
+            let made = cx
+                .background_spawn(crate::guard::task(async move {
+                    make_worktree(&repo, &project_name, start.as_deref(), name)
+                }))
+                .await;
+            let reply = this
+                .update_in(cx, |this, window, cx| {
+                    this.pending_envs
+                        .retain(|p| !(p.repo == key && p.name == shown));
+                    match made {
+                        Ok((path, branch)) => {
+                            this.worktree_created(&key, path.clone(), branch, window, cx);
+                            let mut deferred = false;
+                            this.agent_new(&req, Some(path), &mut deferred, window, cx)
+                        }
+                        Err(e) => {
+                            cx.notify();
+                            // l10n: CLI output stays English.
+                            Reply::err(format!("could not create the environment: {e}"))
+                        }
+                    }
+                })
+                .unwrap_or_else(|_| Reply::err("the window is gone"));
+            let _ = done.send(reply);
+        })
+        .detach();
+    }
+
+    /// What making a worktree for `dir` needs from the window: its project is
+    /// registered (without changing what is on screen) and a free name picked.
+    fn worktree_plan(
+        &mut self,
+        dir: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<WorktreePlan, String> {
         if !dir.is_dir() {
             // l10n: CLI output stays English.
             return Err(format!("not a directory: {}", dir.display()));
@@ -365,56 +474,64 @@ impl Shell {
                 repo.display()
             ));
         }
-        // Ensure the project is registered without disturbing what is on screen.
         let _ = self.env_holding(&repo, window, cx)?;
-        let pi = self
+        let project = self
             .projects
             .iter()
-            .position(|p| p.path == repo)
+            .find(|p| p.path == repo)
             // l10n: CLI output stays English.
             .ok_or_else(|| format!("project not found for {}", repo.display()))?;
-        let project_name = self.projects[pi].name.to_string();
-        let start = self.projects[pi].base.clone();
-        let local = crate::git::branches(&repo)
-            .map(|b| b.local)
-            .unwrap_or_default();
-        let taken = |n: &str, also: &str| {
-            n == also
-                || local.iter().any(|b| b == n)
-                || crate::dialogs::folder_taken(&project_name, n)
+        let project_name = project.name.to_string();
+        let start = project.base.clone();
+        let pending: Vec<&str> = self
+            .pending_envs
+            .iter()
+            .filter(|p| p.repo == repo)
+            .map(|p| p.name.as_str())
+            .collect();
+        let name = crate::env_name::random(|n| {
+            pending.contains(&n) || crate::dialogs::folder_taken(&project_name, n)
+        });
+        Ok(WorktreePlan {
+            repo,
+            project_name,
+            start,
+            name,
+        })
+    }
+
+    /// Adds the worktree made for a session to its project and runs the
+    /// project's setup script in a terminal there, the way a new environment
+    /// from the sidebar does, but leaves the visible environment alone.
+    fn worktree_created(
+        &mut self,
+        repo: &Path,
+        path: PathBuf,
+        branch: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pi) = self.projects.iter().position(|p| p.path == repo) else {
+            return;
         };
-        let mut name = crate::env_name::random(|n| taken(n, ""));
-        let base = crate::git::new_env_base(&repo, start.as_deref());
-        let mut created = None;
-        let mut last_err = String::new();
-        for _ in 0..2 {
-            let path = crate::model::worktree_path(&project_name, &name);
-            match crate::git::add_worktree(&repo, &path, &name, base.as_deref(), true) {
-                Ok(()) => {
-                    created = Some((path, name.clone()));
-                    break;
-                }
-                Err(e) => {
-                    last_err = e.to_string();
-                    name = crate::env_name::random(|n| taken(n, &name));
-                }
-            }
-        }
-        let (path, branch) = created
-            // l10n: CLI output stays English.
-            .ok_or_else(|| format!("could not create the environment: {last_err}"))?;
-        if let Some(project) = self.projects.get_mut(pi)
-            && project.env_index(&path).is_none()
-        {
+        crate::telemetry::capture(
+            crate::telemetry::events::ENVIRONMENT_CREATED,
+            &[("auto_name", "true")],
+        );
+        let project = &mut self.projects[pi];
+        if project.env_index(&path).is_none() {
             let mut env = crate::model::Environment::new(path.clone(), Some(branch.clone()), false);
             env.placeholder = Some(branch);
             env.follow_branch();
             project.environments.push(env);
         }
+        let setup = project.setup.clone();
         self.refresh_project(pi, cx);
         self.save(cx);
         cx.notify();
-        Ok(path)
+        if let Some(script) = setup {
+            self.run_in_terminal(&path, &script, false, window, cx);
+        }
     }
 
     /// Pending permission title and id for a live window session, if any.
@@ -729,6 +846,46 @@ impl Shell {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// What [`Shell::agent_new_worktree`] hands to the background executor.
+struct WorktreePlan {
+    repo: PathBuf,
+    project_name: String,
+    start: Option<String>,
+    name: String,
+}
+
+/// Adds the worktree and returns its path and branch. A branch can already
+/// have the random name, and git would check it out instead, so another is
+/// picked then, and once more if git refuses the first.
+fn make_worktree(
+    repo: &Path,
+    project_name: &str,
+    start: Option<&str>,
+    mut name: String,
+) -> anyhow::Result<(PathBuf, String)> {
+    let local = crate::git::branches(repo)
+        .map(|b| b.local)
+        .unwrap_or_default();
+    let taken = |n: &str, also: &str| {
+        n == also || local.iter().any(|b| b == n) || crate::dialogs::folder_taken(project_name, n)
+    };
+    if local.contains(&name) {
+        name = crate::env_name::random(|n| taken(n, ""));
+    }
+    let base = crate::git::new_env_base(repo, start);
+    let mut result = Err(anyhow::anyhow!("not tried"));
+    for _ in 0..2 {
+        let path = crate::model::worktree_path(project_name, &name);
+        result = crate::git::add_worktree(repo, &path, &name, base.as_deref(), true)
+            .map(|()| (path, name.clone()));
+        if result.is_ok() {
+            break;
+        }
+        name = crate::env_name::random(|n| taken(n, &name));
+    }
+    result
 }
 
 /// What a session is doing, for an agent waiting on it: a prompt still waiting
