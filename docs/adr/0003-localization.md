@@ -1,5 +1,8 @@
 # The desktop app is translated with Fluent and Crowdin
 
+> `0004-arb-and-poeditor.md` replaces the format, the crates, the service and the
+> pipeline below. The other rules here still hold.
+
 The desktop app shows its interface in English only. Its strings are inline in the
 code, and `format!` builds sentences, so word order and plurals are fixed to English.
 We will translate the interface with Project Fluent files and volunteers on Crowdin.

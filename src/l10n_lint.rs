@@ -1,6 +1,6 @@
 //! Keeps new interface text translatable: a test that reads the sources and
 //! fails on English prose written inline instead of through `t!`
-//! (core/src/l10n.rs, docs/adr/0003-localization.md).
+//! (core/src/l10n.rs, docs/adr/0004-arb-and-poeditor.md).
 //!
 //! A string literal counts when it is prose: a space between words, once its
 //! `{placeholders}` are left out. So a key, a path, a flag or a format such as
@@ -51,6 +51,8 @@ const EXEMPT: &[&str] = &[
     "core/src/agent/rpc.rs",
     "core/src/agent/workers_ai.rs",
     "src/island_host/external.rs",
+    // What is wrong with a message in `locales/`, for the log and the tests.
+    "core/src/l10n/message.rs",
     // Patterns that find secrets.
     "core/src/secrets.rs",
     // The windowless server: its text goes to the terminal and to phones.
@@ -406,7 +408,7 @@ fn interface_text_goes_through_t() {
         let mut out = String::from(
             "# Interface text still written inline instead of through t!, per file\n\
              # (see src/l10n_lint.rs). Only ever lower these: move the text to\n\
-             # locales/en/*.ftl instead.\n",
+             # locales/en.arb instead.\n",
         );
         for (rel, literals) in &found {
             out.push_str(&format!("{rel} {}\n", literals.len()));
@@ -452,8 +454,8 @@ fn interface_text_goes_through_t() {
     }
     assert!(
         more.is_empty(),
-        "Interface text written inline. Add a key with a comment to \
-         locales/en/<area>.ftl and show it with `t!(\"<key>\")`. If the text \
+        "Interface text written inline. Add a key with a description to \
+         locales/en.arb and show it with `t!(\"<key>\")`. If the text \
          stays English (a prompt, a log, a git word), say why in an \
          `// l10n: …` comment on its line.\n{}",
         more.join("\n")

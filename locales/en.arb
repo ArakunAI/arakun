@@ -1,0 +1,3171 @@
+{
+  "@@locale": "en",
+  "app-menu-settings": "Settings…",
+  "@app-menu-settings": {
+    "description": "Menu bar › Arakun: opens Settings. Keep the ellipsis: the item opens a page."
+  },
+  "app-menu-services": "Services",
+  "@app-menu-services": {
+    "description": "Menu bar › Arakun: the submenu macOS fills with Services."
+  },
+  "app-menu-hide": "Hide Arakun",
+  "@app-menu-hide": {
+    "description": "Menu bar › Arakun: hides the app's windows."
+  },
+  "app-menu-hide-others": "Hide Others",
+  "@app-menu-hide-others": {
+    "description": "Menu bar › Arakun: hides every other app."
+  },
+  "app-menu-show-all": "Show All",
+  "@app-menu-show-all": {
+    "description": "Menu bar › Arakun: shows every hidden app again."
+  },
+  "app-menu-quit": "Quit Arakun",
+  "@app-menu-quit": {
+    "description": "Menu bar › Arakun: quits the app."
+  },
+  "app-menu-file": "File",
+  "@app-menu-file": {
+    "description": "Menu bar: the File menu's name."
+  },
+  "app-menu-new-session": "New Session",
+  "@app-menu-new-session": {
+    "description": "Menu bar › File: starts a new agent session."
+  },
+  "app-menu-new-terminal": "New Terminal",
+  "@app-menu-new-terminal": {
+    "description": "Menu bar › File: opens a new terminal tab."
+  },
+  "app-menu-new-browser-tab": "New Browser Tab",
+  "@app-menu-new-browser-tab": {
+    "description": "Menu bar › File: opens a new browser tab."
+  },
+  "app-menu-add-project": "Add Project…",
+  "@app-menu-add-project": {
+    "description": "Menu bar › File: adds a project. Keep the ellipsis: the item asks for a folder."
+  },
+  "app-menu-new-environment": "New Environment",
+  "@app-menu-new-environment": {
+    "description": "Menu bar › File: makes a new environment, a branch with its own worktree."
+  },
+  "app-menu-new-environment-with-options": "New Environment with Options…",
+  "@app-menu-new-environment-with-options": {
+    "description": "Menu bar › File: makes a new environment after asking for its options."
+  },
+  "app-menu-close-tab": "Close Tab",
+  "@app-menu-close-tab": {
+    "description": "Menu bar › File: closes the tab in view."
+  },
+  "app-menu-reopen-closed-tab": "Reopen Closed Tab",
+  "@app-menu-reopen-closed-tab": {
+    "description": "Menu bar › File: opens the tab closed last again."
+  },
+  "app-menu-cut": "Cut",
+  "@app-menu-cut": {
+    "description": "Menu bar › Edit: cuts the selected text."
+  },
+  "app-menu-copy": "Copy",
+  "@app-menu-copy": {
+    "description": "Menu bar › Edit: copies the selected text."
+  },
+  "app-menu-paste": "Paste",
+  "@app-menu-paste": {
+    "description": "Menu bar › Edit: pastes text."
+  },
+  "app-menu-select-all": "Select All",
+  "@app-menu-select-all": {
+    "description": "Menu bar › Edit: selects all the text in a field."
+  },
+  "app-menu-view": "View",
+  "@app-menu-view": {
+    "description": "Menu bar: the View menu's name."
+  },
+  "app-menu-show-palette": "Show Palette",
+  "@app-menu-show-palette": {
+    "description": "Menu bar › View: opens the palette."
+  },
+  "app-menu-toggle-sidebar": "Toggle Sidebar",
+  "@app-menu-toggle-sidebar": {
+    "description": "Menu bar › View: shows or hides the sidebar."
+  },
+  "app-menu-customize": "Customize…",
+  "@app-menu-customize": {
+    "description": "Menu bar › View: opens Customize."
+  },
+  "app-menu-customize-sidebar": "Customize Sidebar…",
+  "@app-menu-customize-sidebar": {
+    "description": "Menu bar › View: opens the sidebar's part of Customize."
+  },
+  "app-menu-toggle-workspace-panel": "Toggle Workspace Panel",
+  "@app-menu-toggle-workspace-panel": {
+    "description": "Menu bar › View: shows or hides the workspace panel."
+  },
+  "app-menu-toggle-session-tab": "Toggle Session Tab",
+  "@app-menu-toggle-session-tab": {
+    "description": "Menu bar › View: shows or hides the session tab."
+  },
+  "app-menu-toggle-terminal": "Toggle Terminal",
+  "@app-menu-toggle-terminal": {
+    "description": "Menu bar › View: shows or hides the terminal."
+  },
+  "app-menu-zoom-in": "Zoom In",
+  "@app-menu-zoom-in": {
+    "description": "Menu bar › View: makes the interface bigger."
+  },
+  "app-menu-zoom-out": "Zoom Out",
+  "@app-menu-zoom-out": {
+    "description": "Menu bar › View: makes the interface smaller."
+  },
+  "app-menu-actual-size": "Actual Size",
+  "@app-menu-actual-size": {
+    "description": "Menu bar › View: sets the interface back to 100%."
+  },
+  "app-menu-minimize": "Minimize",
+  "@app-menu-minimize": {
+    "description": "Menu bar › Window: minimizes the window."
+  },
+  "app-menu-zoom": "Zoom",
+  "@app-menu-zoom": {
+    "description": "Menu bar › Window: zooms the window to fill the screen, as macOS does."
+  },
+  "app-menu-send-feedback": "Send Feedback…",
+  "@app-menu-send-feedback": {
+    "description": "Menu bar › Help: opens the feedback form."
+  },
+  "composer-placeholder": "Ask, build, / for commands, @ for references...",
+  "@composer-placeholder": {
+    "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. \"/\" and \"@\" are what you type; keep them."
+  },
+  "onboarding-step-welcome": "Welcome",
+  "@onboarding-step-welcome": {
+    "description": "Onboarding › step bar: the name of the welcome step."
+  },
+  "onboarding-step-agents": "Agents",
+  "@onboarding-step-agents": {
+    "description": "Onboarding › step bar: the name of the step that picks the agent for new sessions."
+  },
+  "onboarding-step-project": "Project",
+  "@onboarding-step-project": {
+    "description": "Onboarding › step bar: the name of the step that adds the first project."
+  },
+  "onboarding-step-look": "Look",
+  "@onboarding-step-look": {
+    "description": "Onboarding › step bar: the name of the step that picks colors and the sidebar layout."
+  },
+  "onboarding-step-connect": "Connect",
+  "@onboarding-step-connect": {
+    "description": "Onboarding › step bar: the name of the step about GitHub, the phone and crash reports."
+  },
+  "onboarding-next-agents": "Next: Agents",
+  "@onboarding-next-agents": {
+    "description": "Onboarding › footer: the button that goes on to the Agents step."
+  },
+  "onboarding-next-project": "Next: Project",
+  "@onboarding-next-project": {
+    "description": "Onboarding › footer: the button that goes on to the Project step."
+  },
+  "onboarding-next-look": "Next: Look",
+  "@onboarding-next-look": {
+    "description": "Onboarding › footer: the button that goes on to the Look step."
+  },
+  "onboarding-next-connect": "Next: Connect",
+  "@onboarding-next-connect": {
+    "description": "Onboarding › footer: the button that goes on to the Connect step."
+  },
+  "onboarding-welcome-title": "Welcome to Arakun",
+  "@onboarding-welcome-title": {
+    "description": "Onboarding › Welcome: the big heading under the raccoon."
+  },
+  "onboarding-agents-title": "Which agent starts new sessions?",
+  "@onboarding-agents-title": {
+    "description": "Onboarding › Agents: the heading of the step."
+  },
+  "onboarding-agents-blurb": "Arakun runs the agents you already have. You can switch for any session later.",
+  "@onboarding-agents-blurb": {
+    "description": "Onboarding › Agents: the line under the heading."
+  },
+  "onboarding-project-title": "Where do you work?",
+  "@onboarding-project-title": {
+    "description": "Onboarding › Project: the heading of the step for someone new."
+  },
+  "onboarding-project-title-again": "Add another project",
+  "@onboarding-project-title-again": {
+    "description": "Onboarding › Project: the heading of the step when the setup is opened again and a project exists."
+  },
+  "onboarding-project-blurb": "Pick a git repository. Every branch you work on gets its own environment, with its own agents, terminals and browser.",
+  "@onboarding-project-blurb": {
+    "description": "Onboarding › Project: the line under the heading."
+  },
+  "onboarding-look-title": "Make it yours",
+  "@onboarding-look-title": {
+    "description": "Onboarding › Look: the heading of the step."
+  },
+  "onboarding-look-blurb": "The window changes as you pick. Corners, spacing and the rest are in Settings.",
+  "@onboarding-look-blurb": {
+    "description": "Onboarding › Look: the line under the heading."
+  },
+  "onboarding-connect-title": "Anything outside this machine?",
+  "@onboarding-connect-title": {
+    "description": "Onboarding › Connect: the heading of the step."
+  },
+  "onboarding-connect-blurb": "All three are optional. Each one can wait, and each one is in Settings later.",
+  "@onboarding-connect-blurb": {
+    "description": "Onboarding › Connect: the line under the heading. \"All three\" are GitHub, the phone and crash reports."
+  },
+  "onboarding-skip": "Skip setup",
+  "@onboarding-skip": {
+    "description": "Onboarding › top bar: the button that leaves the setup the first time, before it is done."
+  },
+  "onboarding-close": "Close",
+  "@onboarding-close": {
+    "description": "Onboarding › top bar: the button that closes a setup opened again from the palette."
+  },
+  "onboarding-bar-title": "Set up Arakun",
+  "@onboarding-bar-title": {
+    "description": "Onboarding › top bar: the title at the left of the bar."
+  },
+  "onboarding-answer-project-later": "Later",
+  "@onboarding-answer-project-later": {
+    "description": "Onboarding › step bar: the answer of the Project step when no project was added."
+  },
+  "onboarding-answer-look": "{palette}, {layout}",
+  "@onboarding-answer-look": {
+    "description": "Onboarding › step bar: the answer of the Look step. $palette is the color scheme's name, $layout the sidebar layout's name."
+  },
+  "onboarding-back": "Back",
+  "@onboarding-back": {
+    "description": "Onboarding › footer: the button that goes back a step."
+  },
+  "onboarding-add-named": "Add {project}",
+  "@onboarding-add-named": {
+    "description": "Onboarding › Project › footer: the button that adds the highlighted repository. $project is its folder name."
+  },
+  "onboarding-add-project": "Add project",
+  "@onboarding-add-project": {
+    "description": "Onboarding › Project › footer: the add button while no repository is highlighted."
+  },
+  "onboarding-not-now": "Not now",
+  "@onboarding-not-now": {
+    "description": "Onboarding › Project › footer: the button that goes on without adding a project."
+  },
+  "onboarding-open-project": "Open {project}",
+  "@onboarding-open-project": {
+    "description": "Onboarding › footer: the last button for someone new with a project. $project is the project's name."
+  },
+  "onboarding-done": "Done",
+  "@onboarding-done": {
+    "description": "Onboarding › footer: the last button, which closes the setup."
+  },
+  "onboarding-hint-open": "open",
+  "@onboarding-hint-open": {
+    "description": "Onboarding › footer: after the Enter key, what it does on the last step: open the project."
+  },
+  "onboarding-hint-done": "done",
+  "@onboarding-hint-done": {
+    "description": "Onboarding › footer: after the Enter key, what it does on the last step: close the setup."
+  },
+  "onboarding-hint-next": "next",
+  "@onboarding-hint-next": {
+    "description": "Onboarding › footer: after the Enter key, what it does: go to the next step."
+  },
+  "onboarding-hint-back": "back",
+  "@onboarding-hint-back": {
+    "description": "Onboarding › footer: after the Esc key, what it does: go back a step."
+  },
+  "onboarding-welcome-checking": "Checking this machine",
+  "@onboarding-welcome-checking": {
+    "description": "Onboarding › Welcome: the caption of the card that lists what was found on this computer."
+  },
+  "onboarding-welcome-agents": "Agents",
+  "@onboarding-welcome-agents": {
+    "description": "Onboarding › Welcome › Checking this machine: the row shown while agents are looked for."
+  },
+  "onboarding-welcome-looking": "Looking",
+  "@onboarding-welcome-looking": {
+    "description": "Onboarding › Welcome › Checking this machine: the state of a row still being looked for."
+  },
+  "onboarding-welcome-agent-ready": "Ready",
+  "@onboarding-welcome-agent-ready": {
+    "description": "Onboarding › Welcome › Checking this machine: an agent that can start a session now."
+  },
+  "onboarding-welcome-agent-first-use": "Set up at its first session",
+  "@onboarding-welcome-agent-first-use": {
+    "description": "Onboarding › Welcome › Checking this machine: an agent that Arakun installs at its first session."
+  },
+  "onboarding-welcome-agent-missing": "Not installed",
+  "@onboarding-welcome-agent-missing": {
+    "description": "Onboarding › Welcome › Checking this machine: an agent that is not on this computer."
+  },
+  "onboarding-welcome-github-asking": "Asking the GitHub CLI",
+  "@onboarding-welcome-github-asking": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub row while the GitHub CLI is asked. \"GitHub CLI\" is a product name."
+  },
+  "onboarding-welcome-github-signed-in": "Signed in",
+  "@onboarding-welcome-github-signed-in": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI is signed in."
+  },
+  "onboarding-welcome-github-signed-out": "Signed out",
+  "@onboarding-welcome-github-signed-out": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI is not signed in."
+  },
+  "onboarding-start": "Start",
+  "@onboarding-start": {
+    "description": "Onboarding › Welcome: the button that starts the setup."
+  },
+  "onboarding-welcome-intro": "One window for the coding agents you already have. Four short questions, and most answers are already filled in.",
+  "@onboarding-welcome-intro": {
+    "description": "Onboarding › Welcome: the text under the heading."
+  },
+  "onboarding-welcome-enter-hint": "start, even before the check is done",
+  "@onboarding-welcome-enter-hint": {
+    "description": "Onboarding › Welcome: after the Enter key, what it does."
+  },
+  "onboarding-preview-agent": "{agent} starts new sessions",
+  "@onboarding-preview-agent": {
+    "description": "Onboarding › preview: the caption on the Agents step. $agent is the agent's name, like Claude Code."
+  },
+  "onboarding-preview-project": "{project}, ready for a session",
+  "@onboarding-preview-project": {
+    "description": "Onboarding › preview: the caption on the Project step. $project is the project's name."
+  },
+  "onboarding-preview-no-project": "no project yet",
+  "@onboarding-preview-no-project": {
+    "description": "Onboarding › preview: the caption on the Project step before a project is added."
+  },
+  "onboarding-preview-github": "GitHub joins the sidebar when you finish",
+  "@onboarding-preview-github": {
+    "description": "Onboarding › preview: the caption on the Connect step once GitHub is signed in."
+  },
+  "onboarding-preview-nothing-connected": "nothing connected yet",
+  "@onboarding-preview-nothing-connected": {
+    "description": "Onboarding › preview: the caption on the Connect step when nothing is connected."
+  },
+  "onboarding-preview-heading-project": "What should we work on in {project}?",
+  "@onboarding-preview-heading-project": {
+    "description": "Onboarding › preview: the heading of the small start screen. $project is the project's name."
+  },
+  "onboarding-preview-heading": "What should we work on?",
+  "@onboarding-preview-heading": {
+    "description": "Onboarding › preview: the heading of the small start screen before a project is added."
+  },
+  "onboarding-preview-new-session": "New session",
+  "@onboarding-preview-new-session": {
+    "description": "Onboarding › preview: the tab in the small window."
+  },
+  "onboarding-preview-caption": "Your Arakun · {note}",
+  "@onboarding-preview-caption": {
+    "description": "Onboarding › preview: the line above the small window, shown in capitals. $note is one of the onboarding-preview captions."
+  },
+  "onboarding-agents-looking": "Looking for agents",
+  "@onboarding-agents-looking": {
+    "description": "Onboarding › Agents: shown while the computer is searched."
+  },
+  "onboarding-agents-found": "{total, plural, one {Checked this machine · {found} of {total} agent found} other {Checked this machine · {found} of {total} agents found}}",
+  "@onboarding-agents-found": {
+    "description": "Onboarding › Agents: the line above the list. $found is how many can run, $total how many were looked for."
+  },
+  "onboarding-check-again": "Check again",
+  "@onboarding-check-again": {
+    "description": "Onboarding › Agents and Connect: the button that looks again."
+  },
+  "onboarding-agent-ready": "Ready to start a session",
+  "@onboarding-agent-ready": {
+    "description": "Onboarding › Agents: under an agent's name, when it can start a session now."
+  },
+  "onboarding-agent-first-use": "Installed with npm at the first session, after asking",
+  "@onboarding-agent-first-use": {
+    "description": "Onboarding › Agents: under an agent's name, when Arakun installs it with npm. npm is a tool's name."
+  },
+  "onboarding-agent-missing": "Not found on this machine",
+  "@onboarding-agent-missing": {
+    "description": "Onboarding › Agents: under an agent's name, when it is not on this computer."
+  },
+  "onboarding-agent-first-use-badge": "Set up at first session",
+  "@onboarding-agent-first-use-badge": {
+    "description": "Onboarding › Agents: the tag on an agent that Arakun installs at its first session."
+  },
+  "onboarding-agents-also-found": "Also found",
+  "@onboarding-agents-also-found": {
+    "description": "Onboarding › Agents: the caption above what else was found."
+  },
+  "onboarding-agents-also-github": "GitHub, signed in through the GitHub CLI. Connect has it already.",
+  "@onboarding-agents-also-github": {
+    "description": "Onboarding › Agents › Also found: GitHub is signed in. \"Connect\" is the name of the last step."
+  },
+  "onboarding-agents-sign-in-note": "An agent that is not signed in says how when you start a session with it.",
+  "@onboarding-agents-sign-in-note": {
+    "description": "Onboarding › Agents: the note under the list."
+  },
+  "onboarding-install-node": "Needs Node.js for npm",
+  "@onboarding-install-node": {
+    "description": "Onboarding › Agents: the link for Claude Code and Codex when npm is missing. Node.js and npm are names."
+  },
+  "onboarding-install-opencode": "Get OpenCode",
+  "@onboarding-install-opencode": {
+    "description": "Onboarding › Agents: the link to get OpenCode, an agent."
+  },
+  "onboarding-install-droid": "Get Droid",
+  "@onboarding-install-droid": {
+    "description": "Onboarding › Agents: the link to get Droid, an agent."
+  },
+  "onboarding-install-devin": "Get the Devin CLI",
+  "@onboarding-install-devin": {
+    "description": "Onboarding › Agents: the link to get the Devin CLI, an agent."
+  },
+  "onboarding-install-cursor": "Get the Cursor CLI",
+  "@onboarding-install-cursor": {
+    "description": "Onboarding › Agents: the link to get the Cursor CLI, an agent."
+  },
+  "onboarding-install-antigravity": "Get the Antigravity CLI",
+  "@onboarding-install-antigravity": {
+    "description": "Onboarding › Agents: the link to get the Antigravity CLI, an agent."
+  },
+  "onboarding-look-dark": "Dark",
+  "@onboarding-look-dark": {
+    "description": "Onboarding › Look: the switch choice for dark colors."
+  },
+  "onboarding-look-light": "Light",
+  "@onboarding-look-light": {
+    "description": "Onboarding › Look: the switch choice for light colors."
+  },
+  "onboarding-look-color-scheme": "Color scheme",
+  "@onboarding-look-color-scheme": {
+    "description": "Onboarding › Look: the caption above the palettes."
+  },
+  "onboarding-look-sidebar": "Sidebar",
+  "@onboarding-look-sidebar": {
+    "description": "Onboarding › Look: the caption above the sidebar layouts."
+  },
+  "onboarding-look-sidebar-hint": "Arrange it piece by piece in Settings",
+  "@onboarding-look-sidebar-hint": {
+    "description": "Onboarding › Look: the hint beside the Sidebar caption."
+  },
+  "onboarding-preset-needs-you": "What needs you on top",
+  "@onboarding-preset-needs-you": {
+    "description": "Onboarding › Look: the line under the \"Needs you\" sidebar layout."
+  },
+  "onboarding-preset-switcher": "One project at a time",
+  "@onboarding-preset-switcher": {
+    "description": "Onboarding › Look: the line under the \"Switcher\" sidebar layout."
+  },
+  "onboarding-preset-view-strip": "Views in a strip",
+  "@onboarding-preset-view-strip": {
+    "description": "Onboarding › Look: the line under the \"View strip\" sidebar layout."
+  },
+  "onboarding-github-connected": "Connected",
+  "@onboarding-github-connected": {
+    "description": "Onboarding › Connect › GitHub: the tag when the GitHub CLI is signed in."
+  },
+  "onboarding-github-copy-command": "Copy the command",
+  "@onboarding-github-copy-command": {
+    "description": "Onboarding › Connect › GitHub: the tooltip of the button that copies the sign-in command."
+  },
+  "onboarding-github-get-gh": "Get the GitHub CLI",
+  "@onboarding-github-get-gh": {
+    "description": "Onboarding › Connect › GitHub: the button that opens the GitHub CLI's page."
+  },
+  "onboarding-github-signed-out": "Signed out. Run this in a terminal:",
+  "@onboarding-github-signed-out": {
+    "description": "Onboarding › Connect › GitHub: under the name when not signed in; the command follows on a button."
+  },
+  "onboarding-github-no-gh": "The GitHub CLI is not installed",
+  "@onboarding-github-no-gh": {
+    "description": "Onboarding › Welcome and Connect › GitHub: the GitHub CLI is not on this computer."
+  },
+  "onboarding-github-about": "Reviews and checks in the sidebar, through the GitHub CLI's sign-in",
+  "@onboarding-github-about": {
+    "description": "Onboarding › Connect › GitHub: under the name, what it gives."
+  },
+  "onboarding-phone-title": "Phone remote",
+  "@onboarding-phone-title": {
+    "description": "Onboarding › Connect › Phone remote: the name of the row."
+  },
+  "onboarding-phone-pair-later": "Pair after setup",
+  "@onboarding-phone-pair-later": {
+    "description": "Onboarding › Connect › Phone remote: the switch that opens the Phone tab after the setup."
+  },
+  "onboarding-phone-open-tab": "Open the Phone tab",
+  "@onboarding-phone-open-tab": {
+    "description": "Onboarding › Connect › Phone remote: the button in a setup opened again."
+  },
+  "onboarding-phone-about-later": "Follow sessions and answer agents from your phone. The Phone tab opens once you have a project.",
+  "@onboarding-phone-about-later": {
+    "description": "Onboarding › Connect › Phone remote: under the name for someone with no project yet."
+  },
+  "onboarding-phone-about": "Follow sessions and answer agents from your phone",
+  "@onboarding-phone-about": {
+    "description": "Onboarding › Connect › Phone remote: under the name."
+  },
+  "onboarding-reports-title": "Crash reports and usage counts",
+  "@onboarding-reports-title": {
+    "description": "Onboarding › Connect: the name of the crash reports row, and what a screen reader says for its switch."
+  },
+  "onboarding-reports-forced-on": "On while {variable} is set.",
+  "@onboarding-reports-forced-on": {
+    "description": "Onboarding › Connect › Crash reports: an environment variable turned them on. $variable is its name; keep it as it is."
+  },
+  "onboarding-reports-forced-off": "Off while {variable} is set.",
+  "@onboarding-reports-forced-off": {
+    "description": "Onboarding › Connect › Crash reports: an environment variable turned them off. $variable is its name; keep it as it is."
+  },
+  "onboarding-reports-split": "Partly on, as chosen in Settings › Privacy.",
+  "@onboarding-reports-split": {
+    "description": "Onboarding › Connect › Crash reports: crash reports and usage counts were set apart in Settings."
+  },
+  "onboarding-reports-on": "On. They tell us what breaks and what gets used.",
+  "@onboarding-reports-on": {
+    "description": "Onboarding › Connect › Crash reports: the switch is on."
+  },
+  "onboarding-reports-off": "Off until you turn them on. They tell us what breaks and what gets used.",
+  "@onboarding-reports-off": {
+    "description": "Onboarding › Connect › Crash reports: the switch is off."
+  },
+  "onboarding-reports-holds": "What a crash report holds",
+  "@onboarding-reports-holds": {
+    "description": "Onboarding › Connect: the caption above what a crash report holds."
+  },
+  "onboarding-reports-details": "What is sent",
+  "@onboarding-reports-details": {
+    "description": "Onboarding › Connect: the link to the page that lists what is sent."
+  },
+  "palette-tip-commands": "Commands",
+  "@palette-tip-commands": {
+    "description": "Command palette › Tips: what typing > lists."
+  },
+  "palette-tip-files": "Files and symbols",
+  "@palette-tip-files": {
+    "description": "Command palette › Tips: what typing / lists."
+  },
+  "palette-tip-settings": "Settings",
+  "@palette-tip-settings": {
+    "description": "Command palette › Tips: what typing : lists."
+  },
+  "palette-tip-people": "People",
+  "@palette-tip-people": {
+    "description": "Command palette › Tips: what typing @ lists."
+  },
+  "palette-tip-pulls": "Pull requests",
+  "@palette-tip-pulls": {
+    "description": "Command palette › Tips: what typing # lists."
+  },
+  "palette-tip-ask-model": "Ask a model",
+  "@palette-tip-ask-model": {
+    "description": "Command palette › Tips: typing @opus and a question asks that model."
+  },
+  "palette-tip-cloud": "Send to the cloud agent",
+  "@palette-tip-cloud": {
+    "description": "Command palette › Tips: typing cloud: and a task sends it to the cloud agent."
+  },
+  "palette-tip-automations": "Automations",
+  "@palette-tip-automations": {
+    "description": "Command palette › Tips: a sentence with \"when\" makes an automation."
+  },
+  "palette-tip-reminders": "Reminders and timers",
+  "@palette-tip-reminders": {
+    "description": "Command palette › Tips: a sentence with \"remind\" sets a reminder or a timer."
+  },
+  "palette-tip-todos": "To-dos",
+  "@palette-tip-todos": {
+    "description": "Command palette › Tips: typing to-do: adds a to-do."
+  },
+  "palette-tip-key-ask": "ask an agent",
+  "@palette-tip-key-ask": {
+    "description": "Command palette › Tips, after the keys Ctrl and Enter: what they do with the text typed."
+  },
+  "palette-tip-key-actions": "a row's actions",
+  "@palette-tip-key-actions": {
+    "description": "Command palette › Tips, after the right arrow key: what it opens."
+  },
+  "palette-tip-key-select": "select several",
+  "@palette-tip-key-select": {
+    "description": "Command palette › Tips, after the Space key: what it does to rows."
+  },
+  "palette-answer-source-memory": "memory {id}",
+  "@palette-answer-source-memory": {
+    "description": "Command palette › Quick answer: a memory the answer read, under the answer. $id is the memory's number, like #325."
+  },
+  "palette-answer-api-failed": "the API failed",
+  "@palette-answer-api-failed": {
+    "description": "Command palette › Quick answer: the error when the API failed and gave no reason."
+  },
+  "palette-answer-failed": "Claude Code failed",
+  "@palette-answer-failed": {
+    "description": "Command palette › Quick answer: the error when Claude Code failed and gave no reason."
+  },
+  "palette-answer-no-output": "no output",
+  "@palette-answer-no-output": {
+    "description": "Command palette › Quick answer: the error when Claude Code printed nothing."
+  },
+  "palette-answer-no-answer": "Claude Code gave no answer",
+  "@palette-answer-no-answer": {
+    "description": "Command palette › Automations: the error when Claude Code ended without an answer to read the sentence as a rule."
+  },
+  "palette-answer-not-json": "not JSON: {error}",
+  "@palette-answer-not-json": {
+    "description": "Command palette › Automations: the error when the model's answer was not JSON. $error is the parser's message, in English."
+  },
+  "palette-answer-too-slow": "Claude Code took longer than {seconds} s, so it was stopped.",
+  "@palette-answer-too-slow": {
+    "description": "Command palette › Quick answer: the error when Claude Code ran past its time limit. $seconds is the limit; \"s\" is seconds."
+  },
+  "palette-answer-no-key-helper": "could not hand Claude Code its key helper ({error})",
+  "@palette-answer-no-key-helper": {
+    "description": "Command palette › Quick answer: the error when Claude Code could not be given the helper that hands it its key. $error is the system's message, in English."
+  },
+  "palette-answer-no-start": "could not start Claude Code ({error})",
+  "@palette-answer-no-start": {
+    "description": "Command palette › Quick answer: the error when Claude Code could not start. $error is the system's message, in English."
+  },
+  "palette-answer-no-claude-code": "Quick answers go through Claude Code: install it, then sign in with `claude /login` or set up an API key.",
+  "@palette-answer-no-claude-code": {
+    "description": "Command palette › Quick answer: what to do when Claude Code is not installed. `claude /login` is a command; keep it as it is."
+  },
+  "palette-answer-cut-short": "Claude Code stopped without finishing the answer.",
+  "@palette-answer-cut-short": {
+    "description": "Command palette › Quick answer: the error when Claude Code exited before the answer was finished."
+  },
+  "palette-answer-cut-short-code": "Claude Code stopped with exit code {code} before finishing the answer.",
+  "@palette-answer-cut-short-code": {
+    "description": "Command palette › Quick answer: the error when Claude Code exited with an error before the answer was finished. $code is the exit code, a number."
+  },
+  "palette-answer-cut-short-stopped": "Claude Code was stopped before finishing the answer.",
+  "@palette-answer-cut-short-stopped": {
+    "description": "Command palette › Quick answer: the error when Claude Code was stopped before the answer was finished."
+  },
+  "palette-rule-trigger-checks-pass": "#{number} checks pass",
+  "@palette-rule-trigger-checks-pass": {
+    "description": "Automations: what a rule waits for. $number is the pull request's number."
+  },
+  "palette-rule-trigger-merged": "#{number} is merged",
+  "@palette-rule-trigger-merged": {
+    "description": "Automations: what a rule waits for. $number is the pull request's number."
+  },
+  "palette-rule-trigger-ci-failed": "CI fails on {branch}",
+  "@palette-rule-trigger-ci-failed": {
+    "description": "Automations: what a rule waits for. $branch is a git branch name."
+  },
+  "palette-rule-trigger-session": "“{title}” finishes",
+  "@palette-rule-trigger-session": {
+    "description": "Automations: what a rule waits for. $title is the agent session's title."
+  },
+  "palette-rule-trigger-at": "At {time}",
+  "@palette-rule-trigger-at": {
+    "description": "Automations: what a reminder waits for. $time is a time like 17:05 or \"tomorrow 09:00\"."
+  },
+  "palette-rule-step-merge": "Merge",
+  "@palette-rule-step-merge": {
+    "description": "Automations: a step that merges the pull request with a merge commit."
+  },
+  "palette-rule-step-rebase": "Rebase and merge",
+  "@palette-rule-step-rebase": {
+    "description": "Automations: a step that rebases the pull request and merges it."
+  },
+  "palette-rule-step-squash": "Squash and merge",
+  "@palette-rule-step-squash": {
+    "description": "Automations: a step that squashes the pull request and merges it."
+  },
+  "palette-rule-step-notify": "Notify on the island",
+  "@palette-rule-step-notify": {
+    "description": "Automations: a step that shows a notice on the island at the top of the window."
+  },
+  "palette-rule-step-run": "Run `{command}`",
+  "@palette-rule-step-run": {
+    "description": "Automations: a step that runs a command. $command is a shell command; keep the backticks."
+  },
+  "palette-rule-step-agent": "Ask an agent: {prompt}",
+  "@palette-rule-step-agent": {
+    "description": "Automations: a step that starts an agent session. $prompt is what the agent is asked."
+  },
+  "palette-rule-wait-pull-loading": "Waiting for #{number} to load",
+  "@palette-rule-wait-pull-loading": {
+    "description": "Automations dialog: a rule's status while the pull request is read. $number is the pull request's number."
+  },
+  "palette-rule-wait-already-merged": "#{number} is already merged",
+  "@palette-rule-wait-already-merged": {
+    "description": "Automations dialog: a rule's status when the pull request was merged already. $number is the pull request's number."
+  },
+  "palette-rule-wait-closed": "#{number} is closed",
+  "@palette-rule-wait-closed": {
+    "description": "Automations dialog: a rule's status when the pull request is closed. $number is the pull request's number."
+  },
+  "palette-rule-wait-checks-failed": "Checks failed",
+  "@palette-rule-wait-checks-failed": {
+    "description": "Automations dialog: a rule's status when the pull request's checks failed."
+  },
+  "palette-rule-wait-checks": "Waiting for checks",
+  "@palette-rule-wait-checks": {
+    "description": "Automations dialog: a rule's status while the pull request's checks run."
+  },
+  "palette-rule-wait-merge": "Waiting for #{number} to merge",
+  "@palette-rule-wait-merge": {
+    "description": "Automations dialog: a rule's status until the pull request is merged. $number is the pull request's number."
+  },
+  "palette-rule-wait-no-project": "No project was saved with it; add it again to watch {branch}",
+  "@palette-rule-wait-no-project": {
+    "description": "Automations dialog: a rule's status when it was saved without its project. $branch is a git branch name."
+  },
+  "palette-rule-wait-ci": "Watching CI on {branch}",
+  "@palette-rule-wait-ci": {
+    "description": "Automations dialog: a rule's status while it watches CI. $branch is a git branch name."
+  },
+  "palette-rule-wait-session-working": "Session is working",
+  "@palette-rule-wait-session-working": {
+    "description": "Automations dialog: a rule's status while the agent session it waits for works."
+  },
+  "palette-rule-wait-session-start": "Waiting for the session to start",
+  "@palette-rule-wait-session-start": {
+    "description": "Automations dialog: a rule's status until the agent session it waits for starts working."
+  },
+  "palette-rule-wait-session-missing": "Session not found",
+  "@palette-rule-wait-session-missing": {
+    "description": "Automations dialog: a rule's status when the agent session it waits for is gone."
+  },
+  "palette-rule-wait-rings": "Rings at {time}",
+  "@palette-rule-wait-rings": {
+    "description": "Automations dialog: a reminder's status. $time is a time like 17:05 or \"tomorrow 09:00\"."
+  },
+  "palette-rule-blocker-conflicts": "Conflicts with the base branch",
+  "@palette-rule-blocker-conflicts": {
+    "description": "Automations dialog: why a rule can't merge the pull request yet."
+  },
+  "palette-rule-blocker-review-from": "Needs {name}'s approval",
+  "@palette-rule-blocker-review-from": {
+    "description": "Automations dialog: why a rule can't merge the pull request yet. $name is the GitHub login of the reviewer."
+  },
+  "palette-rule-blocker-review": "Needs an approval",
+  "@palette-rule-blocker-review": {
+    "description": "Automations dialog: why a rule can't merge the pull request yet."
+  },
+  "palette-rule-blocker-changes": "Changes were requested",
+  "@palette-rule-blocker-changes": {
+    "description": "Automations dialog: why a rule can't merge the pull request yet."
+  },
+  "palette-rule-folder-gone": "folder is gone: {folder}",
+  "@palette-rule-folder-gone": {
+    "description": "Automations dialog: why a rule failed when its project folder was deleted. $folder is the folder's path."
+  },
+  "palette-rule-no-folder": "no folder was saved with it",
+  "@palette-rule-no-folder": {
+    "description": "Automations dialog: why a rule failed when it was saved without a folder to run in."
+  },
+  "palette-rule-interrupted": "Arakun closed before its steps finished",
+  "@palette-rule-interrupted": {
+    "description": "Automations dialog: why a rule failed when Arakun was closed while it ran."
+  },
+  "palette-rule-notice-checks-passed": "#{number}: checks passed",
+  "@palette-rule-notice-checks-passed": {
+    "description": "Notice when a rule fires: the pull request's checks passed. $number is the pull request's number."
+  },
+  "palette-rule-notice-merged": "#{number} was merged",
+  "@palette-rule-notice-merged": {
+    "description": "Notice when a rule fires: the pull request was merged. $number is the pull request's number."
+  },
+  "palette-rule-notice-ci-failed": "CI failed on {branch}",
+  "@palette-rule-notice-ci-failed": {
+    "description": "Notice when a rule fires: CI failed. $branch is a git branch name."
+  },
+  "palette-rule-notice-session": "“{title}” finished",
+  "@palette-rule-notice-session": {
+    "description": "Notice when a rule fires: the agent session finished. $title is the session's title."
+  },
+  "palette-rule-reminder": "Reminder",
+  "@palette-rule-reminder": {
+    "description": "Reminders: the title of a reminder's notice and of a reminder without a message."
+  },
+  "palette-rule-reminder-missed": "Reminder (missed at {time})",
+  "@palette-rule-reminder-missed": {
+    "description": "Reminders: the title of a reminder's notice when it rings late because Arakun was closed. $time is when it should have rung, like 17:05."
+  },
+  "palette-rule-times-up": "Time's up",
+  "@palette-rule-times-up": {
+    "description": "Reminders: the message of a timer that was set without one."
+  },
+  "palette-rule-title-merge-when-green": "Merge #{number} when green",
+  "@palette-rule-title-merge-when-green": {
+    "description": "Automations: a rule's name. $number is the pull request's number; \"green\" means its checks passed."
+  },
+  "palette-rule-title-when-green": "When #{number} is green",
+  "@palette-rule-title-when-green": {
+    "description": "Automations: a rule's name. $number is the pull request's number; \"green\" means its checks passed."
+  },
+  "palette-rule-title-when-merged": "When #{number} merges",
+  "@palette-rule-title-when-merged": {
+    "description": "Automations: a rule's name. $number is the pull request's number."
+  },
+  "palette-rule-title-when-ci-fails": "When CI fails on {branch}",
+  "@palette-rule-title-when-ci-fails": {
+    "description": "Automations: a rule's name. $branch is a git branch name."
+  },
+  "palette-rule-title-when-session": "When “{title}” finishes",
+  "@palette-rule-title-when-session": {
+    "description": "Automations: a rule's name. $title is the agent session's title."
+  },
+  "palette-rule-title-reminder": "Reminder: {text}",
+  "@palette-rule-title-reminder": {
+    "description": "Reminders: a reminder's name. $text is what to remember, as the person typed it."
+  },
+  "palette-rule-clock-tomorrow": "tomorrow {time}",
+  "@palette-rule-clock-tomorrow": {
+    "description": "Reminders: a time tomorrow. $time is a time like 09:00."
+  },
+  "palette-rule-clock-yesterday": "yesterday {time}",
+  "@palette-rule-clock-yesterday": {
+    "description": "Reminders: a time yesterday, for a reminder that rang late. $time is a time like 09:00."
+  },
+  "palette-rule-error-not-automation": "not an automation",
+  "@palette-rule-error-not-automation": {
+    "description": "Command palette: the model did not read the sentence as an automation."
+  },
+  "palette-rule-error-pull-number": "a pull request trigger needs its number",
+  "@palette-rule-error-pull-number": {
+    "description": "Command palette: the model's rule waits for a pull request but gave no number."
+  },
+  "palette-rule-error-no-repo": "this project has no GitHub repository",
+  "@palette-rule-error-no-repo": {
+    "description": "Command palette: the rule waits for a pull request, but the project is not on GitHub."
+  },
+  "palette-rule-error-ci-branch": "a CI trigger needs a branch",
+  "@palette-rule-error-ci-branch": {
+    "description": "Command palette: the model's rule waits for CI but gave no branch."
+  },
+  "palette-rule-error-no-session": "no session by that name",
+  "@palette-rule-error-no-session": {
+    "description": "Command palette: the model's rule waits for an agent session that does not exist."
+  },
+  "palette-rule-error-reminder-minutes": "a reminder needs minutes from now",
+  "@palette-rule-error-reminder-minutes": {
+    "description": "Command palette: the model's reminder has no time."
+  },
+  "palette-rule-error-unknown-trigger": "unknown trigger {kind}",
+  "@palette-rule-error-unknown-trigger": {
+    "description": "Command palette: the model's rule waits for something unknown. $kind is the model's word for it, in quotes."
+  },
+  "palette-rule-error-steps-list": "steps must be a list",
+  "@palette-rule-error-steps-list": {
+    "description": "Command palette: the model's answer had no list of steps."
+  },
+  "palette-rule-error-merge-needs-checks": "only a checks-pass rule can merge",
+  "@palette-rule-error-merge-needs-checks": {
+    "description": "Command palette: the model's rule merges, but does not wait for checks to pass."
+  },
+  "palette-rule-error-bad-step": "bad step {kind}",
+  "@palette-rule-error-bad-step": {
+    "description": "Command palette: the model's rule has a step that is unknown or empty. $kind is the model's word for it, in quotes."
+  },
+  "palette-rule-error-step-count": "a rule needs one to four steps",
+  "@palette-rule-error-step-count": {
+    "description": "Command palette: the model's rule has no steps or too many."
+  },
+  "palette-cmd-new-session": "New session",
+  "@palette-cmd-new-session": {
+    "description": "Command palette: the command that starts a new agent session."
+  },
+  "palette-cmd-new-session-blurb": "A new agent session in the visible environment.",
+  "@palette-cmd-new-session-blurb": {
+    "description": "Command palette: help text in the preview of \"New session\"."
+  },
+  "palette-cmd-new-env": "New environment",
+  "@palette-cmd-new-env": {
+    "description": "Command palette: the command that makes a new environment at once."
+  },
+  "palette-cmd-new-env-blurb": "Its own branch and folder, with its own sessions and terminals.",
+  "@palette-cmd-new-env-blurb": {
+    "description": "Command palette: help text in the preview of \"New environment\"."
+  },
+  "palette-cmd-new-env-options": "New environment with options…",
+  "@palette-cmd-new-env-options": {
+    "description": "Command palette: the command that opens the dialog for a new environment."
+  },
+  "palette-cmd-new-env-options-blurb": "Asks for the branch, the base and the agent first.",
+  "@palette-cmd-new-env-options-blurb": {
+    "description": "Command palette: help text in the preview of \"New environment with options…\"."
+  },
+  "palette-cmd-new-terminal": "New terminal",
+  "@palette-cmd-new-terminal": {
+    "description": "Command palette: the command that opens a new terminal."
+  },
+  "palette-cmd-new-terminal-blurb": "A terminal in the visible environment.",
+  "@palette-cmd-new-terminal-blurb": {
+    "description": "Command palette: help text in the preview of \"New terminal\"."
+  },
+  "palette-cmd-new-browser": "New browser tab",
+  "@palette-cmd-new-browser": {
+    "description": "Command palette: the command that opens a new browser tab."
+  },
+  "palette-cmd-new-browser-blurb": "A browser tab beside your work.",
+  "@palette-cmd-new-browser-blurb": {
+    "description": "Command palette: help text in the preview of \"New browser tab\"."
+  },
+  "palette-cmd-toggle-dock": "Toggle terminal dock",
+  "@palette-cmd-toggle-dock": {
+    "description": "Command palette: the command that shows or hides the terminal dock."
+  },
+  "palette-cmd-toggle-dock-blurb": "Shows or hides the terminals under the main area.",
+  "@palette-cmd-toggle-dock-blurb": {
+    "description": "Command palette: help text in the preview of \"Toggle terminal dock\"."
+  },
+  "palette-cmd-toggle-sidebar": "Toggle sidebar",
+  "@palette-cmd-toggle-sidebar": {
+    "description": "Command palette: the command that shows or hides the sidebar."
+  },
+  "palette-cmd-toggle-sidebar-blurb": "Shows or hides the sidebar. The workspace panel has its own toggle.",
+  "@palette-cmd-toggle-sidebar-blurb": {
+    "description": "Command palette: help text in the preview of \"Toggle sidebar\"."
+  },
+  "palette-cmd-toggle-panel": "Toggle workspace panel",
+  "@palette-cmd-toggle-panel": {
+    "description": "Command palette: the command that shows or hides the workspace panel."
+  },
+  "palette-cmd-toggle-panel-blurb": "Sessions, files and changes of the environment.",
+  "@palette-cmd-toggle-panel-blurb": {
+    "description": "Command palette: help text in the preview of \"Toggle workspace panel\"."
+  },
+  "palette-cmd-toggle-subagents": "Toggle session tab",
+  "@palette-cmd-toggle-subagents": {
+    "description": "Command palette: the command that shows or hides the session tab of the workspace panel."
+  },
+  "palette-cmd-toggle-subagents-blurb": "The session's pull request and subagents, in the Workspace panel.",
+  "@palette-cmd-toggle-subagents-blurb": {
+    "description": "Command palette: help text in the preview of \"Toggle session tab\"."
+  },
+  "palette-cmd-close-tab": "Close tab",
+  "@palette-cmd-close-tab": {
+    "description": "Command palette: the command that closes the tab in front."
+  },
+  "palette-cmd-close-tab-blurb": "Closes the tab in front.",
+  "@palette-cmd-close-tab-blurb": {
+    "description": "Command palette: help text in the preview of \"Close tab\"."
+  },
+  "palette-cmd-reopen-tab": "Reopen closed tab",
+  "@palette-cmd-reopen-tab": {
+    "description": "Command palette: the command that opens the last closed tab again."
+  },
+  "palette-cmd-reopen-tab-blurb": "Opens the last closed tab again, where it was.",
+  "@palette-cmd-reopen-tab-blurb": {
+    "description": "Command palette: help text in the preview of \"Reopen closed tab\"."
+  },
+  "palette-cmd-add-project": "Add project",
+  "@palette-cmd-add-project": {
+    "description": "Command palette: the command that adds a folder as a project."
+  },
+  "palette-cmd-add-project-blurb": "Open a folder as a project.",
+  "@palette-cmd-add-project-blurb": {
+    "description": "Command palette: help text in the preview of \"Add project\"."
+  },
+  "palette-cmd-onboarding": "Show onboarding",
+  "@palette-cmd-onboarding": {
+    "description": "Command palette: the command that shows the first-launch setup again."
+  },
+  "palette-cmd-onboarding-blurb": "The setup from first launch: agents, look, connections and a project.",
+  "@palette-cmd-onboarding-blurb": {
+    "description": "Command palette: help text in the preview of \"Show onboarding\"."
+  },
+  "palette-cmd-canvas-open": "Open canvas folder…",
+  "@palette-cmd-canvas-open": {
+    "description": "Command palette: the command that opens a canvas saved as a folder. Keep \"canvas.json\" as it is: it is a file name."
+  },
+  "palette-cmd-canvas-open-blurb": "A canvas saved as a folder with canvas.json, in the Canvas tab.",
+  "@palette-cmd-canvas-open-blurb": {
+    "description": "Command palette: help text in the preview of \"Open canvas folder…\". Keep \"canvas.json\" as it is: it is a file name."
+  },
+  "palette-cmd-customize": "Customize",
+  "@palette-cmd-customize": {
+    "description": "Command palette: the command that opens Customize, beside the app."
+  },
+  "palette-cmd-customize-blurb": "Colors, color schemes, corners, spacing and text size, beside the app.",
+  "@palette-cmd-customize-blurb": {
+    "description": "Command palette: help text in the preview of \"Customize\"."
+  },
+  "palette-cmd-customize-sidebar": "Customize sidebar…",
+  "@palette-cmd-customize-sidebar": {
+    "description": "Command palette: the command that opens Customize on what the sidebar shows."
+  },
+  "palette-cmd-customize-sidebar-blurb": "Which views and blocks the sidebar shows, and in what order.",
+  "@palette-cmd-customize-sidebar-blurb": {
+    "description": "Command palette: help text in the preview of \"Customize sidebar…\"."
+  },
+  "palette-cmd-zoom-in": "Zoom in",
+  "@palette-cmd-zoom-in": {
+    "description": "Command palette: the command that makes the interface bigger."
+  },
+  "palette-cmd-zoom-in-blurb": "Makes the whole interface larger.",
+  "@palette-cmd-zoom-in-blurb": {
+    "description": "Command palette: help text in the preview of \"Zoom in\"."
+  },
+  "palette-cmd-zoom-out": "Zoom out",
+  "@palette-cmd-zoom-out": {
+    "description": "Command palette: the command that makes the interface smaller."
+  },
+  "palette-cmd-zoom-out-blurb": "Makes the whole interface smaller.",
+  "@palette-cmd-zoom-out-blurb": {
+    "description": "Command palette: help text in the preview of \"Zoom out\"."
+  },
+  "palette-cmd-zoom-reset": "Actual size",
+  "@palette-cmd-zoom-reset": {
+    "description": "Command palette: the command that sets the interface back to 100%."
+  },
+  "palette-cmd-zoom-reset-blurb": "The interface back at 100%.",
+  "@palette-cmd-zoom-reset-blurb": {
+    "description": "Command palette: help text in the preview of \"Actual size\"."
+  },
+  "palette-cmd-minimize-window": "Minimize window",
+  "@palette-cmd-minimize-window": {
+    "description": "Command palette: the command that minimizes the window."
+  },
+  "palette-cmd-minimize-window-blurb": "Hides the window to the dock or taskbar.",
+  "@palette-cmd-minimize-window-blurb": {
+    "description": "Command palette: help text in the preview of \"Minimize window\"."
+  },
+  "palette-cmd-zoom-window": "Zoom window",
+  "@palette-cmd-zoom-window": {
+    "description": "Command palette, on macOS: the command that zooms the window to fill the screen, as macOS's Window › Zoom does."
+  },
+  "palette-cmd-maximize-window": "Maximize window",
+  "@palette-cmd-maximize-window": {
+    "description": "Command palette, on Windows and Linux: the command that maximizes the window."
+  },
+  "palette-cmd-maximize-window-blurb": "Fills the screen with the window, or puts it back.",
+  "@palette-cmd-maximize-window-blurb": {
+    "description": "Command palette: help text in the preview of \"Zoom window\" or \"Maximize window\"."
+  },
+  "palette-cmd-full-screen": "Toggle full screen",
+  "@palette-cmd-full-screen": {
+    "description": "Command palette: the command that turns full screen on or off."
+  },
+  "palette-cmd-full-screen-blurb": "The window alone on the screen, without its title bar.",
+  "@palette-cmd-full-screen-blurb": {
+    "description": "Command palette: help text in the preview of \"Toggle full screen\"."
+  },
+  "palette-cmd-settings": "Settings",
+  "@palette-cmd-settings": {
+    "description": "Command palette: the command that opens Settings."
+  },
+  "palette-cmd-settings-blurb": "Agents, the island, shortcuts and more.",
+  "@palette-cmd-settings-blurb": {
+    "description": "Command palette: help text in the preview of \"Settings\"."
+  },
+  "palette-cmd-send-feedback": "Send Feedback…",
+  "@palette-cmd-send-feedback": {
+    "description": "Command palette: the command that opens the feedback form."
+  },
+  "palette-cmd-send-feedback-blurb": "A bug, an idea or anything else, sent to the Arakun team.",
+  "@palette-cmd-send-feedback-blurb": {
+    "description": "Command palette: help text in the preview of \"Send Feedback…\"."
+  },
+  "palette-cmd-signin-claude": "Sign in to Claude Code",
+  "@palette-cmd-signin-claude": {
+    "description": "Command palette: the command that signs in to Claude Code. \"Claude Code\" is a product name."
+  },
+  "palette-cmd-signin-claude-blurb": "Opens a terminal with Claude Code's login.",
+  "@palette-cmd-signin-claude-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Claude Code\"."
+  },
+  "palette-cmd-signin-droid": "Sign in to Droid",
+  "@palette-cmd-signin-droid": {
+    "description": "Command palette: the command that signs in to Droid. \"Droid\" is a product name."
+  },
+  "palette-cmd-signin-droid-blurb": "Opens a terminal with Droid's login.",
+  "@palette-cmd-signin-droid-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Droid\"."
+  },
+  "palette-cmd-signin-opencode": "Sign in to OpenCode",
+  "@palette-cmd-signin-opencode": {
+    "description": "Command palette: the command that signs in to OpenCode. \"OpenCode\" is a product name."
+  },
+  "palette-cmd-signin-opencode-blurb": "Opens a terminal with OpenCode's login.",
+  "@palette-cmd-signin-opencode-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to OpenCode\"."
+  },
+  "palette-cmd-signin-codex": "Sign in to Codex",
+  "@palette-cmd-signin-codex": {
+    "description": "Command palette: the command that signs in to Codex. \"Codex\" is a product name."
+  },
+  "palette-cmd-signin-codex-blurb": "Opens a terminal with Codex's ChatGPT login.",
+  "@palette-cmd-signin-codex-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Codex\". \"ChatGPT\" is a product name."
+  },
+  "palette-cmd-signin-devin": "Sign in to Devin",
+  "@palette-cmd-signin-devin": {
+    "description": "Command palette: the command that signs in to Devin. \"Devin\" is a product name."
+  },
+  "palette-cmd-signin-devin-blurb": "Opens a terminal with Devin's login.",
+  "@palette-cmd-signin-devin-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Devin\"."
+  },
+  "palette-cmd-signin-cursor": "Sign in to Cursor",
+  "@palette-cmd-signin-cursor": {
+    "description": "Command palette: the command that signs in to Cursor. \"Cursor\" is a product name."
+  },
+  "palette-cmd-signin-cursor-blurb": "Opens a terminal with Cursor's login.",
+  "@palette-cmd-signin-cursor-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Cursor\"."
+  },
+  "palette-cmd-signin-antigravity": "Sign in to Antigravity",
+  "@palette-cmd-signin-antigravity": {
+    "description": "Command palette: the command that signs in to Antigravity. \"Antigravity\" is a product name."
+  },
+  "palette-cmd-signin-antigravity-blurb": "Opens a terminal with agy's Google sign-in.",
+  "@palette-cmd-signin-antigravity-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Antigravity\". \"agy\" is the name of Antigravity's program; keep it."
+  },
+  "palette-cmd-quit": "Quit Arakun",
+  "@palette-cmd-quit": {
+    "description": "Command palette: the command that quits the app."
+  },
+  "palette-cmd-quit-blurb": "Closes every window and stops the agents Arakun runs.",
+  "@palette-cmd-quit-blurb": {
+    "description": "Command palette: help text in the preview of \"Quit Arakun\"."
+  },
+  "palette-cmd-pilot-connect": "Connect arakun-pilot…",
+  "@palette-cmd-pilot-connect": {
+    "description": "Command palette: the command that connects arakun-pilot, a pull request agent. \"arakun-pilot\" is a product name."
+  },
+  "palette-cmd-pilot-connect-blurb": "Type the address and token of arakun-pilot, your pull request agent on Cloudflare. Arakun checks them, then the GitHub tab shows its board.",
+  "@palette-cmd-pilot-connect-blurb": {
+    "description": "Command palette: help text in the preview of \"Connect arakun-pilot…\". \"Cloudflare\" is a product name."
+  },
+  "palette-cmd-pilot-settings": "arakun-pilot settings…",
+  "@palette-cmd-pilot-settings": {
+    "description": "Command palette: the command that opens arakun-pilot's settings once it is connected."
+  },
+  "palette-cmd-pilot-settings-blurb": "Change the address or tokens of arakun-pilot, your pull request agent, or disconnect it.",
+  "@palette-cmd-pilot-settings-blurb": {
+    "description": "Command palette: help text in the preview of \"arakun-pilot settings…\"."
+  },
+  "palette-cmd-cloud-task": "Send to the cloud agent…",
+  "@palette-cmd-cloud-task": {
+    "description": "Command palette: the command that hands a task to arakun-pilot's cloud agent."
+  },
+  "palette-cmd-cloud-task-blurb": "Hands a task to arakun-pilot: it works on your open pull request or on a new branch, and the result comes back as a card. Also: “cloud: <task>”.",
+  "@palette-cmd-cloud-task-blurb": {
+    "description": "Command palette: help text in the preview of \"Send to the cloud agent…\" when it can send. Keep \"cloud:\" as it is: it is what a person types."
+  },
+  "palette-cmd-cloud-task-needs-admin": "Hands a task to arakun-pilot. It needs the admin token: add it with “arakun-pilot settings…”.",
+  "@palette-cmd-cloud-task-needs-admin": {
+    "description": "Command palette: help text in the preview of \"Send to the cloud agent…\" when the admin token is missing. \"arakun-pilot settings…\" is the command palette-cmd-pilot-settings."
+  },
+  "palette-cmd-glass-path": "Customize › Shape",
+  "@palette-cmd-glass-path": {
+    "description": "Command palette: the place of the Glass setting, shown in its preview. \"Customize\" and \"Shape\" are the names of the panel and its tab."
+  },
+  "palette-cmd-glass": "Glass",
+  "@palette-cmd-glass": {
+    "description": "Command palette: the title of the setting that lets the desktop show through the window."
+  },
+  "palette-cmd-glass-blurb": "Lets the desktop show through the window's background.",
+  "@palette-cmd-glass-blurb": {
+    "description": "Command palette: help text in the preview of \"Glass\"."
+  },
+  "palette-cmd-session-needs-decision": "needs your decision",
+  "@palette-cmd-session-needs-decision": {
+    "description": "Command palette: what a session row says under its title when its agent is waiting on the person."
+  },
+  "palette-cmd-an-agent": "an agent",
+  "@palette-cmd-an-agent": {
+    "description": "Command palette: the agent named in a row's subtitle when there is no project yet, as in \"an agent · main\"."
+  },
+  "palette-cmd-pull-pill-review": "review",
+  "@palette-cmd-pull-pill-review": {
+    "description": "Command palette: the pill on a pull request that waits for the person's review."
+  },
+  "palette-cmd-pull-pill-checks-failed": "checks failed",
+  "@palette-cmd-pull-pill-checks-failed": {
+    "description": "Command palette: the pill on a pull request whose checks failed."
+  },
+  "palette-cmd-pull-pill-ready": "ready",
+  "@palette-cmd-pull-pill-ready": {
+    "description": "Command palette: the pill on a pull request that is ready to merge."
+  },
+  "palette-cmd-pull-pill-draft": "draft",
+  "@palette-cmd-pull-pill-draft": {
+    "description": "Command palette: the pill on a draft pull request."
+  },
+  "palette-cmd-pull-pill-merged": "merged",
+  "@palette-cmd-pull-pill-merged": {
+    "description": "Command palette: the pill on a merged pull request."
+  },
+  "palette-cmd-pull-pill-closed": "closed",
+  "@palette-cmd-pull-pill-closed": {
+    "description": "Command palette: the pill on a closed pull request."
+  },
+  "palette-cmd-pull-waiting-on-you": "Waiting on you",
+  "@palette-cmd-pull-waiting-on-you": {
+    "description": "Command palette: a pull request's preview when it waits on the person."
+  },
+  "palette-cmd-pull-conflicts": "Conflicts with {branch}",
+  "@palette-cmd-pull-conflicts": {
+    "description": "Command palette: a pull request's preview when it conflicts with its base. $branch is a branch name, such as main."
+  },
+  "palette-cmd-pull-needs-approval": "Needs an approval",
+  "@palette-cmd-pull-needs-approval": {
+    "description": "Command palette: a pull request's preview when it can merge after someone approves it."
+  },
+  "palette-cmd-pull-can-merge": "Can be merged",
+  "@palette-cmd-pull-can-merge": {
+    "description": "Command palette: a pull request's preview when it can be merged."
+  },
+  "palette-cmd-pull-checking": "Checking…",
+  "@palette-cmd-pull-checking": {
+    "description": "Command palette: a pull request's preview while GitHub works out whether it can be merged."
+  },
+  "palette-cmd-person-open": "{count} open",
+  "@palette-cmd-person-open": {
+    "description": "Command palette: a person's row, how many of their pull requests are open. $count is a number."
+  },
+  "palette-cmd-person-for-you": "{count} for you",
+  "@palette-cmd-person-for-you": {
+    "description": "Command palette: the pill on a person's row, how many of their pull requests wait on the person. $count is a number."
+  },
+  "palette-cmd-failure-what": "{workflow} #{number} failed {ago}",
+  "@palette-cmd-failure-what": {
+    "description": "Command palette: a failed CI run offered to fix. $workflow is the workflow's name, $number the run's number, $ago how long ago, such as \"5m ago\"."
+  },
+  "palette-cmd-run-state-failed": "Failed",
+  "@palette-cmd-run-state-failed": {
+    "description": "Command palette: the state in a CI run's preview."
+  },
+  "palette-cmd-run-state-passed": "Passed",
+  "@palette-cmd-run-state-passed": {
+    "description": "Command palette: the state in a CI run's preview."
+  },
+  "palette-cmd-run-state-running": "Running",
+  "@palette-cmd-run-state-running": {
+    "description": "Command palette: the state in a CI run's preview, for a run that is running or queued."
+  },
+  "palette-cmd-run-pill-failed": "failed",
+  "@palette-cmd-run-pill-failed": {
+    "description": "Command palette: the pill on a failed CI run."
+  },
+  "palette-cmd-run-place": "{workflow} · run #{number} · {branch}",
+  "@palette-cmd-run-place": {
+    "description": "Command palette: where a CI run is, in its preview. $workflow is the workflow's name, $number the run's number, $branch a branch name."
+  },
+  "palette-cmd-env-detail": "{count, plural, one {Environment with {count} session.} other {Environment with {count} sessions.}}",
+  "@palette-cmd-env-detail": {
+    "description": "Command palette: the preview of an environment without a branch. $count is how many sessions it has."
+  },
+  "palette-cmd-env-detail-branch": "{count, plural, one {Environment on {branch} with {count} session.} other {Environment on {branch} with {count} sessions.}}",
+  "@palette-cmd-env-detail-branch": {
+    "description": "Command palette: the preview of an environment. $branch is a branch name, $count how many sessions it has."
+  },
+  "palette-cmd-branch-pull": "Pull request #{number}: {title}",
+  "@palette-cmd-branch-pull": {
+    "description": "Command palette: a branch's preview when it has a pull request. $number is its number, $title its title."
+  },
+  "palette-cmd-branch-no-pull": "No pull request yet.",
+  "@palette-cmd-branch-no-pull": {
+    "description": "Command palette: a branch's preview when it has no pull request."
+  },
+  "palette-cmd-branch-current": "current",
+  "@palette-cmd-branch-current": {
+    "description": "Command palette: in a branch row's subtitle, for the branch that is checked out."
+  },
+  "palette-cmd-branch-ahead": "{count} ahead",
+  "@palette-cmd-branch-ahead": {
+    "description": "Command palette: in a branch row's subtitle, how many commits it has that its base lacks. $count is a number."
+  },
+  "palette-cmd-branch-failed-run": "failed run",
+  "@palette-cmd-branch-failed-run": {
+    "description": "Command palette: in a branch row's subtitle, when its last CI run failed."
+  },
+  "palette-cmd-pinned": "Pinned",
+  "@palette-cmd-pinned": {
+    "description": "Sidebar: the caption above the commands, sessions and views the person pinned."
+  },
+  "palette-cmd-summary-title": "Summary of sessions",
+  "@palette-cmd-summary-title": {
+    "description": "The title of the session that summarizes the sessions picked in the command palette."
+  },
+  "palette-cmd-reminder-set": "Reminder set",
+  "@palette-cmd-reminder-set": {
+    "description": "Notice after a reminder is made in the command palette."
+  },
+  "palette-cmd-automation-on": "Automation on",
+  "@palette-cmd-automation-on": {
+    "description": "Notice after an automation is made in the command palette."
+  },
+  "palette-cmd-rule-at": "{title} · at {time}",
+  "@palette-cmd-rule-at": {
+    "description": "Notice after a reminder is made: $title is the reminder, $time the time it goes off, such as 15:30."
+  },
+  "palette-cmd-rule-expires": "{title} · expires in {hours} h",
+  "@palette-cmd-rule-expires": {
+    "description": "Notice after an automation is made: $title is the automation, $hours how many hours until it stops waiting. \"h\" is short for hours."
+  },
+  "palette-cmd-merged": "Merged #{number}",
+  "@palette-cmd-merged": {
+    "description": "Command palette, after a merge: $number is the pull request's number."
+  },
+  "palette-cmd-merge-not-loaded": "its latest commit isn't loaded yet; open it in the GitHub tab",
+  "@palette-cmd-merge-not-loaded": {
+    "description": "Command palette: why a merge didn't start, when the pull request's latest commit isn't read yet."
+  },
+  "palette-cmd-merge-read-only": "Read-only in this Arakun: nothing was sent to GitHub.",
+  "@palette-cmd-merge-read-only": {
+    "description": "Command palette: a merge refused because this Arakun only reads GitHub."
+  },
+  "palette-cmd-merge-failed": "Could not merge: {reason}",
+  "@palette-cmd-merge-failed": {
+    "description": "Command palette: a merge that failed. $reason is GitHub's error, often in English."
+  },
+  "palette-cmd-pilot-not-connected": "arakun-pilot isn't connected: connect it with “Connect arakun-pilot…”",
+  "@palette-cmd-pilot-not-connected": {
+    "description": "Command palette: why a task can't go to the cloud agent. \"Connect arakun-pilot…\" is the command palette-cmd-pilot-connect."
+  },
+  "palette-cmd-cloud-not-sent": "Not sent: {reason}",
+  "@palette-cmd-cloud-not-sent": {
+    "description": "Notice when a task did not reach the cloud agent. $reason says why, often in English."
+  },
+  "palette-cmd-cloud-agent": "Cloud agent",
+  "@palette-cmd-cloud-agent": {
+    "description": "The title of notices about the cloud agent."
+  },
+  "palette-cmd-rule-did-not-run": "Did not run: {reason}",
+  "@palette-cmd-rule-did-not-run": {
+    "description": "Notice when an automation could not start. $reason says why."
+  },
+  "palette-cmd-rules-not-saved": "Automations not saved",
+  "@palette-cmd-rules-not-saved": {
+    "description": "Notice when the automations could not be saved."
+  },
+  "palette-cmd-rules-not-saved-body": "No automation runs until they are saved; Arakun keeps trying. {reason}",
+  "@palette-cmd-rules-not-saved-body": {
+    "description": "Notice when the automations could not be saved. $reason is the error, often in English."
+  },
+  "palette-cmd-rule-stopped": "Stopped: {reason}",
+  "@palette-cmd-rule-stopped": {
+    "description": "Notice when an automation stopped partway. $reason says why."
+  },
+  "palette-cmd-rule-no-pull": "there is no pull request to merge",
+  "@palette-cmd-rule-no-pull": {
+    "description": "Why an automation stopped: it was to merge, but it watches no pull request."
+  },
+  "palette-cmd-rule-not-loaded": "not merged: its latest commit isn't loaded",
+  "@palette-cmd-rule-not-loaded": {
+    "description": "Why an automation stopped: the pull request's latest commit isn't read yet."
+  },
+  "palette-cmd-rule-app-closed": "Arakun closed",
+  "@palette-cmd-rule-app-closed": {
+    "description": "Why an automation stopped: the app was closed."
+  },
+  "palette-cmd-rule-read-only": "Read-only here: did not merge",
+  "@palette-cmd-rule-read-only": {
+    "description": "Notice from an automation whose merge this Arakun refused, because it only reads GitHub."
+  },
+  "palette-cmd-rule-read-only-why": "read-only here: did not merge",
+  "@palette-cmd-rule-read-only-why": {
+    "description": "Why an automation stopped: the same as palette-cmd-rule-read-only, inside a sentence."
+  },
+  "palette-cmd-rule-merge-failed": "Could not merge #{number}: {reason}",
+  "@palette-cmd-rule-merge-failed": {
+    "description": "Notice from an automation whose merge failed. $number is the pull request's number, $reason GitHub's error, often in English."
+  },
+  "palette-cmd-rule-no-folder-run": "no folder to run in",
+  "@palette-cmd-rule-no-folder-run": {
+    "description": "Why an automation stopped: it has no folder to run its command in."
+  },
+  "palette-cmd-rule-no-terminal": "could not open a terminal for `{command}`",
+  "@palette-cmd-rule-no-terminal": {
+    "description": "Why an automation stopped: no terminal opened. $command is the command, keep it as it is."
+  },
+  "palette-cmd-rule-no-folder-agent": "no folder to start an agent in",
+  "@palette-cmd-rule-no-folder-agent": {
+    "description": "Why an automation stopped: it has no folder to start its agent in."
+  },
+  "palette-cmd-rule-agent-failed": "could not start the agent",
+  "@palette-cmd-rule-agent-failed": {
+    "description": "Why an automation stopped: its agent did not start."
+  },
+  "palette-placeholder": "Search, run a command or ask an agent…",
+  "@palette-placeholder": {
+    "description": "Command palette: the placeholder in the search field."
+  },
+  "palette-placeholder-ask": "Ask an agent…",
+  "@palette-placeholder-ask": {
+    "description": "Command palette: the placeholder in the search field once a model or branch chip is in it."
+  },
+  "palette-scope-commands": "Run a command…",
+  "@palette-scope-commands": {
+    "description": "Command palette: the placeholder after typing > to list only commands."
+  },
+  "palette-scope-files": "Find a file or symbol…",
+  "@palette-scope-files": {
+    "description": "Command palette: the placeholder after typing / to find files."
+  },
+  "palette-scope-settings": "Change a setting…",
+  "@palette-scope-settings": {
+    "description": "Command palette: the placeholder after typing : to list only settings."
+  },
+  "palette-scope-people": "Find a person…",
+  "@palette-scope-people": {
+    "description": "Command palette: the placeholder after typing @ to find people."
+  },
+  "palette-scope-pulls": "Find a pull request…",
+  "@palette-scope-pulls": {
+    "description": "Command palette: the placeholder after typing # to find pull requests."
+  },
+  "palette-filter-project": "filter {name}…",
+  "@palette-filter-project": {
+    "description": "Command palette, inside a project: the placeholder. $name is the project's name."
+  },
+  "palette-filter-person": "filter {login}'s pull requests…",
+  "@palette-filter-person": {
+    "description": "Command palette, on a person's page: the placeholder. $login is their GitHub login."
+  },
+  "palette-filter-branches": "filter branches…",
+  "@palette-filter-branches": {
+    "description": "Command palette, in a project's branches: the placeholder."
+  },
+  "palette-crumb-branches": "Branches",
+  "@palette-crumb-branches": {
+    "description": "Command palette: the breadcrumb in the search field when a project's branches are listed."
+  },
+  "palette-search-todo-words": "todo to-do todos to-dos",
+  "@palette-search-todo-words": {
+    "description": "Command palette: the to-do rows are also found by typing these words. A space-separated list of words people would type in your language."
+  },
+  "palette-tab-all": "All",
+  "@palette-tab-all": {
+    "description": "Command palette: the filter tab that shows every kind of row."
+  },
+  "palette-tab-sessions": "Sessions",
+  "@palette-tab-sessions": {
+    "description": "Command palette: the filter tab that shows agent sessions."
+  },
+  "palette-tab-files": "Files",
+  "@palette-tab-files": {
+    "description": "Command palette: the filter tab that shows files and code symbols."
+  },
+  "palette-tab-commands": "Commands",
+  "@palette-tab-commands": {
+    "description": "Command palette: the filter tab that shows commands."
+  },
+  "palette-tab-memory": "Memory",
+  "@palette-tab-memory": {
+    "description": "Command palette: the filter tab that shows what Arakun remembers (Memory)."
+  },
+  "palette-tab-settings": "Settings",
+  "@palette-tab-settings": {
+    "description": "Command palette: the filter tab that shows settings."
+  },
+  "palette-tab-people": "People",
+  "@palette-tab-people": {
+    "description": "Command palette: the filter tab that shows people on GitHub."
+  },
+  "palette-tab-views": "Views",
+  "@palette-tab-views": {
+    "description": "Command palette: the filter tab that shows views, projects and branches."
+  },
+  "palette-section-needs-you": "Needs you",
+  "@palette-section-needs-you": {
+    "description": "Command palette, nothing typed: the header over sessions and pull requests waiting on the person."
+  },
+  "palette-section-running": "Running",
+  "@palette-section-running": {
+    "description": "Command palette, nothing typed: the header over sessions that are working."
+  },
+  "palette-section-suggested": "Suggested now",
+  "@palette-section-suggested": {
+    "description": "Command palette, nothing typed: the header over what the person usually opens at this hour."
+  },
+  "palette-section-jump-back": "Jump back in",
+  "@palette-section-jump-back": {
+    "description": "Command palette, nothing typed: the header over what the person opened lately."
+  },
+  "palette-section-quick-actions": "Quick actions",
+  "@palette-section-quick-actions": {
+    "description": "Command palette, nothing typed and nothing opened yet: the header over a few common commands."
+  },
+  "palette-section-next": "Next",
+  "@palette-section-next": {
+    "description": "Command palette: the header over the rows to do after a quick answer."
+  },
+  "palette-section-or-now": "Or just now",
+  "@palette-section-or-now": {
+    "description": "Command palette: the header over rows that do now what an automation draft would do later."
+  },
+  "palette-section-related": "Related",
+  "@palette-section-related": {
+    "description": "Command palette: the header over the file and memories related to an error copied to the clipboard."
+  },
+  "palette-section-pinned": "Pinned",
+  "@palette-section-pinned": {
+    "description": "Command palette: the header over the pinned rows."
+  },
+  "palette-section-type-to": "Type to",
+  "@palette-section-type-to": {
+    "description": "Command palette: the header over the tips of what to type, such as \"> run a command\"."
+  },
+  "palette-kind-sessions": "Sessions",
+  "@palette-kind-sessions": {
+    "description": "Command palette: the header over search results that are agent sessions."
+  },
+  "palette-kind-pulls": "Pull requests",
+  "@palette-kind-pulls": {
+    "description": "Command palette: the header over search results that are pull requests."
+  },
+  "palette-kind-people": "People",
+  "@palette-kind-people": {
+    "description": "Command palette: the header over search results that are people."
+  },
+  "palette-kind-runs": "Runs",
+  "@palette-kind-runs": {
+    "description": "Command palette: the header over search results that are CI runs."
+  },
+  "palette-kind-files": "Files",
+  "@palette-kind-files": {
+    "description": "Command palette: the header over search results that are files."
+  },
+  "palette-kind-symbols": "Symbols",
+  "@palette-kind-symbols": {
+    "description": "Command palette: the header over search results that are code symbols (functions, types)."
+  },
+  "palette-kind-commands": "Commands",
+  "@palette-kind-commands": {
+    "description": "Command palette: the header over search results that are commands."
+  },
+  "palette-kind-views": "Views",
+  "@palette-kind-views": {
+    "description": "Command palette: the header over search results that are views (tabs of the app)."
+  },
+  "palette-kind-settings": "Settings",
+  "@palette-kind-settings": {
+    "description": "Command palette: the header over search results that are settings."
+  },
+  "palette-kind-projects": "Projects",
+  "@palette-kind-projects": {
+    "description": "Command palette: the header over search results that are projects."
+  },
+  "palette-kind-branches": "Branches",
+  "@palette-kind-branches": {
+    "description": "Command palette: the header over search results that are git branches."
+  },
+  "palette-kind-memory": "Memory",
+  "@palette-kind-memory": {
+    "description": "Command palette: the header over search results from Memory."
+  },
+  "palette-kind-automations": "Automations",
+  "@palette-kind-automations": {
+    "description": "Command palette: the header over search results that are automations."
+  },
+  "palette-kind-todo": "To-do",
+  "@palette-kind-todo": {
+    "description": "Command palette: the header over the person's to-dos."
+  },
+  "palette-section-their-pulls": "Their pull requests",
+  "@palette-section-their-pulls": {
+    "description": "Command palette, on a person's page: the header over their pull requests."
+  },
+  "palette-results": "Results",
+  "@palette-results": {
+    "description": "Command palette: the accessible name of the list of results."
+  },
+  "palette-related-line": "line {line}",
+  "@palette-related-line": {
+    "description": "Command palette: the line number next to a file related to a copied error. $line is a number."
+  },
+  "palette-related-memory": "Arakun remembers: {title}",
+  "@palette-related-memory": {
+    "description": "Command palette: a memory related to a copied error. $title is the memory's title."
+  },
+  "palette-next-open-pull": "Open #{number} · {title}",
+  "@palette-next-open-pull": {
+    "description": "Command palette, under an automation draft: the row that opens the pull request it watches. $number is its number, $title its title."
+  },
+  "palette-next-ask-instead": "Ask an agent instead",
+  "@palette-next-ask-instead": {
+    "description": "Command palette, under an automation draft: the row that hands the sentence to an agent."
+  },
+  "palette-next-fix": "Fix it in a new session",
+  "@palette-next-fix": {
+    "description": "Command palette, under a quick answer about a failed run: the row that starts a session to fix it."
+  },
+  "palette-next-deeper": "Go deeper in a new session",
+  "@palette-next-deeper": {
+    "description": "Command palette, under a quick answer: the row that starts a session to dig further."
+  },
+  "palette-next-open-file": "Open {path} at line {line}",
+  "@palette-next-open-file": {
+    "description": "Command palette, under a quick answer: the row that opens the file it names. $path is the file, $line a line number."
+  },
+  "palette-next-rerun": "Re-run {run}",
+  "@palette-next-rerun": {
+    "description": "Command palette, under a quick answer: the row that re-runs a failed CI run. $run is the run's name, such as \"CI\"."
+  },
+  "palette-lines": "{count, plural, one {1 line} other {{shown} lines}}",
+  "@palette-lines": {
+    "description": "Command palette: how many lines a file has, at the end of its row. $count is the number, $shown the same number with separators."
+  },
+  "palette-note-todo-added": "Added to your to-dos",
+  "@palette-note-todo-added": {
+    "description": "Command palette footer: after adding a to-do."
+  },
+  "palette-note-todo-done": "Done",
+  "@palette-note-todo-done": {
+    "description": "Command palette footer: after ticking off a to-do."
+  },
+  "palette-note-todo-back": "Back on your list",
+  "@palette-note-todo-back": {
+    "description": "Command palette footer: after opening a ticked-off to-do again."
+  },
+  "palette-note-copied": "Copied",
+  "@palette-note-copied": {
+    "description": "Command palette footer: after copying something."
+  },
+  "palette-note-copied-count": "Copied {count}",
+  "@palette-note-copied-count": {
+    "description": "Command palette footer: after copying several selected rows. $count is how many."
+  },
+  "palette-note-answer-copied": "Answer copied",
+  "@palette-note-answer-copied": {
+    "description": "Command palette footer: after copying a quick answer."
+  },
+  "palette-note-pinned": "Pinned “{title}”: {keys} opens it",
+  "@palette-note-pinned": {
+    "description": "Command palette footer: after pinning a row. $title is the row, $keys the shortcut that opens it, such as Ctrl+Alt+3."
+  },
+  "palette-note-pins-full": "Nine pins at most: unpin one first",
+  "@palette-note-pins-full": {
+    "description": "Command palette footer: when pinning a tenth row."
+  },
+  "palette-note-unpinned": "Unpinned “{title}”",
+  "@palette-note-unpinned": {
+    "description": "Command palette footer: after unpinning a row. $title is the row."
+  },
+  "palette-note-merge-read-only": "Did not merge #{number}: GitHub is read-only in this Arakun, so nothing was sent.",
+  "@palette-note-merge-read-only": {
+    "description": "Command palette footer: a merge refused because GitHub is read-only in this Arakun. $number is the pull request's number."
+  },
+  "palette-note-merge-not-loaded": "Did not merge #{number}: its latest commit isn't loaded yet; open it in the GitHub tab.",
+  "@palette-note-merge-not-loaded": {
+    "description": "Command palette footer: a merge refused because the pull request's head commit is unknown. $number is its number."
+  },
+  "palette-note-not-a-rule": "Not read as an automation: {error}",
+  "@palette-note-not-a-rule": {
+    "description": "Command palette footer: Claude could not read a sentence as an automation. $error says why, in English."
+  },
+  "palette-note-cloud-sending": "Sending to the cloud agent…",
+  "@palette-note-cloud-sending": {
+    "description": "Command palette footer: while a task goes to the cloud agent."
+  },
+  "palette-note-not-sent": "Not sent: {error}",
+  "@palette-note-not-sent": {
+    "description": "Command palette footer: a cloud task was not sent. $error says why, in English."
+  },
+  "palette-clip-pull": "Open PR #{number} from your clipboard",
+  "@palette-clip-pull": {
+    "description": "Command palette: a card for a pull request link on the clipboard. $number is its number."
+  },
+  "palette-clip-issue": "Open issue #{number} from your clipboard",
+  "@palette-clip-issue": {
+    "description": "Command palette: a card for an issue link on the clipboard. $number is its number."
+  },
+  "palette-clip-run": "Open run {id} from your clipboard",
+  "@palette-clip-run": {
+    "description": "Command palette: a card for a GitHub Actions run link on the clipboard. $id is the run's id."
+  },
+  "palette-clip-commit": "Open commit {sha} from your clipboard",
+  "@palette-clip-commit": {
+    "description": "Command palette: a card for a commit link on the clipboard. $sha is the commit's short hash."
+  },
+  "palette-clip-rust-error": "From your clipboard: a Rust error",
+  "@palette-clip-rust-error": {
+    "description": "Command palette: a card for a Rust compiler error on the clipboard."
+  },
+  "palette-clip-rust-panic": "From your clipboard: a Rust panic",
+  "@palette-clip-rust-panic": {
+    "description": "Command palette: a card for a Rust panic on the clipboard."
+  },
+  "palette-clip-typescript-error": "From your clipboard: a TypeScript error",
+  "@palette-clip-typescript-error": {
+    "description": "Command palette: a card for a TypeScript error on the clipboard."
+  },
+  "palette-clip-python-error": "From your clipboard: a Python error",
+  "@palette-clip-python-error": {
+    "description": "Command palette: a card for a Python error on the clipboard."
+  },
+  "palette-clip-javascript-error": "From your clipboard: a JavaScript error",
+  "@palette-clip-javascript-error": {
+    "description": "Command palette: a card for a JavaScript error on the clipboard."
+  },
+  "palette-clip-failed-test": "From your clipboard: a failed test",
+  "@palette-clip-failed-test": {
+    "description": "Command palette: a card for a failed test's output on the clipboard."
+  },
+  "palette-ask-in-branch": "Ask {model} in {branch}: “{query}”",
+  "@palette-ask-in-branch": {
+    "description": "Command palette: the card that starts an agent session in a branch. $model is the agent or model, $branch the branch, $query what was typed."
+  },
+  "palette-ask-about": "Ask {model} about “{query}”",
+  "@palette-ask-about": {
+    "description": "Command palette: the card that starts an agent session. $model is the agent or model, $query what was typed."
+  },
+  "palette-ask-with-failure": "With the last failed run as context ·",
+  "@palette-ask-with-failure": {
+    "description": "Command palette: under the ask card, before the name of the failed CI run it sends along."
+  },
+  "palette-ask-new-session": "New session in {project} · {branch}",
+  "@palette-ask-new-session": {
+    "description": "Command palette: under the ask card. $project is the project, $branch the branch."
+  },
+  "palette-quick-offer": "Quick answer from {model}",
+  "@palette-quick-offer": {
+    "description": "Command palette: the card that offers a quick answer to a question. $model is the model's name."
+  },
+  "palette-quick-offer-sub": "Enter to ask Claude. Nothing is sent before.",
+  "@palette-quick-offer-sub": {
+    "description": "Command palette: under the quick answer card."
+  },
+  "palette-quick-header": "Quick answer · {model}",
+  "@palette-quick-header": {
+    "description": "Command palette: the header of a quick answer. $model is the model's name."
+  },
+  "palette-quick-header-runs": "Quick answer · {model} · read {runs, plural, one {1 run} other {{runs} runs}}",
+  "@palette-quick-header-runs": {
+    "description": "Command palette: the header of a quick answer that read CI runs. $model is the model's name, $runs how many runs."
+  },
+  "palette-quick-header-memories": "Quick answer · {model} · read {memories, plural, one {1 memory} other {{memories} memories}}",
+  "@palette-quick-header-memories": {
+    "description": "Command palette: the header of a quick answer that read memories. $model is the model's name, $memories how many."
+  },
+  "palette-quick-header-both": "Quick answer · {model} · read {runs, plural, one {1 run} other {{runs} runs}} and {memories, plural, one {1 memory} other {{memories} memories}}",
+  "@palette-quick-header-both": {
+    "description": "Command palette: the header of a quick answer that read CI runs and memories. $model is the model's name; $runs and $memories are counts."
+  },
+  "palette-quick-no-answer": "Claude gave no answer.",
+  "@palette-quick-no-answer": {
+    "description": "Command palette: when the quick answer came back empty."
+  },
+  "palette-quick-asking": "Asking Claude…",
+  "@palette-quick-asking": {
+    "description": "Command palette: while the quick answer is on its way."
+  },
+  "palette-automation-offer": "Read as an automation",
+  "@palette-automation-offer": {
+    "description": "Command palette: the card that offers to read a sentence as an automation."
+  },
+  "palette-automation-reading": "Reading it as an automation…",
+  "@palette-automation-reading": {
+    "description": "Command palette: the same card while Claude reads the sentence."
+  },
+  "palette-automation-offer-sub": "Enter to have Claude read it. Nothing is sent before.",
+  "@palette-automation-offer-sub": {
+    "description": "Command palette: under the automation offer card."
+  },
+  "palette-automation-reading-sub": "Claude is reading the sentence. Typing or closing stops it.",
+  "@palette-automation-reading-sub": {
+    "description": "Command palette: under the automation card while Claude reads the sentence."
+  },
+  "palette-automation-reminder": "Set a reminder",
+  "@palette-automation-reminder": {
+    "description": "Command palette: the title of a reminder draft."
+  },
+  "palette-automation-create": "Create an automation",
+  "@palette-automation-create": {
+    "description": "Command palette: the title of an automation draft."
+  },
+  "palette-automation-rings": "Rings at {time} on the island. Nothing is set until you confirm.",
+  "@palette-automation-rings": {
+    "description": "Command palette: under a reminder draft. $time is a clock time. The island is Arakun's floating status bar."
+  },
+  "palette-automation-understood": "Understood as one rule. Nothing runs until you confirm.",
+  "@palette-automation-understood": {
+    "description": "Command palette: under an automation draft."
+  },
+  "palette-add-todo": "Add to-do: {text}",
+  "@palette-add-todo": {
+    "description": "Command palette: the card that adds a to-do. $text is the to-do."
+  },
+  "palette-add-todo-no-time": "No time given, so it's kept as a to-do. Add “in 30 min” or “at 5pm” to make it ring.",
+  "@palette-add-todo-no-time": {
+    "description": "Command palette: under the add to-do card, when the text reads like a reminder with no time. Keep the quoted examples natural for your language."
+  },
+  "palette-add-todo-sub": "Shows under To-do here; Enter on it ticks it off.",
+  "@palette-add-todo-sub": {
+    "description": "Command palette: under the add to-do card."
+  },
+  "palette-merge-title": "Merge #{number}: {title}?",
+  "@palette-merge-title": {
+    "description": "Command palette: the card that asks before merging. $number is the pull request's number, $title its title."
+  },
+  "palette-merge-sub": "Squash and merge {commit} on GitHub ({repo}). Enter merges, Esc cancels.",
+  "@palette-merge-sub": {
+    "description": "Command palette: under the merge card. $commit is a short commit hash, $repo the repository (owner/name)."
+  },
+  "palette-remember": "Arakun remembers",
+  "@palette-remember": {
+    "description": "Command palette: the card of a memory that matches what was typed."
+  },
+  "palette-cloud-title": "Send to the cloud agent",
+  "@palette-cloud-title": {
+    "description": "Command palette: the cloud agent card before a task is typed."
+  },
+  "palette-cloud-empty": "Write the task after “cloud:”.",
+  "@palette-cloud-empty": {
+    "description": "Command palette: under the cloud agent card before a task is typed. Keep “cloud:” as it is: it is what people type."
+  },
+  "palette-cloud-for": "For the cloud agent (arakun-pilot)",
+  "@palette-cloud-for": {
+    "description": "Command palette: under the cloud agent card's task. arakun-pilot is a product name."
+  },
+  "palette-cloud-goes-to": "Goes to",
+  "@palette-cloud-goes-to": {
+    "description": "Command palette, cloud agent card: before the choice of where the work goes."
+  },
+  "palette-cloud-pull": "PR #{number} · {title}",
+  "@palette-cloud-pull": {
+    "description": "Command palette, cloud agent card: the choice of the open pull request. $number is its number, $title its title."
+  },
+  "palette-cloud-new-branch": "New branch",
+  "@palette-cloud-new-branch": {
+    "description": "Command palette, cloud agent card: the choice of a new branch."
+  },
+  "palette-cloud-from-main": "from main",
+  "@palette-cloud-from-main": {
+    "description": "Command palette, cloud agent card: after the new branch's name field. main is a git branch name."
+  },
+  "palette-cloud-branch-empty": "Give the branch a name.",
+  "@palette-cloud-branch-empty": {
+    "description": "Command palette footer: the cloud agent's branch field is empty."
+  },
+  "palette-cloud-branch-bad": "That branch name won't work: use letters, numbers, - and /.",
+  "@palette-cloud-branch-bad": {
+    "description": "Command palette footer: the cloud agent's branch name is not one git takes."
+  },
+  "palette-cloud-branch-main": "The task can't go straight to main.",
+  "@palette-cloud-branch-main": {
+    "description": "Command palette footer: the cloud agent's branch is main."
+  },
+  "palette-cloud-no-task": "Write what the agent should do after “cloud:”.",
+  "@palette-cloud-no-task": {
+    "description": "Command palette footer: the cloud agent card has no task yet. Keep “cloud:” as it is: it is what people type."
+  },
+  "palette-cloud-sent": "Sent to the cloud agent. The result comes back as a card in GitHub.",
+  "@palette-cloud-sent": {
+    "description": "Command palette footer and a notice: the cloud agent took a task."
+  },
+  "palette-cloud-sent-id": "Sent to the cloud agent ({id}). The result comes back as a card in GitHub.",
+  "@palette-cloud-sent-id": {
+    "description": "Command palette footer and a notice: the cloud agent took a task. $id is the task's id."
+  },
+  "palette-type-tip": "Type {lead}: {label}",
+  "@palette-type-tip": {
+    "description": "Command palette: what a screen reader says for a tip of what to type. $lead is what to type, such as \">\"; $label says what it does."
+  },
+  "palette-reading-files": "Reading the project's files…",
+  "@palette-reading-files": {
+    "description": "Command palette: when the file list is still loading."
+  },
+  "palette-nothing-matches": "Nothing matches. Ctrl+Enter asks an agent instead.",
+  "@palette-nothing-matches": {
+    "description": "Command palette: when nothing matches what was typed. Ctrl+Enter is a key; keep it as it is."
+  },
+  "palette-actions-title": "Actions · {title}",
+  "@palette-actions-title": {
+    "description": "Command palette, actions menu: its header. $title is the row the actions are for."
+  },
+  "palette-action-fix-with-agent": "Fix with agent",
+  "@palette-action-fix-with-agent": {
+    "description": "Command palette, actions on a CI run: start an agent session to fix it."
+  },
+  "palette-action-open-in-runs": "Open in Runs",
+  "@palette-action-open-in-runs": {
+    "description": "Command palette, actions on a CI run: open it in the Runs tab."
+  },
+  "palette-action-rerun": "Re-run",
+  "@palette-action-rerun": {
+    "description": "Command palette, actions on a CI run: run it again."
+  },
+  "palette-action-copy-log": "Copy log",
+  "@palette-action-copy-log": {
+    "description": "Command palette, actions on a CI run: copy its log."
+  },
+  "palette-action-open-in-github-tab": "Open in GitHub tab",
+  "@palette-action-open-in-github-tab": {
+    "description": "Command palette, actions on a pull request: open it in the GitHub tab."
+  },
+  "palette-action-open-on-github": "Open on github.com",
+  "@palette-action-open-on-github": {
+    "description": "Command palette, actions on a pull request: open it in the browser. github.com is a website."
+  },
+  "palette-action-copy-link": "Copy link",
+  "@palette-action-copy-link": {
+    "description": "Command palette, actions on a pull request: copy its link."
+  },
+  "palette-action-ask-review": "Ask an agent to review",
+  "@palette-action-ask-review": {
+    "description": "Command palette, actions on a pull request: start an agent session that reviews it."
+  },
+  "palette-action-merge": "Merge…",
+  "@palette-action-merge": {
+    "description": "Command palette, actions on a pull request: merge it, after a confirmation."
+  },
+  "palette-action-merge-read-only": "Merge… (read-only)",
+  "@palette-action-merge-read-only": {
+    "description": "Command palette, actions on a pull request when GitHub is read-only in this Arakun."
+  },
+  "palette-action-open-at-line": "Open at line",
+  "@palette-action-open-at-line": {
+    "description": "Command palette, actions on a code symbol: open its file at its line."
+  },
+  "palette-action-open": "Open",
+  "@palette-action-open": {
+    "description": "Command palette, actions menu: open the row."
+  },
+  "palette-action-ask-about": "Ask about it",
+  "@palette-action-ask-about": {
+    "description": "Command palette, actions on a file: start an agent session about it."
+  },
+  "palette-action-copy-path": "Copy path",
+  "@palette-action-copy-path": {
+    "description": "Command palette, actions on a file: copy its path."
+  },
+  "palette-action-copy-title": "Copy title",
+  "@palette-action-copy-title": {
+    "description": "Command palette, actions on a session: copy its title."
+  },
+  "palette-action-open-memory": "Open Memory",
+  "@palette-action-open-memory": {
+    "description": "Command palette, actions on a memory: open the Memory tab."
+  },
+  "palette-action-copy": "Copy",
+  "@palette-action-copy": {
+    "description": "Command palette, actions on a memory: copy its text."
+  },
+  "palette-action-ask-with": "Ask with it",
+  "@palette-action-ask-with": {
+    "description": "Command palette, actions on a memory: start an agent session that uses it."
+  },
+  "palette-action-open-in-branches": "Open in Branches",
+  "@palette-action-open-in-branches": {
+    "description": "Command palette, actions on a branch: open it in the Branches tab."
+  },
+  "palette-action-new-session-branch": "New session on this branch",
+  "@palette-action-new-session-branch": {
+    "description": "Command palette, actions on a branch: start an agent session on it."
+  },
+  "palette-action-copy-name": "Copy name",
+  "@palette-action-copy-name": {
+    "description": "Command palette, actions on a branch: copy its name."
+  },
+  "palette-action-open-in-settings": "Open in Settings",
+  "@palette-action-open-in-settings": {
+    "description": "Command palette, actions on a setting: open it in Settings."
+  },
+  "palette-action-toggle": "Turn on or off",
+  "@palette-action-toggle": {
+    "description": "Command palette, actions on a setting switch: flip it."
+  },
+  "palette-action-run": "Run",
+  "@palette-action-run": {
+    "description": "Command palette, actions on a card or automation: do it."
+  },
+  "palette-action-pin": "Pin",
+  "@palette-action-pin": {
+    "description": "Command palette, actions menu: pin the row to the top of the palette and the sidebar."
+  },
+  "palette-action-unpin": "Unpin",
+  "@palette-action-unpin": {
+    "description": "Command palette, actions menu: unpin the row."
+  },
+  "palette-selected": "{count} selected",
+  "@palette-selected": {
+    "description": "Command palette: the count in the bar over selected rows. $count is how many."
+  },
+  "palette-selected-of": "{marked} of {total} selected",
+  "@palette-selected-of": {
+    "description": "Command palette footer: how many rows are selected. $marked and $total are numbers."
+  },
+  "palette-bulk-summarize": "Summarize",
+  "@palette-bulk-summarize": {
+    "description": "Command palette, selected sessions: summarize them."
+  },
+  "palette-bulk-pin": "Pin",
+  "@palette-bulk-pin": {
+    "description": "Command palette, selected rows: pin them."
+  },
+  "palette-bulk-copy": "Copy",
+  "@palette-bulk-copy": {
+    "description": "Command palette, selected rows: copy them."
+  },
+  "palette-bulk-open-all": "Open all",
+  "@palette-bulk-open-all": {
+    "description": "Command palette, selected rows: open each one."
+  },
+  "palette-hint-move": "move",
+  "@palette-hint-move": {
+    "description": "Command palette footer, after ↑ ↓: move the selection."
+  },
+  "palette-hint-open": "open",
+  "@palette-hint-open": {
+    "description": "Command palette footer, after ↵: open the row."
+  },
+  "palette-hint-actions": "actions",
+  "@palette-hint-actions": {
+    "description": "Command palette footer, after →: show the row's actions."
+  },
+  "palette-hint-run": "run",
+  "@palette-hint-run": {
+    "description": "Command palette footer, after ↵: run the action."
+  },
+  "palette-hint-back": "back",
+  "@palette-hint-back": {
+    "description": "Command palette footer, after ←: back out of the actions menu or a page."
+  },
+  "palette-hint-select": "select",
+  "@palette-hint-select": {
+    "description": "Command palette footer, after Space: select the row."
+  },
+  "palette-hint-all": "all",
+  "@palette-hint-all": {
+    "description": "Command palette footer, after Ctrl+A: select all rows."
+  },
+  "palette-hint-clear": "clear",
+  "@palette-hint-clear": {
+    "description": "Command palette footer, after Esc: clear the selection."
+  },
+  "palette-hint-keep-chatting": "keep chatting",
+  "@palette-hint-keep-chatting": {
+    "description": "Command palette footer, after Tab: continue the quick answer in a real session."
+  },
+  "palette-hint-copy-answer": "copy answer",
+  "@palette-hint-copy-answer": {
+    "description": "Command palette footer, after Ctrl+C: copy the quick answer."
+  },
+  "palette-hint-confirm": "confirm",
+  "@palette-hint-confirm": {
+    "description": "Command palette footer, after ↵: confirm the draft."
+  },
+  "palette-hint-cancel": "cancel",
+  "@palette-hint-cancel": {
+    "description": "Command palette footer, after Esc: cancel."
+  },
+  "palette-hint-ask-claude": "ask Claude",
+  "@palette-hint-ask-claude": {
+    "description": "Command palette footer, after ↵: send the question to Claude."
+  },
+  "palette-hint-read-automation": "read as an automation",
+  "@palette-hint-read-automation": {
+    "description": "Command palette footer, after ↵: have Claude read the sentence as an automation."
+  },
+  "palette-hint-ask-agent": "ask an agent",
+  "@palette-hint-ask-agent": {
+    "description": "Command palette footer, after Ctrl+↵: start an agent session with what was typed."
+  },
+  "palette-hint-send": "send",
+  "@palette-hint-send": {
+    "description": "Command palette footer, after ↵: send the cloud task."
+  },
+  "palette-hint-pull-or-branch": "PR or new branch",
+  "@palette-hint-pull-or-branch": {
+    "description": "Command palette footer, after Tab: switch the cloud task between the pull request and a new branch."
+  },
+  "palette-hint-merge": "merge",
+  "@palette-hint-merge": {
+    "description": "Command palette footer, after ↵: merge the pull request."
+  },
+  "palette-hint-go-in": "go in",
+  "@palette-hint-go-in": {
+    "description": "Command palette footer, after →: go into a project or person."
+  },
+  "palette-hint-up-level": "up one level",
+  "@palette-hint-up-level": {
+    "description": "Command palette footer, after ⌫: leave the page."
+  },
+  "palette-hint-toggle": "toggle",
+  "@palette-hint-toggle": {
+    "description": "Command palette footer, after ↵: flip the setting."
+  },
+  "palette-hint-filter": "filter",
+  "@palette-hint-filter": {
+    "description": "Command palette footer, after Tab: switch the filter tab."
+  },
+  "palette-hint-pin": "pin",
+  "@palette-hint-pin": {
+    "description": "Command palette footer, after Alt+P: pin the row."
+  },
+  "palette-tokens": "{model} · {tokens, plural, one {1 token} other {{tokens} tokens}}",
+  "@palette-tokens": {
+    "description": "Command palette footer: before the quick answer's model and size. $model is the model's name, $tokens a number."
+  },
+  "palette-footer-nothing-runs": "Nothing runs until you confirm",
+  "@palette-footer-nothing-runs": {
+    "description": "Command palette footer, under a draft."
+  },
+  "palette-footer-nothing-sent": "Nothing is sent until you press Enter",
+  "@palette-footer-nothing-sent": {
+    "description": "Command palette footer, under an offer to ask Claude."
+  },
+  "palette-footer-nothing-goes": "Nothing goes until you press Enter",
+  "@palette-footer-nothing-goes": {
+    "description": "Command palette footer, under the cloud agent card."
+  },
+  "palette-count-actions": "{count, plural, one {1 action} other {{shown} actions}}",
+  "@palette-count-actions": {
+    "description": "Command palette footer: how many actions the menu has. $count is the number, $shown the same number with separators."
+  },
+  "palette-count-items": "{count, plural, one {1 item} other {{shown} items}}",
+  "@palette-count-items": {
+    "description": "Command palette footer, on a page: how many rows. $count is the number, $shown the same number with separators."
+  },
+  "palette-count-settings": "{count, plural, one {1 setting} other {{shown} settings}}",
+  "@palette-count-settings": {
+    "description": "Command palette footer, settings only: how many. $count is the number, $shown the same number with separators."
+  },
+  "palette-preview-nothing": "Nothing selected",
+  "@palette-preview-nothing": {
+    "description": "Command palette preview: when no row is selected."
+  },
+  "palette-status-working": "Working",
+  "@palette-status-working": {
+    "description": "Command palette preview: a session's state, an agent at work."
+  },
+  "palette-status-needs-you": "Needs you",
+  "@palette-status-needs-you": {
+    "description": "Command palette preview: a session's state, waiting on the person."
+  },
+  "palette-status-failed": "Failed",
+  "@palette-status-failed": {
+    "description": "Command palette preview: a session's state, stopped on an error; also a failed CI run."
+  },
+  "palette-status-idle": "Idle",
+  "@palette-status-idle": {
+    "description": "Command palette preview: a session's state, nothing happening."
+  },
+  "palette-stat-lines": "lines",
+  "@palette-stat-lines": {
+    "description": "Command palette preview of a session: the label under the number of lines added."
+  },
+  "palette-stat-removed": "removed",
+  "@palette-stat-removed": {
+    "description": "Command palette preview of a session: the label under the number of lines removed."
+  },
+  "palette-stat-files": "files",
+  "@palette-stat-files": {
+    "description": "Command palette preview of a session: the label under the number of files changed."
+  },
+  "palette-stat-cost": "cost",
+  "@palette-stat-cost": {
+    "description": "Command palette preview of a session: the label under what it cost."
+  },
+  "palette-pull-opened": "opened {when}",
+  "@palette-pull-opened": {
+    "description": "Command palette preview of a pull request: when it was opened. $when is a time ago, such as \"3d\"."
+  },
+  "palette-prop-author": "Author",
+  "@palette-prop-author": {
+    "description": "Command palette preview of a pull request: the label of its author."
+  },
+  "palette-prop-checks": "Checks",
+  "@palette-prop-checks": {
+    "description": "Command palette preview of a pull request: the label of its CI checks."
+  },
+  "palette-prop-merge": "Merge",
+  "@palette-prop-merge": {
+    "description": "Command palette preview of a pull request: the label of whether it can merge."
+  },
+  "palette-prop-changes": "Changes",
+  "@palette-prop-changes": {
+    "description": "Command palette preview of a pull request: the label of its lines and files changed."
+  },
+  "palette-changes-files": "· {count, plural, one {1 file} other {{count} files}}",
+  "@palette-changes-files": {
+    "description": "Command palette preview of a pull request: after the lines added and removed. $count is how many files changed."
+  },
+  "palette-preview-hint-actions": "actions",
+  "@palette-preview-hint-actions": {
+    "description": "Command palette preview, after →: show the row's actions."
+  },
+  "palette-preview-hint-open": "open",
+  "@palette-preview-hint-open": {
+    "description": "Command palette preview, after ↵: open the row."
+  },
+  "palette-person-for-you": "for you",
+  "@palette-person-for-you": {
+    "description": "Command palette preview of a person: the label under how many pull requests wait on you."
+  },
+  "palette-person-waiting": "waiting on them",
+  "@palette-person-waiting": {
+    "description": "Command palette preview of a person: the label under how many of your pull requests wait on them."
+  },
+  "palette-person-open": "open",
+  "@palette-person-open": {
+    "description": "Command palette preview of a person: the label under how many pull requests they have open."
+  },
+  "palette-preview-hint-their-pulls": "their pull requests",
+  "@palette-preview-hint-their-pulls": {
+    "description": "Command palette preview of a person, after →: list their pull requests."
+  },
+  "palette-prop-commit": "Commit",
+  "@palette-prop-commit": {
+    "description": "Command palette preview of a CI run: the label of its commit."
+  },
+  "palette-preview-hint-run-actions": "fix, re-run, copy log",
+  "@palette-preview-hint-run-actions": {
+    "description": "Command palette preview of a CI run, after →: what its actions are."
+  },
+  "palette-prop-shortcut": "Shortcut",
+  "@palette-prop-shortcut": {
+    "description": "Command palette preview of a command: the label of its keyboard shortcut."
+  },
+  "palette-prop-cli": "CLI",
+  "@palette-prop-cli": {
+    "description": "Command palette preview of a command: the label of the arakun command line that does the same."
+  },
+  "palette-eyebrow-command": "command",
+  "@palette-eyebrow-command": {
+    "description": "Command palette preview: the small label over a command."
+  },
+  "palette-eyebrow-view": "view",
+  "@palette-eyebrow-view": {
+    "description": "Command palette preview: the small label over a view (a tab of the app)."
+  },
+  "palette-preview-hint-pin": "pin",
+  "@palette-preview-hint-pin": {
+    "description": "Command palette preview, after Ctrl+P: pin the row."
+  },
+  "palette-prop-toggle": "Toggle",
+  "@palette-prop-toggle": {
+    "description": "Command palette preview of a setting switch: the label before the key that flips it."
+  },
+  "palette-prop-status": "Status",
+  "@palette-prop-status": {
+    "description": "Command palette preview of a setting switch: the label of whether it is on."
+  },
+  "palette-setting-on": "On",
+  "@palette-setting-on": {
+    "description": "Command palette preview of a setting switch that is on."
+  },
+  "palette-setting-off": "Off",
+  "@palette-setting-off": {
+    "description": "Command palette preview of a setting switch that is off."
+  },
+  "palette-prop-open-in-settings": "Open in Settings",
+  "@palette-prop-open-in-settings": {
+    "description": "Command palette preview of a setting that is not a switch: the label before the key that opens it."
+  },
+  "palette-prop-branch": "Branch",
+  "@palette-prop-branch": {
+    "description": "Command palette preview of a project: the label of its branch."
+  },
+  "palette-prop-environments": "Environments",
+  "@palette-prop-environments": {
+    "description": "Command palette preview of a project: the label of how many environments it has."
+  },
+  "palette-prop-sessions": "Sessions",
+  "@palette-prop-sessions": {
+    "description": "Command palette preview of a project: the label of how many sessions it has."
+  },
+  "palette-preview-hint-go-in": "go in",
+  "@palette-preview-hint-go-in": {
+    "description": "Command palette preview of a project, after →: go into it."
+  },
+  "palette-eyebrow-branch": "{project} · branch",
+  "@palette-eyebrow-branch": {
+    "description": "Command palette preview of a branch: the small label over it. $project is the project's name."
+  },
+  "palette-preview-hint-open-in-branches": "open in Branches",
+  "@palette-preview-hint-open-in-branches": {
+    "description": "Command palette preview of a branch, after ↵: open it in the Branches tab."
+  },
+  "palette-prop-kind": "Kind",
+  "@palette-prop-kind": {
+    "description": "Command palette preview of a memory: the label of its kind, such as \"fact\"."
+  },
+  "palette-prop-files": "Files",
+  "@palette-prop-files": {
+    "description": "Command palette preview of a memory: the label of the files it is about."
+  },
+  "palette-prop-used": "Used",
+  "@palette-prop-used": {
+    "description": "Command palette preview of a memory: the label of how often it was used."
+  },
+  "palette-used-times": "{count, plural, one {1 time} other {{count} times}}",
+  "@palette-used-times": {
+    "description": "Command palette preview of a memory: how often it was used. $count is a number."
+  },
+  "palette-eyebrow-memory": "memory {id} · {scope} · {age}",
+  "@palette-eyebrow-memory": {
+    "description": "Command palette preview of a memory: the small label over it. $id is its id, $scope says whose it is, $age how old it is (such as \"3d\")."
+  },
+  "palette-memory-scope-project": "project",
+  "@palette-memory-scope-project": {
+    "description": "Command palette preview of a memory: its scope, when it belongs to the project."
+  },
+  "palette-memory-scope-global": "global",
+  "@palette-memory-scope-global": {
+    "description": "Command palette preview of a memory: its scope, when it belongs to every project."
+  },
+  "palette-eyebrow-file": "{path} · {count, plural, one {1 line} other {{shown} lines}}",
+  "@palette-eyebrow-file": {
+    "description": "Command palette preview of a file: the small label over it. $path is the file, $count its number of lines, $shown the same number with separators."
+  },
+  "palette-preview-reading": "Reading…",
+  "@palette-preview-reading": {
+    "description": "Command palette preview of a file, while it is read."
+  },
+  "palette-preview-no-file": "No preview for this file",
+  "@palette-preview-no-file": {
+    "description": "Command palette preview of a file that cannot be shown."
+  },
+  "palette-preview-hint-open-at-line": "open at line",
+  "@palette-preview-hint-open-at-line": {
+    "description": "Command palette preview of a file, after ↵: open it at the line found."
+  },
+  "palette-preview-hint-ask-about": "ask about it",
+  "@palette-preview-hint-ask-about": {
+    "description": "Command palette preview of a file, after →: start an agent session about it."
+  },
+  "palette-preview-clip-unknown": "Not in your GitHub queue yet: Enter opens it in the GitHub tab.",
+  "@palette-preview-clip-unknown": {
+    "description": "Command palette preview of a GitHub link on the clipboard that is not in the GitHub tab."
+  },
+  "palette-preview-ask-title": "New session with {model}",
+  "@palette-preview-ask-title": {
+    "description": "Command palette preview of the ask card. $model is the agent or model."
+  },
+  "palette-preview-ask-text": "Starts a session with what you typed as the first message. Nothing is sent until you press Enter.",
+  "@palette-preview-ask-text": {
+    "description": "Command palette preview of the ask card."
+  },
+  "palette-eyebrow-run": "run #{id} · {branch}",
+  "@palette-eyebrow-run": {
+    "description": "Command palette preview of a quick answer about a failed CI run: the small label over it. $id is the run's number, $branch its branch."
+  },
+  "palette-eyebrow-quick": "quick answer · {model}",
+  "@palette-eyebrow-quick": {
+    "description": "Command palette preview of a quick answer: the small label over it. $model is the model's name."
+  },
+  "palette-preview-quick-text": "A short answer from a small model, with what Arakun already knows. Tab keeps chatting in a real session.",
+  "@palette-preview-quick-text": {
+    "description": "Command palette preview of a quick answer."
+  },
+  "palette-preview-quick-offer-title": "Ask Claude for a short answer",
+  "@palette-preview-quick-offer-title": {
+    "description": "Command palette preview of the quick answer offer: its title."
+  },
+  "palette-preview-quick-offer-text": "Enter sends the question, the memories that match it and the failed CI runs of this branch to Anthropic through Claude Code, on your Claude account. Nothing is sent before.",
+  "@palette-preview-quick-offer-text": {
+    "description": "Command palette preview of the quick answer offer: what is sent where. Anthropic, Claude Code and Claude are names."
+  },
+  "palette-eyebrow-automation-model": "automation · {model}",
+  "@palette-eyebrow-automation-model": {
+    "description": "Command palette preview of the automation offer: the small label over it. $model is the model's name."
+  },
+  "palette-preview-automation-offer-title": "Read it as an automation",
+  "@palette-preview-automation-offer-title": {
+    "description": "Command palette preview of the automation offer: its title."
+  },
+  "palette-preview-automation-offer-text": "Enter sends the sentence and your session titles to Anthropic through Claude Code, which reads it as a rule. You still confirm the rule before it waits. Nothing is sent before.",
+  "@palette-preview-automation-offer-text": {
+    "description": "Command palette preview of the automation offer: what is sent where. Anthropic and Claude Code are names."
+  },
+  "palette-prop-watching": "Watching",
+  "@palette-prop-watching": {
+    "description": "Command palette preview of an automation draft: the label of the pull request's checks it watches."
+  },
+  "palette-watching-checks": "{total, plural, one {1 check} other {{total} checks}} · {passed}/{total} passed",
+  "@palette-watching-checks": {
+    "description": "Command palette preview of an automation draft: the checks it watches. $total is how many checks, $passed how many passed."
+  },
+  "palette-prop-needs": "Needs",
+  "@palette-prop-needs": {
+    "description": "Command palette preview of an automation draft: the label of who must approve before it can merge."
+  },
+  "palette-prop-merge-method": "Merge method",
+  "@palette-prop-merge-method": {
+    "description": "Command palette preview of an automation draft: the label of how it merges."
+  },
+  "palette-merge-method-default": "{method} (repo default)",
+  "@palette-merge-method-default": {
+    "description": "Command palette preview of an automation draft: the merge method. $method is a git word, such as squash."
+  },
+  "palette-prop-rings": "Rings",
+  "@palette-prop-rings": {
+    "description": "Command palette preview of a reminder draft: the label of when it rings."
+  },
+  "palette-prop-expires": "Expires",
+  "@palette-prop-expires": {
+    "description": "Command palette preview of an automation draft: the label of when it stops waiting."
+  },
+  "palette-expires-in": "in {hours} h",
+  "@palette-expires-in": {
+    "description": "Command palette preview of an automation draft: when it stops waiting. $hours is a number of hours."
+  },
+  "palette-eyebrow-reminder-draft": "reminder · draft",
+  "@palette-eyebrow-reminder-draft": {
+    "description": "Command palette preview of a reminder draft: the small label over it."
+  },
+  "palette-eyebrow-automation-draft": "automation · draft",
+  "@palette-eyebrow-automation-draft": {
+    "description": "Command palette preview of an automation draft: the small label over it."
+  },
+  "palette-preview-automation-text": "It shows in Automations, and you can cancel it there or from here.",
+  "@palette-preview-automation-text": {
+    "description": "Command palette preview of an automation draft."
+  },
+  "palette-eyebrow-todo-draft": "to-do · draft",
+  "@palette-eyebrow-todo-draft": {
+    "description": "Command palette preview of a to-do draft: the small label over it."
+  },
+  "palette-preview-todo-text": "Kept in your to-dos. Type “to-do” here to see them.",
+  "@palette-preview-todo-text": {
+    "description": "Command palette preview of a to-do draft. Keep “to-do” as it is: it is what people type."
+  },
+  "palette-preview-cloud-pull": "Works on your pull request #{number} ({title}) and pushes commits there.",
+  "@palette-preview-cloud-pull": {
+    "description": "Command palette preview of a cloud task that goes to the open pull request. $number is its number, $title its title."
+  },
+  "palette-preview-cloud-branch": "Opens a new branch from main and leaves a pull request with the work.",
+  "@palette-preview-cloud-branch": {
+    "description": "Command palette preview of a cloud task that goes to a new branch. main is a git branch name."
+  },
+  "palette-eyebrow-cloud": "arakun-pilot · task",
+  "@palette-eyebrow-cloud": {
+    "description": "Command palette preview of a cloud task: the small label over it. arakun-pilot is a product name."
+  },
+  "palette-preview-cloud-text": "Runs in the cloud, not on this machine. When it's done, the result comes back as a card in the GitHub tab.",
+  "@palette-preview-cloud-text": {
+    "description": "Command palette preview of a cloud task."
+  },
+  "palette-preview-merge-text": "Merging writes to GitHub. Enter squashes and merges the commit shown here, and says why when GitHub refuses.",
+  "@palette-preview-merge-text": {
+    "description": "Command palette preview of the merge card."
+  },
+  "palette-eyebrow-clipboard": "clipboard · {count, plural, one {1 line} other {{count} lines}}",
+  "@palette-eyebrow-clipboard": {
+    "description": "Command palette preview of an error on the clipboard: the small label over it. $count is how many lines it has."
+  },
+  "palette-preview-error-hint": "Enter starts a session with the error and its file as context",
+  "@palette-preview-error-hint": {
+    "description": "Command palette preview of an error on the clipboard: what Enter does."
+  },
+  "palette-card-when": "WHEN",
+  "@palette-card-when": {
+    "description": "Command palette › Automation card: the short capital word before the trigger, as in \"WHEN checks pass\"."
+  },
+  "palette-card-do": "DO",
+  "@palette-card-do": {
+    "description": "Command palette › Automation card: the short capital word before the first step."
+  },
+  "palette-card-then": "THEN",
+  "@palette-card-then": {
+    "description": "Command palette › Automation card: the short capital word before each later step."
+  },
+  "picker-search-placeholder": "Search repositories or type a path (~/…)",
+  "@picker-search-placeholder": {
+    "description": "Repository picker: the search field's placeholder. Keep ~/… as it is: it starts a path."
+  },
+  "picker-title": "Add project",
+  "@picker-title": {
+    "description": "Repository picker: the dialog's title, and the button of the system folder dialog it opens."
+  },
+  "picker-description": "Pick a git repository. Each branch you work on becomes its own environment.",
+  "@picker-description": {
+    "description": "Repository picker: the line under the dialog's title, when nothing more specific says why it opened."
+  },
+  "picker-section-recent": "Recent repositories",
+  "@picker-section-recent": {
+    "description": "Repository picker: the heading over the list while the search field is empty."
+  },
+  "picker-section-repositories": "Repositories",
+  "@picker-section-repositories": {
+    "description": "Repository picker: the heading over the list of repositories that match the search."
+  },
+  "picker-count-scanning": "Scanning…",
+  "@picker-count-scanning": {
+    "description": "Repository picker: next to the list's heading while it looks for repositories in the home folder."
+  },
+  "picker-count-reading": "Reading…",
+  "@picker-count-reading": {
+    "description": "Repository picker: next to the list's heading while it reads a folder's contents."
+  },
+  "picker-count-repositories": "{count, plural, one {{count} repository} other {{count} repositories}}",
+  "@picker-count-repositories": {
+    "description": "Repository picker: next to the list's heading, how many repositories it lists."
+  },
+  "picker-count-folders": "{count, plural, one {{count} folder} other {{count} folders}}",
+  "@picker-count-folders": {
+    "description": "Repository picker: next to the list's heading while browsing a path, how many folders it lists."
+  },
+  "picker-empty-scanning": "Looking for git repositories in your home folder…",
+  "@picker-empty-scanning": {
+    "description": "Repository picker: in place of the list while it looks for repositories for the first time."
+  },
+  "picker-empty-reading": "Reading this folder…",
+  "@picker-empty-reading": {
+    "description": "Repository picker: in place of the list while it reads a folder."
+  },
+  "picker-empty-folder": "No folders here. Press {keys} to add this folder.",
+  "@picker-empty-folder": {
+    "description": "Repository picker: in place of the list when a folder has no folders in it. $keys is the shortcut, such as Ctrl+Enter."
+  },
+  "picker-empty-search": "No repositories match. Type a path like ~/code/app to browse, or paste a URL to clone.",
+  "@picker-empty-search": {
+    "description": "Repository picker: in place of the list when no repository matches the search. Keep ~/code/app as it is."
+  },
+  "picker-row-added": "Added",
+  "@picker-row-added": {
+    "description": "Repository picker: at the end of a row, for a repository that is already in Arakun."
+  },
+  "picker-row-clone": "Clone",
+  "@picker-row-clone": {
+    "description": "Repository picker: at the end of a row that clones a pasted URL."
+  },
+  "picker-clone-here": "Clone {repo}",
+  "@picker-clone-here": {
+    "description": "Repository picker: a row that clones a pasted URL into this computer. $repo is the repository, such as owner/app."
+  },
+  "picker-clone-into": "into {path}",
+  "@picker-clone-into": {
+    "description": "Repository picker: the line under the clone row, where the clone goes. $path is a folder, such as ~/code/app."
+  },
+  "picker-clone-on": "Clone {repo} on {server}",
+  "@picker-clone-on": {
+    "description": "Repository picker: a row that clones a pasted URL on a connected server. $repo is the repository, $server the server's name."
+  },
+  "picker-clone-on-detail": "with that machine's git and its logins",
+  "@picker-clone-on-detail": {
+    "description": "Repository picker: the line under a row that clones on a server."
+  },
+  "picker-cloning": "Cloning {repo}… Keep this open until it's added.",
+  "@picker-cloning": {
+    "description": "Repository picker: a notice while a clone runs. $repo is the repository being cloned."
+  },
+  "picker-inside-repo": "{path} is inside the repository {root}.",
+  "@picker-inside-repo": {
+    "description": "Repository picker: a notice when the chosen folder sits inside a repository. $path is the folder, $root the repository's folder."
+  },
+  "picker-not-repo": "{path} is not a git repository yet.",
+  "@picker-not-repo": {
+    "description": "Repository picker: a notice when the chosen folder is not a git repository. $path is the folder."
+  },
+  "picker-add-enclosing": "Add {name}",
+  "@picker-add-enclosing": {
+    "description": "Repository picker: a button in the notice that adds the repository around the chosen folder. $name is that repository's folder name."
+  },
+  "picker-init": "Initialize and add",
+  "@picker-init": {
+    "description": "Repository picker: a button in the notice that runs git init in the chosen folder and adds it."
+  },
+  "picker-error-not-folder": "{path} is not a folder",
+  "@picker-error-not-folder": {
+    "description": "Repository picker: an error when the chosen path is not a folder. $path is the path."
+  },
+  "picker-error-already-added": "{path} is already in Arakun",
+  "@picker-error-already-added": {
+    "description": "Repository picker: an error when the chosen repository is already a project. $path is its folder."
+  },
+  "picker-error-holds": "{path} already holds {repo}",
+  "@picker-error-holds": {
+    "description": "Repository picker: an error when the clone's folder holds another repository. $path is the folder, $repo the repository in it."
+  },
+  "picker-error-exists": "{path} already exists",
+  "@picker-error-exists": {
+    "description": "Repository picker: an error when the clone's folder is already there and is not a repository. $path is the folder."
+  },
+  "picker-hint-navigate": "navigate",
+  "@picker-hint-navigate": {
+    "description": "Repository picker: the label after the ↑↓ keys in the bottom bar."
+  },
+  "picker-hint-add": "add",
+  "@picker-hint-add": {
+    "description": "Repository picker: the label after the Enter key in the bottom bar, while searching."
+  },
+  "picker-hint-open-add": "open / add",
+  "@picker-hint-open-add": {
+    "description": "Repository picker: the label after the Enter key in the bottom bar, while browsing folders."
+  },
+  "picker-hint-browse": "browse",
+  "@picker-hint-browse": {
+    "description": "Repository picker: the label after the Tab key in the bottom bar."
+  },
+  "picker-choose-folder": "Choose folder…",
+  "@picker-choose-folder": {
+    "description": "Repository picker: a button in the bottom bar, on Windows, that opens the system's folder dialog."
+  },
+  "picker-browse-home": "Browse home",
+  "@picker-browse-home": {
+    "description": "Repository picker: a button in the bottom bar that starts browsing from the home folder."
+  },
+  "picker-add-here": "Add this folder",
+  "@picker-add-here": {
+    "description": "Repository picker: a button in the bottom bar, while browsing folders, that adds the folder shown."
+  },
+  "settings-language-title": "Language",
+  "@settings-language-title": {
+    "description": "Settings › General: the title of the setting that picks the interface language."
+  },
+  "settings-language-description": "The language of Arakun's interface. Agents, logs and git stay in English.",
+  "@settings-language-description": {
+    "description": "Settings › General: the help text under the Language setting."
+  },
+  "settings-language-system": "Same as the system",
+  "@settings-language-system": {
+    "description": "Settings › General: the first choice in the Language setting, which follows the computer's language."
+  },
+  "settings-appearance-window": "Window",
+  "@settings-appearance-window": {
+    "description": "Settings › Appearance: the caption of the card that holds Zoom and Reduce motion."
+  },
+  "settings-zoom-title": "Zoom",
+  "@settings-zoom-title": {
+    "description": "Settings › Appearance: the title of the setting that makes the interface bigger or smaller."
+  },
+  "settings-zoom-description": "Makes the whole interface bigger or smaller, like a browser's zoom. Ctrl+= and Ctrl+- do it too, Ctrl+0 goes back to 100%.",
+  "@settings-zoom-description": {
+    "description": "Settings › Appearance: the help text under Zoom. Ctrl+=, Ctrl+- and Ctrl+0 are keys; keep them as they are."
+  },
+  "settings-zoom-out": "Zoom out",
+  "@settings-zoom-out": {
+    "description": "Settings › Appearance › Zoom: what a screen reader says for the button with a minus sign."
+  },
+  "settings-zoom-in": "Zoom in",
+  "@settings-zoom-in": {
+    "description": "Settings › Appearance › Zoom: what a screen reader says for the button with a plus sign."
+  },
+  "settings-zoom-reset": "Reset",
+  "@settings-zoom-reset": {
+    "description": "Settings › Appearance › Zoom: the button that goes back to 100%."
+  },
+  "sidebar-view-inbox": "Inbox",
+  "@sidebar-view-inbox": {
+    "description": "Sidebar: the name of the Inbox tab, which holds sessions waiting for you and past notices."
+  },
+  "sidebar-view-runs": "Runs",
+  "@sidebar-view-runs": {
+    "description": "Sidebar: the name of the tab with CI runs and their logs."
+  },
+  "sidebar-view-branches": "Branches",
+  "@sidebar-view-branches": {
+    "description": "Sidebar: the name of the tab that lists every git branch and its pull request."
+  },
+  "sidebar-view-notes": "Notes",
+  "@sidebar-view-notes": {
+    "description": "Sidebar: the name of the tab with the project's notes."
+  },
+  "sidebar-view-memory": "Memory",
+  "@sidebar-view-memory": {
+    "description": "Sidebar: the name of the tab with what agents remember about the project."
+  },
+  "sidebar-view-usage": "Usage",
+  "@sidebar-view-usage": {
+    "description": "Sidebar: the name of the tab with plan limits and spend."
+  },
+  "sidebar-view-marketplace": "Marketplace",
+  "@sidebar-view-marketplace": {
+    "description": "Sidebar: the name of the tab where you add plugins, MCP servers and skills."
+  },
+  "sidebar-view-artifacts": "Artifacts",
+  "@sidebar-view-artifacts": {
+    "description": "Sidebar: the name of the tab with pages an agent made for you."
+  },
+  "sidebar-view-canvas": "Canvas",
+  "@sidebar-view-canvas": {
+    "description": "Sidebar: the name of the tab where design frames are drawn."
+  },
+  "sidebar-view-phone": "Phone",
+  "@sidebar-view-phone": {
+    "description": "Sidebar: the name of the tab that connects Arakun to your phone."
+  },
+  "sidebar-view-computers": "Computers",
+  "@sidebar-view-computers": {
+    "description": "Sidebar: the name of the tab with this computer and your servers."
+  },
+  "sidebar-view-automations": "Automations",
+  "@sidebar-view-automations": {
+    "description": "Sidebar: the name of the tab with scheduled agent runs."
+  },
+  "sidebar-view-team": "Team",
+  "@sidebar-view-team": {
+    "description": "Sidebar: the name of the tab with your team in Arakun."
+  },
+  "sidebar-view-inbox-blurb": "Sessions waiting for you, and past notices",
+  "@sidebar-view-inbox-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Inbox tab's name."
+  },
+  "sidebar-view-runs-blurb": "CI runs and their logs",
+  "@sidebar-view-runs-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Runs tab's name. CI is continuous integration."
+  },
+  "sidebar-view-branches-blurb": "Every branch and its PR",
+  "@sidebar-view-branches-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Branches tab's name. PR is a pull request."
+  },
+  "sidebar-view-github-blurb": "Your review queue on GitHub",
+  "@sidebar-view-github-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the GitHub tab's name."
+  },
+  "sidebar-view-notes-blurb": "Project notes",
+  "@sidebar-view-notes-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Notes tab's name."
+  },
+  "sidebar-view-memory-blurb": "What agents remember here",
+  "@sidebar-view-memory-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Memory tab's name."
+  },
+  "sidebar-view-usage-blurb": "Plan limits and spend",
+  "@sidebar-view-usage-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Usage tab's name."
+  },
+  "sidebar-view-marketplace-blurb": "Plugins, MCP servers and skills",
+  "@sidebar-view-marketplace-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Marketplace tab's name. MCP is a product name."
+  },
+  "sidebar-view-cloudflare-blurb": "Workers, tunnels and DNS",
+  "@sidebar-view-cloudflare-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Cloudflare tab's name. Workers are Cloudflare's product; keep the name."
+  },
+  "sidebar-view-posthog-blurb": "Product analytics for each repo",
+  "@sidebar-view-posthog-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the PostHog tab's name."
+  },
+  "sidebar-view-linear-blurb": "Your Linear issues",
+  "@sidebar-view-linear-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Linear tab's name. Linear is a product name."
+  },
+  "sidebar-view-doop-blurb": "Design canvases and their frames",
+  "@sidebar-view-doop-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Doop tab's name."
+  },
+  "sidebar-view-artifacts-blurb": "Pages an agent made for you: to look at, keep and share",
+  "@sidebar-view-artifacts-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Artifacts tab's name."
+  },
+  "sidebar-view-canvas-blurb": "Design frames, drawn natively",
+  "@sidebar-view-canvas-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Canvas tab's name."
+  },
+  "sidebar-view-phone-blurb": "Arakun on your phone",
+  "@sidebar-view-phone-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Phone tab's name."
+  },
+  "sidebar-view-computers-blurb": "This computer and your servers",
+  "@sidebar-view-computers-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Computers tab's name."
+  },
+  "sidebar-view-automations-blurb": "Scheduled agent runs",
+  "@sidebar-view-automations-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Automations tab's name."
+  },
+  "sidebar-view-team-blurb": "Your team in Arakun",
+  "@sidebar-view-team-blurb": {
+    "description": "Settings › Tabs and the command palette: one line under the Team tab's name."
+  },
+  "sidebar-piece-search": "Search",
+  "@sidebar-piece-search": {
+    "description": "Sidebar builder: the name of the piece that is the search box."
+  },
+  "sidebar-piece-sessions": "Sessions",
+  "@sidebar-piece-sessions": {
+    "description": "Sidebar builder: the name of the piece that shows or hides the sessions panel beside a strip of tiles."
+  },
+  "sidebar-piece-new-session": "New session",
+  "@sidebar-piece-new-session": {
+    "description": "Sidebar builder: the name of the piece that starts a session. Also the sidebar's button that starts one, and the name of a session's row before its first prompt."
+  },
+  "sidebar-piece-projects": "Projects",
+  "@sidebar-piece-projects": {
+    "description": "Sidebar builder: the name of the piece that lists projects and their sessions."
+  },
+  "sidebar-piece-active": "Active",
+  "@sidebar-piece-active": {
+    "description": "Sidebar builder: the name of the piece that lists what is live in every project."
+  },
+  "sidebar-piece-user": "User",
+  "@sidebar-piece-user": {
+    "description": "Sidebar builder: the name of the piece that shows who is signed in, with the account menu."
+  },
+  "sidebar-piece-usage-card": "Usage card",
+  "@sidebar-piece-usage-card": {
+    "description": "Sidebar builder: the name of the piece that shows plan usage as a card."
+  },
+  "sidebar-piece-usage-line": "Usage line",
+  "@sidebar-piece-usage-line": {
+    "description": "Sidebar builder: the name of the piece that shows plan usage as one line."
+  },
+  "sidebar-piece-more-views": "More views",
+  "@sidebar-piece-more-views": {
+    "description": "Sidebar builder: the name of the piece with a menu of every other tab."
+  },
+  "sidebar-piece-help": "Help",
+  "@sidebar-piece-help": {
+    "description": "Sidebar builder: the name of the piece with feedback forms and a link to the docs. Also the Help button at the end of the Settings row."
+  },
+  "sidebar-piece-running": "Running",
+  "@sidebar-piece-running": {
+    "description": "Sidebar builder: the name of the piece with a menu of the local servers that run."
+  },
+  "sidebar-piece-settings": "Settings",
+  "@sidebar-piece-settings": {
+    "description": "Sidebar builder: the name of the piece that opens Settings."
+  },
+  "sidebar-piece-mascot": "Mascot",
+  "@sidebar-piece-mascot": {
+    "description": "Sidebar builder: the name of the piece that shows the raccoon mascot."
+  },
+  "sidebar-preset-needs-you": "Needs you first",
+  "@sidebar-preset-needs-you": {
+    "description": "Sidebar layouts: the name of the layout with sessions that need you on top."
+  },
+  "sidebar-preset-switcher": "Switcher",
+  "@sidebar-preset-switcher": {
+    "description": "Sidebar layouts: the name of the layout that shows one project at a time."
+  },
+  "sidebar-preset-view-strip": "View strip",
+  "@sidebar-preset-view-strip": {
+    "description": "Sidebar layouts: the name of the layout with the tabs as tiles in a thin strip."
+  },
+  "sidebar-preset-needs-you-blurb": "Sessions that need you on top, then every project, views by name",
+  "@sidebar-preset-needs-you-blurb": {
+    "description": "Sidebar layouts: what the Needs you first layout holds."
+  },
+  "sidebar-preset-switcher-blurb": "One project at a time, its environments, views by name",
+  "@sidebar-preset-switcher-blurb": {
+    "description": "Sidebar layouts: what the Switcher layout holds."
+  },
+  "sidebar-preset-view-strip-blurb": "Views as tiles in a strip, the sessions beside them",
+  "@sidebar-preset-view-strip-blurb": {
+    "description": "Sidebar layouts: what the View strip layout holds."
+  },
+  "sidebar-segment-top": "Top",
+  "@sidebar-segment-top": {
+    "description": "Sidebar: the title of the segment at the top, with the search box and Inbox."
+  },
+  "sidebar-segment-account": "Account",
+  "@sidebar-segment-account": {
+    "description": "Sidebar: the title of the segment with the signed-in user, usage, Help and Settings."
+  },
+  "sidebar-segment-active": "Active",
+  "@sidebar-segment-active": {
+    "description": "Sidebar: the title of the segment with what is live in every project."
+  },
+  "sidebar-segment-projects": "Projects",
+  "@sidebar-segment-projects": {
+    "description": "Sidebar: the title above the list of projects."
+  },
+  "sidebar-segment-views": "Views",
+  "@sidebar-segment-views": {
+    "description": "Sidebar: the title of the segment with the tabs by name."
+  },
+  "sidebar-segment-strip": "Strip",
+  "@sidebar-segment-strip": {
+    "description": "Sidebar: the title of the thin strip of tiles at the window's edge."
+  },
+  "sidebar-segment-sessions": "Sessions",
+  "@sidebar-segment-sessions": {
+    "description": "Sidebar: the title of the segment with the sessions, beside the strip of tiles. Also the heading over the open project's sessions."
+  },
+  "sidebar-segment-new": "New",
+  "@sidebar-segment-new": {
+    "description": "Sidebar: the title of the segment with the New session button."
+  },
+  "sidebar-new-session-tip": "A session in its own environment. Alt+click to pick the branch",
+  "@sidebar-new-session-tip": {
+    "description": "Sidebar › New session button under a project's Sessions heading: its tooltip. Alt+click is a key name; keep it."
+  },
+  "sidebar-new-env-tip": "New session in its own environment (Ctrl+Shift+N). Alt+click for options",
+  "@sidebar-new-env-tip": {
+    "description": "Sidebar › New session row under a project's environments: its tooltip and name. Keep Ctrl+Shift+N and Alt+click as written."
+  },
+  "sidebar-find-session": "Find a session",
+  "@sidebar-find-session": {
+    "description": "Sidebar › Sessions menu: the placeholder of its search box."
+  },
+  "sidebar-pr-tip": "Pull request #{number}: {title}",
+  "@sidebar-pr-tip": {
+    "description": "Sidebar › an environment row's pull request number: its tooltip. $number is the pull request's number, $title its title."
+  },
+  "sidebar-pr-draft-tip": "Draft pull request #{number}: {title}",
+  "@sidebar-pr-draft-tip": {
+    "description": "Sidebar › an environment row's pull request number, for a draft: its tooltip. $number is the pull request's number, $title its title."
+  },
+  "sidebar-pr-name": "Pull request #{number}",
+  "@sidebar-pr-name": {
+    "description": "Sidebar › an environment row: what screen readers call its pull request number. $number is the number."
+  },
+  "sidebar-review-changes-requested": "Changes requested",
+  "@sidebar-review-changes-requested": {
+    "description": "Sidebar › an environment row: at its end when a reviewer asked for changes on its pull request."
+  },
+  "sidebar-review-conflicts": "Conflicts",
+  "@sidebar-review-conflicts": {
+    "description": "Sidebar › an environment row: at its end when its pull request has merge conflicts."
+  },
+  "sidebar-review-open": "Open the pull request",
+  "@sidebar-review-open": {
+    "description": "Sidebar › an environment row: its tooltip on the Changes requested or Conflicts link."
+  },
+  "sidebar-ci-failed": "CI failed",
+  "@sidebar-ci-failed": {
+    "description": "Sidebar › an environment row: at its end when CI failed on its branch. CI is continuous integration."
+  },
+  "sidebar-ci-failed-open": "Open the failed run",
+  "@sidebar-ci-failed-open": {
+    "description": "Sidebar › an environment row: the tooltip of its CI failed link."
+  },
+  "sidebar-env-making": "Making environment",
+  "@sidebar-env-making": {
+    "description": "Sidebar › a new environment's row while its folder is being made: at its end."
+  },
+  "sidebar-needs-you": "Needs you",
+  "@sidebar-needs-you": {
+    "description": "Sidebar › a project or environment that waits on you: at the end of its row, and what screen readers say about its dot."
+  },
+  "sidebar-running-count": "{count, plural, one {{count} running} other {{count} running}}",
+  "@sidebar-running-count": {
+    "description": "Sidebar › project menu: beside a project where sessions run. $count is how many environments run."
+  },
+  "sidebar-status-working": "Working",
+  "@sidebar-status-working": {
+    "description": "Sidebar › what screen readers say about a status dot while its sessions work."
+  },
+  "sidebar-status-failed": "Failed",
+  "@sidebar-status-failed": {
+    "description": "Sidebar › what screen readers say about a status dot when a session failed."
+  },
+  "sidebar-back": "Back (Alt+Left)",
+  "@sidebar-back": {
+    "description": "Sidebar › header: the tooltip of the back arrow. Keep Alt+Left as written."
+  },
+  "sidebar-forward": "Forward (Alt+Right)",
+  "@sidebar-forward": {
+    "description": "Sidebar › header: the tooltip of the forward arrow. Keep Alt+Right as written."
+  },
+  "sidebar-hide": "Hide sidebar (Ctrl+B)",
+  "@sidebar-hide": {
+    "description": "Sidebar › header: the button that hides the sidebar. Keep Ctrl+B as written."
+  },
+  "sidebar-show": "Show sidebar (Ctrl+B)",
+  "@sidebar-show": {
+    "description": "Sidebar › narrowed to icons: the button that widens it again. Keep Ctrl+B as written."
+  },
+  "sidebar-workspace-panel": "Workspace panel",
+  "@sidebar-workspace-panel": {
+    "description": "Sidebar › header: the button that shows or hides the workspace panel on the right."
+  },
+  "sidebar-switcher-trying-title": "This is the new sidebar",
+  "@sidebar-switcher-trying-title": {
+    "description": "Sidebar › card offering the new layout, while you try it: its title."
+  },
+  "sidebar-switcher-trying-body": "Change it any time in Customize sidebar.",
+  "@sidebar-switcher-trying-body": {
+    "description": "Sidebar › card offering the new layout, while you try it: the line under the title. Customize sidebar is a menu item."
+  },
+  "sidebar-switcher-keep": "Keep it",
+  "@sidebar-switcher-keep": {
+    "description": "Sidebar › card offering the new layout, while you try it: the button that keeps it."
+  },
+  "sidebar-switcher-go-back": "Go back",
+  "@sidebar-switcher-go-back": {
+    "description": "Sidebar › card offering the new layout, while you try it: the button that brings back the old one."
+  },
+  "sidebar-switcher-offer-title": "Try the new sidebar",
+  "@sidebar-switcher-offer-title": {
+    "description": "Sidebar › card offering the new layout: its title."
+  },
+  "sidebar-switcher-offer-body": "One project at a time with its environments, and the views as icons.",
+  "@sidebar-switcher-offer-body": {
+    "description": "Sidebar › card offering the new layout: the line under the title."
+  },
+  "sidebar-switcher-try": "Try it",
+  "@sidebar-switcher-try": {
+    "description": "Sidebar › card offering the new layout: the button that tries it."
+  },
+  "sidebar-switcher-no-thanks": "No thanks",
+  "@sidebar-switcher-no-thanks": {
+    "description": "Sidebar › card offering the new layout: the button that turns the offer down."
+  },
+  "sidebar-undo": "Undo",
+  "@sidebar-undo": {
+    "description": "Sidebar › note after a right-click removed something: the button that puts it back."
+  },
+  "sidebar-removed-hidden": "{name} hidden",
+  "@sidebar-removed-hidden": {
+    "description": "Sidebar › note after a right-click hid a row. $name is the row's name."
+  },
+  "sidebar-add-project": "Add project",
+  "@sidebar-add-project": {
+    "description": "Sidebar › with no projects yet: the button that adds one."
+  },
+  "sidebar-add-project-menu": "Add project…",
+  "@sidebar-add-project-menu": {
+    "description": "Sidebar › project menu: the item that adds a project."
+  },
+  "sidebar-other-projects": "Other projects",
+  "@sidebar-other-projects": {
+    "description": "Sidebar › while it shows one project: the heading over what runs or waits in the others."
+  },
+  "sidebar-machine-connecting": "Connecting…",
+  "@sidebar-machine-connecting": {
+    "description": "Sidebar › an environment on a server, while the server is being reached: the reason in its tooltip."
+  },
+  "sidebar-machine-on": "On {machine}",
+  "@sidebar-machine-on": {
+    "description": "Sidebar › an environment on a server: the tooltip of the server's name. $machine is the server's name."
+  },
+  "sidebar-machine-on-why": "On {machine}: {why}",
+  "@sidebar-machine-on-why": {
+    "description": "Sidebar › an environment on a server it cannot reach: the tooltip of the server's name. $machine is the server's name, $why what went wrong."
+  },
+  "sidebar-tile-need-you": "{count, plural, one {{count} needs you} other {{count} need you}}",
+  "@sidebar-tile-need-you": {
+    "description": "Sidebar › a tile's tooltip in the strip: how many sessions need you. Shown with the other counts, joined by a dot."
+  },
+  "sidebar-tile-failed": "{count} failed",
+  "@sidebar-tile-failed": {
+    "description": "Sidebar › a tile's tooltip in the strip: how many sessions failed."
+  },
+  "sidebar-tile-working": "{count} working",
+  "@sidebar-tile-working": {
+    "description": "Sidebar › a tile's tooltip in the strip: how many sessions work."
+  },
+  "sidebar-tile-notices": "{count, plural, one {{count} notice} other {{count} notices}}",
+  "@sidebar-tile-notices": {
+    "description": "Sidebar › the Inbox tile's tooltip in the strip: how many notices you have not seen."
+  },
+  "sidebar-new-session-or-project": "New session or project",
+  "@sidebar-new-session-or-project": {
+    "description": "Sidebar › a segment's title: the + that opens the New session or project dialog."
+  },
+  "sidebar-search-tip": "Search in the palette (Ctrl+K)",
+  "@sidebar-search-tip": {
+    "description": "Sidebar › Search row: its tooltip. Keep Ctrl+K as written."
+  },
+  "sidebar-sign-in": "Sign in",
+  "@sidebar-sign-in": {
+    "description": "Sidebar › User row while signed out: the button that signs in."
+  },
+  "sidebar-you": "You",
+  "@sidebar-you": {
+    "description": "Sidebar › User row: the name shown instead of yours while names are hidden, or when git has none."
+  },
+  "sidebar-menu-hide": "Hide from sidebar",
+  "@sidebar-menu-hide": {
+    "description": "Sidebar › right-click menu of a row: hides the row."
+  },
+  "sidebar-menu-customize": "Customize sidebar…",
+  "@sidebar-menu-customize": {
+    "description": "Sidebar › right-click menu of a row or a segment's title: opens Customize at the Sidebar tab."
+  },
+  "sidebar-delete-remote": "{title} (on {machine})",
+  "@sidebar-delete-remote": {
+    "description": "Sidebar › delete picked environments, a line in the dialog: one on a server. $title is the session's title, $machine the server's name."
+  },
+  "sidebar-delete-dirty": "{count, plural, one {{title}: {count} uncommitted change discarded} other {{title}: {count} uncommitted changes discarded}}",
+  "@sidebar-delete-dirty": {
+    "description": "Sidebar › delete picked environments, a line in the dialog: one with uncommitted changes. $title is the session's title, $count how many changes."
+  },
+  "sidebar-delete-title": "{count, plural, one {Delete {count} environment?} other {Delete {count} environments?}}",
+  "@sidebar-delete-title": {
+    "description": "Sidebar › delete picked environments: the dialog's title. $count is how many."
+  },
+  "sidebar-delete-body": "{count, plural, one {This removes the folder of {count} environment.} other {This removes the folders of {count} environments.}} Their branches and commits stay.{remote, select, yes { A server deletes its own, with everything in it, uncommitted changes too.} other {}}{checkout, select, yes { The main checkout stays.} other {}}",
+  "@sidebar-delete-body": {
+    "description": "Sidebar › delete picked environments: the dialog's text. $count is how many; $remote is yes when some are on a server; $checkout is yes when the main checkout was picked too, and is left out."
+  },
+  "sidebar-delete": "Delete",
+  "@sidebar-delete": {
+    "description": "Sidebar › delete picked environments: the dialog's button."
+  },
+  "sidebar-pick-menu-count": "{count, plural, one {{count} environment selected} other {{count} environments selected}}",
+  "@sidebar-pick-menu-count": {
+    "description": "Sidebar › right-click menu of picked environments: its first line. $count is how many."
+  },
+  "sidebar-pick-archive": "Archive",
+  "@sidebar-pick-archive": {
+    "description": "Sidebar › right-click menu of picked environments: the item that archives them."
+  },
+  "sidebar-pick-archive-tip": "Hide their sessions and resolve their pull requests' review threads",
+  "@sidebar-pick-archive-tip": {
+    "description": "Sidebar › right-click menu of picked environments: the Archive item's tooltip."
+  },
+  "sidebar-pick-close": "Close sessions",
+  "@sidebar-pick-close": {
+    "description": "Sidebar › right-click menu of picked environments: the item that closes their sessions."
+  },
+  "sidebar-pick-delete": "{count, plural, one {Delete {count} environment…} other {Delete {count} environments…}}",
+  "@sidebar-pick-delete": {
+    "description": "Sidebar › right-click menu of picked environments: the item that deletes them. $count is how many."
+  },
+  "sidebar-pick-count": "{count} selected",
+  "@sidebar-pick-count": {
+    "description": "Sidebar › the bar under picked environments: how many. $count is how many."
+  },
+  "sidebar-pick-archive-button": "Archive: hide their sessions and resolve their review threads",
+  "@sidebar-pick-archive-button": {
+    "description": "Sidebar › the bar under picked environments: the Archive button."
+  },
+  "sidebar-pick-close-button": "Close their sessions; the environments stay",
+  "@sidebar-pick-close-button": {
+    "description": "Sidebar › the bar under picked environments: the Close button."
+  },
+  "sidebar-pick-delete-button": "Delete the environments…",
+  "@sidebar-pick-delete-button": {
+    "description": "Sidebar › the bar under picked environments: the Delete button."
+  },
+  "sidebar-pick-clear": "Clear the selection (Esc)",
+  "@sidebar-pick-clear": {
+    "description": "Sidebar › the bar under picked environments: the button that clears the pick. Keep Esc as written."
+  },
+  "sidebar-pick-unavailable": "Not available for the selected environments",
+  "@sidebar-pick-unavailable": {
+    "description": "Sidebar › the bar under picked environments: what screen readers say about a button that does not apply."
+  },
+  "sidebar-pin-url-placeholder": "https://… then Enter",
+  "@sidebar-pin-url-placeholder": {
+    "description": "Customize › Sidebar, pinning a link: the placeholder of the box. Keep https:// and Enter as written."
+  },
+  "sidebar-pin-command-placeholder": "npm run dev… then Enter",
+  "@sidebar-pin-command-placeholder": {
+    "description": "Customize › Sidebar, pinning a command: the placeholder of the box. npm run dev is an example command; keep it and Enter as written."
+  },
+  "sidebar-pin-already": "“{label}” is pinned already",
+  "@sidebar-pin-already": {
+    "description": "Customize › Sidebar: the note when what you pin is pinned already. $label is its name."
+  },
+  "sidebar-pin-full": "Nine pins at most: unpin one first",
+  "@sidebar-pin-full": {
+    "description": "Customize › Sidebar: the note when nine pins are there already."
+  },
+  "sidebar-pin-added": "Pinned “{label}” in the sidebar",
+  "@sidebar-pin-added": {
+    "description": "Customize › Sidebar: the note after pinning something. $label is its name."
+  },
+  "sidebar-option-envs": "Show environments",
+  "@sidebar-option-envs": {
+    "description": "Customize › Sidebar, options of the Projects piece: shows each project's environments."
+  },
+  "sidebar-option-changes": "Show changes (+/−)",
+  "@sidebar-option-changes": {
+    "description": "Customize › Sidebar, options of the Projects piece: shows lines added and removed."
+  },
+  "sidebar-option-only-open": "Only the open project (others in a dropdown)",
+  "@sidebar-option-only-open": {
+    "description": "Customize › Sidebar, options of the Projects piece: lists only the open project."
+  },
+  "sidebar-option-usage-line": "One line (5h, a bar, the percentage)",
+  "@sidebar-option-usage-line": {
+    "description": "Customize › Sidebar, options of the Usage piece: shows plan usage in one row. 5h is five hours."
+  },
+  "sidebar-option-remove": "Remove from the sidebar",
+  "@sidebar-option-remove": {
+    "description": "Customize › Sidebar, options of a piece: the button that takes it out."
+  },
+  "telemetry-point-crashes": "Crashes with their stack trace, and the kind of error when an agent stops. A crash's message loses paths, links and keys; its other words are sent.",
+  "@telemetry-point-crashes": {
+    "description": "Crash reports dialog and the setup's Connect step: what is sent when Arakun crashes."
+  },
+  "telemetry-point-counts": "Counts such as sessions started, with the agent's name.",
+  "@telemetry-point-counts": {
+    "description": "Crash reports dialog and the setup's Connect step: the usage counts that are sent."
+  },
+  "telemetry-point-feedback": "Feedback you choose to send, even with these off. Apart from support questions, it may become a public GitHub issue, without paths, links or keys.",
+  "@telemetry-point-feedback": {
+    "description": "Crash reports dialog and the setup's Connect step: feedback, which is sent even when reports are off."
+  },
+  "telemetry-point-never": "Never prompts, replies or files. A random id, not your account.",
+  "@telemetry-point-never": {
+    "description": "Crash reports dialog and the setup's Connect step: what is never sent."
+  }
+}
