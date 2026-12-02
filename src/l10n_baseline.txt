@@ -93,7 +93,6 @@ src/arakun_teams/view.rs 211
 src/artifacts/ask.rs 7
 src/artifacts/mod.rs 1
 src/artifacts/server.rs 13
-src/artifacts_view.rs 40
 src/automations_view.rs 30
 src/background.rs 4
 src/canvas/client.rs 25
@@ -106,13 +105,6 @@ src/canvas/scene.rs 3
 src/canvas/scene_engine/mod.rs 1
 src/canvas/scene_engine/script.rs 22
 src/canvas/sharp.rs 1
-src/canvas_view.rs 32
-src/canvas_view/edit.rs 36
-src/canvas_view/elements.rs 7
-src/canvas_view/inline.rs 1
-src/canvas_view/inspect.rs 6
-src/canvas_view/present.rs 4
-src/canvas_view/scenes.rs 5
 src/ci/mod.rs 13
 src/cloudflare/advice.rs 108
 src/cloudflare/extra.rs 1

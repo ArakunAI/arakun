@@ -6756,6 +6756,498 @@
   "@canvas-ask-sent-body": {
     "description": "Island › notice: the text under \"Sent to the agent\". {session} is the title of the session that took the request."
   },
+  "canvas-view-open-prompt": "Open canvas",
+  "@canvas-view-open-prompt": {
+    "description": "Canvas tab: the confirm button of the system's file picker that opens a canvas folder, JSON or HTML file."
+  },
+  "canvas-view-page-rename": "Rename page",
+  "@canvas-view-page-rename": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that renames the selected page."
+  },
+  "canvas-view-page-up": "Move page up",
+  "@canvas-view-page-up": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that moves the selected page up the list."
+  },
+  "canvas-view-page-down": "Move page down",
+  "@canvas-view-page-down": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that moves the selected page down the list."
+  },
+  "canvas-view-page-delete": "Delete page",
+  "@canvas-view-page-delete": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that deletes an empty page."
+  },
+  "canvas-view-pages-heading": "Pages · {pages} · {count, plural, one {# frame} other {# frames}}",
+  "@canvas-view-pages-heading": {
+    "description": "Canvas tab › pages panel: the small heading over the list of pages, shown in capitals. {pages} is the number of pages; the count is the frames on all of them."
+  },
+  "canvas-view-page-new": "New page",
+  "@canvas-view-page-new": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that adds a page."
+  },
+  "canvas-view-tool-hand": "Hand  H",
+  "@canvas-view-tool-hand": {
+    "description": "Canvas tab › toolbar: the tool that pans the canvas. H is the key that picks it; keep it."
+  },
+  "canvas-view-tool-select": "Select  V",
+  "@canvas-view-tool-select": {
+    "description": "Canvas tab › toolbar: the tool that selects frames. V is the key that picks it; keep it."
+  },
+  "canvas-view-rendering": "rendering {done}/{total}",
+  "@canvas-view-rendering": {
+    "description": "Canvas tab › toolbar: beside the canvas's name while its frames are drawn. {done} of {total} frames are drawn."
+  },
+  "canvas-view-frames": "{count, plural, one {# frame} other {# frames}}",
+  "@canvas-view-frames": {
+    "description": "Canvas tab: how many frames a canvas has, beside its name in the toolbar and in the list of canvases on the account."
+  },
+  "canvas-view-pages": "{count, plural, one {# page} other {# pages}}",
+  "@canvas-view-pages": {
+    "description": "Canvas tab › canvases on the account: how many pages a canvas has, after its frame count."
+  },
+  "canvas-view-failed": " · {count} failed to render",
+  "@canvas-view-failed": {
+    "description": "Canvas tab › toolbar: added after the frame count when frames could not be drawn. Keep the leading space and dot."
+  },
+  "canvas-view-animated": " · {count} animated",
+  "@canvas-view-animated": {
+    "description": "Canvas tab › toolbar: added after the frame count when animated frames play. Keep the leading space and dot."
+  },
+  "canvas-view-animated-paused": " · {count} animated, paused (P)",
+  "@canvas-view-animated-paused": {
+    "description": "Canvas tab › toolbar: added after the frame count when animated frames are paused. P is the key that plays them again; keep it, and the leading space and dot."
+  },
+  "canvas-view-selected": "{count, plural, one {# frame selected} other {# frames selected}}",
+  "@canvas-view-selected": {
+    "description": "Canvas tab: in the toolbar and the inspector when more than one frame is selected."
+  },
+  "canvas-view-tick-cost": " · {ms} ms a tick",
+  "@canvas-view-tick-cost": {
+    "description": "Canvas tab › toolbar: after the selected animated frame's name, what one tick of its animation takes. Keep the leading space and dot."
+  },
+  "canvas-view-undo": "Undo (Ctrl+Z)",
+  "@canvas-view-undo": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the undo button. Keep the shortcut in brackets."
+  },
+  "canvas-view-redo": "Redo (Ctrl+Shift+Z)",
+  "@canvas-view-redo": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the redo button. Keep the shortcut in brackets."
+  },
+  "canvas-view-new-frame": "New frame (N)",
+  "@canvas-view-new-frame": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that adds an HTML frame. Keep the shortcut in brackets."
+  },
+  "canvas-view-new-scene": "New scene frame (Shift+N)",
+  "@canvas-view-new-scene": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that adds a frame drawn by a scene script. Keep the shortcut in brackets."
+  },
+  "canvas-view-present": "Present (Shift+Space)",
+  "@canvas-view-present": {
+    "description": "Canvas tab: the tooltip and screen reader name of the button that shows the selected frame full size, one frame after another. Keep the shortcut in brackets."
+  },
+  "canvas-view-ago-now": "just now",
+  "@canvas-view-ago-now": {
+    "description": "Canvas tab › canvases on the account: when a canvas changed less than a minute ago."
+  },
+  "canvas-view-ago-minutes": "{count} min ago",
+  "@canvas-view-ago-minutes": {
+    "description": "Canvas tab › canvases on the account: when a canvas last changed, in minutes."
+  },
+  "canvas-view-ago-hours": "{count} h ago",
+  "@canvas-view-ago-hours": {
+    "description": "Canvas tab › canvases on the account: when a canvas last changed, in hours."
+  },
+  "canvas-view-ago-days": "{count} d ago",
+  "@canvas-view-ago-days": {
+    "description": "Canvas tab › canvases on the account: when a canvas last changed, in days."
+  },
+  "canvas-view-loading": "Loading canvases…",
+  "@canvas-view-loading": {
+    "description": "Canvas tab: while the list of canvases on the account loads."
+  },
+  "canvas-view-none": "No canvases on this account yet. Make one with `arakun canvas create <name>`.",
+  "@canvas-view-none": {
+    "description": "Canvas tab: the list of canvases on the account is empty. Keep the command in backticks as it is."
+  },
+  "canvas-view-open-remote": "Open {name}",
+  "@canvas-view-open-remote": {
+    "description": "Canvas tab › canvases on the account: the screen reader name of a canvas's row. {name} is the canvas's name."
+  },
+  "canvas-view-refresh": "Refresh",
+  "@canvas-view-refresh": {
+    "description": "Canvas tab › canvases on the account: the tooltip and screen reader name of the button that loads the list again."
+  },
+  "canvas-view-open-folder": "Open canvas folder…",
+  "@canvas-view-open-folder": {
+    "description": "Canvas tab: the button that opens a canvas from a folder on this computer."
+  },
+  "canvas-view-load-failed": "Could not load frames: {error}",
+  "@canvas-view-load-failed": {
+    "description": "Canvas tab › notice: the frames of a canvas on the account could not be loaded. {error} says why."
+  },
+  "canvas-view-edit-conflict": "The frame changed elsewhere first, so this edit wasn't saved. Its HTML is up to date now; save again to apply yours over it.",
+  "@canvas-view-edit-conflict": {
+    "description": "Canvas tab › notice: someone else saved the frame's HTML first. The editor keeps your text."
+  },
+  "canvas-view-edit-behind": "The frame changed elsewhere first, so this edit wasn't saved ({message}). It shows the latest version now.",
+  "@canvas-view-edit-behind": {
+    "description": "Canvas tab › notice: an edit no longer fits the frame, which changed elsewhere. {message} is the server's reason."
+  },
+  "canvas-view-edit-refused": "The server refused the edit: {message}",
+  "@canvas-view-edit-refused": {
+    "description": "Canvas tab › notice: the canvas server did not take an edit. {message} is its reason."
+  },
+  "canvas-view-deleted": "The canvas was deleted.",
+  "@canvas-view-deleted": {
+    "description": "Canvas tab: the open canvas was deleted elsewhere, so the tab went back to the list."
+  },
+  "canvas-view-reload-failed": "Could not reload the canvas: {error}",
+  "@canvas-view-reload-failed": {
+    "description": "Canvas tab › notice: the canvas could not be loaded again from the server. {error} says why."
+  },
+  "canvas-view-read-only": "A canvas opened from a folder is read-only.",
+  "@canvas-view-read-only": {
+    "description": "Canvas tab: a notice, and a line in the inspector, when a canvas opened from a folder is edited."
+  },
+  "canvas-view-op-failed": "Can't do that: {error}",
+  "@canvas-view-op-failed": {
+    "description": "Canvas tab › notice: an edit could not be made. {error} says why."
+  },
+  "canvas-view-undo-failed": "Can't undo that any more: {error}",
+  "@canvas-view-undo-failed": {
+    "description": "Canvas tab › notice: an undo no longer applies. {error} says why."
+  },
+  "canvas-view-redo-failed": "Can't redo that any more: {error}",
+  "@canvas-view-redo-failed": {
+    "description": "Canvas tab › notice: a redo no longer applies. {error} says why."
+  },
+  "canvas-view-paste-no-html": "The clipboard has no HTML to make a frame from.",
+  "@canvas-view-paste-no-html": {
+    "description": "Canvas tab › notice: a paste found no HTML on the clipboard."
+  },
+  "canvas-view-page-name": "Page name",
+  "@canvas-view-page-name": {
+    "description": "Canvas tab › pages panel: the placeholder of the field that renames a page."
+  },
+  "canvas-view-frame-name": "Frame name",
+  "@canvas-view-frame-name": {
+    "description": "Canvas tab › inspector: the placeholder of the field that renames a frame."
+  },
+  "canvas-view-html-changed": "This frame changed elsewhere while you edit it. Save to apply your text over it, or Revert to take theirs.",
+  "@canvas-view-html-changed": {
+    "description": "Canvas tab › notice: someone else changed the frame's HTML while it is open in the editor. Save and Revert are the editor's buttons."
+  },
+  "canvas-view-frame-box": "x {x}  y {y}  ·  {w} × {h}",
+  "@canvas-view-frame-box": {
+    "description": "Canvas tab › inspector: the selected frame's place and size in pixels."
+  },
+  "canvas-view-frame-box-locked": "x {x}  y {y}  ·  {w} × {h}  ·  locked",
+  "@canvas-view-frame-box-locked": {
+    "description": "Canvas tab › inspector: the selected frame's place and size in pixels, for a frame that is locked."
+  },
+  "canvas-view-front": "Bring to front (Ctrl+Shift+])",
+  "@canvas-view-front": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame above all others. Keep the shortcut in brackets."
+  },
+  "canvas-view-forward": "Bring forward (Ctrl+])",
+  "@canvas-view-forward": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame one step up. Keep the shortcut in brackets."
+  },
+  "canvas-view-backward": "Send backward (Ctrl+[)",
+  "@canvas-view-backward": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame one step down. Keep the shortcut in brackets."
+  },
+  "canvas-view-back": "Send to back (Ctrl+Shift+[)",
+  "@canvas-view-back": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame below all others. Keep the shortcut in brackets."
+  },
+  "canvas-view-duplicate": "Duplicate (Ctrl+D)",
+  "@canvas-view-duplicate": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that copies the selected frames. Keep the shortcut in brackets."
+  },
+  "canvas-view-delete": "Delete (Delete)",
+  "@canvas-view-delete": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that deletes the selected frames. The word in brackets is the Delete key."
+  },
+  "canvas-view-edit-scene": "Edit scene (Enter)",
+  "@canvas-view-edit-scene": {
+    "description": "Canvas tab › inspector: the button that opens a scene frame's script. Keep the key in brackets."
+  },
+  "canvas-view-edit-html": "Edit HTML (Enter)",
+  "@canvas-view-edit-html": {
+    "description": "Canvas tab › inspector: the button that opens a frame's HTML. Keep the key in brackets."
+  },
+  "canvas-view-scene-heading": "Scene (Rhai)",
+  "@canvas-view-scene-heading": {
+    "description": "Canvas tab › inspector: the small heading over a scene frame's script, shown in capitals. Rhai is the script language's name."
+  },
+  "canvas-view-html-heading": "HTML",
+  "@canvas-view-html-heading": {
+    "description": "Canvas tab › inspector: the small heading over a frame's HTML, shown in capitals."
+  },
+  "canvas-view-html-save": "Save (Ctrl+Enter)",
+  "@canvas-view-html-save": {
+    "description": "Canvas tab › inspector: the button that saves the frame's HTML or script. Keep the shortcut in brackets."
+  },
+  "canvas-view-html-revert": "Revert",
+  "@canvas-view-html-revert": {
+    "description": "Canvas tab › inspector: the button that drops the changes to the frame's HTML or script."
+  },
+  "canvas-view-scene-hint": "The frame plays what you type; Save sends it.",
+  "@canvas-view-scene-hint": {
+    "description": "Canvas tab › inspector: under a scene frame's script."
+  },
+  "canvas-view-elements-unreadable": "This frame's elements can't be read.",
+  "@canvas-view-elements-unreadable": {
+    "description": "Canvas tab › notice: the elements of the frame that was opened could not be read, so the frame closed again."
+  },
+  "canvas-view-frame-locked": "This frame is locked.",
+  "@canvas-view-frame-locked": {
+    "description": "Canvas tab › notice: an element of a locked frame was edited."
+  },
+  "canvas-view-cannot-move": "It can't move there.",
+  "@canvas-view-cannot-move": {
+    "description": "Canvas tab › notice: an element was dropped where it cannot go."
+  },
+  "canvas-view-leave-frame": "Leave the frame (Esc)",
+  "@canvas-view-leave-frame": {
+    "description": "Canvas tab › layers: the tooltip and screen reader name of the button that goes back from a frame's elements to the canvas. Keep the key in brackets."
+  },
+  "canvas-view-ask-placeholder": "Make it…",
+  "@canvas-view-ask-placeholder": {
+    "description": "Canvas tab › inspector: the placeholder of the field that asks an agent to change the selected element, as in \"Make it blue\"."
+  },
+  "canvas-view-value-rejected": "“{value}” can't go in {property}.",
+  "@canvas-view-value-rejected": {
+    "description": "Canvas tab › notice: a typed style value does not fit. {value} is what was typed; {property} is a CSS property name such as width."
+  },
+  "canvas-view-ask-heading": "Ask an agent",
+  "@canvas-view-ask-heading": {
+    "description": "Canvas tab › inspector: the small heading over the field that asks an agent to change an element, shown in capitals."
+  },
+  "canvas-view-ask-hint": "Enter sends it, with this element's HTML, to the agent of this environment. Its edit shows here as it lands.",
+  "@canvas-view-ask-hint": {
+    "description": "Canvas tab › inspector: under the field that asks an agent to change an element."
+  },
+  "canvas-view-text-heading": "Text",
+  "@canvas-view-text-heading": {
+    "description": "Canvas tab › inspector: the small heading over the field with an element's text, shown in capitals."
+  },
+  "canvas-view-text-hint": "Ctrl+Enter applies it; double-click the text on the stage to edit it there.",
+  "@canvas-view-text-hint": {
+    "description": "Canvas tab › inspector: under the field with an element's text. Keep Ctrl+Enter."
+  },
+  "canvas-view-present-previous": "Previous frame (Left)",
+  "@canvas-view-present-previous": {
+    "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that shows the previous frame. The word in brackets is the Left arrow key."
+  },
+  "canvas-view-present-position": "{name} · {at} of {total}",
+  "@canvas-view-present-position": {
+    "description": "Canvas tab › presenting: the frame shown. {name} is its name, {at} its place among the {total} frames."
+  },
+  "canvas-view-present-next": "Next frame (Right)",
+  "@canvas-view-present-next": {
+    "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that shows the next frame. The word in brackets is the Right arrow key."
+  },
+  "canvas-view-present-fit": "Fit",
+  "@canvas-view-present-fit": {
+    "description": "Canvas tab › presenting: the button that fits the frame to the screen again, after it is shown at 100%."
+  },
+  "canvas-view-present-exit": "Exit presentation (Esc)",
+  "@canvas-view-present-exit": {
+    "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that stops presenting. Keep the key in brackets."
+  },
+  "canvas-view-scene-crashed": "the scene engine stopped on this script",
+  "@canvas-view-scene-crashed": {
+    "description": "Canvas tab: shown on a scene frame whose script made the scene engine stop while reading it."
+  },
+  "canvas-view-scene-crashed-drawing": "the scene engine stopped while drawing",
+  "@canvas-view-scene-crashed-drawing": {
+    "description": "Canvas tab: shown on a scene frame whose script made the scene engine stop while drawing it."
+  },
+  "artifacts-view-export-html": "Export HTML",
+  "@artifacts-view-export-html": {
+    "description": "Artifacts tab: the button that saves the artifact as one HTML file."
+  },
+  "artifacts-view-export-png": "Export PNG",
+  "@artifacts-view-export-png": {
+    "description": "Artifacts tab: the button that saves a picture of the artifact."
+  },
+  "artifacts-view-exporting": "Exporting…",
+  "@artifacts-view-exporting": {
+    "description": "Artifacts tab: the export button while the file is made."
+  },
+  "artifacts-view-export-no-browser-tip": "This build cannot draw pages, so it has no picture to save",
+  "@artifacts-view-export-no-browser-tip": {
+    "description": "Artifacts tab: the tooltip of the Export PNG button in a build without the browser."
+  },
+  "artifacts-view-share-sign-in": "Sign in to your Arakun account to share an artifact.",
+  "@artifacts-view-share-sign-in": {
+    "description": "Artifacts tab › share row: Share was pressed while signed out of the Arakun account."
+  },
+  "artifacts-view-access-by-hand": "Sharing gives an artifact a link that anyone can open. We turn it on by hand for now.",
+  "@artifacts-view-access-by-hand": {
+    "description": "Artifacts tab › share row: for an account that has not asked to share yet, beside the Request access button."
+  },
+  "artifacts-view-access-pending": "You asked to share artifacts. We look at each request by hand.",
+  "@artifacts-view-access-pending": {
+    "description": "Artifacts tab › share row: the account asked to share and the request waits."
+  },
+  "artifacts-view-access-granted": "Sharing is on for your account.",
+  "@artifacts-view-access-granted": {
+    "description": "Artifacts tab › share row: the account may share artifacts."
+  },
+  "artifacts-view-access-needs-github": "Sharing gives an artifact a link that anyone can open. Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.",
+  "@artifacts-view-access-needs-github": {
+    "description": "Artifacts tab › share row: the account has no GitHub account linked, which asking needs. Settings › Account is where to link one."
+  },
+  "artifacts-view-access-declined-wait": "You asked to share artifacts, and it was not turned on this time. You can ask again in {days, plural, one {# day} other {# days}}.",
+  "@artifacts-view-access-declined-wait": {
+    "description": "Artifacts tab › share row: the request to share was declined, and the account can ask again after some days."
+  },
+  "artifacts-view-access-declined": "Sharing gives an artifact a link that anyone can open. It was not turned on last time, but you can ask again.",
+  "@artifacts-view-access-declined": {
+    "description": "Artifacts tab › share row: the last request to share was declined, and the account can ask again now."
+  },
+  "artifacts-view-ask-needs-github": "Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.",
+  "@artifacts-view-ask-needs-github": {
+    "description": "Artifacts tab › share row: Request access was refused because the account has no GitHub account linked."
+  },
+  "artifacts-view-no-environment": "No environment is open",
+  "@artifacts-view-no-environment": {
+    "description": "Artifacts tab: no environment is open, so there is no artifacts folder to show or to ask for a new artifact in."
+  },
+  "artifacts-view-no-artifact": "No artifact to show",
+  "@artifacts-view-no-artifact": {
+    "description": "Artifacts tab: the folder has no artifact to show."
+  },
+  "artifacts-view-ask-change": "Describe the change",
+  "@artifacts-view-ask-change": {
+    "description": "Artifacts tab: the placeholder of the field that asks an agent to change the artifact on screen."
+  },
+  "artifacts-view-ask-new": "Describe the artifact",
+  "@artifacts-view-ask-new": {
+    "description": "Artifacts tab: the placeholder of the field that asks an agent for a new artifact."
+  },
+  "artifacts-view-ask-gone": "That artifact is gone; pick it again",
+  "@artifacts-view-ask-gone": {
+    "description": "Artifacts tab: the artifact to change was removed while the request was typed."
+  },
+  "artifacts-view-ask-starter-on-server": "An artifact that ships with Arakun can be changed in a project on this computer only. Ask for a new artifact instead.",
+  "@artifacts-view-ask-starter-on-server": {
+    "description": "Artifacts tab: a change was asked for an artifact that ships with Arakun, in a project on a server."
+  },
+  "artifacts-view-share-lost": "The artifact was not shared. Share it again.",
+  "@artifacts-view-share-lost": {
+    "description": "Artifacts tab › share row: the share did not go up."
+  },
+  "artifacts-view-leftover": "A link to “{title}” was made after its row closed, and could not be removed. Anyone with it can still open the artifact.",
+  "@artifacts-view-leftover": {
+    "description": "Artifacts tab: a share link that was made too late and could not be taken down. {title} is the artifact's title."
+  },
+  "artifacts-view-copy-link": "Copy link",
+  "@artifacts-view-copy-link": {
+    "description": "Artifacts tab: the button that copies a share link."
+  },
+  "artifacts-view-removing": "Removing…",
+  "@artifacts-view-removing": {
+    "description": "Artifacts tab: the button that removes a share link, while it does."
+  },
+  "artifacts-view-remove-link": "Remove link",
+  "@artifacts-view-remove-link": {
+    "description": "Artifacts tab: the button that removes a share link that was made too late."
+  },
+  "artifacts-view-share-confirm": "Anyone with the link can open this artifact, without signing in. It shows the artifact as it is now.",
+  "@artifacts-view-share-confirm": {
+    "description": "Artifacts tab › share row: before the link is made, beside Create link."
+  },
+  "artifacts-view-create-link": "Create link",
+  "@artifacts-view-create-link": {
+    "description": "Artifacts tab › share row: the button that makes the share link."
+  },
+  "artifacts-view-cancel": "Cancel",
+  "@artifacts-view-cancel": {
+    "description": "Artifacts tab › share row: the button that closes the row without making a link."
+  },
+  "artifacts-view-link-copied": "Link copied. Anyone with it can open this artifact.",
+  "@artifacts-view-link-copied": {
+    "description": "Artifacts tab › share row: after the link was made and copied."
+  },
+  "artifacts-view-stop-sharing": "Stop sharing",
+  "@artifacts-view-stop-sharing": {
+    "description": "Artifacts tab › share row: the button that removes the share link."
+  },
+  "artifacts-view-stop-sharing-tip": "Removes the link: it stops working for everyone",
+  "@artifacts-view-stop-sharing-tip": {
+    "description": "Artifacts tab › share row: the tooltip of Stop sharing."
+  },
+  "artifacts-view-asking": "Asking…",
+  "@artifacts-view-asking": {
+    "description": "Artifacts tab › share row: the Request access button while the request is sent."
+  },
+  "artifacts-view-request-access": "Request access",
+  "@artifacts-view-request-access": {
+    "description": "Artifacts tab › share row: the button that asks for sharing to be turned on for the account."
+  },
+  "artifacts-view-share-unsure": "{said} The link may have been made anyway.",
+  "@artifacts-view-share-unsure": {
+    "description": "Artifacts tab › share row: the answer to a share was lost. {said} is what went wrong, a sentence."
+  },
+  "artifacts-view-checking": "Checking…",
+  "@artifacts-view-checking": {
+    "description": "Artifacts tab › share row: the Check again button while it checks."
+  },
+  "artifacts-view-check-again": "Check again",
+  "@artifacts-view-check-again": {
+    "description": "Artifacts tab › share row: the button that checks whether a link was made after its answer was lost."
+  },
+  "artifacts-view-shot-gone": "The page is gone",
+  "@artifacts-view-shot-gone": {
+    "description": "Artifacts tab: Export PNG failed because the page closed."
+  },
+  "artifacts-view-shot-empty": "The page gave no picture",
+  "@artifacts-view-shot-empty": {
+    "description": "Artifacts tab: Export PNG failed because the page sent no picture."
+  },
+  "artifacts-view-shot-unreadable": "The page's picture could not be read: {error}",
+  "@artifacts-view-shot-unreadable": {
+    "description": "Artifacts tab: Export PNG failed because the picture could not be read. {error} says why."
+  },
+  "artifacts-view-new": "New artifact",
+  "@artifacts-view-new": {
+    "description": "Artifacts tab: the button that asks an agent for a new artifact."
+  },
+  "artifacts-view-change": "Change",
+  "@artifacts-view-change": {
+    "description": "Artifacts tab: the button that asks an agent to change the artifact on screen."
+  },
+  "artifacts-view-change-starter-tip": "This artifact ships with Arakun. Change works on a copy in the project.",
+  "@artifacts-view-change-starter-tip": {
+    "description": "Artifacts tab: the tooltip of Change on an artifact that ships with Arakun."
+  },
+  "artifacts-view-reload": "Reload",
+  "@artifacts-view-reload": {
+    "description": "Artifacts tab: the button that loads the artifact's page again."
+  },
+  "artifacts-view-open-browser": "Open in your browser",
+  "@artifacts-view-open-browser": {
+    "description": "Artifacts tab: the button that opens the artifact in the system's browser."
+  },
+  "artifacts-view-sharing": "Sharing…",
+  "@artifacts-view-sharing": {
+    "description": "Artifacts tab: the Share button while the link is made."
+  },
+  "artifacts-view-share": "Share",
+  "@artifacts-view-share": {
+    "description": "Artifacts tab: the button that makes a link anyone can open."
+  },
+  "artifacts-view-share-tip": "Make a link that anyone can open",
+  "@artifacts-view-share-tip": {
+    "description": "Artifacts tab: the tooltip of the Share button."
+  },
+  "artifacts-view-cannot-show": "This artifact cannot be shown",
+  "@artifacts-view-cannot-show": {
+    "description": "Artifacts tab: the title of the empty state when the artifact's page cannot be shown. The reason is under it."
+  },
   "notes-review-placeholder": "Comment, Enter adds it to the review",
   "@notes-review-placeholder": {
     "description": "File or diff tab › comment box: the placeholder of the comment field."

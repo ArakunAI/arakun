@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use super::{Camera, CanvasView, ZOOM_MAX, ZOOM_MIN};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type, motion};
 
@@ -298,7 +299,7 @@ impl CanvasView {
                     "canvas-present-prev",
                     "arrow-left01",
                     14.,
-                    "Previous frame (Left)",
+                    t!("canvas-view-present-previous"),
                 )
                 .when(at == 0, |b| b.opacity(0.4))
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -310,7 +311,12 @@ impl CanvasView {
                 ui::text(
                     Type::Caption,
                     theme::text_subtle(),
-                    format!("{name} · {} of {}", at + 1, order.len()),
+                    t!(
+                        "canvas-view-present-position",
+                        name = name.clone(),
+                        at = at + 1,
+                        total = order.len()
+                    ),
                 )
                 .max_w(px(360.))
                 .truncate(),
@@ -320,7 +326,7 @@ impl CanvasView {
                     "canvas-present-next",
                     "arrow-right01",
                     14.,
-                    "Next frame (Right)",
+                    t!("canvas-view-present-next"),
                 )
                 .when(at >= last, |b| b.opacity(0.4))
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -331,7 +337,11 @@ impl CanvasView {
             .child(
                 ui::button(
                     "canvas-present-zoom",
-                    if actual { "Fit" } else { "100%" },
+                    if actual {
+                        t!("canvas-view-present-fit")
+                    } else {
+                        "100%".into()
+                    },
                     ButtonKind::Ghost,
                     true,
                 )
@@ -345,7 +355,7 @@ impl CanvasView {
                     "canvas-present-exit",
                     "cancel01",
                     14.,
-                    "Exit presentation (Esc)",
+                    t!("canvas-view-present-exit"),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.stop_present(window, cx))),
             );
@@ -410,11 +420,14 @@ impl CanvasView {
                 .left(px(x1 - ui::ICON_BUTTON))
                 .top(px(y0 - ui::ICON_BUTTON - 2.))
                 .child(
-                    ui::icon_button("canvas-frame-present", "play", 12., "Present (Shift+Space)")
-                        .occlude()
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.start_present(window, cx)),
-                        ),
+                    ui::icon_button(
+                        "canvas-frame-present",
+                        "play",
+                        12.,
+                        t!("canvas-view-present"),
+                    )
+                    .occlude()
+                    .on_click(cx.listener(|this, _, window, cx| this.start_present(window, cx))),
                 )
                 .into_any_element(),
         )
