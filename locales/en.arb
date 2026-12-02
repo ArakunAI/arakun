@@ -3908,6 +3908,866 @@
   "@picker-add-here": {
     "description": "Repository picker: a button in the bottom bar, while browsing folders, that adds the folder shown."
   },
+  "posthog-account-no-projects": "no projects read yet",
+  "@posthog-account-no-projects": {
+    "description": "PostHog tab › accounts: the line under an account whose projects were not read yet."
+  },
+  "posthog-account-remove": "Remove",
+  "@posthog-account-remove": {
+    "description": "PostHog tab › accounts: the button that removes a saved sign-in."
+  },
+  "posthog-account-summary": "{count, plural, one {{orgs} · # project} other {{orgs} · # projects}}",
+  "@posthog-account-summary": {
+    "description": "PostHog tab › accounts: the line under an account. $orgs is its organizations' names, $count its number of projects."
+  },
+  "posthog-accounts": "Accounts",
+  "@posthog-accounts": {
+    "description": "PostHog tab: the button that opens the saved PostHog sign-ins, and the heading of that page."
+  },
+  "posthog-accounts-body": "Every sign-in stays saved. Each one sees all the organizations its user belongs to.",
+  "@posthog-accounts-body": {
+    "description": "PostHog tab › accounts: the text under the heading."
+  },
+  "posthog-ago-days": "{count, plural, one {# d ago} other {# d ago}}",
+  "@posthog-ago-days": {
+    "description": "PostHog tab › Events and People: how long ago something happened. $count is days."
+  },
+  "posthog-ago-hours": "{count, plural, one {# h ago} other {# h ago}}",
+  "@posthog-ago-hours": {
+    "description": "PostHog tab › Events and People: how long ago something happened. $count is hours."
+  },
+  "posthog-ago-minutes": "{count, plural, one {# min ago} other {# min ago}}",
+  "@posthog-ago-minutes": {
+    "description": "PostHog tab › Events and People: how long ago something happened. $count is minutes."
+  },
+  "posthog-ago-now": "now",
+  "@posthog-ago-now": {
+    "description": "PostHog tab › Events and People: when something happened less than a minute ago."
+  },
+  "posthog-ago-yesterday": "yesterday",
+  "@posthog-ago-yesterday": {
+    "description": "PostHog tab › Events and People: when something happened a day ago."
+  },
+  "posthog-ask-asking": "Asking…",
+  "@posthog-ask-asking": {
+    "description": "PostHog tab › Ask: the button while PostHog AI answers."
+  },
+  "posthog-ask-history": "Asked before",
+  "@posthog-ask-history": {
+    "description": "PostHog tab › Ask: the heading of the questions asked earlier."
+  },
+  "posthog-ask-later": "Comes with the Ask tab",
+  "@posthog-ask-later": {
+    "description": "PostHog tab › Events and People: the tooltip of an Ask about button that does not work yet."
+  },
+  "posthog-ask-loading": "PostHog AI is writing and running a query…",
+  "@posthog-ask-loading": {
+    "description": "PostHog tab › Ask: shown while the answer is on its way."
+  },
+  "posthog-ask-none": "None yet.",
+  "@posthog-ask-none": {
+    "description": "PostHog tab › Ask: shown under Pinned or Asked before when the list is empty."
+  },
+  "posthog-ask-note": "The question goes to PostHog AI in this project, not to a coding agent. It counts against the hourly query budget.",
+  "@posthog-ask-note": {
+    "description": "PostHog tab › Ask: the note under the question field."
+  },
+  "posthog-ask-pin": "Pin answer",
+  "@posthog-ask-pin": {
+    "description": "PostHog tab › Ask: the button that keeps a copy of the answer for this project."
+  },
+  "posthog-ask-pin-failed": "Could not save the pinned answers: {error}",
+  "@posthog-ask-pin-failed": {
+    "description": "PostHog tab › Ask: shown when the pins could not be saved. $error is the reason, in English."
+  },
+  "posthog-ask-pinned": "Pinned",
+  "@posthog-ask-pinned": {
+    "description": "PostHog tab › Ask: the heading of the pinned answers."
+  },
+  "posthog-ask-placeholder": "Ask about this project's metrics",
+  "@posthog-ask-placeholder": {
+    "description": "PostHog tab › Ask: the placeholder of the question field."
+  },
+  "posthog-ask-run": "Ask",
+  "@posthog-ask-run": {
+    "description": "PostHog tab › Ask: the button that sends the question to PostHog AI."
+  },
+  "posthog-ask-sql-heading": "HogQL from PostHog",
+  "@posthog-ask-sql-heading": {
+    "description": "PostHog tab › Ask: the heading over the query behind an answer. HogQL is PostHog's query language."
+  },
+  "posthog-ask-unpin": "Unpin answer",
+  "@posthog-ask-unpin": {
+    "description": "PostHog tab › Ask: the button that removes the answer from the pinned ones."
+  },
+  "posthog-back-to-project": "Back to the project",
+  "@posthog-back-to-project": {
+    "description": "PostHog tab › header: the button that leaves the accounts page."
+  },
+  "posthog-chart-hour-ago": "An hour ago",
+  "@posthog-chart-hour-ago": {
+    "description": "PostHog tab › Overview › visitors chart: the label of the previous hour's point."
+  },
+  "posthog-chart-hours-ago": "{count, plural, one {# hour ago} other {# hours ago}}",
+  "@posthog-chart-hours-ago": {
+    "description": "PostHog tab › Overview › visitors chart: the label of an earlier hour's point. $count is 2 or more hours."
+  },
+  "posthog-chart-this-hour": "This hour",
+  "@posthog-chart-this-hour": {
+    "description": "PostHog tab › Overview › visitors chart: the label of the current hour's point."
+  },
+  "posthog-chart-tick-ago": "{hours} h ago",
+  "@posthog-chart-tick-ago": {
+    "description": "PostHog tab › Overview › visitors chart: a short label under the time axis. $hours is 24 or 12."
+  },
+  "posthog-confirm-cancel": "Cancel",
+  "@posthog-confirm-cancel": {
+    "description": "PostHog tab › confirm a change: the button that closes the dialog without sending."
+  },
+  "posthog-confirm-other-sending": "Another change is still on its way to PostHog. Wait for it first.",
+  "@posthog-confirm-other-sending": {
+    "description": "PostHog tab › confirm a change: shown while another change is being sent."
+  },
+  "posthog-confirm-placeholder": "Type the exact flag key",
+  "@posthog-confirm-placeholder": {
+    "description": "PostHog tab › confirm a change: the placeholder of the field where the flag key is typed."
+  },
+  "posthog-confirm-sending": "Sending…",
+  "@posthog-confirm-sending": {
+    "description": "PostHog tab › confirm a change: the button while the change is sent."
+  },
+  "posthog-confirm-type-key": "Type {key} to confirm.",
+  "@posthog-confirm-type-key": {
+    "description": "PostHog tab › confirm a change: what to type to send it. $key is the flag key, as PostHog writes it."
+  },
+  "posthog-connect-add": "Add",
+  "@posthog-connect-add": {
+    "description": "PostHog tab › sign-in form: the button that checks and saves the key."
+  },
+  "posthog-connect-add-title": "Add an account",
+  "@posthog-connect-add-title": {
+    "description": "PostHog tab › accounts: the heading of the form that adds another account."
+  },
+  "posthog-connect-body": "Add every account you use; they stay signed in side by side. The tab shows the project that belongs to the Arakun project you have open.",
+  "@posthog-connect-body": {
+    "description": "PostHog tab: the text under the sign-in heading when no account is saved."
+  },
+  "posthog-connect-checking": "Checking…",
+  "@posthog-connect-checking": {
+    "description": "PostHog tab › sign-in form: the button while the key is checked with PostHog."
+  },
+  "posthog-connect-help": "PostHog › Settings › Personal API keys. Read scopes: {scopes}. Changing flags and experiments also needs feature_flag:write and experiment:write. Saved on this computer only.",
+  "@posthog-connect-help": {
+    "description": "PostHog tab › sign-in form: where to make a key and what it needs. Keep PostHog's menu names and the scope names, such as feature_flag:write, as PostHog writes them. $scopes is a list of scope names."
+  },
+  "posthog-connect-key-label": "Personal API key",
+  "@posthog-connect-key-label": {
+    "description": "PostHog tab › sign-in form: the label of the key field. PostHog calls these keys personal API keys."
+  },
+  "posthog-connect-title": "Sign in to PostHog",
+  "@posthog-connect-title": {
+    "description": "PostHog tab: the heading of the sign-in form when no account is saved."
+  },
+  "posthog-date": "{month, select, jan {Jan {day}} feb {Feb {day}} mar {Mar {day}} apr {Apr {day}} may {May {day}} jun {Jun {day}} jul {Jul {day}} aug {Aug {day}} sep {Sep {day}} oct {Oct {day}} nov {Nov {day}} dec {Dec {day}} other {{day}}}",
+  "@posthog-date": {
+    "description": "PostHog tab: a short date, such as Nov 18. $month picks the month and $day is the day of the month."
+  },
+  "posthog-detail-conclusion": "Recorded conclusion",
+  "@posthog-detail-conclusion": {
+    "description": "PostHog tab › experiment details: the label of the conclusion saved in PostHog."
+  },
+  "posthog-detail-conclusion-note": "Reported by PostHog",
+  "@posthog-detail-conclusion-note": {
+    "description": "PostHog tab › experiment details: the line under the conclusion."
+  },
+  "posthog-detail-experiment-gone": "This experiment is no longer in the list.",
+  "@posthog-detail-experiment-gone": {
+    "description": "PostHog tab › experiment details: shown when the opened experiment is gone."
+  },
+  "posthog-detail-fix": "Fix with agent",
+  "@posthog-detail-fix": {
+    "description": "PostHog tab › error details: the button that puts a prompt to fix the error in the new-session composer."
+  },
+  "posthog-detail-flag-gone": "This flag is no longer in the list.",
+  "@posthog-detail-flag-gone": {
+    "description": "PostHog tab › flag details: shown when the opened flag is gone."
+  },
+  "posthog-detail-issue-gone": "This issue is no longer in the list.",
+  "@posthog-detail-issue-gone": {
+    "description": "PostHog tab › error details: shown when the opened error issue is gone."
+  },
+  "posthog-detail-occurrences": "Occurrences",
+  "@posthog-detail-occurrences": {
+    "description": "PostHog tab › error details: the label of how often the error happened."
+  },
+  "posthog-detail-occurrences-note": "Last 7 days",
+  "@posthog-detail-occurrences-note": {
+    "description": "PostHog tab › error details: the line under the occurrences."
+  },
+  "posthog-detail-people": "People",
+  "@posthog-detail-people": {
+    "description": "PostHog tab › error details: the label of how many people got the error."
+  },
+  "posthog-detail-people-note": "Affected in the last 7 days",
+  "@posthog-detail-people-note": {
+    "description": "PostHog tab › error details: the line under the number of people."
+  },
+  "posthog-detail-reading": "Reading details…",
+  "@posthog-detail-reading": {
+    "description": "PostHog tab › error and experiment details: shown while the details are read."
+  },
+  "posthog-detail-replay": "Open session replay",
+  "@posthog-detail-replay": {
+    "description": "PostHog tab › error details: the button that opens a recording of the session on the PostHog website."
+  },
+  "posthog-detail-rollout": "Rollout",
+  "@posthog-detail-rollout": {
+    "description": "PostHog tab › flag details: the label of the flag's release conditions."
+  },
+  "posthog-detail-rollout-note": "Current release conditions",
+  "@posthog-detail-rollout-note": {
+    "description": "PostHog tab › flag details: the line under the rollout."
+  },
+  "posthog-detail-status": "Status",
+  "@posthog-detail-status": {
+    "description": "PostHog tab › flag details: the label of whether the flag is on."
+  },
+  "posthog-detail-status-note": "Current flag state",
+  "@posthog-detail-status-note": {
+    "description": "PostHog tab › flag details: the line under the status."
+  },
+  "posthog-duration-hours": "{hours} h {minutes} min",
+  "@posthog-duration-hours": {
+    "description": "PostHog tab › People: how long a session took. $hours and $minutes are numbers."
+  },
+  "posthog-duration-minutes": "{minutes} min",
+  "@posthog-duration-minutes": {
+    "description": "PostHog tab › People: how long a session took. $minutes is a number of minutes."
+  },
+  "posthog-errors-empty": "No exceptions this week.",
+  "@posthog-errors-empty": {
+    "description": "PostHog tab › Errors: shown when there are no error issues."
+  },
+  "posthog-errors-meta": "last 7 days · most people first",
+  "@posthog-errors-meta": {
+    "description": "PostHog tab › Errors: the note beside the heading."
+  },
+  "posthog-errors-open": "Open {kind}: {message}",
+  "@posthog-errors-open": {
+    "description": "PostHog tab › Errors: the screen reader name of an error row. $kind is the exception type, $message the exception's message, both as PostHog has them."
+  },
+  "posthog-errors-people": "{count, plural, one {{shown} person} other {{shown} people}}",
+  "@posthog-errors-people": {
+    "description": "PostHog tab › Errors: how many people got an error. $shown is $count written short, such as 12.3k."
+  },
+  "posthog-events-24h": "24 h",
+  "@posthog-events-24h": {
+    "description": "PostHog tab › Events › event picker: the heading of the column with each event's count in 24 hours."
+  },
+  "posthog-events-add-prop": "+ Property",
+  "@posthog-events-add-prop": {
+    "description": "PostHog tab › Events: the button that starts a property filter."
+  },
+  "posthog-events-all": "All events",
+  "@posthog-events-all": {
+    "description": "PostHog tab › Events › event picker: the row that shows every event."
+  },
+  "posthog-events-all-filter": "all events",
+  "@posthog-events-all-filter": {
+    "description": "PostHog tab › Events: the event filter's value when no event is picked."
+  },
+  "posthog-events-ask": "Ask about this event",
+  "@posthog-events-ask": {
+    "description": "PostHog tab › Events › event drawer: a button that does not work yet."
+  },
+  "posthog-events-copied": "Copied",
+  "@posthog-events-copied": {
+    "description": "PostHog tab › Events › event drawer: the copy button after the event was copied."
+  },
+  "posthog-events-copy-json": "Copy as JSON",
+  "@posthog-events-copy-json": {
+    "description": "PostHog tab › Events › event drawer: the button that copies the event as JSON."
+  },
+  "posthog-events-defs-missing": "Only events from the last 24 hours: the key lacks {scope}.",
+  "@posthog-events-defs-missing": {
+    "description": "PostHog tab › Events › event picker: why the list is short. $scope is a PostHog scope name, such as event_definition:read."
+  },
+  "posthog-events-defs-reading": "Reading the event definitions…",
+  "@posthog-events-defs-reading": {
+    "description": "PostHog tab › Events › event picker: shown while the event names are read."
+  },
+  "posthog-events-event": "Event",
+  "@posthog-events-event": {
+    "description": "PostHog tab › Events: the label of the event filter, and the event column's heading."
+  },
+  "posthog-events-group-event": "EVENT · {count}",
+  "@posthog-events-group-event": {
+    "description": "PostHog tab › Events › event drawer: the heading of the event's own properties, in capitals. $count is their number."
+  },
+  "posthog-events-group-person": "PERSON · {count}",
+  "@posthog-events-group-person": {
+    "description": "PostHog tab › Events › event drawer: the heading of the person's properties, in capitals. $count is their number."
+  },
+  "posthog-events-group-session": "SESSION · {count}",
+  "@posthog-events-group-session": {
+    "description": "PostHog tab › Events › event drawer: the heading of the session's properties, in capitals. $count is their number."
+  },
+  "posthog-events-keys": "Keys",
+  "@posthog-events-keys": {
+    "description": "PostHog tab › Events: the label before property names to pick while adding a filter."
+  },
+  "posthog-events-last-seen": "Last seen",
+  "@posthog-events-last-seen": {
+    "description": "PostHog tab › Events › event picker: the heading of the column with when each event last came in."
+  },
+  "posthog-events-load-more": "{count, plural, one {Load # more} other {Load # more}}",
+  "@posthog-events-load-more": {
+    "description": "PostHog tab › Events: the button that reads the next page of events. $count is the page size."
+  },
+  "posthog-events-matching": "Matching events",
+  "@posthog-events-matching": {
+    "description": "PostHog tab › Events: the label of the number of events the filters match."
+  },
+  "posthog-events-none": "No events match.",
+  "@posthog-events-none": {
+    "description": "PostHog tab › Events: shown under the table when nothing matches."
+  },
+  "posthog-events-person": "Person",
+  "@posthog-events-person": {
+    "description": "PostHog tab › Events: the heading of the person column, and the button in an event's drawer that opens its person in the People tab."
+  },
+  "posthog-events-person-more": "{names} and {count} more",
+  "@posthog-events-person-more": {
+    "description": "PostHog tab › Events › event drawer: beside the person heading. $names are three property names, $count how many more there are."
+  },
+  "posthog-events-person-none": "none",
+  "@posthog-events-person-none": {
+    "description": "PostHog tab › Events › event drawer: beside the person heading when the person has no properties."
+  },
+  "posthog-events-person-search": "Person: email or distinct_id",
+  "@posthog-events-person-search": {
+    "description": "PostHog tab › Events: the placeholder of the person filter. Keep distinct_id: it is PostHog's name for a person's ID."
+  },
+  "posthog-events-prop-add": "Add",
+  "@posthog-events-prop-add": {
+    "description": "PostHog tab › Events: the button that adds the typed property filter."
+  },
+  "posthog-events-prop-key": "key",
+  "@posthog-events-prop-key": {
+    "description": "PostHog tab › Events: the placeholder of the property name field in a new filter."
+  },
+  "posthog-events-prop-value": "value",
+  "@posthog-events-prop-value": {
+    "description": "PostHog tab › Events: the placeholder of the property value field in a new filter."
+  },
+  "posthog-events-rate-limited": "This account used its queries for the hour. Showing what was read; the tab reads again after {time}.",
+  "@posthog-events-rate-limited": {
+    "description": "PostHog tab › Events: shown when PostHog's hourly query limit is used up. $time is a clock time, such as 14:05."
+  },
+  "posthog-events-reading": "Reading events…",
+  "@posthog-events-reading": {
+    "description": "PostHog tab › Events: shown while the first events are read."
+  },
+  "posthog-events-remove-filter": "Remove",
+  "@posthog-events-remove-filter": {
+    "description": "PostHog tab › Events: the name of the × button on a property filter."
+  },
+  "posthog-events-replay": "Replay",
+  "@posthog-events-replay": {
+    "description": "PostHog tab › Events › event drawer: the button that opens the session's recording on the PostHog website."
+  },
+  "posthog-events-search": "Search event definitions",
+  "@posthog-events-search": {
+    "description": "PostHog tab › Events › event picker: the placeholder of the search field."
+  },
+  "posthog-events-search-count": "{count, plural, one {Search # event definition} other {Search # event definitions}}",
+  "@posthog-events-search-count": {
+    "description": "PostHog tab › Events › event picker: the placeholder of the search field. $count is the number of event definitions."
+  },
+  "posthog-events-showing": "Showing {shown} of {total}, newest first",
+  "@posthog-events-showing": {
+    "description": "PostHog tab › Events: under the table. $shown and $total are numbers with digit grouping, such as 1,250."
+  },
+  "posthog-events-time": "Time",
+  "@posthog-events-time": {
+    "description": "PostHog tab › Events: the heading of the time column."
+  },
+  "posthog-exception": "Exception",
+  "@posthog-exception": {
+    "description": "PostHog tab › Errors: the name of an error issue whose exception type PostHog did not give."
+  },
+  "posthog-experiment-confirm-scope": "It needs a key with experiment:write.",
+  "@posthog-experiment-confirm-scope": {
+    "description": "PostHog tab › confirm an experiment change: the scope the change needs. Keep experiment:write: it is PostHog's scope name."
+  },
+  "posthog-experiments-empty": "No experiments in this project.",
+  "@posthog-experiments-empty": {
+    "description": "PostHog tab › Experiments: shown when the project has no experiments."
+  },
+  "posthog-experiments-more": "More in PostHog",
+  "@posthog-experiments-more": {
+    "description": "PostHog tab › Experiments: the button that opens the rest of the list on the PostHog website."
+  },
+  "posthog-experiments-open": "Open experiment {name}",
+  "@posthog-experiments-open": {
+    "description": "PostHog tab › Experiments: the screen reader name of an experiment row. $name is the experiment's name."
+  },
+  "posthog-failed-title": "Couldn't read PostHog",
+  "@posthog-failed-title": {
+    "description": "PostHog tab: the title when reading the project failed; PostHog's error shows under it."
+  },
+  "posthog-flag-changed": "Changed {key}.",
+  "@posthog-flag-changed": {
+    "description": "PostHog tab › flag details: shown after a change was sent. $key is the flag key."
+  },
+  "posthog-flag-condition": "Condition {number} · {percent}%",
+  "@posthog-flag-condition": {
+    "description": "PostHog tab › flag details: a release condition and its rollout. $number is the condition's number, $percent its rollout."
+  },
+  "posthog-flag-condition-change": "Condition {number}: {from}% → {to}%",
+  "@posthog-flag-condition-change": {
+    "description": "PostHog tab › flag details: a staged rollout change. $number is the release condition's number, $from and $to percentages."
+  },
+  "posthog-flag-confirm-effect": "This changes the flag for everyone who evaluates it. It needs a key with feature_flag:write.",
+  "@posthog-flag-confirm-effect": {
+    "description": "PostHog tab › confirm a flag change: what the change does. Keep feature_flag:write: it is PostHog's scope name."
+  },
+  "posthog-flag-confirm-stale": "The flag changed since you staged this. Cancel and review the latest version.",
+  "@posthog-flag-confirm-stale": {
+    "description": "PostHog tab › confirm a flag change: shown when the flag changed in PostHog after the change was staged."
+  },
+  "posthog-flag-confirm-submit": "Change flag",
+  "@posthog-flag-confirm-submit": {
+    "description": "PostHog tab › confirm a flag change: the button that sends the change."
+  },
+  "posthog-flag-confirm-title": "Change {key}?",
+  "@posthog-flag-confirm-title": {
+    "description": "PostHog tab › confirm a flag change: the dialog title. $key is the flag key."
+  },
+  "posthog-flag-disable": "Disable…",
+  "@posthog-flag-disable": {
+    "description": "PostHog tab › flag details: the button that stages turning the flag off. Keep the ellipsis: a dialog follows."
+  },
+  "posthog-flag-disabled": "Disabled",
+  "@posthog-flag-disabled": {
+    "description": "PostHog tab › flag details: a flag that is off."
+  },
+  "posthog-flag-discard": "Discard",
+  "@posthog-flag-discard": {
+    "description": "PostHog tab › flag details: the button that drops the staged change."
+  },
+  "posthog-flag-enable": "Enable…",
+  "@posthog-flag-enable": {
+    "description": "PostHog tab › flag details: the button that stages turning the flag on. Keep the ellipsis: a dialog follows."
+  },
+  "posthog-flag-enabled": "Enabled",
+  "@posthog-flag-enabled": {
+    "description": "PostHog tab › flag details: a flag that is on."
+  },
+  "posthog-flag-no-version": "PostHog did not return a version for this flag, so it can only be changed in PostHog.",
+  "@posthog-flag-no-version": {
+    "description": "PostHog tab › flag details: shown instead of the change buttons."
+  },
+  "posthog-flag-review": "Review change",
+  "@posthog-flag-review": {
+    "description": "PostHog tab › flag details: the button that opens the dialog to confirm and send the staged change."
+  },
+  "posthog-flag-staged": "1 change not sent",
+  "@posthog-flag-staged": {
+    "description": "PostHog tab › flag details: the heading over a staged change."
+  },
+  "posthog-flag-stale": "The flag changed since you staged this. Discard it and stage again.",
+  "@posthog-flag-stale": {
+    "description": "PostHog tab › flag details: shown under a staged change when the flag changed in PostHog."
+  },
+  "posthog-flags-empty": "No feature flags in this project.",
+  "@posthog-flags-empty": {
+    "description": "PostHog tab › Flags: shown when the project has no feature flags."
+  },
+  "posthog-flags-meta": "{count} · live first",
+  "@posthog-flags-meta": {
+    "description": "PostHog tab › Flags: the note beside the heading. $count is the number of flags."
+  },
+  "posthog-flags-open": "Open flag {key}",
+  "@posthog-flags-open": {
+    "description": "PostHog tab › Flags: the screen reader name of a flag row. $key is the flag key."
+  },
+  "posthog-flags-title": "Feature flags",
+  "@posthog-flags-title": {
+    "description": "PostHog tab › Overview and Flags: the heading of the feature flag list and of its number."
+  },
+  "posthog-key-found": "key found",
+  "@posthog-key-found": {
+    "description": "PostHog tab › header: a badge beside the project name when it was picked because its key is in the project's files."
+  },
+  "posthog-key-in-project": "key in project",
+  "@posthog-key-in-project": {
+    "description": "PostHog tab › project list: a badge on a PostHog project whose key is in the open project's files."
+  },
+  "posthog-loading-more": "Loading…",
+  "@posthog-loading-more": {
+    "description": "PostHog tab › Events and People: the Load more button while the next page is read."
+  },
+  "posthog-menu-accounts": "Accounts…",
+  "@posthog-menu-accounts": {
+    "description": "PostHog tab › project menu: the item that opens the saved sign-ins. Keep the ellipsis: it opens a page."
+  },
+  "posthog-menu-reload": "Read the project list again",
+  "@posthog-menu-reload": {
+    "description": "PostHog tab › project menu: the item that reads every account's projects again."
+  },
+  "posthog-now": "Now",
+  "@posthog-now": {
+    "description": "PostHog tab › Overview and Events charts: the label at the right end of the time axis."
+  },
+  "posthog-open-in-posthog": "Open in PostHog",
+  "@posthog-open-in-posthog": {
+    "description": "PostHog tab: the button that opens the project, an item or a person on the PostHog website."
+  },
+  "posthog-overview-budget-spent": "PostHog's hourly query budget for this account is spent. These are the numbers from {from}; the tab reads again after {until}.",
+  "@posthog-overview-budget-spent": {
+    "description": "PostHog tab › Overview: a note when the numbers are older. $from and $until are clock times, such as 14:05."
+  },
+  "posthog-overview-last-answer": "Showing the last answer. {error}",
+  "@posthog-overview-last-answer": {
+    "description": "PostHog tab › Overview: a warning when reading again failed. $error is what went wrong, in English."
+  },
+  "posthog-overview-no-hourly": "No hourly numbers yet.",
+  "@posthog-overview-no-hourly": {
+    "description": "PostHog tab › Overview: shown instead of the charts when there are no hourly numbers."
+  },
+  "posthog-overview-rate-limited": "PostHog asked to wait for its query budget. Showing the saved numbers; the tab reads again after {until}.",
+  "@posthog-overview-rate-limited": {
+    "description": "PostHog tab › Overview: a note when PostHog asked to wait. $until is a clock time, such as 14:05."
+  },
+  "posthog-overview-traffic": "Traffic",
+  "@posthog-overview-traffic": {
+    "description": "PostHog tab › Overview: the heading of the hourly events and visitors charts."
+  },
+  "posthog-overview-traffic-meta": "last 24 hours, per hour · one scale per row",
+  "@posthog-overview-traffic-meta": {
+    "description": "PostHog tab › Overview: the note beside the Traffic heading."
+  },
+  "posthog-people-anonymous": "Anonymous",
+  "@posthog-people-anonymous": {
+    "description": "PostHog tab › People › profile: a person PostHog only knows by a random ID."
+  },
+  "posthog-people-ask": "Ask about {name}",
+  "@posthog-people-ask": {
+    "description": "PostHog tab › People › profile: a button that does not work yet. $name is the person's first name or ID."
+  },
+  "posthog-people-cohorts": "COHORTS",
+  "@posthog-people-cohorts": {
+    "description": "PostHog tab › People › profile: the heading of the person's cohorts, in capitals."
+  },
+  "posthog-people-empty": "Nobody with events in the last 30 days matches.",
+  "@posthog-people-empty": {
+    "description": "PostHog tab › People: shown when no one matches."
+  },
+  "posthog-people-events": "Events",
+  "@posthog-people-events": {
+    "description": "PostHog tab › People: the heading of the column with each person's number of events."
+  },
+  "posthog-people-events-days": "{count, plural, one {EVENTS · # DAY} other {EVENTS · # DAYS}}",
+  "@posthog-people-events-days": {
+    "description": "PostHog tab › People › profile: the heading of the daily events chart, in capitals. $count is the number of days."
+  },
+  "posthog-people-first-seen": "first seen {day}",
+  "@posthog-people-first-seen": {
+    "description": "PostHog tab › People › profile: when the person first showed up. $day is a date, such as Nov 18."
+  },
+  "posthog-people-flags": "FLAGS THEY GET",
+  "@posthog-people-flags": {
+    "description": "PostHog tab › People › profile: the heading of the feature flags the person gets, in capitals."
+  },
+  "posthog-people-identified": "Identified",
+  "@posthog-people-identified": {
+    "description": "PostHog tab › People › profile: a person PostHog knows by an ID you gave."
+  },
+  "posthog-people-identity": "IDENTITY",
+  "@posthog-people-identity": {
+    "description": "PostHog tab › People › profile: the heading of who the person is, in capitals."
+  },
+  "posthog-people-last-seen": "last seen {ago}",
+  "@posthog-people-last-seen": {
+    "description": "PostHog tab › People › profile: when the person last showed up. $ago is how long ago, such as 3 h ago."
+  },
+  "posthog-people-load-more": "Load more",
+  "@posthog-people-load-more": {
+    "description": "PostHog tab › People: the button that reads the next page of people."
+  },
+  "posthog-people-merged": "{count, plural, one {# distinct_id merged} other {# distinct_ids merged}}",
+  "@posthog-people-merged": {
+    "description": "PostHog tab › People › profile: how many IDs PostHog joined into this person. Keep distinct_id: it is PostHog's name for a person's ID."
+  },
+  "posthog-people-merged-ids": "merged",
+  "@posthog-people-merged-ids": {
+    "description": "PostHog tab › People › profile › identity: the label of the other IDs PostHog joined into this person."
+  },
+  "posthog-people-no-cohorts": "In no cohort.",
+  "@posthog-people-no-cohorts": {
+    "description": "PostHog tab › People › profile: shown when the person is in no cohort."
+  },
+  "posthog-people-no-flags": "Their recent events carry no flags.",
+  "@posthog-people-no-flags": {
+    "description": "PostHog tab › People › profile: shown when the person's events have no feature flags."
+  },
+  "posthog-people-no-props": "No properties.",
+  "@posthog-people-no-props": {
+    "description": "PostHog tab › People › profile: shown when the person has no properties."
+  },
+  "posthog-people-no-sessions": "No sessions in 14 days.",
+  "@posthog-people-no-sessions": {
+    "description": "PostHog tab › People › profile: shown when the person had no sessions."
+  },
+  "posthog-people-profile-reading": "Reading the profile…",
+  "@posthog-people-profile-reading": {
+    "description": "PostHog tab › People: shown while a person's profile is read."
+  },
+  "posthog-people-properties": "PROPERTIES · {count}",
+  "@posthog-people-properties": {
+    "description": "PostHog tab › People › profile: the heading of the person's properties, in capitals. $count is their number."
+  },
+  "posthog-people-props-all": "All",
+  "@posthog-people-props-all": {
+    "description": "PostHog tab › People › profile: the link that shows every property."
+  },
+  "posthog-people-props-top": "Top",
+  "@posthog-people-props-top": {
+    "description": "PostHog tab › People › profile: the link that shows only the first properties again."
+  },
+  "posthog-people-reading": "Reading people…",
+  "@posthog-people-reading": {
+    "description": "PostHog tab › People: shown while the list is read."
+  },
+  "posthog-people-row-anonymous": "anonymous · last seen {last}",
+  "@posthog-people-row-anonymous": {
+    "description": "PostHog tab › People: the line under a person without an email. $last is how long ago, such as 3 h ago."
+  },
+  "posthog-people-row-seen": "first seen {first} · last seen {last}",
+  "@posthog-people-row-seen": {
+    "description": "PostHog tab › People: the line under a person. $first is a date, such as Nov 18; $last how long ago, such as 3 h ago."
+  },
+  "posthog-people-search": "Search by email or distinct_id",
+  "@posthog-people-search": {
+    "description": "PostHog tab › People: the placeholder of the search field. Keep distinct_id: it is PostHog's name for a person's ID."
+  },
+  "posthog-people-session-events": "{count, plural, one {# event} other {# events}}",
+  "@posthog-people-session-events": {
+    "description": "PostHog tab › People › profile: the number of events in a session."
+  },
+  "posthog-people-session-live": "Now · {duration} so far",
+  "@posthog-people-session-live": {
+    "description": "PostHog tab › People › profile: the title of a session still going on. $duration is how long it has run, such as 18 min."
+  },
+  "posthog-people-sessions": "SESSIONS",
+  "@posthog-people-sessions": {
+    "description": "PostHog tab › People › profile: the heading of the person's sessions, in capitals."
+  },
+  "posthog-people-timeline": "TIMELINE",
+  "@posthog-people-timeline": {
+    "description": "PostHog tab › People › profile: the heading of the person's recent events, in capitals."
+  },
+  "posthog-people-timeline-agent": "Agent turns",
+  "@posthog-people-timeline-agent": {
+    "description": "PostHog tab › People › profile › timeline: the option that shows only agent turns."
+  },
+  "posthog-people-timeline-all": "All",
+  "@posthog-people-timeline-all": {
+    "description": "PostHog tab › People › profile › timeline: the option that shows every event."
+  },
+  "posthog-people-timeline-empty": "Nothing in 14 days.",
+  "@posthog-people-timeline-empty": {
+    "description": "PostHog tab › People › profile › timeline: shown when nothing matches."
+  },
+  "posthog-people-timeline-errors": "Errors",
+  "@posthog-people-timeline-errors": {
+    "description": "PostHog tab › People › profile › timeline: the option that shows only errors."
+  },
+  "posthog-people-total": "{count, plural, one {{shown} person seen in 30 days} other {{shown} people seen in 30 days}}",
+  "@posthog-people-total": {
+    "description": "PostHog tab › People: over the list. $shown is $count with digit grouping, such as 1,250."
+  },
+  "posthog-people-total-unknown": "People seen in 30 days",
+  "@posthog-people-total-unknown": {
+    "description": "PostHog tab › People: over the list before the total is known."
+  },
+  "posthog-people-watch": "Watch",
+  "@posthog-people-watch": {
+    "description": "PostHog tab › People › profile: the button that opens a session's recording on the PostHog website."
+  },
+  "posthog-picker-looking": "Looking for this project's PostHog key…",
+  "@posthog-picker-looking": {
+    "description": "PostHog tab: shown while the open project's files are searched for a PostHog project key."
+  },
+  "posthog-picker-no-key": "No PostHog project key (phc_…) turned up in {name}'s files. Pick its project once; Arakun remembers it.",
+  "@posthog-picker-no-key": {
+    "description": "PostHog tab › project picker: why it asks. $name is the open project's folder name. Keep phc_…: that is how PostHog keys start."
+  },
+  "posthog-picker-none": "Your accounts don't see any project yet.",
+  "@posthog-picker-none": {
+    "description": "PostHog tab › project picker: shown when no saved account has a project."
+  },
+  "posthog-picker-reading": "Reading your projects…",
+  "@posthog-picker-reading": {
+    "description": "PostHog tab › project picker: shown while the accounts' projects are read."
+  },
+  "posthog-picker-several": "{count, plural, one {{name} has the keys of # project. Pick the one this tab shows; Arakun remembers it.} other {{name} has the keys of # projects. Pick the one this tab shows; Arakun remembers it.}}",
+  "@posthog-picker-several": {
+    "description": "PostHog tab › project picker: why it asks. $name is the open project's folder name, $count the number of PostHog projects whose keys it has."
+  },
+  "posthog-picker-this-project": "this project",
+  "@posthog-picker-this-project": {
+    "description": "PostHog tab › project picker: stands in for the project's folder name in the other picker messages when it has none."
+  },
+  "posthog-picker-title": "Which PostHog project is {name}?",
+  "@posthog-picker-title": {
+    "description": "PostHog tab › project picker: the heading. $name is the open project's folder name."
+  },
+  "posthog-picker-unseen-keys": "{count, plural, one {{name} has # PostHog key that none of your accounts can see. Add the account that owns it, or pick a project.} other {{name} has # PostHog keys that none of your accounts can see. Add the account that owns it, or pick a project.}}",
+  "@posthog-picker-unseen-keys": {
+    "description": "PostHog tab › project picker: why it asks. $name is the open project's folder name, $count the number of PostHog keys in its files."
+  },
+  "posthog-rate-limited-body": "This account used its queries for the hour. The tab reads again after {time}.",
+  "@posthog-rate-limited-body": {
+    "description": "PostHog tab › Overview and People: shown when PostHog's hourly query limit is used up. $time is a clock time, such as 14:05."
+  },
+  "posthog-rate-limited-title": "Waiting on PostHog's query budget",
+  "@posthog-rate-limited-title": {
+    "description": "PostHog tab: the title when PostHog's hourly query limit is used up and nothing was read yet."
+  },
+  "posthog-reading": "Reading PostHog…",
+  "@posthog-reading": {
+    "description": "PostHog tab: shown while the project's overview is read for the first time."
+  },
+  "posthog-region-auto": "Auto",
+  "@posthog-region-auto": {
+    "description": "PostHog tab › sign-in form: the region choice, beside US and EU, that finds the account's region by itself."
+  },
+  "posthog-scope-add": "Add",
+  "@posthog-scope-add": {
+    "description": "PostHog tab › missing scope: the label beside the scope to add to the key."
+  },
+  "posthog-scope-body": "The key for {account} can't read {tab, select, overview {overview} events {events} people {people} other {this tab}}. Add this scope to the key, then read again. Nothing else changes.",
+  "@posthog-scope-body": {
+    "description": "PostHog tab: the text when the key lacks a scope a tab needs. $account is the account's email; $tab picks the tab."
+  },
+  "posthog-scope-open": "Open personal API keys",
+  "@posthog-scope-open": {
+    "description": "PostHog tab › missing scope: the button that opens PostHog's personal API keys page."
+  },
+  "posthog-scope-others": "Arakun only asks PostHog for what this tab reads. {tab, select, overview {Events and People keep working.} events {Overview, Flags and Errors keep working.} people {Overview, Events, Flags and Errors keep working.} other {The other tabs keep working.}}",
+  "@posthog-scope-others": {
+    "description": "PostHog tab › missing scope: the note under the card. $tab picks the tab that lacks the scope; the rest names the tabs that still work."
+  },
+  "posthog-scope-retry": "Read again",
+  "@posthog-scope-retry": {
+    "description": "PostHog tab › missing scope: the button that reads the tab again."
+  },
+  "posthog-scope-title": "{tab} needs one more scope",
+  "@posthog-scope-title": {
+    "description": "PostHog tab: the heading when the key lacks a scope a tab needs. $tab is the tab's name, such as People."
+  },
+  "posthog-scope-works": "Already works with",
+  "@posthog-scope-works": {
+    "description": "PostHog tab › missing scope: the label beside the scopes the key already has."
+  },
+  "posthog-section-all": "All {count}",
+  "@posthog-section-all": {
+    "description": "PostHog tab › Overview: the link beside a list's heading to the tab with the whole list. $count is the number of items."
+  },
+  "posthog-series-events": "Events",
+  "@posthog-series-events": {
+    "description": "PostHog tab › Overview: the name of the series with events per hour."
+  },
+  "posthog-setup-draft": "Set up with agent",
+  "@posthog-setup-draft": {
+    "description": "PostHog tab: the button that puts a prompt to set up PostHog in the new-session composer; nothing is sent."
+  },
+  "posthog-signed-in": "Signed in as {email} on {region}.",
+  "@posthog-signed-in": {
+    "description": "PostHog tab › accounts: shown after an account was added. $email is the account's email, $region PostHog's region, such as US Cloud."
+  },
+  "posthog-signed-out-body": "{reason} Add the account again with a key that has the read scopes.",
+  "@posthog-signed-out-body": {
+    "description": "PostHog tab: the text when PostHog turns the saved key down. $reason is PostHog's reason, a sentence in English."
+  },
+  "posthog-signed-out-title": "PostHog refused this sign-in",
+  "@posthog-signed-out-title": {
+    "description": "PostHog tab: the title when PostHog turns the saved key down."
+  },
+  "posthog-stat-events": "Events · 24 h",
+  "@posthog-stat-events": {
+    "description": "PostHog tab › Overview: the label of the number of events in 24 hours."
+  },
+  "posthog-stat-exceptions": "{count, plural, one {{shown} exception} other {{shown} exceptions}}",
+  "@posthog-stat-exceptions": {
+    "description": "PostHog tab › Overview: the line under the number of error issues. $shown is $count written short, such as 12.3k."
+  },
+  "posthog-stat-flags-on": "{count} on",
+  "@posthog-stat-flags-on": {
+    "description": "PostHog tab › Overview: the line under the number of feature flags. $count is how many are on."
+  },
+  "posthog-stat-issues": "Error issues · 7 days",
+  "@posthog-stat-issues": {
+    "description": "PostHog tab › Overview: the label of the number of error issues in 7 days."
+  },
+  "posthog-stat-pageviews": "{count, plural, one {{shown} pageview} other {{shown} pageviews}}",
+  "@posthog-stat-pageviews": {
+    "description": "PostHog tab › Overview: the line under the number of events. $shown is $count written short, such as 12.3k."
+  },
+  "posthog-stat-visitors": "Unique visitors · 24 h",
+  "@posthog-stat-visitors": {
+    "description": "PostHog tab › Overview: the label of the number of visitors in 24 hours."
+  },
+  "posthog-stat-visitors-note": "people with an event",
+  "@posthog-stat-visitors-note": {
+    "description": "PostHog tab › Overview: the line under the number of visitors."
+  },
+  "posthog-subtitle": "Product analytics, errors and flags of this project",
+  "@posthog-subtitle": {
+    "description": "PostHog tab › header: the line under the title before a PostHog project is picked."
+  },
+  "posthog-tab-ask": "Ask",
+  "@posthog-tab-ask": {
+    "description": "PostHog tab: the name of the tab where you ask PostHog AI about the project's numbers."
+  },
+  "posthog-tab-errors": "Errors",
+  "@posthog-tab-errors": {
+    "description": "PostHog tab: the name of the tab with error tracking issues, and the heading of the errors list."
+  },
+  "posthog-tab-events": "Events",
+  "@posthog-tab-events": {
+    "description": "PostHog tab: the name of the tab that lists the project's events. Also its name in the missing-scope card."
+  },
+  "posthog-tab-experiments": "Experiments",
+  "@posthog-tab-experiments": {
+    "description": "PostHog tab: the name of the tab that lists experiments, and the heading of the experiments list."
+  },
+  "posthog-tab-flags": "Flags",
+  "@posthog-tab-flags": {
+    "description": "PostHog tab: the name of the tab that lists feature flags."
+  },
+  "posthog-tab-overview": "Overview",
+  "@posthog-tab-overview": {
+    "description": "PostHog tab: the name of the tab with 24 hours of events and visitors, flags, experiments and errors."
+  },
+  "posthog-tab-people": "People",
+  "@posthog-tab-people": {
+    "description": "PostHog tab: the name of the tab that lists the people who sent events."
+  },
+  "posthog-today": "Today",
+  "@posthog-today": {
+    "description": "PostHog tab: a date that is today, in session titles and under a chart."
+  },
+  "posthog-try-again": "Try again",
+  "@posthog-try-again": {
+    "description": "PostHog tab: the button that reads the project again after a failure."
+  },
+  "posthog-visitors": "Visitors",
+  "@posthog-visitors": {
+    "description": "PostHog tab › Overview: the name of the series with unique visitors per hour."
+  },
   "settings-language-title": "Language",
   "@settings-language-title": {
     "description": "Settings › General: the title of the setting that picks the interface language."
