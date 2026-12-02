@@ -1,0 +1,1514 @@
+src/canvas/scene_engine/scenes.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-110
+cloud/test/cloud_machine.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,19-21,24,27,29,79-81,118-123,149-157,389-451,602-668,683,686,690-691
+artifacts-kit/src/slides/index.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15-17,65,158,184
+android/app/src/main/java/com/arakun/android/ui/Markdown.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18,56
+crates/lienzo/src/raster/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-144
+android/app/src/main/java/com/arakun/android/ui/InboxScreen.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 32,102,135
+src/canvas_view/edit.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2207
+crates/lienzo/src/lib.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-118
+android/app/src/main/java/com/arakun/android/ui/NewSessionSheet.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,31
+core/src/agent/markdown.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 30,1356-1357,1359-1360,1929
+docs/cli.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 81-83,230-231
+ios/ArakunKit/Sources/ArakunKit/RelayLink.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 43-47,51,73-76,80
+src/picker.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 24,119,414,437,450,549,577,650-651,654,656,658,660,684,686,688-689,691-693,695,742,747-750,752,777-778,787-792,808,824,830-832,877-886,890-896,900-908,914,948-949,954-959,992-1000
+src/shell/composer.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,30,720,735-736,738,749,966,975,1004,1014
+crates/lienzo/src/paint2/bitmap.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-909
+artifacts-kit/src/doc/index.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 108
+docs/adr/0003-localization.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-80
+cloud/machine/entrypoint.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 96-97,100,103
+phone/src/lib/link.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21-22,83-84,116-117,126,139-143,317-322
+core/src/settings.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 55-58,71,337-347,371,624-628
+src/artifacts/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,13,32
+crates/lienzo/src/svg/css.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-652
+src/shell.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 29-30,33,57,72,74,76,78,120,137,139,293,315-316,422-427,471-472,489,579,581-583,591-595,794-801,862-865,881,883,894,946,948-951,970-980,984,1042-1044,1063,1084,1128,1130-1131,1136-1137,1237,1542-1545,1549,1717,1729-1730,1738-1740,1742-1744,1756-1787,1798-1807,1817-1859,2016,2581,2608-2614,2737,2761,2763,2771,2945-2946,2955,3333,3450-3454,3513-3519,3526,3533-3534,4434,4442,4486,4491,4494,4497,4842-4847,5173
+.claude/skills/ui-copy/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 185
+android/kit/src/test/kotlin/com/arakun/kit/ModelTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,64-65,109-158,175-194
+  s_ac0b2d0ed29d1f::t_a9da7271bcbb58 195
+cloud/admin/src/routes/users.$accountId.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 103,185
+cloud/canvas/src/auth.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-130
+core/src/lib.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16,30
+docs/windows.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 96,154,161,205,366-372,405
+src/canvas_view/scenes.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-819
+cloud/src/widgets.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 171,176,179,182,194,240,244,256,267,272
+cloud/canvas/test/transfer.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-46
+tools/layout-audit.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4
+ios/Arakun/Assets.xcassets/Icons/notification01.imageset/notification01.svg
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+release-notes/v0.36.0.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-39
+crates/lienzo/src/raster/clip.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-423
+src/shell/linear_env.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 99
+src/customize_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 40,1575-1577,1713,1743-1749,1752-1754,2065,2078
+src/subnav.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 79-81
+cloud/artifacts/src/test-utils.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-12
+cloud/artifacts/vite.config.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-24
+.claude/skills/ship-pr/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 36,40,49-50,57,103,129-130,132-133,136,139-140
+cloud/admin/test/proxy.test.ts
+  s_ac0b2d0ed29d1f::t_33c3641cf603b9 77
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 71-76,78
+cloud/artifacts/.gitignore
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-5
+core/src/agent/secret_card.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 435
+core/src/agent/view/artifact_cards.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-336
+core/src/agent/sandbox.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 993-1062,1076-1136
+  s_ac0b2d0ed29d1f::t_a7c5ae5edade60 1137
+src/arakun_teams/view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 385-389,2095,2277-2287
+  s_ac0b2d0ed29d1f::t_408c30cdad273f 2288-2289
+src/canvas_view/elements.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1001
+src/shell/home.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,45,63,94,96-98,101-102,105-106,146,156,159-176,199-200,234
+core/src/paths.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 100,107,144,296
+crates/lienzo/src/paint2/matrix.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-279
+ios/ArakunKit/Sources/ArakunKit/Account.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 169-215,546-564,566
+  s_ac0b2d0ed29d1f::t_97018b7dcc7ebb 565,567
+src/artifacts/list.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5-6
+src/canvas/lazy.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-177
+src/palette/query.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5-6,39,41-45,61,63,65,67
+phone/src/lib/account.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 89,93-94
+CLA.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,15-17,24,31-33,37,64,69-73,75-79
+cloud/canvas/src/bundle.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-148
+src/shell/phone.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 33,70-71,176,305,315,598,640,670-676,1008-1009,1113-1118,1167,1181,1263,1280,1342,1354,1419,1495,1510,1546,1600,1622,1648,1666,1683,1697,1705,1745,1752,1761,1767,1777,1788,1792-1798,1800-1804,1812,1998-2036,2162,2166,2189,2570-2571,2589-2592,2756-2763,2778,2780-2787,2789-2794,2802,2813-2816,2819-2823,2826,2830-2834
+src/canvas/query.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-645
+artifacts-kit/src/chart/tiles.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 104
+core/src/theme.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1213-1315
+crates/lienzo/src/anim.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-360
+src/shell/canvas_ask.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-57
+core/src/browser/text_field.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 48-57
+docs/superpowers/specs/2026-11-28-answer-from-a-notice-design.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-98
+android/README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11-12,16-17,20,41-42,82-83,130-143,163-167,210-217,230,232-234
+artifacts-kit/tests/kit.test.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8,150-199
+  s_ac0b2d0ed29d1f::t_87acad296896e7 200
+cloud/canvas/src/db/schema.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-225
+crates/lienzo/src/text2.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-922
+android/app/src/main/java/com/arakun/android/ui/Theme.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10,23,84-85
+Cargo.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3,32-40,42,62-64,108-110,112,140-144,160-161,176,178-199,203-208,254-272
+src/canvas/raster.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-821
+src/github/pr/watch.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-308
+src/shell/project_order.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-292
+android/app/src/main/java/com/arakun/android/ui/SignInScreen.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20-24
+cloud/test/setup.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 24-25,37,41
+phone/src/components/session/Entry.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20-21,163-165,169-175,181
+src/shell/sidebar_builder.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2,14-16,18-19,40,92,178-181,276,293-294,302,309,311-312,327-329,332,343-344,346,355-373,381-385,389-390,427,436-437,447-448,451,466-483,486,490,493-494,502
+src/palette/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 40,42,159,166-168,309,411-412,685,712-717,733,774,784,928,1025-1028,1031,1033,1051-1062,1145-1149,1204,1291-1294,1375,1394-1395,1555-1556,1559,1588,1594,1599,1708,1799-1803,1811,1837,1843,1851,1853,1867-1868,1879-1887,2036-2040,2063-2064,2078,2212,2245,2284-2285,2371,2376,2378,2400,2402,2414,2428-2433,2438,2440-2454,2464,2481-2482,2653,2656,2670,2684,2687
+src/shell/documents.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,340-342,409-410,415,672-673,675,694-702,704-705,709-716,720-722,744,756,1005,1125
+android/app/src/test/java/com/arakun/android/ui/SharedArtifactsTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-21
+cloud/admin/src/routes/__root.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16
+cloud/src/cloud_machines.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 306,312,345,356,362,364,370,386,391,394
+artifacts-kit/src/chrome.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 64-81,251-256,263,273-290,299-306,327-368
+core/src/phone/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 51,227,231-240,247-252,487-530,780-787,909,911,1041-1042,1051-1058,1062-1067,1193-1194,1202-1203,1566-1569,1571,1597,1804,1831-1838,1881,1918,1927,1932,1940,1948,1984,1993,1997,2019,2036-2037,2072,2235,2237,2239,2258,2263-2283,2289-2298,2302,2305,2311-2312,2376,2445-2469,2509-2561,3662-3670
+core/src/cloud.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 737-853,1319-1321,1326,1338-1350,1926-2003
+  s_ac0b2d0ed29d1f::t_64dc226b368b93 2004
+cloud/src/access_requests.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4-6,11-12,35-36,42,44,61-70,124-125,354,447,483,496
+.github/workflows/human-approval.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6
+ios/Arakun/Views/ArtifactView.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-127
+src/canvas/sharp.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-880
+src/main.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4-7,9-14,27,29,33,35,53,56,65-66,86,88,129,133,281-283,291-294,322-325,328
+src/shell/settle.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,20,280-320,368-369
+docs/canvas-scenes.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-162
+src/shell/git_actions.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15,22,376-378,384,386,425,428,430,503,506-510,514,516,526,534,583,615,707,709,720,731-734,739,746,776-780,802,804,991-992,1049-1056,1060,1069-1076,1078-1079,1082-1083,1085,1154,1165-1171,1174-1175,1178-1179,1182,1192,1278-1283,1315-1323,1333,1343-1351,1667-1669,1671
+cloud/test/events.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-270
+src/shell/composer/paste.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18,103-110,134-183,185,187,189-206,208-213
+crates/lienzo/src/paint2/background.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-974
+crates/lienzo/src/layout2/fonts.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1387
+crates/lienzo/src/raster/fixed.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-140
+core/src/phone/notify.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 301-352,365-439,610,653-763,790-881
+  s_ac0b2d0ed29d1f::t_69009be9b1bd13 882
+cloud/canvas/test/api.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-419
+src/shell/linear_events.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 23,77,81
+tools/release-notes.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 24
+CLAUDE.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2-40
+crates/lienzo/src/layout2/table.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-542
+phone/public/frame.html
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-20
+cloud/migrations/0028_phone_push.sql
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-22
+crates/lienzo/src/svg/smil.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1461
+phone/src/components/session/transcript.css
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 47
+src/l10n_baseline.txt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-217
+src/survey_dialog.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,18,24,130-131,316,318,378-382,615-618,631-634,687,706,709,726-727,759-767,954,973,999
+android/app/src/main/java/com/arakun/android/ui/AskCards.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 52,57,60,65
+cloud/admin/src/routes/users.$accountId.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 35
+.github/issue-labeler.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18
+crates/lienzo/src/paint2/blur.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-705
+src/artifacts_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-4,12,17-18,24,132-136,138-154,202-346,351-352,360,362,364,369,371-373,384-389,403-404,406-413,441-443,447-449,455,457,462-473,478-482,627,660-665,738-1318,1389-1396,1503-1520,1527,1596-1597,1600-1601,1609-1611,1666-1753
+  s_ac0b2d0ed29d1f::t_e38562be8bd021 1754
+src/extensions_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 32,3425
+phone/src/components/SharedArtifacts.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-64
+src/branches_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 32-33,454-457,472,489-495,652,691,705,713-716,789,885,995,1003-1006,1105,1171,1177-1180,1183,1187,1202,1207,1209-1211,1213,1215,1217,1220-1225,1239,1254,1290,1305-1309,1313-1317,1325-1328,1331,1333,1349-1352,1437-1439,1477,1497,1591-1596,1611,1613,1622,1632,1634,1641,1643,1777-1782,1784,1787,1790-1794,1797,1863,1865-1876,2112-2113,2119,2123-2124,2155
+cloud/admin/src/types.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 70,75,163-165
+src/onboarding.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,10,24,35-36,38-42,46-47,49-74,189-190,193,195,197,199,201,204,212-224,252
+artifacts-kit/src/diagram/graph.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 136-153,173
+  s_ac0b2d0ed29d1f::t_4ee5d1b13bc6bb 135
+src/posthog_view/confirm.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 78,84,94-100,136
+core/src/browser/home.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15,223,229,237,242,262,272,276-277,281-293,296,298,357,440,442,444,470-483
+artifacts-kit/tests/pages.test.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8,278-282
+cloud/canvas/test/helpers.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-48
+core/src/agent/view/footer.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 380,395,400-405,413,455,528,546-574,691-696
+  s_ac0b2d0ed29d1f::t_00195a9b76e754 697-698
+src/a11y_baseline.txt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 64-65
+core/src/linear/uploads.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 157,227,239
+cloud/src/teams.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,32,80,103-104,109-110,242-245,336,342-356,360,367-368,372,374,376-380,400,411,422,511,513-515,543-546,548-550,598,600-603,628,664-665,742-746,773-896,951-952,972,992,994-999,1047-1051,1228-1229,1290-1294,1305-1306,1311,1313-1319,1336-1342,1350,1362,1365,1374-1377,1379-1380,1416-1419,1448-1451,1543-1634
+docs/agents/issue-tracker.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-136
+src/posthog_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 46-47,96,98-117,197,534-536,539-543,545,572,595,597,602-603,605,617,625,643-647,649,678,690-691,721,723,741,855,884,894-905,916,918-921,924-926,935,940,942,962,965-966,968-978,989,1003-1004,1009,1012-1022,1095
+src/phone_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,230,1439
+src/arakun_teams/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1110-1137
+src/keymap.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 280-281,728
+src/profile_dialog.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,61,64,66-67,69,132,134,166,171-172,178,180,188,197-205,210,212,216-220,238,240-247,271,279
+.claude/skills/pick-skill/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-44
+.github/workflows/doc-links.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-30
+src/shell/servers/terms.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,114-121,230,236,291-292
+android/app/src/main/java/com/arakun/android/ui/AccountSheet.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 182,189,230-290
+  s_ac0b2d0ed29d1f::t_7eb91cbf9763b0 291
+cloud/src/transfer.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-372
+core/src/agent/attach.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11-12,15-25,378-379,383,388-566,774-827,829
+  s_ac0b2d0ed29d1f::t_6891c74f87f262 828,830
+core/src/browser/view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,25,27,40,51-53,138-142,175-176,262-263,273,465,523,526,1202-1228,1256,1258-1269,1272-1283,1287-1310,1312-1317,1320-1325,1328,1332-1337,1365,1375-1383,1397-1400,1431,1465-1472,1475-1480,1548-1567,1714-1718,1771-1780,1783-1828,1903-1911,1960,1962,1964,1967,1971
+core/src/linear/events.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 747
+src/shell/rail_pick.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10-11,17,283-288,307-310,312,321,328,330,447,450-463,469,485,506,512,533,539,550,561,571,582-591,602-613
+  s_ac0b2d0ed29d1f::t_9a34a6ec77c686 614-615
+src/shell/subnav.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 23,40,48,114
+src/posthog_view/errors.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16-17,22,31-32,34,40-44,83-87
+android/app/src/main/java/com/arakun/android/AppModel.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16,33,38,149-155,192-198,226-229,310,641-642,704-745,980-989,1002-1005,1007-1014,1054,1103-1130,1369,1413-1417,1437-1441,1464,1523-1528
+artifacts-kit/src/index.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,37-41,46-47
+android/app/src/main/java/com/arakun/android/Telemetry.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 216
+src/shell/pinned.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,374,417,455,457,469-479,490-494,496-502,544,560-561,581
+cloud/machine/sudoers
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2-3
+src/http.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 48-50,62
+cloud/src/phone_push.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-133
+.claude/skills/arakun-artifacts/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3,14-25,53-55,176-181,223-226,238-240
+release-notes/v0.33.0.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-28
+src/posthog_view/lifecycle.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 80
+cloud/test/admin.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2,72-82,198
+src/git_watch.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-528
+src/servers_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17-18,25,255,258,263-266,268,284-285,289,291,293,303,305,307-308,312-317,319-323,325,328-331,339-340,359-360,411,414-418,424,426-429,444-450,461-462,476-478,487-491,493-500,575,577-580,618,653,655-656,952-953,993,995,1018,1022,1029,1057,1059,1093,1099,1107-1109,1128-1134,1141,1162-1166,1183,1191-1195,1215,1232-1241,1246,1262-1272,1293,1304,1311,1334,1363,1394,1424,1427,1429,1436,1438,1444,1447,1449,1522-1528,1585,1596,1610,1612,1628,1671,1674,1677,1679,1723-1726,1763-1767,1783,1808-1812,1817,1819,1822-1827,1845,1866,1868,1870,1879-1888,1891-1900,1904-1914,1939,1941,1954-1955,1961,1995,1997-2000,2028-2032,2047-2048,2051-2057,2059,2066,2087-2091,2100-2108,2114,2116,2126,2128,2130-2136,2140-2143,2146,2149-2152,2156,2180,2182,2188,2243-2246,2274-2277,2303,2328-2330,2335,2339-2348,2352,2361-2365,2374,2381-2387,2395,2494,2501,2512,2523,2537,2542-2546,2548,2552,2569,2574-2581,2586,2600-2604,2614-2622,2635,2647,2660,2687,2691-2692,2713-2714,2721-2722,2735-2741,2751-2757,2775-2779,2783,2790,3055-3062,3068,3072,3076,3079-3080
+android/tools/play-upload.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 36-48,84-87,94
+cloud/artifacts/src/routes/$id.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-76
+crates/lienzo/src/value.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-830
+src/dialogs.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,179,229,249,293,321,324,343,347-364,384-392,510,512,531,539,548,555,563-565,578,596,607-610,617,635-642,646-647,652-656,673-674,685-686,697-699,710-712,721-722,760,762,778,785,794-802,805-812,817-818,999,1010-1013,1015,1023-1027,1038,1043,1053,1069-1076,1127,1174,1190,1192,1198
+src/shell/updates.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10,49-50
+src/canvas/load.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-484
+examples/terminal_demo.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 39
+ios/ArakunKit/Tests/ArakunKitTests/NoticeAskTests.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-100
+.github/workflows/ci.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 135,187,189-194,197-201,281,283,312-319,401,444,449,477-478,502-527
+  s_ac0b2d0ed29d1f::t_daae6e2501dbcf 528
+crates/lienzo/src/raster/edge.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-644
+phone/src/components/session/Views.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,7,130-173
+  s_ac0b2d0ed29d1f::t_70e3777fcd6e71 174-177
+android/app/src/main/java/com/arakun/android/NoticeAnswers.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-232
+core/src/browser/placeholder.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16,18,50,162,169-172,181-183,186,188,190,193,195,198,200,229
+crates/lienzo/src/transform2.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-304
+.greptile/README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-37
+src/github/pilot_setup.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 490
+src/shell/linear_run.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 33,367,574,696-700,708,720
+src/shell/palette.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15,20,237,241,256,289-290,292,295-304,325,334-342,364,375-379,381-389,411-412,421-431,493,542-547,549-550,614,616,627-629,720-724,732-734,758-771,773,787-788,810,879,896-898,900,914,923-926,942,968-975,997-1004,1012,1065-1069,1071-1072,1115-1121,1126,1130-1132,1136,1164,1182,1190,1196,1211,1213,1216-1227,1234,1236,1242,1244,1250,1252,1258,1260,1266,1268,1274,1276,1282,1284,1290,1292,1298,1300,1306,1308,1314,1316,1323,1325,1331,1333,1336-1344,1349-1350,1352-1353,1359,1361,1367,1369,1375,1377,1383,1385,1391,1393,1399,1405,1412,1414,1417,1423,1425,1431,1433,1439,1441,1447,1449,1455,1457,1463,1465,1471,1473,1479,1481,1487,1489,1495,1497,1503,1509,1541,1551-1552,1557,1563-1569,1571-1572,1631,1633-1637,1669-1676,1691,1697,1920,1948-1949,1998,2000,2018-2020,2036,2049,2083,2088-2089,2092-2097,2157,2160-2162,2165,2180,2232,2255,2260,2262,2275,2301-2311,2324-2325,2329-2330,2336,2342,2344,2346,2355,2357,2359,2364,2370
+tools/bench/tasks/debug-crash/check/test_hidden.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17
+ios/Arakun/Push.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 29-31,88,91-100
+cloud/src/cloud_meter.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 181-185,188
+src/cloudflare_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 28,2828
+src/shell/project_icon.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,174,208,231,257-258,261-262,265,279,303,310-319,324,336-342,345-351
+core/src/l10n.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-683
+cloud/src/teams-router.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,20,29,34-38,74-99,120,124-125,140-141
+cloud/LICENSE
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-7
+phone/src/lib/account.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,103-104
+src/shell/servers/artifacts.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-366
+src/palette/pins.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2,4,22-77,109-130,177,185,193,201,229,312-345
+  s_ac0b2d0ed29d1f::t_d8f89ca57e2388 346
+src/extensions_view/widgets.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,592
+src/shell/new_dialog.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,130,271-276,284,314-315,334,343-344,361
+android/kit/src/main/kotlin/com/arakun/kit/Models.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 114-119,150,250-258,260-269,288-289,296,317-324,494-537
+  s_ac0b2d0ed29d1f::t_f7b2cea6620893 538
+core/src/housekeep.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-8,47-88,176-236
+  s_ac0b2d0ed29d1f::t_b161ea805accca 237
+crates/lienzo/src/paint.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-980
+src/app_menu.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,46,48,50-52,54,59,61-63,65-66,68,72-73,81,84-91,96,98,100-105,107-109,115,118-119,125,127-130
+android/gradle/libs.versions.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,33
+.claude/skills/bench/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 46-47,51
+cloud/artifacts/package.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-37
+src/posthog_view/people.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 52,364,366,368,382,384,392-395,398-401,462-465,467,470-474,493,495,530,533,535,538,541,545-548,579-588,595,599,605,630-633,662,670,679-683,692,698,700,711,714,719-722,730-731,736-740,749-750,777-783,791-793,820,866,871,879,915,938,944
+src/shell/island.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 22,76,119,176,285-288,290,292,400,686-690,694,699,706,732-734,737-739,846,852,1017
+phone/src/components/session/Composer.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9
+cloud/README.md
+  s_ac0b2d0ed29d1f::t_847bfd14e91654 891-892
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12-13,29,53-54,67-72,96-97,100,102-103,109-110,113-117,138-145,464-470,533-634,765-770,788-789,830-832,890,1032-1118,1144-1146,1202-1209,1370-1380,1695,1704-1709,1732-1733,1753,1755-1757,1779-1782
+  s_ac0b2d0ed29d1f::t_13832cf6ae8bb0 1783
+src/artifacts/server.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18
+android/CLAUDE.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+cloud/canvas/test/auth.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-99
+cloud/src/push.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 44-46,57,71-116,180,203,252,262
+.github/workflows/ios-release.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 26-28,137-147,180-187
+  s_ac0b2d0ed29d1f::t_b4d8c0880a9309 188
+GLOSSARY.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-79
+src/shell/doop.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8,15,48-49
+cloud/canvas/test/fixtures/doop-small/frames/frameAAAA1.html
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-4
+core/src/linear/pr.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 95
+tools/product-shots.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 63
+docs/canvas.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-134
+src/canvas/client.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1225
+cloud/canvas/src/canvas-do.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-771
+cloud/canvas/test/fixtures/doop-small/frames/frameBBBB2.html
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-4
+crates/lienzo/src/paint2/rect.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-289
+src/git_dialogs.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,83,165-169,173-177,191-193,195-200,261-266,268-272,274,276-278,296,298-299,327,365,465,602,607,616-617,619-620,627,752-756,766-770,784-787,789-791,817,840,842,854-858,861-863,869,878,880,882,884-885,898-899,944,946,951,970-977,981-982,988,996,1216,1218
+crates/lienzo/src/layout2/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1351
+core/src/linear/env.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,11,74,88
+core/src/agent/view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 41,46,59,406-407,557,1755-1757,1909,1956,1996,2262-2272,3300
+cloud/canvas/test/model.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-367
+src/github/pr/actions.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 243-257,267-268,282-285,439-462,699-720
+  s_ac0b2d0ed29d1f::t_94f947daeb8373 721
+core/src/agent/view/anim.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 147
+phone/src/routes/session.pics.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12
+src/linear_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 33,717
+src/shell/session_tree/keys.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,48,54,95-98,112-118,144,213-217,219,221
+core/src/linear/runs.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 151-154,222,361,853,889
+crates/lienzo/src/raster/path.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-656
+src/shell/cloudflare.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,20-25,63-64,74-75,78-79,82-83,88-94,113-114,124,126
+artifacts-kit/src/chart/colors.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 19-24,26-27
+cloud/canvas/test/fixtures/doop-small/frames/frameCCCC3.html
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-3
+.claude/skills/pick-skill/router.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-42
+examples/acp_probe.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 471
+crates/lienzo/README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-25
+src/arakun_teams/api.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-7,13,72-73,87,258-270,364-371,434-436,549-550,555-568,652,655,697-703,705,710-717,719-720,761-766,791-793,799-812,915-935,951-975
+  s_ac0b2d0ed29d1f::t_e639efced1e883 976
+src/posthog_view/ask.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 19,94-97,111-115,136,138,151,162-166,178-179,183
+src/shell/composer/secret.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,286,291-293,339,348,358
+src/canvas/element.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1300
+.claude/hooks/block-shared-hazards.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-96
+ios/Arakun/Views/EntryView.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 182,187-196,262-281
+  s_ac0b2d0ed29d1f::t_9a242f966752aa 282
+src/a11y_lint.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 34,486,526
+src/runs_view/detail.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20,65,110,121,136,138,142-149,155,157,169,184-194,198,250,257,270-271,275,279-290,292-295,300-306,316-319,333-336,345,355,386,397,401,406-410,422,453,465,470-473,477,500,508,531-538,548-550,552,577-580,584,588,609,641,643,767-778,847,863,885-888,911,940,951-959,1009,1026,1043-1044,1070-1071,1075-1076,1080-1081,1085-1086,1093,1165-1172,1178-1179,1289-1300,1307-1311,1362-1366,1431-1441,1444,1503-1504,1587-1588,1619,1631,1633-1636,1665,1667-1669,1762,1764,1777-1781
+.gitignore
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10-12
+cloud/artifacts/src/routes/__root.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-42
+src/notices.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 479,482
+cloud/src/index.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16,22,28-31,40-58
+core/src/agent/claude_ext.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 22,71-105,2013-2044
+  s_ac0b2d0ed29d1f::t_173affbb990711 2045
+phone/src/lib/reply.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-102
+src/canvas/scene.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-210
+src/shell/composer/completion.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,232,234-235,237,266
+tools/setup-dev.ps1
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 376,379,386-387
+phone/src/lib/model.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 23-24,60-63,131-148,174-175,229-234,291-300,321,343,361-368,392-397
+src/posthog_view/flag_edit.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 30-36,39-45,65,68,72,78,186-187,209,218,229-242,245,247-255,258,260,268-272,284-288
+core/src/phone/relay.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 25,42,173-207,234,255-258,436-442,608-610,625,628-629,641-650,658-660,674,682,693,697,713,719,726-732,737-738,747,756-758,781,786,807,832,846-850,852,869,874,981,1084,1087-1089,1114,1181-1241,1298-1305,1364,1375,1378,1387,1415-1417,1420-1423,1433-1438,1441-1445,1447-1451,1483,1498-1503,1520,1533-1535,1593-1604,2126-2138
+  s_ac0b2d0ed29d1f::t_673a0ec88df379 2139
+phone/src/components/SharedArtifacts.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-143
+src/arakun_teams/store.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,384-387,413-426,1223,1257-1271
+cloud/artifacts/src/main.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-27
+src/posthog_view/scope.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-7,10,12,32,38,46-47,50,89-92,96-99,102,105,117,127,143
+core/src/widget/store.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,18,46,48-59,85,91-95,120-132,198,217,221,245,252-257,261,267,281,287,295,299,304,325,329,362,377,379,392,426-438,445,452,460-462,478,481,485,510,512,528-530,540
+cloud/test/teams.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7,191-193,329
+cloud/canvas/src/ops.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-195
+cloud/admin/worker/proxy.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14
+src/canvas_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-3361
+core/src/browser/client.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 163-164,195,391,403,550-578,582,586-589,1226,1303,1340
+src/artifacts/ask.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 59-77,79-81,85,87,96,98-99,152,164,168-180
+cloud/artifacts/src/vite-env.d.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2
+docs/adr/0004-arb-and-poeditor.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-86
+.github/release.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10
+android/app/src/main/AndroidManifest.xml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 49-53
+cloud/artifacts/src/styles/app.css
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-120
+src/shell/menus.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,61,99-107,130,241,244,372,554,563,578,605,623,630-638,643,645,648,654-664,691-696,698-701,705,776,778,786-789,796,806,857,865,868,1088,1282,1284-1286,1312-1317,1325,1341-1346,1349-1350,1356,1359,1368,1382,1393-1415,1420,1429-1462,1498-1507,1513,1533,1555-1563,1573-1574,1580-1584,1595,1623,1632-1639,1641-1659,1672,1690,1692,1718-1719,1722,1725-1727,1729,1731-1746,1749-1750,1756,1764,1766,1786-1794,1835-1836,1840,1856-1866
+examples/browser_demo.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 112,237
+src/shell/servers/files.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,18-20,24,90,133
+docs/storage-and-env.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 24-25,62,69,113,157-164,174,176-177,197,201,230,242-246,249,251,283,290-291
+core/src/l10n/message.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-626
+src/shell/servers/account.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18,238,495-497
+cloud/src/artifact_shares.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-231
+src/canvas_view/inline.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-174
+.github/workflows/cloud-deploy.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4-7,101,228,336-363
+  s_ac0b2d0ed29d1f::t_4cf880c55becf5 364-367
+cloud/src/admin_log.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9-11,13-14,31-33,75-76,78-80,83,87,92-208
+src/github_view/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 41,2780
+src/palette/preview.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,17,24,44-49,64,81,129-133,136,141,146,160,166,171,174,218-221,227,232,243,249,255-258,278-281,301-315,318,334,366,371-374,381,384-387,390,403,418-419,429,431,438-442,446-449,463,466-467,469-472,475-482,486-487,499-500,503,507-510,512-521,547,552-561,581,587,589,592,602-606,621,626-632,634,636-638,647-655,668-670,678-679,681-685,688,695-703,708-710,713,718-720,723-724,727-732,735-736,749-752,754-757,760-762,764-767,770-773,775-778,781-787,791,793,798,802-803,805,810-813,816-817,819,821,825,829-838,840,849-853,872
+crates/lienzo/examples/animbench.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-108
+src/shell/panel.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,77,79-81,87-92,119,171,183,221-225,233,236,267-269,373,378,443,449,476,478,505-512,519-520,575,583-585,620,622-624
+src/memory_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,402
+.claude/skills/arakun-artifacts/reference.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 60
+crates/lienzo/src/layout.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1102
+core/src/agent/secret.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1674-1675,1678-1680
+release-notes/v0.31.0.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-63
+src/shell/headless.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18,227,260,286,290,294
+cloud/machine/run
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,9-10,14-19,22,24-30
+core/src/browser/a11y.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-884
+crates/lienzo/src/ua.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-345
+docs/superpowers/specs/2026-11-28-artifacts-tab-design.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 47-49
+cloud/artifacts/test/worker.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-132
+crates/lienzo/src/text.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-360
+.github/workflows/release.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1193-1195,1200-1201
+crates/lienzo/src/layout2/grid.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1083
+src/shell/panes.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,174,416,611,613,618,851,853,872-879,881-892,894-906,908,913-914,916-925,927-935,937-978,980,982-984
+android/kit/src/main/kotlin/com/arakun/kit/Account.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-4,167-190,369-387,437,528-538
+  s_ac0b2d0ed29d1f::t_aa2c93eaa7e17a 539-541
+cloud/machine/as-agent
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-4,10-12,15-19,21,31-32,34-41,69-72
+crates/lienzo/src/paint2/text.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-373
+.claude/skills/triage-ci/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 23-24
+.github/labels.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 58-59
+crates/lienzo/src/inline.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-309
+ios/ArakunKit/Tests/ArakunKitTests/ModelTests.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 56-77,181-254
+  s_ac0b2d0ed29d1f::t_9fb4d936c8691c 255
+cloud/test/artifact_shares.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-221
+src/sheet.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10-11,57-61,129
+src/shell/sessions.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 22,125-127,558-559,561-562,594,631-635,782,876-882,893,900-930,1011,1091,1152,1166,1169,1559,1926,2056,2063,2250,2303,2346-2353,2361-2362,2668,2693,2695,2698,2700,2702,2712,2716,2803,3010,3227
+src/words_lint.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7-8,183-193
+  s_ac0b2d0ed29d1f::t_cd10e814d19085 194-195
+tools/check-doc-links.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-228
+ios/Arakun/Views/MachinesView.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20,28-32,158-226
+  s_ac0b2d0ed29d1f::t_754cee30109368 227-228
+cloud/canvas/test/setup.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-13
+crates/lienzo/src/layout2/tree.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-912
+.qlty/.gitignore
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-7
+cloud/canvas/src/protocol.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-74
+.gitattributes
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-7
+ios/ArakunKit/Sources/ArakunKit/WebPush.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 111-112,114-115,122,140-141
+src/l10n_lint.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-578
+src/shell/drag.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20-21,76,95,122,182,411,481,507,511,517,534,536,539,601,607-608,621-622,628
+src/ci/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 367-407,1018-1020,1151-1157,1229,1305,1308-1313,1326-1328,1733-1753
+  s_ac0b2d0ed29d1f::t_6f43d70a56e785 1754
+cloud/artifacts/wrangler.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-42
+core/src/linear/task.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 34-40,52-54,57-70,73,78-80,88-90,96,105-107,110,115-117,119-121,187-189,213-218,237,249-251,256,324-325,368-372,374-375,379-384,616-644,701-731
+crates/lienzo/src/svg/path.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-893
+docs/server.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20-23,166-168,205,273-276
+cloud/test/clients.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 243-252
+android/kit/src/main/kotlin/com/arakun/kit/RelayLink.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 48-49,117,357,359-362
+cloud/canvas/src/assets.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-102
+crates/lienzo/src/png.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-167
+android/app/src/main/java/com/arakun/android/ui/ArtifactScreen.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-141
+core/src/phone/host.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 40-59,71-78,228-254,257-283,333-350
+  s_ac0b2d0ed29d1f::t_8362a90333a196 351
+examples/native_demo.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 451
+src/cleanup.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 349-352,373-375
+src/island_host/desktop.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 23
+src/widget_blocks.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 181
+core/src/cli.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 83-85,332-333
+crates/lienzo/examples/editbench.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-167
+cloud/canvas/migrations/meta/0000_snapshot.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-982
+core/src/linear/follow.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 872
+.claude/skills/arakun-artifacts/scenes.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 99-102
+cloud/canvas/README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-157
+src/shell/survey_card.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18
+src/posthog_view/flags.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16-17,22,30
+src/palette/rules.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13-14,48-60,108-110,112-118,236-250,259,264-266,278,284,287-288,291-293,304,308-309,311,347-351,359,374,388,407,411,433,450-453,465-477,485-499,501-504,524-525,545,547,571,637,666,701,1026,1032,1034,1045,1059,1069,1074-1080,1083-1086,1091,1108-1112,1116,1229
+.qlty/configs/.shellcheckrc
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+core/src/agent/rpc.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 154,403-406
+  s_ac0b2d0ed29d1f::t_08a214370ee7ae 407-408
+locales/en.arb
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-11267
+.claude/skills/ui-change/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 26,41,50,72-75,78,81,126
+ios/AGENTS.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-24
+cloud/package.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 19-21
+phone/src/lib/model.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-4,39-59,182-197
+src/shell/extensions.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,17-22
+core/src/browser/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18-25,213
+cloud/test/admin_log.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2,4-6,221-299
+  s_ac0b2d0ed29d1f::t_ff28b9b5b70975 300
+cloud/canvas/migrations/meta/_journal.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-13
+core/src/server/daemon/linear_run.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 40,274-278,343,619-620,624-628,790-798,1661-1664
+  s_ac0b2d0ed29d1f::t_233470b1a00b03 1665-1666
+src/shell/linear_review.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-236
+crates/lienzo/src/raster/blit.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-132
+cloud/src/admin_lists.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,120
+src/model.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 71,77,86,91,293-295,348,804-817,2202-2220
+  s_ac0b2d0ed29d1f::t_0153bc88720022 2221-2222
+src/palette/todos.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 89,111-115,133-136
+android/kit/src/main/kotlin/com/arakun/kit/NoticeAnswer.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-164
+core/src/env_flag.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-112
+docs/agents/triage-labels.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-23
+phone/src/components/session/Views.css
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9-11
+core/Cargo.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,20,59,65-67
+cloud/admin/src/components/ActivityList.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 44-49
+phone/src/routes/session.subagents.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9
+src/branches.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,135,137-144,459-461,488,531-532,641-642
+src/palette/actions.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,14,21,23,33,38,46,49,62,70-73,75,81-87,92,95,110,112,123,125,130,135,137,145,152,154,161,164-170,174,183-186,188,198,204-207,209,214-217,221-225,260,262-263,269-271,295,306,321-322,326
+src/palette/answer.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14-15,22,92,98,113,119,151-154,277-280,299,348,381-385,399,403,409,414,447,459,487,503,515,530,583-585
+src/branch_history.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,308-316,318,324-333
+crates/lienzo/src/layout2/unit.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-363
+cloud/test/transfer.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-160
+src/canvas/model.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1535
+src/palette/clip.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4-5,30,32-33,108-109,112-113,115-116,118-123,131-136,143-148,151-152,156
+src/shell/session_tree.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,68,70-74,143,171-180,226-227,251-252,408,424,463-468,870,878,880,892-896,898-904,907-911,913-919,934,940,961,969,971,982,993,1003-1007,1015,1017,1020,1023,1028,1060,1161,1174,1214,1219,1247,1275-1278,1351,1376,1388-1391,1425,1468,1486-1488,1491,1503,1632-1634,1647,1649-1654,1864,1978,1980-1987,1989-1991
+android/app/src/main/java/com/arakun/android/Demo.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8,20-21,23,33,50-57
+  s_ac0b2d0ed29d1f::t_9874e7c86d40b6 58-59
+crates/lienzo/src/paint2/gradient.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-950
+cloud/artifacts/tsconfig.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-18
+crates/lienzo/src/layout2/flex.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-838
+src/shell/notes.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16-17,126,179,181,200,212,250,263-266
+core/src/artifact/kit.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-24
+cloud/artifacts/vitest.config.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-19
+phone/src/lib/link.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 271-280
+core/src/widget/state.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,18,26-29,31-33,98-99,170,172-175,189,210-211,213-218,222,228-231,330-333,343,359
+src/servers/balance.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 36-37,39-42
+cloud/vitest.config.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 66,72-74
+src/shell/arrange.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2-4,6,9,18-20,30-31,55-57,59-80,111,165,201,204-210,270,275-280,288,290-291,319-320,324,330,333,340-342,348,353,374
+src/canvas/exact.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-421
+cloud/canvas/.gitignore
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-6
+cloud/test/util.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3,24-55
+  s_ac0b2d0ed29d1f::t_eb44f52f01272c 56
+cloud/artifacts/src/routes/index.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-22
+core/src/linear/review.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-233
+core/src/server.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 27,110-112,254,397-399,755-759
+src/control.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 337-338,360-373,379-383,572-577,642-651,689,713-716,1552,2518
+core/src/agent/workers_ai.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1927
+docs/building.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 19,24,28-29
+  s_ac0b2d0ed29d1f::t_e5ad526d3d9bc7 30
+src/dev.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-7,24-25,56,315-316,326-348,350-351,359-360,377,408-412,465-466,540-546,559,843,1168-1291
+  s_ac0b2d0ed29d1f::t_69d746e7a75d69 1292
+src/runs_view/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 22-23,92,94-97,379,389-394,414-420,423,425,446,452,476,479-480,484-485,490,544-547,569,576,727,742,860,887
+core/src/widget/sandbox.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 27,186,211-213,230-236,248-249,272,289,292,322,324,326,391,399,414,432,461,470-476,482,492-494,499,508,522-526,528,542-544,579,582,586,592,601,609,640
+core/src/redact.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 26
+crates/lienzo/src/paint2/border.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-357
+src/shell/commands.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,30,76,122,130,142,154,158,166,170,174,190,193,197-200,212,223,226,232,239,255,261,268,283,293,322-325,333,349,363,373,383,392,403,415,426,459,478,483,493,496,506,510,520,594,627,632,652,660,680,748,752,761,765,828-831,839,848
+core/src/artifact/export.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1020
+phone/src/routes/crashed.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-20
+core/src/platform.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1272-1345,2437-2492
+  s_ac0b2d0ed29d1f::t_dd8cfbec4341e8 2493
+cloud/canvas/test/import.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-301
+core/src/server/daemon.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 802-805,929-954,987-988,990-992,1003,1008,1422-1423,1435,3616-3660,3991-3998,4586-4588,4613-4616,4621-4624,4730,4842-4885,6271-6308,6615-6616,6624,7742,7756,7946-7947,8031
+crates/lienzo/src/paint2/dash.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-671
+docs/browser.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 28-37
+phone/src/router.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,29,76-77,148-149,152-153
+src/canvas/guide.txt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-95
+src/canvas/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-107
+cloud/admin/package.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 35-37
+core/src/agent/chart.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2010-2018,2020-2022,2024,2086-2112
+  s_ac0b2d0ed29d1f::t_a92fc92c47db40 2113-2114
+ios/Arakun/Views/InboxView.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20
+src/posthog_view/accounts.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7,15-20,97-101,126-132,134,141-145,154-166,172,177-185,192-202,213,215-218,258-264
+src/shell/session_tree/folded.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,201-202,208,216,311,324,344,348
+android/kit/src/test/kotlin/com/arakun/kit/WebPushTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 85-117
+  s_ac0b2d0ed29d1f::t_7660d99efe0af5 84
+src/github/pr/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,29-31
+cloud/admin/src/routes/artifacts.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-96
+artifacts-kit/src/diagram/index.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11-12,586
+cloud/canvas/drizzle.config.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-10
+src/shell/linear_follow.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 127-129,132,138-141,148-150,185,187-188,193,276,369-370,374,377-389
+crates/lienzo/fonts/OFL.txt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-107
+cloud/canvas/biome.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-42
+cloud/artifacts/worker/env.d.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-13
+cloud/artifacts/src/routeTree.gen.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-77
+core/src/github/prompts.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 107-153
+crates/lienzo/Cargo.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-58
+src/shell/titlebar.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,46,48,69-70,72-73,104-108,126-127,129-130,200,392,603,611,627,629,680-681,686-688,690-694,865,877,899,906,964-967
+cloud/wrangler.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5-6,61-63,80,139-141,189-205,212-217,258-261,265,365-378,383-386,420-423,444
+  s_ac0b2d0ed29d1f::t_33c3641cf603b9 81-82
+src/update.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 173,176
+cloud/admin/src/routes/artifacts.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-14
+cloud/artifacts/worker/index.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-130
+server/Cargo.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13
+ios/tools/revoke-ci-certificates.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-147
+crates/lienzo/src/raster/geometry.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1019
+tools/brand-logo.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 63-64
+tools/setup-dev.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 97,102,106,413,465,471-472
+src/shell/browsers.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,70,193
+src/runs_view/graph.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21-22,95,114-115,120,132-133,261,293,300,331-343,380-384,411,479-483,487,489,498,500,504,506,509,511-516,519,521,524,526,529,531,535,537-542,618,621-624,630-635,638,728,741,744,754-755,775,784,786,850-854,884-886
+core/src/ui/kit.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 433,449,453,2162-2166,2178
+crates/lienzo/src/paint2/solid.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-390
+src/canvas/scene_engine/script.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-711
+.qlty/configs/.hadolint.yaml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2
+core/src/linear/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20,32-33,54,57,81-83,87,120-125,137-139
+release-notes/v0.32.0.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-15
+docs/shortcuts.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 154-155
+ios/Arakun/NoticeAnswers.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-193
+src/shell/dock.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,103,114-117,119,141-145,162,571-577,665,701,753,773-775,787,795,816,836
+cloud/src/webpush.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-50
+android/kit/src/test/kotlin/com/arakun/kit/RelayLinkTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 60-61
+core/src/artifact/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-381
+ios/Arakun/AppModel.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 24-44,85-89,125-129,141-144,171-173,419,555-596,699,748-750,889-900,905-914,965-998,1282-1299,1464-1472,1499,1509,1525-1532
+  s_ac0b2d0ed29d1f::t_e9e5444d832272 1533
+core/src/linear/delegation.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11-12,109
+crates/lienzo/src/paint2/shadow.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-696
+core/src/browser/favicons.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 272,275,281
+docs/adr/0002-new-teams-start-on-the-membership-log.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-12
+cloud/canvas/package.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-36
+cloud/admin/src/routeTree.gen.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,32-36,71,82,94,107,118,129,141,166-172,221
+.github/workflows/reviewers.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-4,6,11,13-14,19-22,43-45,48-49,52-56,59-63,100,108-109,126-127,146,148-151,153,206,208,232,235,255,279,282,307,313,326,329,339,345-346,361,365,368,374
+core/src/clone_source.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 206-208,212-221,348-357
+  s_ac0b2d0ed29d1f::t_b86930ba2d0c33 358-359
+crates/lienzo/src/embed/source.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1107
+core/src/agent/acp.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 490-493,496,498
+lefthook.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 35-41,62-67
+docs/features.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 40,130-131,137-141,242-251,272-275,421-431,460-462,541-545,564-576,598-616,816-835,941,997-999,1039-1046,1053-1065,1067-1072,1081-1083,1309-1318,1340-1343,1350-1352,1375-1391,1396-1397,1399-1402
+src/shell/running.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7,178,180,229-230,245,252-255,294-299,329,342,350-351,353-354
+cloud/canvas/test/fixtures/doop-small/canvas.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-35
+tools/bench/bench.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 732-734,763,913-915,950,961-963
+cloud/canvas/test/assets.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-89
+src/shell/composer/coach.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18,185,187-193,316,337,360,391-401,404,416,419,423,439-443,451-455,463-466,473-478,485,487-488,491,495-498,500,502-506,510-513,517-524,925,1010,1045,1092,1098-1102,1116-1122,1128,1151,1189-1196,1202,1204-1210,1214,1217,1219,1223-1228,1251,1274-1278,1282,1291-1295,1305,1310,1315,1320,1325,1377-1381,1386-1389,1397,1412,1422-1427,1480-1484,1570-1574,1627,1650,1706-1710,1724-1727,1754,1780,1796,1801-1805,1811,1822-1835,1845-1847,1854,1863,1881,1896-1900,1903-1907,1958,1960,1962,1965-1977,1989,2012,2024,2033,2048
+src/shell/servers.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 41,44,295-296,349,363,373-375,396,661,932,1241,1462-1464,1466,1480,1503,1666,1699-1700,1703,1706-1707,1720,1809,1857-1863,2028,2036,2076-2081,2131,2282,2311,2315,2319,2501-2506,2524,2528,2543,2556,2592,2595,2607-2608,2625,2640,2652,2887,2889,2892-2894,2933,3000-3001,3035-3036,3117,3120,3152,3183,3193,3287,3289,3317,3323,3386,3392-3393,3397-3398,3409-3413,3432,3440-3442,3546,3634,3649,3652,3677-3678,3698-3699,3713-3714,3734-3735,3913-3918,4003,4131,4133-4135,4216
+cloud/canvas/migrations/0000_init.sql
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-153
+core/src/widget/local.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,101-104,107,109,113,120,122,148-155,237-239,246,259
+src/shell/servers/mirror.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,72-73,86,134,151-152,191-192,201
+ios/Arakun/Views/SessionView.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20-26,29-33,52-53,56,95,97-104,110,147-150,158-192,224-240
+  s_ac0b2d0ed29d1f::t_3ab30d7ec548c1 241-243
+crates/lienzo/src/paint2/stroke.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1694
+cloud/src/cloud_machine.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 39-46,58,63,88-91,217-321,621,639-647,649-656,659-660,685-706,762-765,768,771,774,783,792,805,845-846,881-884
+  s_ac0b2d0ed29d1f::t_1cb4f2df49cd0d 885
+crates/lienzo/src/raster/builder.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-193
+ios/Notifications/NotificationService.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10-12,28-103
+phone/src/components/SharedArtifacts.css
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-6
+docs/agents/cross-model.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-7
+core/src/phone/tailscale.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13-14,93,108,118-124,146
+phone/src/routes/session.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,15,43-87
+core/src/server/files.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2-4,12-13,16,64-99,147-163,165
+  s_ac0b2d0ed29d1f::t_e79ae8d0d47c3c 164,166
+crates/lienzo/src/paint2/decode.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-388
+.claude/hooks/block-shared-hazards.test.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-67
+docs/adr/0001-the-workers-ai-agent-is-in-every-build.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-29
+phone/src/lib/artifacts.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-96
+phone/src/lib/reply.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-134
+.github/actions/gpui-libs/action.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15-16,29
+release-notes/v0.34.0.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-30
+src/arakun_teams/testdata/vectors.mjs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10-13,18,91-141,183,214
+src/canvas_view/zoom.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-205
+src/headless.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1685,2431
+android/app/src/main/java/com/arakun/android/ui/SessionScreen.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 49,54-55,59,68,71-100,105-117,131-138,158-161,171,189-191,193-196,239-240,320-321,338-339,382
+crates/lienzo/src/paint2/rrect.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-586
+src/shell/posthog.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7,14-19
+cloud/test/phone_push.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-245
+android/app/src/main/java/com/arakun/android/ui/MachinesScreen.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-5,25,28,33,38-40,43,52,67-68,142-144,180-269
+  s_ac0b2d0ed29d1f::t_bd9e170eb654b3 270
+src/shell/tab_views.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,16,25,35,37,47,59,65,67,77,79,87,92,98,129,146-162,183,185,195,207,209,219
+core/src/browser/loader.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 54,74,78,81,84-87,89,183,193,206,219,230,245,248,255,284
+src/posthog_view/events.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 73-76,431-437,466,481,488-493,503,536-542,548,614-618,672-676,733-741,746-752,757,764,789-793,829-830,840-857,943,945-948,963,965,989,1027,1029-1034,1040,1042-1045,1071,1161,1163,1178,1193,1207,1211,1237,1256,1262
+android/kit/src/test/kotlin/com/arakun/kit/NoticeAnswerTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-144
+crates/lienzo/src/raster/aaa.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1849
+src/shell/composer/view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6,134-142,179,182,229,243,327-331,402-406,438-440,470,500,687,724,737,744,749,791,810,837-839
+src/shell/rail_blocks.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9-10,38,40-43,46-47,52,54-63,104,106,113,126-129,214,331,333,342,392,395-396,398-401,412-415,448,456-460,466,491,517,521-522,540,550,567-568,573-578,587,613,648,650-655,657-659,667,694,713-714,722-723,749-750,824-830,846,948-950,958,985,989-995,1022,1024,1071,1089-1090,1092,1136,1287-1292,1336,1344-1360,1373,1393,1431,1462,1472,1485,1491
+crates/lienzo/src/paint2/icc.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-269
+src/telemetry.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 115-118
+cloud/machine/Dockerfile
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11-12,31,39-40,49-50,52-54,67-68,84-85,92
+crates/lienzo/src/paint2/shape.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-262
+cloud/canvas/test/env.d.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-6
+src/shell/limits.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16,74,97-98,103-104,117,119,131,134,137,140,169-176,182
+cloud/artifacts/src/styles/tokens.css
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-66
+core/src/agent/launch.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 397,731
+.greptile/files.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-47
+core/src/agent/view/tool_rows.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 598-603,606
+ios/ArakunKit/Tests/ArakunKitTests/AccountTests.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 100-147
+src/arakun_teams/testdata/vectors.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 84-125
+.github/labeler.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10,20
+cloud/canvas/src/env.d.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-30
+cloud/admin/src/components/AccessRequests.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-4,24,27
+src/shell/session_actions.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,44,80,82,115,128,178-185,187,189-194,197,220-224,229,238-248,251-259,367,375,429,439-443,465-469,487-494,496-497,502,576-585,588-592,594-600,607,609,622-632,634-638,641-646,650-659
+android/app/src/main/java/com/arakun/android/ui/Entries.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 26,38,205-208,211-232
+android/app/src/main/java/com/arakun/android/ui/Pictures.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 57
+android/app/src/test/java/com/arakun/android/SettingsTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3
+cloud/artifacts/index.html
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-14
+cloud/canvas/test/fixtures/doop-small/assets/0a1b2c3d4e5f6071.svg
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2
+phone/public/sw.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10,24,32-33,66-93,96-102,115-195
+src/extensions_view/market.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18,913,1821-1880,2013,2776-2880,3408-3457
+tools/install.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 22-23,67,76-80,150
+android/kit/src/main/kotlin/com/arakun/kit/WebPush.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 247-248,257-304
+src/canvas/scene_engine/colors.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-91
+android/kit/src/test/kotlin/com/arakun/kit/FakeComputer.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-100
+cloud/CLAUDE.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+.claude/settings.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14-24,26-37
+artifacts-kit/src/scene/index.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11-12,39,189,397,522
+deny.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 56-60
+src/github/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1064,1634-1638
+src/palette/tips.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5-6,12-13,22,38-48,51-52,60-61,69-70,76-77,79,82-88,93-98,126,128-132,136,140,144-149,153-157
+.greptile/config.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-275
+core/src/widget/manifest.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,13-14,140,143,147,150-155,158,162-167,170,185,192,196,198,201-206,210,215,218,223-228,232,255,258-261,265-271,275,279-280,285-286,291-292,302-311,339,343-351,357,363-370,374-376,385-386,394-401,403,422-431,438-439,444-446,457-462,469,471-472,492,498-499,501,504,507,519,526,533-534,536,542,548,551,565,590,597-603,607
+src/palette/item.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10,51,53-55,78-79,158,160-169
+src/posthog_view/detail.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,62,100,109-115,118,120,128,140,146,148,152-157,159,162-170,177,189,191,199,217,230
+core/src/phone/push.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 37-38,46,53,57,60,62-74,81-93,363,596,608,612,621,636-653,657,663-675
+  s_ac0b2d0ed29d1f::t_bdc32728dbe7cd 676-677
+artifacts-kit/src/host.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 64-65
+docs/agents/domain.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-36
+ios/README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,14-15,18,42-43,77-80,94-98,154-155,157-161,176-178,204-218
+  s_ac0b2d0ed29d1f::t_4857cd39b6f304 219
+src/arakun_teams/hub.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,28,35,37-39,103-105,533-535,546-606,657-659,684-685,699-717,724-740,760-811,860,870,876-882,1013-1019,1109,1215,1256-1258,1266-1269,1358-1362,1366-1368,1385-1394,1396-1397,1407,1410,1414-1420,1422-1423,1425-1439,1445-1448,1453-1539,1601,1625,1636-1646,1703-1715,1781-1788,1808,1899-1905,2426-2427,2441-2448,2482-2492,2581-2582,2584,2594-2603,2642-2643,2645-2648,2651-2655,2691,2696-2707,2871-3021,3065-3085,3101-3102,3123-3125,3147-3152,3943-3949,3951,3954-3958,3963-3966,3980-3986,3988-3999,4013,4021-4025,4030,4045-4068,4070,4073,4076-4077,4085,4090-4100,4325-4335,4643-4647,4650,4669,4681-4698,4729-4735,4810-4817,5024-5027,5030,5032-5034,5104-5122,5144,5147-5159,5171-5181,5187-5188,5255-5256,5378-5417,5445,5479,6164,6169,6183-6224,6230,6580-6581,6603,6617-6618,6620-6628,6665-6671,6678-6690,6692-6696,6699-6708,6718-6747,6823-6838,6922,6961-6970,6975-6981,7015,7165,7186-7249
+crates/lienzo/src/paint2/layerize.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-420
+src/shell/active.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7,19,21-22,142,154,156,227,229-234
+cloud/canvas/vitest.config.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-40
+core/src/phone/wire.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 165,167-168,180-181,222-223,369-387,1314,1316,1319-1320,1978-2037
+  s_ac0b2d0ed29d1f::t_f4deb538fc900a 2038-2039
+artifacts-kit/src/looks.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7-18,20-25,27-43,46-51,53-143,147,170,193,195,198-206,212-237,245-247,250-252,262,264-275,277-278,280-290
+src/shell/agent_cli.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 77,86,89,102,107,130,143,192,214,294,324,354,365,380,382,476,520,523,537,543
+cloud/src/events.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-299
+src/shell/linear_sync.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 22,83,155,241-246
+NOTICE
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2,4-5,7-12,26-29
+.github/workflows/rust-stable.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 54
+src/artifacts/cli.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7,21-28,155-275,295-297,418-489
+.claude/skills/stack-pr/SKILL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 82-84
+src/servers/upload.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 28-29,50-52,65-76,78,83,85-90,99-111,143,243,249,262-288,330,343,376
+cloud/canvas/src/index.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-557
+cloud/scripts/migrate-account.mjs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-787
+cloud/src/admin.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 25-27,47,57-58,71-72,74,79,81,83-84,86,89,93,95,99,101-102,105-107,112,116-119,141,148,152,167,174,178,188,201,206,211,217,225
+crates/lienzo/tests/taffy_grid.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-55
+android/app/build.gradle.kts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 161
+crates/lienzo/src/paint2/hair.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-937
+src/canvas/scene_engine/raster.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-450
+phone/src/router.test.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-7,196-205
+  s_ac0b2d0ed29d1f::t_e273c785260e57 206-207
+src/palette/view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15,110,217-218,220,223,230,233-235,265,288-298,304,308-311,337,340,359,361,366,368,397,417,427,438,451,491,497-501,518-522,527,529,534-536,538,558,562,564,582-586,589-592,630,632,639,644-648,658-666,683,729,754-757,765,771,788-792,812,825-829,883,898,900,910,914-916,944-950,956-959,965-966,969-974,979-982,990-992,1002,1004,1007-1012,1017,1019-1022,1024-1025,1030-1031,1038-1042,1047-1049,1057-1059,1061,1064,1066-1069,1102-1108,1116,1134,1161,1163,1165-1170,1172-1179,1221-1222,1224-1239,1241-1256
+src/shell/beta_card.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,27,57,84-86,89-91,132,142,145,171,177-178,213
+artifacts-kit/src/page.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,123,156
+android/AGENTS.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-22
+src/canvas/cli/el.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1349
+src/canvas_view/present.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-747
+src/shell/linear.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8,55,62-63
+src/shell/phone_teams.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-437
+src/shell/checks.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 19,63,66,69,73-81,253,266,286,342,353-359,368-372,377-390,407,450,478-481,487,493,501,503,764,773,776,790,794
+tools/rustfmt.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 53-54
+cloud/src/util.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 80-92,94-96,101,103-106,109-122,124-125,133-145
+crates/lienzo/src/layout2/inline.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1188
+cloud/PROTOCOL.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 350-378,382-384,438-444,455-489,660-703,715-721,725-743,745-747,760-762,772-774
+.github/actionlint.yaml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-14
+crates/lienzo/src/svg/pattern.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-299
+crates/lienzo/src/embed/dirty.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-513
+crates/lienzo/src/net.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-495
+src/doop_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 29,1023
+.github/workflows/android-release.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10-15,46-54,207-208
+cloud/test/auth.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,666-673
+  s_ac0b2d0ed29d1f::t_47fe6158031150 674-675
+crates/lienzo/src/main.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-147
+src/linear/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17
+.github/scripts/cla.mjs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 32-33
+cloud/src/relay/relay.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 45,166-168
+  s_ac0b2d0ed29d1f::t_575ac0249fdb82 169-170
+artifacts-kit/src/lookmenu.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-117
+src/shell/automations.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 13,140,212-213
+src/shell/naming.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,78-79,89-94,114,121,127,148,172
+src/shell/pr_watch.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-245
+src/shell/subagents.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7-8,20-21,68-69,71-74,80-85,107-111,113,115-119,174,440,464-465,496-497,514-515,517-520,523,560-572,586,597,642,653-681,834-835,847,862,880,894
+cloud/migrations/0027_team_log.sql
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-16
+src/usage_card.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-576
+cloud/AGENTS.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-16
+crates/lienzo/src/paint2.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-3688
+core/src/island.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 41,951,953,2346,2475,3136
+src/crash.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 71
+tools/ruff.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-7
+src/telemetry_dialog.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 7-8,11-12,51-55,58,68,74,79,87,101-102,109,118,125-126
+src/canvas/cli.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2706
+cloud/canvas/src/model.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-605
+crates/lienzo/src/paint2/backdrop.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-159
+core/src/widget/blocks.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6,9-10,71-74,145-147,178,190,229-231,278,348,355
+ios/Arakun/Views/AccountView.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 279-313
+crates/lienzo/src/paint2/image.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-207
+tools/iso-real.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,334,343,818,874,900,984
+src/state.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 11,18-21,286-287,481-483,1288,1333,1472,1633,2155-2163,2189,2225,2259,2291,2325,2359,2396,2481,2532,2610,2698,2753
+src/arakun_teams/log.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15,20-24,229-231,265,288-293,362-371,540-749,935-969,1210-1641
+crates/lienzo/src/layout2/excl.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-172
+core/src/terminal/view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 249,297-300,333-337,693
+cloud/canvas/test/ws.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-257
+cloud/canvas/tsconfig.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-18
+.github/workflows/review-submitted.yml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-7,20
+core/src/agent/thread.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 657-661,693-704,757-760,766-778,857-859,910-911,1275,1417,1439,1482-1492,1586-1615,1871,1900-1902,2529-2538,2676-2679,3397-3400,3530-3555,3573-3576,4268-4270,4982,5122-5138,5141-5161,5316-5334,5486-5551
+  s_ac0b2d0ed29d1f::t_9cc5d7a22f5b7f 5552
+android/app/src/main/java/com/arakun/android/Push.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,41,45-46,65-75,91-92,135-159,219-254,256-259,262,266,270,272-274,277-289,291,297-301,303
+cloud/canvas/src/db/client.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-11
+ios/ArakunKit/Sources/ArakunKit/NoticeAsk.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-161
+phone/src/routes/session.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,87-92,97-100,103-152,155-161,279,298-312,320,322,348-351
+CONTRIBUTING.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 34-35,97,104-126,146-148,158,169,171-172,177-181,188-189,203-205,245-253,279,281,299,357,391-399,408,428,551-553,561-563,565,567-580,593-594,712-725
+src/canvas/props.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-324
+src/posthog_view/experiments.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,26,40,67
+README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 166-167,229-230,232-254
+src/servers/client.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 851
+core/src/browser/runtime.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 103,157,161,226-229,232,249-252,367,449-453
+artifacts-kit/dist/kit.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 2-3,5,27,29,44-62,69-72,74,82,87,91,107,114,119,121,123,125,129,137-138,146-147,149-150,152,154,156,191,193,195,202,204,217,220,254,256,259,262,276,339,360,406,409,411,413,415,417,419,432,503,529,533,535,541,543,551,578,588,599,610,627,629,631,638,647,659,662,664,678,807,864-865,877,881,898,999,1422,1580,1610,1618,1667,1669,1673,1676,1679,1685,1687,1699,1711,1715,1717,1723,1736,1741,1755,1760,1801,1819,1825,1831,1840,1862,1864,1868,1877,1882,1888,1967,1969,1977,1979,1986,1990,1992,2246,2291,2331,2372,2377,2392,2400,2411,2417,2419,2421,2518,2539,2665,2738,2836,2910,2919,2924,2936,2943,2958,2965,2975,3002,3040,3067,3090,3096,3105,3127,3155,3187,3235,3274,3331,3365,3411,3444,3465,3504,3563,3606,3739,3776,3828,3859,3884,3907,3923,3947,3972,4007,4009,4091,4144,4146,4192,4214,4226,4272-4274,4278-4312,4314,4316,4323,4325,4350,4355,4374,4384,4401,4414,4423,4429,4461,4482-4483,4489-4492,4494-4498,4501-4509,4513-4515,4517-4518,4522,4533,4535,4537,4539,4548-4549,4554-4555,4557-4567,4569-4572,4583,4602,4610,4616,4620-4621,4642,4645,4647,4653,4665,4668,4672,4675
+core/src/linear/outbox.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 76
+src/settings_registry.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-7,9,11,23,25-27,97-102,104-110,112-121,148,150-156,158-163,165-169,175-177,179-189,194-195,197-202,219,264,266,268,270,272,295,298,301-304,313-318,321-322,324-338,364-373,408,413,457-466,470-471,473-474,480-481,483-484,490-491,493-494,500-501,503-504,514-515,517-518,528-529,531-532,542-543,545-546,556-557,559-560,567-568,570-571,577-578,580-581,591-592,594-595,601-602,604-605,611-612,614-615,621-622,624-625,631-632,634-635,642-643,645-646,652-653,655-656,662-663,665-666,672-673,675-676,682-683,685-686,692-693,695-696,702-703,705-706,712-713,715-716,722-723,725-726,733-734,736-737,743-744,746-747,753-754,756-757,763-764,766-767,773-774,776-777,783-784,786-787,794-795,797-798,805-806,808-809,815-816,818-819,825-826,828-829,835-836,838-839,845-846,848-849,858-859,861-862,869-870,872-873,882-883,885-886,892-893,895-896,902-903,905-906,913-914,916-917,923-924,926-927,934-935,937-938,941-942,946-947,949-950,953,957-958,960-961,964,968-969,971-972,975,979-980,982-983,986,990-991,993-994,1009,1012-1014,1036,1038,1066,1105-1123
+tools/fetch-cef.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 35,45-46
+core/src/agent/marketplace.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 885-887,894-899,901
+cloud/src/env.d.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 36-37,40-48,70-72,75-77,89-92,131
+release-notes/v0.35.0.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-14
+phone/src/routes/computers.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,118
+src/shell/cleanup.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 16,134-138,189-192,296-300,304,321-325,327
+src/posthog_view/overview.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8-9,18,25,30,53,62,64-68,74,76,82,84-87,94,96,110-113,121-124,127-131,137-138,148,150-153,157
+cloud/canvas/src/flush.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-226
+cloud/src/team_log.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-272
+core/src/server/pty.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 119,199-211,434-443
+  s_ac0b2d0ed29d1f::t_65755de373e9c9 444
+crates/lienzo/src/layout2/block.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-311
+crates/lienzo/src/paint2/filter.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-692
+crates/lienzo/src/render2.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-3432
+src/canvas/live.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-568
+ios/CLAUDE.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+crates/lienzo/src/embed/inspect.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1660
+.qlty/qlty.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-159
+ios/ArakunKit/Sources/ArakunKit/Models.swift
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 98-101,105,133-134,227-229,245-252,280,282,289-297,497-562
+  s_ac0b2d0ed29d1f::t_dab9b8e6dde10e 563
+android/.editorconfig
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-29
+cloud/test/team_log.test.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-351
+cloud/src/beta.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 280,304
+crates/lienzo/src/paint2/blend.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-325
+.github/pull_request_template.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18-21,28-29,33,35-42,44
+src/settings_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 21,24,227,231,271,274,276,278,281,283,319,338,347,349,351,353,357,367,380,401,411,419,426,436-438,482,525,527,529,531,533,535,558,560,562,723,765,810-814,839,848,861,886,905-906,929-935,938-944,957-964,966-967,970-977,979-980,986,1000,1018,1020,1038,1048-1050,1053-1058,1066-1075,1080,1103,1124,1127-1130,1139,1151,1173,1180,1190,1204-1205,1323,1325-1327,1333,1335-1337,1343,1345-1347,1353,1355-1357,1389-1413,1430-1433,1442,1463,1488-1489,1561,1615,1617,1622,1625-1628,1652-1660,1698-1701,1712-1719,1723-1726,1728-1731,1755-1761,1772-1775,1782-1810,1812-1821,1823-1826,1831,1837,1840-1849,1855,1860,1865,1867,1869,1872-1881,1883-1892,1903,1908,1910,1912,1915-1924,1926-1935,1946,1951,1953,1955,1958-1969,1971-1980,1991,1996,1998,2000,2002-2011,2019-2038,2040-2047,2054,2057-2063,2068-2075,2078-2090,2096-2104,2110-2120,2124-2136,2219-2224,2228,2231,2233-2240,2250-2251,2255-2256,2282,2296,2303,2336,2338,2352-2353,2389,2395,2404,2414-2423,2455,2505,2515,2520,2538-2543,2551-2556,2558-2569,2627,2637-2641,2647,2674-2676,2694-2696,2714-2716,2727-2729,2740-2741,2753-2760,2770,2865,2872,2883-2887,2906-2907,2918-2919,2930,2936-2940,2942-2945,2978,2993-2999,3003-3009,3012-3015,3017-3018,3020,3038,3048-3049,3120,3397,3557,3571,3609-3611,3617,3619-3620,3695
+src/sidebar.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 8,11-13,32,34,44,69,71,78,95,97,111-114,126,128,135,146-178,191,193,200,212,214,216-229,231-238,240,245-247,249,255-261,263-264,266-277,279-295,456-458,461-462,465,480-493,495,517-518,527,531,535-536,540,542-543,549-550,572,575,584-612,640,642-648,650-662,681,683,685-687,691,693-695,699-700,703,709,711-712,791,814-815,819,832-1014,1024,1026,1039-1040,1077,1080,1144-1149,1152,1163,1201,1224-1225,1323,1328,1373,1418-1419,1437-1452,1491-1492,1544,1560,1643-1645,1734-1736,1756,1774-1781,1783-1809,1834,1844,1846,1848-1866,1868-1869,1891-1894,1945,1950,1967-1979,1981-1983,1985-1992,2046,2050,2053,2055-2066,2080,2082-2084,2131-2132,2134-2135,2141-2142,2153,2157,2165,2170-2171,2197,2226-2227,2238,2292,2303,2308,2327-2328,2352,2355,2357,2361-2363,2397,2405,2409-2421
+core/src/agent/native.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 19,1058-1060,1064-1073,1075,1078,1093,1884,1891,1893-1933,2052-2056,2544-2560,2566-2579
+  s_ac0b2d0ed29d1f::t_4dfd89bec64150 2580
+src/canvas_view/inspect.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-619
+android/kit/src/test/kotlin/com/arakun/kit/AccountTest.kt
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 76-134
+src/canvas/scene_engine/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2202
+core/src/linear/issues.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 5,9,22,24-26,126,209,211,213,215,217,291,341,345,358,361,401,406,414
+cloud/artifacts/src/api.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-29
+src/palette/cloud.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 6-7,9,107,109,124,126,140,150,169,171
+cloud/src/channel.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 20,75-78,165-173,178-182,234-282,455
+src/shell/runs.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 15,29,291,318,329,331-334,370,427,462,500-501,506,528-533,542-547,581-584,607,656,660-664,668-672,676-680,719-724,726
+crates/lienzo/src/embed.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-1156
+crates/lienzo/src/style.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-3300
+cloud/src/auth.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 146-153,356-365
+src/gallery_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,881
+cloud/migrations/0026_artifact_shares.sql
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-43
+src/github/pr/prompts.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3,14-24,39,110-120,142,146
+cloud/canvas/src/doop.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-250
+src/shell/branches.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 12,19-24,207
+src/shell/inbox.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 9,94,103,107,146,148-151,156-157,164-165,170,172,175,207-209
+src/shell/rail.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,6,56,93,107,123-126,128-129,142,144,190,216,279,316,318,320,441,444-446,555-556,558,626,628,650,657,664,731-734,738-741,834-840,883,1000-1001,1057,1070-1072,1080,1099,1121,1225-1235,1285,1356,1383,1398-1403,1426-1432,1437-1438,1452-1454,1462-1468,1549,1555-1556,1562-1563,1574-1575,1581-1582,1604-1610,1629-1631,1691-1697,1791,1811-1816,1839,1866-1870
+cloud/src/notices.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 70,90,94,103
+src/canvas/scene_engine/text.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-182
+cloud/artifacts/src/routes/$id.tsx
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-38
+phone/test/sw.test.mjs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 74-192
+cloud/canvas/test/fixtures/doop-small/export-report.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+src/github/pr/drafts.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 4,87-151,158,168,192-275,551-683
+  s_ac0b2d0ed29d1f::t_2b0cb7b52c4ab8 684
+src/shell/onboarding.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 10,319,419-423,448,545,566,572-576,594,596-602,606-608,619-622,625-631,659,665-671,678,694,726-736,767-769,771-772,776-777,781-785,799,821,889,912-918,921-922,933-934,951,958-962,982-984,987,1004,1020-1023,1026-1027,1032,1044-1046,1057,1067-1068,1081-1082,1091,1098,1104-1105,1160,1171,1181,1186,1190,1202-1204,1208,1222,1230,1246-1248,1253,1261,1274,1297-1301,1313,1324,1341-1342,1348,1350,1352-1353,1359,1371-1372,1376-1380,1398,1400-1402,1510-1514,1547,1557,1578,1612,1623,1626-1639
+  s_ac0b2d0ed29d1f::t_5459e0f86c33f7 1640
+ios/Arakun/Assets.xcassets/Icons/notification01.imageset/Contents.json
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1
+tools/check-server-libs.sh
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 31-32,34,37
+src/canvas_view/reorder.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-161
+cloud/canvas/src/sql-store.ts
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-331
+crates/lienzo/src/svg/mod.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-2221
+artifacts-kit/README.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 50,123,296,399-435,474
+src/canvas_view/schedule.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-257
+cloud/canvas/wrangler.toml
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 1-96
+src/extensions_view/remote.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 32-34,71-75,87-113,218,345-373
+  s_ac0b2d0ed29d1f::t_501ec83ff7743e 374
+src/shell/github.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 14,125-126,206-207,329,388
+src/usage_view.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 18-21,24,34,36,369-370,415-418,621-627,646-648,936-943,947-958,1627,1629-1635,1661,1679,1717-1846,2542
+artifacts-kit/tests/diagram.test.js
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 305-316
+tools/layout_audit.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 30-38
+core/src/browser/clipboard.rs
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 17,75
+tools/iso-mesh.py
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 447,473
+AGENTS.md
+  s_ac0b2d0ed29d1f::t_696763922ce8d3 3-55,59-61,66-71,75-76,81,84-91,95-152
+Cargo.lock
+  s_ac0b2d0ed29d1f::t_a24da1b1958f2c 24,212-217,291,308,310,316,322,325,338,354,370,374,384,873-881,1204,1304,1306,1406,1522-1544,1639,1687,1756-1770,1795-1800,1933,2228-2237,2339-2347,2368-2376,2503,2568,2607,2628,2672,2712,2723,2738,2748,2758,2787,2814,2876-2888,2926,2928,3003-3013,3037,3334-3353,3384-3392,3508-3527,3620-3641,3763-3768,3805-3826,3913-3924,4058-4077,4092-4100,4333-4342,4692-4701,4708-4709,4713-4732,4740-4753,4762-4763,4769-4777,4956-4961,5338-5351,5400,5601,5603,5609,5700,5751-5765,5786-5804,5928-5936,6058-6070,6177-6201,6238,6393-6404,6733-6750,6910-6915,7219-7230,7479,7889,7925-7935,8057-8062,8422,8431
+cloud/admin/package-lock.json
+  s_ac0b2d0ed29d1f::t_a1caf189626acd 5254-5256
+cloud/artifacts/package-lock.json
+  s_ac0b2d0ed29d1f::t_56651c2c25a99d 1-5550
+cloud/canvas/package-lock.json
+  s_ac0b2d0ed29d1f::t_ef0d4af6278190 1-5264
+cloud/package-lock.json
+  s_ac0b2d0ed29d1f::t_bde7a04addd264 4182-4184
+phone/dist/assets/app.js
+  s_ac0b2d0ed29d1f::t_0506b6b6a3dbc4 2,9-10,12-16
+phone/dist/assets/index.css
+  s_ac0b2d0ed29d1f::t_452c0b371fad55 1
+phone/dist/frame.html
+  s_ac0b2d0ed29d1f::t_c2e94f520e7a4f 1-20
+phone/dist/sw.js
+  s_ac0b2d0ed29d1f::t_3c7ff7f380095e 10,24,32-33,66-93,96-102,115-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa4d1ee04a71960840405d3b5770821b451f0308",
+  "prompts": {},
+  "sessions": {
+    "s_ac0b2d0ed29d1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97b49f61-90c6-48f5-8a20-b0a21bcfdea4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
