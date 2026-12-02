@@ -900,6 +900,11 @@ final class AppModel {
             starting = false
             open(msg["id"].str)
         case "error":
+            // Refused before it came: the session screen says so, no notice on top.
+            if session?.refuses(msg) == true {
+                session?.gone = true
+                return
+            }
             // An older computer turns the ask down: it is no start's error.
             if artifact?.isLoading == true, ArtifactPage.unknown(msg) {
                 artifact?.state = .failed(ArtifactPage.tooOld)
