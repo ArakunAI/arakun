@@ -1353,17 +1353,13 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
         ("status", [id]) if !id.starts_with('-') => vec!["status".into(), id.clone()],
         ("pending", []) => return Ok(AgentCmd::Pending { json: false }),
         ("pending", [j]) if j == "--json" => return Ok(AgentCmd::Pending { json: true }),
-        ("approve", [id]) if !id.starts_with('-') => {
-            vec!["approve".into(), id.clone(), String::new()]
-        }
-        ("approve", [id, req_id]) if !id.starts_with('-') => {
-            vec!["approve".into(), id.clone(), req_id.clone()]
-        }
-        ("deny", [id]) if !id.starts_with('-') => {
-            vec!["deny".into(), id.clone(), String::new(), String::new()]
-        }
-        ("deny", [id, req_id, note @ ..]) if !id.starts_with('-') => {
-            vec!["deny".into(), id.clone(), req_id.clone(), note.join(" ")]
+        ("approve" | "deny", _) => {
+            let (id, req_id, note) = decision_args(rest, sub == "deny").ok_or_else(bad)?;
+            if sub == "deny" {
+                vec!["deny".into(), id, req_id, note]
+            } else {
+                vec!["approve".into(), id, req_id]
+            }
         }
         ("send", [id, text @ ..]) if !text.join(" ").trim().is_empty() => {
             vec!["send".into(), id.clone(), text.join(" ")]
@@ -1372,6 +1368,35 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
         _ => return Err(bad()),
     };
     Ok(AgentCmd::Send(args))
+}
+
+/// `<id> [req_id] [-m|--reason <text>]` of `agent deny`, and `<id> [req_id]` of
+/// `agent approve`, as `(id, req_id, reason)`; `None` is a usage error. A reason
+/// is given with the flag, so one word never passes for the req_id; words after
+/// the req_id still join it. `req_id` is empty when left out.
+pub(crate) fn decision_args(rest: &[String], deny: bool) -> Option<(String, String, String)> {
+    let mut positional: Vec<&String> = Vec::new();
+    let mut words: Vec<&str> = Vec::new();
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        if positional.len() >= 2 {
+            words.push(arg);
+            continue;
+        }
+        match arg.as_str() {
+            "-m" | "--reason" if deny => words.push(it.next().filter(|r| !r.is_empty())?),
+            _ if arg.starts_with('-') => return None,
+            _ => positional.push(arg),
+        }
+    }
+    if !deny && !words.is_empty() {
+        return None;
+    }
+    let [id, req_id @ ..] = &positional[..] else {
+        return None;
+    };
+    let req_id = req_id.first().map_or_else(String::new, |r| r.to_string());
+    Some((id.to_string(), req_id, words.join(" ")))
 }
 
 /// Where `arakun agent start` starts its agent.
@@ -2451,6 +2476,19 @@ mod tests {
             args(&["deny", "abc", "req1", "not", "safe"]),
             sent(&["deny", "abc", "req1", "not safe"])
         );
+        // The reason is never taken for the req_id.
+        assert_eq!(
+            args(&["deny", "abc", "--reason", "not safe"]),
+            sent(&["deny", "abc", "", "not safe"])
+        );
+        assert_eq!(
+            args(&["deny", "abc", "-m", "not safe", "req1"]),
+            sent(&["deny", "abc", "req1", "not safe"])
+        );
+        assert_eq!(args(&["deny", "abc", "-m"]), None);
+        assert_eq!(args(&["deny", "-m", "x"]), None);
+        assert_eq!(args(&["approve", "abc", "-m", "x"]), None);
+        assert_eq!(args(&["approve", "abc", "req1", "extra"]), None);
         assert_eq!(
             args(&["log", "abc"]),
             sent(&["log", "abc", &AGENT_LOG.to_string()])

@@ -799,25 +799,29 @@ pub fn cli(rest: &[String], cwd: &Path) -> Option<i32> {
             }
         }),
         "ls" => ls_flags(args).map(|f| ls(&f)),
-        "approve" | "deny" => match args {
-            [id, req, note @ ..] => match find(id) {
-                Ok(Some(_)) => Some(answer(id, req, sub == "approve", &note.join(" "))),
+        "approve" | "deny" => {
+            let usage = || {
+                eprintln!(
+                    "usage: arakun agent {sub} <id> <req_id>{}",
+                    if sub == "deny" { " [-m <reason>]" } else { "" }
+                );
+                Some(2)
+            };
+            // A bad form is for `control` to report, unless this session is ours.
+            let parsed = crate::control::decision_args(args, sub == "deny");
+            let Some((id, req, note)) = parsed else {
+                return match args.first().map(|id| find(id)) {
+                    Some(Ok(Some(_))) => usage(),
+                    _ => None,
+                };
+            };
+            match find(&id) {
+                Ok(Some(_)) if req.is_empty() => usage(),
+                Ok(Some(_)) => Some(answer(&id, &req, sub == "approve", &note)),
                 Ok(None) => None,
                 Err(e) => Some(fail(&e)),
-            },
-            [id] => match find(id) {
-                Ok(Some(_)) => {
-                    eprintln!(
-                        "usage: arakun agent {sub} <id> <req_id>{}",
-                        if sub == "deny" { " [reason…]" } else { "" }
-                    );
-                    Some(2)
-                }
-                Ok(None) => None,
-                Err(e) => Some(fail(&e)),
-            },
-            _ => None,
-        },
+            }
+        }
         "log" | "wait" | "send" | "stop" | "status" | "rm" => match session(args) {
             Err(e) => Some(fail(&e)),
             Ok(None) => None,

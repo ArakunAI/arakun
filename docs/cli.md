@@ -211,7 +211,7 @@ Usage:
   arakun agent approve <id> [req_id]
                                allow a pending permission request (req_id is
                                optional for a window session)
-  arakun agent deny <id> [req_id] [reason…]
+  arakun agent deny <id> [req_id] [-m <reason>]
                                decline a pending permission request; the agent
                                reads the reason
   arakun agent rm <id>         delete a finished headless session
