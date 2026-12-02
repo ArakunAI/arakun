@@ -443,28 +443,20 @@ function wrangler(acct, dir, args, opts = {}) {
   return execFileSync("npx", ["wrangler", ...args], { cwd: join(CLOUD, dir), env, stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8" });
 }
 
-/// A D1 export creates each table, in name order, right before its rows. A row
-/// whose foreign key names a table made later fails to load with "no such
-/// table" (canvases -> workspaces in arakun-canvas-db). Creating every table
-/// first fixes that: SQLite accepts a foreign key to a table that doesn't exist
-/// yet, and the export defers the key checks to the end.
-export function tablesFirst(sql) {
-  const creates = [];
-  const rest = [];
-  // Where the first table was: the tables go back there, after the opening
-  // PRAGMA lines and inside a transaction if the export has one.
-  let at = -1;
-  let inCreate = false;
-  let atStart = true;
+/// A D1 export creates each table, in name order, right before its rows, and
+/// wrangler loads it in batches that each check foreign keys. So a row whose
+/// key names a table that comes later fails, with "no such table" or a failed
+/// FOREIGN KEY constraint (canvases -> workspaces in arakun-canvas-db).
+/// Reorders the export: every table first (SQLite accepts a key to a table
+/// that doesn't exist yet), then the rows, a referenced table's before the
+/// rows that point at it. The rest (indexes, sqlite_sequence) stays after.
+export function loadOrder(sql) {
+  // Whole statements: a quoted value may span lines and hold ";" or SQL words.
+  const statements = [];
+  let current = [];
   let quote = null;
   for (const line of sql.split("\n")) {
-    // Only at a statement's start: a row's text may hold "CREATE TABLE" too.
-    if (atStart && /^CREATE TABLE /.test(line)) {
-      inCreate = true;
-      if (at < 0) at = rest.length;
-    }
-    (inCreate ? creates : rest).push(line);
-    // A statement ends at a ";" outside quotes; a quoted value may span lines.
+    current.push(line);
     let ended = false;
     for (const ch of line) {
       if (quote) {
@@ -478,11 +470,53 @@ export function tablesFirst(sql) {
         ended = false;
       }
     }
-    atStart = !quote && ended;
-    if (atStart) inCreate = false;
+    if (!quote && ended) {
+      statements.push(current.join("\n"));
+      current = [];
+    }
+  }
+  if (current.length) statements.push(current.join("\n"));
+
+  const name = (text) => text.replace(/^[`"[]|[`"\]]$/g, "");
+  const creates = [];
+  const refs = new Map();
+  const rows = new Map();
+  const rest = [];
+  // Where the first table was: the tables and rows go back there, after the
+  // opening PRAGMA lines and inside a transaction if the export has one.
+  let at = -1;
+  for (const st of statements) {
+    const create = /^CREATE TABLE (?:IF NOT EXISTS )?([`"[]?[^`"\]\s(]+[`"\]]?)/.exec(st);
+    if (create) {
+      if (at < 0) at = rest.length;
+      const table = name(create[1]);
+      creates.push(st);
+      refs.set(table, [...st.matchAll(/REFERENCES\s+([`"[]?[^`"\]\s(]+[`"\]]?)/gi)].map((m) => name(m[1])));
+      continue;
+    }
+    const insert = /^INSERT INTO ([`"[]?[^`"\]\s(]+[`"\]]?)/.exec(st);
+    const table = insert && name(insert[1]);
+    if (table && refs.has(table)) {
+      if (!rows.has(table)) rows.set(table, []);
+      rows.get(table).push(st);
+      continue;
+    }
+    rest.push(st);
   }
   if (at < 0) return sql;
-  return [...rest.slice(0, at), ...creates, ...rest.slice(at)].join("\n");
+
+  // Depth first over the references; a cycle keeps the export's order.
+  const order = [];
+  const seen = new Set();
+  const visit = (table) => {
+    if (seen.has(table) || !refs.has(table)) return;
+    seen.add(table);
+    for (const parent of refs.get(table)) visit(parent);
+    order.push(table);
+  };
+  for (const table of refs.keys()) visit(table);
+  const ordered = order.flatMap((t) => rows.get(t) ?? []);
+  return [...rest.slice(0, at), ...creates, ...ordered, ...rest.slice(at)].join("\n");
 }
 
 async function copyD1() {
@@ -501,7 +535,7 @@ async function copyD1() {
     console.log(`${db.name}:`);
     wrangler(from, db.dir, ["d1", "export", db.name, "--remote", "--env", "production", "--output", file]);
     // A dry run exports nothing, so there is no file to reorder.
-    if (!dryRun) await writeFile(file, tablesFirst(await readFile(file, "utf8")));
+    if (!dryRun) await writeFile(file, loadOrder(await readFile(file, "utf8")));
     // wrangler.migrate.toml has the new database under the same name.
     wrangler(to, db.dir, ["d1", "execute", db.name, "--remote", "--env", "production", "--config", MIGRATE_CONFIG, "--file", file, "--yes"]);
   }
