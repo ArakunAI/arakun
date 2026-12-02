@@ -1342,6 +1342,10 @@ pub(super) mod tests {
                 let _ = stream.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 );
+                // Read what is left before closing: closed with a request part
+                // unread, Windows resets the connection and the tell fails.
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                while matches!(stream.read(&mut buf), Ok(n) if n > 0) {}
             }
         });
         let cfg = Config {
@@ -1596,24 +1600,29 @@ pub(super) mod tests {
 
     #[test]
     fn the_config_follows_the_state_or_xdg() {
-        let home = PathBuf::from("/home/k");
+        // Absolute on every system: "/x" has no drive on Windows.
+        let root = PathBuf::from(if cfg!(windows) { r"C:\" } else { "/" });
+        let file = |dir: PathBuf| dir.join("arakun-pilot").join("client.json");
+        let home = root.join("home").join("k");
         assert_eq!(
             config_file_from(None, None, home.clone()),
-            PathBuf::from("/home/k/.config/arakun-pilot/client.json")
+            file(home.join(".config"))
         );
+        let xdg = root.join("x").join("cfg");
         assert_eq!(
-            config_file_from(None, Some("/x/cfg".into()), home.clone()),
-            PathBuf::from("/x/cfg/arakun-pilot/client.json")
+            config_file_from(None, Some(xdg.clone()), home.clone()),
+            file(xdg)
         );
         // A relative XDG_CONFIG_HOME is ignored, as the spec says.
         assert_eq!(
             config_file_from(None, Some("cfg".into()), home.clone()),
-            PathBuf::from("/home/k/.config/arakun-pilot/client.json")
+            file(home.join(".config"))
         );
         // A test Arakun keeps its own.
+        let nest = root.join("nest");
         assert_eq!(
-            config_file_from(Some("/nest/state.json".into()), Some("/x".into()), home),
-            PathBuf::from("/nest/arakun-pilot/client.json")
+            config_file_from(Some(nest.join("state.json")), Some(root.join("x")), home),
+            file(nest)
         );
     }
 
