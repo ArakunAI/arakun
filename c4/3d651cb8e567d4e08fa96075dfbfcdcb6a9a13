@@ -1,0 +1,19 @@
+ios/Arakun/Views/SessionView.swift
+  s_1a3f203994bf1c::t_fd22df45c72816 98-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c43d651cb8e567d4e08fa96075dfbfcdcb6a9a13",
+  "prompts": {},
+  "sessions": {
+    "s_1a3f203994bf1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21e0600-0f81-4572-aa6f-ecda7bd782e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
