@@ -1227,6 +1227,8 @@ mod win {
             let bitmap = CreateCompatibleBitmap(screen, w, h);
             let old = SelectObject(dc, bitmap);
             let printed = PrintWindow(hwnd, dc, CLIENT_AS_COMPOSED) != 0;
+            // GetDIBits wants the bitmap selected into no device context.
+            SelectObject(dc, old);
             let mut info: BITMAPINFO = std::mem::zeroed();
             info.bmiHeader = BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -1248,7 +1250,6 @@ mod win {
                 &mut info,
                 DIB_RGB_COLORS,
             );
-            SelectObject(dc, old);
             DeleteObject(bitmap);
             DeleteDC(dc);
             ReleaseDC(std::ptr::null_mut(), screen);
