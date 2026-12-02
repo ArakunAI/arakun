@@ -228,7 +228,7 @@ pub fn start_on_setting(id: Id) {
 const TEST_KEY: &str = "settings-test";
 const DIALOG_W: f32 = 880.;
 /// The section list's column, search included.
-const LIST_W: f32 = 224.;
+const LIST_W: f32 = 248.;
 /// The list and the pane under the header. A short window shrinks it.
 const BODY_H: f32 = 560.;
 /// A row of the section list, as tall as one of the rail's.

@@ -348,23 +348,19 @@ fn field_label(text: SharedString) -> impl IntoElement {
 }
 
 /// `text` with `part` in it set apart, for a name inside a translated sentence.
+/// One run of text, so a long translation wraps like a sentence instead of
+/// moving the words after the name onto a line of their own.
 fn with_strong(text: SharedString, part: &str) -> gpui::AnyElement {
     let Some(at) = text.find(part).filter(|_| !part.is_empty()) else {
         return div().child(text).into_any_element();
     };
-    let (before, rest) = text.split_at(at);
-    let after = &rest[part.len()..];
+    let strong = gpui::HighlightStyle {
+        font_weight: Some(FontWeight::MEDIUM),
+        color: Some(theme::content()),
+        ..Default::default()
+    };
     div()
-        .flex()
-        .flex_wrap()
-        .child(before.to_string())
-        .child(
-            div()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::content())
-                .child(part.to_string()),
-        )
-        .child(after.to_string())
+        .child(gpui::StyledText::new(text).with_highlights([(at..at + part.len(), strong)]))
         .into_any_element()
 }
 
