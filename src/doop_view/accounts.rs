@@ -92,7 +92,7 @@ impl DoopView {
             // Whatever the instance still answers is no longer waited for.
             self.connecting = None;
             self._connect = None;
-            self.connect_note = Some(("The sign-in was canceled.".into(), false));
+            self.connect_note = Some((t!("doop-sign-in-canceled").to_string(), false));
         }
         cx.notify();
     }
@@ -101,7 +101,7 @@ impl DoopView {
     fn signed_in(&mut self, s: &Session, cx: &mut Context<Self>) {
         self.sessions = doop::sessions();
         self.connect_note = Some((
-            format!("Signed in to {}.", doop::host_label(&s.host)),
+            t!("doop-signed-in", instance = doop::host_label(&s.host)).to_string(),
             false,
         ));
         self.key_input.update(cx, |i, cx| i.set_text("", cx));
@@ -128,13 +128,16 @@ impl DoopView {
     /// The form that adds a sign-in. `first`: nothing is saved yet.
     pub(super) fn render_connect(&self, first: bool, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.connecting.is_some();
-        let label = |text: &'static str| ui::text(Type::Label, theme::text_subtle(), text);
+        let label = |text: gpui::SharedString| ui::text(Type::Label, theme::text_subtle(), text);
         let host = ui::field()
             .flex_1()
             .min_w_0()
             .child(icon("internet", 14.).text_color(theme::text_subtle()))
             .child(self.host_input.clone());
-        let options = [(false, "Doop"), (true, "Self-hosted")];
+        let options = [
+            (false, gpui::SharedString::from("Doop")),
+            (true, t!("doop-instance-self-hosted")),
+        ];
         let which = ui::toggle_group("doop-which", &options, self.own_instance, |seg, own| {
             seg.on_click(cx.listener(move |this, _, _, cx| {
                 this.own_instance = own;
@@ -162,20 +165,22 @@ impl DoopView {
             .border_color(theme::border())
             .bg(theme::fill_raised());
         if first {
-            card = card.child(ui::heading("Sign in to Doop")).child(ui::text(
-                Type::Body,
-                theme::text_muted(),
-                "See your canvases and their frames here, and let your agents read and draw on them. Works with Doop and with an instance you host yourself.",
-            ));
+            card = card
+                .child(ui::heading(t!("doop-sign-in-title")))
+                .child(ui::text(
+                    Type::Body,
+                    theme::text_muted(),
+                    t!("doop-sign-in-body"),
+                ));
         } else {
-            card = card.child(ui::heading("Add an instance or an account"));
+            card = card.child(ui::heading(t!("doop-add-title")));
         }
         card.child(
             div()
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .child(label("Instance"))
+                .child(label(t!("doop-instance")))
                 .child(
                     div()
                         .flex()
@@ -188,9 +193,9 @@ impl DoopView {
                     Type::Caption,
                     theme::text_faint(),
                     if self.own_instance {
-                        "The address of the instance you or your team host."
+                        t!("doop-instance-own-hint")
                     } else {
-                        "Doop as hosted at doop.design."
+                        t!("doop-instance-hosted-hint")
                     },
                 )),
         )
@@ -203,9 +208,9 @@ impl DoopView {
                     ui::button(
                         "doop-browser",
                         if busy {
-                            "Waiting…"
+                            t!("doop-browser-waiting")
                         } else {
-                            "Sign in with the browser"
+                            t!("doop-browser-sign-in")
                         },
                         ButtonKind::Primary,
                         !busy,
@@ -216,17 +221,22 @@ impl DoopView {
                 )
                 .when(busy, |d| {
                     d.child(
-                        ui::button("doop-cancel", "Cancel", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel_connect(cx))),
+                        ui::button(
+                            "doop-cancel",
+                            t!("doop-browser-cancel"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel_connect(cx))),
                     )
                 })
                 .child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
                     if busy {
-                        "Approve Arakun in the browser page that opened."
+                        t!("doop-browser-approve")
                     } else {
-                        "Opens the instance's sign-in page."
+                        t!("doop-browser-hint")
                     },
                 )),
         )
@@ -235,7 +245,7 @@ impl DoopView {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .child(label("Or an agent key"))
+                .child(label(t!("doop-key-label")))
                 .child(
                     div()
                         .flex()
@@ -243,21 +253,26 @@ impl DoopView {
                         .gap(crate::ui::sp(8.))
                         .child(key)
                         .child(
-                            ui::button("doop-key-save", "Add", ButtonKind::Outline, !busy)
-                                .when(!busy, |b| {
-                                    b.on_click(cx.listener(|this, _, _, cx| this.connect_key(cx)))
-                                }),
+                            ui::button(
+                                "doop-key-save",
+                                t!("doop-key-add"),
+                                ButtonKind::Outline,
+                                !busy,
+                            )
+                            .when(!busy, |b| {
+                                b.on_click(cx.listener(|this, _, _, cx| this.connect_key(cx)))
+                            }),
                         ),
                 )
                 .child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
-                    "For an instance without a sign-in page. Saved on this computer only.",
+                    t!("doop-key-hint"),
                 ))
                 .children(at_hand.map(|k| {
                     ui::button(
                         "doop-key-found",
-                        "Use the key in DOOP_KEY or ~/.config/arakun/doop_key",
+                        t!("doop-key-found"),
                         ButtonKind::Ghost,
                         true,
                     )
@@ -290,17 +305,14 @@ impl DoopView {
             .flex_col()
             .gap(crate::ui::sp(12.))
             .max_w(px(720.))
-            .child(ui::heading(format!(
-                "Agents on {}",
-                doop::host_label(&s.host)
+            .child(ui::heading(t!(
+                "doop-agents-title",
+                instance = doop::host_label(&s.host)
             )))
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                format!(
-                    "Connect this instance's MCP server ({}) so sessions can read your canvases, tokens and style guides, and draw frames. Each agent signs in by itself in the browser.",
-                    doop::mcp_url(&s.host)
-                ),
+                t!("doop-agents-body", url = doop::mcp_url(&s.host)),
             ));
         for (i, (agent, server)) in self.agents.iter().enumerate() {
             let name = agent.label();
@@ -316,12 +328,15 @@ impl DoopView {
                     .child(ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        format!("added as {server}"),
+                        t!("doop-agent-added", server = server.as_str()),
                     ))
                     .into_any_element(),
-                None => {
-                    ui::text(Type::Caption, theme::text_faint(), "not connected").into_any_element()
-                }
+                None => ui::text(
+                    Type::Caption,
+                    theme::text_faint(),
+                    t!("doop-agent-not-connected"),
+                )
+                .into_any_element(),
             };
             card =
                 card.child(
@@ -348,9 +363,9 @@ impl DoopView {
                             ui::button(
                                 ("doop-agent", i),
                                 if server.is_some() {
-                                    "Sign in"
+                                    t!("doop-agent-sign-in")
                                 } else {
-                                    "Connect"
+                                    t!("doop-agent-connect")
                                 },
                                 ButtonKind::Outline,
                                 true,
@@ -370,11 +385,11 @@ impl DoopView {
             .flex_col()
             .gap(crate::ui::sp(8.))
             .max_w(px(720.))
-            .child(ui::heading("Accounts"))
+            .child(ui::heading(t!("doop-accounts-title")))
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                "Every sign-in stays saved, one for each instance and account. The tab shows the one picked in its header.",
+                t!("doop-accounts-body"),
             ));
         for (i, s) in self.sessions.iter().enumerate() {
             let id = s.id.clone();
@@ -409,9 +424,11 @@ impl DoopView {
                                         crate::redact::value(&s.who()),
                                     ))
                                     .when(s.self_hosted(), |d| {
-                                        d.child(ui::badge("self-hosted", Tone::Neutral))
+                                        d.child(ui::badge(t!("doop-self-hosted"), Tone::Neutral))
                                     })
-                                    .when(shown, |d| d.child(ui::badge("shown", Tone::Accent))),
+                                    .when(shown, |d| {
+                                        d.child(ui::badge(t!("doop-account-shown"), Tone::Accent))
+                                    }),
                             )
                             .child(
                                 ui::text(
@@ -427,9 +444,13 @@ impl DoopView {
                             ),
                     )
                     .child(
-                        ui::button(("doop-remove", i), "Remove", ButtonKind::Ghost, true).on_click(
-                            cx.listener(move |this, _, _, cx| this.remove(id.clone(), cx)),
-                        ),
+                        ui::button(
+                            ("doop-remove", i),
+                            t!("doop-account-remove"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove(id.clone(), cx))),
                     ),
             );
         }

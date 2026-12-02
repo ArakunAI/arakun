@@ -13,6 +13,7 @@ use std::rc::Rc;
 use super::{Confirm, GitHubView, body_style};
 use crate::github::pr::{self, Event, EventKind, LineKind, Thread, Verdict};
 use crate::github::queue::Details;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, PillKind, Type, Typography as _, icon};
 
@@ -185,11 +186,27 @@ fn card() -> gpui::Div {
 
 /// A review's verdict as a pill.
 fn verdict_pill(state: &str) -> Option<AnyElement> {
-    let (name, label, color): (&str, &str, Hsla) = match state {
-        "APPROVED" => ("tick02", "Approved", theme::success().into()),
-        "CHANGES_REQUESTED" => ("alert-circle", "Changes requested", theme::error().into()),
-        "DISMISSED" => ("cancel01", "Dismissed", theme::text_subtle()),
-        "COMMENTED" => ("comment01", "Commented", theme::text_muted()),
+    let (name, label, color): (&str, gpui::SharedString, Hsla) = match state {
+        "APPROVED" => (
+            "tick02",
+            t!("github-timeline-verdict-approved"),
+            theme::success().into(),
+        ),
+        "CHANGES_REQUESTED" => (
+            "alert-circle",
+            t!("github-timeline-verdict-changes-requested"),
+            theme::error().into(),
+        ),
+        "DISMISSED" => (
+            "cancel01",
+            t!("github-timeline-verdict-dismissed"),
+            theme::text_subtle(),
+        ),
+        "COMMENTED" => (
+            "comment01",
+            t!("github-timeline-verdict-commented"),
+            theme::text_muted(),
+        ),
         _ => return None,
     };
     Some(ui::state_pill(name, label, color).into_any_element())
@@ -286,6 +303,7 @@ pub(super) fn code_line(kind: LineKind, number: Option<u32>, text: &str) -> AnyE
 
 /// The last lines of the diff a thread was written on.
 fn hunk_lines(hunk: &str) -> Vec<AnyElement> {
+    // l10n: a diff header for the parser, never shown.
     let fake = format!("diff --git a/f b/f\n--- a/f\n+++ b/f\n{hunk}\n");
     let files = pr::split_diff(&fake);
     let lines: Vec<&pr::Line> = files
@@ -309,7 +327,9 @@ pub(super) struct Timeline {
     author: String,
     opened_at: u64,
     body: String,
-    noun: &'static str,
+    /// A pull request rather than an issue: what the opening line says it
+    /// opened, read when it draws so a new Language setting reaches it.
+    pull: bool,
     events: Vec<Event>,
     rows: Vec<Row>,
     new_oids: Vec<String>,
@@ -396,12 +416,23 @@ impl Timeline {
     }
 }
 
-pub(super) fn verdict_word(v: Verdict) -> &'static str {
-    match v {
-        Verdict::Approve => "approval",
-        Verdict::RequestChanges => "change request",
-        Verdict::Comment => "comment",
+/// What the opening line says was opened.
+fn opened_noun(pull: bool) -> gpui::SharedString {
+    if pull {
+        t!("github-timeline-opened-pull")
+    } else {
+        t!("github-timeline-opened-issue")
     }
+}
+
+/// The button that posts a draft review, by what it posts as.
+fn post_as_label(v: Verdict) -> gpui::SharedString {
+    let verdict = match v {
+        Verdict::Approve => "approve",
+        Verdict::RequestChanges => "changes",
+        Verdict::Comment => "comment",
+    };
+    t!("github-timeline-post-as", verdict = verdict)
 }
 
 impl GitHubView {
@@ -490,7 +521,11 @@ impl GitHubView {
                         .ty(Type::Label)
                         .text_color(theme::link())
                         .hover(|s| s.text_color(theme::text()))
-                        .child(if open { "Show less" } else { "Show more" })
+                        .child(if open {
+                            t!("github-timeline-show-less")
+                        } else {
+                            t!("github-timeline-show-more")
+                        })
                         .child(
                             icon(if open { "arrow-up01" } else { "arrow-down01" }, 12.)
                                 .text_color(theme::link()),
@@ -529,8 +564,8 @@ impl GitHubView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .child(header(who, "commented", 0, Vec::new()))
-                    .child(ui::tag("bot", theme::text_subtle())),
+                    .child(header(who, &t!("github-timeline-commented"), 0, Vec::new()))
+                    .child(ui::tag(t!("github-timeline-bot"), theme::text_subtle())),
             )
             .child(
                 div()
@@ -597,7 +632,7 @@ impl GitHubView {
         if self.timeline.as_ref().is_some_and(|t| t.key == key) {
             return;
         }
-        let (author, created, body, events, new_oids, noun) = match details {
+        let (author, created, body, events, new_oids, pull) = match details {
             Details::Pull(p) => {
                 let new: Vec<String> = pr::new_since_my_review(p, &me)
                     .iter()
@@ -609,7 +644,7 @@ impl GitHubView {
                     p.body.clone(),
                     pr::timeline(p),
                     new,
-                    "opened this pull request",
+                    true,
                 )
             }
             Details::Issue(i) => (
@@ -618,7 +653,7 @@ impl GitHubView {
                 i.body.clone(),
                 pr::issue_timeline(i),
                 Vec::new(),
-                "opened this issue",
+                false,
             ),
         };
         let mut events = events;
@@ -633,7 +668,7 @@ impl GitHubView {
             author,
             opened_at: crate::ci::parse_time(&created).unwrap_or(0),
             body,
-            noun,
+            pull,
             events,
             rows,
             new_oids,
@@ -681,7 +716,10 @@ impl GitHubView {
     fn order_toggle(&self, newest_first: bool, cx: &mut Context<Self>) -> gpui::Div {
         ui::toggle_group(
             "gh-order",
-            &[(false, "Oldest first"), (true, "Newest first")],
+            &[
+                (false, t!("github-timeline-oldest-first")),
+                (true, t!("github-timeline-newest-first")),
+            ],
             newest_first,
             |seg, on| {
                 seg.on_click(cx.listener(move |this, _, _, cx| {
@@ -742,9 +780,14 @@ impl GitHubView {
                             .items_start()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                header(&you(&t.author), t.noun, t.opened_at, Vec::new())
-                                    .flex_1()
-                                    .min_w_0(),
+                                header(
+                                    &you(&t.author),
+                                    &opened_noun(t.pull),
+                                    t.opened_at,
+                                    Vec::new(),
+                                )
+                                .flex_1()
+                                .min_w_0(),
                             )
                             .child(
                                 div()
@@ -754,7 +797,11 @@ impl GitHubView {
                     )
                     .child(if t.body.trim().is_empty() {
                         card()
-                            .child(ui::text(Type::Body, theme::text_faint(), "No description."))
+                            .child(ui::text(
+                                Type::Body,
+                                theme::text_faint(),
+                                t!("github-timeline-no-description"),
+                            ))
                             .into_any_element()
                     } else {
                         self.body_card(ix, "gh-ev-open", &t.body, cols, cx)
@@ -774,14 +821,10 @@ impl GitHubView {
                 EventKind::Commit { .. } => {
                     let run = &events[range.clone()];
                     let fresh = run.iter().any(|c| matches!(&c.kind, EventKind::Commit { oid, .. } if new_oids.contains(oid)));
-                    let what = if run.len() == 1 {
-                        "pushed a commit".to_string()
-                    } else {
-                        format!("pushed {} commits", run.len())
-                    };
+                    let what = t!("github-timeline-pushed", count = run.len());
                     let extra = if fresh {
                         vec![
-                            ui::tag("new since your review", theme::text_muted())
+                            ui::tag(t!("github-timeline-new-since-review"), theme::text_muted())
                                 .into_any_element(),
                         ]
                     } else {
@@ -841,7 +884,7 @@ impl GitHubView {
                                 .flex()
                                 .items_center()
                                 .child(super::mono(
-                                    format!("+{} more", run.len() - 8),
+                                    t!("github-timeline-more-commits", count = run.len() - 8),
                                     theme::text_faint(),
                                 )),
                         );
@@ -868,7 +911,12 @@ impl GitHubView {
                         div()
                             .flex()
                             .flex_col()
-                            .child(header(&you(&e.author), "commented", e.at, Vec::new()))
+                            .child(header(
+                                &you(&e.author),
+                                &t!("github-timeline-commented"),
+                                e.at,
+                                Vec::new(),
+                            ))
                             .child(self.body_card(ix, &key, &e.body, cols, cx))
                             .into_any_element(),
                     ));
@@ -876,14 +924,13 @@ impl GitHubView {
                 // Its threads come in rows of their own.
                 EventKind::Review { state, .. } => {
                     let what = match state.as_str() {
-                        "APPROVED" => "approved these changes",
-                        "CHANGES_REQUESTED" => "requested changes",
-                        "DISMISSED" => "reviewed",
-                        _ => "reviewed",
+                        "APPROVED" => t!("github-timeline-approved"),
+                        "CHANGES_REQUESTED" => t!("github-timeline-requested-changes"),
+                        _ => t!("github-timeline-reviewed"),
                     };
                     let mut body = div().flex().flex_col().child(header(
                         &you(&e.author),
-                        what,
+                        &what,
                         e.at,
                         verdict_pill(state).into_iter().collect(),
                     ));
@@ -900,7 +947,7 @@ impl GitHubView {
                             .flex_col()
                             .child(header(
                                 &you(&e.author),
-                                "commented on the diff",
+                                &t!("github-timeline-commented-diff"),
                                 e.at,
                                 Vec::new(),
                             ))
@@ -928,11 +975,11 @@ impl GitHubView {
         };
         {
             let who = if draft.author.is_empty() {
-                "an agent".to_string()
+                t!("github-timeline-an-agent").to_string()
             } else {
                 draft.author.clone()
             };
-            let post = format!("Post as {}", verdict_word(posts_as));
+            let post = post_as_label(posts_as);
             let sha: String = draft.head_sha.chars().take(7).collect();
             let busy = self.busy.is_some();
             let editing = self.editing_draft;
@@ -944,14 +991,21 @@ impl GitHubView {
             if editing {
                 actions = actions
                     .child(
-                        ui::key_pill("gh-draft-save", None, "Save", None, PillKind::Primary, true)
-                            .on_click(cx.listener(|this, _, _, cx| this.save_draft_edit(cx))),
+                        ui::key_pill(
+                            "gh-draft-save",
+                            None,
+                            t!("github-timeline-save"),
+                            None,
+                            PillKind::Primary,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.save_draft_edit(cx))),
                     )
                     .child(
                         ui::key_pill(
                             "gh-draft-cancel",
                             None,
-                            "Cancel",
+                            t!("github-item-cancel"),
                             None,
                             PillKind::Quiet,
                             true,
@@ -968,7 +1022,7 @@ impl GitHubView {
                             "gh-draft-post",
                             None,
                             if self.busy == Some("post-draft") {
-                                "Posting…".to_string()
+                                t!("github-timeline-posting")
                             } else {
                                 post
                             },
@@ -983,16 +1037,21 @@ impl GitHubView {
                         }),
                     )
                     .child(
-                        ui::key_pill("gh-draft-edit", None, "Edit", None, PillKind::Normal, true)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.edit_draft(window, cx)),
-                            ),
+                        ui::key_pill(
+                            "gh-draft-edit",
+                            None,
+                            t!("github-timeline-edit"),
+                            None,
+                            PillKind::Normal,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.edit_draft(window, cx))),
                     )
                     .child(
                         ui::key_pill(
                             "gh-draft-discard",
                             None,
-                            "Discard",
+                            t!("github-threads-discard"),
                             None,
                             PillKind::Quiet,
                             true,
@@ -1003,16 +1062,19 @@ impl GitHubView {
             if !sha.is_empty() {
                 let (text, color) = if posts_as != draft.verdict {
                     (
-                        format!("approves {sha} · new commits since: posts as a comment"),
+                        t!("github-timeline-draft-stale-approval", sha = sha.as_str()),
                         theme::attention().into(),
                     )
                 } else if stale {
                     (
-                        format!("written for {sha} · new commits since"),
+                        t!("github-timeline-draft-stale", sha = sha.as_str()),
                         theme::attention().into(),
                     )
                 } else {
-                    (format!("written for {sha}"), theme::text_faint())
+                    (
+                        t!("github-timeline-draft-for", sha = sha.as_str()),
+                        theme::text_faint(),
+                    )
                 };
                 actions = actions.child(div().ml_auto().child(super::mono(text, color)));
             }
@@ -1042,12 +1104,12 @@ impl GitHubView {
                             .child(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(format!("Draft review by {who}")),
+                                    .child(t!("github-timeline-draft-by", who = who.as_str())),
                             )
-                            .child(ui::tag("not posted", accent))
+                            .child(ui::tag(t!("github-timeline-not-posted"), accent))
                             .when(draft.created > 0, |d| {
                                 d.child(super::mono(
-                                    format!("{} ago", super::ago(draft.created)),
+                                    t!("github-item-ago", ago = super::ago(draft.created)),
                                     theme::text_faint(),
                                 ))
                             }),
@@ -1107,7 +1169,7 @@ mod tests {
             author: String::new(),
             opened_at: 0,
             body: String::new(),
-            noun: "",
+            pull: false,
             rows: rows(&events, false, newest_first),
             events,
             new_oids: Vec::new(),
