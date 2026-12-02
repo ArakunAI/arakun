@@ -146,10 +146,12 @@ else
   if [ $debug = 1 ]; then cargo build --no-default-features --features shipped $features; else cargo build --profile $profile --no-default-features --features shipped $features; fi
 fi
 
-# The dev profile's binary lives in target/debug.
+# The dev profile's binary lives in target/debug; honor a shared target-dir too.
 dir=$profile
 [ "$profile" = dev ] && dir=debug
-install -Dm755 "target/$dir/arakun" "$prefix/bin/arakun"
+target_dir=${CARGO_TARGET_DIR:-$(cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')}
+[ -n "$target_dir" ] || target_dir=target
+install -Dm755 "$target_dir/$dir/arakun" "$prefix/bin/arakun"
 # The release profile keeps debug info for profiling; symbols stay for backtraces.
 if [ $debug = 0 ]; then
   command -v strip >/dev/null && strip --strip-debug "$prefix/bin/arakun"
