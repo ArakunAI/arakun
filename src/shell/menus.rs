@@ -1279,7 +1279,11 @@ impl Shell {
         menu: &ContextMenu,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // Grows with its items' labels, which a translation can make longer.
         let mut panel = ui::menu_panel("context-menu", 220.)
+            .w_auto()
+            .min_w(px(220.))
+            .max_w(px(360.))
             .min_h_0()
             .overflow_y_scroll();
         match menu.target {
