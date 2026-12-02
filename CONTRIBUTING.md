@@ -537,8 +537,8 @@ that keeps one on purpose goes on its allow-list.
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI runs. cubic (the
-  review bot) skips drafts to save its review quota: it reviews once you mark the pull
+  GitHub). Nobody is asked to review a draft, so you can push while CI runs. Greptile (the
+  review bot) skips drafts to save credits: it reviews once you mark the pull
   request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
@@ -547,24 +547,26 @@ that keeps one on purpose goes on its allow-list.
   status either: for a pull request from outside the team it is required, but it only
   resolves after a person approves, and marking ready is what asks for the review. It
   stays a merge gate, not a pre-ready one. The Reviewers workflow asks people to review
-  only once the pull request is ready, cubic has finished and you have resolved or
-  answered every cubic comment, and not at all if cubic approved and every review thread
-  is resolved. A maintainer who runs it by hand skips the wait for cubic and for its
+  only once the pull request is ready, Greptile has finished and you have resolved or
+  answered every Greptile comment, and not at all if Greptile approved and every review thread
+  is resolved. A maintainer who runs it by hand skips the wait for Greptile and for its
   comments. A pull request from outside the team always needs a
-  maintainer's approval: a workflow dismisses cubic's, and the **Human approval**
+  maintainer's approval: a workflow dismisses Greptile's, and the **Human approval**
   status waits for a person.
-- **Answer every cubic comment.** Fix it and push, or reply with the reason you
-  won't. Once the pull request is ready, cubic reviews each push and resolves the
-  comments it sees fixed. It labels each comment P0 to P3, and approves a change only
-  once all its comments are resolved. When asked, cubic can also fix its own comments and push the fix to your
-  branch, so pull before you push. When a commit you pushed fixes a comment it left
-  open, resolve that thread yourself, right after the push. Only resolve what you fixed:
-  leave a comment you declined open for the reviewer. If cubic approves with comments
-  still open, a workflow dismisses its approval and asks a person, who resolves them
-  and approves. To have cubic review again, comment `@cubic-dev-ai review`. Its review
-  rules are in [cubic.yaml](cubic.yaml); cubic reads that file from `main`, so a
-  change to it takes effect once merged. If you change a rule in this guide, check the
-  rules there too.
+- **Answer every Greptile comment.** Fix it and push, or reply with the reason you
+  won't. Once the pull request is ready, Greptile reviews each push. It labels each
+  comment P0 to P2 and gives the pull request a confidence score; it approves a pull
+  request from the team only after a clean 5/5 review of the latest commit, and never
+  one that touches the paths a person must approve. Each comment has a prompt you can
+  hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve
+  that thread yourself, right after the push. Only resolve what you fixed: leave a
+  comment you declined open for the reviewer. If Greptile approves with comments still
+  open, a workflow dismisses its approval and asks a person, who resolves them and
+  approves. To have Greptile review again, comment `@greptileai`. A 👍 or 👎 on its
+  comments teaches it what matters here. Its review rules are in
+  [.greptile/](.greptile/README.md). Greptile reads them from the pull request's
+  branch, so a change applies at once, but its approval rules (`autoApprove`) come
+  from `main`. If you change a rule in this guide, check the rules there too.
 - **Keep the branch up to date** with `main`, and make sure the required checks pass before you
   ask for a review. If a check fails and you think it is not your change, say so in the pull
   request.
