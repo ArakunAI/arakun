@@ -112,6 +112,9 @@ fun SessionScreen(model: AppModel, id: String) {
         if (waiting) {
             delay(GONE_AFTER_MS)
             late = true
+        } else {
+            // Offline, or it came: a reconnect waits anew.
+            late = false
         }
     }
     val gone = s == null && (opened?.gone == true || late)
