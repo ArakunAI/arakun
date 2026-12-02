@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Ship a finished Arakun change to a PR: run quick checks, Conventional Commit title, template, draft PR, wait for CI, then mark ready.
+description: Ship a finished Arakun change to a PR - run quick checks, Conventional Commit title, template, draft PR, wait for CI, then mark ready.
 ---
 
 # Ship a pull request
