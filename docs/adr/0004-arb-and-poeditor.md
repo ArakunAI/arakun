@@ -36,6 +36,10 @@ Nothing in the repository configures it; the settings live in POEditor:
 - Each language that ships is linked to `locales/<language>.arb` on the `l10n` branch,
   and exported with the proofread filter. Each export is one commit there, named
   `Update locales/<language>.arb (POEditor.com)`.
+- A ruleset named `l10n` keeps the branch: nobody can delete it, though the
+  repository deletes merged branches, and nobody can force-push it. After its pull
+  request is squashed into `main`, merge `main` back into `l10n`; a rebase would need
+  a force push.
 - A person opens the pull request from `l10n` to `main`, titled
   `chore(l10n): update translations`, and another merges it after CI, as with every
   other one. It is squashed, so only the title has to pass
@@ -65,8 +69,10 @@ test in `core/src/l10n.rs` that fails on a file with under 90% of the English me
 
 ## Consequences
 
-- Nothing was translated yet, so only English moved. A test compared every message in
-  both formats before Fluent went.
+- A test compared every English message in both formats before Fluent went. Crowdin's
+  only translation, a Dutch one by machine that nobody proofread, was converted the
+  same way and waits on `l10n` as `locales/nl.arb`, to be imported and proofread in
+  POEditor.
 - ARB comes from Flutter, whose tools want `camelCase` keys. Ours keep
   `settings-language-title`: POEditor takes any key, and no Flutter tool reads them.
 - JSON has no comments. What a `.ftl` comment said is in the description, and the
