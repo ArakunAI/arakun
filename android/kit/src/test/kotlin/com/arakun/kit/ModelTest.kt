@@ -173,6 +173,27 @@ class ModelTest {
     }
 
     @Test
+    fun isLoadedOnceTheComputerSendsIt() {
+        val s = LiveSession("s1", "", "")
+        assertFalse(s.loaded)
+        assertTrue(s.applySession(json("""{"from":0,"count":0,"entries":[]}""")).loaded)
+        assertTrue(s.applyEntries(json("""{"from":0,"count":0,"entries":[]}""")).loaded)
+    }
+
+    @Test
+    fun tellsARefusedOpenFromOtherErrors() {
+        val s = LiveSession("s1", "", "")
+        // The app says it with no id, a server with the session's.
+        assertTrue(s.refuses(json("""{"type":"error","message":"that session is gone"}""")))
+        assertTrue(s.refuses(json("""{"type":"error","id":"s1","message":"that session is gone"}""")))
+        assertFalse(s.refuses(json("""{"type":"error","id":"s2","message":"that session is gone"}""")))
+        assertFalse(s.refuses(json("""{"type":"error","message":"something else"}""")))
+        // Once it came, a later refusal is about something else.
+        val loaded = s.applySession(json("""{"from":0,"count":0,"entries":[]}"""))
+        assertFalse(loaded.refuses(json("""{"type":"error","message":"that session is gone"}""")))
+    }
+
+    @Test
     fun readsAPermissionAndAQuestion() {
         val s = LiveSession("s1", "", "").applyState(
             json(
