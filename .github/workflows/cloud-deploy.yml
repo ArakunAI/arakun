@@ -51,7 +51,7 @@ name: Cloud deploy
 # run can't put an old Worker back.
 #
 # The `production` environment holds CLOUDFLARE_API_TOKEN, a token for the
-# CoderLabs account that can edit Workers scripts and routes, read KV and edit D1 (it needs D1 edit
+# Arakun account that can edit Workers scripts and routes, read KV and edit D1 (it needs D1 edit
 # permission because the deploy applies the migrations); it can
 # also require a reviewer before a deploy. Its deployment rules must let v*
 # tags, cloud-hotfix/* branches and main through. The settings live in
