@@ -22,6 +22,7 @@ impl Shell {
             app: std::process::id(),
             terminals: Vec::new(),
             envs: Vec::new(),
+            home: crate::platform::home(),
         };
         for env in self.projects.iter().flat_map(|p| &p.environments) {
             // What runs in a server's environment runs on the server.
@@ -292,6 +293,7 @@ impl Shell {
         let (source_icon, source) = match server.source {
             Source::Terminal(number) => ("computer-terminal01", format!("Terminal {number}")),
             Source::Agent => ("bot", "Agent".to_string()),
+            Source::Outside => ("app-window", "Outside Arakun".to_string()),
         };
         // One environment needs no name: the project's heading says it all.
         let source = if project.environments.len() > 1 {

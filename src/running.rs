@@ -1,7 +1,7 @@
 //! The local servers that run: every process that listens on a TCP port and
-//! was started by this Arakun (in a dock terminal or by an agent). A dev
-//! server left behind keeps its memory until someone ends it, so this finds
-//! them and can stop one.
+//! is either this Arakun's (a dock terminal or an agent started it) or works
+//! in the folder of one of its environments. A dev server left behind keeps
+//! its memory until someone ends it, so this finds them and can stop one.
 //!
 //! [`scan`] asks the system what listens and whose process it is; [`servers`]
 //! holds the rules, as a function of what the system said, so tests drive it
@@ -27,6 +27,9 @@ pub struct Scope {
     pub app: u32,
     pub terminals: Vec<TerminalRoot>,
     pub envs: Vec<PathBuf>,
+    /// The user's home folder. An environment there, or above it, is too broad
+    /// to claim a process Arakun did not start: desktop apps work there too.
+    pub home: PathBuf,
 }
 
 /// Who started a server.
@@ -35,6 +38,7 @@ pub enum Source {
     /// The dock terminal with this number.
     Terminal(usize),
     Agent,
+    Outside,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -235,15 +239,17 @@ fn owner(
     if chain.get(1) == Some(&scope.app) {
         return None;
     }
-    // Only processes spawned by Arakun (an agent's child) count as servers:
-    // unrelated desktop apps running outside Arakun are never listed.
-    if !chain[1..].contains(&scope.app) {
-        return None;
-    }
     // Never an ancestor here: it may be the agent itself.
     let cwd = procs.get(&listener)?.cwd.as_deref()?;
     let env = deepest(&scope.envs, cwd)?.clone();
-    Some((listener, Source::Agent, env))
+    let source = if chain[1..].contains(&scope.app) {
+        Source::Agent
+    } else if scope.home.starts_with(&env) {
+        return None;
+    } else {
+        Source::Outside
+    };
+    Some((listener, source, env))
 }
 
 /// The process right below a terminal's shell in `chain` (a process, then its
@@ -625,6 +631,7 @@ mod tests {
                 number: 2,
             }],
             envs: vec!["/work/app".into(), "/work/site".into()],
+            home: "/home/someone".into(),
         }
     }
 
@@ -656,11 +663,12 @@ mod tests {
     #[test]
     fn a_parent_that_started_after_its_child_is_not_its_parent() {
         let mut procs = procs();
-        // 300 says its parent is 200, but 200 started later: the pid was reused,
-        // so 300 is not an Arakun process and is ignored.
+        // 300 says its parent is 200, but 200 started later: the pid was reused.
         procs.insert(300, in_folder(proc(Some(200), 15), "/work/site"));
         let found = servers(&[(3000, 300)], &procs, &scope());
-        assert!(found.is_empty());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].source, Source::Outside);
+        assert_eq!(found[0].env, PathBuf::from("/work/site"));
 
         // A real child of the shell, started in the same second as it.
         procs.insert(300, proc(Some(200), 20));
@@ -673,8 +681,12 @@ mod tests {
         let mut procs = procs();
         procs.insert(300, in_folder(proc(Some(301), 30), "/work/app"));
         procs.insert(301, proc(Some(300), 30));
-        assert_eq!(ancestry(300, &procs), vec![300, 301]);
-        assert!(servers(&[(3000, 300)], &procs, &scope()).is_empty());
+        procs.get_mut(&300).unwrap().memory = 5;
+        procs.get_mut(&301).unwrap().memory = 7;
+        let found = servers(&[(3000, 300)], &procs, &scope());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].source, Source::Outside);
+        assert_eq!(found[0].memory, 12);
     }
 
     #[test]
@@ -736,14 +748,17 @@ mod tests {
     }
 
     #[test]
-    fn a_listener_outside_arakun_is_ignored() {
+    fn a_listener_outside_arakun_is_kept_only_inside_an_environment() {
         let mut procs = procs();
         procs.insert(1, proc(None, 1));
         procs.insert(500, in_folder(proc(Some(1), 40), "/work/app/api"));
         procs.insert(501, in_folder(proc(Some(1), 41), "/home/someone"));
         procs.insert(502, proc(Some(1), 42));
         let found = servers(&[(8000, 500), (8001, 501), (8002, 502)], &procs, &scope());
-        assert!(found.is_empty());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].pid, 500);
+        assert_eq!(found[0].source, Source::Outside);
+        assert_eq!(found[0].env, PathBuf::from("/work/app"));
     }
 
     #[test]
@@ -826,13 +841,39 @@ mod tests {
     }
 
     #[test]
+    fn an_environment_at_home_or_above_claims_no_outside_listener() {
+        let mut procs = procs();
+        procs.insert(1, proc(None, 1));
+        // A desktop app working in the home folder, and a server in a project.
+        procs.insert(500, in_folder(proc(Some(1), 40), "/home/someone"));
+        procs.insert(501, in_folder(proc(Some(1), 41), "/home/someone/site"));
+        for broad in ["/home/someone", "/home", "/"] {
+            let mut scope = scope();
+            scope.envs = vec![broad.into(), "/home/someone/site".into()];
+            let found = servers(&[(8000, 500), (8001, 501)], &procs, &scope);
+            assert_eq!(found.len(), 1, "{broad}");
+            assert_eq!(found[0].pid, 501);
+            assert_eq!(found[0].source, Source::Outside);
+            assert_eq!(found[0].env, PathBuf::from("/home/someone/site"));
+        }
+        // Started by an agent of Arakun's (300), it is listed even at home.
+        procs.insert(300, proc(Some(100), 30));
+        procs.insert(500, in_folder(proc(Some(300), 40), "/home/someone"));
+        let mut scope = scope();
+        scope.envs = vec!["/home/someone".into()];
+        let found = servers(&[(8000, 500)], &procs, &scope);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].source, Source::Agent);
+    }
+
+    #[test]
     fn servers_come_out_by_environment_then_lowest_port() {
         let mut procs = procs();
-        procs.insert(400, proc(Some(100), 30));
-        procs.insert(500, in_folder(proc(Some(400), 40), "/work/site"));
-        procs.insert(501, in_folder(proc(Some(400), 41), "/work/app"));
-        procs.insert(502, in_folder(proc(Some(400), 42), "/work/app"));
-        procs.insert(503, in_folder(proc(Some(400), 43), "/work/site"));
+        procs.insert(1, proc(None, 1));
+        procs.insert(500, in_folder(proc(Some(1), 40), "/work/site"));
+        procs.insert(501, in_folder(proc(Some(1), 41), "/work/app"));
+        procs.insert(502, in_folder(proc(Some(1), 42), "/work/app"));
+        procs.insert(503, in_folder(proc(Some(1), 43), "/work/site"));
         let listeners = [
             (9000, 500),
             (8080, 501),

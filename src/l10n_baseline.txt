@@ -322,7 +322,7 @@ src/shell/pinned.rs 6
 src/shell/posthog.rs 1
 src/shell/pr_watch.rs 4
 src/shell/project_icon.rs 3
-src/shell/running.rs 5
+src/shell/running.rs 6
 src/shell/runs.rs 27
 src/shell/servers.rs 66
 src/shell/servers/account.rs 2
