@@ -769,6 +769,9 @@ fn cli(args: Vec<String>) -> Cli {
             Ok(AgentCmd::Wait { ids, any, timeout }) => {
                 return agent_wait(&cwd, &ids, any, timeout);
             }
+            Ok(AgentCmd::Pending { json }) => {
+                return agent_pending(&cwd, json);
+            }
             Err(stop) => return stopped(first, stop),
         },
         #[cfg(feature = "coderlabs")]
@@ -1205,6 +1208,8 @@ enum AgentCmd {
         any: bool,
         timeout: Duration,
     },
+    /// Combines headless pending requests with any running window's pending permissions.
+    Pending { json: bool },
 }
 
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
@@ -1217,7 +1222,7 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
         ("new", _) => {
             let (mut model, mut dir, mut title, mut ask) =
                 (String::new(), String::new(), String::new(), false);
-            let (mut effort, mut mode) = (String::new(), String::new());
+            let (mut effort, mut mode, mut worktree) = (String::new(), String::new(), false);
             let mut i = 0;
             while let Some(flag) = rest.get(i) {
                 let slot = match flag.as_str() {
@@ -1228,6 +1233,11 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                     "--mode" => &mut mode,
                     "--ask" => {
                         ask = true;
+                        i += 1;
+                        continue;
+                    }
+                    "--worktree" => {
+                        worktree = true;
                         i += 1;
                         continue;
                     }
@@ -1252,7 +1262,11 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
             } else {
                 String::new()
             };
-            vec!["new".into(), model, dir, title, ask, prompt, effort, mode]
+            let mut args = vec!["new".into(), model, dir, title, ask, prompt, effort, mode];
+            if worktree {
+                args.push("worktree".into());
+            }
+            args
         }
         ("log", _) => {
             let (mut id, mut lines) = (None, AGENT_LOG);
@@ -1336,6 +1350,21 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
             }
             out
         }
+        ("status", [id]) if !id.starts_with('-') => vec!["status".into(), id.clone()],
+        ("pending", []) => return Ok(AgentCmd::Pending { json: false }),
+        ("pending", [j]) if j == "--json" => return Ok(AgentCmd::Pending { json: true }),
+        ("approve", [id]) if !id.starts_with('-') => {
+            vec!["approve".into(), id.clone(), String::new()]
+        }
+        ("approve", [id, req_id]) if !id.starts_with('-') => {
+            vec!["approve".into(), id.clone(), req_id.clone()]
+        }
+        ("deny", [id]) if !id.starts_with('-') => {
+            vec!["deny".into(), id.clone(), String::new(), String::new()]
+        }
+        ("deny", [id, req_id, note @ ..]) if !id.starts_with('-') => {
+            vec!["deny".into(), id.clone(), req_id.clone(), note.join(" ")]
+        }
         ("send", [id, text @ ..]) if !text.join(" ").trim().is_empty() => {
             vec!["send".into(), id.clone(), text.join(" ")]
         }
@@ -1362,6 +1391,7 @@ const START_FLAGS: &[(&str, bool, [bool; 3])] = &[
     ("--model", true, [true, true, true]),
     ("--effort", true, [true, true, true]),
     ("--dir", true, [true, true, true]),
+    ("--worktree", false, [true, false, false]),
     ("--cwd", true, [false, true, true]),
     ("--title", true, [true, true, true]),
     ("--mode", true, [true, false, false]),
@@ -1592,6 +1622,50 @@ fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
         }
         std::thread::sleep(Duration::from_millis(500));
     }
+}
+
+/// `arakun agent pending [--json]`: lists pending tool approvals from headless
+/// sessions and (when Arakun is running) from window sessions.
+fn agent_pending(cwd: &Path, json: bool) -> Cli {
+    let req = Request {
+        cwd: cwd.to_path_buf(),
+        cmd: "agent".into(),
+        args: if json {
+            vec!["pending".into(), "json".into()]
+        } else {
+            vec!["pending".into()]
+        },
+        side: false,
+    };
+    let window_reply = send(&req)
+        .ok()
+        .filter(|r| r.ok)
+        .map(|r| r.message)
+        .unwrap_or_default();
+    if json {
+        let mut items: Vec<serde_json::Value> = crate::headless::pending_all()
+            .into_iter()
+            .filter_map(|p| serde_json::to_value(p).ok())
+            .collect();
+        if let Ok(serde_json::Value::Array(win)) = serde_json::from_str(&window_reply) {
+            items.extend(win);
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&items).unwrap_or_default()
+        );
+        return Cli::Exit(0);
+    }
+    let mut blocks = crate::headless::pending_text_lines();
+    if !window_reply.trim().is_empty() {
+        blocks.push(window_reply.trim_end().to_string());
+    }
+    if blocks.is_empty() {
+        println!("nothing is waiting for you");
+    } else {
+        println!("{}", blocks.join("\n"));
+    }
+    Cli::Exit(0)
 }
 
 /// `[-t N] [command args…]`, sent as `[N or "", command, args…]`; the app checks the rest.
@@ -2356,6 +2430,27 @@ mod tests {
         );
         assert_eq!(args(&["ls", "-n", "0"]), None);
         assert_eq!(args(&["ls", "x"]), None);
+        assert_eq!(
+            args(&["new", "--worktree", "--dir", "/repo", "fix it"]),
+            sent(&["new", "", "/repo", "", "", "fix it", "", "", "worktree"])
+        );
+        assert_eq!(args(&["status", "abc"]), sent(&["status", "abc"]));
+        assert_eq!(args(&["status"]), None);
+        assert_eq!(args(&["pending"]), Some(AgentCmd::Pending { json: false }));
+        assert_eq!(
+            args(&["pending", "--json"]),
+            Some(AgentCmd::Pending { json: true })
+        );
+        assert_eq!(args(&["approve", "abc"]), sent(&["approve", "abc", ""]));
+        assert_eq!(
+            args(&["approve", "abc", "req1"]),
+            sent(&["approve", "abc", "req1"])
+        );
+        assert_eq!(args(&["deny", "abc"]), sent(&["deny", "abc", "", ""]));
+        assert_eq!(
+            args(&["deny", "abc", "req1", "not", "safe"]),
+            sent(&["deny", "abc", "req1", "not safe"])
+        );
         assert_eq!(
             args(&["log", "abc"]),
             sent(&["log", "abc", &AGENT_LOG.to_string()])

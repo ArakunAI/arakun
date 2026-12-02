@@ -145,32 +145,37 @@ Usage:
                                a site's pages as Markdown, through Browser Run;
                                honors robots.txt and Content Signals
   arakun agent start [--agent <agent>] [--headless | --server] [--model <id>]
-                     [--effort <level>] [--dir <dir>] [--title <text>]
-                     [<flags of new or run>] <prompt…>
+                     [--effort <level>] [--dir <dir>] [--worktree]
+                     [--title <text>] [<flags of new or run>] <prompt…>
                                start an agent and print its id. Without
                                --headless or --server it starts in the window,
                                listed in the sidebar, and takes the flags of
                                agent new; --agent is claude, opencode or
-                               workers-ai there. --headless starts it in a
+                               workers-ai there, and --worktree creates a fresh
+                               git worktree for it. --headless starts it in a
                                process of its own that goes on with arakun
                                closed (workers-ai only) and takes the flags of
                                agent run. --server starts it on the arakun
                                server running on this machine, with any agent
                                the server runs (arakun server new)
   arakun agent new [--model <provider/model>] [--effort <level>] [--mode <id>]
-                   [--dir <dir>] [--title <text>] [--ask] <prompt…>
+                   [--dir <dir>] [--worktree] [--title <text>] [--ask] <prompt…>
                                agent start in the window, the agent picked by
                                the model: OpenCode, arakun's own Workers AI
                                agent for a workers-ai/@cf/… model, or Claude
                                Code for a claude/<model> one; --effort sets the
-                               reasoning (none, low, high, max: per model); it
-                               allows its own tool calls unless --ask (Claude
-                               Code always asks in the window)
+                               reasoning (none, low, high, max: per model);
+                               --worktree creates a fresh git worktree for the
+                               session; it allows its own tool calls unless
+                               --ask (Claude Code always asks in the window)
   arakun agent ls [--all] [--working] [-n N]
                                list the OpenCode, Workers AI and headless
                                sessions and their status; --all adds the Claude
                                Code and Droid ones, --working shows only working
                                sessions, and -n N keeps the N newest
+  arakun agent status <id>     print a session's status (working, waiting, idle,
+                               error) and live turn/context summary or last
+                               message
   arakun agent log [-n N] <id>
                                print a session's status and last N entries (30)
   arakun agent wait [--any] [--timeout <secs>] <id>…
@@ -201,11 +206,14 @@ Usage:
                                prints its summary as JSON (what would ask is
                                declined)
   arakun agent pending [--json]
-                               the tool calls headless agents wait on you for
-  arakun agent approve <id> <req_id>
-                               allow one (it times out denied after 24 h)
-  arakun agent deny <id> <req_id> [reason…]
-                               decline one; the agent reads the reason
+                               the tool calls headless and window agents wait on
+                               you for
+  arakun agent approve <id> [req_id]
+                               allow a pending permission request (req_id is
+                               optional for a window session)
+  arakun agent deny <id> [req_id] [reason…]
+                               decline a pending permission request; the agent
+                               reads the reason
   arakun agent rm <id>         delete a finished headless session
   arakun island alert <title> [subtitle]
                                show a card on the Dynamic Island
