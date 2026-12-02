@@ -2,9 +2,11 @@
 //! text. Each read takes `q`, which runs a GraphQL query with someone's key:
 //! the app's sign-in, or the key the app gave a server.
 
+use gpui::SharedString;
 use serde_json::{Value, json};
 
 use super::ApiError;
+use crate::t;
 
 /// Where an issue sits in the list, from its workflow state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,11 +19,11 @@ pub enum Group {
 impl Group {
     pub const ALL: [Group; 3] = [Group::Started, Group::Todo, Group::Backlog];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Group::Started => "In progress",
-            Group::Todo => "Todo",
-            Group::Backlog => "Backlog",
+            Group::Started => t!("linear-group-started"),
+            Group::Todo => t!("linear-group-todo"),
+            Group::Backlog => t!("linear-group-backlog"),
         }
     }
 
@@ -121,6 +123,7 @@ pub struct Detail {
     pub links: Vec<Link>,
 }
 
+// l10n: a GraphQL query for Linear.
 const FIELDS: &str = "id identifier title url priority branchName updatedAt \
     state { name type } team { id key name } project { id name }";
 
@@ -203,10 +206,15 @@ fn parse_linked(n: &Value) -> Option<Linked> {
 fn relation_kind(t: &str, inverse: bool) -> &'static str {
     match (t, inverse) {
         ("blocks", false) => "Blocks",
+        // l10n: relations go into the agent's prompt.
         ("blocks", true) => "Blocked by",
+        // l10n: the agent's prompt.
         ("duplicate", false) => "Duplicate of",
+        // l10n: the agent's prompt.
         ("duplicate", true) => "Duplicated by",
+        // l10n: the agent's prompt.
         ("similar", _) => "Similar to",
+        // l10n: the agent's prompt.
         _ => "Related to",
     }
 }
@@ -280,6 +288,7 @@ fn parse_mention(data: &Value, issue_id: &str) -> Option<Comment> {
 /// The issues assigned to the signed-in user that are not done or canceled.
 pub fn assigned(q: impl Fn(&str, Value) -> Result<Value, ApiError>) -> Result<Assigned, ApiError> {
     let query = format!(
+        // l10n: a GraphQL query for Linear.
         "query($after: String) {{ viewer {{ assignedIssues(first: 100, after: $after, \
          filter: {{ state: {{ type: {{ in: [\"started\", \"unstarted\", \"backlog\", \"triage\"] }} }} }}) \
          {{ nodes {{ {FIELDS} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"
@@ -329,9 +338,11 @@ pub fn detail(
     id: &str,
     mention: Option<&str>,
 ) -> Result<Detail, ApiError> {
+    // l10n: a GraphQL query for Linear.
     let linked = "identifier title state { name }";
     let n = DETAIL_LIMIT;
     let query = format!(
+        // l10n: a GraphQL query for Linear.
         "query($id: String!) {{ issue(id: $id) {{ {FIELDS} description \
          labels(first: {n}) {{ nodes {{ name }} }} \
          parent {{ {linked} description }} \
@@ -344,9 +355,10 @@ pub fn detail(
     );
     let data = q(&query, json!({ "id": id }))?;
     let mut d = parse_detail(&data["issue"])
-        .ok_or_else(|| ApiError::Failed("Linear didn't send that issue.".into()))?;
+        .ok_or_else(|| ApiError::Failed(t!("linear-no-issue").to_string()))?;
     if let Some(comment) = mention.filter(|c| !c.is_empty()) {
         // The mention is a bonus: a deleted comment still starts the work.
+        // l10n: a GraphQL query for Linear.
         let query = "query($id: String!) { comment(id: $id) { id body createdAt \
                      user { name } issue { id } } }";
         d.mention = q(query, json!({ "id": comment }))
@@ -386,11 +398,12 @@ pub fn prompt_text(
     activity_id: &str,
     agent_session: &str,
 ) -> Result<String, ApiError> {
+    // l10n: a GraphQL query for Linear.
     let query = "query($id: String!) { agentActivity(id: $id) { agentSession { id } \
                  content { __typename ... on AgentActivityPromptContent { body } } } }";
     let data = q(query, json!({ "id": activity_id }))?;
     parse_prompt_text(&data, agent_session)
-        .ok_or_else(|| ApiError::Failed("Linear didn't send that message.".into()))
+        .ok_or_else(|| ApiError::Failed(t!("linear-no-message").to_string()))
 }
 
 /// Whether the issue is done or canceled, so watching its pull request ends.
@@ -398,6 +411,7 @@ pub fn closed(
     q: impl FnOnce(&str, Value) -> Result<Value, ApiError>,
     id: &str,
 ) -> Result<bool, ApiError> {
+    // l10n: a GraphQL query for Linear.
     let query = "query($id: String!) { issue(id: $id) { state { type } } }";
     let data = q(query, json!({ "id": id }))?;
     Ok(is_closed(&data))

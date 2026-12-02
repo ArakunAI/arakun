@@ -39,6 +39,7 @@ use super::e2e::{Handshake, PhoneHello, Session};
 use super::identity::Identity;
 use super::quiet::Quiet;
 use super::{ClientId, ClientMsg, Effect, Incoming, Seen, Shared, linear, wire};
+use crate::t;
 
 pub const HELLO: u8 = 0x01;
 pub const DATA: u8 = 0x02;
@@ -621,13 +622,11 @@ impl Link {
     /// with the session as the bearer.
     fn connect(&self) -> Result<Socket, Ended> {
         if self.url.starts_with("ws://") && !self.plain_ok {
-            return Err(Ended::Rejected(
-                "The relay address must start with https:// (http:// only for this computer)."
-                    .into(),
-            ));
+            return Err(Ended::Rejected(t!("phone-relay-needs-https").to_string()));
         }
         let session = self.session.as_deref().ok_or(Ended::SignedOut)?;
-        let bad_address = || Ended::Rejected(format!("Bad relay address: {}", self.url));
+        let bad_address =
+            || Ended::Rejected(t!("phone-relay-bad-address", url = &self.url).to_string());
         let (host, port, _) = parse_url(&self.url).ok_or_else(bad_address)?;
         let mut request = self
             .url
@@ -639,9 +638,16 @@ impl Link {
             HeaderValue::from_str(&format!("Bearer {session}")).map_err(|_| Ended::SignedOut)?;
         bearer.set_sensitive(true);
         request.headers_mut().insert(AUTHORIZATION, bearer);
-        let addrs = (host.as_str(), port)
-            .to_socket_addrs()
-            .map_err(|e| Ended::Retry(format!("Could not resolve {host}: {e}")))?;
+        let addrs = (host.as_str(), port).to_socket_addrs().map_err(|e| {
+            Ended::Retry(
+                t!(
+                    "phone-relay-resolve-failed",
+                    host = &host,
+                    error = e.to_string()
+                )
+                .to_string(),
+            )
+        })?;
         let mut stream = None;
         for addr in addrs {
             if let Ok(s) = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
@@ -649,8 +655,9 @@ impl Link {
                 break;
             }
         }
-        let stream =
-            stream.ok_or_else(|| Ended::Retry(format!("Could not reach {host}:{port}")))?;
+        let stream = stream.ok_or_else(|| {
+            Ended::Retry(t!("phone-relay-unreachable", host = &host, port = port).to_string())
+        })?;
         // Devices wait on small frames: send each at once, not with the next.
         let _ = stream.set_nodelay(true);
         let _ = stream.set_read_timeout(Some(CONNECT_TIMEOUT));
@@ -664,7 +671,7 @@ impl Link {
                     .map(|b| String::from_utf8_lossy(b).trim().to_string())
                     .unwrap_or_default();
                 let text = if body.is_empty() {
-                    format!("The relay answered {}", res.status())
+                    t!("phone-relay-answered", status = res.status().to_string()).to_string()
                 } else {
                     body
                 };
@@ -672,9 +679,7 @@ impl Link {
                     // A relay from before accounts, or one of one's own
                     // without them: no such door, or its page where the door
                     // would be. Dialing again would not change that.
-                    200..=399 | 404 => {
-                        Ended::Rejected("This relay does not support account sign-in.".into())
-                    }
+                    200..=399 | 404 => Ended::Rejected(t!("phone-relay-no-accounts").to_string()),
                     // The door did not take this name or kind, and would
                     // not take them next time either.
                     400 => Ended::Rejected(text),
@@ -685,11 +690,11 @@ impl Link {
                 }
             }
             tungstenite::HandshakeError::Failure(e) => {
-                Ended::Retry(format!("Could not connect: {e}"))
+                Ended::Retry(t!("phone-relay-connect-failed", error = e.to_string()).to_string())
             }
             // The stream blocks, so the handshake runs to its end.
             tungstenite::HandshakeError::Interrupted(_) => {
-                Ended::Retry("The handshake was cut short".into())
+                Ended::Retry(t!("phone-relay-handshake-cut").to_string())
             }
         })?;
         if let Some(s) = tcp(&ws) {
@@ -705,32 +710,32 @@ impl Link {
         let deadline = Instant::now() + CONNECT_TIMEOUT;
         let nonce = loop {
             if Instant::now() > deadline {
-                return Err(Ended::Retry(
-                    "The relay did not challenge us in time".into(),
-                ));
+                return Err(Ended::Retry(t!("phone-relay-no-challenge").to_string()));
             }
             match self.next_control(ws)? {
                 Some(msg) if msg["type"] == "challenge" => {
                     let nonce = msg["nonce"].as_str().and_then(|n| B64.decode(n).ok());
                     break nonce.ok_or_else(|| {
-                        Ended::Retry("The relay sent a challenge without a nonce".into())
+                        Ended::Retry(t!("phone-relay-challenge-no-nonce").to_string())
                     })?;
                 }
                 Some(msg) if msg["type"] == "bye" => return Err(bye(&msg)),
                 // Sent again after `claimed`, so an early one can go.
                 Some(msg) if msg["type"] == "linear" => {}
                 Some(msg) => {
-                    return Err(Ended::Retry(format!(
-                        "The relay said {} before challenging us",
-                        msg["type"]
-                    )));
+                    return Err(Ended::Retry(
+                        t!(
+                            "phone-relay-said-before-challenge",
+                            said = msg["type"].to_string()
+                        )
+                        .to_string(),
+                    ));
                 }
                 None => {}
             }
         };
-        let signed = claim_message(&nonce, &self.identity.label()).ok_or_else(|| {
-            Ended::Retry("The relay sent a challenge with a nonce of the wrong length".into())
-        })?;
+        let signed = claim_message(&nonce, &self.identity.label())
+            .ok_or_else(|| Ended::Retry(t!("phone-relay-challenge-bad-nonce").to_string()))?;
         let claim = json!({
             "type": "claim",
             "pub": B64.encode(self.identity.public_raw()),
@@ -739,9 +744,7 @@ impl Link {
         send_control(ws, 0, &claim)?;
         loop {
             if Instant::now() > deadline {
-                return Err(Ended::Retry(
-                    "The relay did not answer the claim in time".into(),
-                ));
+                return Err(Ended::Retry(t!("phone-relay-claim-timeout").to_string()));
             }
             match self.next_control(ws)? {
                 Some(msg) if msg["type"] == "claimed" => return Ok(()),
@@ -750,10 +753,9 @@ impl Link {
                 // after, so the early one is dropped.
                 Some(msg) if msg["type"] == "linear" => {}
                 Some(msg) => {
-                    return Err(Ended::Retry(format!(
-                        "The relay said {} to our claim",
-                        msg["type"]
-                    )));
+                    return Err(Ended::Retry(
+                        t!("phone-relay-said-to-claim", said = msg["type"].to_string()).to_string(),
+                    ));
                 }
                 None => {}
             }
@@ -776,12 +778,12 @@ impl Link {
         // A second handle on the same socket, to watch it and switch it to
         // non-blocking reads while `ws` is borrowed.
         let Some(stream) = tcp(ws).and_then(|s| s.try_clone().ok()) else {
-            return Ended::Retry("Could not watch the relay connection".into());
+            return Ended::Retry(t!("phone-relay-watch-failed").to_string());
         };
         // SAFETY: the stream is registered with this poller only, and deleted
         // before it is dropped at the end of this function.
         if unsafe { self.poller.add(&stream, PollEvent::readable(SOCKET)) }.is_err() {
-            return Ended::Retry("Could not watch the relay connection".into());
+            return Ended::Retry(t!("phone-relay-watch-failed").to_string());
         }
         let ended = self.talk_on(ws, &stream);
         let _ = self.poller.delete(&stream);
@@ -802,7 +804,7 @@ impl Link {
             // Judged before reading: a pong buffered before the computer
             // slept would otherwise pass for a relay that is still there.
             if last_heard.elapsed() > SILENCE_MAX {
-                return Ended::Retry("The relay went quiet".into());
+                return Ended::Retry(t!("phone-relay-quiet").to_string());
             }
             // After a frame, more may sit in the TLS and WebSocket buffers
             // where the poller cannot see them, so read until nothing is left.
@@ -827,7 +829,7 @@ impl Link {
             if last_ping.elapsed() > PING_EVERY {
                 last_ping = Quiet::now();
                 if ws.send(Message::Ping(Vec::new().into())).is_err() {
-                    return Ended::Retry("Could not write to the relay".into());
+                    return Ended::Retry(t!("phone-relay-write-failed").to_string());
                 }
             }
             loop {
@@ -847,7 +849,7 @@ impl Link {
                 }
             }
             if ws.flush().is_err() {
-                return Ended::Retry("Could not write to the relay".into());
+                return Ended::Retry(t!("phone-relay-write-failed").to_string());
             }
             if more {
                 readable = true;
@@ -864,12 +866,12 @@ impl Link {
                 .modify(stream, PollEvent::readable(SOCKET))
                 .is_err()
             {
-                return Ended::Retry("Could not watch the relay connection".into());
+                return Ended::Retry(t!("phone-relay-watch-failed").to_string());
             }
             match self.poller.wait(&mut events, Some(due)) {
                 Ok(_) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => return Ended::Retry("Could not watch the relay connection".into()),
+                Err(_) => return Ended::Retry(t!("phone-relay-watch-failed").to_string()),
             }
             readable = events.iter().any(|e| e.key == SOCKET && e.readable);
         }
@@ -976,9 +978,7 @@ impl Link {
         // A relay that names no account for a device has no accounts: no
         // device would ever get in, so staying connected only misleads.
         if msg.get("account").is_none() {
-            return Err(Ended::Rejected(
-                "This relay does not support account sign-in.".into(),
-            ));
+            return Err(Ended::Rejected(t!("phone-relay-no-accounts").to_string()));
         }
         // A number used again: the channel before it is over.
         self.forget_channel(channel);
@@ -1081,6 +1081,7 @@ impl Link {
                             ws,
                             channel,
                             &mut session,
+                            // l10n: an error for the phone page.
                             &wire::error("bad message: not json"),
                         )?,
                         Ok(msg) if is_image_request(&msg["req"]) => {
@@ -1110,6 +1111,7 @@ impl Link {
                                     ws,
                                     channel,
                                     &mut session,
+                                    // l10n: an error for the phone page.
                                     &wire::error(&format!("bad message: {e}")),
                                 )?,
                             }
@@ -1359,7 +1361,7 @@ impl Joiner {
 
     /// A message as it came: itself when it is whole, nothing while pieces
     /// are still due, and the joined message with the last piece.
-    pub fn take(&mut self, msg: Value) -> Result<Option<Value>, &'static str> {
+    pub fn take(&mut self, msg: Value) -> Result<Option<Value>, String> {
         let Some(part) = msg.get("part") else {
             // The pieces of one message come together: a whole one between
             // them means the rest never will.
@@ -1370,10 +1372,10 @@ impl Joiner {
             .get("body")
             .and_then(Value::as_str)
             .and_then(|body| B64.decode(body).ok())
-            .ok_or("A piece of a message did not read.")?;
+            .ok_or_else(|| t!("phone-relay-piece-unreadable").to_string())?;
         if self.bytes.len() + piece.len() > Self::MOST {
             self.bytes = Vec::new();
-            return Err("A message in pieces was too big.");
+            return Err(t!("phone-relay-pieces-too-big").to_string());
         }
         self.bytes.extend(piece);
         if part.get("more").and_then(Value::as_bool) == Some(true) {
@@ -1382,7 +1384,7 @@ impl Joiner {
         let whole = std::mem::take(&mut self.bytes);
         serde_json::from_slice(&whole)
             .map(Some)
-            .map_err(|_| "A message in pieces did not read.")
+            .map_err(|_| t!("phone-relay-pieces-unreadable").to_string())
     }
 }
 
@@ -1410,11 +1412,15 @@ fn bye(msg: &Value) -> Ended {
 /// What `Status::Rejected` says when the account's plan has no room for this
 /// computer. The words are the app's: a server, which has no relay switch,
 /// knows the case by this text and says its own.
-pub const MACHINES_FULL: &str = "Your account has as many computers on the relay as its plan allows. Remove one you no longer use from your account, then turn the relay off and on again.";
+pub fn machines_full() -> String {
+    t!("phone-relay-machines-full").to_string()
+}
 
 /// What `Status::Rejected` says when the computer was removed from its
-/// account while connected. Known by its text, as `MACHINES_FULL` is.
-pub const REMOVED: &str = "This computer was removed from your account. Turn the relay off and on again, or sign in again, to add it back.";
+/// account while connected. Known by its text, as `machines_full` is.
+pub fn removed() -> String {
+    t!("phone-relay-removed").to_string()
+}
 
 /// What the relay's reason for sending this computer away means for the next
 /// attempt, with the operator's text when it came with one.
@@ -1422,33 +1428,27 @@ fn refused(reason: &str, message: Option<&str>) -> Ended {
     let message = message
         .map(|m| m.trim().chars().take(MAX_MESSAGE).collect::<String>())
         .filter(|m| !m.is_empty());
-    let with = |text: &str| match &message {
-        Some(m) => format!("{text}: {m}"),
-        None => format!("{text}."),
-    };
     match reason {
         "signed_out" => Ended::SignedOut,
-        "wrong_label" | "key_mismatch" => {
-            Ended::Rejected("This address belongs to another key.".into())
-        }
-        "bad_signature" => {
-            Ended::Rejected("The relay did not accept this computer's signature.".into())
-        }
-        "label_taken" => Ended::Rejected(
-            "Another account has this computer's address on the relay. Replace this computer's key to get a new address.".into(),
-        ),
-        "machines_full" => Ended::Rejected(MACHINES_FULL.into()),
-        "no_machine" => Ended::Rejected(REMOVED.into()),
-        "update" => Ended::Rejected("This relay needs a newer Arakun. Update Arakun.".into()),
+        "wrong_label" | "key_mismatch" => Ended::Rejected(t!("phone-relay-wrong-key").to_string()),
+        "bad_signature" => Ended::Rejected(t!("phone-relay-bad-signature").to_string()),
+        "label_taken" => Ended::Rejected(t!("phone-relay-label-taken").to_string()),
+        "machines_full" => Ended::Rejected(machines_full()),
+        "no_machine" => Ended::Rejected(removed()),
+        "update" => Ended::Rejected(t!("phone-relay-update").to_string()),
         // The operator may lift a block, and the other computer may go away:
         // keep asking, slowly, so a server comes back without a restart.
-        "blocked" => Ended::Refused(with("The relay operator blocked this account")),
-        "replaced" => {
-            Ended::Refused("Another computer with this key connected to the relay.".into())
-        }
+        "blocked" => Ended::Refused(match &message {
+            Some(m) => t!("phone-relay-blocked-said", message = m).to_string(),
+            None => t!("phone-relay-blocked").to_string(),
+        }),
+        "replaced" => Ended::Refused(t!("phone-relay-replaced").to_string()),
         // Closed by the operator for now: as for a drop, with their word.
-        "disabled" => Ended::Retry(with("The relay is closed for now")),
-        other => Ended::Retry(format!("The relay hung up: {other}")),
+        "disabled" => Ended::Retry(match &message {
+            Some(m) => t!("phone-relay-closed-said", message = m).to_string(),
+            None => t!("phone-relay-closed").to_string(),
+        }),
+        other => Ended::Retry(t!("phone-relay-hung-up", reason = other).to_string()),
     }
 }
 
@@ -1480,7 +1480,7 @@ fn read(ws: &mut Socket) -> Result<Read, Ended> {
                     refused(&reason, None)
                 }
                 _ => Ended::Retry(if reason.is_empty() {
-                    "The relay closed the connection".into()
+                    t!("phone-relay-closed-connection").to_string()
                 } else {
                     reason
                 }),
@@ -1495,10 +1495,12 @@ fn read(ws: &mut Socket) -> Result<Read, Ended> {
         {
             Ok(Read::Nothing)
         }
-        Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => {
-            Err(Ended::Retry("The relay closed the connection".into()))
-        }
-        Err(e) => Err(Ended::Retry(format!("Lost the relay: {e}"))),
+        Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => Err(
+            Ended::Retry(t!("phone-relay-closed-connection").to_string()),
+        ),
+        Err(e) => Err(Ended::Retry(
+            t!("phone-relay-lost", error = e.to_string()).to_string(),
+        )),
     }
 }
 
@@ -1515,7 +1517,7 @@ fn tcp(ws: &Socket) -> Option<&TcpStream> {
 /// blocking, so a frame is never half sent.
 fn read_now(ws: &mut Socket, stream: &TcpStream) -> Result<Read, Ended> {
     if stream.set_nonblocking(true).is_err() {
-        return Err(Ended::Retry("Could not read from the relay".into()));
+        return Err(Ended::Retry(t!("phone-relay-read-failed").to_string()));
     }
     let got = read(ws);
     let _ = stream.set_nonblocking(false);
@@ -1528,7 +1530,9 @@ fn send_control(ws: &mut Socket, channel: u32, msg: &Value) -> Result<(), Ended>
 
 fn send_frame(ws: &mut Socket, kind: u8, channel: u32, payload: &[u8]) -> Result<(), Ended> {
     ws.send(Message::Binary(frame(kind, channel, payload).into()))
-        .map_err(|e| Ended::Retry(format!("Could not write to the relay: {e}")))
+        .map_err(|e| {
+            Ended::Retry(t!("phone-relay-write-failed-because", error = e.to_string()).to_string())
+        })
 }
 
 /// A computer frame: type, channel (big-endian), payload.

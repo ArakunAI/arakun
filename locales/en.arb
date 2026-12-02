@@ -7972,6 +7972,174 @@
   "@phone-tailscale-dns-settings": {
     "description": "Phone tab › address row: button that opens the tailnet's DNS settings."
   },
+  "phone-keyring-set-failed": "The keyring could not keep the new {what}: {error}",
+  "@phone-keyring-set-failed": {
+    "description": "Phone tab › error line: the system keyring did not store a new key. {what} is the keyring item's name, kept in English (\"phone relay key\" or \"phone push key\"); {error} is the keyring's reason."
+  },
+  "phone-keyring-damaged": "The {what} in the keyring is damaged",
+  "@phone-keyring-damaged": {
+    "description": "Phone tab › error line: the key stored in the system keyring does not read. {what} is the keyring item's name, kept in English (\"phone relay key\" or \"phone push key\")."
+  },
+  "phone-keyring-get-failed": "The keyring could not give the {what}: {error}",
+  "@phone-keyring-get-failed": {
+    "description": "Phone tab › error line: the system keyring did not hand over a key. {what} is the keyring item's name, kept in English (\"phone relay key\" or \"phone push key\"); {error} is the keyring's reason."
+  },
+  "phone-settings-unreadable": "{path} is not what Arakun wrote ({error}); move it aside to start over",
+  "@phone-settings-unreadable": {
+    "description": "Phone tab › error line: the phone settings file does not read. {path} is the file, {error} what is wrong with it."
+  },
+  "phone-tailscale-not-installed": "Tailscale is not installed",
+  "@phone-tailscale-not-installed": {
+    "description": "Phone tab › address row, after \"Tailscale could not serve the phone:\": the tailscale command is missing."
+  },
+  "phone-tailscale-refused": "Tailscale refused",
+  "@phone-tailscale-refused": {
+    "description": "Phone tab › address row, after \"Tailscale could not serve the phone:\": Tailscale failed without saying why."
+  },
+  "phone-relay-needs-https": "The relay address must start with https:// (http:// only for this computer).",
+  "@phone-relay-needs-https": {
+    "description": "Phone tab › address row: the relay address in the settings is not https. Keep https:// and http://."
+  },
+  "phone-relay-bad-address": "Bad relay address: {url}",
+  "@phone-relay-bad-address": {
+    "description": "Phone tab › address row: the relay address in the settings does not parse. {url} is the address."
+  },
+  "phone-relay-resolve-failed": "Could not resolve {host}: {error}",
+  "@phone-relay-resolve-failed": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay's host name did not resolve. {host} is the name, {error} the reason."
+  },
+  "phone-relay-unreachable": "Could not reach {host}:{port}",
+  "@phone-relay-unreachable": {
+    "description": "Phone tab › address row, before \"Trying again in …\": no connection to the relay. {host} and {port} are its address."
+  },
+  "phone-relay-answered": "The relay answered {status}",
+  "@phone-relay-answered": {
+    "description": "Phone tab › address row: the relay turned down the connection with an HTTP status and no text. {status} is the status, such as \"502 Bad Gateway\"."
+  },
+  "phone-relay-no-accounts": "This relay does not support account sign-in.",
+  "@phone-relay-no-accounts": {
+    "description": "Phone tab › address row: the relay set in the settings is too old or has no accounts."
+  },
+  "phone-relay-connect-failed": "Could not connect: {error}",
+  "@phone-relay-connect-failed": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the connection to the relay failed. {error} is the reason."
+  },
+  "phone-relay-handshake-cut": "The handshake was cut short",
+  "@phone-relay-handshake-cut": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the connection to the relay broke while it opened."
+  },
+  "phone-relay-no-challenge": "The relay did not challenge us in time",
+  "@phone-relay-no-challenge": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay did not ask this computer to prove its key in time."
+  },
+  "phone-relay-challenge-no-nonce": "The relay sent a challenge without a nonce",
+  "@phone-relay-challenge-no-nonce": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay's request to prove the key was incomplete. A nonce is the random value to sign."
+  },
+  "phone-relay-said-before-challenge": "The relay said {said} before challenging us",
+  "@phone-relay-said-before-challenge": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay sent an unexpected message. {said} is the message's type."
+  },
+  "phone-relay-challenge-bad-nonce": "The relay sent a challenge with a nonce of the wrong length",
+  "@phone-relay-challenge-bad-nonce": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay's request to prove the key was malformed. A nonce is the random value to sign."
+  },
+  "phone-relay-claim-timeout": "The relay did not answer the claim in time",
+  "@phone-relay-claim-timeout": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay did not confirm this computer's key in time."
+  },
+  "phone-relay-said-to-claim": "The relay said {said} to our claim",
+  "@phone-relay-said-to-claim": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay answered the key's proof with an unexpected message. {said} is the message's type."
+  },
+  "phone-relay-watch-failed": "Could not watch the relay connection",
+  "@phone-relay-watch-failed": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the computer could not wait on the relay connection."
+  },
+  "phone-relay-quiet": "The relay went quiet",
+  "@phone-relay-quiet": {
+    "description": "Phone tab › address row, before \"Trying again in …\": nothing came from the relay for too long."
+  },
+  "phone-relay-write-failed": "Could not write to the relay",
+  "@phone-relay-write-failed": {
+    "description": "Phone tab › address row, before \"Trying again in …\": sending to the relay failed."
+  },
+  "phone-relay-write-failed-because": "Could not write to the relay: {error}",
+  "@phone-relay-write-failed-because": {
+    "description": "Phone tab › address row, before \"Trying again in …\": sending to the relay failed. {error} is the reason."
+  },
+  "phone-relay-read-failed": "Could not read from the relay",
+  "@phone-relay-read-failed": {
+    "description": "Phone tab › address row, before \"Trying again in …\": reading from the relay failed."
+  },
+  "phone-relay-closed-connection": "The relay closed the connection",
+  "@phone-relay-closed-connection": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay hung up without a reason."
+  },
+  "phone-relay-lost": "Lost the relay: {error}",
+  "@phone-relay-lost": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the connection to the relay broke. {error} is the reason."
+  },
+  "phone-relay-piece-unreadable": "A piece of a message did not read.",
+  "@phone-relay-piece-unreadable": {
+    "description": "Phone tab and Computers tab › connection status: part of a long message over the relay was malformed."
+  },
+  "phone-relay-pieces-too-big": "A message in pieces was too big.",
+  "@phone-relay-pieces-too-big": {
+    "description": "Phone tab and Computers tab › connection status: a long message over the relay went over the size limit."
+  },
+  "phone-relay-pieces-unreadable": "A message in pieces did not read.",
+  "@phone-relay-pieces-unreadable": {
+    "description": "Phone tab and Computers tab › connection status: a long message over the relay was malformed once put together."
+  },
+  "phone-relay-machines-full": "Your account has as many computers on the relay as its plan allows. Remove one you no longer use from your account, then turn the relay off and on again.",
+  "@phone-relay-machines-full": {
+    "description": "Phone tab › address row: the account's plan has no room for this computer on the relay."
+  },
+  "phone-relay-removed": "This computer was removed from your account. Turn the relay off and on again, or sign in again, to add it back.",
+  "@phone-relay-removed": {
+    "description": "Phone tab › address row: this computer was removed from the account while it was connected to the relay."
+  },
+  "phone-relay-wrong-key": "This address belongs to another key.",
+  "@phone-relay-wrong-key": {
+    "description": "Phone tab › address row: the relay has this computer's address under another key."
+  },
+  "phone-relay-bad-signature": "The relay did not accept this computer's signature.",
+  "@phone-relay-bad-signature": {
+    "description": "Phone tab › address row: the relay turned down this computer's proof of its key."
+  },
+  "phone-relay-label-taken": "Another account has this computer's address on the relay. Replace this computer's key to get a new address.",
+  "@phone-relay-label-taken": {
+    "description": "Phone tab › address row: another account uses this computer's relay address."
+  },
+  "phone-relay-update": "This relay needs a newer Arakun. Update Arakun.",
+  "@phone-relay-update": {
+    "description": "Phone tab › address row: the relay turned this version of Arakun away."
+  },
+  "phone-relay-blocked": "The relay operator blocked this account.",
+  "@phone-relay-blocked": {
+    "description": "Phone tab › address row: whoever runs the relay blocked the account."
+  },
+  "phone-relay-blocked-said": "The relay operator blocked this account: {message}",
+  "@phone-relay-blocked-said": {
+    "description": "Phone tab › address row: whoever runs the relay blocked the account. {message} is their own text, as they wrote it."
+  },
+  "phone-relay-replaced": "Another computer with this key connected to the relay.",
+  "@phone-relay-replaced": {
+    "description": "Phone tab › address row: a second computer with the same key took over the relay connection."
+  },
+  "phone-relay-closed": "The relay is closed for now.",
+  "@phone-relay-closed": {
+    "description": "Phone tab › address row, before \"Trying again in …\": whoever runs the relay closed it for a while."
+  },
+  "phone-relay-closed-said": "The relay is closed for now: {message}",
+  "@phone-relay-closed-said": {
+    "description": "Phone tab › address row, before \"Trying again in …\": whoever runs the relay closed it for a while. {message} is their own text, as they wrote it."
+  },
+  "phone-relay-hung-up": "The relay hung up: {reason}",
+  "@phone-relay-hung-up": {
+    "description": "Phone tab › address row, before \"Trying again in …\": the relay ended the connection with a reason this version does not know. {reason} is the relay's code for it."
+  },
   "servers-remove-failed": "Could not remove the server: {error}",
   "@servers-remove-failed": {
     "description": "Computers tab › error line: a server could not be removed from the account. {error} is the reason."
@@ -10031,6 +10199,54 @@
   "linear-sync-project-on": "{project} on {server}",
   "@linear-sync-project-on": {
     "description": "Linear tab › delegation: a project in the menu and its rows when its folder is on a server. {project} is the project's name; {server} is the server's name."
+  },
+  "linear-group-started": "In progress",
+  "@linear-group-started": {
+    "description": "Linear tab › issue list: the heading over issues in a started state. A Linear state type."
+  },
+  "linear-group-todo": "Todo",
+  "@linear-group-todo": {
+    "description": "Linear tab › issue list: the heading over issues not started yet. A Linear state type."
+  },
+  "linear-group-backlog": "Backlog",
+  "@linear-group-backlog": {
+    "description": "Linear tab › issue list: the heading over issues in the backlog or triage. A Linear state type."
+  },
+  "linear-no-issue": "Linear didn't send that issue.",
+  "@linear-no-issue": {
+    "description": "Linear tab › error line: Linear's answer to reading an issue had no issue in it."
+  },
+  "linear-no-message": "Linear didn't send that message.",
+  "@linear-no-message": {
+    "description": "Linear tab › error line: Linear's answer to reading a reply on a delegated issue had no text in it."
+  },
+  "linear-signed-out": "Linear refused the sign-in. Sign in again.",
+  "@linear-signed-out": {
+    "description": "Linear tab › error line: the Linear key was revoked or is not valid."
+  },
+  "linear-rate-limited": "Linear asked to wait until {time}.",
+  "@linear-rate-limited": {
+    "description": "Linear tab › error line: Linear limits requests for a while. {time} is a clock time, such as \"14:05\"."
+  },
+  "linear-answered-status": "Linear answered {status}.",
+  "@linear-answered-status": {
+    "description": "Linear tab › error line: Linear answered with an HTTP error and no message. {status} is the status number, such as 502."
+  },
+  "linear-no-data": "Linear sent no data.",
+  "@linear-no-data": {
+    "description": "Linear tab › error line: Linear's answer was empty."
+  },
+  "linear-unreachable": "Couldn't reach Linear: {error}",
+  "@linear-unreachable": {
+    "description": "Linear tab › error line: the request to Linear failed. {error} is the reason."
+  },
+  "linear-answer-cut-short": "Linear's answer was cut short: {error}",
+  "@linear-answer-cut-short": {
+    "description": "Linear tab › error line: Linear's answer broke off or was too long. {error} is the reason."
+  },
+  "linear-settings-save-failed": "Couldn't save the Linear settings: {error}",
+  "@linear-settings-save-failed": {
+    "description": "Linear tab › error line: the Linear delegation settings could not be written. {error} is the reason."
   },
   "naming-failed": "Could not name the branch",
   "@naming-failed": {
