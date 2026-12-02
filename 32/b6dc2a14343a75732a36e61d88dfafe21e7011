@@ -1,0 +1,21 @@
+src/settings_view.rs
+  s_01649382693036::t_db313a4166b5a2 231
+src/dialogs.rs
+  s_01649382693036::t_aa258938b76318 351-352,357-361,363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32b6dc2a14343a75732a36e61d88dfafe21e7011",
+  "prompts": {},
+  "sessions": {
+    "s_01649382693036": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ec707c2-c890-4064-8a9b-4491f07ab65b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
