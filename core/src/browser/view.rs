@@ -1711,6 +1711,11 @@ impl EntityInputHandler for BrowserView {
 
 impl Render for BrowserView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        for field in [&self.address, &self.home_field] {
+            field.update(cx, |f, cx| {
+                f.set_placeholder(t!("browser-address-placeholder"), cx)
+            });
+        }
         if let Some(focus) = self.pending_focus.take() {
             window.defer(cx, move |window, cx| window.focus(&focus, cx));
         }
