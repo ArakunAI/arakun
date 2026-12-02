@@ -380,6 +380,32 @@ fn subagent_finding(report: &SessionReport) -> Option<usize> {
         .position(|f| matches!(f.fix, Fix::SubagentModel { .. }))
 }
 
+/// Puts an applied subagent model fix back on its finding. Once the fix is
+/// on, a fresh report sees the lighter model in settings and gives the
+/// finding `Fix::None`; the card, with its Undo, stays while the saved
+/// record is. The finding is the one the Opus subagents raise: no fix, and
+/// the Opus context as its tokens.
+fn restore_subagent_fix(report: &mut Arc<SessionReport>, applied: &[FixRecord]) {
+    if subagent_finding(report).is_some() || report.subagents.opus_messages == 0 {
+        return;
+    }
+    let Some(fix) = applied
+        .iter()
+        .find(|r| matches!(r.fix, Fix::SubagentModel { .. }) && r.cwd == report.cwd)
+        .map(|r| r.fix.clone())
+    else {
+        return;
+    };
+    let opus = report.subagents.opus_context;
+    if let Some(at) = report
+        .findings
+        .iter()
+        .position(|f| f.fix == Fix::None && f.tokens == opus)
+    {
+        Arc::make_mut(report).findings[at].fix = fix;
+    }
+}
+
 /// Tokens a fix takes off every message: what it turns off.
 fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
     report
@@ -941,7 +967,8 @@ impl ContextDialog {
     }
 
     fn facts(&self, read: &Read) -> Option<Facts> {
-        let report = read.report.clone()?;
+        let mut report = read.report.clone()?;
+        restore_subagent_fix(&mut report, &read.applied);
         let blocks = blocks(&report);
         let applied: HashMap<usize, String> = report
             .findings
@@ -1123,7 +1150,11 @@ impl ContextDialog {
         let busy = self.working.is_some();
         let model = self
             .read()
-            .and_then(|r| r.report)
+            .and_then(|r| {
+                let mut report = r.report?;
+                restore_subagent_fix(&mut report, &r.applied);
+                Some(report)
+            })
             .is_some_and(|r| subagent_finding(&r) == Some(i));
         let actions = div().flex().items_center().gap(crate::ui::sp(8.));
         match record {
@@ -2355,6 +2386,48 @@ mod tests {
         assert_eq!(subagent_finding(&r), Some(at));
         assert!(blocks(&r).iter().all(|b| b.finding != Some(at)));
         assert_eq!(per_message(&r, &r.findings[at].fix), 0);
+    }
+
+    /// A saved record of `fix` applied in `cwd`. Its undo is private to the
+    /// core, so it is read back from the stored form.
+    fn applied_record(fix: Fix, cwd: &str) -> FixRecord {
+        serde_json::from_value(serde_json::json!({
+            "id": "r1",
+            "fix": fix,
+            "reach": Reach::Folder,
+            "cwd": cwd,
+            "at": 1,
+            "undo": {"kind": "plugin_on", "id": "x"},
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_applied_subagent_fix_keeps_its_card_after_the_report_is_read_again() {
+        let fix = Fix::SubagentModel {
+            model: "sonnet".into(),
+        };
+        let record = applied_record(fix.clone(), "/w/app");
+        let mut r = report();
+        r.subagents.opus_messages = 4;
+        r.subagents.opus_context = 90_000;
+        // The fresh report: settings already name Sonnet, so no fix.
+        let mut opus = finding(Fix::None);
+        opus.tokens = 90_000;
+        r.findings.push(opus);
+        let at = r.findings.len() - 1;
+        assert_eq!(subagent_finding(&r), None);
+
+        let mut other = Arc::new(r.clone());
+        restore_subagent_fix(&mut other, &[applied_record(fix.clone(), "/w/other")]);
+        assert_eq!(subagent_finding(&other), None, "another folder's record");
+        restore_subagent_fix(&mut other, &[]);
+        assert_eq!(subagent_finding(&other), None, "no record");
+
+        let mut r = Arc::new(r);
+        restore_subagent_fix(&mut r, &[record]);
+        assert_eq!(subagent_finding(&r), Some(at));
+        assert_eq!(r.findings[at].fix, fix);
     }
 
     #[test]
