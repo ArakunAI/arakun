@@ -292,7 +292,6 @@ impl Shell {
         let (source_icon, source) = match server.source {
             Source::Terminal(number) => ("computer-terminal01", format!("Terminal {number}")),
             Source::Agent => ("bot", "Agent".to_string()),
-            Source::Outside => ("app-window", "Outside Arakun".to_string()),
         };
         // One environment needs no name: the project's heading says it all.
         let source = if project.environments.len() > 1 {
@@ -391,7 +390,8 @@ impl Shell {
                             )
                             .children(folder.map(|f| {
                                 ui::text(Type::Caption, theme::text_faint(), f)
-                                    .flex_none()
+                                    .min_w_0()
+                                    .truncate()
                                     .font_family(theme::FONT_MONO)
                             })),
                     )
