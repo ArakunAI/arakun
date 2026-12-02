@@ -319,7 +319,7 @@ impl Flow {
     }
 
     pub fn refused(&mut self, why: Refused) {
-        self.error = Some(why.to_string());
+        self.error = Some(why.text());
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -477,7 +477,7 @@ impl SurveyDialog {
             }
             Err(why) => {
                 self.flow.refused(why);
-                cx.emit(SurveyEvent::Failed(why.to_string()));
+                cx.emit(SurveyEvent::Failed(why.text()));
             }
         }
     }

@@ -7256,6 +7256,42 @@
   "@settings-voice-id-invalid": {
     "description": "Settings › Droid › Voice › voice ID: the error when what was typed is not a voice ID."
   },
+  "voice-error-voice-id": "Set the voice ID in Settings › Droid (the letters and digits ElevenLabs shows for a voice).",
+  "@voice-error-voice-id": {
+    "description": "Settings › Droid › Read aloud: an error when a question can't be read aloud because the voice ID is missing or wrong. ElevenLabs is the text to speech service."
+  },
+  "voice-error-unreachable": "Could not reach ElevenLabs ({error}).",
+  "@voice-error-unreachable": {
+    "description": "Settings › Droid › Read aloud: an error when the text to speech service did not answer. {error} is the network error, in English."
+  },
+  "voice-error-no-audio": "ElevenLabs sent no audio.",
+  "@voice-error-no-audio": {
+    "description": "Settings › Droid › Read aloud: an error when the text to speech service answered without sound."
+  },
+  "voice-error-key-refused": "ElevenLabs did not accept the API key.",
+  "@voice-error-key-refused": {
+    "description": "Settings › Droid › Read aloud: an error when the saved ElevenLabs API key is wrong or expired."
+  },
+  "voice-error-key-refused-why": "ElevenLabs did not accept the API key ({reason}).",
+  "@voice-error-key-refused-why": {
+    "description": "Settings › Droid › Read aloud: an error when the saved ElevenLabs API key is refused. {reason} is ElevenLabs' own message, in English."
+  },
+  "voice-error-status-why": "ElevenLabs answered {code}: {reason}.",
+  "@voice-error-status-why": {
+    "description": "Settings › Droid › Read aloud: an error from the text to speech service. {code} is the HTTP status, such as 429; {reason} is ElevenLabs' own message, in English."
+  },
+  "voice-error-status": "ElevenLabs answered {code}.",
+  "@voice-error-status": {
+    "description": "Settings › Droid › Read aloud: an error from the text to speech service. {code} is the HTTP status, such as 500."
+  },
+  "voice-error-no-key": "Add your ElevenLabs API key in Settings › Droid.",
+  "@voice-error-no-key": {
+    "description": "Settings › Droid › Read aloud: an error when a question should be read aloud but no API key is saved."
+  },
+  "voice-error-play": "Could not play the audio: {error}",
+  "@voice-error-play": {
+    "description": "Settings › Droid › Read aloud: an error when the system could not play the spoken question. {error} is the system's reason, in English."
+  },
   "settings-voice-test": "Test voice",
   "@settings-voice-test": {
     "description": "Settings › Droid › Voice: the button that plays a sample in the chosen voice."
@@ -7267,6 +7303,270 @@
   "settings-shortcuts-none": "No shortcut matches",
   "@settings-shortcuts-none": {
     "description": "Settings › Shortcuts: the empty list when the search matches no shortcut."
+  },
+  "keymap-group-navigate": "Navigate",
+  "@keymap-group-navigate": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-projects": "Projects and sessions",
+  "@keymap-group-projects": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-tabs": "Tabs and panes",
+  "@keymap-group-tabs": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-terminal": "Terminal and browser",
+  "@keymap-group-terminal": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-screen": "Zoom and screen",
+  "@keymap-group-screen": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-palette": "In the palette",
+  "@keymap-group-palette": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-composer": "In the composer",
+  "@keymap-group-composer": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-github": "In the GitHub tab",
+  "@keymap-group-github": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-changes": "In the Changes tab",
+  "@keymap-group-changes": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-open-palette": "Open the palette: jump to a session, environment or command",
+  "@keymap-open-palette": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-environment-prev-next": "Previous / next environment",
+  "@keymap-environment-prev-next": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-tab-back-forward": "Back / forward through tabs",
+  "@keymap-tab-back-forward": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-toggle-sidebar": "Hide or show the sidebar",
+  "@keymap-toggle-sidebar": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-toggle-workspace": "Hide or show the Workspace panel",
+  "@keymap-toggle-workspace": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Workspace is the name of the panel on the right."
+  },
+  "keymap-workspace-session-tab": "Switch the Workspace panel to its Session tab and back",
+  "@keymap-workspace-session-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-search-session": "Search the session",
+  "@keymap-search-session": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-open-pin": "Open pin 1–9, from anywhere",
+  "@keymap-open-pin": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–9 are the number keys."
+  },
+  "keymap-settings": "Settings",
+  "@keymap-settings": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-session": "New session",
+  "@keymap-new-session": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-environment-now": "New environment, at once on a random branch",
+  "@keymap-new-environment-now": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-environment-ask": "New environment, asking for the branch and options first",
+  "@keymap-new-environment-ask": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-project-sessions": "Go to the sessions of project 1–9, then ↑ ↓ and Enter",
+  "@keymap-project-sessions": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–9 are the number keys; ↑ ↓ and Enter are keys to press."
+  },
+  "keymap-add-project": "Add project",
+  "@keymap-add-project": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-close-tab": "Close the tab",
+  "@keymap-close-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-reopen-tab": "Reopen the last closed tab where it was",
+  "@keymap-reopen-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-tab-next-prev": "Next / previous tab, across environments",
+  "@keymap-tab-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-go-to-tab": "Go to tab 1–8, or the last tab",
+  "@keymap-go-to-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–8 are the number keys."
+  },
+  "keymap-move-tab": "Move the tab left / right",
+  "@keymap-move-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-pin-tab": "Pin or unpin the session's tab in the title bar",
+  "@keymap-pin-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-split": "Split right / down (again for a third pane, then to unsplit)",
+  "@keymap-split": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-focus-pane": "Move the focus to the previous / next pane",
+  "@keymap-focus-pane": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-swap-pane": "Swap the focused pane with the next one",
+  "@keymap-swap-pane": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-toggle-dock": "Show or hide the terminal dock",
+  "@keymap-toggle-dock": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-terminal": "New terminal",
+  "@keymap-new-terminal": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-terminal-find": "Find in the terminal (Enter older, ↓ newer)",
+  "@keymap-terminal-find": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Enter and ↓ are keys to press."
+  },
+  "keymap-new-browser-tab": "New browser tab",
+  "@keymap-new-browser-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-zoom": "Zoom the interface in / out / back to 100%",
+  "@keymap-zoom": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-redacted": "Redacted mode: hide emails, keys and codes on screen",
+  "@keymap-redacted": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Redacted mode is the setting that hides private text for screenshots."
+  },
+  "keymap-palette-row-actions": "Open a row's actions, or go into it",
+  "@keymap-palette-row-actions": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-back": "Go back",
+  "@keymap-palette-back": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-mark": "Mark rows, after the arrows, for the bar at the bottom",
+  "@keymap-palette-mark": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-pin": "Pin or unpin the selected row",
+  "@keymap-palette-pin": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-move-pin": "Move the selected pin up / down",
+  "@keymap-palette-move-pin": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-filter": "Switch the filter",
+  "@keymap-palette-filter": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-ask": "Ask an agent",
+  "@keymap-palette-ask": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-send": "Send, or queue while the agent works",
+  "@keymap-composer-send": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-new-line": "New line",
+  "@keymap-composer-new-line": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-interrupt": "Stop the turn and send now",
+  "@keymap-composer-interrupt": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-stop": "Stop the running agent turn",
+  "@keymap-composer-stop": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-history": "Earlier prompts, on an empty composer",
+  "@keymap-composer-history": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-save-prompt": "Save the draft as a ! prompt",
+  "@keymap-composer-save-prompt": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Keep the !: it is what you type to use a saved prompt."
+  },
+  "keymap-changes-next-prev": "Open the diff of the next / previous file",
+  "@keymap-changes-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-changes-first-last": "Open the diff of the first / last file",
+  "@keymap-changes-first-last": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-changes-keep": "Keep the diff open when the next file's opens",
+  "@keymap-changes-keep": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-next-prev": "Next / previous item",
+  "@keymap-github-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-sheet": "Open the item's sheet / close it",
+  "@keymap-github-sheet": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-approve": "Approve",
+  "@keymap-github-approve": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-comment": "Comment",
+  "@keymap-github-comment": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-review": "Review with an agent",
+  "@keymap-github-review": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-catch-up": "Catch me up",
+  "@keymap-github-catch-up": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-summarize": "Summarize",
+  "@keymap-github-summarize": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-details": "All or fewer details",
+  "@keymap-github-details": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-open": "Open on GitHub",
+  "@keymap-github-open": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-pilot-answer": "On a pilot card: send ready answer 1–4",
+  "@keymap-github-pilot-answer": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–4 are the number keys. A pilot card is a card in the GitHub tab with answers an agent got ready."
+  },
+  "keymap-github-pilot-other": "On a pilot card: Other answer…",
+  "@keymap-github-pilot-other": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. \"Other answer…\" is the name of the card's button."
+  },
+  "keymap-github-pilot-done": "On a pilot card: mark it dealt with",
+  "@keymap-github-pilot-done": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. A pilot card is a card in the GitHub tab with answers an agent got ready."
   },
   "settings-language-title": "Language",
   "@settings-language-title": {
@@ -7667,6 +7967,54 @@
   "settings-row-sort-sessions-keywords": "sorting order latest newest recent alphabetical a-z",
   "@settings-row-sort-sessions-keywords": {
     "description": "Settings search: more words that find Sort sessions, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "tab-layout-sort-recent": "Recent",
+  "@tab-layout-sort-recent": {
+    "description": "The order of the sessions in the sidebar: the most recent first. Shown in Settings › Appearance › Tabs and sessions and in the sidebar tree's menu."
+  },
+  "tab-layout-sort-name": "Name",
+  "@tab-layout-sort-name": {
+    "description": "The order of the sessions in the sidebar: by name. Shown in Settings › Appearance › Tabs and sessions and in the sidebar tree's menu."
+  },
+  "tab-layout-sort-manual": "Manual",
+  "@tab-layout-sort-manual": {
+    "description": "The order of the sessions in the sidebar: where the user dragged them. Shown in Settings › Appearance › Tabs and sessions and in the sidebar tree's menu."
+  },
+  "tab-layout-sort-recent-hint": "Latest first",
+  "@tab-layout-sort-recent-hint": {
+    "description": "Sidebar tree's menu › Order sessions by: what Recent does, beside its name."
+  },
+  "tab-layout-sort-name-hint": "A to Z",
+  "@tab-layout-sort-name-hint": {
+    "description": "Sidebar tree's menu › Order sessions by: what Name does, beside its name."
+  },
+  "tab-layout-sort-manual-hint": "Drag to order",
+  "@tab-layout-sort-manual-hint": {
+    "description": "Sidebar tree's menu › Order sessions by: what Manual does, beside its name."
+  },
+  "tab-layout-preset-focused": "Focused",
+  "@tab-layout-preset-focused": {
+    "description": "Settings › Appearance › Tabs and sessions: a preset that shows sessions in the sidebar and pinned tabs in the title bar."
+  },
+  "tab-layout-preset-classic": "Classic",
+  "@tab-layout-preset-classic": {
+    "description": "Settings › Appearance › Tabs and sessions: a preset that shows every open tab in one row, as Arakun did before the sidebar tree."
+  },
+  "tab-layout-preset-everything": "Everything",
+  "@tab-layout-preset-everything": {
+    "description": "Settings › Appearance › Tabs and sessions: a preset that opens every project and shows every tab in the title bar."
+  },
+  "tab-layout-preset-focused-blurb": "Sessions in the sidebar, pinned tabs in the bar",
+  "@tab-layout-preset-focused-blurb": {
+    "description": "Settings › Appearance › Tabs and sessions: the line under the Focused preset. The bar is the title bar."
+  },
+  "tab-layout-preset-classic-blurb": "Every open tab in one row, as before",
+  "@tab-layout-preset-classic-blurb": {
+    "description": "Settings › Appearance › Tabs and sessions: the line under the Classic preset. \"As before\" means as Arakun did before the sidebar tree."
+  },
+  "tab-layout-preset-everything-blurb": "Every project open, every tab in the bar",
+  "@tab-layout-preset-everything-blurb": {
+    "description": "Settings › Appearance › Tabs and sessions: the line under the Everything preset. The bar is the title bar."
   },
   "settings-row-quiet-projects-title": "Projects with nothing running",
   "@settings-row-quiet-projects-title": {
@@ -8660,6 +9008,22 @@
   "@telemetry-yes": {
     "description": "Crash reports dialog: the answer that turns on crash reports and usage counts. It has the same width as Don't send."
   },
+  "telemetry-save-failed": "Could not save your choice ({error}); Arakun will ask again next time.",
+  "@telemetry-save-failed": {
+    "description": "Crash reports and usage counts: a notice when the yes or no could not be written to disk. {error} is the system's reason, in English."
+  },
+  "telemetry-refused-blocked": "Telemetry is turned off by DO_NOT_TRACK or ARAKUN_TELEMETRY=0.",
+  "@telemetry-refused-blocked": {
+    "description": "Feedback dialog: why the feedback was not sent. DO_NOT_TRACK and ARAKUN_TELEMETRY=0 are environment variables; keep them as they are."
+  },
+  "telemetry-refused-no-usage": "Usage telemetry is off, so this was not sent.",
+  "@telemetry-refused-no-usage": {
+    "description": "Feedback dialog: why the feedback was not sent, when usage counts are turned off in Settings › Privacy."
+  },
+  "telemetry-refused-dev-build": "Debug builds and arakun dev send nothing.",
+  "@telemetry-refused-dev-build": {
+    "description": "Feedback dialog: why the feedback was not sent from a build for developers. `arakun dev` is a command; keep it."
+  },
   "control-feedback-sent": "{agent} sent feedback",
   "@control-feedback-sent": {
     "description": "Island › notice: the title when an agent sends feedback to the Arakun team with arakun feedback. {agent} is the agent's name, such as Claude Code, or \"An agent\"."
@@ -8748,6 +9112,498 @@
   "@headless-ended-mid-turn": {
     "description": "Session › status of a headless agent (started with arakun agent run): its process stopped before it finished its turn."
   },
+  "canvas-view-open-prompt": "Open canvas",
+  "@canvas-view-open-prompt": {
+    "description": "Canvas tab: the confirm button of the system's file picker that opens a canvas folder, JSON or HTML file."
+  },
+  "canvas-view-page-rename": "Rename page",
+  "@canvas-view-page-rename": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that renames the selected page."
+  },
+  "canvas-view-page-up": "Move page up",
+  "@canvas-view-page-up": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that moves the selected page up the list."
+  },
+  "canvas-view-page-down": "Move page down",
+  "@canvas-view-page-down": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that moves the selected page down the list."
+  },
+  "canvas-view-page-delete": "Delete page",
+  "@canvas-view-page-delete": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that deletes an empty page."
+  },
+  "canvas-view-pages-heading": "Pages · {pages} · {count, plural, one {# frame} other {# frames}}",
+  "@canvas-view-pages-heading": {
+    "description": "Canvas tab › pages panel: the small heading over the list of pages, shown in capitals. {pages} is the number of pages; the count is the frames on all of them."
+  },
+  "canvas-view-page-new": "New page",
+  "@canvas-view-page-new": {
+    "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that adds a page."
+  },
+  "canvas-view-tool-hand": "Hand  H",
+  "@canvas-view-tool-hand": {
+    "description": "Canvas tab › toolbar: the tool that pans the canvas. H is the key that picks it; keep it."
+  },
+  "canvas-view-tool-select": "Select  V",
+  "@canvas-view-tool-select": {
+    "description": "Canvas tab › toolbar: the tool that selects frames. V is the key that picks it; keep it."
+  },
+  "canvas-view-rendering": "rendering {done}/{total}",
+  "@canvas-view-rendering": {
+    "description": "Canvas tab › toolbar: beside the canvas's name while its frames are drawn. {done} of {total} frames are drawn."
+  },
+  "canvas-view-frames": "{count, plural, one {# frame} other {# frames}}",
+  "@canvas-view-frames": {
+    "description": "Canvas tab: how many frames a canvas has, beside its name in the toolbar and in the list of canvases on the account."
+  },
+  "canvas-view-pages": "{count, plural, one {# page} other {# pages}}",
+  "@canvas-view-pages": {
+    "description": "Canvas tab › canvases on the account: how many pages a canvas has, after its frame count."
+  },
+  "canvas-view-failed": " · {count} failed to render",
+  "@canvas-view-failed": {
+    "description": "Canvas tab › toolbar: added after the frame count when frames could not be drawn. Keep the leading space and dot."
+  },
+  "canvas-view-animated": " · {count} animated",
+  "@canvas-view-animated": {
+    "description": "Canvas tab › toolbar: added after the frame count when animated frames play. Keep the leading space and dot."
+  },
+  "canvas-view-animated-paused": " · {count} animated, paused (P)",
+  "@canvas-view-animated-paused": {
+    "description": "Canvas tab › toolbar: added after the frame count when animated frames are paused. P is the key that plays them again; keep it, and the leading space and dot."
+  },
+  "canvas-view-selected": "{count, plural, one {# frame selected} other {# frames selected}}",
+  "@canvas-view-selected": {
+    "description": "Canvas tab: in the toolbar and the inspector when more than one frame is selected."
+  },
+  "canvas-view-tick-cost": " · {ms} ms a tick",
+  "@canvas-view-tick-cost": {
+    "description": "Canvas tab › toolbar: after the selected animated frame's name, what one tick of its animation takes. Keep the leading space and dot."
+  },
+  "canvas-view-undo": "Undo (Ctrl+Z)",
+  "@canvas-view-undo": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the undo button. Keep the shortcut in brackets."
+  },
+  "canvas-view-redo": "Redo (Ctrl+Shift+Z)",
+  "@canvas-view-redo": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the redo button. Keep the shortcut in brackets."
+  },
+  "canvas-view-new-frame": "New frame (N)",
+  "@canvas-view-new-frame": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that adds an HTML frame. Keep the shortcut in brackets."
+  },
+  "canvas-view-new-scene": "New scene frame (Shift+N)",
+  "@canvas-view-new-scene": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that adds a frame drawn by a scene script. Keep the shortcut in brackets."
+  },
+  "canvas-view-present": "Present (Shift+Space)",
+  "@canvas-view-present": {
+    "description": "Canvas tab: the tooltip and screen reader name of the button that shows the selected frame full size, one frame after another. Keep the shortcut in brackets."
+  },
+  "canvas-view-ago-now": "just now",
+  "@canvas-view-ago-now": {
+    "description": "Canvas tab › canvases on the account: when a canvas changed less than a minute ago."
+  },
+  "canvas-view-ago-minutes": "{count} min ago",
+  "@canvas-view-ago-minutes": {
+    "description": "Canvas tab › canvases on the account: when a canvas last changed, in minutes."
+  },
+  "canvas-view-ago-hours": "{count} h ago",
+  "@canvas-view-ago-hours": {
+    "description": "Canvas tab › canvases on the account: when a canvas last changed, in hours."
+  },
+  "canvas-view-ago-days": "{count} d ago",
+  "@canvas-view-ago-days": {
+    "description": "Canvas tab › canvases on the account: when a canvas last changed, in days."
+  },
+  "canvas-view-loading": "Loading canvases…",
+  "@canvas-view-loading": {
+    "description": "Canvas tab: while the list of canvases on the account loads."
+  },
+  "canvas-view-none": "No canvases on this account yet. Make one with `arakun canvas create <name>`.",
+  "@canvas-view-none": {
+    "description": "Canvas tab: the list of canvases on the account is empty. Keep the command in backticks as it is."
+  },
+  "canvas-view-open-remote": "Open {name}",
+  "@canvas-view-open-remote": {
+    "description": "Canvas tab › canvases on the account: the screen reader name of a canvas's row. {name} is the canvas's name."
+  },
+  "canvas-view-refresh": "Refresh",
+  "@canvas-view-refresh": {
+    "description": "Canvas tab › canvases on the account: the tooltip and screen reader name of the button that loads the list again."
+  },
+  "canvas-view-open-folder": "Open canvas folder…",
+  "@canvas-view-open-folder": {
+    "description": "Canvas tab: the button that opens a canvas from a folder on this computer."
+  },
+  "canvas-view-load-failed": "Could not load frames: {error}",
+  "@canvas-view-load-failed": {
+    "description": "Canvas tab › notice: the frames of a canvas on the account could not be loaded. {error} says why."
+  },
+  "canvas-view-edit-conflict": "The frame changed elsewhere first, so this edit wasn't saved. Its HTML is up to date now; save again to apply yours over it.",
+  "@canvas-view-edit-conflict": {
+    "description": "Canvas tab › notice: someone else saved the frame's HTML first. The editor keeps your text."
+  },
+  "canvas-view-edit-behind": "The frame changed elsewhere first, so this edit wasn't saved ({message}). It shows the latest version now.",
+  "@canvas-view-edit-behind": {
+    "description": "Canvas tab › notice: an edit no longer fits the frame, which changed elsewhere. {message} is the server's reason."
+  },
+  "canvas-view-edit-refused": "The server refused the edit: {message}",
+  "@canvas-view-edit-refused": {
+    "description": "Canvas tab › notice: the canvas server did not take an edit. {message} is its reason."
+  },
+  "canvas-view-deleted": "The canvas was deleted.",
+  "@canvas-view-deleted": {
+    "description": "Canvas tab: the open canvas was deleted elsewhere, so the tab went back to the list."
+  },
+  "canvas-view-reload-failed": "Could not reload the canvas: {error}",
+  "@canvas-view-reload-failed": {
+    "description": "Canvas tab › notice: the canvas could not be loaded again from the server. {error} says why."
+  },
+  "canvas-view-read-only": "A canvas opened from a folder is read-only.",
+  "@canvas-view-read-only": {
+    "description": "Canvas tab: a notice, and a line in the inspector, when a canvas opened from a folder is edited."
+  },
+  "canvas-view-op-failed": "Can't do that: {error}",
+  "@canvas-view-op-failed": {
+    "description": "Canvas tab › notice: an edit could not be made. {error} says why."
+  },
+  "canvas-view-undo-failed": "Can't undo that any more: {error}",
+  "@canvas-view-undo-failed": {
+    "description": "Canvas tab › notice: an undo no longer applies. {error} says why."
+  },
+  "canvas-view-redo-failed": "Can't redo that any more: {error}",
+  "@canvas-view-redo-failed": {
+    "description": "Canvas tab › notice: a redo no longer applies. {error} says why."
+  },
+  "canvas-view-paste-no-html": "The clipboard has no HTML to make a frame from.",
+  "@canvas-view-paste-no-html": {
+    "description": "Canvas tab › notice: a paste found no HTML on the clipboard."
+  },
+  "canvas-view-page-name": "Page name",
+  "@canvas-view-page-name": {
+    "description": "Canvas tab › pages panel: the placeholder of the field that renames a page."
+  },
+  "canvas-view-frame-name": "Frame name",
+  "@canvas-view-frame-name": {
+    "description": "Canvas tab › inspector: the placeholder of the field that renames a frame."
+  },
+  "canvas-view-html-changed": "This frame changed elsewhere while you edit it. Save to apply your text over it, or Revert to take theirs.",
+  "@canvas-view-html-changed": {
+    "description": "Canvas tab › notice: someone else changed the frame's HTML while it is open in the editor. Save and Revert are the editor's buttons."
+  },
+  "canvas-view-frame-box": "x {x}  y {y}  ·  {w} × {h}",
+  "@canvas-view-frame-box": {
+    "description": "Canvas tab › inspector: the selected frame's place and size in pixels."
+  },
+  "canvas-view-frame-box-locked": "x {x}  y {y}  ·  {w} × {h}  ·  locked",
+  "@canvas-view-frame-box-locked": {
+    "description": "Canvas tab › inspector: the selected frame's place and size in pixels, for a frame that is locked."
+  },
+  "canvas-view-front": "Bring to front (Ctrl+Shift+])",
+  "@canvas-view-front": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame above all others. Keep the shortcut in brackets."
+  },
+  "canvas-view-forward": "Bring forward (Ctrl+])",
+  "@canvas-view-forward": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame one step up. Keep the shortcut in brackets."
+  },
+  "canvas-view-backward": "Send backward (Ctrl+[)",
+  "@canvas-view-backward": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame one step down. Keep the shortcut in brackets."
+  },
+  "canvas-view-back": "Send to back (Ctrl+Shift+[)",
+  "@canvas-view-back": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that puts the frame below all others. Keep the shortcut in brackets."
+  },
+  "canvas-view-duplicate": "Duplicate (Ctrl+D)",
+  "@canvas-view-duplicate": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that copies the selected frames. Keep the shortcut in brackets."
+  },
+  "canvas-view-delete": "Delete (Delete)",
+  "@canvas-view-delete": {
+    "description": "Canvas tab › inspector: the tooltip and screen reader name of the button that deletes the selected frames. The word in brackets is the Delete key."
+  },
+  "canvas-view-edit-scene": "Edit scene (Enter)",
+  "@canvas-view-edit-scene": {
+    "description": "Canvas tab › inspector: the button that opens a scene frame's script. Keep the key in brackets."
+  },
+  "canvas-view-edit-html": "Edit HTML (Enter)",
+  "@canvas-view-edit-html": {
+    "description": "Canvas tab › inspector: the button that opens a frame's HTML. Keep the key in brackets."
+  },
+  "canvas-view-scene-heading": "Scene (Rhai)",
+  "@canvas-view-scene-heading": {
+    "description": "Canvas tab › inspector: the small heading over a scene frame's script, shown in capitals. Rhai is the script language's name."
+  },
+  "canvas-view-html-heading": "HTML",
+  "@canvas-view-html-heading": {
+    "description": "Canvas tab › inspector: the small heading over a frame's HTML, shown in capitals."
+  },
+  "canvas-view-html-save": "Save (Ctrl+Enter)",
+  "@canvas-view-html-save": {
+    "description": "Canvas tab › inspector: the button that saves the frame's HTML or script. Keep the shortcut in brackets."
+  },
+  "canvas-view-html-revert": "Revert",
+  "@canvas-view-html-revert": {
+    "description": "Canvas tab › inspector: the button that drops the changes to the frame's HTML or script."
+  },
+  "canvas-view-scene-hint": "The frame plays what you type; Save sends it.",
+  "@canvas-view-scene-hint": {
+    "description": "Canvas tab › inspector: under a scene frame's script."
+  },
+  "canvas-view-elements-unreadable": "This frame's elements can't be read.",
+  "@canvas-view-elements-unreadable": {
+    "description": "Canvas tab › notice: the elements of the frame that was opened could not be read, so the frame closed again."
+  },
+  "canvas-view-frame-locked": "This frame is locked.",
+  "@canvas-view-frame-locked": {
+    "description": "Canvas tab › notice: an element of a locked frame was edited."
+  },
+  "canvas-view-cannot-move": "It can't move there.",
+  "@canvas-view-cannot-move": {
+    "description": "Canvas tab › notice: an element was dropped where it cannot go."
+  },
+  "canvas-view-leave-frame": "Leave the frame (Esc)",
+  "@canvas-view-leave-frame": {
+    "description": "Canvas tab › layers: the tooltip and screen reader name of the button that goes back from a frame's elements to the canvas. Keep the key in brackets."
+  },
+  "canvas-view-ask-placeholder": "Make it…",
+  "@canvas-view-ask-placeholder": {
+    "description": "Canvas tab › inspector: the placeholder of the field that asks an agent to change the selected element, as in \"Make it blue\"."
+  },
+  "canvas-view-value-rejected": "“{value}” can't go in {property}.",
+  "@canvas-view-value-rejected": {
+    "description": "Canvas tab › notice: a typed style value does not fit. {value} is what was typed; {property} is a CSS property name such as width."
+  },
+  "canvas-view-ask-heading": "Ask an agent",
+  "@canvas-view-ask-heading": {
+    "description": "Canvas tab › inspector: the small heading over the field that asks an agent to change an element, shown in capitals."
+  },
+  "canvas-view-ask-hint": "Enter sends it, with this element's HTML, to the agent of this environment. Its edit shows here as it lands.",
+  "@canvas-view-ask-hint": {
+    "description": "Canvas tab › inspector: under the field that asks an agent to change an element."
+  },
+  "canvas-view-text-heading": "Text",
+  "@canvas-view-text-heading": {
+    "description": "Canvas tab › inspector: the small heading over the field with an element's text, shown in capitals."
+  },
+  "canvas-view-text-hint": "Ctrl+Enter applies it; double-click the text on the stage to edit it there.",
+  "@canvas-view-text-hint": {
+    "description": "Canvas tab › inspector: under the field with an element's text. Keep Ctrl+Enter."
+  },
+  "canvas-view-present-previous": "Previous frame (Left)",
+  "@canvas-view-present-previous": {
+    "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that shows the previous frame. The word in brackets is the Left arrow key."
+  },
+  "canvas-view-present-position": "{name} · {at} of {total}",
+  "@canvas-view-present-position": {
+    "description": "Canvas tab › presenting: the frame shown. {name} is its name, {at} its place among the {total} frames."
+  },
+  "canvas-view-present-next": "Next frame (Right)",
+  "@canvas-view-present-next": {
+    "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that shows the next frame. The word in brackets is the Right arrow key."
+  },
+  "canvas-view-present-fit": "Fit",
+  "@canvas-view-present-fit": {
+    "description": "Canvas tab › presenting: the button that fits the frame to the screen again, after it is shown at 100%."
+  },
+  "canvas-view-present-exit": "Exit presentation (Esc)",
+  "@canvas-view-present-exit": {
+    "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that stops presenting. Keep the key in brackets."
+  },
+  "canvas-view-scene-crashed": "the scene engine stopped on this script",
+  "@canvas-view-scene-crashed": {
+    "description": "Canvas tab: shown on a scene frame whose script made the scene engine stop while reading it."
+  },
+  "canvas-view-scene-crashed-drawing": "the scene engine stopped while drawing",
+  "@canvas-view-scene-crashed-drawing": {
+    "description": "Canvas tab: shown on a scene frame whose script made the scene engine stop while drawing it."
+  },
+  "artifacts-view-export-html": "Export HTML",
+  "@artifacts-view-export-html": {
+    "description": "Artifacts tab: the button that saves the artifact as one HTML file."
+  },
+  "artifacts-view-export-png": "Export PNG",
+  "@artifacts-view-export-png": {
+    "description": "Artifacts tab: the button that saves a picture of the artifact."
+  },
+  "artifacts-view-exporting": "Exporting…",
+  "@artifacts-view-exporting": {
+    "description": "Artifacts tab: the export button while the file is made."
+  },
+  "artifacts-view-export-no-browser-tip": "This build cannot draw pages, so it has no picture to save",
+  "@artifacts-view-export-no-browser-tip": {
+    "description": "Artifacts tab: the tooltip of the Export PNG button in a build without the browser."
+  },
+  "artifacts-view-share-sign-in": "Sign in to your Arakun account to share an artifact.",
+  "@artifacts-view-share-sign-in": {
+    "description": "Artifacts tab › share row: Share was pressed while signed out of the Arakun account."
+  },
+  "artifacts-view-access-by-hand": "Sharing gives an artifact a link that anyone can open. We turn it on by hand for now.",
+  "@artifacts-view-access-by-hand": {
+    "description": "Artifacts tab › share row: for an account that has not asked to share yet, beside the Request access button."
+  },
+  "artifacts-view-access-pending": "You asked to share artifacts. We look at each request by hand.",
+  "@artifacts-view-access-pending": {
+    "description": "Artifacts tab › share row: the account asked to share and the request waits."
+  },
+  "artifacts-view-access-granted": "Sharing is on for your account.",
+  "@artifacts-view-access-granted": {
+    "description": "Artifacts tab › share row: the account may share artifacts."
+  },
+  "artifacts-view-access-needs-github": "Sharing gives an artifact a link that anyone can open. Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.",
+  "@artifacts-view-access-needs-github": {
+    "description": "Artifacts tab › share row: the account has no GitHub account linked, which asking needs. Settings › Account is where to link one."
+  },
+  "artifacts-view-access-declined-wait": "You asked to share artifacts, and it was not turned on this time. You can ask again in {days, plural, one {# day} other {# days}}.",
+  "@artifacts-view-access-declined-wait": {
+    "description": "Artifacts tab › share row: the request to share was declined, and the account can ask again after some days."
+  },
+  "artifacts-view-access-declined": "Sharing gives an artifact a link that anyone can open. It was not turned on last time, but you can ask again.",
+  "@artifacts-view-access-declined": {
+    "description": "Artifacts tab › share row: the last request to share was declined, and the account can ask again now."
+  },
+  "artifacts-view-ask-needs-github": "Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.",
+  "@artifacts-view-ask-needs-github": {
+    "description": "Artifacts tab › share row: Request access was refused because the account has no GitHub account linked."
+  },
+  "artifacts-view-no-environment": "No environment is open",
+  "@artifacts-view-no-environment": {
+    "description": "Artifacts tab: no environment is open, so there is no artifacts folder to show or to ask for a new artifact in."
+  },
+  "artifacts-view-no-artifact": "No artifact to show",
+  "@artifacts-view-no-artifact": {
+    "description": "Artifacts tab: the folder has no artifact to show."
+  },
+  "artifacts-view-ask-change": "Describe the change",
+  "@artifacts-view-ask-change": {
+    "description": "Artifacts tab: the placeholder of the field that asks an agent to change the artifact on screen."
+  },
+  "artifacts-view-ask-new": "Describe the artifact",
+  "@artifacts-view-ask-new": {
+    "description": "Artifacts tab: the placeholder of the field that asks an agent for a new artifact."
+  },
+  "artifacts-view-ask-gone": "That artifact is gone; pick it again",
+  "@artifacts-view-ask-gone": {
+    "description": "Artifacts tab: the artifact to change was removed while the request was typed."
+  },
+  "artifacts-view-ask-starter-on-server": "An artifact that ships with Arakun can be changed in a project on this computer only. Ask for a new artifact instead.",
+  "@artifacts-view-ask-starter-on-server": {
+    "description": "Artifacts tab: a change was asked for an artifact that ships with Arakun, in a project on a server."
+  },
+  "artifacts-view-share-lost": "The artifact was not shared. Share it again.",
+  "@artifacts-view-share-lost": {
+    "description": "Artifacts tab › share row: the share did not go up."
+  },
+  "artifacts-view-leftover": "A link to “{title}” was made after its row closed, and could not be removed. Anyone with it can still open the artifact.",
+  "@artifacts-view-leftover": {
+    "description": "Artifacts tab: a share link that was made too late and could not be taken down. {title} is the artifact's title."
+  },
+  "artifacts-view-copy-link": "Copy link",
+  "@artifacts-view-copy-link": {
+    "description": "Artifacts tab: the button that copies a share link."
+  },
+  "artifacts-view-removing": "Removing…",
+  "@artifacts-view-removing": {
+    "description": "Artifacts tab: the button that removes a share link, while it does."
+  },
+  "artifacts-view-remove-link": "Remove link",
+  "@artifacts-view-remove-link": {
+    "description": "Artifacts tab: the button that removes a share link that was made too late."
+  },
+  "artifacts-view-share-confirm": "Anyone with the link can open this artifact, without signing in. It shows the artifact as it is now.",
+  "@artifacts-view-share-confirm": {
+    "description": "Artifacts tab › share row: before the link is made, beside Create link."
+  },
+  "artifacts-view-create-link": "Create link",
+  "@artifacts-view-create-link": {
+    "description": "Artifacts tab › share row: the button that makes the share link."
+  },
+  "artifacts-view-cancel": "Cancel",
+  "@artifacts-view-cancel": {
+    "description": "Artifacts tab › share row: the button that closes the row without making a link."
+  },
+  "artifacts-view-link-copied": "Link copied. Anyone with it can open this artifact.",
+  "@artifacts-view-link-copied": {
+    "description": "Artifacts tab › share row: after the link was made and copied."
+  },
+  "artifacts-view-stop-sharing": "Stop sharing",
+  "@artifacts-view-stop-sharing": {
+    "description": "Artifacts tab › share row: the button that removes the share link."
+  },
+  "artifacts-view-stop-sharing-tip": "Removes the link: it stops working for everyone",
+  "@artifacts-view-stop-sharing-tip": {
+    "description": "Artifacts tab › share row: the tooltip of Stop sharing."
+  },
+  "artifacts-view-asking": "Asking…",
+  "@artifacts-view-asking": {
+    "description": "Artifacts tab › share row: the Request access button while the request is sent."
+  },
+  "artifacts-view-request-access": "Request access",
+  "@artifacts-view-request-access": {
+    "description": "Artifacts tab › share row: the button that asks for sharing to be turned on for the account."
+  },
+  "artifacts-view-share-unsure": "{said} The link may have been made anyway.",
+  "@artifacts-view-share-unsure": {
+    "description": "Artifacts tab › share row: the answer to a share was lost. {said} is what went wrong, a sentence."
+  },
+  "artifacts-view-checking": "Checking…",
+  "@artifacts-view-checking": {
+    "description": "Artifacts tab › share row: the Check again button while it checks."
+  },
+  "artifacts-view-check-again": "Check again",
+  "@artifacts-view-check-again": {
+    "description": "Artifacts tab › share row: the button that checks whether a link was made after its answer was lost."
+  },
+  "artifacts-view-shot-gone": "The page is gone",
+  "@artifacts-view-shot-gone": {
+    "description": "Artifacts tab: Export PNG failed because the page closed."
+  },
+  "artifacts-view-shot-empty": "The page gave no picture",
+  "@artifacts-view-shot-empty": {
+    "description": "Artifacts tab: Export PNG failed because the page sent no picture."
+  },
+  "artifacts-view-shot-unreadable": "The page's picture could not be read: {error}",
+  "@artifacts-view-shot-unreadable": {
+    "description": "Artifacts tab: Export PNG failed because the picture could not be read. {error} says why."
+  },
+  "artifacts-view-new": "New artifact",
+  "@artifacts-view-new": {
+    "description": "Artifacts tab: the button that asks an agent for a new artifact."
+  },
+  "artifacts-view-change": "Change",
+  "@artifacts-view-change": {
+    "description": "Artifacts tab: the button that asks an agent to change the artifact on screen."
+  },
+  "artifacts-view-change-starter-tip": "This artifact ships with Arakun. Change works on a copy in the project.",
+  "@artifacts-view-change-starter-tip": {
+    "description": "Artifacts tab: the tooltip of Change on an artifact that ships with Arakun."
+  },
+  "artifacts-view-reload": "Reload",
+  "@artifacts-view-reload": {
+    "description": "Artifacts tab: the button that loads the artifact's page again."
+  },
+  "artifacts-view-open-browser": "Open in your browser",
+  "@artifacts-view-open-browser": {
+    "description": "Artifacts tab: the button that opens the artifact in the system's browser."
+  },
+  "artifacts-view-sharing": "Sharing…",
+  "@artifacts-view-sharing": {
+    "description": "Artifacts tab: the Share button while the link is made."
+  },
+  "artifacts-view-share": "Share",
+  "@artifacts-view-share": {
+    "description": "Artifacts tab: the button that makes a link anyone can open."
+  },
+  "artifacts-view-share-tip": "Make a link that anyone can open",
+  "@artifacts-view-share-tip": {
+    "description": "Artifacts tab: the tooltip of the Share button."
+  },
+  "artifacts-view-cannot-show": "This artifact cannot be shown",
+  "@artifacts-view-cannot-show": {
+    "description": "Artifacts tab: the title of the empty state when the artifact's page cannot be shown. The reason is under it."
+  },
   "notes-review-placeholder": "Comment, Enter adds it to the review",
   "@notes-review-placeholder": {
     "description": "File or diff tab › comment box: the placeholder of the comment field."
@@ -8771,6 +9627,26 @@
   "notes-review-add": "Add comment",
   "@notes-review-add": {
     "description": "File or diff tab › comment box: the button that adds the comment to the review."
+  },
+  "notes-placeholder": "Add a note and press Enter...",
+  "@notes-placeholder": {
+    "description": "Notes tab: the placeholder of the field for a new note."
+  },
+  "notes-remote-title": "No notes here",
+  "@notes-remote-title": {
+    "description": "Notes tab: the title of the empty list in a project that is only on servers."
+  },
+  "notes-remote-body": "This project is only on your servers, and Arakun does not save it. Add notes in a project on this machine.",
+  "@notes-remote-body": {
+    "description": "Notes tab: the line under \"No notes here\"."
+  },
+  "notes-empty-title": "No notes yet",
+  "@notes-empty-title": {
+    "description": "Notes tab: the title of the empty list."
+  },
+  "notes-empty-body": "Ideas, links, things to check later. Type one above and press Enter.",
+  "@notes-empty-body": {
+    "description": "Notes tab: the line under \"No notes yet\"."
   },
   "documents-diff-too-large": "This diff is too large to show ({size} MB)",
   "@documents-diff-too-large": {
@@ -14832,6 +15708,10 @@
   "@git-write-with-ai": {
     "description": "Commit and Create pull request dialogs: the same button, disabled, when no agent can write here."
   },
+  "pr-writer-no-writer": "{agent}, the agent of this environment's session, isn't set up here, and the diff goes to no other agent.",
+  "@pr-writer-no-writer": {
+    "description": "Commit and pull request dialogs: the tooltip of the Write with AI button when it is off. {agent} is the agent's name, such as Claude Code."
+  },
   "git-write-again": "Write again",
   "@git-write-again": {
     "description": "Create pull request dialog: the Write with button once the agent wrote the description."
@@ -15251,6 +16131,106 @@
   "panel-search": "Search sessions (Ctrl+K)",
   "@panel-search": {
     "description": "Workspace panel › header: the button that searches the sessions. Keep Ctrl+K as written."
+  },
+  "shell-search-sessions": "Search sessions...",
+  "@shell-search-sessions": {
+    "description": "Sidebar: the placeholder of the field that filters the sessions list."
+  },
+  "shell-unreadable-title": "Could not read {name}",
+  "@shell-unreadable-title": {
+    "description": "Notice: the title when a file Arakun keeps its state in could not be read. {name} is the file's name, such as state.json."
+  },
+  "shell-unreadable-kept": "Kept as {copy}, in {folder}. Arakun went on without it.",
+  "@shell-unreadable-kept": {
+    "description": "Notice: the body when a file Arakun could not read was moved aside. {copy} is the copy's file name, {folder} the folder it is in."
+  },
+  "shell-unreadable-not-moved": "It could not be moved aside either, so Arakun won't save over {path}.",
+  "@shell-unreadable-not-moved": {
+    "description": "Notice: the body when a file Arakun could not read could not be moved aside, so Arakun leaves it alone. {path} is the file."
+  },
+  "shell-secret-file-title": "Keys are kept in a private file",
+  "@shell-secret-file-title": {
+    "description": "Notice: the title, shown once, when the system has no keyring and secrets go to a file only this user can read."
+  },
+  "shell-git-status-paused": "{error}. Arakun looks again in {minutes, plural, one {# minute} other {# minutes}}.",
+  "@shell-git-status-paused": {
+    "description": "Workspace panel › Changes: the line when git status took too long. {error} is what went wrong, in English; {minutes} is when Arakun checks again."
+  },
+  "shell-pick-project-for": "{what} works in a project. Pick a git repository to open it in.",
+  "@shell-pick-project-for": {
+    "description": "Folder picker: the line on top when a tab needs a project and none is open. {what} is the tab, such as \"The Notes tab\"."
+  },
+  "shell-pick-notes": "The Notes tab",
+  "@shell-pick-notes": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Notes tab is opened with no project."
+  },
+  "shell-pick-memory": "The Memory tab",
+  "@shell-pick-memory": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Memory tab is opened with no project."
+  },
+  "shell-pick-gallery": "The Design system tab",
+  "@shell-pick-gallery": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Design system tab is opened with no project."
+  },
+  "shell-pick-artifacts": "The Artifacts tab",
+  "@shell-pick-artifacts": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Artifacts tab is opened with no project."
+  },
+  "shell-no-server-title": "No server is connected",
+  "@shell-no-server-title": {
+    "description": "Notice: the title when a new environment is asked for in a project that only servers have, and none is connected."
+  },
+  "shell-no-server-body": "This project is only on servers, and none of them is connected right now.",
+  "@shell-no-server-body": {
+    "description": "Notice: the body under \"No server is connected\"."
+  },
+  "shell-env-folder-gone-title": "Could not make the environment",
+  "@shell-env-folder-gone-title": {
+    "description": "Notice: the title when a new environment on a server can't be made."
+  },
+  "shell-env-folder-gone-body": "The server no longer offers this folder, nor another of this project.",
+  "@shell-env-folder-gone-body": {
+    "description": "Notice: the body when the server no longer has the project's folder."
+  },
+  "shell-env-create-failed": "Could not create the environment",
+  "@shell-env-create-failed": {
+    "description": "Notice: the title when making a new environment failed; the error follows in English."
+  },
+  "shell-crashed-title": "Arakun quit unexpectedly. Tell us what happened?",
+  "@shell-crashed-title": {
+    "description": "Notice: shown at start after Arakun crashed the last time; clicking it opens the feedback form."
+  },
+  "shell-signin-opencode-go": "Sign in to OpenCode Go",
+  "@shell-signin-opencode-go": {
+    "description": "Terminal: the title of the terminal that runs the sign-in for OpenCode Go, a paid plan of the OpenCode agent. Keep the product name."
+  },
+  "shell-sidebar-imported": "Sidebar layout imported",
+  "@shell-sidebar-imported": {
+    "description": "Customize sidebar: a short note after a sidebar layout was imported."
+  },
+  "shell-sidebar-imported-without-pins": "{count, plural, one {Sidebar layout imported without its # pin} other {Sidebar layout imported without its # pins}}",
+  "@shell-sidebar-imported-without-pins": {
+    "description": "Customize sidebar: a short note after a sidebar layout was imported, but its pins in the old format were left out."
+  },
+  "shell-sidebar-import-unreadable": "That sidebar layout could not be read",
+  "@shell-sidebar-import-unreadable": {
+    "description": "Customize sidebar: a short note when the imported file is not a sidebar layout."
+  },
+  "shell-sidebar-always-shows": "The sidebar always shows: Customize sidebar → When hidden.",
+  "@shell-sidebar-always-shows": {
+    "description": "A short note when the key to hide the sidebar is pressed but the sidebar is set to always show. \"Customize sidebar → When hidden\" is where to change it."
+  },
+  "shell-opening-page": "Opening page…",
+  "@shell-opening-page": {
+    "description": "Browser tab: the placeholder while the page's view is made."
+  },
+  "shell-pane-new-session": "New session",
+  "@shell-pane-new-session": {
+    "description": "Pane: the title in an empty pane where a new session starts."
+  },
+  "shell-pane-new-session-hint": "Click to write the first prompt here",
+  "@shell-pane-new-session-hint": {
+    "description": "Pane: the line under \"New session\" in an empty pane."
   },
   "panel-new-session": "New session (Ctrl+T)",
   "@panel-new-session": {
@@ -20612,6 +21592,78 @@
   "@updates-ready-body": {
     "description": "Notice body under \"Arakun … is ready\"."
   },
+  "update-status-idle": "Not checked since Arakun started.",
+  "@update-status-idle": {
+    "description": "Settings › Updates: the status line under the version before any check has run."
+  },
+  "update-status-checking": "Looking for a new release…",
+  "@update-status-checking": {
+    "description": "Settings › Updates: the status line while Arakun looks for a newer version."
+  },
+  "update-status-latest-release": "This is the latest release.",
+  "@update-status-latest-release": {
+    "description": "Settings › Updates: the status line when no newer release exists."
+  },
+  "update-status-latest-nightly": "This is the latest nightly build.",
+  "@update-status-latest-nightly": {
+    "description": "Settings › Updates: the status line on the nightly channel when no newer nightly build exists."
+  },
+  "update-status-downloading": "Downloading Arakun {tag}…",
+  "@update-status-downloading": {
+    "description": "Settings › Updates: the status line while a new version downloads. {tag} is its version, such as v0.42.0."
+  },
+  "update-status-not-installed": "Arakun {tag} was downloaded for nightly builds, so it is not installed.",
+  "@update-status-not-installed": {
+    "description": "Settings › Updates: a nightly build was downloaded, but the user has gone back to releases since. {tag} is its version."
+  },
+  "update-status-ready": "Arakun {tag} is downloaded. It is installed when Arakun quits.",
+  "@update-status-ready": {
+    "description": "Settings › Updates: the status line when a new version is ready. {tag} is its version."
+  },
+  "update-status-failed": "Could not update: {error}.",
+  "@update-status-failed": {
+    "description": "Settings › Updates: the status line when an update failed. {error} is the reason, in English."
+  },
+  "update-dialog-forced-title": "Update Arakun to keep using it",
+  "@update-dialog-forced-title": {
+    "description": "Update dialog: the title when this version must not be used any more and the update is required."
+  },
+  "update-dialog-title": "A new version of Arakun is ready",
+  "@update-dialog-title": {
+    "description": "Update dialog: the title when the team asks everyone on this version to update."
+  },
+  "update-dialog-forced-why": "This version has a problem serious enough that it should not be used.",
+  "@update-dialog-forced-why": {
+    "description": "Update dialog: the line under the title when the update is required."
+  },
+  "update-dialog-why": "We ask everyone on this version to update.",
+  "@update-dialog-why": {
+    "description": "Update dialog: the line under the title when the update is asked for but not required."
+  },
+  "update-dialog-retry": "Try again",
+  "@update-dialog-retry": {
+    "description": "Update dialog: the main button after the download failed."
+  },
+  "update-dialog-restart": "Restart now",
+  "@update-dialog-restart": {
+    "description": "Update dialog: the main button on Linux and macOS when the new version is downloaded; Arakun restarts into it."
+  },
+  "update-dialog-quit-update": "Quit and update",
+  "@update-dialog-quit-update": {
+    "description": "Update dialog: the main button on Windows when the new version is downloaded; it is installed when Arakun quits."
+  },
+  "update-dialog-downloading": "Downloading…",
+  "@update-dialog-downloading": {
+    "description": "Update dialog: the main button, turned off, while the new version downloads."
+  },
+  "update-dialog-quit": "Quit Arakun",
+  "@update-dialog-quit": {
+    "description": "Update dialog: the second button when the update is required."
+  },
+  "update-dialog-later": "Later",
+  "@update-dialog-later": {
+    "description": "Update dialog: the second button, which closes the dialog for now."
+  },
   "terminal-label": "Terminal",
   "@terminal-label": {
     "description": "Terminal: what a screen reader calls the terminal."
@@ -21431,6 +22483,2406 @@
   "profile-open-team": "Open Team",
   "@profile-open-team": {
     "description": "Profile dialog: the button of the Teams row that opens the Team tab."
+  },
+  "teams-account-signed-in-email": "Signed in by email",
+  "@teams-account-signed-in-email": {
+    "description": "Profile dialog, sidebar account row and sign-in dialog: how the account signs in, after its name."
+  },
+  "teams-account-signed-in-github": "Signed in with GitHub",
+  "@teams-account-signed-in-github": {
+    "description": "Profile dialog, sidebar account row and sign-in dialog: how the account signs in, after its name."
+  },
+  "teams-account-session-ended": "The Teams session ended. Sign in again.",
+  "@teams-account-session-ended": {
+    "description": "Sign-in dialog and Team tab: the server ended the session. Teams is a product name."
+  },
+  "teams-account-keyring-failed": "Signed in for now, but the keyring could not keep the session: {error}",
+  "@teams-account-keyring-failed": {
+    "description": "Sign-in dialog: signed in, but the system keyring refused the session, so the next start asks again. {error} is the keyring's error, in English."
+  },
+  "teams-account-github-expired": "The code ran out before it was entered on GitHub. Try again.",
+  "@teams-account-github-expired": {
+    "description": "Sign-in dialog and Settings › Account › Sign-in methods: GitHub's device code expired before it was entered."
+  },
+  "teams-account-github-denied": "The sign-in was turned down on GitHub.",
+  "@teams-account-github-denied": {
+    "description": "Sign-in dialog: the GitHub sign-in was denied on GitHub."
+  },
+  "teams-api-signed-out": "The sign-in is no longer valid.",
+  "@teams-api-signed-out": {
+    "description": "Teams: an error when the Teams server no longer takes the session. Shown inside other messages."
+  },
+  "teams-api-too-many": "Too many sign-ins; try again in a minute.",
+  "@teams-api-too-many": {
+    "description": "Teams: an error when the Teams server answers that there were too many requests."
+  },
+  "teams-api-status": "The server answered {code}.",
+  "@teams-api-status": {
+    "description": "Teams: an error when the Teams server answers with an HTTP error. {code} is the status number, such as 500."
+  },
+  "teams-api-status-said": "The server answered {code}: {error}.",
+  "@teams-api-status-said": {
+    "description": "Teams: an error when the Teams server answers with an HTTP error and a reason. {code} is the status number; {error} is the server's reason, in English."
+  },
+  "teams-api-unreachable": "Could not reach the server ({error}).",
+  "@teams-api-unreachable": {
+    "description": "Teams: an error when the Teams server cannot be reached. {error} is the network error, in English."
+  },
+  "teams-api-unreadable": "The server's answer could not be read.",
+  "@teams-api-unreadable": {
+    "description": "Teams: an error when the Teams server's answer is not what the app expects."
+  },
+  "teams-api-no-membership-log": "The server made the team without a membership log. Ask its admin to update it.",
+  "@teams-api-no-membership-log": {
+    "description": "Team tab › Start a team: the Teams server is too old to sign a team's membership log."
+  },
+  "teams-request-new": "Teams gives your team end-to-end encrypted channels in Arakun, for people and their agents. We turn it on by hand for now.",
+  "@teams-request-new": {
+    "description": "Profile dialog, sign-in dialog and Team tab: what Teams is, for an account that has not asked for it. Teams is a product name."
+  },
+  "teams-request-pending": "You asked for Teams. We look at each request by hand and send a notice when it is decided.",
+  "@teams-request-pending": {
+    "description": "Profile dialog, sign-in dialog and Team tab: the account asked for Teams and waits."
+  },
+  "teams-request-granted": "Teams is on for your account.",
+  "@teams-request-granted": {
+    "description": "Profile dialog, sign-in dialog and Team tab: the account has Teams."
+  },
+  "teams-request-needs-github": "Teams gives your team end-to-end encrypted channels in Arakun, for people and their agents. Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.",
+  "@teams-request-needs-github": {
+    "description": "Profile dialog, sign-in dialog and Team tab: what Teams is, for an account without GitHub, which may not ask yet. Settings › Account is the place in the app."
+  },
+  "teams-request-declined-wait": "You asked for Teams, and it was not turned on this time. You can ask again in {count, plural, one {# day} other {# days}}.",
+  "@teams-request-declined-wait": {
+    "description": "Profile dialog, sign-in dialog and Team tab: the request was declined; {count} is the days until the account may ask again."
+  },
+  "teams-request-declined": "Teams gives your team end-to-end encrypted channels in Arakun, for people and their agents. It was not turned on last time, but you can ask again.",
+  "@teams-request-declined": {
+    "description": "Profile dialog, sign-in dialog and Team tab: the last request was declined and the account may ask again."
+  },
+  "teams-request-ask": "Request access",
+  "@teams-request-ask": {
+    "description": "Profile dialog, sign-in dialog and Team tab: the button that asks for Teams."
+  },
+  "teams-request-asking": "Asking…",
+  "@teams-request-asking": {
+    "description": "Profile dialog, sign-in dialog and Team tab: the Request access button while the request is sent."
+  },
+  "teams-signin-signed-in": "Signed in",
+  "@teams-signin-signed-in": {
+    "description": "Sign-in dialog: the title once signed in, and the line under the name when the account is unknown."
+  },
+  "teams-signin-signed-in-description": "This device is now signed in to your account.",
+  "@teams-signin-signed-in-description": {
+    "description": "Sign-in dialog: the line under the title once signed in."
+  },
+  "teams-signin-signed-in-as": "Signed in as {name}",
+  "@teams-signin-signed-in-as": {
+    "description": "Sign-in dialog, signed in: the account's line. {name} is @login or an email address."
+  },
+  "teams-signin-via-device": "{via} · this device is {device}",
+  "@teams-signin-via-device": {
+    "description": "Sign-in dialog, signed in: the line under the account. {via} is 'Signed in with GitHub' or 'Signed in by email'; {device} is this computer's name."
+  },
+  "teams-signin-connected": "Connected",
+  "@teams-signin-connected": {
+    "description": "Sign-in dialog, signed in: the badge beside the account."
+  },
+  "teams-signin-teams-on": "Teams is on for your account. It is in the sidebar now.",
+  "@teams-signin-teams-on": {
+    "description": "Sign-in dialog, signed in: the note when the account has Teams. Teams is a product name."
+  },
+  "teams-signin-close": "Close",
+  "@teams-signin-close": {
+    "description": "Sign-in dialog, signed in: the button that closes the dialog."
+  },
+  "teams-signin-open-team": "Open Team",
+  "@teams-signin-open-team": {
+    "description": "Sign-in dialog, signed in: the button that opens the Team tab. Team is the tab's name."
+  },
+  "teams-signin-copy": "Copy",
+  "@teams-signin-copy": {
+    "description": "Sign-in dialog › GitHub: the button that copies GitHub's code."
+  },
+  "teams-signin-copied": "Copied",
+  "@teams-signin-copied": {
+    "description": "Sign-in dialog › GitHub: the copy button once the code is copied."
+  },
+  "teams-signin-github-title": "Sign in with GitHub",
+  "@teams-signin-github-title": {
+    "description": "Sign-in dialog › GitHub: the title while GitHub's device flow runs."
+  },
+  "teams-signin-github-description": "Arakun never sees your password.",
+  "@teams-signin-github-description": {
+    "description": "Sign-in dialog › GitHub: the line under the title."
+  },
+  "teams-signin-cancel": "Cancel",
+  "@teams-signin-cancel": {
+    "description": "Sign-in dialog › GitHub: the button that closes the dialog after the code ran out or was denied."
+  },
+  "teams-signin-step-copy": "Copy this code.",
+  "@teams-signin-step-copy": {
+    "description": "Sign-in dialog › GitHub: step 1 under GitHub's code."
+  },
+  "teams-signin-step-open": "{address} opens in your browser.",
+  "@teams-signin-step-open": {
+    "description": "Sign-in dialog › GitHub: step 2. {address} is GitHub's page, such as github.com/login/device."
+  },
+  "teams-signin-step-paste": "Paste the code there and approve Arakun.",
+  "@teams-signin-step-paste": {
+    "description": "Sign-in dialog › GitHub: step 3."
+  },
+  "teams-signin-waiting": "Waiting for GitHub · the code lasts {time}",
+  "@teams-signin-waiting": {
+    "description": "Sign-in dialog › GitHub: the note while the code waits. {time} is minutes and seconds left, such as 14:05."
+  },
+  "teams-signin-open-github": "Open GitHub",
+  "@teams-signin-open-github": {
+    "description": "Sign-in dialog › GitHub: the button that opens GitHub's page in the browser."
+  },
+  "teams-signin-github-asking": "Asking GitHub for a code…",
+  "@teams-signin-github-asking": {
+    "description": "Sign-in dialog › GitHub: shown while GitHub is asked for a device code."
+  },
+  "teams-signin-github-finishing": "GitHub said yes. Signing in…",
+  "@teams-signin-github-finishing": {
+    "description": "Sign-in dialog › GitHub: shown after GitHub approved, while the app signs in."
+  },
+  "teams-signin-expired-title": "The code ran out before GitHub heard back.",
+  "@teams-signin-expired-title": {
+    "description": "Sign-in dialog › GitHub: the line under the title when the code expired."
+  },
+  "teams-signin-expired": "This code expired after 15 minutes. Nothing was signed in.",
+  "@teams-signin-expired": {
+    "description": "Sign-in dialog › GitHub: the note under the expired code."
+  },
+  "teams-signin-new-code": "Get a new code",
+  "@teams-signin-new-code": {
+    "description": "Sign-in dialog › GitHub: the button that starts again after the code expired."
+  },
+  "teams-signin-denied-title": "GitHub said no.",
+  "@teams-signin-denied-title": {
+    "description": "Sign-in dialog › GitHub: the line under the title when the request was denied on GitHub."
+  },
+  "teams-signin-denied": "The request was denied on GitHub. Nothing was signed in.",
+  "@teams-signin-denied": {
+    "description": "Sign-in dialog › GitHub: the note under the denied code."
+  },
+  "teams-signin-try-again": "Try again",
+  "@teams-signin-try-again": {
+    "description": "Sign-in dialog › GitHub: the button that starts again after a denial."
+  },
+  "teams-signin-continue-github": "Continue with GitHub",
+  "@teams-signin-continue-github": {
+    "description": "Sign-in dialog: the button that signs in with GitHub."
+  },
+  "teams-signin-or-email": "or with your email",
+  "@teams-signin-or-email": {
+    "description": "Sign-in dialog: the line between the GitHub button and the email box."
+  },
+  "teams-signin-sending": "Sending…",
+  "@teams-signin-sending": {
+    "description": "Sign-in dialog: the email button while the code is mailed."
+  },
+  "teams-signin-email-send": "Email me a code",
+  "@teams-signin-email-send": {
+    "description": "Sign-in dialog: the button that mails a sign-in code to the address typed."
+  },
+  "teams-signin-no-account": "No account yet? Either way makes one.",
+  "@teams-signin-no-account": {
+    "description": "Sign-in dialog: the note under the choice of GitHub or email."
+  },
+  "teams-signin-title": "Sign in",
+  "@teams-signin-title": {
+    "description": "Sign-in dialog: the title over the choice of GitHub or email."
+  },
+  "teams-signin-description": "Use GitHub, or a code we email you.",
+  "@teams-signin-description": {
+    "description": "Sign-in dialog: the line under the title."
+  },
+  "teams-signin-signing-in": "Signing in…",
+  "@teams-signin-signing-in": {
+    "description": "Sign-in dialog › email code: the button while the code is checked."
+  },
+  "teams-signin-sign-in": "Sign in",
+  "@teams-signin-sign-in": {
+    "description": "Sign-in dialog › email code: the button that checks the code typed."
+  },
+  "teams-signin-checking": "Checking the code…",
+  "@teams-signin-checking": {
+    "description": "Sign-in dialog › email code: the note while the code is checked."
+  },
+  "teams-signin-resending": "Sending a new code to {address}…",
+  "@teams-signin-resending": {
+    "description": "Sign-in dialog › email code: the note while a new code is mailed. {address} is the email address."
+  },
+  "teams-signin-code-hint": "It works once, for 10 minutes. Not there? Look in spam.",
+  "@teams-signin-code-hint": {
+    "description": "Sign-in dialog › email code: the note under the code box."
+  },
+  "teams-signin-other-address": "Use another address",
+  "@teams-signin-other-address": {
+    "description": "Sign-in dialog › email code: the button that goes back to type another address."
+  },
+  "teams-signin-resend": "Send a new code",
+  "@teams-signin-resend": {
+    "description": "Sign-in dialog › email code: the button that mails a new code."
+  },
+  "teams-signin-code-title": "Check your email",
+  "@teams-signin-code-title": {
+    "description": "Sign-in dialog › email code: the title."
+  },
+  "teams-signin-code-description": "We sent a six-digit code to {address}. Type it here.",
+  "@teams-signin-code-description": {
+    "description": "Sign-in dialog › email code: the line under the title. {address} is the email address."
+  },
+  "teams-methods-title": "Sign-in methods",
+  "@teams-methods-title": {
+    "description": "Settings › Account › Sign-in methods: the heading of the list."
+  },
+  "teams-methods-email": "Email",
+  "@teams-methods-email": {
+    "description": "Settings › Account › Sign-in methods: the name of the email method, as a row's title."
+  },
+  "teams-methods-only-one": "{name}. The only way to sign in, so it stays until you add another.",
+  "@teams-methods-only-one": {
+    "description": "Settings › Account › Sign-in methods: the line under the only method, which cannot be removed. {name} is the GitHub login or the email address."
+  },
+  "teams-methods-keep": "Keep",
+  "@teams-methods-keep": {
+    "description": "Settings › Account › Sign-in methods: the button that keeps a method after Remove was pressed."
+  },
+  "teams-methods-remove": "Remove",
+  "@teams-methods-remove": {
+    "description": "Settings › Account › Sign-in methods: the button that removes a method, and the one that confirms it."
+  },
+  "teams-methods-removing": "Removing…",
+  "@teams-methods-removing": {
+    "description": "Settings › Account › Sign-in methods: the Remove button while the method is removed."
+  },
+  "teams-methods-adding": "Adding…",
+  "@teams-methods-adding": {
+    "description": "Settings › Account › Sign-in methods: the add button while a method is added."
+  },
+  "teams-methods-github-asking": "Asking GitHub for a code…",
+  "@teams-methods-github-asking": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row while GitHub is asked for a device code."
+  },
+  "teams-methods-github-enter": "Enter {code} at {uri} to add your GitHub account.",
+  "@teams-methods-github-enter": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row while the code waits. {code} is GitHub's code; {uri} is GitHub's page."
+  },
+  "teams-methods-github-adding": "Adding your GitHub account…",
+  "@teams-methods-github-adding": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row after GitHub approved."
+  },
+  "teams-methods-github-hint": "Sign in with GitHub too. A GitHub account that already has its own Arakun account can't be added here.",
+  "@teams-methods-github-hint": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row when the account has no GitHub sign-in."
+  },
+  "teams-methods-github-add": "Add GitHub",
+  "@teams-methods-github-add": {
+    "description": "Settings › Account › Sign-in methods: the button that adds a GitHub sign-in."
+  },
+  "teams-methods-github-denied": "Adding GitHub was turned down on GitHub.",
+  "@teams-methods-github-denied": {
+    "description": "Settings › Account › Sign-in methods: the error when the GitHub request was denied on GitHub."
+  },
+  "teams-methods-cancel": "Cancel",
+  "@teams-methods-cancel": {
+    "description": "Settings › Account › Sign-in methods: the button that stops adding a method."
+  },
+  "teams-methods-email-hint": "We'll mail a code to the address. An address that already has its own Arakun account can't be added here.",
+  "@teams-methods-email-hint": {
+    "description": "Settings › Account › Sign-in methods: the line over the box where the new address is typed."
+  },
+  "teams-methods-sending": "Sending…",
+  "@teams-methods-sending": {
+    "description": "Settings › Account › Sign-in methods: the email button while the code is mailed."
+  },
+  "teams-methods-email-send": "Email me a code",
+  "@teams-methods-email-send": {
+    "description": "Settings › Account › Sign-in methods: the button that mails a code to the new address."
+  },
+  "teams-methods-email-code": "Type the code we mailed to {address}.",
+  "@teams-methods-email-code": {
+    "description": "Settings › Account › Sign-in methods: the line over the code box. {address} is the new email address."
+  },
+  "teams-methods-email-add": "Add address",
+  "@teams-methods-email-add": {
+    "description": "Settings › Account › Sign-in methods: the button that adds an email sign-in, and the one that checks its code."
+  },
+  "teams-methods-email-add-hint": "Sign in with a code mailed to an address too.",
+  "@teams-methods-email-add-hint": {
+    "description": "Settings › Account › Sign-in methods: the email row when the account has no email sign-in."
+  },
+  "teams-methods-signed-out": "Not signed in",
+  "@teams-methods-signed-out": {
+    "description": "Settings › Account › Sign-in methods: the only row while signed out."
+  },
+  "teams-methods-signed-out-hint": "Sign in from your profile to see how your account signs in.",
+  "@teams-methods-signed-out-hint": {
+    "description": "Settings › Account › Sign-in methods: the line under 'Not signed in'."
+  },
+  "teams-methods-loading": "Asking your account…",
+  "@teams-methods-loading": {
+    "description": "Settings › Account › Sign-in methods: the only row while the methods load."
+  },
+  "teams-methods-failed": "Could not list them",
+  "@teams-methods-failed": {
+    "description": "Settings › Account › Sign-in methods: the row when the methods could not load; the server's reason is under it."
+  },
+  "teams-methods-footer": "Each change is mailed to your account's addresses. Two accounts are never joined because their addresses match.",
+  "@teams-methods-footer": {
+    "description": "Settings › Account › Sign-in methods: the note under the list."
+  },
+  "teams-invite-login-placeholder": "GitHub login",
+  "@teams-invite-login-placeholder": {
+    "description": "Team tab › Invite people: the placeholder of the field where a GitHub login is typed."
+  },
+  "teams-composer-placeholder": "Message",
+  "@teams-composer-placeholder": {
+    "description": "Team tab › channel: the placeholder of the message box before a channel is open."
+  },
+  "teams-decision-search-placeholder": "Who decided what? Search a file, a word, a person",
+  "@teams-decision-search-placeholder": {
+    "description": "Team tab › Decisions: the placeholder of the search field over the decision log."
+  },
+  "teams-decision-reverse-placeholder": "Why? (optional)",
+  "@teams-decision-reverse-placeholder": {
+    "description": "Team tab › Decisions: the placeholder of the field for the reason a decision is reversed."
+  },
+  "teams-composer-this-channel": "this channel",
+  "@teams-composer-this-channel": {
+    "description": "Team tab › channel: stands in for a channel's name in \"Message {name}\" while the name is not known yet."
+  },
+  "teams-composer-placeholder-channel": "Message {name}",
+  "@teams-composer-placeholder-channel": {
+    "description": "Team tab › channel: the placeholder of the message box. {name} is the channel's name, or \"this channel\"."
+  },
+  "teams-menu-open": "Teams, devices, a new team",
+  "@teams-menu-open": {
+    "description": "Team tab › bar: the screen reader name and tooltip of the team's name, which opens a menu of every team, your devices and a new team."
+  },
+  "teams-encryption-open": "Encryption",
+  "@teams-encryption-open": {
+    "description": "Team tab › bar: the screen reader name of the Encrypted chip, which opens the encryption panel."
+  },
+  "teams-encrypted": "Encrypted",
+  "@teams-encrypted": {
+    "description": "Team tab › bar: a chip that says the team's channels are end-to-end encrypted."
+  },
+  "teams-invites-count": "{count, plural, one {# invite} other {# invites}}",
+  "@teams-invites-count": {
+    "description": "Team tab › bar: the button that opens the invites this person got from other teams."
+  },
+  "teams-invites-tip": "Invites to other teams",
+  "@teams-invites-tip": {
+    "description": "Team tab › bar: the tooltip of the invites button."
+  },
+  "teams-waiting-count": "{count, plural, one {# waiting} other {# waiting}}",
+  "@teams-waiting-count": {
+    "description": "Team tab › bar: the button for admins that opens the people waiting for approval. {count} is how many."
+  },
+  "teams-waiting-tip": "People waiting for you to approve them",
+  "@teams-waiting-tip": {
+    "description": "Team tab › bar: the tooltip of the waiting button."
+  },
+  "teams-people-open": "The team's people",
+  "@teams-people-open": {
+    "description": "Team tab › bar: the screen reader name and tooltip of the row of faces that opens the team's page."
+  },
+  "teams-to-chat": "Chat",
+  "@teams-to-chat": {
+    "description": "Team tab › bar: the button that goes back from a page to the team's first channel."
+  },
+  "teams-to-decisions": "Decisions",
+  "@teams-to-decisions": {
+    "description": "Team tab › bar: the button that opens the team's decision log."
+  },
+  "teams-to-decisions-tip": "What the team decided with @bot",
+  "@teams-to-decisions-tip": {
+    "description": "Team tab › bar: the tooltip of the Decisions button. @bot is the name of the team's agent; keep it."
+  },
+  "teams-new-team-start": "Start a team",
+  "@teams-new-team-start": {
+    "description": "Team tab: the button, menu item and heading for making a new team."
+  },
+  "teams-back": "Back",
+  "@teams-back": {
+    "description": "Team tab › bar: the button that leaves Your devices."
+  },
+  "teams-devices-title": "Your devices",
+  "@teams-devices-title": {
+    "description": "Team tab: the button, menu item and heading of the page that lists this person's devices."
+  },
+  "teams-invites-title": "Invites",
+  "@teams-invites-title": {
+    "description": "Team tab: the menu item and heading of the page with the invites this person got."
+  },
+  "teams-new-team-about": "A place to talk ideas through, with @bot to check them. You will be its owner.",
+  "@teams-new-team-about": {
+    "description": "Team tab › Start a team: the line under the heading. @bot is the name of the team's agent; keep it."
+  },
+  "teams-new-team-name": "Team name",
+  "@teams-new-team-name": {
+    "description": "Team tab › Start a team: the label of the field for the new team's name."
+  },
+  "teams-new-team-key-note": "This device makes the team key. The server never gets it.",
+  "@teams-new-team-key-note": {
+    "description": "Team tab › Start a team: a note under the name field."
+  },
+  "teams-new-team-creating": "Creating…",
+  "@teams-new-team-creating": {
+    "description": "Team tab › Start a team: the button while the team is being made."
+  },
+  "teams-new-team-create": "Create team",
+  "@teams-new-team-create": {
+    "description": "Team tab › Start a team: the button that makes the team."
+  },
+  "teams-invite-title": "An invite",
+  "@teams-invite-title": {
+    "description": "Team tab › Invites: the heading when there is one invite."
+  },
+  "teams-invites-signed-in-as": "You are signed in as {me}.",
+  "@teams-invites-signed-in-as": {
+    "description": "Team tab › Invites: the line under the heading. {me} is the account's name, such as @login or an email address."
+  },
+  "teams-invites-none": "No invites are waiting.",
+  "@teams-invites-none": {
+    "description": "Team tab › Invites: shown when there are no invites."
+  },
+  "teams-invite-from": "{by} invited you to {team}",
+  "@teams-invite-from": {
+    "description": "Team tab › Invites: an invite's title. {by} is who invited, {team} is the team's name."
+  },
+  "teams-invite-to": "You are invited to {team}",
+  "@teams-invite-to": {
+    "description": "Team tab › Invites: an invite's title when who invited is not known. {team} is the team's name."
+  },
+  "teams-invite-about-size": "{count, plural, one {A team of # · invited as {me} · {when}} other {A team of # · invited as {me} · {when}}}",
+  "@teams-invite-about-size": {
+    "description": "Team tab › Invites: the line under an invite's title. {count} is how many people are in the team, {me} is the account invited, {when} is a time such as \"3 days ago\"."
+  },
+  "teams-invite-about": "Invited as {me} · {when}",
+  "@teams-invite-about": {
+    "description": "Team tab › Invites: the line under an invite's title when the team's size is not known. {me} is the account invited, {when} is a time such as \"3 days ago\"."
+  },
+  "teams-invite-accept-note": "After you accept, an admin approves this device. Then it can read the team.",
+  "@teams-invite-accept-note": {
+    "description": "Team tab › Invites: a note on each invite."
+  },
+  "teams-invite-hiding": "Hiding…",
+  "@teams-invite-hiding": {
+    "description": "Team tab › Invites: the hide button while the team's invites are being hidden."
+  },
+  "teams-invite-hide": "Don't show invites from this team",
+  "@teams-invite-hide": {
+    "description": "Team tab › Invites: a button on an invite that declines it and hides the team's invites."
+  },
+  "teams-invite-hide-tip": "Decline, and hide this team's invites until you show them again",
+  "@teams-invite-hide-tip": {
+    "description": "Team tab › Invites: the tooltip of the hide button."
+  },
+  "teams-invite-declining": "Declining…",
+  "@teams-invite-declining": {
+    "description": "Team tab › Invites: the decline button while the invite is being declined."
+  },
+  "teams-invite-decline": "Decline",
+  "@teams-invite-decline": {
+    "description": "Team tab › Invites: the button that declines an invite."
+  },
+  "teams-invite-joining": "Joining…",
+  "@teams-invite-joining": {
+    "description": "Team tab › Invites: the accept button while joining the team."
+  },
+  "teams-invite-accept": "Accept",
+  "@teams-invite-accept": {
+    "description": "Team tab › Invites: the button that accepts an invite."
+  },
+  "teams-invites-hidden-at": "Hidden {when}",
+  "@teams-invites-hidden-at": {
+    "description": "Team tab › Invites › hidden teams: the line under a team whose invites are hidden. {when} is a time such as \"3 days ago\"."
+  },
+  "teams-invites-showing": "Showing…",
+  "@teams-invites-showing": {
+    "description": "Team tab › Invites › hidden teams: the button while the team's invites are shown again."
+  },
+  "teams-invites-show": "Show invites",
+  "@teams-invites-show": {
+    "description": "Team tab › Invites › hidden teams: the button that shows a team's invites again."
+  },
+  "teams-invites-hidden-note": "You don't see invites from these teams, and they can't invite you.",
+  "@teams-invites-hidden-note": {
+    "description": "Team tab › Invites: the line over the list of teams whose invites are hidden."
+  },
+  "teams-joining-failed": "An admin let you in, but the team did not load.",
+  "@teams-joining-failed": {
+    "description": "Team tab › joining a team: the line under the team's name when it failed to load."
+  },
+  "teams-joining-loading": "An admin let you in. Loading the team…",
+  "@teams-joining-loading": {
+    "description": "Team tab › joining a team: the line under the team's name while it loads."
+  },
+  "teams-try-again": "Try again",
+  "@teams-try-again": {
+    "description": "Team tab: a button that tries a failed step again."
+  },
+  "teams-waiting-asked-at": "{device} · asked {when}",
+  "@teams-waiting-asked-at": {
+    "description": "Team tab › waiting for an admin: the line about this device. {device} is the device's name, {when} is a time such as \"3 minutes ago\"."
+  },
+  "teams-waiting-asked": "{device} · asked to join",
+  "@teams-waiting-asked": {
+    "description": "Team tab › waiting for an admin: the line about this device. {device} is the device's name."
+  },
+  "teams-waiting-the-admins": "the admins",
+  "@teams-waiting-the-admins": {
+    "description": "Team tab › waiting for an admin: who the Remind button reminds when no admin is named, as in \"Remind the admins\"."
+  },
+  "teams-waiting-reminding": "Reminding…",
+  "@teams-waiting-reminding": {
+    "description": "Team tab › waiting for an admin: the Remind button while the reminder is sent."
+  },
+  "teams-waiting-remind": "Remind {who}",
+  "@teams-waiting-remind": {
+    "description": "Team tab › waiting for an admin: the button that reminds the admins. {who} is an admin's login or \"the admins\"."
+  },
+  "teams-waiting-reminded-again": "Reminded {when}. You can remind them again {again}.",
+  "@teams-waiting-reminded-again": {
+    "description": "Team tab › waiting for an admin: a note by the Remind button. {when} is a time such as \"3 minutes ago\"; {again} a time such as \"in 2 hours\"."
+  },
+  "teams-waiting-remind-again": "You can remind them again {again}.",
+  "@teams-waiting-remind-again": {
+    "description": "Team tab › waiting for an admin: a note by the Remind button. {again} is a time such as \"in 2 hours\"."
+  },
+  "teams-waiting-reminded": "Reminded {when}.",
+  "@teams-waiting-reminded": {
+    "description": "Team tab › waiting for an admin: a note by the Remind button. {when} is a time such as \"3 minutes ago\"."
+  },
+  "teams-waiting-an-admin": "An admin of the team",
+  "@teams-waiting-an-admin": {
+    "description": "Team tab › waiting for an admin: who can approve, when no admin is named."
+  },
+  "teams-waiting-title": "Waiting for an admin to approve this device",
+  "@teams-waiting-title": {
+    "description": "Team tab › waiting for an admin: the heading of the card."
+  },
+  "teams-waiting-who": "Who can approve",
+  "@teams-waiting-who": {
+    "description": "Team tab › waiting for an admin: a label; next to it are the admins' faces and logins."
+  },
+  "teams-waiting-what": "What you get",
+  "@teams-waiting-what": {
+    "description": "Team tab › waiting for an admin: a label."
+  },
+  "teams-waiting-what-value": "The team key, sent to this device only",
+  "@teams-waiting-what-value": {
+    "description": "Team tab › waiting for an admin: the value next to \"What you get\"."
+  },
+  "teams-waiting-until": "Until then",
+  "@teams-waiting-until": {
+    "description": "Team tab › waiting for an admin: a label."
+  },
+  "teams-waiting-until-value": "You can't read or write here",
+  "@teams-waiting-until-value": {
+    "description": "Team tab › waiting for an admin: the value next to \"Until then\"."
+  },
+  "teams-waiting-key-note": "An admin's device holds the key. The server does not.",
+  "@teams-waiting-key-note": {
+    "description": "Team tab › waiting for an admin: a note at the bottom of the card."
+  },
+  "teams-reading-team": "Reading the team…",
+  "@teams-reading-team": {
+    "description": "Team tab: shown while a team loads."
+  },
+  "teams-team-ready": "Your team is ready. It has one person and one device.",
+  "@teams-team-ready": {
+    "description": "Team tab › team page: the line under the name of a new team."
+  },
+  "teams-team-summary": "{people, plural, one {# person} other {# people}} · {devices, plural, one {# device} other {# devices}}. {role, select, owner {You are an owner.} sole {You are its owner.} admin {You are an admin.} other {You are a member.}}",
+  "@teams-team-summary": {
+    "description": "Team tab › team page: the line under the team's name. {people} and {devices} are counts; {role} is this person's role (\"sole\" when they are the only owner)."
+  },
+  "teams-team-holds-key": "{device} holds the key",
+  "@teams-team-holds-key": {
+    "description": "Team tab › team page: a member's line when they have one device. {device} is the device's name."
+  },
+  "teams-team-devices": "{count, plural, one {# device} other {# devices}}",
+  "@teams-team-devices": {
+    "description": "Team tab: how many devices a person has."
+  },
+  "teams-team-member-line": "{role} · {held}",
+  "@teams-team-member-line": {
+    "description": "Team tab › team page: a member's line. {role} is Owner, Admin or Member; {held} is a device line such as \"2 devices\"."
+  },
+  "teams-role": "{role, select, Owner {Owner} Admin {Admin} other {Member}}",
+  "@teams-role": {
+    "description": "Team tab: a member's role. Owners change roles and remove anyone, admins invite and approve devices, members read and write."
+  },
+  "teams-team-you": "You",
+  "@teams-team-you": {
+    "description": "Team tab › team page: a badge on this person's own row."
+  },
+  "teams-team-change-role": "Change role",
+  "@teams-team-change-role": {
+    "description": "Team tab › team page: the button on a member's row that shows the roles they can get."
+  },
+  "teams-team-keep": "Keep",
+  "@teams-team-keep": {
+    "description": "Team tab › team page: the button that leaves a member's role or membership as it is."
+  },
+  "teams-team-leave": "Leave",
+  "@teams-team-leave": {
+    "description": "Team tab › team page: the button on this person's own row that leaves the team."
+  },
+  "teams-team-remove": "Remove",
+  "@teams-team-remove": {
+    "description": "Team tab › team page: the button that removes a member from the team."
+  },
+  "teams-team-leave-confirm": "Leave the team",
+  "@teams-team-leave-confirm": {
+    "description": "Team tab › team page: the button that confirms leaving the team."
+  },
+  "teams-team-unlogged": "The server lists them, but the team's membership log does not. No key goes to them, and none is taken from them.",
+  "@teams-team-unlogged": {
+    "description": "Team tab › team page: the line under a member the server added without the team's membership log."
+  },
+  "teams-team-not-trusted": "Not trusted",
+  "@teams-team-not-trusted": {
+    "description": "Team tab › team page: a badge on such a member."
+  },
+  "teams-invite-people": "Invite people",
+  "@teams-invite-people": {
+    "description": "Team tab: the row and heading for inviting people to the team."
+  },
+  "teams-team-invite-note": "By their GitHub login",
+  "@teams-team-invite-note": {
+    "description": "Team tab › team page: the line under \"Invite people\"."
+  },
+  "teams-team-invite": "Invite",
+  "@teams-team-invite": {
+    "description": "Team tab › team page: the button that opens the invite page."
+  },
+  "teams-team-only-owner": "You are the only owner, so you can't leave. Make someone else an owner first, or hand the team over.",
+  "@teams-team-only-owner": {
+    "description": "Team tab › team page: a note for the only owner of a team with other people."
+  },
+  "teams-team-only-owner-alone": "You are the only owner, so you can't leave. Invite someone and make them an owner first.",
+  "@teams-team-only-owner-alone": {
+    "description": "Team tab › team page: a note for the only owner of a team of one."
+  },
+  "teams-team-pending": "{count, plural, one {# person waiting for you} other {# people waiting for you}}",
+  "@teams-team-pending": {
+    "description": "Team tab › team page: a row for admins about people who accepted an invite and wait for approval."
+  },
+  "teams-team-pending-note": "They accepted. Approve each of their devices.",
+  "@teams-team-pending-note": {
+    "description": "Team tab › team page: the line under the waiting row."
+  },
+  "teams-team-review": "Review",
+  "@teams-team-review": {
+    "description": "Team tab › team page: the button that opens the people waiting for approval."
+  },
+  "teams-team-first-channel": "A {name} channel is waiting. Its name is encrypted like everything else.",
+  "@teams-team-first-channel": {
+    "description": "Team tab › team page: a note about the team's first channel. {name} is the channel's name."
+  },
+  "teams-team-open-channel": "Open {name}",
+  "@teams-team-open-channel": {
+    "description": "Team tab › team page: the button that opens the first channel. {name} is the channel's name."
+  },
+  "teams-team-making-channel": "Making…",
+  "@teams-team-making-channel": {
+    "description": "Team tab › team page: the button while the first channel is made."
+  },
+  "teams-team-make-channel": "Make the first channel",
+  "@teams-team-make-channel": {
+    "description": "Team tab › team page: the button that makes the team's first channel from the name typed beside it."
+  },
+  "teams-role-hand-over": "Hand over",
+  "@teams-role-hand-over": {
+    "description": "Team tab › team page › Change role: the button that makes a member the owner and this person an admin."
+  },
+  "teams-role-make-owner": "Make owner",
+  "@teams-role-make-owner": {
+    "description": "Team tab › team page › Change role: a button on a member's row."
+  },
+  "teams-role-make-admin": "Make admin",
+  "@teams-role-make-admin": {
+    "description": "Team tab › team page › Change role: a button on a member's row."
+  },
+  "teams-role-make-member": "Make member",
+  "@teams-role-make-member": {
+    "description": "Team tab › team page › Change role: a button on a member's row."
+  },
+  "teams-role-become-admin": "Become admin",
+  "@teams-role-become-admin": {
+    "description": "Team tab › team page › Change role: a button on this person's own row, which gives up being an owner."
+  },
+  "teams-role-become-member": "Become member",
+  "@teams-role-become-member": {
+    "description": "Team tab › team page › Change role: a button on this person's own row, which gives up being an owner or admin."
+  },
+  "teams-roles-explained": "Owners change roles and can remove anyone. Admins invite, approve devices, add channels and remove members.",
+  "@teams-roles-explained": {
+    "description": "Team tab › team page: a note under the people while a member's roles are open."
+  },
+  "teams-roles-explained-hand-over": "Owners change roles and can remove anyone. Admins invite, approve devices, add channels and remove members. Hand over makes {login} an owner and you an admin.",
+  "@teams-roles-explained-hand-over": {
+    "description": "Team tab › team page: a note under the people while a member's roles are open and Hand over is offered. {login} is the member's login."
+  },
+  "teams-invite-inviting": "Inviting…",
+  "@teams-invite-inviting": {
+    "description": "Team tab › Invite people: the Invite button while the invite is sent."
+  },
+  "teams-invite-found-name": "{name} · found on GitHub",
+  "@teams-invite-found-name": {
+    "description": "Team tab › Invite people: the line under the login typed, once GitHub knows it. {name} is the person's name on GitHub."
+  },
+  "teams-invite-found": "Found on GitHub",
+  "@teams-invite-found": {
+    "description": "Team tab › Invite people: the line under the login typed, once GitHub knows it and it has no name."
+  },
+  "teams-invite-not-found": "Not found on GitHub",
+  "@teams-invite-not-found": {
+    "description": "Team tab › Invite people: the line under the login typed when GitHub does not know it."
+  },
+  "teams-invite-looking": "Looking on GitHub…",
+  "@teams-invite-looking": {
+    "description": "Team tab › Invite people: the line under the login typed while GitHub is asked."
+  },
+  "teams-invite-a-login": "A GitHub login",
+  "@teams-invite-a-login": {
+    "description": "Team tab › Invite people: the line under the login typed before GitHub is asked."
+  },
+  "teams-invite-enter": "Enter to invite",
+  "@teams-invite-enter": {
+    "description": "Team tab › Invite people: a hint on the row of the login typed. Enter is the key."
+  },
+  "teams-invite-about-page": "By GitHub login. They accept, then an admin approves each of their devices.",
+  "@teams-invite-about-page": {
+    "description": "Team tab › Invite people: the line under the heading."
+  },
+  "teams-invite-sent": "{state, select, accepted {Invited {when} · accepted, waiting for approval} no-account {Invited {when} · has not signed in to Arakun yet} not-enabled {Invited {when} · Teams is not on for their account} other {Invited {when} · has not answered}}",
+  "@teams-invite-sent": {
+    "description": "Team tab › Invite people › invited: the line under each person invited. {when} is a time such as \"3 days ago\". Teams is a product name."
+  },
+  "teams-invite-withdrawing": "Withdrawing…",
+  "@teams-invite-withdrawing": {
+    "description": "Team tab › Invite people › invited: the Withdraw button while the invite is withdrawn."
+  },
+  "teams-invite-withdraw": "Withdraw",
+  "@teams-invite-withdraw": {
+    "description": "Team tab › Invite people › invited: the button that withdraws an invite."
+  },
+  "teams-invite-sent-title": "INVITED",
+  "@teams-invite-sent-title": {
+    "description": "Team tab › Invite people: the heading over the people invited, in capitals."
+  },
+  "teams-invite-lasts": "An invite lasts 7 days. They see it in their Team tab once they sign in to Arakun with Teams on.",
+  "@teams-invite-lasts": {
+    "description": "Team tab › Invite people: a note at the bottom. Teams is a product name; Team tab is the tab's name."
+  },
+  "teams-pending-line-reminded": "{count, plural, one {Accepted {when} · # device · reminded you {reminded}} other {Accepted {when} · # devices · reminded you {reminded}}}",
+  "@teams-pending-line-reminded": {
+    "description": "Team tab › waiting for you: the line under a person waiting for approval. {when} and {reminded} are times such as \"3 minutes ago\"; {count} is how many devices they have."
+  },
+  "teams-pending-line": "{count, plural, one {Accepted {when} · # device} other {Accepted {when} · # devices}}",
+  "@teams-pending-line": {
+    "description": "Team tab › waiting for you: the line under a person waiting for approval. {when} is a time such as \"3 minutes ago\"; {count} is how many devices they have."
+  },
+  "teams-pending-reject": "Reject",
+  "@teams-pending-reject": {
+    "description": "Team tab › waiting for you: the button that turns a person's request down."
+  },
+  "teams-pending-approving": "Approving…",
+  "@teams-pending-approving": {
+    "description": "Team tab › waiting for you: the Approve button while the team key is sent."
+  },
+  "teams-pending-approve": "Approve",
+  "@teams-pending-approve": {
+    "description": "Team tab › waiting for you: the button that lets a person in and sends the team key to their devices."
+  },
+  "teams-pending-invited-as": "Invited as @{login}. A GitHub login can change hands: check this is the person you invited.",
+  "@teams-pending-invited-as": {
+    "description": "Team tab › waiting for you: a warning when the person who accepted is not the login invited. {login} is the login invited."
+  },
+  "teams-pending-title": "Waiting for you",
+  "@teams-pending-title": {
+    "description": "Team tab › waiting for you: the heading of the page of people waiting for approval."
+  },
+  "teams-pending-about": "Approving sends the team key from this device to each of theirs. The server cannot do it.",
+  "@teams-pending-about": {
+    "description": "Team tab › waiting for you: the line under the heading."
+  },
+  "teams-pending-none": "Nobody is waiting. New requests show here.",
+  "@teams-pending-none": {
+    "description": "Team tab › waiting for you: shown when nobody waits."
+  },
+  "teams-pending-check": "Check a device you do not know with its owner before you approve. Its code is at the right.",
+  "@teams-pending-check": {
+    "description": "Team tab › waiting for you: a note under the list."
+  },
+  "teams-pending-keyless": "This device holds no team key yet, so it can't approve anyone.",
+  "@teams-pending-keyless": {
+    "description": "Team tab › waiting for you: a note when this device cannot approve."
+  },
+  "teams-devices-line": "{code} · added {when}",
+  "@teams-devices-line": {
+    "description": "Team tab › Your devices: the line under a device. {code} is its short code, {when} a date."
+  },
+  "teams-devices-this": "This device",
+  "@teams-devices-this": {
+    "description": "Team tab: a badge on the device in use."
+  },
+  "teams-devices-mismatch": "Does not match",
+  "@teams-devices-mismatch": {
+    "description": "Team tab › Your devices: a badge on a device whose numbers did not match when compared."
+  },
+  "teams-devices-checked": "Checked",
+  "@teams-devices-checked": {
+    "description": "Team tab › Your devices: a badge on a device whose numbers matched when compared."
+  },
+  "teams-devices-compare": "Compare",
+  "@teams-devices-compare": {
+    "description": "Team tab › Your devices: the button that compares this device with another one."
+  },
+  "teams-close": "Close",
+  "@teams-close": {
+    "description": "Team tab: the screen reader name and tooltip of a cross that closes a panel."
+  },
+  "teams-devices-about": "Every device signs what it sends, and holds its own copy of each team key.",
+  "@teams-devices-about": {
+    "description": "Team tab › Your devices: the line under the heading."
+  },
+  "teams-devices-add": "Add a device",
+  "@teams-devices-add": {
+    "description": "Team tab › Your devices: a heading."
+  },
+  "teams-devices-add-about": "On the new device, open Team: it shows a code. Paste it here to vouch for that device. Your teams' admins then give it the keys.",
+  "@teams-devices-add-about": {
+    "description": "Team tab › Your devices: the line under \"Add a device\". Team is the tab's name."
+  },
+  "teams-devices-known": "{name} is one of your devices already.",
+  "@teams-devices-known": {
+    "description": "Team tab › Your devices: shown under a pasted code of a device added already. {name} is the device's name."
+  },
+  "teams-devices-code": "\"{name}\", device {code}. Check the new device shows the same code.",
+  "@teams-devices-code": {
+    "description": "Team tab › Your devices: shown under a pasted code. {name} is the device's name, {code} its short code."
+  },
+  "teams-devices-bad-code": "That is not a device code. Copy the whole line the new device shows.",
+  "@teams-devices-bad-code": {
+    "description": "Team tab › Your devices: shown when what is pasted is not a device code."
+  },
+  "teams-channels": "Channels",
+  "@teams-channels": {
+    "description": "Team tab › channel column: the heading over the team's channels."
+  },
+  "teams-channel-new": "New channel",
+  "@teams-channel-new": {
+    "description": "Team tab › channel column: the screen reader name and tooltip of the plus that adds a channel."
+  },
+  "teams-channel-locked": "locked channel",
+  "@teams-channel-locked": {
+    "description": "Team tab: stands in for the name of a channel this device cannot read yet."
+  },
+  "teams-here-now": "Here now",
+  "@teams-here-now": {
+    "description": "Team tab › channel column: the heading over the people in the channel."
+  },
+  "teams-channel-names-encrypted": "Channel names are encrypted too",
+  "@teams-channel-names-encrypted": {
+    "description": "Team tab › channel column: a note at the bottom."
+  },
+  "teams-message-jump": "Jump to the message",
+  "@teams-message-jump": {
+    "description": "Team tab › channel: the screen reader name and tooltip of a reply's quote, which scrolls to the message it quotes."
+  },
+  "teams-message-a-reply": "a reply",
+  "@teams-message-a-reply": {
+    "description": "Team tab › channel: stands in for the quote of a reply when the message it answers is unknown."
+  },
+  "teams-message-reply-not-loaded": "Replying to a message not loaded here",
+  "@teams-message-reply-not-loaded": {
+    "description": "Team tab › channel: stands in for the quote of a reply when the message it answers is not loaded."
+  },
+  "teams-message-kind-bot": "bot",
+  "@teams-message-kind-bot": {
+    "description": "Team tab › channel: a badge on a message from @bot."
+  },
+  "teams-message-kind-decision": "decision",
+  "@teams-message-kind-decision": {
+    "description": "Team tab › channel: a badge on a message that proposes a decision."
+  },
+  "teams-message-kind-accepted": "accepted",
+  "@teams-message-kind-accepted": {
+    "description": "Team tab › channel: a badge on a message that accepts a decision."
+  },
+  "teams-message-kind-reversed": "reversed",
+  "@teams-message-kind-reversed": {
+    "description": "Team tab › channel: a badge on a message that reverses a decision."
+  },
+  "teams-message-kind-agent-review": "Agent review",
+  "@teams-message-kind-agent-review": {
+    "description": "Team tab › channel: a badge on a message of a paired agent review."
+  },
+  "teams-message-former-member": "Former member",
+  "@teams-message-former-member": {
+    "description": "Team tab › channel: a badge by the name of someone who left the team."
+  },
+  "teams-message-edit": "Edit (Up in an empty message)",
+  "@teams-message-edit": {
+    "description": "Team tab › channel: the screen reader name and tooltip of the pencil on your own message. Up is the arrow key; keep the brackets."
+  },
+  "teams-message-reply": "Reply",
+  "@teams-message-reply": {
+    "description": "Team tab › channel: the screen reader name and tooltip of the arrow on a message that replies to it."
+  },
+  "teams-message-sending": "sending…",
+  "@teams-message-sending": {
+    "description": "Team tab › channel: under a message while it is sent."
+  },
+  "teams-message-edit-not-sent": "edit not sent: {why}",
+  "@teams-message-edit-not-sent": {
+    "description": "Team tab › channel: under a message whose edit could not be sent. {why} is the reason."
+  },
+  "teams-message-not-sent": "not sent: {why}",
+  "@teams-message-not-sent": {
+    "description": "Team tab › channel: under a message that could not be sent. {why} is the reason."
+  },
+  "teams-message-resend": "Send again",
+  "@teams-message-resend": {
+    "description": "Team tab › channel: a link under a message that was not sent."
+  },
+  "teams-notice-new-device": "{login} added a new device, {device}.",
+  "@teams-notice-new-device": {
+    "description": "Team tab › channel: a line in the chat when a member adds a device. {login} is the member, {device} the device's name, shown in bold."
+  },
+  "teams-composer-replying-to": "Replying to {login}",
+  "@teams-composer-replying-to": {
+    "description": "Team tab › channel › message box: the bar over the box while replying. {login} is who wrote the message, shown in bold; a quote of it follows."
+  },
+  "teams-composer-cancel-reply": "Cancel reply (Esc)",
+  "@teams-composer-cancel-reply": {
+    "description": "Team tab › channel › message box: the screen reader name and tooltip of the cross that stops replying. Esc is the key; keep the brackets."
+  },
+  "teams-composer-editing": "Editing your message",
+  "@teams-composer-editing": {
+    "description": "Team tab › channel › message box: the bar over the box while a message is edited."
+  },
+  "teams-composer-cancel-edit": "Cancel edit (Esc)",
+  "@teams-composer-cancel-edit": {
+    "description": "Team tab › channel › message box: the screen reader name and tooltip of the cross that stops editing. Esc is the key; keep the brackets."
+  },
+  "teams-composer-files-later": "Files come in a later version",
+  "@teams-composer-files-later": {
+    "description": "Team tab › channel › message box: the tooltip of the greyed-out attach button."
+  },
+  "teams-composer-enter": "Enter to send",
+  "@teams-composer-enter": {
+    "description": "Team tab › channel › message box: a hint by the send button. Enter is the key."
+  },
+  "teams-composer-send": "Send (Enter)",
+  "@teams-composer-send": {
+    "description": "Team tab › channel › message box: the screen reader name and tooltip of the send button. Enter is the key; keep the brackets."
+  },
+  "teams-composer-keyless": "You can write here once this device holds the team key.",
+  "@teams-composer-keyless": {
+    "description": "Team tab › channel: a line under the message box while this device has no team key."
+  },
+  "teams-composer-offline": "Not connected right now. What you send goes out once it is back.",
+  "@teams-composer-offline": {
+    "description": "Team tab › channel: a line under the message box while the connection is down."
+  },
+  "teams-composer-turned-away": "The channel turned this device away. Open it again to retry.",
+  "@teams-composer-turned-away": {
+    "description": "Team tab › channel: a line under the message box when the server refused the channel."
+  },
+  "teams-channel-paired": "Paired with @{login} · /agents review <goal> · /agents off",
+  "@teams-channel-paired": {
+    "description": "Team tab › channel: a hint while this device's agent is paired with a member's. {login} is that member. Keep /agents review <goal> and /agents off: they are commands to type."
+  },
+  "teams-channel-pair-hint": "Pair agents: /agents pair @login · one Claude turn, shared text only ($0.10 limit)",
+  "@teams-channel-pair-hint": {
+    "description": "Team tab › channel: a hint on pairing agents. Keep /agents pair @login: it is a command to type. Claude is a product name."
+  },
+  "teams-channel-hidden": "{count, plural, one {# message did not check out and is hidden.} other {# messages did not check out and are hidden.}}",
+  "@teams-channel-hidden": {
+    "description": "Team tab › channel: a note over the messages about messages whose signature failed."
+  },
+  "teams-channel-locked-older": "{count, plural, one {# older message is sealed with a key this device doesn't hold.} other {# older messages are sealed with a key this device doesn't hold.}}",
+  "@teams-channel-locked-older": {
+    "description": "Team tab › channel: a note over the messages about messages this device cannot read."
+  },
+  "teams-channel-joined": "{by} approved {device}. You can read {team} from here on, and the earlier messages this device got keys for.",
+  "@teams-channel-joined": {
+    "description": "Team tab › channel: a line in the chat where this device joined. {by} is the admin who approved, {device} this device's name, {team} the team's name."
+  },
+  "teams-channel-joined-admin": "An admin approved {device}. You can read {team} from here on, and the earlier messages this device got keys for.",
+  "@teams-channel-joined-admin": {
+    "description": "Team tab › channel: a line in the chat where this device joined, when the admin is not known. {device} is this device's name, {team} the team's name."
+  },
+  "teams-channel-reading": "Reading the channel…",
+  "@teams-channel-reading": {
+    "description": "Team tab › channel: shown while the channel's messages load."
+  },
+  "teams-channel-start": "This is the start of {name}",
+  "@teams-channel-start": {
+    "description": "Team tab › channel: the title of an empty channel. {name} is the channel's name."
+  },
+  "teams-channel-start-about": "Say hello. Only this team's devices can read what is said here.",
+  "@teams-channel-start-about": {
+    "description": "Team tab › channel: the line under the title of an empty channel."
+  },
+  "teams-compare-title": "Compare a device",
+  "@teams-compare-title": {
+    "description": "Team tab › encryption panel: the panel's title and the button that opens it, for comparing another device's numbers with this one."
+  },
+  "teams-encryption-the-server": "The server",
+  "@teams-encryption-the-server": {
+    "description": "Team tab › encryption panel: stands in for the server's address in \"{host} only passes them on\" when it is not known."
+  },
+  "teams-encryption-epoch-made": "Epoch {epoch} · made {when}",
+  "@teams-encryption-epoch-made": {
+    "description": "Team tab › encryption panel: the team key's line. {epoch} is the key's number, {when} a date."
+  },
+  "teams-encryption-epoch": "Epoch {epoch}",
+  "@teams-encryption-epoch": {
+    "description": "Team tab › encryption panel: the team key's line when its date is not known. {epoch} is the key's number."
+  },
+  "teams-encryption-title": "Encrypted. The server can't read it.",
+  "@teams-encryption-title": {
+    "description": "Team tab › encryption panel: the heading."
+  },
+  "teams-encryption-about": "Messages and channel names are locked on your devices before they leave. {host} only passes them on.",
+  "@teams-encryption-about": {
+    "description": "Team tab › encryption panel: the line under the heading. {host} is the Teams server's address, or \"The server\"."
+  },
+  "teams-encryption-key": "Team key",
+  "@teams-encryption-key": {
+    "description": "Team tab › encryption panel: a label."
+  },
+  "teams-encryption-held-by": "Held by",
+  "@teams-encryption-held-by": {
+    "description": "Team tab › encryption panel: a label for who holds the team key."
+  },
+  "teams-encryption-held-by-value": "{people, plural, one {# person} other {# people}} · {devices, plural, one {# device} other {# devices}}",
+  "@teams-encryption-held-by-value": {
+    "description": "Team tab › encryption panel: the value next to \"Held by\"."
+  },
+  "teams-encryption-server-sees": "The server sees",
+  "@teams-encryption-server-sees": {
+    "description": "Team tab › encryption panel: a label."
+  },
+  "teams-encryption-server-sees-value": "Team and device names, GitHub logins, who is in the team, and when",
+  "@teams-encryption-server-sees-value": {
+    "description": "Team tab › encryption panel: the value next to \"The server sees\"."
+  },
+  "teams-encryption-server-cannot": "The server can't see",
+  "@teams-encryption-server-cannot": {
+    "description": "Team tab › encryption panel: a label."
+  },
+  "teams-encryption-server-cannot-value": "Messages and channel names",
+  "@teams-encryption-server-cannot-value": {
+    "description": "Team tab › encryption panel: the value next to \"The server can't see\"."
+  },
+  "teams-encryption-see-devices": "See devices",
+  "@teams-encryption-see-devices": {
+    "description": "Team tab › encryption panel: the button that opens Your devices."
+  },
+  "teams-compare-pick": "Pick a device. Its owner opens Compare on it, and you both read the numbers.",
+  "@teams-compare-pick": {
+    "description": "Team tab › Compare a device: the line over the list of devices."
+  },
+  "teams-compare-none": "No other devices in this team yet.",
+  "@teams-compare-none": {
+    "description": "Team tab › Compare a device: shown when the team has no other device."
+  },
+  "teams-compare-device": "Compare {name}",
+  "@teams-compare-device": {
+    "description": "Team tab › Compare a device: the screen reader name of a device's row. {name} is the device's name."
+  },
+  "teams-compare-gone": "That device is not in this team any more.",
+  "@teams-compare-gone": {
+    "description": "Team tab › Compare a device: shown when the device left the team."
+  },
+  "teams-compare-no-keys": "This device's keys could not be read, so there is nothing to compare.",
+  "@teams-compare-no-keys": {
+    "description": "Team tab › Compare a device: shown when this device's own keys cannot be read."
+  },
+  "teams-compare-how-own": "On {name}, open Your devices and press Compare for this device. If both show the same numbers, it is yours.",
+  "@teams-compare-how-own": {
+    "description": "Team tab › Compare a device: how to compare one of your own devices. {name} is the other device's name. Your devices and Compare are names in the interface."
+  },
+  "teams-compare-how": "Ask {login} to open Compare on {name}. If both show the same numbers, it is theirs.",
+  "@teams-compare-how": {
+    "description": "Team tab › Compare a device: how to compare someone else's device. {login} is its owner, {name} the device's name."
+  },
+  "teams-compare-checked-own": "You checked {name}. It is yours.",
+  "@teams-compare-checked-own": {
+    "description": "Team tab › Compare a device: shown after your own device's numbers matched. {name} is the device's name."
+  },
+  "teams-compare-checked": "You checked {name} with {login}. It is theirs.",
+  "@teams-compare-checked": {
+    "description": "Team tab › Compare a device: shown after someone else's device's numbers matched. {name} is the device's name, {login} its owner."
+  },
+  "teams-compare-differ-own": "The numbers differ: {name} may not be yours. It gets no team keys from this device until they match.",
+  "@teams-compare-differ-own": {
+    "description": "Team tab › Compare a device: a warning after \"They don't\" on one of your own devices. {name} is the device's name."
+  },
+  "teams-compare-differ": "The numbers differ: {name} may not be {login}'s. Tell {login} and a team admin, and read its messages with care.",
+  "@teams-compare-differ": {
+    "description": "Team tab › Compare a device: a warning after \"They don't\" on someone else's device. {name} is the device's name, {login} its owner."
+  },
+  "teams-compare-match": "They match",
+  "@teams-compare-match": {
+    "description": "Team tab › Compare a device: the button pressed when both devices show the same numbers."
+  },
+  "teams-compare-no-match": "They don't",
+  "@teams-compare-no-match": {
+    "description": "Team tab › Compare a device: the button pressed when the numbers differ."
+  },
+  "teams-unendorsed-title": "Approve this device from your other device",
+  "@teams-unendorsed-title": {
+    "description": "Team tab › a new device of yours: the heading."
+  },
+  "teams-unendorsed-about": "You use Team on another device already. There, open the team's menu › Your devices and paste this code. Only a device of yours can let this one in.",
+  "@teams-unendorsed-about": {
+    "description": "Team tab › a new device of yours: the line under the heading. Team is the tab's name; Your devices is a menu item."
+  },
+  "teams-unendorsed-copied": "Copied",
+  "@teams-unendorsed-copied": {
+    "description": "Team tab › a new device of yours: the copy button after the code is copied."
+  },
+  "teams-unendorsed-copy": "Copy",
+  "@teams-unendorsed-copy": {
+    "description": "Team tab › a new device of yours: the button that copies this device's code."
+  },
+  "teams-unendorsed-waiting": "Waiting for approval · this device's code is {code}",
+  "@teams-unendorsed-waiting": {
+    "description": "Team tab › a new device of yours: shown under the code while another device approves it. {code} is this device's short code."
+  },
+  "teams-device-keys-lost-help": "Restore the keyring entry and try again, or set this computer up as a new device. A new device starts with an empty cache, and another of your devices has to approve it.",
+  "@teams-device-keys-lost-help": {
+    "description": "Team tab › device setup failed: added after the reason when this device's keys are missing from the keyring."
+  },
+  "teams-device-set-up-new": "Set up as a new device",
+  "@teams-device-set-up-new": {
+    "description": "Team tab › device setup failed: the button that sets this computer up as a new device."
+  },
+  "teams-waiting-new-device": "This device is new to the team. One step is left, and it is not yours.",
+  "@teams-waiting-new-device": {
+    "description": "Team tab › waiting for an admin: the line under the team's name on a new device of a member."
+  },
+  "teams-waiting-accepted": "You accepted the invite. One step is left, and it is not yours.",
+  "@teams-waiting-accepted": {
+    "description": "Team tab › waiting for an admin: the line under the team's name after accepting an invite."
+  },
+  "teams-unreachable": "Can't reach the Teams server",
+  "@teams-unreachable": {
+    "description": "Team tab: the title when the Teams server cannot be reached. Teams is a product name."
+  },
+  "teams-device-no-keyring": "No keyring for this device's keys",
+  "@teams-device-no-keyring": {
+    "description": "Team tab › device setup failed: the title when the system has no keyring."
+  },
+  "teams-device-keyring-closed": "The keyring didn't open",
+  "@teams-device-keyring-closed": {
+    "description": "Team tab › device setup failed: the title when the system keyring did not open."
+  },
+  "teams-device-keys-lost": "This device's Teams keys are missing",
+  "@teams-device-keys-lost": {
+    "description": "Team tab › device setup failed: the title when the keys are gone from the keyring. Teams is a product name."
+  },
+  "teams-device-set-up-failed": "Can't set up this device",
+  "@teams-device-set-up-failed": {
+    "description": "Team tab › device setup failed: the title for any other failure."
+  },
+  "teams-opening-team": "Opening the team…",
+  "@teams-opening-team": {
+    "description": "Team tab: shown while the first team opens."
+  },
+  "teams-unreachable-why": "Can't reach the Teams server: {why}",
+  "@teams-unreachable-why": {
+    "description": "Team tab: a banner when the Teams server cannot be reached. {why} is the reason. Teams is a product name."
+  },
+  "teams-dismiss": "Dismiss",
+  "@teams-dismiss": {
+    "description": "Team tab: the screen reader name and tooltip of the cross that closes a banner."
+  },
+  "teams-loading-account": "Loading account…",
+  "@teams-loading-account": {
+    "description": "Team tab: shown while the signed-in account loads."
+  },
+  "teams-access-checking": "Checking your account",
+  "@teams-access-checking": {
+    "description": "Team tab: the title while the Teams server is asked whether Teams is on for the account."
+  },
+  "teams-access-unknown": "The Teams server has not said yet whether Teams is on for this account.",
+  "@teams-access-unknown": {
+    "description": "Team tab: the line under \"Checking your account\". Teams is a product name."
+  },
+  "teams-access-off": "Team is not on for this account",
+  "@teams-access-off": {
+    "description": "Team tab: the title when the account does not have Teams. Team is the tab's name."
+  },
+  "teams-signed-out": "Team is not on here",
+  "@teams-signed-out": {
+    "description": "Team tab: the title when the tab stays open after a sign-out. Team is the tab's name."
+  },
+  "teams-signed-out-about": "Sign in from your profile, with an account that has Teams.",
+  "@teams-signed-out-about": {
+    "description": "Team tab: the line under \"Team is not on here\". Teams is a product name."
+  },
+  "teams-open-profile": "Open Profile",
+  "@teams-open-profile": {
+    "description": "Team tab: the button that opens the Profile dialog. Profile is the dialog's name."
+  },
+  "teams-setting-up-device": "Setting up this device…",
+  "@teams-setting-up-device": {
+    "description": "Team tab: shown while this device is set up for Teams."
+  },
+  "teams-reading-teams": "Reading your teams…",
+  "@teams-reading-teams": {
+    "description": "Team tab: shown while the account's teams load."
+  },
+  "teams-ago-now": "just now",
+  "@teams-ago-now": {
+    "description": "Team tab: a time in the past, under a minute ago. Shown inside other lines, such as \"Invited just now\"."
+  },
+  "teams-ago-minutes": "{count, plural, one {a minute ago} other {# minutes ago}}",
+  "@teams-ago-minutes": {
+    "description": "Team tab: a time in the past, in minutes. Shown inside other lines, such as \"Invited 4 minutes ago\"."
+  },
+  "teams-ago-hours": "{count, plural, one {an hour ago} other {# hours ago}}",
+  "@teams-ago-hours": {
+    "description": "Team tab: a time in the past, in hours. Shown inside other lines."
+  },
+  "teams-ago-yesterday": "yesterday",
+  "@teams-ago-yesterday": {
+    "description": "Team tab: a time in the past, a day ago. Shown inside other lines."
+  },
+  "teams-ago-days": "{count, plural, one {# day ago} other {# days ago}}",
+  "@teams-ago-days": {
+    "description": "Team tab: a time in the past, in days (2 or more). Shown inside other lines."
+  },
+  "teams-until-moment": "in a moment",
+  "@teams-until-moment": {
+    "description": "Team tab: a time to come, under a minute away. Shown inside other lines, such as \"You can remind them again in a moment.\""
+  },
+  "teams-until-minutes": "{count, plural, one {in a minute} other {in # minutes}}",
+  "@teams-until-minutes": {
+    "description": "Team tab: a time to come, in minutes. Shown inside other lines."
+  },
+  "teams-until-hours": "{count, plural, one {in an hour} other {in # hours}}",
+  "@teams-until-hours": {
+    "description": "Team tab: a time to come, in hours. Shown inside other lines."
+  },
+  "teams-until-tomorrow": "tomorrow",
+  "@teams-until-tomorrow": {
+    "description": "Team tab: a time to come, a day away. Shown inside other lines."
+  },
+  "teams-until-days": "{count, plural, one {in # day} other {in # days}}",
+  "@teams-until-days": {
+    "description": "Team tab: a time to come, in days (2 or more). Shown inside other lines."
+  },
+  "teams-message-edited": "(edited)",
+  "@teams-message-edited": {
+    "description": "Team tab › channel: a faint mark after the text of an edited message."
+  },
+  "teams-status-connecting": "connecting…",
+  "@teams-status-connecting": {
+    "description": "Team tab › channel: a status over the messages while the channel connects."
+  },
+  "teams-status-reconnecting": "reconnecting…",
+  "@teams-status-reconnecting": {
+    "description": "Team tab › channel: a status over the messages while the channel connects again."
+  },
+  "teams-hub-devices-unverified": "Could not verify this account's existing devices.",
+  "@teams-hub-devices-unverified": {
+    "description": "Team tab › error line: this device could not be set up because the account's other devices did not check out."
+  },
+  "teams-hub-save-failed": "Could not save this device's Teams records: {error}. The next change tries again.",
+  "@teams-hub-save-failed": {
+    "description": "Team tab › error line: the local encrypted cache of the team could not be written. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-device-added": "{name} can use Teams now. Your teams' admins give it the keys next.",
+  "@teams-hub-device-added": {
+    "description": "Team tab › notice: after this user approved another of their devices. {name} is that device's name."
+  },
+  "teams-hub-joined": "You're in {team} now.",
+  "@teams-hub-joined": {
+    "description": "Team tab › notice: an admin let this user into a team they asked to join. {team} is the team's name."
+  },
+  "teams-hub-left": "You're no longer in {team}.",
+  "@teams-hub-left": {
+    "description": "Team tab › notice: this user was removed from a team, or left it. {team} is the team's name."
+  },
+  "teams-hub-remind-failed": "Could not send the reminder: {error}",
+  "@teams-hub-remind-failed": {
+    "description": "Team tab › error line: a reminder to the team's admins could not be sent. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-trusted-device-changed": "The trusted device for account {account} changed. Key delivery is paused.",
+  "@teams-hub-trusted-device-changed": {
+    "description": "Team tab › error line: a person's first device is not the one this device saw before, a possible attack. {account} is their GitHub account number."
+  },
+  "teams-hub-not-in-log": "The team's membership log does not have you as a member, so you can't change the team from here.",
+  "@teams-hub-not-in-log": {
+    "description": "Team tab › team page: a problem line on the team, the signed list of members does not include this user."
+  },
+  "teams-hub-device-doubted": "One of your devices is marked as not matching. Compare it again first.",
+  "@teams-hub-device-doubted": {
+    "description": "Team tab › error line: starting a team stopped because the user marked one of their devices as not matching in a device compare."
+  },
+  "teams-hub-directory-mismatch": "The device directory does not match this device.",
+  "@teams-hub-directory-mismatch": {
+    "description": "Team tab › error line: starting a team stopped because the server's list of this user's devices does not match this device."
+  },
+  "teams-hub-create-failed": "Could not create the team: {error}",
+  "@teams-hub-create-failed": {
+    "description": "Team tab › error line: after Start a team. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-create-no-key": "One of your devices is marked as not matching, so the team got no key.",
+  "@teams-hub-create-no-key": {
+    "description": "Team tab › error line: the team was made, but no encryption key, because a device of the user is marked as not matching."
+  },
+  "teams-hub-first-key-failed": "Could not make the team's first key: {error}",
+  "@teams-hub-first-key-failed": {
+    "description": "Team tab › error line: after Start a team: the team exists but has no encryption key yet. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-first-channel-failed": "Could not create the team's first channel: {error}",
+  "@teams-hub-first-channel-failed": {
+    "description": "Team tab › error line: after Start a team. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-rotate-doubted": "The team needs a new key, but a device of @{logins} does not check out, so none was made.",
+  "@teams-hub-rotate-doubted": {
+    "description": "Team tab › team page: a problem line on the team, a new encryption key was not made. {logins} is one or more GitHub logins joined by \", @\"; keep the @ before it."
+  },
+  "teams-hub-rotate-mismatched": "The team needs a new key, but a device of @{logins} did not match when you compared it, so none was made. Compare it again, or remove them.",
+  "@teams-hub-rotate-mismatched": {
+    "description": "Team tab › team page: a problem line on the team, a new encryption key was not made. {logins} is one or more GitHub logins joined by \", @\"; keep the @ before it."
+  },
+  "teams-hub-new-key-failed": "Could not make the team's new key: {error}",
+  "@teams-hub-new-key-failed": {
+    "description": "Team tab › team page: a problem line on the team, a new encryption key could not be made. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-server-too-old": "Update the Teams server to deliver historical keys safely.",
+  "@teams-hub-server-too-old": {
+    "description": "Team tab › team page: a problem line on the team, the Teams server is too old to give older keys to a new device. Teams is a product name."
+  },
+  "teams-hub-backfill-failed": "Could not give a new device the team's keys: {error}",
+  "@teams-hub-backfill-failed": {
+    "description": "Team tab › team page: a problem line on the team, older encryption keys could not be sent to a member's new device. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-invite-loading": "The team is still loading. Invite @{login} again in a moment.",
+  "@teams-hub-invite-loading": {
+    "description": "Team tab › error line: Invite was pressed before the team's members were read. {login} is the GitHub login typed; keep the @ before it."
+  },
+  "teams-hub-invite-exists": "They are a member already, or waiting for approval.",
+  "@teams-hub-invite-exists": {
+    "description": "Team tab › error line: the person invited is already in the team or asked to join."
+  },
+  "teams-hub-invite-failed": "Could not invite: {error}",
+  "@teams-hub-invite-failed": {
+    "description": "Team tab › error line: after Invite on the team's invite page. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-withdraw-failed": "Could not withdraw the invite: {error}",
+  "@teams-hub-withdraw-failed": {
+    "description": "Team tab › error line: after withdrawing an invite that was sent. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-decline-failed": "Could not decline: {error}",
+  "@teams-hub-decline-failed": {
+    "description": "Team tab › error line: after declining an invite to a team. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-invites-unhide-failed": "Could not show the team's invites again: {error}",
+  "@teams-hub-invites-unhide-failed": {
+    "description": "Team tab › error line: after asking to show the invites of a muted team again. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-accept-failed": "Could not accept: {error}",
+  "@teams-hub-accept-failed": {
+    "description": "Team tab › error line: after accepting an invite to a team. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-approve-doubted": "A device of @{login} does not check out, so they can't be approved from here.",
+  "@teams-hub-approve-doubted": {
+    "description": "Team tab › error line: approving a person who waits to join stopped. {login} is their GitHub login; keep the @ before it."
+  },
+  "teams-hub-no-team-key": "This device holds no key of the team yet.",
+  "@teams-hub-no-team-key": {
+    "description": "Team tab › error line: an action needs the team's encryption key, which this device does not have yet."
+  },
+  "teams-hub-approved-without-old-keys": "Approved @{login}, but their oldest team keys could not be given: {error}",
+  "@teams-hub-approved-without-old-keys": {
+    "description": "Team tab › error line: a person was let in, but older encryption keys could not be sent to them. {login} is their GitHub login. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-approve-login-failed": "Could not approve @{login}: {error}",
+  "@teams-hub-approve-login-failed": {
+    "description": "Team tab › error line: letting a person in failed. {login} is their GitHub login. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-approve-failed": "Could not approve: {error}",
+  "@teams-hub-approve-failed": {
+    "description": "Team tab › error line: letting a person who waits into the team failed. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-turn-down-failed": "Could not turn the request down: {error}",
+  "@teams-hub-turn-down-failed": {
+    "description": "Team tab › error line: declining a request to join the team failed. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-last-owner": "The last owner can't leave the team.",
+  "@teams-hub-last-owner": {
+    "description": "Team tab › error line: the only owner tried to leave or be removed."
+  },
+  "teams-hub-remove-failed": "Could not remove: {error}",
+  "@teams-hub-remove-failed": {
+    "description": "Team tab › error line: removing a member, or leaving the team, failed. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-needs-owner": "A team needs an owner. Make someone else an owner first.",
+  "@teams-hub-needs-owner": {
+    "description": "Team tab › error line: the only owner tried to give up the owner role."
+  },
+  "teams-hub-role-failed": "Could not change the role: {error}",
+  "@teams-hub-role-failed": {
+    "description": "Team tab › error line: changing a member's role (owner, admin, member) failed. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-handover-partial": "@{login} is an owner now, and so are you still: {error}",
+  "@teams-hub-handover-partial": {
+    "description": "Team tab › error line: handing the team over made {login} an owner, but this user's own role did not change. {login} is a GitHub login. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-handover-failed": "Could not hand the team over: {error}",
+  "@teams-hub-handover-failed": {
+    "description": "Team tab › error line: making another member the owner failed. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-channel-create-failed": "Could not create the channel: {error}",
+  "@teams-hub-channel-create-failed": {
+    "description": "Team tab › error line: after making a new channel in a team. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-seal-names-failed": "Could not seal the channel names with the team's new key: {error}",
+  "@teams-hub-seal-names-failed": {
+    "description": "Team tab › team page: a problem line on the team, channel names could not be encrypted again with the new key. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-history-trimmed": "Some older messages are no longer in this channel's history.",
+  "@teams-hub-history-trimmed": {
+    "description": "Team tab › notice: the server no longer keeps the oldest messages of the open channel."
+  },
+  "teams-hub-read-channel-failed": "Could not read the channel: {error}",
+  "@teams-hub-read-channel-failed": {
+    "description": "Team tab › error line: the channel's messages could not be loaded. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-review-peer-gone": "The paired review ended: the other member is no longer available.",
+  "@teams-hub-review-peer-gone": {
+    "description": "Team tab › error line: a paired review, where two members' Claude Code agents review a goal together, ended."
+  },
+  "teams-hub-review-channel-changed": "The paired review ended: the channel changed before its answer could be posted.",
+  "@teams-hub-review-channel-changed": {
+    "description": "Team tab › error line: a paired review, where two members' Claude Code agents review a goal together, ended."
+  },
+  "teams-hub-review-answer-unusable": "Claude Code's answer was empty or longer than 4000 bytes",
+  "@teams-hub-review-answer-unusable": {
+    "description": "Team tab › error line: the reason after \"The paired review could not finish:\". Claude Code is a product name."
+  },
+  "teams-hub-review-failed": "The paired review could not finish: {reason}",
+  "@teams-hub-review-failed": {
+    "description": "Team tab › error line: a paired review, where two members' Claude Code agents review a goal together, failed. {reason} is why, from Claude Code or this app."
+  },
+  "teams-hub-review-timed-out": "The paired review ended: the other member's agent did not answer in time.",
+  "@teams-hub-review-timed-out": {
+    "description": "Team tab › error line: a paired review, where two members' Claude Code agents review a goal together, ended."
+  },
+  "teams-hub-review-refused": "The paired review ended: the server refused its message: {reason}",
+  "@teams-hub-review-refused": {
+    "description": "Team tab › error line: a paired review ended. {reason} is the Teams server's reason, in English."
+  },
+  "teams-hub-review-no-project": "Open a local project with Teams enabled to pair an agent.",
+  "@teams-hub-review-no-project": {
+    "description": "Team tab › error line: after the /agents command in a channel's composer, or the same from the arakun command. Teams is a product name."
+  },
+  "teams-hub-review-no-channel": "Wait for a connected channel with its current key.",
+  "@teams-hub-review-no-channel": {
+    "description": "Team tab › error line: after the /agents command in a channel's composer, before the channel is ready."
+  },
+  "teams-hub-review-pick-member": "Choose another current member by GitHub login.",
+  "@teams-hub-review-pick-member": {
+    "description": "Team tab › error line: after /agents pair @login names nobody else in the team."
+  },
+  "teams-hub-review-pair-first": "Pair this device with a member first.",
+  "@teams-hub-review-pair-first": {
+    "description": "Team tab › error line: after /agents review before /agents pair."
+  },
+  "teams-hub-review-peer-away": "The other member is not in this channel now. Ask them to open it and pair again.",
+  "@teams-hub-review-peer-away": {
+    "description": "Team tab › error line: after /agents review while the paired member is not in the channel."
+  },
+  "teams-hub-review-peer-not-paired": "The other member must pair a device with you in this channel first.",
+  "@teams-hub-review-peer-not-paired": {
+    "description": "Team tab › error line: after /agents review when the other member has not paired with this user."
+  },
+  "teams-hub-review-peer-unavailable": "The other member is no longer available. Ask them to pair again.",
+  "@teams-hub-review-peer-unavailable": {
+    "description": "Team tab › error line: after /agents review when the other member withdrew."
+  },
+  "teams-hub-review-bad-goal": "This ticket is in use, or the goal is empty or longer than 4000 bytes.",
+  "@teams-hub-review-bad-goal": {
+    "description": "Team tab › error line: after /agents review <goal>: the goal can't be sent."
+  },
+  "teams-hub-review-usage": "Use /agents pair @login, /agents review <goal>, or /agents off.",
+  "@teams-hub-review-usage": {
+    "description": "Team tab › error line: after an /agents command it does not know. Keep the commands as they are; translate only <goal> if needed."
+  },
+  "teams-hub-review-send-failed": "Could not send the review event; pair again.",
+  "@teams-hub-review-send-failed": {
+    "description": "Team tab › error line: a paired review message could not be sent in the channel."
+  },
+  "teams-hub-message-too-long": "This message is too long to send. A message holds about {size} KB of text.",
+  "@teams-hub-message-too-long": {
+    "description": "Team tab › error line: the message typed in a channel is over the limit. {size} is a number of kilobytes."
+  },
+  "teams-hub-invited": "Invited @{login}. It shows in their Team tab.",
+  "@teams-hub-invited": {
+    "description": "Team tab › notice: after Invite. {login} is a GitHub login; keep the @ before it."
+  },
+  "teams-hub-invited-no-account": "Invited @{login}. They have not signed in to Arakun yet; it shows in their Team tab once they do.",
+  "@teams-hub-invited-no-account": {
+    "description": "Team tab › notice: after Invite, for a person with no Arakun account yet. {login} is a GitHub login."
+  },
+  "teams-hub-invited-not-enabled": "Invited @{login}, but Teams is not on for their account yet, so they can't see it. Ask an Arakun admin to turn it on.",
+  "@teams-hub-invited-not-enabled": {
+    "description": "Team tab › error line: after Invite, for a person whose account does not have Teams. {login} is a GitHub login. Teams is a product name."
+  },
+  "teams-hub-no-current-key": "This device does not hold the team's current key yet.",
+  "@teams-hub-no-current-key": {
+    "description": "Team tab › channel: why a message can't be sent, or a channel made, yet."
+  },
+  "teams-hub-old-key": "the team is getting a new key because someone left. It sends by itself once the key is here",
+  "@teams-hub-old-key": {
+    "description": "Team tab › channel: why a message was not sent yet, shown after the message. Starts lower case and has no full stop at the end."
+  },
+  "teams-hub-rotation-pending": "Someone left this team, so it needs a new key before anyone can send. Arakun makes it as soon as a member opens the team.",
+  "@teams-hub-rotation-pending": {
+    "description": "Team tab › channel: why nobody can send in the team now."
+  },
+  "teams-hub-keys-bad": "{count, plural, one {# team key for this device did not check out and was ignored.} other {# team keys for this device did not check out and were ignored.}}",
+  "@teams-hub-keys-bad": {
+    "description": "Team tab › team page: a problem line on the team, encryption keys sent to this device were refused. {count} is how many."
+  },
+  "teams-hub-keys-from-non-admins": "{count, plural, one {# team key for this device came from someone who is no longer an owner or admin. An admin's Arakun sends it again the next time it opens the team.} other {# team keys for this device came from someone who is no longer an owner or admin. An admin's Arakun sends them again the next time it opens the team.}}",
+  "@teams-hub-keys-from-non-admins": {
+    "description": "Team tab › team page: a problem line on the team, encryption keys sent to this device were refused. {count} is how many."
+  },
+  "teams-hub-history-stuck": "Channel history did not advance.",
+  "@teams-hub-history-stuck": {
+    "description": "Team tab › error line: the reason after \"The server answered 0:\": reading a channel's older messages got stuck."
+  },
+  "teams-hub-delivery-stopped": "A device check failed meanwhile, so key delivery stopped.",
+  "@teams-hub-delivery-stopped": {
+    "description": "Team tab › team page: a problem line on the team, the reason after \"The server answered 0:\": sending keys to devices stopped because the user marked a device as not matching."
+  },
+  "teams-hub-team-changed": "The team changed during key delivery.",
+  "@teams-hub-team-changed": {
+    "description": "Team tab › team page: a problem line on the team, the reason after \"The server answered 409:\": sending keys stopped because the team changed."
+  },
+  "teams-socket-removed": "You are no longer a member of this team.",
+  "@teams-socket-removed": {
+    "description": "Team tab › channel: why the live connection to the channel ended."
+  },
+  "teams-socket-closed": "The server closed the connection.",
+  "@teams-socket-closed": {
+    "description": "Team tab › channel: why the live connection to the channel ended; it connects again by itself."
+  },
+  "teams-socket-dropped": "The connection dropped: {error}",
+  "@teams-socket-dropped": {
+    "description": "Team tab › channel: why the live connection to the channel ended; it connects again by itself. {error} is the system's reason, in English."
+  },
+  "teams-socket-write-failed": "Could not write to the server: {error}",
+  "@teams-socket-write-failed": {
+    "description": "Team tab › channel: why the live connection to the channel ended; it connects again by itself. {error} is the system's reason, in English."
+  },
+  "teams-socket-quiet": "The server went quiet.",
+  "@teams-socket-quiet": {
+    "description": "Team tab › channel: the Teams server stopped answering; it connects again by itself."
+  },
+  "teams-socket-bad-address": "Bad address: {address}",
+  "@teams-socket-bad-address": {
+    "description": "Team tab › channel: the Teams server's address can't be used. {address} is the address, or why it is wrong in English."
+  },
+  "teams-socket-bad-session": "The session can't go in a header.",
+  "@teams-socket-bad-session": {
+    "description": "Team tab › channel: the stored sign-in has characters a web request can't carry."
+  },
+  "teams-socket-session-ended": "The Teams session ended. Sign in again.",
+  "@teams-socket-session-ended": {
+    "description": "Team tab › channel: the sign-in ran out. Teams is a product name."
+  },
+  "teams-socket-not-open": "This channel is not open to you.",
+  "@teams-socket-not-open": {
+    "description": "Team tab › channel: the server refused the channel to this user or device."
+  },
+  "teams-socket-status": "The server answered {status}.",
+  "@teams-socket-status": {
+    "description": "Team tab › channel: connecting failed. {status} is an HTTP status number, such as 500."
+  },
+  "teams-socket-connect-failed": "Could not connect: {error}",
+  "@teams-socket-connect-failed": {
+    "description": "Team tab › channel: connecting failed; it tries again. {error} is the system's reason, in English."
+  },
+  "teams-socket-handshake-cut": "The handshake was cut short.",
+  "@teams-socket-handshake-cut": {
+    "description": "Team tab › channel: connecting stopped half way; it tries again."
+  },
+  "teams-socket-resolve-failed": "Could not resolve {host}: {error}",
+  "@teams-socket-resolve-failed": {
+    "description": "Team tab › channel: the server's name could not be looked up. {host} is the server's name; {error} is the system's reason, in English."
+  },
+  "teams-socket-unreachable": "Could not reach {host}:{port}.",
+  "@teams-socket-unreachable": {
+    "description": "Team tab › channel: no connection to the server. {host} and {port} are its name and port number."
+  },
+  "teams-socket-proxy-unreachable": "Could not reach the proxy: {error}",
+  "@teams-socket-proxy-unreachable": {
+    "description": "Team tab › channel: the network proxy could not be reached. {error} is the system's reason, in English."
+  },
+  "teams-socket-proxy-too-long": "The proxy's answer is too long.",
+  "@teams-socket-proxy-too-long": {
+    "description": "Team tab › channel: the network proxy answered with too much."
+  },
+  "teams-socket-proxy-closed": "The proxy closed the connection.",
+  "@teams-socket-proxy-closed": {
+    "description": "Team tab › channel: the network proxy hung up."
+  },
+  "teams-socket-proxy-silent": "The proxy did not answer: {error}",
+  "@teams-socket-proxy-silent": {
+    "description": "Team tab › channel: the network proxy did not answer. {error} is the system's reason, in English."
+  },
+  "teams-socket-proxy-status": "The proxy answered {status}.",
+  "@teams-socket-proxy-status": {
+    "description": "Team tab › channel: the network proxy refused. {status} is an HTTP status number, such as 407."
+  },
+  "teams-socket-proxy-not-http": "The proxy's answer is not HTTP.",
+  "@teams-socket-proxy-not-http": {
+    "description": "Team tab › channel: the network proxy answered something else than a web answer."
+  },
+  "teams-store-path-not-utf8": "The Teams state path is not UTF-8.",
+  "@teams-store-path-not-utf8": {
+    "description": "Team tab › device setup error: the folder set in ARAKUN_STATE can't be read as text. Teams is a product name."
+  },
+  "teams-store-setup-failed": "Teams device setup failed.",
+  "@teams-store-setup-failed": {
+    "description": "Team tab › device setup error. Teams is a product name."
+  },
+  "teams-store-keys-back": "This device's Teams keys are in the keyring again. Try again to use them.",
+  "@teams-store-keys-back": {
+    "description": "Team tab › device setup error: the keys that were missing came back in the system keyring (the password store)."
+  },
+  "teams-store-move-aside-failed": "Could not move the old Teams cache aside: {error}",
+  "@teams-store-move-aside-failed": {
+    "description": "Team tab › device setup error: the old cache file could not be renamed. {error} is the system's reason, in English."
+  },
+  "teams-store-old-keys-lost": "The old Teams cache exists, but its device keys could not be found.",
+  "@teams-store-old-keys-lost": {
+    "description": "Team tab › device setup error: the device's keys are gone from the system keyring."
+  },
+  "teams-store-old-device-differs": "This account lists the old Teams device with different keys. Its local keys have not been changed.",
+  "@teams-store-old-device-differs": {
+    "description": "Team tab › device setup error: the server's record of this device does not match the keys on disk."
+  },
+  "teams-store-keys-missing": "The Teams cache exists, but its device keys are missing.",
+  "@teams-store-keys-missing": {
+    "description": "Team tab › device setup error: the device's keys are gone from the system keyring."
+  },
+  "teams-store-bad-entry": "The keyring's Teams device entry could not be read.",
+  "@teams-store-bad-entry": {
+    "description": "Team tab › device setup error: the entry in the system keyring (the password store) is damaged."
+  },
+  "teams-store-keyring-read-failed": "The keyring could not read this device's Teams keys: {error}. Unlock the keyring and try again.",
+  "@teams-store-keyring-read-failed": {
+    "description": "Team tab › device setup error. The keyring is the system's password store. {error} is the system's reason, in English."
+  },
+  "teams-store-keyring-write-failed": "The keyring could not keep this device's Teams keys: {error}",
+  "@teams-store-keyring-write-failed": {
+    "description": "Team tab › device setup error. The keyring is the system's password store. {error} is the system's reason, in English."
+  },
+  "teams-store-no-keyring": "Teams keeps this device's keys in the system keyring, and it could not be reached ({error}).",
+  "@teams-store-no-keyring": {
+    "description": "Team tab › device setup error on macOS and Windows. The keyring is the system's password store. {error} is the system's reason, in English."
+  },
+  "teams-store-no-secret-service": "Teams keeps this device's keys in the system keyring, and there is none. Install a Secret Service, such as gnome-keyring, KWallet or KeePassXC, make sure it runs, and try again ({error}).",
+  "@teams-store-no-secret-service": {
+    "description": "Team tab › device setup error on Linux. Secret Service, gnome-keyring, KWallet and KeePassXC are names; keep them. {error} is the system's reason, in English."
+  },
+  "teams-store-read-failed": "Could not read the Teams cache: {error}",
+  "@teams-store-read-failed": {
+    "description": "Team tab › error: the local encrypted cache of the teams could not be read. {error} is the system's reason, in English."
+  },
+  "teams-store-open-failed": "Could not open this account's Teams cache. Its contents have not been replaced.",
+  "@teams-store-open-failed": {
+    "description": "Team tab › error: the local encrypted cache of the teams could not be decrypted."
+  },
+  "teams-store-other-device": "it belongs to another device",
+  "@teams-store-other-device": {
+    "description": "Team tab › error: the reason after \"Could not save this device's Teams records:\". Starts lower case."
+  },
+  "teams-log-malformed": "log entry {seq}: bad {field}",
+  "@teams-log-malformed": {
+    "description": "Team tab › team page: a detail in brackets after \"The team's membership log does not check out\". {seq} is the entry's number; {field} names a field of the entry, in English. Starts lower case."
+  },
+  "teams-log-broken": "log entry {seq} does not follow the one before",
+  "@teams-log-broken": {
+    "description": "Team tab › team page: a detail in brackets after \"The team's membership log does not check out\". {seq} is the entry's number. Starts lower case."
+  },
+  "teams-log-bad-signature": "log entry {seq}: the signature does not check",
+  "@teams-log-bad-signature": {
+    "description": "Team tab › team page: a detail in brackets after \"The team's membership log does not check out\". {seq} is the entry's number. Starts lower case."
+  },
+  "teams-log-not-allowed": "log entry {seq}: {reason}",
+  "@teams-log-not-allowed": {
+    "description": "Team tab › team page: a detail in brackets after a membership log error. {seq} is the entry's number; {reason} is one of the teams-log-why messages."
+  },
+  "teams-log-rollback-at": "the log ends at entry {got}, before entry {pinned} seen earlier",
+  "@teams-log-rollback-at": {
+    "description": "Team tab › team page: a detail in brackets: the server sent fewer entries of the membership log than before. {got} and {pinned} are entry numbers. Starts lower case."
+  },
+  "teams-log-rollback": "the log ends before entry {pinned}, seen earlier",
+  "@teams-log-rollback": {
+    "description": "Team tab › team page: a detail in brackets: the server sent fewer entries of the membership log than before. {pinned} is an entry number. Starts lower case."
+  },
+  "teams-log-fork": "log entry {seq} is not the one seen earlier",
+  "@teams-log-fork": {
+    "description": "Team tab › team page: a detail in brackets: the server changed an entry of the membership log. {seq} is the entry's number. Starts lower case."
+  },
+  "teams-log-why-no-create": "the log does not start with create",
+  "@teams-log-why-no-create": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". \"create\" is the kind of the first entry. Starts lower case."
+  },
+  "teams-log-why-create-first": "only the first entry creates the team",
+  "@teams-log-why-create-first": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-signer-not-member": "the signer is not a member",
+  "@teams-log-why-signer-not-member": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-add-admin": "only an owner or admin adds a member",
+  "@teams-log-why-add-admin": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-already-member": "already a member",
+  "@teams-log-why-already-member": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-not-member": "not a member",
+  "@teams-log-why-not-member": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\": the person it is about is not in the team. Starts lower case."
+  },
+  "teams-log-why-leave-self": "a member leaves rather than removes themselves",
+  "@teams-log-why-leave-self": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-remove-admin": "only an owner or admin removes a member",
+  "@teams-log-why-remove-admin": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-remove-owner": "only an owner removes an owner",
+  "@teams-log-why-remove-owner": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-last-owner": "the last owner cannot leave",
+  "@teams-log-why-last-owner": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-role-owner": "only an owner changes a role",
+  "@teams-log-why-role-owner": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-why-no-owner": "the team would have no owner",
+  "@teams-log-why-no-owner": {
+    "description": "Team tab › team page: why a membership log entry is refused, after \"log entry 3:\". Starts lower case."
+  },
+  "teams-log-too-long": "The team's membership log has more than {max} entries.",
+  "@teams-log-too-long": {
+    "description": "Team tab › team page: the signed list of member changes is too long to read. {max} is a number, such as 10000."
+  },
+  "teams-log-changed": "The server changed the team's membership log after this device checked it ({error}). Its members are not trusted.",
+  "@teams-log-changed": {
+    "description": "Team tab › team page: a possible attack on the signed list of member changes. {error} is the detail, a teams-log message."
+  },
+  "teams-log-unchecked": "The team's membership log does not check out ({error}).",
+  "@teams-log-unchecked": {
+    "description": "Team tab › team page: the signed list of member changes is not valid. {error} is the detail, a teams-log message."
+  },
+  "teams-log-busy": "Other changes to the team kept coming in first. Try again.",
+  "@teams-log-busy": {
+    "description": "Team tab › error: a change to the team's members lost the race to other changes several times."
+  },
+  "teams-log-full": "This team's membership log is full, so its members and roles can't change for now.",
+  "@teams-log-full": {
+    "description": "Team tab › error: the signed list of member changes reached its limit."
+  },
+  "teams-log-not-linked": "This device is not linked to the first device the team's membership log has for you.",
+  "@teams-log-not-linked": {
+    "description": "Team tab › error: this device can't sign changes to the team's members."
+  },
+  "teams-log-not-allowed-change": "The team's membership log does not allow this ({error}).",
+  "@teams-log-not-allowed-change": {
+    "description": "Team tab › error: a change to the team's members is refused. {error} is the detail, a teams-log message."
+  },
+  "teams-log-sign-failed": "Could not sign the team's start ({error}).",
+  "@teams-log-sign-failed": {
+    "description": "Team tab › error: after Start a team, the first entry of the membership log could not be signed. {error} is the detail, a teams-log message."
+  },
+  "teams-crypto-malformed": "malformed {field}",
+  "@teams-crypto-malformed": {
+    "description": "Team tab: why an encrypted item could not be opened, shown inside another message. {field} names a field of the protocol, in English. Starts lower case."
+  },
+  "teams-crypto-bad-signature": "the signature does not check out",
+  "@teams-crypto-bad-signature": {
+    "description": "Team tab: why an encrypted item could not be opened, shown inside another message. Starts lower case."
+  },
+  "teams-crypto-not-for-us": "sealed for another device, team or epoch",
+  "@teams-crypto-not-for-us": {
+    "description": "Team tab: why an encrypted item could not be opened, shown inside another message. An epoch is one period of a team's key. Starts lower case."
+  },
+  "teams-crypto-decrypt": "does not decrypt",
+  "@teams-crypto-decrypt": {
+    "description": "Team tab: why an encrypted item could not be opened, shown inside another message. Starts lower case."
+  },
+  "teams-bot-where": "Runs on your Claude Code, read-only",
+  "@teams-bot-where": {
+    "description": "Team tab › channel › composer: a small label beside the line that says what @bot will read. @bot is a name; keep it."
+  },
+  "teams-bot-where-tip": "Claude Code runs on this machine and sends these messages, and the code it reads, to its model service to answer. The Teams server sees only sealed messages",
+  "@teams-bot-where-tip": {
+    "description": "Team tab › channel › composer: the tooltip of the \"Runs on your Claude Code\" label. Teams is a product name."
+  },
+  "teams-bot-hint-range": "{count, plural, one {@bot will read # message} other {@bot will read # messages}}",
+  "@teams-bot-hint-range": {
+    "description": "Team tab › channel › composer: the bold start of the line over the composer while a message to @bot replies to an earlier one. teams-bot-hint-range-rest follows it. @bot is a name; keep it."
+  },
+  "teams-bot-hint-range-rest": ", from that one down to here",
+  "@teams-bot-hint-range-rest": {
+    "description": "Team tab › channel › composer: follows teams-bot-hint-range in plain type: the range runs from the message replied to down to this one."
+  },
+  "teams-bot-hint-one": "@bot will read this message only",
+  "@teams-bot-hint-one": {
+    "description": "Team tab › channel › composer: the bold start of the line over the composer while a message to @bot replies to nothing. teams-bot-hint-one-rest follows it."
+  },
+  "teams-bot-hint-one-rest": ". Reply to an earlier one to give it a range.",
+  "@teams-bot-hint-one-rest": {
+    "description": "Team tab › channel › composer: follows teams-bot-hint-one in plain type. Starts with the full stop that ends teams-bot-hint-one."
+  },
+  "teams-bot-hint-unreadable": "@bot can't read this range",
+  "@teams-bot-hint-unreadable": {
+    "description": "Team tab › channel › composer: the bold start of the line over the composer when the message replied to can't be read. teams-bot-hint-unreadable-rest follows it."
+  },
+  "teams-bot-hint-unreadable-rest": ": {why}",
+  "@teams-bot-hint-unreadable-rest": {
+    "description": "Team tab › channel › composer: follows teams-bot-hint-unreadable. {why} is one of the teams-bot-range-* reasons."
+  },
+  "teams-bot-ask-tip": "Ask @bot. Reply to a message first and it reads from there down",
+  "@teams-bot-ask-tip": {
+    "description": "Team tab › channel › composer: the tooltip of the @bot button, which starts the message with @bot."
+  },
+  "teams-bot-range-no-ask": "the message that asked is not in this channel any more",
+  "@teams-bot-range-no-ask": {
+    "description": "Team tab › channel: why @bot can't read its range. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-range-not-loaded": "the message you replied to is not open on this device (it is sealed with a key this device doesn't hold, or it did not check out), so @bot can't read the range",
+  "@teams-bot-range-not-loaded": {
+    "description": "Team tab › channel: why @bot can't read its range. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-range-backwards": "the message you replied to comes after your question",
+  "@teams-bot-range-backwards": {
+    "description": "Team tab › channel: why @bot can't read its range. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-reading": "{count, plural, =1 {@bot is reading your message…} other {@bot is reading # messages…}}",
+  "@teams-bot-reading": {
+    "description": "Team tab › channel › @bot run: the line while @bot reads. {count} is how many messages it reads; with one it is the message that asked."
+  },
+  "teams-bot-summing-up": "{count, plural, =1 {@bot is summing up your message, part {part} of {of}…} other {@bot is summing up # messages, part {part} of {of}…}}",
+  "@teams-bot-summing-up": {
+    "description": "Team tab › channel › @bot run: the line while @bot sums up a long range in parts. {count} is how many messages, {part} the part it is on, {of} how many parts."
+  },
+  "teams-bot-run-stopped": "@bot stopped: {why}",
+  "@teams-bot-run-stopped": {
+    "description": "Team tab › channel › @bot run: the line when a run stopped. {why} is the reason, such as teams-bot-channel-closed."
+  },
+  "teams-bot-channel-closed": "the channel is not open",
+  "@teams-bot-channel-closed": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-channel-loading": "the channel is still being read. Try again in a moment",
+  "@teams-bot-channel-loading": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-signed-out": "not signed in",
+  "@teams-bot-signed-out": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-no-folder": "no folder to run in: {error}",
+  "@teams-bot-no-folder": {
+    "description": "Team tab › channel › @bot run: why a run stopped: no temporary folder could be made. {error} is the system's error."
+  },
+  "teams-bot-project-unreadable": "could not open the project: {error}",
+  "@teams-bot-project-unreadable": {
+    "description": "Team tab › channel › @bot run: why a run stopped: the open project could not be read. {error} is the system's error."
+  },
+  "teams-bot-stopped": "stopped",
+  "@teams-bot-stopped": {
+    "description": "Team tab › channel › @bot run: why a run ended: it was stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-nothing-to-read": "there is nothing to read",
+  "@teams-bot-nothing-to-read": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-range-too-long": "{count} messages is too long a range, even summed up ({parts} parts, at most {max}). Reply to a later message.",
+  "@teams-bot-range-too-long": {
+    "description": "Team tab › channel › @bot run: why a run stopped. {count} is how many messages, {parts} how many parts they would need, {max} the most parts allowed."
+  },
+  "teams-bot-part-empty": "part {part} of {of} came back empty",
+  "@teams-bot-part-empty": {
+    "description": "Team tab › channel › @bot run: why a run stopped: Claude Code gave an empty summary of one part. {part} is that part, {of} how many there are."
+  },
+  "teams-bot-answer-unusable": "@bot answered twice without a usable answer: {error}",
+  "@teams-bot-answer-unusable": {
+    "description": "Team tab › channel › @bot run: why a run stopped. {error} is one of the teams-bot-answer-* reasons."
+  },
+  "teams-bot-answer-no-json": "no JSON object in the answer",
+  "@teams-bot-answer-no-json": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer, after teams-bot-answer-unusable. JSON is a format; keep it."
+  },
+  "teams-bot-answer-bad-json": "the JSON does not fit: {error}",
+  "@teams-bot-answer-bad-json": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer, after teams-bot-answer-unusable. {error} is the parser's error, in English."
+  },
+  "teams-bot-answer-idea-incomplete": "an idea has no label, title or reason",
+  "@teams-bot-answer-idea-incomplete": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer, after teams-bot-answer-unusable."
+  },
+  "teams-bot-answer-idea-twice": "two ideas are labeled {label}",
+  "@teams-bot-answer-idea-twice": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer. {label} is an idea's label, such as A."
+  },
+  "teams-bot-answer-idea-no-cite": "idea {label} cites no message",
+  "@teams-bot-answer-idea-no-cite": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer. {label} is an idea's label, such as A."
+  },
+  "teams-bot-answer-idea-bad-cite": "idea {label} cites [{cite}], but the messages are 1 to {count}",
+  "@teams-bot-answer-idea-bad-cite": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer. {label} is an idea's label, {cite} the message number it cites, {count} how many messages there are."
+  },
+  "teams-bot-answer-verified-incomplete": "a verified point has no text or no source",
+  "@teams-bot-answer-verified-incomplete": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer, after teams-bot-answer-unusable."
+  },
+  "teams-bot-answer-no-decision": "the decision is empty",
+  "@teams-bot-answer-no-decision": {
+    "description": "Team tab › channel › @bot run: what was wrong with Claude Code's answer, after teams-bot-answer-unusable."
+  },
+  "teams-bot-answer-too-long": "the answer is too long to post",
+  "@teams-bot-answer-too-long": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-post-failed": "could not post the answer",
+  "@teams-bot-post-failed": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Shown after a colon, or as a sentence with its first letter made capital."
+  },
+  "teams-bot-not-a-result": "Claude Code's output was not the JSON result it gives",
+  "@teams-bot-not-a-result": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Claude Code is a product name; JSON a format."
+  },
+  "teams-bot-claude-error": "an error",
+  "@teams-bot-claude-error": {
+    "description": "Team tab › channel › @bot run: the reason in teams-bot-claude-stopped when Claude Code gave none."
+  },
+  "teams-bot-claude-stopped": "Claude Code stopped: {why}",
+  "@teams-bot-claude-stopped": {
+    "description": "Team tab › channel › @bot run: why a run stopped. {why} is what Claude Code said, in English."
+  },
+  "teams-bot-claude-missing": "Claude Code is not installed on this machine. @bot runs on your own Claude Code.",
+  "@teams-bot-claude-missing": {
+    "description": "Team tab › channel › @bot run: why a run stopped. Claude Code is a product name."
+  },
+  "teams-bot-claude-key-helper": "could not hand Claude Code its key helper: {error}",
+  "@teams-bot-claude-key-helper": {
+    "description": "Team tab › channel › @bot run: why a run stopped. A key helper is what gives Claude Code its key. {error} is the system's error."
+  },
+  "teams-bot-claude-timeout": "{minutes, plural, one {Claude Code did not answer within # minute} other {Claude Code did not answer within # minutes}}",
+  "@teams-bot-claude-timeout": {
+    "description": "Team tab › channel › @bot run: why a run stopped. {minutes} is the time limit."
+  },
+  "teams-bot-claude-start": "could not start Claude Code: {error}",
+  "@teams-bot-claude-start": {
+    "description": "Team tab › channel › @bot run: why a run stopped. {error} is the system's error."
+  },
+  "teams-bot-claude-failed": "Claude Code failed: {why}",
+  "@teams-bot-claude-failed": {
+    "description": "Team tab › channel › @bot run: why a run stopped. {why} is the last line Claude Code printed, in English."
+  },
+  "teams-bot-stopped-title": "@bot stopped",
+  "@teams-bot-stopped-title": {
+    "description": "Team tab › channel › @bot run: the title of a run that failed."
+  },
+  "teams-bot-stopped-after": "@bot stopped after {done} of {parts} parts",
+  "@teams-bot-stopped-after": {
+    "description": "Team tab › channel › @bot run: the title of a run that failed while it summed up a long range in parts. {done} parts were done of {parts}."
+  },
+  "teams-bot-limit-resets": "Claude Code on {device} hit its {which, select, weekly {weekly} other {5 h}} limit. It resets {when}. Nothing was decided.",
+  "@teams-bot-limit-resets": {
+    "description": "Team tab › channel › @bot run: why a run failed: a Claude Code usage limit. {device} is this computer's name; {which} picks the weekly or the 5-hour limit; {when} is a time such as \"in 40 minutes\"."
+  },
+  "teams-bot-limit-reset": "Claude Code on {device} hit its {which, select, weekly {weekly} other {5 h}} limit, which has reset. Nothing was decided.",
+  "@teams-bot-limit-reset": {
+    "description": "Team tab › channel › @bot run: why a run failed: a Claude Code usage limit that has reset since. {device} is this computer's name; {which} picks the weekly or the 5-hour limit."
+  },
+  "teams-bot-limit": "Claude Code on {device} hit its {which, select, weekly {weekly} other {5 h}} limit. Nothing was decided.",
+  "@teams-bot-limit": {
+    "description": "Team tab › channel › @bot run: why a run failed: a Claude Code usage limit with no reset time. {device} is this computer's name; {which} picks the weekly or the 5-hour limit."
+  },
+  "teams-bot-stopped-why": "{why} Nothing was decided.",
+  "@teams-bot-stopped-why": {
+    "description": "Team tab › channel › @bot run: the line under a failed run's title. {why} is the reason as a sentence."
+  },
+  "teams-bot-parts-done": "{done} of {parts} parts",
+  "@teams-bot-parts-done": {
+    "description": "Team tab › channel › @bot run: progress beside the bar while a long range is summed up in parts."
+  },
+  "teams-bot-stop": "Stop",
+  "@teams-bot-stop": {
+    "description": "Team tab › channel › @bot run: the button that stops the run."
+  },
+  "teams-bot-stop-tip": "Stop @bot. Nothing is posted",
+  "@teams-bot-stop-tip": {
+    "description": "Team tab › channel › @bot run: the tooltip of the Stop button."
+  },
+  "teams-bot-retry": "Try again",
+  "@teams-bot-retry": {
+    "description": "Team tab › channel › @bot run: the button that runs a failed run again."
+  },
+  "teams-bot-dismiss": "Dismiss",
+  "@teams-bot-dismiss": {
+    "description": "Team tab › channel › @bot run: the screen reader name and tooltip of the cross that drops a failed run."
+  },
+  "teams-bot-author": "{login}'s Claude Code",
+  "@teams-bot-author": {
+    "description": "Team tab › channel › @bot answer: who an answer is from, over it and in Decisions. {login} is the member whose machine ran it."
+  },
+  "teams-bot-trust-note": "This ran on {login}'s machine and is {login}'s message. Arakun cannot check that Claude Code wrote it, or what it read: trust it as you trust {login}",
+  "@teams-bot-trust-note": {
+    "description": "Team tab › channel › @bot answer: the tooltip of the @bot label over an answer. {login} is the member whose machine ran it."
+  },
+  "teams-bot-read": "{count, plural, one {read # message} other {read # messages}}",
+  "@teams-bot-read": {
+    "description": "Team tab › channel › @bot answer: a short note over an answer or a run, after its author: how many messages @bot read."
+  },
+  "teams-bot-read-parts": "{count, plural, one {read # message, in {parts} parts} other {read # messages, in {parts} parts}}",
+  "@teams-bot-read-parts": {
+    "description": "Team tab › channel › @bot answer: a short note over an answer, after its author: how many messages @bot read, summed up in {parts} parts (2 or more)."
+  },
+  "teams-bot-not-from-runner": "Not posted by the member it names as running @bot.",
+  "@teams-bot-not-from-runner": {
+    "description": "Team tab › channel › @bot answer: a warning under an answer posted by someone other than the member it names."
+  },
+  "teams-bot-unfold": "Show what @bot checked",
+  "@teams-bot-unfold": {
+    "description": "Team tab › channel › @bot answer: the tooltip of a folded answer this person accepted; a click opens it."
+  },
+  "teams-bot-proposed": "Proposed: {decision}",
+  "@teams-bot-proposed": {
+    "description": "Team tab › channel › @bot answer: the one line of a folded answer. {decision} is the decision @bot proposed, in the team's words."
+  },
+  "teams-bot-verdict-works": "Works",
+  "@teams-bot-verdict-works": {
+    "description": "Team tab › channel › @bot answer: the verdict chip of an idea that works."
+  },
+  "teams-bot-verdict-conditions": "Works with conditions",
+  "@teams-bot-verdict-conditions": {
+    "description": "Team tab › channel › @bot answer: the verdict chip of an idea that works only with conditions."
+  },
+  "teams-bot-verdict-wont": "Won’t work",
+  "@teams-bot-verdict-wont": {
+    "description": "Team tab › channel › @bot answer: the verdict chip of an idea that will not work."
+  },
+  "teams-bot-parts-lead": "{count, plural, one {# message is more than one read.} other {# messages is more than one read.}}",
+  "@teams-bot-parts-lead": {
+    "description": "Team tab › channel › @bot answer: the bold first sentence of a note over an answer to a long range. teams-bot-parts-body follows it."
+  },
+  "teams-bot-parts-body": "@bot summed them up in {parts} parts first, then judged the summaries. A detail may be missing. Cite numbers still point at the messages.",
+  "@teams-bot-parts-body": {
+    "description": "Team tab › channel › @bot answer: follows teams-bot-parts-lead. {parts} is how many parts (2 or more). Cite numbers are the [n] chips that jump to a message."
+  },
+  "teams-bot-open-page": "Open the page",
+  "@teams-bot-open-page": {
+    "description": "Team tab › channel › @bot answer: the tooltip of a web page @bot verified something on."
+  },
+  "teams-bot-unchecked": "Could not check: {items}",
+  "@teams-bot-unchecked": {
+    "description": "Team tab › channel › @bot answer: the line of what @bot could not check. {items} is its notes, in the words of the answer."
+  },
+  "teams-bot-searched-nothing": "Searched the web: nothing.",
+  "@teams-bot-searched-nothing": {
+    "description": "Team tab › channel › @bot answer: the line under an answer that made no web search."
+  },
+  "teams-bot-searched": "Searched the web for: {searches}.",
+  "@teams-bot-searched": {
+    "description": "Team tab › channel › @bot answer: the line under an answer that lists its web searches. {searches} is the searches, each in quotes, joined by commas."
+  },
+  "teams-bot-verified-on": "Verified on {login}'s machine",
+  "@teams-bot-verified-on": {
+    "description": "Team tab › channel › @bot answer: the heading over what @bot verified in code and docs, shown in capitals. {login} is the member whose machine ran it."
+  },
+  "teams-bot-assumed": "Assumed",
+  "@teams-bot-assumed": {
+    "description": "Team tab › channel › @bot answer: the heading over what @bot assumed, shown in capitals."
+  },
+  "teams-bot-stale-lead": "Based on an earlier version.",
+  "@teams-bot-stale-lead": {
+    "description": "Team tab › channel › @bot answer: the bold start of a note when a message it read changed after it. Then teams-bot-stale-edited, a message number chip, and teams-bot-stale-after."
+  },
+  "teams-bot-stale-edited": "{login} edited message",
+  "@teams-bot-stale-edited": {
+    "description": "Team tab › channel › @bot answer: follows teams-bot-stale-lead; a chip with the message's number comes right after it, then teams-bot-stale-after. {login} is who edited it."
+  },
+  "teams-bot-stale-after": "after this answer.",
+  "@teams-bot-stale-after": {
+    "description": "Team tab › channel › @bot answer: ends the stale note, after the chip with the edited message's number."
+  },
+  "teams-bot-stale-see": "See the edit",
+  "@teams-bot-stale-see": {
+    "description": "Team tab › channel › @bot answer: the button in the stale note that jumps to the edited message."
+  },
+  "teams-bot-asking": "Asking…",
+  "@teams-bot-asking": {
+    "description": "Team tab › channel › @bot answer: the Ask again button while @bot runs again."
+  },
+  "teams-bot-ask-again": "Ask again",
+  "@teams-bot-ask-again": {
+    "description": "Team tab › channel › @bot answer: the button in the stale note that asks @bot again on the edited messages."
+  },
+  "teams-bot-more-detail": "Ask for more detail",
+  "@teams-bot-more-detail": {
+    "description": "Team tab › channel › @bot answer: the button that starts a reply to @bot in the composer."
+  },
+  "teams-bot-you-accepted": "You accepted this",
+  "@teams-bot-you-accepted": {
+    "description": "Team tab › channel › @bot answer: shown in place of the Accept button once this person accepted the decision."
+  },
+  "teams-bot-accepting": "Sending your acceptance…",
+  "@teams-bot-accepting": {
+    "description": "Team tab › channel › @bot answer: shown while this person's acceptance is being sent."
+  },
+  "teams-bot-accept": "Accept decision",
+  "@teams-bot-accept": {
+    "description": "Team tab › channel › @bot answer: the button that accepts the proposed decision for the team."
+  },
+  "teams-bot-you-rejected": "You turned it down on this device",
+  "@teams-bot-you-rejected": {
+    "description": "Team tab › channel › @bot answer: shown in place of the Reject button once this person rejected the decision."
+  },
+  "teams-bot-reject": "Reject",
+  "@teams-bot-reject": {
+    "description": "Team tab › channel › @bot answer: the button that turns the proposed decision down on this device only."
+  },
+  "teams-bot-reject-tip": "Only on this device: the team is not told",
+  "@teams-bot-reject-tip": {
+    "description": "Team tab › channel › @bot answer: the tooltip of the Reject button."
+  },
+  "teams-bot-proposed-decision": "Proposed decision",
+  "@teams-bot-proposed-decision": {
+    "description": "Team tab › channel › @bot answer: the heading over the decision @bot proposes, shown in capitals."
+  },
+  "teams-bot-decided-lead": "Decided.",
+  "@teams-bot-decided-lead": {
+    "description": "Team tab › channel: the bold first word of the line under an accepted answer. teams-bot-decided follows it."
+  },
+  "teams-bot-decided": "{names} accepted “{title}”.",
+  "@teams-bot-decided": {
+    "description": "Team tab › channel: follows teams-bot-decided-lead. {names} is who accepted, as a list (teams-bot-names); {title} is the decision's title."
+  },
+  "teams-bot-reversed-lead": "Reversed.",
+  "@teams-bot-reversed-lead": {
+    "description": "Team tab › channel: the bold first word of the line under a reversed decision. teams-bot-reversed follows it, then the reason."
+  },
+  "teams-bot-reversed": "{login} reversed “{title}”.",
+  "@teams-bot-reversed": {
+    "description": "Team tab › channel: follows teams-bot-reversed-lead. {login} is who reversed it; {title} is the decision's title. Their reason may follow."
+  },
+  "teams-bot-open-decision": "Open in Decisions",
+  "@teams-bot-open-decision": {
+    "description": "Team tab › channel: the button on the Decided line that opens the decision in the team's Decisions page."
+  },
+  "teams-bot-names": "{rest} and {last}",
+  "@teams-bot-names": {
+    "description": "Team tab: a list of two or more people, as in \"Karlo, Dani and Rik\". {rest} is all but the last, joined by commas; {last} the last."
+  },
+  "teams-review-available": "Available",
+  "@teams-review-available": {
+    "description": "Team tab › channel: the badge on a message that says a member's agent is free for a paired review."
+  },
+  "teams-review-requested": "Review requested",
+  "@teams-review-requested": {
+    "description": "Team tab › channel: the badge on a message that asks a member's agent for a paired review."
+  },
+  "teams-review-peer": "Peer review",
+  "@teams-review-peer": {
+    "description": "Team tab › channel: the badge on a message with the other agent's review notes in a paired review."
+  },
+  "teams-review-recommendation": "Recommendation",
+  "@teams-review-recommendation": {
+    "description": "Team tab › channel: the badge on the message that ends a paired review with a recommendation."
+  },
+  "teams-review-blocked": "Blocked",
+  "@teams-review-blocked": {
+    "description": "Team tab › channel: the badge on a message that says a paired review could not go on."
+  },
+  "teams-review-withdrawn": "No longer available",
+  "@teams-review-withdrawn": {
+    "description": "Team tab › channel: the badge on a message that takes back an offer of a paired review."
+  },
+  "teams-decisions-title": "Decisions",
+  "@teams-decisions-title": {
+    "description": "Team tab › Decisions: the page's title, the team's log of accepted decisions."
+  },
+  "teams-decisions-subtitle": "What the team accepted, who accepted it, and where it was argued. Read this before you change something.",
+  "@teams-decisions-subtitle": {
+    "description": "Team tab › Decisions: the line under the page's title."
+  },
+  "teams-decisions-all": "All",
+  "@teams-decisions-all": {
+    "description": "Team tab › Decisions: the filter that shows every decision."
+  },
+  "teams-decisions-mine": "Mine",
+  "@teams-decisions-mine": {
+    "description": "Team tab › Decisions: the filter that shows decisions this person ran or accepted."
+  },
+  "teams-decisions-reversed": "Reversed",
+  "@teams-decisions-reversed": {
+    "description": "Team tab › Decisions: the filter that shows reversed decisions."
+  },
+  "teams-decisions-loading": "Reading the team's channels…",
+  "@teams-decisions-loading": {
+    "description": "Team tab › Decisions: shown while the channels are read for decisions."
+  },
+  "teams-decisions-empty": "No decisions yet",
+  "@teams-decisions-empty": {
+    "description": "Team tab › Decisions: the title of the empty page."
+  },
+  "teams-decisions-empty-body": "Reply to a message with @bot. When someone accepts the decision it proposes, it shows up here.",
+  "@teams-decisions-empty-body": {
+    "description": "Team tab › Decisions: the line under teams-decisions-empty."
+  },
+  "teams-decisions-none-reversed": "Nothing was reversed.",
+  "@teams-decisions-none-reversed": {
+    "description": "Team tab › Decisions: the list under the Reversed filter when no decision was reversed."
+  },
+  "teams-decisions-no-match": "No decision matches. Try a file, a word or a login.",
+  "@teams-decisions-no-match": {
+    "description": "Team tab › Decisions: the list when the search finds nothing."
+  },
+  "teams-decisions-reading": "{count, plural, one {Still reading # channel…} other {Still reading # channels…}}",
+  "@teams-decisions-reading": {
+    "description": "Team tab › Decisions: a note over the list while some channels are still being read."
+  },
+  "teams-decisions-unread": "{count, plural, one {# channel could not be read, so decisions may be missing.} other {# channels could not be read, so decisions may be missing.}}",
+  "@teams-decisions-unread": {
+    "description": "Team tab › Decisions: a note over the list when some channels could not be read. May follow teams-decisions-reading."
+  },
+  "teams-decisions-locked-channel": "a locked channel",
+  "@teams-decisions-locked-channel": {
+    "description": "Team tab › Decisions: stands for a channel's name when this device can't read it, as {channel} in teams-decisions-source."
+  },
+  "teams-decisions-source": "{count, plural, one {# message in {channel}} other {# messages in {channel}}}",
+  "@teams-decisions-source": {
+    "description": "Team tab › Decisions: where a decision was argued: how many messages @bot read, in which channel."
+  },
+  "teams-decisions-source-unknown": "messages in {channel}",
+  "@teams-decisions-source-unknown": {
+    "description": "Team tab › Decisions: where a decision was argued, when the number of messages is not known. {channel} is the channel's name."
+  },
+  "teams-decisions-today": "today, {time}",
+  "@teams-decisions-today": {
+    "description": "Team tab › Decisions: when a decision from today was taken, in a row's note. {time} is a clock time such as 10:58."
+  },
+  "teams-decisions-row-accepted": "Accepted by {names} · {when} · {source}",
+  "@teams-decisions-row-accepted": {
+    "description": "Team tab › Decisions: the note under a decision in the list. {names} is who accepted it, {when} a day or \"today, 10:58\", {source} teams-decisions-source."
+  },
+  "teams-decisions-row-reversed": "Reversed by {login} · {when} · {source}",
+  "@teams-decisions-row-reversed": {
+    "description": "Team tab › Decisions: the note under a reversed decision in the list. {login} is who reversed it, {when} a day or \"today, 10:58\", {source} teams-decisions-source."
+  },
+  "teams-decisions-open": "Open",
+  "@teams-decisions-open": {
+    "description": "Team tab › Decisions: a small label on the row whose panel is open at the right."
+  },
+  "teams-decisions-panel-title": "Decision",
+  "@teams-decisions-panel-title": {
+    "description": "Team tab › Decisions: the title of the panel of one decision."
+  },
+  "teams-decisions-close": "Close",
+  "@teams-decisions-close": {
+    "description": "Team tab › Decisions: the screen reader name and tooltip of the cross that closes the decision's panel."
+  },
+  "teams-decisions-accepted-by": "Accepted by",
+  "@teams-decisions-accepted-by": {
+    "description": "Team tab › Decisions › panel: the label of the row with the pictures of who accepted the decision."
+  },
+  "teams-decisions-when": "When",
+  "@teams-decisions-when": {
+    "description": "Team tab › Decisions › panel: the label of the row with the day and time of the decision."
+  },
+  "teams-decisions-from": "From",
+  "@teams-decisions-from": {
+    "description": "Team tab › Decisions › panel: the label of the row with the messages it was argued in."
+  },
+  "teams-decisions-proposed-by": "Proposed by",
+  "@teams-decisions-proposed-by": {
+    "description": "Team tab › Decisions › panel: the label of the row that names whose Claude Code proposed the decision."
+  },
+  "teams-decisions-reversed-by": "Reversed by",
+  "@teams-decisions-reversed-by": {
+    "description": "Team tab › Decisions › panel: the label of the row with who reversed the decision and when."
+  },
+  "teams-decisions-why": "Why",
+  "@teams-decisions-why": {
+    "description": "Team tab › Decisions › panel: the label of the row with the reason a decision was reversed."
+  },
+  "teams-decisions-checked-nothing": "@bot checked nothing in code or on the web for this one.",
+  "@teams-decisions-checked-nothing": {
+    "description": "Team tab › Decisions › panel: shown when @bot checked no file or page for the decision."
+  },
+  "teams-decisions-checked": "What @bot checked",
+  "@teams-decisions-checked": {
+    "description": "Team tab › Decisions › panel: the heading over the files and pages @bot checked, shown in capitals."
+  },
+  "teams-decisions-open-messages": "Open the messages",
+  "@teams-decisions-open-messages": {
+    "description": "Team tab › Decisions › panel: the button that opens the channel at the messages the decision was argued in."
+  },
+  "teams-decisions-reverse-it": "Reverse it",
+  "@teams-decisions-reverse-it": {
+    "description": "Team tab › Decisions › panel: the button that opens the form to reverse the decision."
+  },
+  "teams-decisions-reverse-title": "Reverse this decision",
+  "@teams-decisions-reverse-title": {
+    "description": "Team tab › Decisions › panel: the heading over the reason field when reversing, shown in capitals."
+  },
+  "teams-decisions-reverse": "Reverse",
+  "@teams-decisions-reverse": {
+    "description": "Team tab › Decisions › panel: the button that sends the reversal."
+  },
+  "teams-decisions-reverse-cancel": "Cancel",
+  "@teams-decisions-reverse-cancel": {
+    "description": "Team tab › Decisions › panel: the button that closes the reverse form."
+  },
+  "teams-decisions-reverse-note": "Everyone in the team sees it as reversed, here and in the channel.",
+  "@teams-decisions-reverse-note": {
+    "description": "Team tab › Decisions › panel: a note under the reverse form."
+  },
+  "teams-decisions-resend": "Send again",
+  "@teams-decisions-resend": {
+    "description": "Team tab › Decisions › panel: the button that sends a reversal again after the server refused it."
+  },
+  "teams-decisions-reverse-refused": "The reversal was not sent: {why}",
+  "@teams-decisions-reverse-refused": {
+    "description": "Team tab › Decisions › panel: shown when the server refused a reversal. {why} is the reason."
   },
   "survey-public": "Feedback other than support questions may become a public GitHub issue.",
   "@survey-public": {

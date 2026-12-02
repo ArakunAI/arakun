@@ -26,6 +26,7 @@ use crate::canvas::Frame;
 use crate::canvas::element::{self, Row, Session, Up};
 use crate::canvas::model::Op;
 use crate::canvas::raster::{self, Raster};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
 
@@ -159,6 +160,7 @@ impl Stats {
             v.sort_by(f32::total_cmp);
             let at = |p: f32| v[((v.len() - 1) as f32 * p).round() as usize];
             format!(
+                // l10n: `arakun canvas --stats` output, for the CLI
                 "{} p50 {:.2} p99 {:.2} max {:.2}",
                 v.len(),
                 at(0.5),
@@ -171,6 +173,7 @@ impl Stats {
         }
         let mut dirty: Vec<f32> = self.dirty.iter().map(|d| d * 100.).collect();
         let line = format!(
+            // l10n: `arakun canvas --stats` output, for the CLI
             "\nelements: hit {} ms; open {} ms; edit layout {} ms; repaint {} ms; dirty {} %; tiles repainted {}",
             q(&mut self.hits),
             q(&mut self.opens),
@@ -333,7 +336,7 @@ impl CanvasView {
                 self.stale[i] = true;
             }
             if self.elements.frame.is_some() {
-                self.notice = Some("This frame's elements can't be read.".into());
+                self.notice = Some(t!("canvas-view-elements-unreadable").into());
                 self.leave_frame();
             }
             self.pump();
@@ -404,12 +407,12 @@ impl CanvasView {
     /// Edits the element at `path` of the entered frame.
     pub(super) fn element_edit_at(&mut self, path: Vec<u32>, cmd: Cmd, cx: &mut Context<Self>) {
         if self.remote.is_none() {
-            self.notice = Some("A canvas opened from a folder is read-only.".into());
+            self.notice = Some(t!("canvas-view-read-only").into());
             return;
         }
         let i = self.entered_index();
         if i.and_then(|i| self.canvas.as_ref().map(|c| c.frames[i].locked)) == Some(true) {
-            self.notice = Some("This frame is locked.".into());
+            self.notice = Some(t!("canvas-view-frame-locked").into());
             return;
         }
         self.elements.queue.push_back((path, cmd));
@@ -462,7 +465,7 @@ impl CanvasView {
                     match moved {
                         Some(e) => e,
                         None => {
-                            self.notice = Some("It can't move there.".into());
+                            self.notice = Some(t!("canvas-view-cannot-move").into());
                             continue;
                         }
                     }
@@ -745,7 +748,7 @@ impl CanvasView {
                                 "canvas-layers-back",
                                 "arrow-left01",
                                 14.,
-                                "Leave the frame (Esc)",
+                                t!("canvas-view-leave-frame"),
                             )
                             .on_click(cx.listener(
                                 |this, _, window, cx| {

@@ -52,6 +52,9 @@ const EXEMPT: &[&str] = &[
     "src/canvas/query.rs",
     "src/canvas/scene_engine/script.rs",
     "src/doctor.rs",
+    // `arakun shrink` and `arakun mem scripts`, which agents run.
+    "src/shrink.rs",
+    "src/repeats.rs",
     // `arakun fetch` and `arakun crawl`, for agents.
     "core/src/fetch.rs",
     // `arakun page`: replies to the agent driving a tab, and the scripts it runs.

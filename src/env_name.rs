@@ -125,6 +125,7 @@ fn instruction(task: &str) -> String {
     // that can be pushed.
     let task = crate::secrets::scrub(&task);
     format!(
+        // l10n: the prompt and settings for the agent that names the branch
         "Name a git branch for the task below. Reply with the name only: <type>/<two to five words>, \
          lower case, words joined by hyphens, at most 40 characters. <type> is one of {}. \
          Example: fix/terminal-tab-name-on-resize\n\n<task>\n{task}\n</task>",
@@ -265,6 +266,7 @@ const OPENCODE_AGENT: &str = "arakun-answer";
 const OPENCODE_CONFIG: &str = r#"{"agent":{"arakun-answer":{"mode":"primary","description":"Answers once, without tools.","tools":{"*":false},"permission":{"*":"deny"}}}}"#;
 
 /// What Cursor reads as its prompt; the real one comes after it on stdin.
+// l10n: the prompt and settings for the agent that names the branch
 const CURSOR_PROMPT: &str = "Do what the text on standard input asks, and reply only as it says.";
 
 /// The arguments for `agent` to answer once with as little reach as its CLI allows,
@@ -328,6 +330,7 @@ fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
                 "--disable",
                 "unified_exec",
                 "-c",
+                // l10n: the prompt and settings for the agent that names the branch
                 "web_search=\"disabled\"",
                 "--color",
                 "never",

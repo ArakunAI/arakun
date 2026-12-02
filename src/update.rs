@@ -32,6 +32,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 
+use crate::t;
+
 const REPO: &str = "arakunhq/arakun";
 /// How often the app looks for a new release.
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
@@ -120,22 +122,20 @@ pub enum Status {
 impl Status {
     pub fn text(&self) -> String {
         match self {
-            Status::Idle => "Not checked since Arakun started.".into(),
-            Status::Checking => "Looking for a new release…".into(),
+            Status::Idle => t!("update-status-idle").to_string(),
+            Status::Checking => t!("update-status-checking").to_string(),
             Status::UpToDate => match channel() {
-                Channel::Stable => "This is the latest release.".into(),
-                Channel::Nightly => "This is the latest nightly build.".into(),
+                Channel::Stable => t!("update-status-latest-release").to_string(),
+                Channel::Nightly => t!("update-status-latest-nightly").to_string(),
             },
-            Status::Downloading(tag) => format!("Downloading Arakun {tag}…"),
+            Status::Downloading(tag) => t!("update-status-downloading", tag = tag).to_string(),
             // Downloaded for the nightly channel, which the user has left
             // since: apply_locked drops it.
             Status::Ready(tag) if !will_install(tag) => {
-                format!("Arakun {tag} was downloaded for nightly builds, so it is not installed.")
+                t!("update-status-not-installed", tag = tag).to_string()
             }
-            Status::Ready(tag) => {
-                format!("Arakun {tag} is downloaded. It is installed when Arakun quits.")
-            }
-            Status::Failed(e) => format!("Could not update: {e}."),
+            Status::Ready(tag) => t!("update-status-ready", tag = tag).to_string(),
+            Status::Failed(e) => t!("update-status-failed", error = e).to_string(),
         }
     }
 }
@@ -262,6 +262,7 @@ fn platform() -> Result<(&'static str, &'static str), String> {
     } else if cfg!(all(windows, target_arch = "x86_64")) {
         Ok(("windows-x86_64", "zip"))
     } else {
+        // l10n: an error or `arakun update` output, for the CLI and the log
         Err("there is no release build for this platform".into())
     }
 }
@@ -283,6 +284,7 @@ struct Install {
 impl Install {
     fn here() -> Result<Install, String> {
         let exe =
+            // l10n: an error or `arakun update` output, for the CLI and the log
             std::env::current_exe().map_err(|e| format!("can't find Arakun's binary: {e}"))?;
         // After a rename-over, Linux names the running binary "… (deleted)".
         let exe = PathBuf::from(
@@ -304,6 +306,7 @@ impl Install {
             // SAFETY: geteuid has no preconditions and cannot fail.
             if owner != unsafe { libc::geteuid() } {
                 return Err(format!(
+                    // l10n: an error or `arakun update` output, for the CLI and the log
                     "{} belongs to another user or a package manager; update it the way it was installed",
                     install.target.display()
                 ));
@@ -315,6 +318,7 @@ impl Install {
     fn for_exe(exe: &Path) -> Result<Install, String> {
         let dir = exe
             .parent()
+            // l10n: an error or `arakun update` output, for the CLI and the log
             .ok_or_else(|| format!("{} has no folder", exe.display()))?;
         if cfg!(target_os = "macos") {
             let app = dir
@@ -322,7 +326,9 @@ impl Install {
                 .nth(2)
                 .filter(|_| dir.ends_with("Contents/MacOS"))
                 .filter(|a| a.extension().is_some_and(|e| e == "app"))
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 .ok_or("Arakun is not running from Arakun.app")?;
+            // l10n: an error or `arakun update` output, for the CLI and the log
             let parent = app.parent().ok_or("Arakun.app has no folder")?;
             Ok(Install {
                 target: app.to_path_buf(),
@@ -331,6 +337,7 @@ impl Install {
                 old: parent.join(".Arakun.app.old"),
             })
         } else {
+            // l10n: an error or `arakun update` output, for the CLI and the log
             let name = exe.file_name().ok_or("the binary has no name")?;
             let name = name.to_string_lossy();
             Ok(Install {
@@ -426,8 +433,10 @@ pub fn latest_tag() -> Result<String, String> {
     let res = agent()
         .head(&url)
         .call()
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .map_err(|e| format!("could not reach GitHub: {e}"))?;
     tag_from_url(&res.get_uri().to_string())
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .ok_or_else(|| format!("no release found at https://github.com/{REPO}/releases"))
 }
 
@@ -457,6 +466,7 @@ fn list_releases() -> Result<String, String> {
         .header("Accept", "application/vnd.github+json")
         .call()
         .and_then(|r| r.into_body().read_to_string())
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .map_err(|e| format!("could not list the releases on GitHub: {e}"))
 }
 
@@ -487,10 +497,13 @@ fn tag_from_url(url: &str) -> Option<String> {
 /// `keys`. Only the prehashed form `minisign` makes by default is accepted.
 fn signed(keys: &[&str], sums: &[u8], sig: &str) -> Result<(), String> {
     let sig = minisign_verify::Signature::decode(sig)
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .map_err(|e| format!("SHA256SUMS.minisig can't be read: {e}"))?;
+    // l10n: an error or `arakun update` output, for the CLI and the log
     let mut error = String::from("no release key");
     for key in keys {
         let key = minisign_verify::PublicKey::decode(key)
+            // l10n: an error or `arakun update` output, for the CLI and the log
             .map_err(|e| format!("a release key built into Arakun can't be read: {e}"))?;
         match key.verify(sums, &sig, false) {
             Ok(()) => return Ok(()),
@@ -498,6 +511,7 @@ fn signed(keys: &[&str], sums: &[u8], sig: &str) -> Result<(), String> {
         }
     }
     Err(format!(
+        // l10n: an error or `arakun update` output, for the CLI and the log
         "SHA256SUMS is not signed with Arakun's release key ({error})"
     ))
 }
@@ -571,6 +585,7 @@ pub enum Outcome {
 pub fn check() -> Result<Outcome, String> {
     let result = match lock() {
         Ok(Some(_lock)) => check_locked(),
+        // l10n: an error or `arakun update` output, for the CLI and the log
         Ok(None) => Err("another Arakun is updating already".into()),
         Err(e) => Err(e),
     };
@@ -584,6 +599,7 @@ pub fn check() -> Result<Outcome, String> {
 
 fn check_locked() -> Result<Outcome, String> {
     if !release_build() {
+        // l10n: an error or `arakun update` output, for the CLI and the log
         return Err("this build is not a release, so it does not update itself".into());
     }
     set_status(Status::Checking);
@@ -600,6 +616,7 @@ fn check_locked() -> Result<Outcome, String> {
         // finds nothing to install rather than something half-replaced.
         saved.staged = None;
         saved.staged_sha256 = None;
+        // l10n: an error or `arakun update` output, for the CLI and the log
         save(&saved).map_err(|e| format!("could not save the update's state: {e}"))?;
         promote(&install).map_err(|e| format!("{}: {e}", install.staged.display()))?;
         let hash = hash_file(&install.binary_in(&install.staged))
@@ -609,6 +626,7 @@ fn check_locked() -> Result<Outcome, String> {
     }
     let first = saved.notified.as_deref() != Some(tag.as_str());
     saved.notified = Some(tag.clone());
+    // l10n: an error or `arakun update` output, for the CLI and the log
     save(&saved).map_err(|e| format!("could not save the update's state: {e}"))?;
     Ok(Outcome::Staged(tag, first))
 }
@@ -625,6 +643,7 @@ fn stage(tag: &str, version: Version, install: &Install) -> Result<(), String> {
             .get(format!("{base}/{what}"))
             .call()
             .and_then(|r| r.into_body().read_to_string())
+            // l10n: an error or `arakun update` output, for the CLI and the log
             .map_err(|e| format!("could not download {tag}'s {what}: {e}"))
     };
     let sums = fetch("SHA256SUMS")?;
@@ -632,6 +651,7 @@ fn stage(tag: &str, version: Version, install: &Install) -> Result<(), String> {
     // signed, and the updater only installs newer ones than itself.
     let sig = fetch("SHA256SUMS.minisig")?;
     signed(&keys_for(version), sums.as_bytes(), &sig).map_err(|e| format!("{tag}: {e}"))?;
+    // l10n: an error or `arakun update` output, for the CLI and the log
     let want = listed(&sums, &file).ok_or_else(|| format!("{tag} has no {platform} build"))?;
 
     let work = crate::paths::shared(crate::paths::UPDATE_DOWNLOAD);
@@ -642,6 +662,7 @@ fn stage(tag: &str, version: Version, install: &Install) -> Result<(), String> {
         let have = download(&format!("{base}/{file}"), &archive)?;
         if have != want {
             return Err(format!(
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 "checksum mismatch for {file} (expected {want}, got {have})"
             ));
         }
@@ -694,6 +715,7 @@ fn download(url: &str, to: &Path) -> Result<String, String> {
     let res = agent()
         .get(url)
         .call()
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .map_err(|e| format!("could not download {url}: {e}"))?;
     let mut body = res
         .into_body()
@@ -706,6 +728,7 @@ fn download(url: &str, to: &Path) -> Result<String, String> {
     loop {
         let n = body
             .read(&mut buf)
+            // l10n: an error or `arakun update` output, for the CLI and the log
             .map_err(|e| format!("download of {url} broke off: {e}"))?;
         if n == 0 {
             break;
@@ -761,8 +784,10 @@ fn unpack(archive: &Path, work: &Path, name: &str, to: &Path) -> Result<(), Stri
     };
     let from = x.join(name).join(bin);
     if !from.is_file() {
+        // l10n: an error or `arakun update` output, for the CLI and the log
         return Err(format!("the download has no {bin}"));
     }
+    // l10n: an error or `arakun update` output, for the CLI and the log
     let exe_dir = to.parent().ok_or("the binary has no folder")?;
     update_runtime(&x.join(name), exe_dir, &crate::platform::app_dir())?;
     std::fs::copy(&from, to).map_err(|e| format!("{}: {e}", to.display()))?;
@@ -855,16 +880,20 @@ fn update_runtime(root: &Path, exe_dir: &Path, app_dir: &Path) -> Result<(), Str
         RuntimeStep::Nothing => Ok(()),
         RuntimeStep::Install => install_runtime(&new_dir, &target).map_err(|e| {
             format!(
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 "could not install the browser runtime in {}: {e}",
                 target.display()
             )
         }),
         RuntimeStep::Mismatch => Err(format!(
+            // l10n: an error or `arakun update` output, for the CLI and the log
             "this release comes with a new version of the browser, which an update can't \
              install. Quit Arakun and install it again: {}",
             if cfg!(windows) {
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 "irm https://arakun.dev/install.ps1 | iex"
             } else {
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 "curl -fsSL https://arakun.dev/install | sh"
             }
         )),
@@ -928,6 +957,7 @@ fn verify(bin: &Path, tag: &str) -> Result<(), String> {
     let out = crate::platform::command(bin)
         .arg("--version")
         .output()
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .map_err(|e| format!("the new version does not start: {e}"))?;
     let said = String::from_utf8_lossy(&out.stdout);
     let want = format!("arakun {}", tag.trim_start_matches('v'));
@@ -935,6 +965,7 @@ fn verify(bin: &Path, tag: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
+            // l10n: an error or `arakun update` output, for the CLI and the log
             "the new version does not start here (it said {:?})",
             said.trim()
         ))
@@ -955,6 +986,7 @@ fn tar() -> std::process::Command {
 fn run(cmd: &mut std::process::Command) -> Result<(), String> {
     let out = cmd
         .output()
+        // l10n: an error or `arakun update` output, for the CLI and the log
         .map_err(|e| format!("could not run {:?}: {e}", cmd.get_program()))?;
     if out.status.success() {
         Ok(())
@@ -1012,9 +1044,11 @@ fn apply_locked() -> Result<Option<String>, String> {
     };
     let install = Install::here()?;
     // Until the swap is done: the channel read here is the one it installs for.
+    // l10n: an error or `arakun update` output, for the CLI and the log
     let _channel = channel_lock().map_err(|e| format!("could not lock the update channel: {e}"))?;
     let intact = installable(&tag, channel(), Version::current()) && install.staged_intact(&saved);
     if intact {
+        // l10n: an error or `arakun update` output, for the CLI and the log
         swap(&install).map_err(|e| format!("could not install Arakun {tag}: {e}"))?;
     } else {
         let _ = remove_any(&install.staged);
@@ -1022,6 +1056,7 @@ fn apply_locked() -> Result<Option<String>, String> {
     }
     saved.staged = None;
     saved.staged_sha256 = None;
+    // l10n: an error or `arakun update` output, for the CLI and the log
     save(&saved).map_err(|e| format!("could not save the update's state: {e}"))?;
     Ok(intact.then_some(tag))
 }
@@ -1097,6 +1132,7 @@ pub fn clean_up() {
     }
 }
 
+// l10n: an error or `arakun update` output, for the CLI and the log
 const USAGE: &str = "\
 arakun update                     download the latest release and install it
 arakun update --check             only say whether there is a newer release
@@ -1104,6 +1140,7 @@ arakun update --channel           say which channel this install follows
 arakun update --channel nightly   follow the nightly builds of main (they can break)
 arakun update --channel stable    follow the releases again";
 
+// l10n: an error or `arakun update` output, for the CLI and the log
 const NIGHTLY_WARNING: &str = "\
 Nightly builds are made from main every night, untested by hand. They can
 crash, lose a session or change how your data is stored, and going back to a
@@ -1113,6 +1150,7 @@ report what breaks, not for work you can't redo.";
 fn latest_what() -> &'static str {
     match channel() {
         Channel::Stable => "release",
+        // l10n: an error or `arakun update` output, for the CLI and the log
         Channel::Nightly => "build on the nightly channel",
     }
 }
@@ -1193,6 +1231,7 @@ pub fn cli(args: &[String]) -> i32 {
         "arakun: looking for a new {}",
         match channel() {
             Channel::Stable => "release",
+            // l10n: an error or `arakun update` output, for the CLI and the log
             Channel::Nightly => "nightly build",
         }
     );
@@ -1204,8 +1243,10 @@ pub fn cli(args: &[String]) -> i32 {
         Ok(Outcome::Staged(tag, _)) if crate::control::app_running() => {
             // Only Linux and macOS can start Arakun again by themselves.
             let now = if cfg!(unix) {
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 "arakun restart does that now"
             } else {
+                // l10n: an error or `arakun update` output, for the CLI and the log
                 "quit Arakun and open it again"
             };
             println!(

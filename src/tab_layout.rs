@@ -5,7 +5,10 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
+
+use crate::t;
 
 /// Where every session of every project is listed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,20 +84,20 @@ pub enum Sort {
 impl Sort {
     pub const ALL: [Sort; 3] = [Sort::Recent, Sort::Name, Sort::Manual];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Sort::Recent => "Recent",
-            Sort::Name => "Name",
-            Sort::Manual => "Manual",
+            Sort::Recent => t!("tab-layout-sort-recent"),
+            Sort::Name => t!("tab-layout-sort-name"),
+            Sort::Manual => t!("tab-layout-sort-manual"),
         }
     }
 
     /// What the order does, beside its name in the tree's menu.
-    pub fn hint(self) -> &'static str {
+    pub fn hint(self) -> SharedString {
         match self {
-            Sort::Recent => "Latest first",
-            Sort::Name => "A to Z",
-            Sort::Manual => "Drag to order",
+            Sort::Recent => t!("tab-layout-sort-recent-hint"),
+            Sort::Name => t!("tab-layout-sort-name-hint"),
+            Sort::Manual => t!("tab-layout-sort-manual-hint"),
         }
     }
 
@@ -131,19 +134,19 @@ pub enum Preset {
 impl Preset {
     pub const ALL: [Preset; 3] = [Preset::Focused, Preset::Classic, Preset::Everything];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Preset::Focused => "Focused",
-            Preset::Classic => "Classic",
-            Preset::Everything => "Everything",
+            Preset::Focused => t!("tab-layout-preset-focused"),
+            Preset::Classic => t!("tab-layout-preset-classic"),
+            Preset::Everything => t!("tab-layout-preset-everything"),
         }
     }
 
-    pub fn blurb(self) -> &'static str {
+    pub fn blurb(self) -> SharedString {
         match self {
-            Preset::Focused => "Sessions in the sidebar, pinned tabs in the bar",
-            Preset::Classic => "Every open tab in one row, as before",
-            Preset::Everything => "Every project open, every tab in the bar",
+            Preset::Focused => t!("tab-layout-preset-focused-blurb"),
+            Preset::Classic => t!("tab-layout-preset-classic-blurb"),
+            Preset::Everything => t!("tab-layout-preset-everything-blurb"),
         }
     }
 

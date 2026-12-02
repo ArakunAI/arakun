@@ -27,9 +27,12 @@ pub enum Answers {
 pub fn sender(props: &Map<String, Value>) -> String {
     match str_prop(props, "source") {
         Some("agent") => match str_prop(props, "agent") {
+            // l10n: the GitHub issue the team reads, in English
             Some(a) if !a.is_empty() => format!("{a} (agent in Arakun)"),
+            // l10n: the GitHub issue the team reads, in English
             _ => "An agent in Arakun".into(),
         },
+        // l10n: the GitHub issue the team reads, in English
         _ => "Arakun user".into(),
     }
 }
@@ -68,6 +71,7 @@ pub fn title(s: &Survey, props: &Map<String, Value>) -> String {
         }
         Some(line) => line.to_string(),
         None => format!(
+            // l10n: the GitHub issue the team reads, in English
             "{} from Arakun",
             capitalized(kind(props).unwrap_or("feedback"))
         ),
@@ -107,6 +111,7 @@ pub fn message(s: &Survey, props: &Map<String, Value>, copy: Answers) -> String 
         out.push_str(&format!("\n\n{}\n{answer}", label(&q.text)));
     }
     if let Some(e) = str_prop(props, "error_event") {
+        // l10n: the GitHub issue the team reads, in English
         out.push_str(&format!("\n\nError event:\n{e}"));
     }
     if out.len() > MAX_MESSAGE {
