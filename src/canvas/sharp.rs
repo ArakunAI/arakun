@@ -522,6 +522,7 @@ impl Sharp {
             }
         };
         format!(
+            // l10n: timings for `arakun canvas` and the benchmarks.
             "sharp tiles: {n} rendered, p50 {t50:.1} p90 {t90:.1} max {tmax:.1} ms a tile; {nr} recordings, p50 {r50:.0} ms; \
              cache {cached} tiles, {mb:.0} MB; hits {hits}, misses {misses}, cancelled {cancelled}",
             n = st.tiles,

@@ -117,6 +117,7 @@ pub fn encode<T: Serialize>(msg: &T) -> String {
 }
 
 pub fn decode<T: DeserializeOwned>(line: &str) -> Result<T, String> {
+    // l10n: a reply on the island's socket and the log.
     serde_json::from_str(line.trim_end()).map_err(|e| format!("bad message: {e}"))
 }
 

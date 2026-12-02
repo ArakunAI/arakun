@@ -39,6 +39,18 @@ const EXEMPT: &[&str] = &[
     "src/canvas/cli.rs",
     "src/canvas/cli/",
     "src/dev.rs",
+    // `arakun agent`: its commands and host, and the policy's verdicts, which
+    // the agent is told and the user approves with an English phrase.
+    "src/headless.rs",
+    "src/headless/policy.rs",
+    // What `arakun canvas` and its agent read: the canvas server's errors and
+    // the model that mirrors its checks, selectors, loaders, and the scene
+    // script's errors beside Rhai's own.
+    "src/canvas/client.rs",
+    "src/canvas/load.rs",
+    "src/canvas/model.rs",
+    "src/canvas/query.rs",
+    "src/canvas/scene_engine/script.rs",
     "src/doctor.rs",
     // `arakun page`: replies to the agent driving a tab, and the scripts it runs.
     "src/shell/pages.rs",
@@ -48,11 +60,14 @@ const EXEMPT: &[&str] = &[
     "core/src/github/prompts.rs",
     "core/src/linear/prompt.rs",
     "src/github/pr/prompts.rs",
+    "src/artifacts/ask.rs",
     // Other agents' protocols and other apps' hooks, in their words.
     "core/src/agent/native.rs",
     "core/src/agent/rpc.rs",
     "core/src/agent/workers_ai.rs",
     "src/island_host/external.rs",
+    // HTTP replies of the loopback server that serves artifacts to a browser.
+    "src/artifacts/server.rs",
     // What is wrong with a message in `locales/`, for the log and the tests.
     "core/src/l10n/message.rs",
     // Patterns that find secrets.
