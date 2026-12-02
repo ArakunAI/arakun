@@ -210,6 +210,8 @@ impl Shell {
         }
         self.panel.tab = tab;
         if tab == PanelTab::Session {
+            // Picked by hand, the tab belongs to the session in front now.
+            self.subagents.home = self.active_session_id();
             self.sync_subagent_tick(cx);
         }
         cx.notify();

@@ -3419,8 +3419,13 @@ impl Shell {
             return;
         }
         // Stepped aside on a tab that is not a session: the toggle shows the
-        // panel at its Sessions tab instead of flipping a panel nobody sees.
-        if self.panel.open && self.session_tab_elsewhere() {
+        // panel at its Sessions tab instead of flipping a panel nobody sees,
+        // open or closed, so one press is enough.
+        if self.session_tab_elsewhere() {
+            if !self.panel.open {
+                self.panel.open = true;
+                self.save(cx);
+            }
             self.set_panel_tab(PanelTab::Sessions, cx);
             return;
         }
