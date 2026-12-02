@@ -375,7 +375,7 @@ pub fn repo(dir: &Path) -> Option<(PathBuf, Option<String>)> {
         Ok(rel) => git.join(rel.trim()),
         Err(_) => git,
     };
-    let common = common.canonicalize().unwrap_or(common);
+    let common = crate::platform::canonicalize(&common).unwrap_or(common);
     // Only `<root>/.git` sits in its checkout. A bare repository's own folder,
     // or a submodule's under `.git/modules`, is the repository itself: its
     // parent holds other repositories too.
@@ -506,7 +506,7 @@ mod tests {
         std::fs::write(tree_git.join("HEAD"), "ref: refs/heads/fix\n").unwrap();
         std::fs::write(tree_git.join("commondir"), "../..\n").unwrap();
 
-        let root = main.canonicalize().unwrap();
+        let root = crate::platform::canonicalize(&main).unwrap();
         let origin = Some("git@github.com:o/app.git".to_string());
         assert_eq!(repo(&main), Some((root.clone(), origin.clone())));
         assert_eq!(repo(&tree), Some((root, origin)));
@@ -535,7 +535,10 @@ mod tests {
         .unwrap();
 
         // Not the folder the bare repository is in, which other ones share.
-        assert_eq!(repo(&tree), Some((bare.canonicalize().unwrap(), None)));
+        assert_eq!(
+            repo(&tree),
+            Some((crate::platform::canonicalize(&bare).unwrap(), None))
+        );
         for dir in ["repo-bare", "repo-bare-tree"] {
             let _ = std::fs::remove_dir_all(temp(dir));
         }

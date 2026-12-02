@@ -699,7 +699,7 @@ fn cli(args: Vec<String>) -> Cli {
             [source] if source.starts_with("http://") || source.starts_with("https://") => {
                 request("canvas", vec![source.clone()])
             }
-            [source] => match cwd.join(source).canonicalize() {
+            [source] => match crate::platform::canonicalize(cwd.join(source)) {
                 Ok(path) => request("canvas", vec![path.display().to_string()]),
                 Err(e) => return fail(&format!("{source}: {e}")),
             },

@@ -211,7 +211,7 @@ pub fn project_folders(cwd: &Path, also: &[PathBuf]) -> Vec<PathBuf> {
 /// its git folder, whose `commondir` leads to the main one), or `dir` itself
 /// outside a repository. As a real path, as Claude Code writes it.
 fn claude_project(dir: &Path) -> PathBuf {
-    let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let real = crate::platform::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     let Some(top) = real.ancestors().find(|a| a.join(".git").exists()) else {
         return real;
     };
@@ -219,7 +219,7 @@ fn claude_project(dir: &Path) -> PathBuf {
         let text = std::fs::read_to_string(top.join(".git")).ok()?;
         let gitdir = top.join(text.trim().strip_prefix("gitdir:")?.trim());
         let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
-        let common = std::fs::canonicalize(gitdir.join(common.trim())).ok()?;
+        let common = crate::platform::canonicalize(gitdir.join(common.trim())).ok()?;
         common.parent().map(Path::to_path_buf)
     })();
     main.unwrap_or_else(|| top.to_path_buf())
@@ -637,7 +637,7 @@ fn scope_of(file: &Path, home: &Path, cwd: &Path, name: &str) -> Option<Where> {
             }
         }
     }
-    let real = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let real = crate::platform::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
     for dir in real.ancestors().chain([home]) {
         let path = dir.join(".mcp.json");
         let mcp_json: Value = crate::durable::load_json(&path).unwrap_or(Value::Null);
@@ -657,23 +657,20 @@ fn scope_of(file: &Path, home: &Path, cwd: &Path, name: &str) -> Option<Where> {
 }
 
 /// The key of `cwd` among `~/.claude.json`'s projects: the one there, as
-/// [`claude_ext`] reads it, or the real path for a new one.
+/// [`claude_ext`] reads it, or the real path as Claude Code writes it for a new one.
 fn project_key(projects: &Map<String, Value>, cwd: &Path) -> String {
-    let plain = cwd.to_string_lossy().trim_end_matches('/').to_string();
-    if projects.contains_key(&plain) {
-        return plain;
-    }
-    match std::fs::canonicalize(cwd) {
-        Ok(real) => real.to_string_lossy().into_owned(),
-        Err(_) => plain,
-    }
+    let keys = super::claude_ext::project_keys(cwd);
+    keys.iter()
+        .find(|k| projects.contains_key(k.as_str()))
+        .cloned()
+        .unwrap_or_else(|| super::claude_ext::claude_key(cwd))
 }
 
 /// Edits a JSON file in place. One that doesn't parse is never written over,
 /// a symlink stays a link, and the last newline stays as it was. The file
 /// stays private: `~/.claude.json` holds keys.
 fn edit_json<T>(file: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
-    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let file = crate::platform::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let bytes =
         std::fs::read(&file).with_context(|| format!("could not read {}", file.display()))?;
     let mut doc: Value = serde_json::from_slice(&bytes)
@@ -868,7 +865,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
             // As Claude Code writes paths: real ones (`/private/var` on macOS).
-            let root = std::fs::canonicalize(&root).unwrap();
+            let root = crate::platform::canonicalize(&root).unwrap();
             let home = root.join("home");
             let repo = root.join("repo");
             std::fs::create_dir_all(home.join(".claude/plugins")).unwrap();
@@ -881,7 +878,7 @@ mod tests {
                     "last": {"command": "z"},
                 },
                 "projects": {
-                    repo.to_string_lossy(): {
+                    crate::agent::claude_ext::claude_form(&repo): {
                         "allowedTools": [],
                         "mcpServers": {"local-srv": {"command": "l"}},
                     },
@@ -946,7 +943,7 @@ mod tests {
         let f = Fixture::new("folder");
         let env = f.env();
         let before = f.config();
-        let key = f.repo.to_string_lossy().into_owned();
+        let key = crate::agent::claude_ext::claude_form(&f.repo);
 
         let r = env
             .apply(&server("user-srv", None), &f.repo, Reach::Folder, &[])
@@ -1086,7 +1083,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            f.state()["projects"][project.to_string_lossy().as_ref()][OFF],
+            f.state()["projects"][crate::agent::claude_ext::claude_key(&project).as_str()][OFF],
             json!(["davinci-resolve"])
         );
         // Everywhere would mean editing that shared file: refused, naming it.
@@ -1119,7 +1116,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            f.state()["projects"][f.repo.to_string_lossy().as_ref()][OFF],
+            f.state()["projects"][crate::agent::claude_ext::claude_form(&f.repo).as_str()][OFF],
             json!(["claude.ai Meetings"])
         );
         env.undo(&r.id).unwrap();
@@ -1141,9 +1138,9 @@ mod tests {
                 &[],
             )
             .unwrap();
-        let real = std::fs::canonicalize(&other).unwrap();
+        let key = crate::agent::claude_ext::claude_key(&other);
         assert_eq!(
-            f.state()["projects"][real.to_string_lossy().as_ref()][OFF],
+            f.state()["projects"][key.as_str()][OFF],
             json!(["plugin:linear:linear"])
         );
         env.undo(&r.id).unwrap();
@@ -1164,7 +1161,7 @@ mod tests {
         let s = f.state();
         assert!(s["mcpServers"]["user-srv"].is_null());
         assert!(
-            s["projects"][f.repo.to_string_lossy().as_ref()]["mcpServers"]["local-srv"].is_null()
+            s["projects"][crate::agent::claude_ext::claude_form(&f.repo).as_str()]["mcpServers"]["local-srv"].is_null()
         );
         // Undo survives a restart: a new Env reads the record from disk.
         let restarted = f.env();
