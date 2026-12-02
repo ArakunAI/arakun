@@ -488,7 +488,7 @@ impl Composer {
             div()
                 .relative()
                 .text_color(theme::text_faint())
-                .child(PLACEHOLDER)
+                .child(PLACEHOLDER.get())
                 .into_any_element()
         } else {
             let sel = draft.selection();

@@ -5,7 +5,11 @@
 
 use std::path::PathBuf;
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
+
+use crate::l10n::Text;
+use crate::t;
 
 /// A view the rail can link to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -104,7 +108,10 @@ impl View {
         View::OPTIONAL.contains(&self)
     }
 
-    pub fn label(self) -> &'static str {
+    /// The tab's English name, which never changes with the language: pins
+    /// and palette rows keep it to find the tab again.
+    // Until shell/palette.rs keys its rows and pins with it; then drop this.
+    pub fn id(self) -> &'static str {
         match self {
             View::Inbox => "Inbox",
             #[cfg(feature = "coderlabs")]
@@ -133,6 +140,39 @@ impl View {
             View::Teams => "Team",
             #[cfg(feature = "team")]
             View::Team => "Team",
+        }
+    }
+
+    /// The tab's name. Names of other products stay as they are.
+    pub fn label(self) -> SharedString {
+        match self {
+            View::Inbox => t!("sidebar-view-inbox"),
+            #[cfg(feature = "coderlabs")]
+            View::Tasks => "Tasks".into(),
+            View::Runs => t!("sidebar-view-runs"),
+            View::Branches => t!("sidebar-view-branches"),
+            View::GitHub => "GitHub".into(),
+            View::Notes => t!("sidebar-view-notes"),
+            View::Memory => t!("sidebar-view-memory"),
+            View::Usage => t!("sidebar-view-usage"),
+            View::Marketplace => t!("sidebar-view-marketplace"),
+            #[cfg(feature = "cloudflare")]
+            View::Cloudflare => "Cloudflare".into(),
+            #[cfg(feature = "posthog")]
+            View::PostHog => "PostHog".into(),
+            View::Linear => "Linear".into(),
+            View::Doop => "Doop".into(),
+            #[cfg(feature = "coderlabs")]
+            View::Site => "arakun.dev".into(),
+            View::Artifacts => t!("sidebar-view-artifacts"),
+            #[cfg(feature = "canvas")]
+            View::Canvas => t!("sidebar-view-canvas"),
+            View::Phone => t!("sidebar-view-phone"),
+            View::Servers => t!("sidebar-view-computers"),
+            View::Automations => t!("sidebar-view-automations"),
+            View::Teams => t!("sidebar-view-team"),
+            #[cfg(feature = "team")]
+            View::Team => "Team".into(),
         }
     }
 
@@ -169,35 +209,35 @@ impl View {
     }
 
     /// One line on what the view is, for the Marketplace.
-    pub fn blurb(self) -> &'static str {
+    pub fn blurb(self) -> SharedString {
         match self {
-            View::Inbox => "Sessions waiting for you, and past notices",
+            View::Inbox => t!("sidebar-view-inbox-blurb"),
             #[cfg(feature = "coderlabs")]
-            View::Tasks => "Your task list",
-            View::Runs => "CI runs and their logs",
-            View::Branches => "Every branch and its PR",
-            View::GitHub => "Your review queue on GitHub",
-            View::Notes => "Project notes",
-            View::Memory => "What agents remember here",
-            View::Usage => "Plan limits and spend",
-            View::Marketplace => "Plugins, MCP servers and skills",
+            View::Tasks => "Your task list".into(), // l10n: the private coderlabs feature stays English
+            View::Runs => t!("sidebar-view-runs-blurb"),
+            View::Branches => t!("sidebar-view-branches-blurb"),
+            View::GitHub => t!("sidebar-view-github-blurb"),
+            View::Notes => t!("sidebar-view-notes-blurb"),
+            View::Memory => t!("sidebar-view-memory-blurb"),
+            View::Usage => t!("sidebar-view-usage-blurb"),
+            View::Marketplace => t!("sidebar-view-marketplace-blurb"),
             #[cfg(feature = "cloudflare")]
-            View::Cloudflare => "Workers, tunnels and DNS",
+            View::Cloudflare => t!("sidebar-view-cloudflare-blurb"),
             #[cfg(feature = "posthog")]
-            View::PostHog => "Product analytics for each repo",
-            View::Linear => "Your Linear issues",
-            View::Doop => "Design canvases and their frames",
+            View::PostHog => t!("sidebar-view-posthog-blurb"),
+            View::Linear => t!("sidebar-view-linear-blurb"),
+            View::Doop => t!("sidebar-view-doop-blurb"),
             #[cfg(feature = "coderlabs")]
-            View::Site => "Your arakun.dev account",
-            View::Artifacts => "Pages an agent made for you: to look at, keep and share",
+            View::Site => "Your arakun.dev account".into(), // l10n: the private coderlabs feature stays English
+            View::Artifacts => t!("sidebar-view-artifacts-blurb"),
             #[cfg(feature = "canvas")]
-            View::Canvas => "Design frames, drawn natively",
-            View::Phone => "Arakun on your phone",
-            View::Servers => "This computer and your servers",
-            View::Automations => "Scheduled agent runs",
-            View::Teams => "Your team in Arakun",
+            View::Canvas => t!("sidebar-view-canvas-blurb"),
+            View::Phone => t!("sidebar-view-phone-blurb"),
+            View::Servers => t!("sidebar-view-computers-blurb"),
+            View::Automations => t!("sidebar-view-automations-blurb"),
+            View::Teams => t!("sidebar-view-team-blurb"),
             #[cfg(feature = "team")]
-            View::Team => "What the team finds, kept to read",
+            View::Team => "What the team finds, kept to read".into(), // l10n: the private team feature stays English
         }
     }
 }
@@ -437,21 +477,22 @@ impl Piece {
 
     pub fn label(&self) -> String {
         match self {
-            Piece::Search => "Search".into(),
-            Piece::Sessions => "Sessions".into(),
-            Piece::NewSession => "New session".into(),
-            Piece::View { view } => view.label().into(),
-            Piece::Projects { .. } => "Projects".into(),
-            Piece::Active => "Active".into(),
-            Piece::User => "User".into(),
-            Piece::Usage { line: false } => "Usage card".into(),
-            Piece::Usage { line: true } => "Usage line".into(),
-            Piece::MoreViews => "More views".into(),
-            Piece::Help => "Help".into(),
-            Piece::Running => "Running".into(),
-            Piece::Settings => "Settings".into(),
-            Piece::Mascot => "Mascot".into(),
+            Piece::Search => t!("sidebar-piece-search"),
+            Piece::Sessions => t!("sidebar-piece-sessions"),
+            Piece::NewSession => t!("sidebar-piece-new-session"),
+            Piece::View { view } => view.label(),
+            Piece::Projects { .. } => t!("sidebar-piece-projects"),
+            Piece::Active => t!("sidebar-piece-active"),
+            Piece::User => t!("sidebar-piece-user"),
+            Piece::Usage { line: false } => t!("sidebar-piece-usage-card"),
+            Piece::Usage { line: true } => t!("sidebar-piece-usage-line"),
+            Piece::MoreViews => t!("sidebar-piece-more-views"),
+            Piece::Help => t!("sidebar-piece-help"),
+            Piece::Running => t!("sidebar-piece-running"),
+            Piece::Settings => t!("sidebar-piece-settings"),
+            Piece::Mascot => t!("sidebar-piece-mascot"),
         }
+        .to_string()
     }
 
     pub fn icon(&self) -> &'static str {
@@ -598,6 +639,29 @@ impl Section {
     }
 }
 
+/// A segment's title as drawn. Saved titles stay English, so a layout still
+/// matches its preset after the language changes; the presets' titles are
+/// translated here, and one the person typed shows as typed.
+// Until the rail and Arrange draw titles with it; then drop this.
+pub fn shown_title(saved: &str) -> SharedString {
+    preset_title(saved).map_or_else(|| SharedString::from(saved.to_string()), Text::get)
+}
+
+/// The text of a title a preset saves, by its English.
+fn preset_title(saved: &str) -> Option<Text> {
+    Some(match saved {
+        "Top" => Text::Key("sidebar-segment-top"),
+        "Account" => Text::Key("sidebar-segment-account"),
+        "Active" => Text::Key("sidebar-segment-active"),
+        "Projects" => Text::Key("sidebar-segment-projects"),
+        "Views" => Text::Key("sidebar-segment-views"),
+        "Strip" => Text::Key("sidebar-segment-strip"),
+        "Sessions" => Text::Key("sidebar-segment-sessions"),
+        "New" => Text::Key("sidebar-segment-new"),
+        _ => return None,
+    })
+}
+
 /// An item's place: its segment, and its index in it.
 pub type Path = (usize, usize);
 
@@ -616,19 +680,19 @@ pub enum Preset {
 impl Preset {
     pub const ALL: [Preset; 3] = [Preset::NeedsYou, Preset::Switcher, Preset::ViewStrip];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Preset::NeedsYou => "Needs you first",
-            Preset::Switcher => "Switcher",
-            Preset::ViewStrip => "View strip",
+            Preset::NeedsYou => t!("sidebar-preset-needs-you"),
+            Preset::Switcher => t!("sidebar-preset-switcher"),
+            Preset::ViewStrip => t!("sidebar-preset-view-strip"),
         }
     }
 
-    pub fn blurb(self) -> &'static str {
+    pub fn blurb(self) -> SharedString {
         match self {
-            Preset::NeedsYou => "Sessions that need you on top, then every project, views by name",
-            Preset::Switcher => "One project at a time, its environments, views by name",
-            Preset::ViewStrip => "Views as tiles in a strip, the sessions beside them",
+            Preset::NeedsYou => t!("sidebar-preset-needs-you-blurb"),
+            Preset::Switcher => t!("sidebar-preset-switcher-blurb"),
+            Preset::ViewStrip => t!("sidebar-preset-view-strip-blurb"),
         }
     }
 
@@ -1085,7 +1149,7 @@ impl Sidebar {
 
     fn load_from(path: &std::path::Path) -> Self {
         crate::stored::load_with(path, |b| {
-            Self::parse(b).ok_or_else(|| "not a sidebar layout".to_string())
+            Self::parse(b).ok_or_else(|| "not a sidebar layout".to_string()) // l10n: logged
         })
         .unwrap_or_default()
     }
@@ -1096,7 +1160,7 @@ impl Sidebar {
 
     fn save_to(&self, path: &std::path::Path) {
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
-            crate::stored::write_soon(path, bytes, "could not save the sidebar");
+            crate::stored::write_soon(path, bytes, "could not save the sidebar"); // l10n: logged
         }
     }
 
@@ -1477,7 +1541,7 @@ impl OptionalTabs {
 
     fn load_from(path: &std::path::Path, layout: &Sidebar, used_before: bool) -> Self {
         let saved = crate::stored::load_with(path, |b| {
-            Self::parse(b).ok_or_else(|| "not a list of tabs".to_string())
+            Self::parse(b).ok_or_else(|| "not a list of tabs".to_string()) // l10n: logged
         });
         if let Some(saved) = saved {
             return saved;
@@ -1493,7 +1557,7 @@ impl OptionalTabs {
 
     fn save_to(&self, path: &std::path::Path) {
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
-            crate::stored::write_soon(path, bytes, "could not save the tabs");
+            crate::stored::write_soon(path, bytes, "could not save the tabs"); // l10n: logged
         }
     }
 
@@ -2341,5 +2405,18 @@ mod tests {
         assert_eq!(a.mode, Mode::List);
         assert_eq!(b.mode, Mode::Strip);
         assert_eq!(b.items.len(), 2);
+    }
+
+    #[test]
+    fn a_preset_title_is_translated_and_a_typed_one_shows_as_typed() {
+        assert_eq!(shown_title("Projects"), "Projects");
+        assert_eq!(shown_title("My tools"), "My tools");
+        assert!(preset_title("My tools").is_none());
+        // Every title a preset saves has its text.
+        for p in Preset::ALL {
+            for sec in p.layout().sections {
+                assert!(preset_title(&sec.title).is_some(), "{}", sec.title);
+            }
+        }
     }
 }

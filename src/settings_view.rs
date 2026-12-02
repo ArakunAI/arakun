@@ -1539,7 +1539,7 @@ impl SettingsDialog {
             .map(|view| {
                 let on = self.views_on.contains(&view);
                 let row = toggle_row(
-                    SharedString::from(format!("{key}-{}", view.label())),
+                    SharedString::from(format!("{key}-{}", view.id())),
                     view.label(),
                     view.blurb(),
                     on,

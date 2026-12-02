@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::t;
+
 /// What a rule waits for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -43,11 +45,19 @@ pub enum Trigger {
 impl Trigger {
     pub fn describe(&self) -> String {
         match self {
-            Trigger::PrChecksPass { number, .. } => format!("#{number} checks pass"),
-            Trigger::PrMerged { number, .. } => format!("#{number} is merged"),
-            Trigger::CiFailed { branch, .. } => format!("CI fails on {branch}"),
-            Trigger::SessionFinished { title, .. } => format!("“{title}” finishes"),
-            Trigger::At { at } => format!("At {}", clock(*at)),
+            Trigger::PrChecksPass { number, .. } => {
+                t!("palette-rule-trigger-checks-pass", number = *number).to_string()
+            }
+            Trigger::PrMerged { number, .. } => {
+                t!("palette-rule-trigger-merged", number = *number).to_string()
+            }
+            Trigger::CiFailed { branch, .. } => {
+                t!("palette-rule-trigger-ci-failed", branch = branch.as_str()).to_string()
+            }
+            Trigger::SessionFinished { title, .. } => {
+                t!("palette-rule-trigger-session", title = title.as_str()).to_string()
+            }
+            Trigger::At { at } => t!("palette-rule-trigger-at", time = clock(*at)).to_string(),
         }
     }
 
@@ -95,13 +105,17 @@ impl Step {
     pub fn describe(&self) -> String {
         match self {
             Step::Merge { method } => match method.as_str() {
-                "merge" => "Merge".into(),
-                "rebase" => "Rebase and merge".into(),
-                _ => "Squash and merge".into(),
+                "merge" => t!("palette-rule-step-merge").to_string(),
+                "rebase" => t!("palette-rule-step-rebase").to_string(),
+                _ => t!("palette-rule-step-squash").to_string(),
             },
-            Step::Notify { .. } => "Notify on the island".into(),
-            Step::Run { command } => format!("Run `{command}`"),
-            Step::Agent { prompt } => format!("Ask an agent: {prompt}"),
+            Step::Notify { .. } => t!("palette-rule-step-notify").to_string(),
+            Step::Run { command } => {
+                t!("palette-rule-step-run", command = command.as_str()).to_string()
+            }
+            Step::Agent { prompt } => {
+                t!("palette-rule-step-agent", prompt = prompt.as_str()).to_string()
+            }
         }
     }
 
@@ -219,11 +233,21 @@ pub fn check(rule: &mut Rule, facts: &Facts, now: u64) -> Outcome {
     let merges = rule.steps.iter().any(|s| matches!(s, Step::Merge { .. }));
     let outcome = match &rule.trigger {
         Trigger::PrChecksPass { repo, number } => match facts.pull(repo, *number) {
-            None => Outcome::Wait(format!("Waiting for #{number} to load")),
-            Some(p) if p.merged => Outcome::Wait(format!("#{number} is already merged")),
-            Some(p) if !p.open => Outcome::Wait(format!("#{number} is closed")),
-            Some(p) if p.checks == "failed" => Outcome::Wait("Checks failed".into()),
-            Some(p) if p.checks != "passed" => Outcome::Wait("Waiting for checks".into()),
+            None => {
+                Outcome::Wait(t!("palette-rule-wait-pull-loading", number = *number).to_string())
+            }
+            Some(p) if p.merged => {
+                Outcome::Wait(t!("palette-rule-wait-already-merged", number = *number).to_string())
+            }
+            Some(p) if !p.open => {
+                Outcome::Wait(t!("palette-rule-wait-closed", number = *number).to_string())
+            }
+            Some(p) if p.checks == "failed" => {
+                Outcome::Wait(t!("palette-rule-wait-checks-failed").to_string())
+            }
+            Some(p) if p.checks != "passed" => {
+                Outcome::Wait(t!("palette-rule-wait-checks").to_string())
+            }
             Some(p) if merges => match merge_blocker(p) {
                 Some(why) => Outcome::Wait(why),
                 None => Outcome::Fire,
@@ -232,14 +256,14 @@ pub fn check(rule: &mut Rule, facts: &Facts, now: u64) -> Outcome {
         },
         Trigger::PrMerged { number, repo } => match facts.pull(repo, *number) {
             Some(p) if p.merged => Outcome::Fire,
-            _ => Outcome::Wait(format!("Waiting for #{number} to merge")),
+            _ => Outcome::Wait(t!("palette-rule-wait-merge", number = *number).to_string()),
         },
         Trigger::CiFailed {
             project: None,
             branch,
-        } => Outcome::Wait(format!(
-            "No project was saved with it; add it again to watch {branch}"
-        )),
+        } => {
+            Outcome::Wait(t!("palette-rule-wait-no-project", branch = branch.as_str()).to_string())
+        }
         Trigger::CiFailed {
             project: Some(project),
             branch,
@@ -251,20 +275,22 @@ pub fn check(rule: &mut Rule, facts: &Facts, now: u64) -> Outcome {
             if failed {
                 Outcome::Fire
             } else {
-                Outcome::Wait(format!("Watching CI on {branch}"))
+                Outcome::Wait(t!("palette-rule-wait-ci", branch = branch.as_str()).to_string())
             }
         }
         Trigger::SessionFinished { id, .. } => match facts.sessions.iter().find(|(s, _)| s == id) {
             Some((_, true)) => {
                 rule.seen_busy = true;
-                Outcome::Wait("Session is working".into())
+                Outcome::Wait(t!("palette-rule-wait-session-working").to_string())
             }
             Some((_, false)) if rule.seen_busy => Outcome::Fire,
-            Some((_, false)) => Outcome::Wait("Waiting for the session to start".into()),
-            None => Outcome::Wait("Session not found".into()),
+            Some((_, false)) => Outcome::Wait(t!("palette-rule-wait-session-start").to_string()),
+            None => Outcome::Wait(t!("palette-rule-wait-session-missing").to_string()),
         },
         Trigger::At { at } if now >= *at => Outcome::Fire,
-        Trigger::At { at } => Outcome::Wait(format!("Rings at {}", clock(*at))),
+        Trigger::At { at } => {
+            Outcome::Wait(t!("palette-rule-wait-rings", time = clock(*at)).to_string())
+        }
     };
     if let Outcome::Wait(note) = &outcome {
         rule.note = note.clone();
@@ -275,14 +301,14 @@ pub fn check(rule: &mut Rule, facts: &Facts, now: u64) -> Outcome {
 /// Why a pull request can't be merged yet, if it can't.
 pub fn merge_blocker(p: &PullFacts) -> Option<String> {
     if p.mergeable == "CONFLICTING" {
-        return Some("Conflicts with the base branch".into());
+        return Some(t!("palette-rule-blocker-conflicts").to_string());
     }
     match p.review.as_str() {
         "REVIEW_REQUIRED" => Some(match p.reviewers.first() {
-            Some(who) => format!("Needs {who}'s approval"),
-            None => "Needs an approval".into(),
+            Some(who) => t!("palette-rule-blocker-review-from", name = who.as_str()).to_string(),
+            None => t!("palette-rule-blocker-review").to_string(),
         }),
-        "CHANGES_REQUESTED" => Some("Changes were requested".into()),
+        "CHANGES_REQUESTED" => Some(t!("palette-rule-blocker-changes").to_string()),
         _ => None,
     }
 }
@@ -318,11 +344,11 @@ pub fn parse(text: &str, repo: Option<&str>, sessions: &[(String, String)]) -> O
         && has_any(
             &t,
             &[
-                "checks pass",
-                "checks are green",
-                "is green",
-                "goes green",
-                "ci passes",
+                "checks pass",      // l10n: matches what is typed
+                "checks are green", // l10n: matches what is typed
+                "is green",         // l10n: matches what is typed
+                "goes green",       // l10n: matches what is typed
+                "ci passes",        // l10n: matches what is typed
             ],
         ) {
         Trigger::PrChecksPass {
@@ -330,6 +356,7 @@ pub fn parse(text: &str, repo: Option<&str>, sessions: &[(String, String)]) -> O
             number: n,
         }
     } else if let (Some(n), Some(repo)) = (number, repo)
+        // l10n: matches what is typed
         && has_any(&t, &["is merged", "gets merged", "merges"])
     {
         Trigger::PrMerged {
@@ -344,6 +371,7 @@ pub fn parse(text: &str, repo: Option<&str>, sessions: &[(String, String)]) -> O
             branch,
             project: None,
         }
+        // l10n: matches what is typed
     } else if has_any(&t, &["finishes", "is done", "finish"]) {
         let (id, title) = sessions
             .iter()
@@ -357,7 +385,7 @@ pub fn parse(text: &str, repo: Option<&str>, sessions: &[(String, String)]) -> O
         return None;
     };
     let mut steps = Vec::new();
-    let merge_words = ["merge it", "merge #", "squash"];
+    let merge_words = ["merge it", "merge #", "squash"]; // l10n: matches what is typed
     if trigger.pull().is_some()
         && matches!(trigger, Trigger::PrChecksPass { .. })
         && (has_any(&t, &merge_words) || t.starts_with("merge"))
@@ -376,10 +404,11 @@ pub fn parse(text: &str, repo: Option<&str>, sessions: &[(String, String)]) -> O
     if let Some(cmd) = between(text, '`') {
         steps.push(Step::Run { command: cmd });
     }
+    // l10n: matches what is typed
     if let Some(prompt) = after_any(text, &["ask an agent to ", "have an agent "]) {
         steps.push(Step::Agent { prompt });
     }
-    let notify = has_any(&t, &["notify me", "tell me", "let me know", "ping me"]);
+    let notify = has_any(&t, &["notify me", "tell me", "let me know", "ping me"]); // l10n: matches what is typed
     if notify || steps.is_empty() {
         steps.push(Step::Notify {
             text: notice_text(&trigger),
@@ -401,7 +430,7 @@ pub fn sounds_like_rule(text: &str) -> bool {
     }
     let t = text.to_lowercase();
     t.split_whitespace().count() >= 4
-        && has_any(&t, &["when ", "once ", "after ", "as soon as"])
+        && has_any(&t, &["when ", "once ", "after ", "as soon as"]) // l10n: matches what is typed
         && !text.trim_end().ends_with('?')
 }
 
@@ -418,8 +447,10 @@ pub fn workdir(rule: &Rule, exists: impl Fn(&Path) -> bool) -> Result<Option<Pat
     }
     match &rule.dir {
         Some(d) if exists(d) => Ok(Some(d.clone())),
-        Some(d) => Err(format!("folder is gone: {}", d.display())),
-        None => Err("no folder was saved with it".into()),
+        Some(d) => {
+            Err(t!("palette-rule-folder-gone", folder = d.display().to_string()).to_string())
+        }
+        None => Err(t!("palette-rule-no-folder").to_string()),
     }
 }
 
@@ -431,11 +462,19 @@ pub fn pr_number(text: &str) -> Option<u64> {
 
 fn notice_text(trigger: &Trigger) -> String {
     match trigger {
-        Trigger::PrChecksPass { number, .. } => format!("#{number}: checks passed"),
-        Trigger::PrMerged { number, .. } => format!("#{number} was merged"),
-        Trigger::CiFailed { branch, .. } => format!("CI failed on {branch}"),
-        Trigger::SessionFinished { title, .. } => format!("“{title}” finished"),
-        Trigger::At { .. } => "Reminder".into(),
+        Trigger::PrChecksPass { number, .. } => {
+            t!("palette-rule-notice-checks-passed", number = *number).to_string()
+        }
+        Trigger::PrMerged { number, .. } => {
+            t!("palette-rule-notice-merged", number = *number).to_string()
+        }
+        Trigger::CiFailed { branch, .. } => {
+            t!("palette-rule-notice-ci-failed", branch = branch.as_str()).to_string()
+        }
+        Trigger::SessionFinished { title, .. } => {
+            t!("palette-rule-notice-session", title = title.as_str()).to_string()
+        }
+        Trigger::At { .. } => t!("palette-rule-reminder").to_string(),
     }
 }
 
@@ -443,14 +482,26 @@ fn notice_text(trigger: &Trigger) -> String {
 pub fn title_for(trigger: &Trigger, steps: &[Step]) -> String {
     let merges = steps.iter().any(|s| matches!(s, Step::Merge { .. }));
     match trigger {
-        Trigger::PrChecksPass { number, .. } if merges => format!("Merge #{number} when green"),
-        Trigger::PrChecksPass { number, .. } => format!("When #{number} is green"),
-        Trigger::PrMerged { number, .. } => format!("When #{number} merges"),
-        Trigger::CiFailed { branch, .. } => format!("When CI fails on {branch}"),
-        Trigger::SessionFinished { title, .. } => format!("When “{title}” finishes"),
+        Trigger::PrChecksPass { number, .. } if merges => {
+            t!("palette-rule-title-merge-when-green", number = *number).to_string()
+        }
+        Trigger::PrChecksPass { number, .. } => {
+            t!("palette-rule-title-when-green", number = *number).to_string()
+        }
+        Trigger::PrMerged { number, .. } => {
+            t!("palette-rule-title-when-merged", number = *number).to_string()
+        }
+        Trigger::CiFailed { branch, .. } => {
+            t!("palette-rule-title-when-ci-fails", branch = branch.as_str()).to_string()
+        }
+        Trigger::SessionFinished { title, .. } => {
+            t!("palette-rule-title-when-session", title = title.as_str()).to_string()
+        }
         Trigger::At { .. } => match steps.first() {
-            Some(Step::Notify { text }) => format!("Reminder: {text}"),
-            _ => "Reminder".into(),
+            Some(Step::Notify { text }) => {
+                t!("palette-rule-title-reminder", text = text.as_str()).to_string()
+            }
+            _ => t!("palette-rule-reminder").to_string(),
         },
     }
 }
@@ -470,8 +521,8 @@ fn clock_with(at: u64, c: &Clock) -> String {
     };
     match day(&t) - day(&n) {
         0 => hm,
-        1 => format!("tomorrow {hm}"),
-        -1 => format!("yesterday {hm}"),
+        1 => t!("palette-rule-clock-tomorrow", time = hm).to_string(),
+        -1 => t!("palette-rule-clock-yesterday", time = hm).to_string(),
         _ => format!("{:02}/{:02} {hm}", t.day, t.month + 1),
     }
 }
@@ -491,9 +542,9 @@ pub fn reminder_title(at: u64, now: u64) -> String {
 
 fn reminder_title_with(at: u64, c: &Clock) -> String {
     if c.now.saturating_sub(at) >= LATE {
-        format!("Reminder (missed at {})", clock_with(at, c))
+        t!("palette-rule-reminder-missed", time = clock_with(at, c)).to_string()
     } else {
-        "Reminder".into()
+        t!("palette-rule-reminder").to_string()
     }
 }
 
@@ -517,7 +568,7 @@ impl Clock {
 }
 
 /// Words that ask for a reminder or a timer, matched as whole words.
-const REMIND_WORDS: &[&str] = &["remind me", "reminder", "timer", "alarm"];
+const REMIND_WORDS: &[&str] = &["remind me", "reminder", "timer", "alarm"]; // l10n: matches what is typed
 
 /// Words that ask for a timer, which may give its length bare: "timer 10 min".
 const TIMER_WORDS: &[&str] = &["timer"];
@@ -583,7 +634,7 @@ pub fn parse_reminder(text: &str, clock: &Clock) -> Option<Draft> {
     kept.push_str(&text[from..]);
     let what = what_to_remember(&kept);
     let text = if what.is_empty() {
-        "Time's up".to_string()
+        t!("palette-rule-times-up").to_string()
     } else {
         what
     };
@@ -612,7 +663,7 @@ pub fn timeless_reminder(text: &str) -> Option<String> {
 
 /// The sentence without its asking words: what the person wants to remember.
 fn what_to_remember(text: &str) -> String {
-    const ASKING: &[&str] = &["set a", "set an", "make a"];
+    const ASKING: &[&str] = &["set a", "set an", "make a"]; // l10n: matches what is typed
     const LEADS: &[&str] = &["to", "about", "of", "for"];
     let mut kept: Vec<&str> = text.split_whitespace().collect();
     for phrase in REMIND_WORDS.iter().chain(ASKING) {
@@ -647,6 +698,7 @@ fn word_start(t: &str, i: usize) -> bool {
 
 /// "20 min", "2 hours", "half an hour" at the start of `after`: minutes and bytes used.
 fn duration(after: &str) -> Option<(f64, usize)> {
+    // l10n: matches what is typed
     for (words, minutes) in [("half an hour", 30.0), ("an hour", 60.0)] {
         if after.starts_with(words) && !word_start_after(after, words.len()) {
             return Some((minutes, words.len()));
@@ -971,15 +1023,15 @@ pub fn from_json(
     sessions: &[(String, String)],
 ) -> Result<Draft, String> {
     if v["understood"] != json!(true) {
-        return Err("not an automation".into());
+        return Err(t!("palette-rule-error-not-automation").to_string());
     }
     let tr = &v["trigger"];
     let number = tr["number"].as_u64().filter(|n| *n > 0);
     let trigger = match tr["type"].as_str().unwrap_or("") {
         kind @ ("pr_checks_pass" | "pr_merged") => {
-            let n = number.ok_or("a pull request trigger needs its number")?;
+            let n = number.ok_or_else(|| t!("palette-rule-error-pull-number").to_string())?;
             let repo = repo
-                .ok_or("this project has no GitHub repository")?
+                .ok_or_else(|| t!("palette-rule-error-no-repo").to_string())?
                 .to_string();
             if kind == "pr_merged" {
                 Trigger::PrMerged { repo, number: n }
@@ -990,7 +1042,7 @@ pub fn from_json(
         "ci_failed" => {
             let b = tr["branch"].as_str().unwrap_or("").trim();
             if b.is_empty() || b.contains(char::is_whitespace) {
-                return Err("a CI trigger needs a branch".into());
+                return Err(t!("palette-rule-error-ci-branch").to_string());
             }
             Trigger::CiFailed {
                 branch: b.to_string(),
@@ -1004,7 +1056,7 @@ pub fn from_json(
                 .find(|(id, title)| {
                     !want.is_empty() && (id.to_lowercase() == want || title.to_lowercase() == want)
                 })
-                .ok_or("no session by that name")?;
+                .ok_or_else(|| t!("palette-rule-error-no-session").to_string())?;
             Trigger::SessionFinished {
                 id: id.clone(),
                 title: title.clone(),
@@ -1014,20 +1066,29 @@ pub fn from_json(
             let m = tr["minutes"]
                 .as_u64()
                 .filter(|m| *m > 0 && *m <= 60 * 24 * 30)
-                .ok_or("a reminder needs minutes from now")?;
+                .ok_or_else(|| t!("palette-rule-error-reminder-minutes").to_string())?;
             Trigger::At {
                 at: crate::memory::now() + m * 60,
             }
         }
-        other => return Err(format!("unknown trigger {other:?}")),
+        other => {
+            return Err(t!(
+                "palette-rule-error-unknown-trigger",
+                kind = format!("{other:?}")
+            )
+            .to_string());
+        }
     };
     let mut steps = Vec::new();
-    for s in v["steps"].as_array().ok_or("steps must be a list")? {
+    let list = v["steps"]
+        .as_array()
+        .ok_or_else(|| t!("palette-rule-error-steps-list").to_string())?;
+    for s in list {
         let text = s["text"].as_str().unwrap_or("").trim().to_string();
         steps.push(match s["type"].as_str().unwrap_or("") {
             "merge" => {
                 if !matches!(trigger, Trigger::PrChecksPass { .. }) {
-                    return Err("only a checks-pass rule can merge".into());
+                    return Err(t!("palette-rule-error-merge-needs-checks").to_string());
                 }
                 let method = match text.as_str() {
                     "merge" | "rebase" => text,
@@ -1044,11 +1105,15 @@ pub fn from_json(
             },
             "run" if !text.is_empty() => Step::Run { command: text },
             "agent" if !text.is_empty() => Step::Agent { prompt: text },
-            other => return Err(format!("bad step {other:?}")),
+            other => {
+                return Err(
+                    t!("palette-rule-error-bad-step", kind = format!("{other:?}")).to_string(),
+                );
+            }
         });
     }
     if steps.is_empty() || steps.len() > 4 {
-        return Err("a rule needs one to four steps".into());
+        return Err(t!("palette-rule-error-step-count").to_string());
     }
     let hours = v["hours"]
         .as_u64()
@@ -1161,7 +1226,7 @@ impl Rules {
     fn interrupted(&mut self) {
         for r in &mut self.items {
             if r.state == State::Running {
-                let why = "Arakun closed before its steps finished".to_string();
+                let why = t!("palette-rule-interrupted").to_string();
                 r.note = why.clone();
                 r.state = State::Failed(why);
             }

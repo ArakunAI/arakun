@@ -1,6 +1,7 @@
 //! What → offers on a row: the actions of its kind, each with a letter.
 
 use super::item::{Item, Kind, Preview, Target};
+use crate::l10n::Text;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
@@ -10,16 +11,16 @@ pub enum Do {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
-    pub label: String,
+    pub label: Text,
     pub icon: &'static str,
     /// The letter that picks it while the menu is open.
     pub key: char,
     pub what: Do,
 }
 
-fn a(label: impl Into<String>, icon: &'static str, key: char, what: Do) -> Action {
+fn a(label: Text, icon: &'static str, key: char, what: Do) -> Action {
     Action {
-        label: label.into(),
+        label,
         icon,
         key,
         what,
@@ -29,12 +30,12 @@ fn a(label: impl Into<String>, icon: &'static str, key: char, what: Do) -> Actio
 /// The actions for `item`, the default (what Enter does) first. `pinned`
 /// says whether it is pinned now; `read_only` hides GitHub writes.
 pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
-    let open = |label: &str, icon| a(label, icon, 'o', Do::Go(item.target.clone()));
+    let open = |label, icon| a(label, icon, 'o', Do::Go(item.target.clone()));
     let mut out = Vec::new();
     match (&item.kind, &item.target) {
         (Kind::Run, Target::Run { root, id }) => {
             out.push(a(
-                "Fix with agent",
+                Text::Key("palette-action-fix-with-agent"),
                 "sparkles",
                 'f',
                 Do::Go(Target::FixRun {
@@ -42,10 +43,10 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
                     id: *id,
                 }),
             ));
-            out.push(open("Open in Runs", "activity01"));
+            out.push(open(Text::Key("palette-action-open-in-runs"), "activity01"));
             if !read_only {
                 out.push(a(
-                    "Re-run",
+                    Text::Key("palette-action-rerun"),
                     "play",
                     'r',
                     Do::Go(Target::Rerun {
@@ -58,7 +59,7 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
                 && !log.is_empty()
             {
                 out.push(a(
-                    "Copy log",
+                    Text::Key("palette-action-copy-log"),
                     "copy01",
                     'c',
                     Do::Go(Target::Copy(log.join("\n"))),
@@ -66,22 +67,32 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
             }
         }
         (Kind::Pull, Target::Pull(r)) => {
-            out.push(open("Open in GitHub tab", "github"));
+            out.push(open(
+                Text::Key("palette-action-open-in-github-tab"),
+                "github",
+            ));
             out.push(a(
-                "Open on github.com",
+                Text::Key("palette-action-open-on-github"),
                 "globe",
                 'w',
                 Do::Go(Target::Url(r.url())),
             ));
-            out.push(a("Copy link", "link01", 'c', Do::Go(Target::Copy(r.url()))));
             out.push(a(
-                "Ask an agent to review",
+                Text::Key("palette-action-copy-link"),
+                "link01",
+                'c',
+                Do::Go(Target::Copy(r.url())),
+            ));
+            out.push(a(
+                Text::Key("palette-action-ask-review"),
                 "sparkles",
                 'a',
                 Do::Go(Target::Ask {
                     prompt: format!(
+                        // l10n: a prompt to the agent
                         "Review {} {} ({}) and tell me what to change.",
                         match r.kind {
+                            // l10n: a prompt to the agent
                             crate::github::pr::ItemKind::Pull => "pull request",
                             crate::github::pr::ItemKind::Issue => "issue",
                         },
@@ -96,9 +107,9 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
             if r.kind == crate::github::pr::ItemKind::Pull {
                 out.push(a(
                     if read_only {
-                        "Merge… (read-only)"
+                        Text::Key("palette-action-merge-read-only")
                     } else {
-                        "Merge…"
+                        Text::Key("palette-action-merge")
                     },
                     "git-merge",
                     'm',
@@ -109,19 +120,21 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
         (Kind::File | Kind::Symbol, Target::File { path, line }) => {
             out.push(open(
                 if line.is_some() {
-                    "Open at line"
+                    Text::Key("palette-action-open-at-line")
                 } else {
-                    "Open"
+                    Text::Key("palette-action-open")
                 },
                 "file01",
             ));
             out.push(a(
-                "Ask about it",
+                Text::Key("palette-action-ask-about"),
                 "sparkles",
                 'a',
                 Do::Go(Target::Ask {
                     prompt: match line {
+                        // l10n: a prompt to the agent
                         Some(l) => format!("Explain {}:{l} and how it is used.", path.display()),
+                        // l10n: a prompt to the agent
                         None => format!("Explain what {} does.", path.display()),
                     },
                     model: None,
@@ -129,30 +142,36 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
                 }),
             ));
             out.push(a(
-                "Copy path",
+                Text::Key("palette-action-copy-path"),
                 "copy01",
                 'c',
                 Do::Go(Target::Copy(path.display().to_string())),
             ));
         }
         (Kind::Session, _) => {
-            out.push(open("Open", "message01"));
+            out.push(open(Text::Key("palette-action-open"), "message01"));
             out.push(a(
-                "Copy title",
+                Text::Key("palette-action-copy-title"),
                 "copy01",
                 'c',
                 Do::Go(Target::Copy(item.title.to_string())),
             ));
         }
         (Kind::Memory, _) => {
-            out.push(open("Open Memory", "bot"));
+            out.push(open(Text::Key("palette-action-open-memory"), "bot"));
             if let Preview::Memory { body, id, .. } = &item.preview {
-                out.push(a("Copy", "copy01", 'c', Do::Go(Target::Copy(body.clone()))));
                 out.push(a(
-                    "Ask with it",
+                    Text::Key("palette-action-copy"),
+                    "copy01",
+                    'c',
+                    Do::Go(Target::Copy(body.clone())),
+                ));
+                out.push(a(
+                    Text::Key("palette-action-ask-with"),
                     "sparkles",
                     'a',
                     Do::Go(Target::Ask {
+                        // l10n: a prompt to the agent
                         prompt: format!("Using memory {id} ({}), ", item.title),
                         model: None,
                         branch: None,
@@ -161,9 +180,12 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
             }
         }
         (Kind::Branch, Target::Branch(name)) => {
-            out.push(open("Open in Branches", "git-branch"));
+            out.push(open(
+                Text::Key("palette-action-open-in-branches"),
+                "git-branch",
+            ));
             out.push(a(
-                "New session on this branch",
+                Text::Key("palette-action-new-session-branch"),
                 "comment-add01",
                 'n',
                 Do::Go(Target::Ask {
@@ -173,27 +195,34 @@ pub fn for_item(item: &Item, pinned: bool, read_only: bool) -> Vec<Action> {
                 }),
             ));
             out.push(a(
-                "Copy name",
+                Text::Key("palette-action-copy-name"),
                 "copy01",
                 'c',
                 Do::Go(Target::Copy(name.clone())),
             ));
         }
-        (Kind::Setting, _) if matches!(item.target, Target::OpenSetting(_)) => {
-            out.push(open("Open in Settings", "settings01"))
-        }
+        (Kind::Setting, _) if matches!(item.target, Target::OpenSetting(_)) => out.push(open(
+            Text::Key("palette-action-open-in-settings"),
+            "settings01",
+        )),
         (Kind::Setting, _) => out.push(a(
-            "Turn on or off",
+            Text::Key("palette-action-toggle"),
             "preference-horizontal",
             't',
             Do::Go(item.target.clone()),
         )),
-        (Kind::Card | Kind::Rule, _) => out.push(open("Run", "arrow-turn-forward")),
-        _ => out.push(open("Open", "arrow-turn-forward")),
+        (Kind::Card | Kind::Rule, _) => {
+            out.push(open(Text::Key("palette-action-run"), "arrow-turn-forward"))
+        }
+        _ => out.push(open(Text::Key("palette-action-open"), "arrow-turn-forward")),
     }
     if item.kind != Kind::Card && item.kind != Kind::Rule {
         out.push(a(
-            if pinned { "Unpin" } else { "Pin" },
+            if pinned {
+                Text::Key("palette-action-unpin")
+            } else {
+                Text::Key("palette-action-pin")
+            },
             if pinned { "pin-off" } else { "pin" },
             'p',
             Do::Pin,
@@ -228,16 +257,18 @@ mod tests {
     #[test]
     fn pulls_offer_merge_and_say_when_read_only() {
         let w = for_item(&pull(), false, false);
-        assert!(w.iter().any(|a| a.label == "Merge…"));
+        assert!(w.iter().any(|a| a.label.english() == "Merge…"));
         let r = for_item(&pull(), false, true);
-        assert!(r.iter().any(|a| a.label == "Merge… (read-only)"));
-        assert_eq!(w[0].label, "Open in GitHub tab");
+        assert!(r.iter().any(|a| a.label.english() == "Merge… (read-only)"));
+        assert_eq!(w[0].label.english(), "Open in GitHub tab");
         assert_eq!(w.last().unwrap().what, Do::Pin);
     }
 
     fn review_prompt(item: &Item) -> String {
         let acts = for_item(item, false, false);
-        let ask = acts.iter().find(|a| a.label == "Ask an agent to review");
+        let ask = acts
+            .iter()
+            .find(|a| a.label.english() == "Ask an agent to review");
         match ask.map(|a| &a.what) {
             Some(Do::Go(Target::Ask { prompt, .. })) => prompt.clone(),
             _ => panic!("no review action"),
@@ -261,7 +292,7 @@ mod tests {
         assert!(
             !for_item(&issue, false, false)
                 .iter()
-                .any(|a| a.label.starts_with("Merge"))
+                .any(|a| a.label.english().starts_with("Merge"))
         );
     }
 
@@ -272,7 +303,7 @@ mod tests {
         keys.sort();
         keys.dedup();
         assert_eq!(keys.len(), acts.len());
-        assert_eq!(acts.last().unwrap().label, "Unpin");
+        assert_eq!(acts.last().unwrap().label.english(), "Unpin");
     }
 
     #[test]
@@ -287,12 +318,12 @@ mod tests {
             },
         );
         let acts = for_item(&item, false, false);
-        assert_eq!(acts[0].label, "Fix with agent");
-        assert!(acts.iter().any(|a| a.label == "Re-run"));
+        assert_eq!(acts[0].label.english(), "Fix with agent");
+        assert!(acts.iter().any(|a| a.label.english() == "Re-run"));
         assert!(
             !for_item(&item, false, true)
                 .iter()
-                .any(|a| a.label == "Re-run")
+                .any(|a| a.label.english() == "Re-run")
         );
     }
 

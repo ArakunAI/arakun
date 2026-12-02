@@ -13,6 +13,7 @@ use super::*;
 use crate::input::{InputEvent, TextInput};
 use crate::palette::pins::Pin;
 use crate::sidebar::{Item, Path as ItemPath, Piece, Preset, Sidebar};
+use crate::t;
 
 /// What the right column is about: the piece at this place.
 pub(super) type BuilderSel = ItemPath;
@@ -289,8 +290,8 @@ impl Shell {
 
     pub(super) fn ask_pin(&mut self, ask: PinAsk, window: &mut Window, cx: &mut Context<Self>) {
         let placeholder = match ask {
-            PinAsk::Url => "https://… then Enter",
-            PinAsk::Command => "npm run dev… then Enter",
+            PinAsk::Url => t!("sidebar-pin-url-placeholder"),
+            PinAsk::Command => t!("sidebar-pin-command-placeholder"),
         };
         let input = cx.new(|cx| TextInput::new(placeholder, cx));
         let sub = cx.subscribe(&input, move |this, input, ev: &InputEvent, cx| match ev {
@@ -359,16 +360,16 @@ impl Shell {
     pub(super) fn add_pin(&mut self, pin: Pin, cx: &mut Context<Self>) {
         let label = pin.label.clone();
         let note = if self.pins.has(&pin.key()) {
-            format!("“{label}” is pinned already")
+            t!("sidebar-pin-already", label = label.clone())
         } else if self.pins.items.len() >= crate::palette::pins::MAX {
-            "Nine pins at most: unpin one first".into()
+            t!("sidebar-pin-full")
         } else {
             self.edit_pins(cx, |p| {
                 p.add(pin);
             });
-            format!("Pinned “{label}” in the sidebar")
+            t!("sidebar-pin-added", label = label)
         };
-        self.builder.flash = Some(note.into());
+        self.builder.flash = Some(note);
         cx.notify();
     }
 
@@ -432,8 +433,8 @@ impl Shell {
         {
             out = out
                 .child(
-                    ui::switch_row("sb-envs", "Show environments", envs).on_click(cx.listener(
-                        move |this, _, _, cx| {
+                    ui::switch_row("sb-envs", &t!("sidebar-option-envs"), envs).on_click(
+                        cx.listener(move |this, _, _, cx| {
                             this.change_sidebar(cx, |s| {
                                 if let Some(Item {
                                     piece: Piece::Projects { envs, .. },
@@ -443,11 +444,11 @@ impl Shell {
                                     *envs = !*envs;
                                 }
                             })
-                        },
-                    )),
+                        }),
+                    ),
                 )
                 .child(
-                    ui::switch_row("sb-changes", "Show changes (+/−)", changes).on_click(
+                    ui::switch_row("sb-changes", &t!("sidebar-option-changes"), changes).on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.change_sidebar(cx, |s| {
                                 if let Some(Item {
@@ -462,42 +463,35 @@ impl Shell {
                     ),
                 )
                 .child(
-                    ui::switch_row(
-                        "sb-only-open",
-                        "Only the open project (others in a dropdown)",
-                        only_open,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(Item {
-                                piece: Piece::Projects { only_open, .. },
-                                ..
-                            }) = s.get_mut(p)
-                            {
-                                *only_open = !*only_open;
-                            }
-                        })
-                    })),
+                    ui::switch_row("sb-only-open", &t!("sidebar-option-only-open"), only_open)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.change_sidebar(cx, |s| {
+                                if let Some(Item {
+                                    piece: Piece::Projects { only_open, .. },
+                                    ..
+                                }) = s.get_mut(p)
+                                {
+                                    *only_open = !*only_open;
+                                }
+                            })
+                        })),
                 );
         }
         if let Piece::Usage { line } = item.piece {
             out = out.child(
-                ui::switch_row(
-                    "sb-usage-line",
-                    "One line (5h, a bar, the percentage)",
-                    line,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.change_sidebar(cx, |s| {
-                        if let Some(Item {
-                            piece: Piece::Usage { line },
-                            ..
-                        }) = s.get_mut(p)
-                        {
-                            *line = !*line;
-                        }
-                    })
-                })),
+                ui::switch_row("sb-usage-line", &t!("sidebar-option-usage-line"), line).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.change_sidebar(cx, |s| {
+                            if let Some(Item {
+                                piece: Piece::Usage { line },
+                                ..
+                            }) = s.get_mut(p)
+                            {
+                                *line = !*line;
+                            }
+                        })
+                    }),
+                ),
             );
         }
         out.child(
@@ -505,7 +499,7 @@ impl Shell {
                 ui::button_with(
                     "sb-item-remove",
                     Some("view-off"),
-                    "Remove from the sidebar",
+                    t!("sidebar-option-remove"),
                     ui::ButtonKind::Danger,
                     true,
                 )

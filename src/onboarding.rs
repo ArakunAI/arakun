@@ -2,10 +2,12 @@
 //! what it finds on the machine, and the note that it was done. The shell
 //! shows it (`shell::onboarding`); nothing here draws.
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentKind;
 use crate::sidebar::View;
+use crate::t;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -19,7 +21,7 @@ pub enum Step {
 }
 
 impl Step {
-    /// Its name in the step bar and in telemetry.
+    /// Its name in telemetry. The step bar shows `name`.
     pub fn label(self) -> &'static str {
         match self {
             Step::Welcome => "Welcome",
@@ -30,31 +32,46 @@ impl Step {
         }
     }
 
-    pub fn title(self) -> &'static str {
+    /// Its name in the step bar.
+    pub fn name(self) -> SharedString {
         match self {
-            Step::Welcome => "Welcome to Arakun",
-            Step::Agents => "Which agent starts new sessions?",
-            Step::Project => "Where do you work?",
-            Step::Look => "Make it yours",
-            Step::Connect => "Anything outside this machine?",
+            Step::Welcome => t!("onboarding-step-welcome"),
+            Step::Agents => t!("onboarding-step-agents"),
+            Step::Project => t!("onboarding-step-project"),
+            Step::Look => t!("onboarding-step-look"),
+            Step::Connect => t!("onboarding-step-connect"),
         }
     }
 
-    pub fn blurb(self) -> &'static str {
+    /// The label of the button that goes on to this step.
+    pub fn next(self) -> SharedString {
         match self {
-            Step::Welcome => "One window for the coding agents you already have.",
-            Step::Agents => {
-                "Arakun runs the agents you already have. You can switch for any session later."
-            }
-            Step::Project => {
-                "Pick a git repository. Every branch you work on gets its own environment, with its own agents, terminals and browser."
-            }
-            Step::Look => {
-                "The window changes as you pick. Corners, spacing and the rest are in Settings."
-            }
-            Step::Connect => {
-                "All three are optional. Each one can wait, and each one is in Settings later."
-            }
+            // Nothing comes before the welcome, so no button leads to it.
+            Step::Welcome => t!("onboarding-start"),
+            Step::Agents => t!("onboarding-next-agents"),
+            Step::Project => t!("onboarding-next-project"),
+            Step::Look => t!("onboarding-next-look"),
+            Step::Connect => t!("onboarding-next-connect"),
+        }
+    }
+
+    pub fn title(self) -> SharedString {
+        match self {
+            Step::Welcome => t!("onboarding-welcome-title"),
+            Step::Agents => t!("onboarding-agents-title"),
+            Step::Project => t!("onboarding-project-title"),
+            Step::Look => t!("onboarding-look-title"),
+            Step::Connect => t!("onboarding-connect-title"),
+        }
+    }
+
+    pub fn blurb(self) -> SharedString {
+        match self {
+            Step::Welcome => t!("onboarding-welcome-intro"),
+            Step::Agents => t!("onboarding-agents-blurb"),
+            Step::Project => t!("onboarding-project-blurb"),
+            Step::Look => t!("onboarding-look-blurb"),
+            Step::Connect => t!("onboarding-connect-blurb"),
         }
     }
 }
@@ -169,19 +186,39 @@ pub fn find_agents() -> Vec<AgentRow> {
         .collect()
 }
 
-/// Where to get what a missing agent needs, and what the link says.
+/// Where to get what a missing agent needs, and what the link says, in
+/// English: `arakun doctor` prints it. The setup shows `install_label`.
 pub fn install_link(agent: AgentKind) -> (&'static str, &'static str) {
     match agent {
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Claude | AgentKind::Codex => ("Needs Node.js for npm", "https://nodejs.org"),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::OpenCode => ("Get OpenCode", AgentKind::OpenCode.install_url()),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Droid => ("Get Droid", AgentKind::Droid.install_url()),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Devin => ("Get the Devin CLI", AgentKind::Devin.install_url()),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Cursor => ("Get the Cursor CLI", AgentKind::Cursor.install_url()),
         AgentKind::Antigravity => (
+            // l10n: CLI output of `arakun doctor`; the setup shows install_label.
             "Get the Antigravity CLI",
             AgentKind::Antigravity.install_url(),
         ),
         AgentKind::WorkersAi => ("", ""),
+    }
+}
+
+/// What the setup's link to `install_link` says.
+pub fn install_label(agent: AgentKind) -> SharedString {
+    match agent {
+        AgentKind::Claude | AgentKind::Codex => t!("onboarding-install-node"),
+        AgentKind::OpenCode => t!("onboarding-install-opencode"),
+        AgentKind::Droid => t!("onboarding-install-droid"),
+        AgentKind::Devin => t!("onboarding-install-devin"),
+        AgentKind::Cursor => t!("onboarding-install-cursor"),
+        AgentKind::Antigravity => t!("onboarding-install-antigravity"),
+        AgentKind::WorkersAi => SharedString::default(),
     }
 }
 
@@ -212,6 +249,7 @@ pub enum GitHub {
     NoGh,
 }
 
+// l10n: a command to run in a terminal.
 pub const GH_LOGIN: &str = "gh auth login";
 pub const GH_URL: &str = "https://cli.github.com";
 

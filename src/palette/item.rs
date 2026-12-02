@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use gpui::SharedString;
 
 use super::clip::ErrorText;
+use crate::t;
 use crate::ui::Tint;
 
 /// Where Enter takes a row. Everything the old switcher reached is here.
@@ -154,17 +155,18 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Tab::All => "All",
-            Tab::Sessions => "Sessions",
-            Tab::GitHub => "GitHub",
-            Tab::Files => "Files",
-            Tab::Commands => "Commands",
-            Tab::Memory => "Memory",
-            Tab::Settings => "Settings",
-            Tab::People => "People",
-            Tab::Views => "Views",
+            Tab::All => t!("palette-tab-all"),
+            Tab::Sessions => t!("palette-tab-sessions"),
+            // A product name: stays as it is.
+            Tab::GitHub => "GitHub".into(),
+            Tab::Files => t!("palette-tab-files"),
+            Tab::Commands => t!("palette-tab-commands"),
+            Tab::Memory => t!("palette-tab-memory"),
+            Tab::Settings => t!("palette-tab-settings"),
+            Tab::People => t!("palette-tab-people"),
+            Tab::Views => t!("palette-tab-views"),
         }
     }
 

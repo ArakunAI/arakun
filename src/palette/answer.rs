@@ -11,12 +11,15 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::t;
+
 /// Small and fast: answers in a second or two for a fraction of a cent.
 pub const MODEL: &str = "claude-haiku-5-5";
 pub const MODEL_LABEL: &str = "Haiku 5.5";
 /// Answers stay short: a paragraph, not an essay.
 const MAX_TOKENS: u32 = 450;
 
+// l10n: the prompt for the model
 const SYSTEM: &str = "You answer questions inside Arakun, a desktop app where people run coding agents. \
 Answer in the language of the question, in at most four short sentences, plain text. \
 Put code, file paths, commands and identifiers in backticks. Use only the context given and say \
@@ -86,11 +89,13 @@ pub fn prompt(ctx: &Context) -> String {
 
 fn context_text(ctx: &Context) -> String {
     let mut out = format!(
+        // l10n: the prompt for the model
         "Question: {}\n\nProject: {} (branch {})\n",
         ctx.question, ctx.project, ctx.branch
     );
     for (branch, what, log) in &ctx.failures {
         out.push_str(&format!(
+            // l10n: the prompt for the model
             "\n<failed_run branch=\"{branch}\">\n{what}\n{}\n</failed_run>\n",
             log.iter()
                 .rev()
@@ -105,11 +110,13 @@ fn context_text(ctx: &Context) -> String {
         // Scrubbed before it is cut, so no part of a secret is left.
         let body: String = crate::secrets::scrub(body).chars().take(1200).collect();
         out.push_str(&format!(
+            // l10n: the prompt for the model
             "\n<memory id=\"{id}\" title=\"{title}\">\n{body}\n</memory>\n"
         ));
     }
     if let Some((path, line, text)) = &ctx.file {
         out.push_str(&format!(
+            // l10n: the prompt for the model
             "\n<file path=\"{path}\" line=\"{line}\">\n{text}\n</file>\n"
         ));
     }
@@ -141,12 +148,10 @@ pub fn parse_event(data: &str) -> Option<Event> {
             input: v["usage"]["input_tokens"].as_u64().unwrap_or(0),
             output: v["usage"]["output_tokens"].as_u64().unwrap_or(0),
         }),
-        "error" => Some(Event::Failed(
-            v["error"]["message"]
-                .as_str()
-                .unwrap_or("the API failed")
-                .to_string(),
-        )),
+        "error" => Some(Event::Failed(v["error"]["message"].as_str().map_or_else(
+            || t!("palette-answer-api-failed").to_string(),
+            str::to_string,
+        ))),
         _ => None,
     }
 }
@@ -269,7 +274,10 @@ pub fn start(ctx: Context) -> (Answer, mpsc::Receiver<Event>, Job) {
         failure.get_or_insert_with(|| what.clone());
     }
     for (id, _, _) in &ctx.memories {
-        sources.push(("bot", format!("memory {id}")));
+        sources.push((
+            "bot",
+            t!("palette-answer-source-memory", id = id.as_str()).to_string(),
+        ));
     }
     if let Some((path, line, _)) = &ctx.file {
         sources.push(("file01", format!("{path}:{line}")));
@@ -288,6 +296,7 @@ pub fn start(ctx: Context) -> (Answer, mpsc::Receiver<Event>, Job) {
     (answer, rx, job)
 }
 
+// l10n: the prompt for the model
 const RULE_SYSTEM: &str = "You turn one sentence into an automation rule for Arakun, a desktop app for coding agents. \
 Triggers: pr_checks_pass (a pull request's checks pass; needs its number), pr_merged (needs its number), \
 ci_failed (CI fails on a branch; needs the branch), session_finished (an agent session finishes; give its title as session), \
@@ -336,7 +345,7 @@ pub fn rule_body(sentence: &str, sessions: &[String]) -> Value {
         },
         "thinking": {"type": "disabled"},
         "system": RULE_SYSTEM,
-        "messages": [{"role": "user", "content": format!("{sentence}{known}\n\nLocal time now: {}", local_now())}],
+        "messages": [{"role": "user", "content": format!("{sentence}{known}\n\nLocal time now: {}", local_now())}], // l10n: the prompt for the model
     })
 }
 
@@ -369,7 +378,11 @@ fn read_rule(sentence: &str, sessions: &[String], job: &Watch) -> Result<Value, 
     let Some(mut proc) = job.started(child, RULE_LIMIT) else {
         return Err("stopped".into());
     };
-    let stdout = proc.child.stdout.take().ok_or("no output")?;
+    let stdout = proc
+        .child
+        .stdout
+        .take()
+        .ok_or_else(|| t!("palette-answer-no-output").to_string())?;
     use std::io::{BufRead as _, BufReader};
     let mut last = None;
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -383,26 +396,22 @@ fn read_rule(sentence: &str, sessions: &[String], job: &Watch) -> Result<Value, 
     if job.timed_out() {
         return Err(too_slow(RULE_LIMIT));
     }
-    let v = last.ok_or("Claude Code gave no answer")?;
+    let v = last.ok_or_else(|| t!("palette-answer-no-answer").to_string())?;
     if v["is_error"].as_bool().unwrap_or(false) {
         return Err(v["result"]
             .as_str()
-            .unwrap_or("Claude Code failed")
-            .to_string());
+            .map_or_else(|| t!("palette-answer-failed").to_string(), str::to_string));
     }
     if v["structured_output"].is_object() {
         return Ok(v["structured_output"].clone());
     }
     serde_json::from_str(v["result"].as_str().unwrap_or_default())
-        .map_err(|e| format!("not JSON: {e}"))
+        .map_err(|e| t!("palette-answer-not-json", error = e.to_string()).to_string())
 }
 
 /// What a request that passed its time limit says.
 fn too_slow(limit: Duration) -> String {
-    format!(
-        "Claude Code took longer than {} s, so it was stopped.",
-        limit.as_secs()
-    )
+    t!("palette-answer-too-slow", seconds = limit.as_secs()).to_string()
 }
 
 /// Starts Claude Code for one request built as a Messages body (its system
@@ -435,7 +444,7 @@ fn claude_code(request: &Value, schema: Option<&Value>) -> Result<std::process::
         cmd.args(["--json-schema", &schema.to_string()]);
     }
     crate::agent::claude_auth::one_shot(&mut cmd)
-        .map_err(|e| format!("could not hand Claude Code its key helper ({e})"))?;
+        .map_err(|e| t!("palette-answer-no-key-helper", error = e.to_string()).to_string())?;
     // After the user's settings, so a cap of their own doesn't lift this one.
     if let Some(max) = request["max_tokens"].as_u64() {
         cmd.env("CLAUDE_CODE_MAX_OUTPUT_TOKENS", max.to_string());
@@ -447,7 +456,7 @@ fn claude_code(request: &Value, schema: Option<&Value>) -> Result<std::process::
         .stderr(std::process::Stdio::null());
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("could not start Claude Code ({e})"))?;
+        .map_err(|e| t!("palette-answer-no-start", error = e.to_string()).to_string())?;
     let prompt = request["messages"][0]["content"]
         .as_str()
         .unwrap_or_default()
@@ -475,7 +484,7 @@ fn feed(child: &mut Child, input: String) -> Result<(), String> {
         // Without its prompt it would wait on stdin with no limit set yet.
         let _ = child.kill();
         let _ = child.wait();
-        return Err(format!("could not start Claude Code ({e})"));
+        return Err(t!("palette-answer-no-start", error = e.to_string()).to_string());
     }
     Ok(())
 }
@@ -491,8 +500,7 @@ pub fn parse_line(line: &str) -> Option<Event> {
         "result" if v["is_error"].as_bool().unwrap_or(false) => Some(Event::Failed(
             v["result"]
                 .as_str()
-                .unwrap_or("Claude Code failed")
-                .to_string(),
+                .map_or_else(|| t!("palette-answer-failed").to_string(), str::to_string),
         )),
         "result" => Some(Event::Done {
             input: v["usage"]["input_tokens"].as_u64().unwrap_or(0),
@@ -504,7 +512,7 @@ pub fn parse_line(line: &str) -> Option<Event> {
 
 /// What to do when Claude Code isn't there to answer.
 pub fn no_key() -> String {
-    "Quick answers go through Claude Code: install it, then sign in with `claude /login` or set up an API key.".to_string()
+    t!("palette-answer-no-claude-code").to_string()
 }
 
 fn run(ctx: &Context, tx: &mpsc::Sender<Event>, job: &Watch) {
@@ -519,7 +527,7 @@ fn run(ctx: &Context, tx: &mpsc::Sender<Event>, job: &Watch) {
         return;
     };
     let Some(stdout) = proc.child.stdout.take() else {
-        let _ = tx.send(Event::Failed("no output".into()));
+        let _ = tx.send(Event::Failed(t!("palette-answer-no-output").to_string()));
         return;
     };
     use std::io::{BufRead as _, BufReader};
@@ -572,9 +580,9 @@ fn status_within(child: &mut Child, limit: Duration) -> Option<std::process::Exi
 /// Why an answer stopped without Claude Code's result line.
 fn cut_short(code: Option<i32>) -> String {
     match code {
-        Some(0) => "Claude Code stopped without finishing the answer.".into(),
-        Some(c) => format!("Claude Code stopped with exit code {c} before finishing the answer."),
-        None => "Claude Code was stopped before finishing the answer.".into(),
+        Some(0) => t!("palette-answer-cut-short").to_string(),
+        Some(c) => t!("palette-answer-cut-short-code", code = c).to_string(),
+        None => t!("palette-answer-cut-short-stopped").to_string(),
     }
 }
 

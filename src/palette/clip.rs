@@ -1,6 +1,8 @@
 //! What the clipboard holds, when it is worth a card at the top of the
 //! palette: a GitHub link to open, or an error to fix with an agent.
 
+use crate::l10n::Text;
+
 /// A GitHub link, read from its URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GitHubLink {
@@ -25,8 +27,10 @@ impl GitHubLink {
 /// the text itself, trimmed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ErrorText {
-    /// What kind of error, to say on the card: "a Rust error".
+    /// What kind of error, in English for the agent's prompt: "a Rust error".
     pub language: &'static str,
+    /// What the card says: "From your clipboard: a Rust error".
+    pub title: Text,
     pub headline: String,
     pub location: Option<(String, u32)>,
     pub text: String,
@@ -101,14 +105,22 @@ pub fn github_link(url: &str) -> Option<GitHubLink> {
 fn error_text(t: &str) -> Option<ErrorText> {
     let lines: Vec<&str> = t.lines().collect();
     let first = |pred: &dyn Fn(&str) -> bool| lines.iter().find(|l| pred(l.trim())).copied();
-    let (language, headline) = if let Some(l) =
+    // The English kinds go into the agent's prompt; the card shows the titles.
+    let (language, title, headline) = if let Some(l) =
         first(&|l| l.starts_with("error[E") || (l.starts_with("error: ") && t.contains("-->")))
     {
-        ("a Rust error", l)
+        // l10n: the agent's prompt
+        ("a Rust error", Text::Key("palette-clip-rust-error"), l)
     } else if let Some(l) = first(&|l| l.contains("panicked at")) {
-        ("a Rust panic", l)
+        // l10n: the agent's prompt
+        ("a Rust panic", Text::Key("palette-clip-rust-panic"), l)
     } else if let Some(l) = first(&|l| l.contains("error TS") && l.contains(':')) {
-        ("a TypeScript error", l)
+        (
+            // l10n: the agent's prompt
+            "a TypeScript error",
+            Text::Key("palette-clip-typescript-error"),
+            l,
+        )
     } else if let Some(l) = first(&|l| l.starts_with("Traceback (most recent call last)")) {
         let last = lines
             .iter()
@@ -116,20 +128,32 @@ fn error_text(t: &str) -> Option<ErrorText> {
             .find(|l| !l.trim().is_empty())
             .copied()
             .unwrap_or(l);
-        ("a Python error", last)
+        (
+            // l10n: the agent's prompt
+            "a Python error",
+            Text::Key("palette-clip-python-error"),
+            last,
+        )
     } else if let Some(l) = first(&|l| {
         (l.starts_with("Error: ")
             || l.starts_with("TypeError: ")
             || l.starts_with("ReferenceError: "))
             && t.contains("    at ")
     }) {
-        ("a JavaScript error", l)
+        (
+            // l10n: the agent's prompt
+            "a JavaScript error",
+            Text::Key("palette-clip-javascript-error"),
+            l,
+        )
     } else {
         let l = first(&|l| l.starts_with("FAILED ") || l.starts_with("FAIL "))?;
-        ("a failed test", l)
+        // l10n: the agent's prompt
+        ("a failed test", Text::Key("palette-clip-failed-test"), l)
     };
     Some(ErrorText {
         language,
+        title,
         headline: headline.trim().chars().take(200).collect(),
         location: location(t),
         text: lines
