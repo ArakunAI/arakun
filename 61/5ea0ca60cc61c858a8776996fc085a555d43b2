@@ -1,0 +1,27 @@
+ios/Arakun/Views/SessionView.swift
+  s_1a3f203994bf1c::t_2f6e4dafeaca8b 20-26,29-33,52-53,56,95-102,104,158-190
+  s_1a3f203994bf1c::t_0d51e39c0e2d39 110,224-240
+  s_1a3f203994bf1c::t_fffc0fb9d93507 191-192,241-243
+ios/ArakunKit/Tests/ArakunKitTests/ModelTests.swift
+  s_1a3f203994bf1c::t_683f359a8b57fe 56-77
+ios/Arakun/AppModel.swift
+  s_1a3f203994bf1c::t_6ecc741864a64a 903-907
+ios/ArakunKit/Sources/ArakunKit/Models.swift
+  s_1a3f203994bf1c::t_6ecc741864a64a 245-252,282,289-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "615ea0ca60cc61c858a8776996fc085a555d43b2",
+  "prompts": {},
+  "sessions": {
+    "s_1a3f203994bf1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21e0600-0f81-4572-aa6f-ecda7bd782e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
