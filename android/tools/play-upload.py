@@ -33,6 +33,19 @@ UPLOAD = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/app
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 
 
+class HttpsSameHost(urllib.request.HTTPRedirectHandler):
+    # urllib keeps the Authorization header across a redirect, so follow one
+    # only over https to the same host: the token must not leave it.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if new.scheme.lower() != "https" or new.hostname != old.hostname:
+            sys.exit(f"{req.get_method()} {old.path}: refused a redirect to {new.scheme}://{new.hostname}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+OPENER = urllib.request.build_opener(HttpsSameHost)
+
+
 def b64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
@@ -70,7 +83,7 @@ def token(account):
 def call(method, url, body=None, kind="application/json", auth=None):
     # token_uri comes from the key file; refuse file: and plain http, which
     # would read a local file or send the signed token in the clear.
-    if not url.startswith("https://"):
+    if urllib.parse.urlsplit(url).scheme.lower() != "https":
         sys.exit(f"{method} {url.split('?')[0]}: only https URLs are allowed")
     req = urllib.request.Request(url, data=body, method=method)
     if body is not None:
@@ -78,7 +91,7 @@ def call(method, url, body=None, kind="application/json", auth=None):
     if auth:
         req.add_header("Authorization", "Bearer " + auth)
     try:
-        with urllib.request.urlopen(req, timeout=600) as res:  # nosec B310 - https checked above
+        with OPENER.open(req, timeout=600) as res:
             text = res.read()
     except urllib.error.HTTPError as e:
         # Google's error body says what is wrong; it holds no secret.
