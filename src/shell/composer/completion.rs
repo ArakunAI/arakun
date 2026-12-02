@@ -2,6 +2,7 @@
 //! after `/`, saved prompts after `!`.
 
 use super::*;
+use crate::t;
 
 /// Rows the composer completion popup shows at most.
 const COMPLETION_ROWS: usize = 8;
@@ -228,14 +229,12 @@ impl Composer {
         if items.is_empty() {
             items.push(CompletionItem {
                 label: if self.prompts.is_empty() {
-                    "No saved prompts yet"
+                    t!("composer-prompts-none")
                 } else {
-                    "No prompt matches"
-                }
-                .into(),
+                    t!("composer-prompts-no-match")
+                },
                 detail: Some(
-                    crate::platform::shortcut_label("Write a prompt, then Ctrl+S saves it for !")
-                        .into(),
+                    crate::platform::shortcut_label(&t!("composer-prompts-how-to-save")).into(),
                 ),
                 insert: draft.to_string(),
                 prompt: None,
@@ -264,7 +263,7 @@ impl Composer {
             crate::agent::Choice {
                 id: "stage".into(),
                 name: "stage".into(),
-                description: Some("Stage only the files this session changed".into()),
+                description: Some(t!("composer-command-stage").into()),
             }
         });
         // A skill the session reported already shows once.

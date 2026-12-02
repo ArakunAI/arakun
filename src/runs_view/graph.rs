@@ -18,6 +18,7 @@ use super::{
 use crate::ci::graph::{Graph, Lane};
 use crate::ci::{Load, Pr, Repo, Review, Run, State};
 use crate::model;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon};
 
@@ -91,6 +92,7 @@ impl RunsView {
     fn graph_branches(&self, repo: &Repo) -> (Vec<String>, Vec<String>) {
         let mut mine: Vec<String> = Vec::new();
         for b in &self.branches {
+            // l10n: the marker the shell gives a branch-less environment.
             if b.as_ref() != "detached HEAD" && !mine.iter().any(|m| m == b.as_ref()) {
                 mine.push(b.to_string());
             }
@@ -109,13 +111,13 @@ impl RunsView {
         let Some(root) = self.root.clone() else {
             return empty(
                 "activity01",
-                "No project",
-                "Add a project to see its GitHub Actions runs.",
+                &t!("runs-no-project"),
+                &t!("runs-no-project-body"),
             );
         };
         let (mine, other) = match self.ci.read(cx).repo(&root) {
             Some(repo) => self.graph_branches(repo),
-            None => return empty("activity01", "No project", ""),
+            None => return empty("activity01", &t!("runs-no-project"), ""),
         };
         let branch = self
             .graph_branch
@@ -127,8 +129,8 @@ impl RunsView {
         let Some(branch) = branch else {
             return empty(
                 "git-branch",
-                "No branches yet",
-                "Branches show here once CI runs on them.",
+                &t!("runs-graph-no-branches"),
+                &t!("runs-graph-no-branches-body"),
             );
         };
         self.ci
@@ -256,7 +258,7 @@ impl RunsView {
             .overflow_y_scroll();
         if let Some(d) = deploy {
             let (id, state) = (d.id, d.state());
-            list = list.child(heading("Production")).child(
+            list = list.child(heading(&t!("runs-graph-production"))).child(
                 div()
                     .id("graph-deploy")
                     .flex()
@@ -288,14 +290,14 @@ impl RunsView {
         }
         let mut rows = rows.into_iter().enumerate();
         if n_mine > 0 {
-            list = list.child(heading("Your environments"));
+            list = list.child(heading(&t!("runs-graph-yours")));
             for (i, r) in rows.by_ref().take(n_mine) {
                 list = list.child(row(i, r, cx));
             }
         }
         let rest: Vec<_> = rows.collect();
         if !rest.is_empty() {
-            list = list.child(heading("Other branches"));
+            list = list.child(heading(&t!("runs-graph-other")));
             for (i, r) in rest {
                 list = list.child(row(i, r, cx));
             }
@@ -326,14 +328,19 @@ impl RunsView {
             None if !is_main && matches!(repo.graph(branch), Some(Load::Ready(_))) => {
                 let b = branch.to_string();
                 Some(
-                    header_button("graph-open-pr", "git-pull-request", "Open PR", None)
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(RunsEvent::OpenPr {
-                                branch: b.clone(),
-                                url: None,
-                            })
-                        }))
-                        .into_any_element(),
+                    header_button(
+                        "graph-open-pr",
+                        "git-pull-request",
+                        t!("runs-graph-open-pr"),
+                        None,
+                    )
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(RunsEvent::OpenPr {
+                            branch: b.clone(),
+                            url: None,
+                        })
+                    }))
+                    .into_any_element(),
                 )
             }
             None => None,
@@ -370,7 +377,11 @@ impl RunsView {
                             .bg(soft(LANE, 0.16))
                             .child(icon("git-branch", 13.).text_color(hex(LANE))),
                     )
-                    .child(div().text_color(theme::text_subtle()).child("Branches"))
+                    .child(
+                        div()
+                            .text_color(theme::text_subtle())
+                            .child(t!("runs-graph-branches")),
+                    )
                     .child(icon("arrow-right01", 11.).text_color(theme::text_faint()))
                     .child(
                         div()
@@ -397,7 +408,7 @@ impl RunsView {
             }
             Err(Some(e)) => {
                 return card
-                    .child(empty("git-branch", "Couldn't draw this branch", e.as_ref()))
+                    .child(empty("git-branch", &t!("runs-graph-failed"), e.as_ref()))
                     .into_any_element();
             }
         };
@@ -465,19 +476,17 @@ impl RunsView {
                 graph.rows[k.row].short().to_string(),
                 hex(RED),
                 match (k.untested, k.after_green) {
-                    (0, true) => format!("broke {branch}; the commit before it passed"),
-                    (0, false) => format!("broke {branch}"),
-                    (n, _) => format!(
-                        "broke {branch}, or one of the {n} untested commit{} before it",
-                        if n == 1 { "" } else { "s" }
-                    ),
-                },
+                    (0, true) => t!("runs-graph-broke-after-green", branch = branch),
+                    (0, false) => t!("runs-graph-broke", branch = branch),
+                    (n, _) => t!("runs-graph-broke-untested", branch = branch, count = n),
+                }
+                .to_string(),
             ),
             (None, Some(t)) => match tip_state {
                 _ if expecting && !matches!(tip_state, Some(State::Running | State::Queued)) => (
-                    "Waiting for CI".into(),
+                    t!("runs-graph-waiting").to_string(),
                     hex(AMBER),
-                    "Pushed from Arakun; GitHub hasn't started its run yet".into(),
+                    t!("runs-graph-waiting-body").to_string(),
                 ),
                 Some(State::Passed) if undeployed.is_some_and(|n| n > 0) => {
                     let n = undeployed.unwrap_or(0);
@@ -486,41 +495,51 @@ impl RunsView {
                         .map(|r| r.head_branch.clone())
                         .unwrap_or_default();
                     (
-                        format!("{n} commit{}", if n == 1 { "" } else { "s" }),
+                        t!("runs-graph-commits", count = n).to_string(),
                         hex(AMBER),
-                        format!("on {branch} and green, not in production yet ({tag} is live)"),
+                        t!("runs-graph-undeployed", branch = branch, tag = tag).to_string(),
                     )
                 }
                 Some(State::Passed) if undeployed == Some(0) => (
-                    "In production".into(),
+                    t!("runs-graph-live").to_string(),
                     hex(GREEN),
-                    format!("{} is what's live", graph.rows[t].short()),
+                    t!("runs-graph-live-body", commit = graph.rows[t].short()).to_string(),
                 ),
                 Some(State::Passed) => (
-                    "All green".into(),
+                    t!("runs-graph-green").to_string(),
                     theme::content(),
-                    format!("{branch} passes CI at {}", graph.rows[t].short()),
+                    t!(
+                        "runs-graph-green-body",
+                        branch = branch,
+                        commit = graph.rows[t].short()
+                    )
+                    .to_string(),
                 ),
                 Some(State::Running | State::Queued) => (
-                    "Checking".into(),
+                    t!("runs-graph-checking").to_string(),
                     hex(AMBER),
-                    format!("CI is running on {}", graph.rows[t].short()),
+                    t!("runs-graph-checking-body", commit = graph.rows[t].short()).to_string(),
                 ),
                 _ if !graph.rows[t].pushed => (
-                    "Not pushed".into(),
+                    t!("runs-graph-not-pushed").to_string(),
                     theme::mix(0.7),
-                    "Push the branch to run CI on it".into(),
+                    t!("runs-graph-not-pushed-body").to_string(),
                 ),
                 _ => (
-                    "No CI yet".into(),
+                    t!("runs-graph-no-ci").to_string(),
                     theme::mix(0.7),
-                    format!("No run has checked {} yet", graph.rows[t].short()),
+                    t!("runs-graph-no-ci-body", commit = graph.rows[t].short()).to_string(),
                 ),
             },
             (None, None) => (
-                "No commits".into(),
+                t!("runs-graph-no-commits").to_string(),
                 theme::mix(0.7),
-                format!("{branch} has nothing on top of {}", graph.main),
+                t!(
+                    "runs-graph-no-commits-body",
+                    branch = branch,
+                    main = &graph.main
+                )
+                .to_string(),
             ),
         };
 
@@ -596,19 +615,27 @@ impl RunsView {
                                             .child(c.short().to_string()),
                                     )
                                     .when(node.culprit, |d| {
-                                        d.child(ui::tag("culprit", hex(CULPRIT)))
+                                        d.child(ui::tag(t!("runs-graph-culprit"), hex(CULPRIT)))
                                     })
                                     .when(!c.pushed, |d| {
-                                        d.child(ui::tag("not pushed", hex(0x9198a1)))
+                                        d.child(ui::tag(
+                                            t!("runs-graph-commit-not-pushed"),
+                                            hex(0x9198a1),
+                                        ))
                                     })
                                     .when(
                                         c.lane == Lane::Main
                                             && deployed_row.is_some_and(|d| i < d)
                                             && on_lane,
-                                        |d| d.child(ui::tag("not deployed", hex(AMBER))),
+                                        |d| {
+                                            d.child(ui::tag(
+                                                t!("runs-graph-not-deployed"),
+                                                hex(AMBER),
+                                            ))
+                                        },
                                     )
                                     .when(run.as_ref().is_some_and(Run::passed_on_retry), |d| {
-                                        d.child(ui::tag("flaky", hex(AMBER)))
+                                        d.child(ui::tag(t!("runs-graph-flaky"), hex(AMBER)))
                                     })
                                     .children(tags[i].iter().take(2).map(|t| {
                                         div()
@@ -711,10 +738,7 @@ impl RunsView {
                         header_button(
                             "graph-push",
                             "cloud-upload",
-                            format!(
-                                "Push {unpushed} commit{}",
-                                if unpushed == 1 { "" } else { "s" }
-                            ),
+                            t!("runs-graph-push", count = unpushed),
                             None,
                         )
                         .font_sans()
@@ -727,7 +751,7 @@ impl RunsView {
             )
             .when_some(failing_run, |d, id| {
                 d.child(
-                    header_button("graph-fix", "sparkles", "Fix with Droid", None)
+                    header_button("graph-fix", "sparkles", t!("runs-fix-with-droid"), None)
                         .font_sans()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(root) = this.root.clone() {
@@ -757,9 +781,9 @@ impl RunsView {
                         .hover(|s| s.bg(soft(CULPRIT, 0.12)))
                         .child(icon("undo", 13.).text_color(hex(CULPRIT)))
                         .child(if confirm {
-                            format!("Revert {short} in {b}?")
+                            t!("runs-graph-revert-confirm", short = &short, branch = &b)
                         } else {
-                            format!("Revert {short}")
+                            t!("runs-graph-revert", short = &short)
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if this.revert_confirm.as_ref() == Some(&sha) {
@@ -823,11 +847,11 @@ fn pr_chip(
     cx: &Context<RunsView>,
 ) -> AnyElement {
     let (label, color): (_, Hsla) = match pr.review() {
-        Review::Draft => ("Draft", theme::pr_draft().into()),
-        Review::Approved => ("Approved", hex(GREEN)),
-        Review::ChangesRequested => ("Changes requested", hex(RED)),
-        Review::Required => ("Review required", hex(AMBER)),
-        Review::None => ("Open", theme::pr_open().into()),
+        Review::Draft => (t!("runs-pr-draft"), theme::pr_draft().into()),
+        Review::Approved => (t!("runs-pr-approved"), hex(GREEN)),
+        Review::ChangesRequested => (t!("runs-pr-changes-requested"), hex(RED)),
+        Review::Required => (t!("runs-pr-review-required"), hex(AMBER)),
+        Review::None => (t!("runs-pr-open"), theme::pr_open().into()),
     };
     let (pr_icon, pr_color) = if pr.is_draft {
         ("git-pull-request-draft", theme::pr_draft())
@@ -857,7 +881,9 @@ fn pr_chip(
                 .child(format!("#{}", pr.number)),
         )
         .child(div().text_color(color).child(label))
-        .when(pr.conflicts(), |d| d.child(ui::tag("conflicts", hex(RED))))
+        .when(pr.conflicts(), |d| {
+            d.child(ui::tag(t!("runs-pr-conflicts"), hex(RED)))
+        })
         .on_click(cx.listener(move |_, _, _, cx| {
             cx.emit(RunsEvent::OpenPr {
                 branch: b.clone(),

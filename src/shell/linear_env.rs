@@ -96,6 +96,7 @@ impl Shell {
             .projects
             .iter()
             .position(|p| p.path == repo)
+            // l10n: goes to Linear, which the whole team reads
             .ok_or_else(|| "the project was removed while the environment was made".to_string())?;
         let project = &mut self.projects[pi];
         if project.env_index(path).is_none() {

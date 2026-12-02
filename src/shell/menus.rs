@@ -1,6 +1,7 @@
 //! Pop-up menus: the environment menu, setting menus and right-click context menus.
 
 use super::*;
+use crate::t;
 
 /// The model menu: one column, wide enough for seven agents in its strip.
 const MODEL_MENU_W: f32 = 340.;
@@ -57,7 +58,7 @@ impl Shell {
                         .pb(crate::ui::sp(6.))
                         .text_size(px(ui::TEXT_XS))
                         .text_color(theme::text_subtle())
-                        .child(format!("Environments in {}", project.name)),
+                        .child(t!("menu-env-heading", project = &*project.name)),
                 )
                 .children(project.environments.iter().enumerate().map(|(ei, env)| {
                     let active = ei == project.active_env;
@@ -95,17 +96,15 @@ impl Shell {
                             div()
                                 .text_size(px(ui::TEXT_XS))
                                 .text_color(theme::text_faint())
-                                .child(format!(
-                                    "{} · {}",
-                                    plural(
-                                        self.strip
-                                            .tabs
-                                            .iter()
-                                            .filter(|t| t.is_in(&env.path))
-                                            .count(),
-                                        "tab"
-                                    ),
-                                    plural(env.terminals.len(), "terminal")
+                                .child(t!(
+                                    "menu-env-tabs",
+                                    tabs = self
+                                        .strip
+                                        .tabs
+                                        .iter()
+                                        .filter(|t| t.is_in(&env.path))
+                                        .count(),
+                                    terminals = env.terminals.len()
                                 )),
                         )
                         .child(status_dot(self.env_status(pi, ei, cx)))
@@ -128,7 +127,7 @@ impl Shell {
                         .text_color(theme::text_subtle())
                         .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
                         .child(icon("add01", 14.).text_color(theme::text_subtle()))
-                        .child("New environment…")
+                        .child(t!("menu-new-env"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_create_env(pi, window, cx)
                         })),
@@ -239,10 +238,10 @@ impl Shell {
                 let auto = if level == "off" {
                     autonomy
                 } else {
-                    format!("Auto {autonomy}")
+                    t!("menu-droid-auto", level = &autonomy).to_string()
                 };
                 let label = if current(Setting::Mode).as_deref() == Some("spec") {
-                    format!("Spec · {auto}")
+                    t!("menu-droid-spec", autonomy = &auto).to_string()
                 } else {
                     auto
                 };
@@ -552,7 +551,7 @@ impl Shell {
     pub(super) fn render_rail_usage_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         use crate::agent::AgentKind;
         ui::menu_panel("rail-usage-menu", 220.)
-            .child(ui::menu_heading("Show in sidebar"))
+            .child(ui::menu_heading(&t!("menu-rail-usage-heading")))
             .children(
                 AgentKind::WITH_PLAN
                     .into_iter()
@@ -576,7 +575,7 @@ impl Shell {
                 ui::menu_item(
                     "rail-usage-open",
                     "dashboard-square01",
-                    "Open Usage",
+                    t!("menu-rail-usage-open"),
                     false,
                     true,
                 )
@@ -603,7 +602,7 @@ impl Shell {
         let select = self.rail.tree_sort_select && layout.group;
         let picked = self.tree_sort_picked().len();
         let menu = ui::menu_panel("tree-sort-menu", 240.)
-            .child(ui::menu_heading("Order sessions by"))
+            .child(ui::menu_heading(&t!("menu-tree-sort-heading")))
             .children(Sort::ALL.into_iter().enumerate().map(|(i, sort)| {
                 ui::choice_row(("tree-sort-order", i), sort.label(), shown == Some(sort))
                     .child(div().flex_1().child(sort.label()))
@@ -621,39 +620,48 @@ impl Shell {
             }))
             .child(ui::menu_divider())
             .child(
-                ui::switch_row("tree-sort-group", "Group by project", layout.group)
+                ui::switch_row("tree-sort-group", &t!("menu-tree-sort-group"), layout.group)
                     .when(self.menu_focus(orders), |d| d.bg(theme::fill_hover()))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.menu_run(MenuKey::TreeGroup, window, cx)
                     })),
             )
             .child(
-                ui::switch_row("tree-sort-archived", "Show archived", self.show_settled)
-                    .when(self.menu_focus(orders + 1), |d| d.bg(theme::fill_hover()))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.menu_run(MenuKey::TreeArchived, window, cx)
-                    })),
+                ui::switch_row(
+                    "tree-sort-archived",
+                    &t!("menu-tree-sort-archived"),
+                    self.show_settled,
+                )
+                .when(self.menu_focus(orders + 1), |d| d.bg(theme::fill_hover()))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.menu_run(MenuKey::TreeArchived, window, cx)
+                })),
             )
             // Without project headings there is one list, so one order.
             .when(layout.group, |d| {
                 let label = if select && picked > 0 {
-                    format!("{picked} project{}", if picked == 1 { "" } else { "s" })
+                    t!("menu-tree-sort-picked", count = picked)
                 } else {
-                    "Select projects…".to_string()
+                    t!("menu-tree-sort-select")
                 };
                 d.child(ui::menu_divider())
-                    .child(ui::menu_heading("Applies to"))
+                    .child(ui::menu_heading(&t!("menu-tree-sort-applies")))
                     .child(
                         div().px(crate::ui::sp(4.)).pb(crate::ui::sp(4.)).child(
                             ui::segmented()
                                 .w_full()
                                 .child(
-                                    ui::segment("tree-sort-all", None, "All projects", !select)
-                                        .flex_1()
-                                        .justify_center()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.set_tree_sort_scope(false, cx)
-                                        })),
+                                    ui::segment(
+                                        "tree-sort-all",
+                                        None,
+                                        t!("menu-tree-sort-all"),
+                                        !select,
+                                    )
+                                    .flex_1()
+                                    .justify_center()
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| this.set_tree_sort_scope(false, cx),
+                                    )),
                                 )
                                 .child(
                                     ui::segment("tree-sort-select", None, label, select)
@@ -680,21 +688,21 @@ impl Shell {
         let all = crate::tab_layout::current().sort;
         let picked = self.tree_sort_picked();
         let note = match (picked.len(), self.tree_menu_sort()) {
-            (0, _) => "Tick the projects that get the order picked.".to_string(),
-            (n, Some(sort)) => format!(
-                "{n} project{} use{} {}. The rest stay on {}.",
-                if n == 1 { "" } else { "s" },
-                if n == 1 { "s" } else { "" },
-                sort.label(),
-                all.label()
+            (0, _) => t!("menu-tree-sort-note-none"),
+            (n, Some(sort)) => t!(
+                "menu-tree-sort-note",
+                count = n,
+                order = sort.label().to_string(),
+                rest = all.label().to_string()
             ),
-            (n, None) => format!(
-                "{n} projects have orders of their own. The rest stay on {}.",
-                all.label()
+            (n, None) => t!(
+                "menu-tree-sort-note-own",
+                count = n,
+                rest = all.label().to_string()
             ),
         };
         ui::menu_panel("tree-sort-projects", 230.)
-            .child(ui::menu_heading("Select projects"))
+            .child(ui::menu_heading(&t!("menu-tree-sort-projects")))
             .children(self.projects.iter().enumerate().map(|(pi, project)| {
                 let on = project.sort.is_some();
                 let logo: Hsla = gpui::rgb(project.logo).into();
@@ -765,9 +773,9 @@ impl Shell {
             .map(|(c, _)| c == "on");
         let reset_ix = fast_ix + usize::from(fast.is_some());
         let switch_label = if in_session {
-            format!("Continue with {}", shown.label())
+            t!("menu-model-continue", agent = shown.label())
         } else {
-            format!("Use {}", shown.label())
+            t!("menu-model-use", agent = shown.label())
         };
 
         let heading = div()
@@ -775,14 +783,17 @@ impl Shell {
             .items_center()
             .justify_between()
             .pr(crate::ui::sp(8.))
-            .child(ui::menu_heading(&format!("{} models", shown.label())))
+            .child(ui::menu_heading(&t!(
+                "menu-model-heading",
+                agent = shown.label()
+            )))
             .when(shown != current, |d| {
                 d.child(
                     div()
                         .pt(crate::ui::sp(3.))
                         .text_size(px(ui::TEXT_XS))
                         .text_color(theme::text_faint())
-                        .child("Picking one switches agent"),
+                        .child(t!("menu-model-switches")),
                 )
             });
 
@@ -792,10 +803,7 @@ impl Shell {
                 .py(crate::ui::sp(6.))
                 .text_size(px(ui::TEXT_SM))
                 .text_color(theme::text_subtle())
-                .child(format!(
-                    "{}'s models show here after its first session.",
-                    shown.label()
-                ))
+                .child(t!("menu-model-empty", agent = shown.label()))
                 .into_any_element()
         } else {
             div()
@@ -846,7 +854,7 @@ impl Shell {
                         }))
                         .child(Setting::Fast.label())
                         .child(ui::switch(on))
-                        .tooltip(ui::tip("Faster output, at a higher price"))
+                        .tooltip(ui::tip_text(t!("menu-model-fast-tip")))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.menu_run(MenuKey::Fast(shown, on), window, cx)
                         })),
@@ -854,10 +862,10 @@ impl Shell {
             })
             .child(div().flex_1())
             .child(
-                ui::menu_item("model-reset", "undo", "Reset", false, true)
+                ui::menu_item("model-reset", "undo", t!("menu-model-reset"), false, true)
                     .text_size(px(ui::TEXT_SM))
                     .when(self.menu_focus(reset_ix), |d| d.bg(theme::fill_hover()))
-                    .tooltip(ui::tip("Back to the default model, reasoning and speed"))
+                    .tooltip(ui::tip_text(t!("menu-model-reset-tip")))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.menu_run(MenuKey::Reset(shown), window, cx)
                     })),
@@ -1077,7 +1085,7 @@ impl Shell {
             .text_size(px(ui::TEXT_MD))
             .text_color(theme::text())
             .when(focused, |d| d.bg(theme::fill_hover()))
-            .child(div().flex_none().child("Reasoning"))
+            .child(div().flex_none().child(t!("menu-model-reasoning")))
             .child(
                 div()
                     .flex_1()
@@ -1297,11 +1305,12 @@ impl Shell {
                             .filter(|(_, e)| e.is_checkout)
                             .map(|(ei, e)| {
                                 let label = match &e.remote {
-                                    Some(r) => format!(
-                                        "Open main checkout on {}",
-                                        crate::redact::text(&r.machine)
-                                    ),
-                                    None => "Open main checkout".to_string(),
+                                    Some(r) => t!(
+                                        "menu-open-checkout-on",
+                                        machine = crate::redact::text(&r.machine)
+                                    )
+                                    .to_string(),
+                                    None => t!("menu-open-checkout").to_string(),
                                 };
                                 (ei, label)
                             })
@@ -1309,7 +1318,7 @@ impl Shell {
                     })
                     .unwrap_or_default();
                 panel = panel.child(
-                    ui::menu_item("cm-new-env", "git-branch", "New environment…", false, true)
+                    ui::menu_item("cm-new-env", "git-branch", t!("menu-new-env"), false, true)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_create_env(pi, window, cx)
                         })),
@@ -1325,32 +1334,25 @@ impl Shell {
                 }
                 panel = panel
                     .child(
-                        ui::menu_item(
-                            "cm-reveal",
-                            "folder-open",
-                            "Open in file manager",
-                            false,
-                            true,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.menu = None;
-                            open_external(&reveal);
-                            cx.notify();
-                        })),
+                        ui::menu_item("cm-reveal", "folder-open", t!("menu-reveal"), false, true)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.menu = None;
+                                open_external(&reveal);
+                                cx.notify();
+                            })),
                     )
                     .child(
-                        ui::menu_item("cm-copy", "copy01", "Copy path", false, true).on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        ui::menu_item("cm-copy", "copy01", t!("menu-copy-path"), false, true)
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.menu = None;
                                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(
                                     path.display().to_string(),
                                 ));
                                 cx.notify();
-                            }),
-                        ),
+                            })),
                     )
                     .child(
-                        ui::menu_item("cm-icon", "paint-board", "Edit icon…", false, true)
+                        ui::menu_item("cm-icon", "paint-board", t!("menu-edit-icon"), false, true)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_icon_editor(pi, window, cx)
                             })),
@@ -1359,7 +1361,7 @@ impl Shell {
                         ui::menu_item(
                             "cm-setup",
                             "computer-terminal01",
-                            "Setup script…",
+                            t!("menu-setup-script"),
                             false,
                             true,
                         )
@@ -1373,7 +1375,7 @@ impl Shell {
                         ui::menu_item(
                             "cm-check",
                             "checkmark-circle02",
-                            "Check command…",
+                            t!("menu-check-command"),
                             false,
                             true,
                         )
@@ -1385,16 +1387,22 @@ impl Shell {
                     )
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
                     .child(
-                        ui::menu_item("cm-move-up", "arrow-up01", "Move up", false, pi > 0)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.nudge_project(pi, -1, cx)),
-                            ),
+                        ui::menu_item(
+                            "cm-move-up",
+                            "arrow-up01",
+                            t!("menu-move-up"),
+                            false,
+                            pi > 0,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.nudge_project(pi, -1, cx)),
+                        ),
                     )
                     .child(
                         ui::menu_item(
                             "cm-move-down",
                             "arrow-down01",
-                            "Move down",
+                            t!("menu-move-down"),
                             false,
                             pi + 1 < self.projects.len(),
                         )
@@ -1405,7 +1413,7 @@ impl Shell {
                         ui::menu_item(
                             "cm-remove",
                             "cancel-circle",
-                            "Remove from Arakun",
+                            t!("menu-project-remove"),
                             true,
                             true,
                         )
@@ -1418,8 +1426,14 @@ impl Shell {
                 let last = self.pins.items.len().saturating_sub(1);
                 let key = self.pins.items.get(n).map(|p| p.key()).unwrap_or_default();
                 for (id, icon, label, delta, shown) in [
-                    ("cm-pin-up", "arrow-up01", "Move up", -1, n > 0),
-                    ("cm-pin-down", "arrow-down01", "Move down", 1, n < last),
+                    ("cm-pin-up", "arrow-up01", t!("menu-move-up"), -1, n > 0),
+                    (
+                        "cm-pin-down",
+                        "arrow-down01",
+                        t!("menu-move-down"),
+                        1,
+                        n < last,
+                    ),
                 ] {
                     if !shown {
                         continue;
@@ -1435,12 +1449,11 @@ impl Shell {
                     ));
                 }
                 panel = panel.child(
-                    ui::menu_item("cm-pin-off", "pin-off", "Unpin", false, true).on_click(
-                        cx.listener(move |this, _, _, cx| {
+                    ui::menu_item("cm-pin-off", "pin-off", t!("menu-pin-unpin"), false, true)
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             this.menu = None;
                             this.edit_pins(cx, |p| p.items.retain(|x| x.key() != key));
-                        }),
-                    ),
+                        })),
                 );
             }
             MenuTarget::Automations => {
@@ -1478,16 +1491,22 @@ impl Shell {
                     }
                     panel = panel
                         .child(
-                            ui::menu_item("cm-auto-new", "add01", "New automation…", false, true)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.open_automations(true, window, cx)
-                                })),
+                            ui::menu_item(
+                                "cm-auto-new",
+                                "add01",
+                                t!("menu-automation-new"),
+                                false,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                |this, _, window, cx| this.open_automations(true, window, cx),
+                            )),
                         )
                         .child(
                             ui::menu_item(
                                 "cm-auto-manage",
                                 "clock01",
-                                "Manage automations…",
+                                t!("menu-automation-manage"),
                                 false,
                                 true,
                             )
@@ -1529,8 +1548,15 @@ impl Shell {
                 let staged = side == ChangeSide::Staged;
                 panel = panel
                     .child(
-                        ui::menu_item("cm-open-diff", "file-diff", "Open diff", false, true)
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        ui::menu_item(
+                            "cm-open-diff",
+                            "file-diff",
+                            t!("menu-change-open-diff"),
+                            false,
+                            true,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.menu = None;
                                 this.open_doc_tab(
                                     TabKind::Diff {
@@ -1540,13 +1566,18 @@ impl Shell {
                                     window,
                                     cx,
                                 )
-                            })),
+                            },
+                        )),
                     )
                     .child(
                         ui::menu_item(
                             "cm-toggle-stage",
                             if staged { "minus-sign" } else { "add01" },
-                            if staged { "Unstage" } else { "Stage" },
+                            if staged {
+                                t!("menu-change-unstage")
+                            } else {
+                                t!("menu-change-stage")
+                            },
                             false,
                             true,
                         )
@@ -1557,7 +1588,7 @@ impl Shell {
                     )
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
                     .child(
-                        ui::menu_item("cm-discard", "undo", "Discard changes…", true, true)
+                        ui::menu_item("cm-discard", "undo", t!("menu-change-discard"), true, true)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.confirm_discard(discard.clone(), window, cx)
                             })),
@@ -1585,7 +1616,7 @@ impl Shell {
                     ui::menu_item(
                         "cm-server-new-env",
                         "add01",
-                        format!("New environment on {machine}"),
+                        t!("menu-server-new-env", machine = machine),
                         false,
                         true,
                     )
@@ -1594,29 +1625,34 @@ impl Shell {
                         this.servers_new_env(pi, ei, None, cx)
                     })),
                 );
-                panel =
-                    panel
-                        .child(
-                            ui::menu_item(
-                                "cm-server-add-place",
-                                "folder01",
-                                "Clone or add a folder…",
-                                false,
-                                true,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.menu = None;
-                                    this.servers_add_place(&server, window, cx)
-                                },
-                            )),
+                panel = panel
+                    .child(
+                        ui::menu_item(
+                            "cm-server-add-place",
+                            "folder01",
+                            t!("menu-server-add-folder"),
+                            false,
+                            true,
                         )
-                        .child(
-                            ui::menu_item("cm-servers", "computer", "Open Computers", false, true)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.open_servers_tab(window, cx)
-                                })),
-                        );
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.menu = None;
+                                this.servers_add_place(&server, window, cx)
+                            },
+                        )),
+                    )
+                    .child(
+                        ui::menu_item(
+                            "cm-servers",
+                            "computer",
+                            t!("menu-server-open-computers"),
+                            false,
+                            true,
+                        )
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_servers_tab(window, cx)),
+                        ),
+                    );
                 let env = &self.projects[pi].environments[ei];
                 let can_settle = env
                     .sessions
@@ -1629,7 +1665,7 @@ impl Shell {
                         ui::menu_item(
                             "cm-server-settle",
                             "archive02",
-                            "Archive",
+                            t!("menu-env-archive"),
                             false,
                             can_settle,
                         )
@@ -1647,9 +1683,9 @@ impl Shell {
                             "cm-server-delete",
                             "delete02",
                             if deletable {
-                                "Delete environment…"
+                                t!("menu-env-delete")
                             } else {
-                                "Main checkout can't be deleted"
+                                t!("menu-env-delete-checkout")
                             },
                             true,
                             deletable,
@@ -1675,49 +1711,45 @@ impl Shell {
                 let archive = path.clone();
                 panel = panel
                     .child(if archived {
-                        ui::menu_item("cm-restore", "undo", "Restore", false, true).on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        ui::menu_item("cm-restore", "undo", t!("menu-env-restore"), false, true)
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.menu = None;
                                 this.restore_sessions(&archive, None, cx);
-                            }),
-                        )
+                            }))
                     } else {
-                        ui::menu_item("cm-archive", "archive02", "Archive", false, can_archive)
-                            .tooltip(ui::tip(
-                                "Hide its sessions and resolve its pull request's review threads",
-                            ))
-                            .when(can_archive, |d| {
-                                d.on_click(cx.listener(move |this, _, _, cx| {
-                                    this.menu = None;
-                                    this.archive_env(&archive, cx);
-                                }))
-                            })
+                        ui::menu_item(
+                            "cm-archive",
+                            "archive02",
+                            t!("menu-env-archive"),
+                            false,
+                            can_archive,
+                        )
+                        .tooltip(ui::tip_text(t!("menu-env-archive-tip")))
+                        .when(can_archive, |d| {
+                            d.on_click(cx.listener(move |this, _, _, cx| {
+                                this.menu = None;
+                                this.archive_env(&archive, cx);
+                            }))
+                        })
                     })
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
                     .child(
-                        ui::menu_item(
-                            "cm-reveal",
-                            "folder-open",
-                            "Open in file manager",
-                            false,
-                            true,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.menu = None;
-                            open_external(&reveal);
-                            cx.notify();
-                        })),
+                        ui::menu_item("cm-reveal", "folder-open", t!("menu-reveal"), false, true)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.menu = None;
+                                open_external(&reveal);
+                                cx.notify();
+                            })),
                     )
                     .child(
-                        ui::menu_item("cm-copy", "copy01", "Copy path", false, true).on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        ui::menu_item("cm-copy", "copy01", t!("menu-copy-path"), false, true)
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.menu = None;
                                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(
                                     path.display().to_string(),
                                 ));
                                 cx.notify();
-                            }),
-                        ),
+                            })),
                     )
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
                     .child(
@@ -1725,9 +1757,9 @@ impl Shell {
                             "cm-delete",
                             "delete02",
                             if deletable {
-                                "Delete environment…"
+                                t!("menu-env-delete")
                             } else {
-                                "Main checkout can't be deleted"
+                                t!("menu-env-delete-checkout")
                             },
                             true,
                             deletable,
@@ -1747,15 +1779,15 @@ impl Shell {
 /// A reasoning level as short as the meter's label can hold.
 fn effort_short(id: &str, name: &str) -> String {
     match id {
-        "default" | "auto" => "Auto".into(),
-        "none" | "off" => "Off".into(),
-        "minimal" => "Min".into(),
-        "low" => "Low".into(),
-        "medium" => "Med".into(),
-        "high" => "High".into(),
-        "xhigh" => "XHigh".into(),
-        "max" => "Max".into(),
-        "ultra" => "Ultra".into(),
+        "default" | "auto" => t!("menu-effort-auto").to_string(),
+        "none" | "off" => t!("menu-effort-off").to_string(),
+        "minimal" => t!("menu-effort-min").to_string(),
+        "low" => t!("menu-effort-low").to_string(),
+        "medium" => t!("menu-effort-med").to_string(),
+        "high" => t!("menu-effort-high").to_string(),
+        "xhigh" => t!("menu-effort-xhigh").to_string(),
+        "max" => t!("menu-effort-max").to_string(),
+        "ultra" => t!("menu-effort-ultra").to_string(),
         _ => name.to_string(),
     }
 }
@@ -1796,12 +1828,12 @@ impl Shell {
     /// The rail's Help: the feedback form, by kind, and the docs.
     pub(super) fn render_help_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let feedback = [
-            ("help-feedback", "message01", "Send feedback…", None),
-            ("help-bug", "alert-circle", "Report a bug…", Some("bug")),
+            ("help-feedback", "message01", t!("menu-help-feedback"), None),
+            ("help-bug", "alert-circle", t!("menu-help-bug"), Some("bug")),
             (
                 "help-feature",
                 "ai-idea",
-                "Request a feature…",
+                t!("menu-help-feature"),
                 Some("feature"),
             ),
         ];
@@ -1817,12 +1849,17 @@ impl Shell {
         panel
             .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
             .child(
-                ui::menu_item("help-docs", "link-square02", "Documentation", false, true).on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.menu = None;
-                        this.open_page(DOCS_URL.into(), window, cx);
-                    }),
-                ),
+                ui::menu_item(
+                    "help-docs",
+                    "link-square02",
+                    t!("menu-help-docs"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.menu = None;
+                    this.open_page(DOCS_URL.into(), window, cx);
+                })),
             )
             .into_any_element()
     }

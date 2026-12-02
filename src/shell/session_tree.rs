@@ -6,6 +6,7 @@ pub(super) mod folded;
 pub(super) mod keys;
 
 use super::*;
+use crate::t;
 use crate::tab_layout::{LongTitles, Quiet, Sort, StateMark, TabLayout};
 
 /// Height of a session row whose title fits on one line.
@@ -64,13 +65,13 @@ impl RowState {
     }
 
     /// The state in a word, where one is worth showing.
-    pub(super) fn word(self) -> Option<&'static str> {
+    pub(super) fn word(self) -> Option<SharedString> {
         match self {
-            Self::NeedsYou => Some("Needs you"),
-            Self::Failed => Some("Failed"),
-            Self::CiFailed => Some("CI failed"),
-            Self::Working => Some("Working"),
-            Self::Passed => Some("Passed"),
+            Self::NeedsYou => Some(t!("session-state-needs-you")),
+            Self::Failed => Some(t!("session-state-failed")),
+            Self::CiFailed => Some(t!("session-state-ci-failed")),
+            Self::Working => Some(t!("session-state-working")),
+            Self::Passed => Some(t!("session-state-passed")),
             Self::Idle => None,
         }
     }
@@ -139,7 +140,7 @@ impl RowState {
         if (self.wants() || style == StateMark::Word)
             && let Some(word) = self.word()
         {
-            return Some(word.into());
+            return Some(word.to_string());
         }
         if let Some(age) = age {
             return Some(age.into());
@@ -222,11 +223,8 @@ pub(super) fn row_title(title: &str, linear: Option<&str>) -> (Option<String>, S
 
 /// What a row says to screen readers: its issue and title, then its state.
 pub(super) fn row_label(title: &str, linear: Option<&str>, state: RowState) -> String {
-    let title = if title.is_empty() {
-        "Untitled session"
-    } else {
-        title
-    };
+    let untitled = t!("session-untitled");
+    let title = if title.is_empty() { &*untitled } else { title };
     let named = match row_title(title, linear) {
         (Some(issue), title) => format!("{issue} {title}"),
         (None, title) => title,
@@ -869,7 +867,7 @@ impl Shell {
                     .py(crate::ui::sp(4.))
                     .text_size(px(ui::TEXT_XS))
                     .text_color(theme::text_faint())
-                    .child(format!("{n} sessions selected")),
+                    .child(t!("session-pick-count", count = n)),
             )
             .when(crate::tab_layout::current().pinned_bar(), |d| {
                 d.child(
@@ -877,9 +875,9 @@ impl Shell {
                         "tpm-pin",
                         if all_pinned { "pin-off" } else { "pin" },
                         if all_pinned {
-                            "Unpin from the title bar"
+                            t!("session-pick-unpin")
                         } else {
-                            "Pin to the title bar"
+                            t!("session-pick-pin")
                         },
                         false,
                         true,
@@ -891,26 +889,34 @@ impl Shell {
                 )
             })
             .child(
-                ui::menu_item("tpm-archive", "archive02", "Archive", false, can_archive).when(
+                ui::menu_item(
+                    "tpm-archive",
+                    "archive02",
+                    t!("session-pick-archive"),
+                    false,
                     can_archive,
-                    |d| {
-                        d.on_click(cx.listener(|this, _, _, cx| {
-                            this.menu = None;
-                            this.archive_tree_picked(cx);
-                        }))
-                    },
-                ),
+                )
+                .when(can_archive, |d| {
+                    d.on_click(cx.listener(|this, _, _, cx| {
+                        this.menu = None;
+                        this.archive_tree_picked(cx);
+                    }))
+                }),
             )
             .child(
-                ui::menu_item("tpm-close", "cancel-circle", "Close tabs", false, can_close).when(
+                ui::menu_item(
+                    "tpm-close",
+                    "cancel-circle",
+                    t!("session-pick-close"),
+                    false,
                     can_close,
-                    |d| {
-                        d.on_click(cx.listener(|this, _, window, cx| {
-                            this.menu = None;
-                            this.close_tree_picked(window, cx);
-                        }))
-                    },
-                ),
+                )
+                .when(can_close, |d| {
+                    d.on_click(cx.listener(|this, _, window, cx| {
+                        this.menu = None;
+                        this.close_tree_picked(window, cx);
+                    }))
+                }),
             )
             .into_any_element()
     }
@@ -925,13 +931,13 @@ impl Shell {
         let (can_archive, can_close) = self.tree_pick_allows(&picked);
         let pin_bar = crate::tab_layout::current().pinned_bar();
         let all_pinned = picked.iter().all(|(_, _, id)| self.is_pinned(id));
-        let action = |id: &'static str, icon_name: &'static str, tip: &'static str, on: bool| {
+        let action = |id: &'static str, icon_name: &'static str, tip: SharedString, on: bool| {
             // gpui has no disabled state to give screen readers: without a
             // click handler the button offers no action, and this says why.
             ui::icon_button(id, icon_name, 14., tip).when(!on, |d| {
                 d.opacity(0.4)
                     .cursor_default()
-                    .aria_description("Not available for the selected sessions")
+                    .aria_description(t!("session-pick-unavailable"))
             })
         };
         Some(
@@ -952,7 +958,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(format!("{n} selected")),
+                        .child(t!("session-pick-selected", count = n)),
                 )
                 .when(pin_bar, |d| {
                     d.child(
@@ -960,9 +966,9 @@ impl Shell {
                             "tree-pick-pin",
                             if all_pinned { "pin-off" } else { "pin" },
                             if all_pinned {
-                                "Unpin from the title bar"
+                                t!("session-pick-unpin")
                             } else {
-                                "Pin to the title bar"
+                                t!("session-pick-pin")
                             },
                             true,
                         )
@@ -973,7 +979,7 @@ impl Shell {
                     action(
                         "tree-pick-archive",
                         "archive02",
-                        "Archive: hide them from the lists",
+                        t!("session-pick-archive-tip"),
                         can_archive,
                     )
                     .when(can_archive, |d| {
@@ -984,7 +990,7 @@ impl Shell {
                     action(
                         "tree-pick-close",
                         "cancel-circle",
-                        "Close their tabs; the sessions stay",
+                        t!("session-pick-close-tip"),
                         can_close,
                     )
                     .when(can_close, |d| {
@@ -994,16 +1000,11 @@ impl Shell {
                     }),
                 )
                 .child(
-                    ui::icon_button(
-                        "tree-pick-clear",
-                        "cancel01",
-                        14.,
-                        "Clear the selection (Esc)",
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.drop_pick();
-                        cx.notify();
-                    })),
+                    ui::icon_button("tree-pick-clear", "cancel01", 14., t!("session-pick-clear"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.drop_pick();
+                            cx.notify();
+                        })),
                 )
                 .into_any_element(),
         )
@@ -1056,7 +1057,7 @@ impl Shell {
         let mut list = div()
             .id("session-tree")
             .role(gpui::Role::Tree)
-            .aria_label("Sessions")
+            .aria_label(t!("session-tree-label"))
             .flex()
             .flex_col()
             .gap(crate::ui::sp(1.))
@@ -1157,10 +1158,7 @@ impl Shell {
         let mut list = div()
             .id("needs-you")
             .role(gpui::Role::Tree)
-            .aria_label(format!(
-                "Needs you, {n} session{}",
-                if n == 1 { "" } else { "s" }
-            ))
+            .aria_label(t!("session-needs-you-label", count = n))
             .flex()
             .flex_col()
             .gap(crate::ui::sp(1.))
@@ -1173,7 +1171,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .text_size(px(ui::TEXT_SM))
                     .text_color(theme::text_subtle())
-                    .child(div().flex_1().min_w_0().child("Needs you"))
+                    .child(div().flex_1().min_w_0().child(t!("session-needs-you")))
                     .child(
                         div()
                             .flex_none()
@@ -1213,12 +1211,12 @@ impl Shell {
             .pl(crate::ui::sp(8.))
             .text_size(px(ui::TEXT_SM))
             .text_color(theme::text_subtle())
-            .child(div().flex_1().min_w_0().child("Sessions"))
+            .child(div().flex_1().min_w_0().child(t!("session-tree-label")))
             .child(self.tree_sort_button("tree-sort", cx))
             // As the titled segment's +: with the tree in place of the
             // project switcher, this is where a project is added too.
             .child(
-                icon_button("tree-new", "add01", 14., "New session or project")
+                icon_button("tree-new", "add01", 14., t!("session-tree-new"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_new_dialog(window, cx))),
             )
     }
@@ -1246,7 +1244,7 @@ impl Shell {
                 super::rail::heading_icon_button(
                     id,
                     "preference-horizontal",
-                    format!("Sort sessions: {}", sort.label()),
+                    t!("session-tree-sort", order = sort.label().to_string()),
                 )
                 .when(open, |d| d.bg(theme::fill_selected()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
@@ -1274,10 +1272,10 @@ impl Shell {
         let logo: Hsla = gpui::rgb(project.logo).into();
         let path = project.path.clone();
         let keyed = self.keys_on(pi, &keys::KeyRow::Project);
-        let label = format!(
-            "{}, {count} session{}",
-            project.name,
-            if count == 1 { "" } else { "s" }
+        let label = t!(
+            "session-tree-project-label",
+            project = &*project.name,
+            count = count
         );
         div()
             .id(("tree-project", pi))
@@ -1350,7 +1348,7 @@ impl Shell {
                             ("tree-project-new", pi),
                             "add01",
                             14.,
-                            format!("New session in {}", project.name),
+                            t!("session-new-in", project = &*project.name),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -1387,10 +1385,10 @@ impl Shell {
         shown: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let label = format!(
-            "{n} done session{} in {}",
-            if n == 1 { "" } else { "s" },
-            self.projects[pi].name
+        let label = t!(
+            "session-tree-done-label",
+            count = n,
+            project = &*self.projects[pi].name
         );
         div()
             .id(("tree-done", pi))
@@ -1424,7 +1422,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(format!("{n} done")),
+                    .child(t!("session-tree-done", count = n)),
             )
             .child(
                 icon(
@@ -1490,7 +1488,7 @@ impl Shell {
         let archive_shown = can_archive && under_pointer && !cx.has_active_drag();
         let hovered = id.clone();
         let title: SharedString = if title.is_empty() {
-            "Untitled session".into()
+            t!("session-untitled")
         } else {
             title
         };
@@ -1502,7 +1500,7 @@ impl Shell {
         let end = if needs {
             match state {
                 RowState::NeedsYou => Some(model::age(updated).to_string()),
-                _ => state.word().map(str::to_string),
+                _ => state.word().map(|w| w.to_string()),
             }
         } else {
             state.end(layout.state, pr, age.as_deref())
@@ -1631,7 +1629,9 @@ impl Shell {
                             div()
                                 .id(SharedString::from(format!("tree-pinned-{id}")))
                                 .flex()
-                                .map(|d| ui::labelled(d, gpui::Role::Image, "Pinned"))
+                                .map(|d| {
+                                    ui::labelled(d, gpui::Role::Image, t!("session-row-pinned"))
+                                })
                                 .child(icon("pin", 11.).text_color(theme::text())),
                         )
                     }),
@@ -1644,7 +1644,7 @@ impl Shell {
                             SharedString::from(format!("tree-archive-{id}")),
                             "archive02",
                             14.,
-                            "Archive",
+                            t!("session-row-archive"),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {

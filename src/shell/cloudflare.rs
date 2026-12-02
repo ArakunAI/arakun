@@ -10,13 +10,19 @@ use super::*;
 use crate::cloudflare;
 use crate::cloudflare_view::CloudflareEvent;
 use crate::island::AlertKind;
+use crate::t;
 
 impl Shell {
     /// Opens (or focuses) the Cloudflare tab of the visible environment.
     pub(super) fn open_cloudflare_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         if !self.has_projects() {
-            self.pick_project_for("The Cloudflare tab", Self::open_cloudflare_tab, window, cx);
+            self.pick_project_for(
+                &t!("cloudflare-pick-project"),
+                Self::open_cloudflare_tab,
+                window,
+                cx,
+            );
             return;
         }
         self.show_view_tab("Cloudflare", TabKind::Cloudflare, |k| {
@@ -54,8 +60,8 @@ impl Shell {
                 if *agent == AgentKind::Codex && crate::agent::codex_cli().is_none() {
                     self.notify(
                         AlertKind::Warning,
-                        "Connect Cloudflare to Codex",
-                        "Codex isn't installed yet. Sign in to Codex in Settings to install it.",
+                        &t!("cloudflare-connect-codex"),
+                        &t!("cloudflare-connect-codex-missing"),
                         Some(Open::Cloudflare),
                         cx,
                     );
@@ -65,21 +71,27 @@ impl Shell {
                 // covers a state from before.
                 let unsupported = match agent {
                     AgentKind::Devin => Some((
-                        "Connect Cloudflare to Devin",
-                        "Arakun can't connect Cloudflare's MCP server to Devin yet. Add it with devin mcp in a terminal.",
+                        t!("cloudflare-connect-devin"),
+                        t!("cloudflare-connect-devin-unsupported"),
                     )),
                     AgentKind::Cursor => Some((
-                        "Connect Cloudflare to Cursor",
-                        "Arakun can't connect Cloudflare's MCP server to Cursor yet. Add it to ~/.cursor/mcp.json.",
+                        t!("cloudflare-connect-cursor"),
+                        t!("cloudflare-connect-cursor-unsupported"),
                     )),
                     AgentKind::Antigravity => Some((
-                        "Connect Cloudflare to Antigravity",
-                        "Arakun can't connect Cloudflare's MCP server to Antigravity yet. Add it to ~/.gemini/config/mcp_config.json.",
+                        t!("cloudflare-connect-antigravity"),
+                        t!("cloudflare-connect-antigravity-unsupported"),
                     )),
                     _ => None,
                 };
                 if let Some((title, body)) = unsupported {
-                    self.notify(AlertKind::Warning, title, body, Some(Open::Cloudflare), cx);
+                    self.notify(
+                        AlertKind::Warning,
+                        &title,
+                        &body,
+                        Some(Open::Cloudflare),
+                        cx,
+                    );
                     return;
                 }
                 self.run_in_terminal(
@@ -98,13 +110,8 @@ impl Shell {
                     window,
                     cx,
                 ) {
-                    Some(_) => (
-                        format!(
-                            "Sharing localhost:{port}. The link shows in the terminal; close it to stop sharing."
-                        ),
-                        false,
-                    ),
-                    None => ("Couldn't open a terminal.".to_string(), true),
+                    Some(_) => (t!("cloudflare-sharing", port = *port).to_string(), false),
+                    None => (t!("cloudflare-share-no-terminal").to_string(), true),
                 };
                 self.views
                     .cloudflare
@@ -114,7 +121,9 @@ impl Shell {
                 let login = cloudflare::access_command("");
                 let cmd = match (install, cfg!(windows)) {
                     (false, _) => login,
+                    // l10n: a shell command
                     (true, false) => format!("npm install -g cf && {login}"),
+                    // l10n: a shell command
                     (true, true) => format!("npm install -g cf; {login}"),
                 };
                 self.run_in_terminal(&env_path, &cmd, true, window, cx);

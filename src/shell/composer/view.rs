@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::agent::notes::NoteKind;
+use crate::t;
 
 /// The composer caret, in pixels.
 pub(super) const CARET_WIDTH: f32 = 1.5;
@@ -130,11 +131,15 @@ impl Composer {
                         .bg(theme::fill_hover())
                         .text_size(px(ui::TEXT_SM))
                         .child(icon("file01", 12.).text_color(theme::text_subtle()))
-                        .child(div().text_color(theme::text_muted()).child("Pasted text"))
-                        .child(div().text_color(theme::text_subtle()).child(format!(
-                            "{} lines · {:.1}k chars",
-                            p.lines,
-                            p.chars as f32 / 1000.
+                        .child(
+                            div()
+                                .text_color(theme::text_muted())
+                                .child(t!("composer-paste-title")),
+                        )
+                        .child(div().text_color(theme::text_subtle()).child(t!(
+                            "composer-paste-size",
+                            lines = p.lines,
+                            chars = format!("{:.1}", p.chars as f32 / 1000.)
                         )))
                         .child(
                             div()
@@ -171,16 +176,10 @@ impl Composer {
         let reviews = notes.len() - annotations;
         let mut summary = Vec::new();
         if annotations > 0 {
-            summary.push(format!(
-                "{annotations} annotation{}",
-                if annotations == 1 { "" } else { "s" }
-            ));
+            summary.push(t!("composer-notes-annotations", count = annotations).to_string());
         }
         if reviews > 0 {
-            summary.push(format!(
-                "{reviews} review comment{}",
-                if reviews == 1 { "" } else { "s" }
-            ));
+            summary.push(t!("composer-notes-reviews", count = reviews).to_string());
         }
         Some(
             div()
@@ -227,7 +226,7 @@ impl Composer {
                                     .text_color(theme::background())
                                     .text_size(px(crate::ui::TEXT_XS))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Submit review")
+                                    .child(t!("composer-notes-submit-review"))
                                     .on_click(cx.listener(|_, _, _, cx| {
                                         cx.stop_propagation();
                                         cx.emit(ComposerEvent::Submit { now: false });
@@ -241,7 +240,7 @@ impl Composer {
                                 .text_color(theme::text_subtle())
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme::text_muted()))
-                                .child("Clear")
+                                .child(t!("composer-notes-clear"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.clear_notes(cx);
@@ -325,7 +324,11 @@ impl Composer {
                         .bg(theme::active().opacity(0.08))
                         .text_size(px(crate::ui::TEXT_SM))
                         .child(icon("chatting01", 12.).text_color(theme::active()))
-                        .child(div().text_color(theme::text_subtle()).child("Context"))
+                        .child(
+                            div()
+                                .text_color(theme::text_subtle())
+                                .child(t!("composer-context-chip")),
+                        )
                         .child(
                             div()
                                 .min_w_0()
@@ -396,7 +399,11 @@ impl Composer {
                                 .flex_none()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(ui::TEXT_SM))
-                                .text_color(if selected { theme::content() } else { theme::mix(0.75) })
+                                .text_color(if selected {
+                                    theme::content()
+                                } else {
+                                    theme::mix(0.75)
+                                })
                                 .child(item.label.clone()),
                         )
                         .when_some(item.detail.clone(), |d, det| {
@@ -428,7 +435,9 @@ impl Composer {
                             .border_color(theme::border_subtle())
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_faint())
-                            .child(crate::platform::shortcut_label("Enter inserts · Alt+P pins · Alt+D deletes · Ctrl+S saves the draft")),
+                            .child(crate::platform::shortcut_label(&t!(
+                                "composer-prompts-keys"
+                            ))),
                     )
                 })
                 .into_any_element(),
@@ -458,7 +467,7 @@ impl Composer {
                     d.child(
                         ui::button(
                             "composer-switch-agent",
-                            format!("Use {}", other.label()),
+                            t!("composer-use-agent", agent = other.label()),
                             ui::ButtonKind::Outline,
                             true,
                         )
@@ -675,7 +684,7 @@ impl Composer {
                     .bg(theme::selection())
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::selection_hover()))
-                    .tooltip(ui::tip("Attach files"))
+                    .tooltip(ui::tip_text(t!("composer-attach-files")))
                     .child(hover_icon(
                         "add01",
                         14.,
@@ -712,7 +721,7 @@ impl Composer {
         } else {
             theme::text_subtle()
         };
-        let label = format!("{}% context", gauge.percent);
+        let label = t!("composer-context-percent", percent = gauge.percent);
         let base = div()
             .id("composer-context")
             .flex_none()
@@ -725,21 +734,19 @@ impl Composer {
             .text_color(color);
         if !gauge.detail {
             return base
-                .tooltip(ui::tip(
-                    "Where the context goes is shown for Claude Code sessions on this computer",
-                ))
+                .tooltip(ui::tip_text(t!("composer-context-claude-only")))
                 .child(label)
                 .into_any_element();
         }
         ui::labelled(
             base,
             gpui::Role::Button,
-            format!("{label}: where this session's context goes"),
+            t!("composer-context-open-name", label = &*label),
         )
         .cursor_pointer()
         .map(ui::focusable)
         .hover(|s| s.bg(theme::fill_hover()))
-        .tooltip(ui::tip("Where this session's context goes"))
+        .tooltip(ui::tip_text(t!("composer-context-tip")))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::ContextDialog)))
         .child(label)
@@ -781,7 +788,7 @@ impl Composer {
                     f.effort_label.clone(),
                     true,
                 )
-                .tooltip(ui::tip("Agent, model and reasoning"))
+                .tooltip(ui::tip_text(t!("composer-model-tip")))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
                     cx.emit(ComposerEvent::ModelMenu(ev.position()))
@@ -800,9 +807,7 @@ impl Composer {
                         .text_color(theme::text_subtle())
                         .child(icon("user", 11.).text_color(theme::text_faint()))
                         .child(seat)
-                        .tooltip(ui::tip(
-                            "The Claude seat this session runs on, for its whole life",
-                        )),
+                        .tooltip(ui::tip_text(t!("composer-seat-tip"))),
                 )
             })
             .when_some(f.permissions.clone(), |d, (label, risky)| {
@@ -829,7 +834,9 @@ impl Composer {
                         None,
                         true,
                     )
-                    .tooltip(ui::tip("Permissions · Shift+Tab to switch"))
+                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                        "composer-permissions-tip"
+                    ))))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(
                         |_, ev: &gpui::ClickEvent, _, cx| {

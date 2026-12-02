@@ -1,6 +1,7 @@
 //! The title bar: back and forward, the one row of tabs and the window buttons.
 
 use super::*;
+use crate::t;
 
 /// The title bar's height.
 pub(super) const TITLEBAR_H: f32 = 40.;
@@ -42,9 +43,9 @@ impl Shell {
                         .id(id)
                         .map(|d| {
                             let label = if rail {
-                                "Show sidebar"
+                                t!("titlebar-show-sidebar")
                             } else {
-                                "Workspace panel"
+                                t!("titlebar-workspace-panel")
                             };
                             ui::labelled(d, gpui::Role::Button, label)
                         })
@@ -65,11 +66,11 @@ impl Shell {
                                 this.toggle_panel(cx)
                             }
                         }))
-                        .tooltip(ui::tip(if rail {
-                            "Show sidebar (Ctrl+B)"
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&if rail {
+                            t!("titlebar-show-sidebar-tip")
                         } else {
-                            "Workspace panel"
-                        }))
+                            t!("titlebar-workspace-panel")
+                        })))
                         .child(icon(icon_name, 14.).text_color(if lit {
                             theme::content()
                         } else {
@@ -100,7 +101,11 @@ impl Shell {
                 div()
                     .id(id)
                     .map(|d| {
-                        let label = if go_back { "Back" } else { "Forward" };
+                        let label = if go_back {
+                            t!("titlebar-back")
+                        } else {
+                            t!("titlebar-forward")
+                        };
                         ui::labelled(d, gpui::Role::Button, label)
                     })
                     .flex()
@@ -118,11 +123,11 @@ impl Shell {
                                 this.tab_history(go_back, window, cx)
                             }))
                     })
-                    .tooltip(ui::tip(if go_back {
-                        "Back (Alt+Left)"
+                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&if go_back {
+                        t!("titlebar-back-tip")
                     } else {
-                        "Forward (Alt+Right)"
-                    }))
+                        t!("titlebar-forward-tip")
+                    })))
                     .child(icon(icon_name, 14.).text_color(theme::mix(if enabled {
                         0.7
                     } else {
@@ -192,7 +197,7 @@ impl Shell {
             let n = more.len();
             div()
                 .id("tab-more")
-                .map(|d| ui::labelled(d, gpui::Role::Button, format!("{n} more pinned tabs")))
+                .map(|d| ui::labelled(d, gpui::Role::Button, t!("titlebar-more-pinned", count = n)))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -384,7 +389,7 @@ impl Shell {
                 );
             }
             let title = crate::redact::text(&tab.title).into_owned();
-            let close_label = format!("Close {title}");
+            let close_label = t!("titlebar-close-tab", title = title.as_str());
             let before = tab_motion::Anchor::Before(tab.id);
             let after = tab_motion::Anchor::After(tab.id);
             slot = slot.children(
@@ -595,7 +600,7 @@ impl Shell {
                 .gap(crate::ui::sp(2.))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
-                    icon_button("tab-new-session", "add01", 14., "New session (Ctrl+T)")
+                    icon_button("tab-new-session", "add01", 14., t!("titlebar-new-session"))
                         .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
                 )
                 .child(
@@ -603,7 +608,7 @@ impl Shell {
                         "tab-new-browser",
                         "globe",
                         14.,
-                        "New browser tab (Ctrl+Shift+B)",
+                        t!("titlebar-new-browser-tab"),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_browser_tab(String::new(), window, cx)
@@ -619,9 +624,9 @@ impl Shell {
                         },
                         14.,
                         if !in_other_pane.is_empty() {
-                            "Close split"
+                            t!("titlebar-close-split")
                         } else {
-                            "Split right (Ctrl+D)"
+                            t!("titlebar-split-right")
                         },
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -672,17 +677,21 @@ impl Shell {
                 d.child(
                     div()
                         .id("title-redacted")
-                        .map(|d| ui::labelled(d, gpui::Role::Button, "Redacted mode (Ctrl+Shift+H)"))
-                        .aria_description("Emails, keys and codes are hidden. Press to show them.")
+                        .map(|d| ui::labelled(d, gpui::Role::Button, t!("titlebar-redacted-label")))
+                        .aria_description(t!("titlebar-redacted-description"))
                         .flex_none()
                         .mr(crate::ui::sp(6.))
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .tooltip(ui::tip(
-                            "Redacted mode: emails, keys and codes are hidden. Click or Ctrl+Shift+H to show them.",
-                        ))
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                            "titlebar-redacted-tip"
+                        ))))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_redacted(cx)))
-                        .child(ui::state_pill("view-off", "Redacted", theme::attention())),
+                        .child(ui::state_pill(
+                            "view-off",
+                            t!("titlebar-redacted"),
+                            theme::attention(),
+                        )),
                 )
             })
             // macOS draws its own traffic lights at the left.
@@ -952,10 +961,10 @@ pub(super) fn window_button(
 ) -> gpui::Stateful<gpui::Div> {
     // The icon is all a sighted person sees; screen readers need the word.
     let label = match id {
-        "win-min" => "Minimize",
-        "win-max" if icon_name == "copy01" => "Restore",
-        "win-max" => "Maximize",
-        _ => "Close window",
+        "win-min" => t!("titlebar-minimize"),
+        "win-max" if icon_name == "copy01" => t!("titlebar-restore"),
+        "win-max" => t!("titlebar-maximize"),
+        _ => t!("titlebar-close-window"),
     };
     div()
         .id(id)

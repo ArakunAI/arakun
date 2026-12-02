@@ -136,6 +136,530 @@
   "@composer-placeholder": {
     "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. \"/\" and \"@\" are what you type; keep them."
   },
+  "composer-prompt-deleted": "Deleted !{name}",
+  "@composer-prompt-deleted": {
+    "description": "Composer: a short note after Alt+D deletes a saved prompt. {name} is the prompt's name; keep the ! before it, it is what you type."
+  },
+  "composer-prompt-save-empty": "Write a prompt first; Ctrl+S saves it for !",
+  "@composer-prompt-save-empty": {
+    "description": "Composer: a short note when Ctrl+S is pressed with no prompt to save. Keep Ctrl+S and !: they are what you press and type."
+  },
+  "composer-prompt-already-saved": "Already saved as !{name}",
+  "@composer-prompt-already-saved": {
+    "description": "Composer: a short note when Ctrl+S saves a prompt that is saved already. {name} is its name; keep the ! before it."
+  },
+  "composer-prompt-saved": "Saved as !{name}. Type ! to use it.",
+  "@composer-prompt-saved": {
+    "description": "Composer: a short note after Ctrl+S saves the draft as a prompt. {name} is the name it got; keep the ! characters, they are what you type."
+  },
+  "composer-attach-picker": "Attach",
+  "@composer-attach-picker": {
+    "description": "Composer › attach: the confirm button of the system's file picker."
+  },
+  "composer-no-file-picker": "This system has no file picker. Drag files in or paste them instead.",
+  "@composer-no-file-picker": {
+    "description": "Composer: a short note when the attach button finds no file picker on Linux."
+  },
+  "composer-still-reading-drop": "Still reading the dropped session. Send again in a moment.",
+  "@composer-still-reading-drop": {
+    "description": "Composer: a short note when a prompt is sent while a session dropped on the window is still being read."
+  },
+  "composer-server-not-connected": "{machine} is not connected; the prompt stays in the composer.",
+  "@composer-server-not-connected": {
+    "description": "Session › notice: a prompt to a session on another machine could not be sent. {machine} is that machine's name."
+  },
+  "composer-attached-files": "Attached files",
+  "@composer-attached-files": {
+    "description": "Composer: the screen reader name of the row of files attached to the draft."
+  },
+  "composer-attachment-open": "Open {name}",
+  "@composer-attachment-open": {
+    "description": "Composer › attached files: the screen reader name of a file's chip, which opens it beside the chat. {name} is the file's name."
+  },
+  "composer-attachment-remove": "Remove {name}",
+  "@composer-attachment-remove": {
+    "description": "Composer › attached files: the screen reader name of the cross that takes a file out of the draft. {name} is the file's name."
+  },
+  "composer-prompts-none": "No saved prompts yet",
+  "@composer-prompts-none": {
+    "description": "Composer › ! menu: the only row when no prompt is saved yet."
+  },
+  "composer-prompts-no-match": "No prompt matches",
+  "@composer-prompts-no-match": {
+    "description": "Composer › ! menu: the only row when no saved prompt matches what was typed after !."
+  },
+  "composer-prompts-how-to-save": "Write a prompt, then Ctrl+S saves it for !",
+  "@composer-prompts-how-to-save": {
+    "description": "Composer › ! menu: the line under \"No saved prompts yet\" or \"No prompt matches\". Keep Ctrl+S and !: they are what you press and type."
+  },
+  "composer-command-stage": "Stage only the files this session changed",
+  "@composer-command-stage": {
+    "description": "Composer › / menu: what the /stage command does. /stage stays as it is."
+  },
+  "composer-secret-found": "{count, plural, one {This message holds what looks like a secret.} other {This message holds what looks like # secrets.}}",
+  "@composer-secret-found": {
+    "description": "Composer › secret notice: the first line, when the draft holds what looks like a password or token. {count} is how many were found."
+  },
+  "composer-secret-sent-as-is": "Sent as it is, it goes to the model provider and stays in the session.",
+  "@composer-secret-sent-as-is": {
+    "description": "Composer › secret notice: what sending it as it is means, for a session on another machine, where it cannot be saved."
+  },
+  "composer-secret-save-handle": "Sent as it is, it goes to the model provider and stays in the session. Saved, the agent gets a one-use handle in its place.",
+  "@composer-secret-save-handle": {
+    "description": "Composer › secret notice: what sending and saving it mean, when a saved secret reaches the agent as a one-use handle."
+  },
+  "composer-secret-save-file": "Sent as it is, it goes to the model provider and stays in the session. Saved, the agent gets the path of a private file in its place.",
+  "@composer-secret-save-file": {
+    "description": "Composer › secret notice: what sending and saving it mean, when a saved secret reaches the agent as the path of a private file."
+  },
+  "composer-secret-cancel": "Cancel",
+  "@composer-secret-cancel": {
+    "description": "Composer › secret notice: closes the notice and keeps the draft."
+  },
+  "composer-secret-send-anyway": "Send anyway",
+  "@composer-secret-send-anyway": {
+    "description": "Composer › secret notice: sends the message as it is."
+  },
+  "composer-secret-save": "Save as a secret",
+  "@composer-secret-save": {
+    "description": "Composer › secret notice: saves what was found as secrets and sends the message without them."
+  },
+  "composer-paste-title": "Pasted text",
+  "@composer-paste-title": {
+    "description": "Composer: the name on the chip of a long paste that waits with the draft."
+  },
+  "composer-paste-size": "{lines, plural, one {# line} other {# lines}} · {chars}k chars",
+  "@composer-paste-size": {
+    "description": "Composer: the size on the chip of a long paste. {lines} is its number of lines; {chars} is thousands of characters, such as 4.2."
+  },
+  "composer-notes-annotations": "{count, plural, one {# annotation} other {# annotations}}",
+  "@composer-notes-annotations": {
+    "description": "Composer › notes: how many annotations wait with the draft."
+  },
+  "composer-notes-reviews": "{count, plural, one {# review comment} other {# review comments}}",
+  "@composer-notes-reviews": {
+    "description": "Composer › notes: how many review comments on files wait with the draft."
+  },
+  "composer-notes-submit-review": "Submit review",
+  "@composer-notes-submit-review": {
+    "description": "Composer › notes: the button that sends the review comments."
+  },
+  "composer-notes-clear": "Clear",
+  "@composer-notes-clear": {
+    "description": "Composer › notes: takes every waiting annotation and review comment out of the draft."
+  },
+  "composer-context-chip": "Context",
+  "@composer-context-chip": {
+    "description": "Composer: the word on the chip of a chat's context attached to the draft, before its title."
+  },
+  "composer-prompts-keys": "Enter inserts · Alt+P pins · Alt+D deletes · Ctrl+S saves the draft",
+  "@composer-prompts-keys": {
+    "description": "Composer › ! menu: the keys at the bottom of the saved prompts menu. Keep the key names."
+  },
+  "composer-use-agent": "Use {agent}",
+  "@composer-use-agent": {
+    "description": "Composer › limits notice: the button that switches to another agent when this one is out of its limits. {agent} is that agent's name, such as Codex."
+  },
+  "composer-attach-files": "Attach files",
+  "@composer-attach-files": {
+    "description": "Composer: the tooltip of the + button, which picks files to attach."
+  },
+  "composer-context-percent": "{percent}% context",
+  "@composer-context-percent": {
+    "description": "Composer: the gauge of how full the session's context window is. {percent} is a whole number."
+  },
+  "composer-context-claude-only": "Where the context goes is shown for Claude Code sessions on this computer",
+  "@composer-context-claude-only": {
+    "description": "Composer: the tooltip of the context gauge when the session cannot show where its context goes."
+  },
+  "composer-context-open-name": "{label}: where this session's context goes",
+  "@composer-context-open-name": {
+    "description": "Composer: the screen reader name of the context gauge, which opens where the context goes. {label} is the gauge's text, such as 42% context."
+  },
+  "composer-context-tip": "Where this session's context goes",
+  "@composer-context-tip": {
+    "description": "Composer: the tooltip of the context gauge, which opens where the context goes."
+  },
+  "composer-model-tip": "Agent, model and reasoning",
+  "@composer-model-tip": {
+    "description": "Composer: the tooltip of the chip that picks the agent, its model and its reasoning effort."
+  },
+  "composer-seat-tip": "The Claude seat this session runs on, for its whole life",
+  "@composer-seat-tip": {
+    "description": "Composer: the tooltip of the seat chip: the Claude account the session uses until it ends."
+  },
+  "composer-permissions-tip": "Permissions · Shift+Tab to switch",
+  "@composer-permissions-tip": {
+    "description": "Composer: the tooltip of the permissions chip. Keep Shift+Tab: it is the key."
+  },
+  "composer-coach-title": "Where this session's context goes",
+  "@composer-coach-title": {
+    "description": "Context dialog: its title, opened from the composer's context gauge."
+  },
+  "composer-coach-subtitle": "Where this session's context goes · estimates",
+  "@composer-coach-subtitle": {
+    "description": "Context dialog: the line under the session's title in its header."
+  },
+  "composer-coach-view-overview": "Overview",
+  "@composer-coach-view-overview": {
+    "description": "Context dialog: the tab with the numbers, the window and the fixes worth the most."
+  },
+  "composer-coach-view-every-message": "Every message",
+  "@composer-coach-view-every-message": {
+    "description": "Context dialog: the tab that shows what rides along with every message, as blocks by size."
+  },
+  "composer-coach-reading": "Reading this session's transcript…",
+  "@composer-coach-reading": {
+    "description": "Context dialog: shown while the session's transcript is read."
+  },
+  "composer-coach-read-failed": "Could not read this session's transcript.",
+  "@composer-coach-read-failed": {
+    "description": "Context dialog: shown when the session's transcript could not be read."
+  },
+  "composer-coach-not-here": "This session's transcript is not on this computer yet.",
+  "@composer-coach-not-here": {
+    "description": "Context dialog: shown when the session's transcript has not been written to this computer yet."
+  },
+  "composer-coach-every-message-intro": "What rides along with each of your messages, by size.",
+  "@composer-coach-every-message-intro": {
+    "description": "Context dialog › Every message: the line above the blocks."
+  },
+  "composer-coach-in-context": "In context",
+  "@composer-coach-in-context": {
+    "description": "Context dialog › Overview: the label of the card with how many tokens are in the context window."
+  },
+  "composer-coach-window-share": "{percent}% of {size}",
+  "@composer-coach-window-share": {
+    "description": "Context dialog: the line under the tokens in context. {percent} is a whole number; {size} is the window's size, such as 200k."
+  },
+  "composer-coach-window-share-turns": "{percent}% of {size} · {turns, plural, one {# turn} other {# turns}}",
+  "@composer-coach-window-share-turns": {
+    "description": "Context dialog › Overview: the line under the tokens in context. {percent} is a whole number; {size} is the window's size, such as 200k; {turns} is how many turns the session had."
+  },
+  "composer-coach-every-message-stat": "Sent with every message",
+  "@composer-coach-every-message-stat": {
+    "description": "Context dialog › Overview: the label of the card with the tokens of setup sent with every message."
+  },
+  "composer-coach-never-used-share": "{tokens} of it never used",
+  "@composer-coach-never-used-share": {
+    "description": "Context dialog › Overview: the line under \"Sent with every message\". {tokens} is a token count, such as 12k."
+  },
+  "composer-coach-all-used": "All of it used",
+  "@composer-coach-all-used": {
+    "description": "Context dialog › Overview: the line under \"Sent with every message\" when all of it was used."
+  },
+  "composer-coach-tool-results": "Tool results",
+  "@composer-coach-tool-results": {
+    "description": "Context dialog › Overview: the label of the card with the tokens of tool results, and of their row in the window's legend."
+  },
+  "composer-coach-no-tool-results": "No tool results yet",
+  "@composer-coach-no-tool-results": {
+    "description": "Context dialog › Overview: the line under \"Tool results\" when no tool has run yet."
+  },
+  "composer-coach-top-tool": "{tool}: {tokens} in {calls, plural, one {# call} other {# calls}}",
+  "@composer-coach-top-tool": {
+    "description": "Context dialog › Overview: the line under \"Tool results\": the tool whose results took the most. {tool} is its name, such as Read; {tokens} a token count, such as 12k; {calls} how often it ran."
+  },
+  "composer-coach-window": "The window",
+  "@composer-coach-window": {
+    "description": "Context dialog › Overview: the heading of the grid of squares that stands for the context window."
+  },
+  "composer-coach-square": "1 square = {tokens}",
+  "@composer-coach-square": {
+    "description": "Context dialog › Overview: how many tokens one square of the grid stands for. {tokens} is a token count, such as 2k."
+  },
+  "composer-coach-half": "half",
+  "@composer-coach-half": {
+    "description": "Context dialog › Overview: the mark at the middle of the window's grid."
+  },
+  "composer-coach-legend-setup": "Setup, every message",
+  "@composer-coach-legend-setup": {
+    "description": "Context dialog › Overview › window legend: what is sent with every message."
+  },
+  "composer-coach-legend-unused": "…never used, can go",
+  "@composer-coach-legend-unused": {
+    "description": "Context dialog › Overview › window legend: the part of the setup never used this session. It follows \"Setup, every message\"."
+  },
+  "composer-coach-legend-messages": "Messages",
+  "@composer-coach-legend-messages": {
+    "description": "Context dialog › Overview › window legend: the conversation's messages."
+  },
+  "composer-coach-legend-free": "Free",
+  "@composer-coach-legend-free": {
+    "description": "Context dialog › Overview › window legend: the room left in the window."
+  },
+  "composer-coach-fix-first": "Fix first",
+  "@composer-coach-fix-first": {
+    "description": "Context dialog › Overview: the heading of the fixes worth the most per message."
+  },
+  "composer-coach-saves-every-message": "−{tokens} on every message",
+  "@composer-coach-saves-every-message": {
+    "description": "Context dialog › Overview: beside \"Fix first\", what the fixes take off every message. {tokens} is a token count, such as 12k."
+  },
+  "composer-coach-more-fixes": "{count} more",
+  "@composer-coach-more-fixes": {
+    "description": "Context dialog › Overview: the button that shows the fixes that do not fit, in Every message. {count} is how many."
+  },
+  "composer-coach-nothing-to-fix": "Nothing to turn off: what rides along was used this session.",
+  "@composer-coach-nothing-to-fix": {
+    "description": "Context dialog › Overview: shown under \"Fix first\" when there is no fix."
+  },
+  "composer-coach-never-called": "{kind} · never called",
+  "@composer-coach-never-called": {
+    "description": "Context dialog › Overview › fix card: what the item is. {kind} is \"MCP server\" or \"claude.ai connector\"."
+  },
+  "composer-coach-plugin-never-used": "Plugin · never used",
+  "@composer-coach-plugin-never-used": {
+    "description": "Context dialog › Overview › fix card: what the item is, for a plugin."
+  },
+  "composer-coach-per-msg": "/msg",
+  "@composer-coach-per-msg": {
+    "description": "Context dialog › Overview › fix card: after the tokens a fix saves, short for per message."
+  },
+  "composer-coach-kind-server": "MCP server",
+  "@composer-coach-kind-server": {
+    "description": "Context dialog: the kind of an item that rides along with every message, an MCP server."
+  },
+  "composer-coach-kind-connector": "claude.ai connector",
+  "@composer-coach-kind-connector": {
+    "description": "Context dialog: the kind of an item, a server from the person's Claude account. claude.ai stays as it is."
+  },
+  "composer-coach-kind-plugin": "Plugin",
+  "@composer-coach-kind-plugin": {
+    "description": "Context dialog: the kind of an item, a Claude Code plugin."
+  },
+  "composer-coach-kind-skills": "Skills",
+  "@composer-coach-kind-skills": {
+    "description": "Context dialog: the kind of an item, a group of skills."
+  },
+  "composer-coach-kind-file": "Instructions",
+  "@composer-coach-kind-file": {
+    "description": "Context dialog: the kind of an item, an instructions file such as AGENTS.md."
+  },
+  "composer-coach-kind-hooks": "Hooks",
+  "@composer-coach-kind-hooks": {
+    "description": "Context dialog: the kind of an item, and its name: what hooks added to the session."
+  },
+  "composer-coach-kind-more": "Smaller items",
+  "@composer-coach-kind-more": {
+    "description": "Context dialog: the kind of the block that folds the smallest items together."
+  },
+  "composer-coach-skills-count": "{count, plural, one {# skill} other {# skills}}",
+  "@composer-coach-skills-count": {
+    "description": "Context dialog: the name of a block of skills. {count} is how many."
+  },
+  "composer-coach-more-blocks": "+{count} more",
+  "@composer-coach-more-blocks": {
+    "description": "Context dialog › Every message: the name of the block that folds the smallest items together. {count} is how many."
+  },
+  "composer-coach-reach-yours": "{count, plural, other {# yours}}",
+  "@composer-coach-reach-yours": {
+    "description": "Context dialog › fix card: how many of the skills are the person's own, in every project. Parts are joined with ·, such as \"53 yours · 3 here\"."
+  },
+  "composer-coach-reach-here": "{count, plural, other {# here}}",
+  "@composer-coach-reach-here": {
+    "description": "Context dialog › fix card: how many of the skills are this project's own."
+  },
+  "composer-coach-reach-plugins": "{count, plural, other {# plugins}}",
+  "@composer-coach-reach-plugins": {
+    "description": "Context dialog › fix card: how many of the skills come from plugins."
+  },
+  "composer-coach-reach-built-in": "{count, plural, other {# built in}}",
+  "@composer-coach-reach-built-in": {
+    "description": "Context dialog › fix card: how many of the skills are built into Claude Code."
+  },
+  "composer-coach-skills-off-user": "{count, plural, other {# of yours go off in every project}}",
+  "@composer-coach-skills-off-user": {
+    "description": "Context dialog › confirm: part of what turning skills off reaches. Parts are joined with \"; \" and the first letter is made upper case."
+  },
+  "composer-coach-skills-off-project": "{count, plural, other {# only here}}",
+  "@composer-coach-skills-off-project": {
+    "description": "Context dialog › confirm: part of what turning skills off reaches: the project's own skills."
+  },
+  "composer-coach-skills-plugins-stay": "{count, plural, other {# from plugins stay (turn the plugin off instead)}}",
+  "@composer-coach-skills-plugins-stay": {
+    "description": "Context dialog › confirm: part of what turning skills off reaches: plugins' skills, which stay."
+  },
+  "composer-coach-turn-count-off": "{count, plural, other {Turn # off}}",
+  "@composer-coach-turn-count-off": {
+    "description": "Context dialog › fix card: the button that turns some of the skills in a block off. {count} is how many."
+  },
+  "composer-coach-turn-off-here": "Turn off here",
+  "@composer-coach-turn-off-here": {
+    "description": "Context dialog › fix card: the button that turns a claude.ai connector off in this project."
+  },
+  "composer-coach-turn-off": "Turn off",
+  "@composer-coach-turn-off": {
+    "description": "Context dialog › fix card: the button that turns the item off."
+  },
+  "composer-coach-turn-off-in": "Turn off in {project}",
+  "@composer-coach-turn-off-in": {
+    "description": "Context dialog › inspector: the button that turns a server off. {project} is the project's name."
+  },
+  "composer-coach-turn-plugin-off": "Turn the plugin off",
+  "@composer-coach-turn-plugin-off": {
+    "description": "Context dialog › inspector: the button that turns a plugin off."
+  },
+  "composer-coach-turn-skills-off": "{count, plural, =1 {Turn the skill off} other {Turn # skills off}}",
+  "@composer-coach-turn-skills-off": {
+    "description": "Context dialog: the button that turns skills off. {count} is how many."
+  },
+  "composer-coach-turn-name-off": "Turn {name} off",
+  "@composer-coach-turn-name-off": {
+    "description": "Context dialog › confirm: the button that confirms the fix. {name} is the item's name, such as a server's."
+  },
+  "composer-coach-confirm-connector": "Off in {project} and its environments only; claude.ai settings remove it everywhere. This session keeps it; the next one starts without it.",
+  "@composer-coach-confirm-connector": {
+    "description": "Context dialog › confirm: what turning a claude.ai connector off does. {project} is the project's name."
+  },
+  "composer-coach-confirm-server": "Off for {project} and its environments. This session keeps it; the next one starts without it.",
+  "@composer-coach-confirm-server": {
+    "description": "Context dialog › confirm: what turning an MCP server off does. {project} is the project's name."
+  },
+  "composer-coach-confirm-plugin": "Off for you in every project, as claude plugin disable does. This session keeps it.",
+  "@composer-coach-confirm-plugin": {
+    "description": "Context dialog › confirm: what turning a plugin off does. claude plugin disable is a command; keep it."
+  },
+  "composer-coach-confirm-skills": "{reach} This session keeps them; the next one starts without them.",
+  "@composer-coach-confirm-skills": {
+    "description": "Context dialog › confirm: what turning skills off does. {reach} is the sentence about where they go off, or empty."
+  },
+  "composer-coach-calls": "{count, plural, =1 {Called once in this session.} other {Called # times in this session.}}",
+  "@composer-coach-calls": {
+    "description": "Context dialog › inspector: how often a server was called."
+  },
+  "composer-coach-describe-server-unused": "Its instructions and tools ride along with every message. No call in this session.",
+  "@composer-coach-describe-server-unused": {
+    "description": "Context dialog › inspector: about an MCP server never called."
+  },
+  "composer-coach-describe-server": "Its instructions and tools ride along with every message. {calls}",
+  "@composer-coach-describe-server": {
+    "description": "Context dialog › inspector: about an MCP server. {calls} is how often it was called, such as \"Called 3 times in this session.\""
+  },
+  "composer-coach-no-call": "No call in this session.",
+  "@composer-coach-no-call": {
+    "description": "Context dialog › inspector: a connector was not called."
+  },
+  "composer-coach-describe-connector": "A connector from your Claude account. {used} Arakun can turn it off in {project} only; claude.ai settings remove it everywhere.",
+  "@composer-coach-describe-connector": {
+    "description": "Context dialog › inspector: about a claude.ai connector. {used} says how often it was called; {project} is the project's name."
+  },
+  "composer-coach-describe-plugin": "Its skills, servers and hooks ride along with every message. Nothing of it was used in this session.",
+  "@composer-coach-describe-plugin": {
+    "description": "Context dialog › inspector: about a plugin never used."
+  },
+  "composer-coach-describe-skills-unused": "{skills} listed in every message, none called in this session. {reach}",
+  "@composer-coach-describe-skills-unused": {
+    "description": "Context dialog › inspector: about skills never called. {skills} is the block's name, such as \"3 skills\"; {reach} says where they live, or is empty."
+  },
+  "composer-coach-describe-skills": "{skills} this session called. They stay listed in every message.",
+  "@composer-coach-describe-skills": {
+    "description": "Context dialog › inspector: about skills that were called. {skills} is the block's name, such as \"3 skills\"."
+  },
+  "composer-coach-describe-file": "{file} is sent with every message. Keep what every task needs in it, and move the rest to files the agent reads when it needs them.",
+  "@composer-coach-describe-file": {
+    "description": "Context dialog › inspector: about an instructions file. {file} is its path."
+  },
+  "composer-coach-describe-hooks": "What hooks added to the session. Check which plugin's hook adds it, and turn that plugin off if you don't need it.",
+  "@composer-coach-describe-hooks": {
+    "description": "Context dialog › inspector: about what hooks added."
+  },
+  "composer-coach-describe-more": "Smaller items: {items}.",
+  "@composer-coach-describe-more": {
+    "description": "Context dialog › inspector: about the folded block. {items} is a list of names, joined with commas."
+  },
+  "composer-coach-this-project": "this project",
+  "@composer-coach-this-project": {
+    "description": "Context dialog: stands for the project's name in sentences when it has none."
+  },
+  "composer-coach-error": "Arakun hit an error.",
+  "@composer-coach-error": {
+    "description": "Context dialog: shown when a fix or its undo failed unexpectedly."
+  },
+  "composer-coach-turned-off": "Turned off",
+  "@composer-coach-turned-off": {
+    "description": "Context dialog › fix: shown once a fix was applied, before its Undo button."
+  },
+  "composer-coach-undoing": "Undoing…",
+  "@composer-coach-undoing": {
+    "description": "Context dialog: the Undo button while the fix is undone."
+  },
+  "composer-coach-undo": "Undo",
+  "@composer-coach-undo": {
+    "description": "Context dialog: the button that undoes a fix."
+  },
+  "composer-coach-cancel": "Cancel",
+  "@composer-coach-cancel": {
+    "description": "Context dialog › confirm: the button that keeps the item on."
+  },
+  "composer-coach-turning-off": "Turning off…",
+  "@composer-coach-turning-off": {
+    "description": "Context dialog › fix: the fix's button while it runs."
+  },
+  "composer-coach-block-label": "{name}, {tokens} a message",
+  "@composer-coach-block-label": {
+    "description": "Context dialog › Every message: the screen reader name of a block. {name} is its name; {tokens} a token count, such as 12k."
+  },
+  "composer-coach-block-turned-off": "turned off · −{tokens}",
+  "@composer-coach-block-turned-off": {
+    "description": "Context dialog › Every message: on a block whose fix was applied. {tokens} is the token count it saves on every message."
+  },
+  "composer-coach-never-used": "never used",
+  "@composer-coach-never-used": {
+    "description": "Context dialog › Every message: on a block nothing used this session, and in the legend at the bottom."
+  },
+  "composer-coach-used": "used",
+  "@composer-coach-used": {
+    "description": "Context dialog › Every message: in the legend at the bottom, for blocks that were used."
+  },
+  "composer-coach-per-message": "Per message",
+  "@composer-coach-per-message": {
+    "description": "Context dialog › inspector: the label over the tokens the item adds to every message."
+  },
+  "composer-coach-over-turns": "≈{tokens} over the next {turns, plural, one {# turn} other {# turns}}",
+  "@composer-coach-over-turns": {
+    "description": "Context dialog › inspector: what a fix saves over as many turns as the session had. {tokens} is a token count, such as 120k."
+  },
+  "composer-coach-keeps-it": "This session keeps it. Undo any time.",
+  "@composer-coach-keeps-it": {
+    "description": "Context dialog › inspector: under the fix's button."
+  },
+  "composer-coach-fix": "Fix",
+  "@composer-coach-fix": {
+    "description": "Context dialog › footer: the name of an applied fix when its item is not found, in \"{name} turned off\"."
+  },
+  "composer-coach-name-turned-off": "{name} turned off",
+  "@composer-coach-name-turned-off": {
+    "description": "Context dialog › footer: after a fix. {name} is the item's name."
+  },
+  "composer-coach-now-was": "Each message now {now} · was {was}",
+  "@composer-coach-now-was": {
+    "description": "Context dialog › footer: after a fix. {now} and {was} are token counts, such as 12k."
+  },
+  "composer-coach-past-half": "Past half: each message resends all {used}.",
+  "@composer-coach-past-half": {
+    "description": "Context dialog › footer: when the context is past half the window. {used} is a token count, such as 120k."
+  },
+  "composer-coach-past-half-new": "Past half: each message resends all {used}. A new session starts at {now}.",
+  "@composer-coach-past-half-new": {
+    "description": "Context dialog › footer: when the context is past half the window. {used} and {now} are token counts, such as 120k."
+  },
+  "composer-coach-past-half-fixes": "Past half: each message resends all {used}. A new session starts at {now}, or {best} after these fixes.",
+  "@composer-coach-past-half-fixes": {
+    "description": "Context dialog › footer: when the context is past half the window and fixes would help. {used}, {now} and {best} are token counts, such as 120k."
+  },
+  "composer-coach-each-message-now": "Each message now",
+  "@composer-coach-each-message-now": {
+    "description": "Context dialog › footer: before the tokens sent with every message."
+  },
+  "composer-coach-with-every-fix": "with every fix",
+  "@composer-coach-with-every-fix": {
+    "description": "Context dialog › footer: after the arrow to the tokens sent with every message once every fix is applied."
+  },
+  "composer-coach-new-session": "Start a new session",
+  "@composer-coach-new-session": {
+    "description": "Context dialog › footer: the button that starts a new session when the context is past half."
+  },
   "onboarding-step-welcome": "Welcome",
   "@onboarding-step-welcome": {
     "description": "Onboarding › step bar: the name of the welcome step."
@@ -3167,5 +3691,3285 @@
   "telemetry-point-never": "Never prompts, replies or files. A random id, not your account.",
   "@telemetry-point-never": {
     "description": "Crash reports dialog and the setup's Connect step: what is never sent."
+  },
+  "control-feedback-sent": "{agent} sent feedback",
+  "@control-feedback-sent": {
+    "description": "Island › notice: the title when an agent sends feedback to the Arakun team with arakun feedback. {agent} is the agent's name, such as Claude Code, or \"An agent\"."
+  },
+  "control-feedback-an-agent": "An agent",
+  "@control-feedback-an-agent": {
+    "description": "Island › notice: the agent's name in \"{agent} sent feedback\" when Arakun does not know the agent."
+  },
+  "canvas-ask-no-project-title": "Add a project first",
+  "@canvas-ask-no-project-title": {
+    "description": "Island › notice: the title when Ask on the Canvas tab is used with no project added."
+  },
+  "canvas-ask-no-project-body": "An agent works in a project. Add one, then ask again from the canvas.",
+  "@canvas-ask-no-project-body": {
+    "description": "Island › notice: the text under \"Add a project first\", after Ask on the Canvas tab with no project."
+  },
+  "canvas-ask-sent-title": "Sent to the agent",
+  "@canvas-ask-sent-title": {
+    "description": "Island › notice: the title when a request from the Canvas tab went to the environment's latest session."
+  },
+  "canvas-ask-sent-body": "“{session}” is on it.",
+  "@canvas-ask-sent-body": {
+    "description": "Island › notice: the text under \"Sent to the agent\". {session} is the title of the session that took the request."
+  },
+  "notes-review-placeholder": "Comment, Enter adds it to the review",
+  "@notes-review-placeholder": {
+    "description": "File or diff tab › comment box: the placeholder of the comment field."
+  },
+  "notes-review-line": "Comment on line {line}",
+  "@notes-review-line": {
+    "description": "File or diff tab › comment box: the heading when one line is picked. {line} is its line number."
+  },
+  "notes-review-lines": "Comment on lines {first}-{last}",
+  "@notes-review-lines": {
+    "description": "File or diff tab › comment box: the heading when several lines are picked. {first} and {last} are the first and last line numbers."
+  },
+  "notes-review-widen": "· Shift+click another line to widen",
+  "@notes-review-widen": {
+    "description": "File or diff tab › comment box: a hint after the heading. Keep Shift+click: it is the gesture."
+  },
+  "notes-review-hint": "Comments wait above the composer until you submit the review · Esc cancels",
+  "@notes-review-hint": {
+    "description": "File or diff tab › comment box: the hint beside the Add comment button. Keep Esc: it is the key."
+  },
+  "notes-review-add": "Add comment",
+  "@notes-review-add": {
+    "description": "File or diff tab › comment box: the button that adds the comment to the review."
+  },
+  "documents-diff-too-large": "This diff is too large to show ({size} MB)",
+  "@documents-diff-too-large": {
+    "description": "File tab: shown in place of a diff over the size limit. {size} is its size in megabytes, such as 12.4."
+  },
+  "documents-loading-files": "Loading files…",
+  "@documents-loading-files": {
+    "description": "Files panel: shown while the environment's files load."
+  },
+  "documents-environment-empty": "This environment is empty.",
+  "@documents-environment-empty": {
+    "description": "Files panel: shown when the environment's folder has no files."
+  },
+  "documents-md-viewer-raw": "MD Viewer: show the raw file",
+  "@documents-md-viewer-raw": {
+    "description": "File tab › header: the tooltip of the MD Viewer button while a Markdown file shows rendered. MD Viewer is the feature's name."
+  },
+  "documents-md-viewer-rendered": "MD Viewer: show it rendered",
+  "@documents-md-viewer-rendered": {
+    "description": "File tab › header: the tooltip of the MD Viewer button while a Markdown file shows as text. MD Viewer is the feature's name."
+  },
+  "documents-edit": "Edit",
+  "@documents-edit": {
+    "description": "File tab › header: the button that opens the file in an editor in a terminal."
+  },
+  "documents-open": "Open",
+  "@documents-open": {
+    "description": "File tab › header: the button that opens the file with the system's default app."
+  },
+  "documents-loading": "Loading…",
+  "@documents-loading": {
+    "description": "File tab: shown while the file loads."
+  },
+  "documents-open-default-app": "Open with default app",
+  "@documents-open-default-app": {
+    "description": "File tab: the button under a file that cannot be shown, which opens it with the system's default app."
+  },
+  "documents-show-anyway": "Show anyway",
+  "@documents-show-anyway": {
+    "description": "File tab: the button under a file held back for its size, which shows it anyway."
+  },
+  "documents-workbook-empty": "This workbook is empty.",
+  "@documents-workbook-empty": {
+    "description": "File tab › spreadsheet: shown when a workbook has no sheets."
+  },
+  "documents-large-sheet": "Large sheet: only the first rows and columns are shown",
+  "@documents-large-sheet": {
+    "description": "File tab › spreadsheet: a note under a sheet that is cut to its first rows and columns."
+  },
+  "branches-status-conflict": "Conflicts",
+  "@branches-status-conflict": {
+    "description": "Branches tab › branch tag: merging the branch into the default branch would conflict."
+  },
+  "branches-status-failing": "Checks failing",
+  "@branches-status-failing": {
+    "description": "Branches tab › branch tag: the checks of the branch's pull request failed."
+  },
+  "branches-status-ready": "Ready to merge",
+  "@branches-status-ready": {
+    "description": "Branches tab › branch tag: the pull request is approved, its checks passed and it merges cleanly."
+  },
+  "branches-status-review": "In review",
+  "@branches-status-review": {
+    "description": "Branches tab › branch tag: the branch has an open pull request waiting for review."
+  },
+  "branches-status-working": "Working",
+  "@branches-status-working": {
+    "description": "Branches tab › branch tag: an agent is working in the branch's environment."
+  },
+  "branches-status-local": "Not pushed",
+  "@branches-status-local": {
+    "description": "Branches tab › branch tag: the branch exists only on this machine."
+  },
+  "branches-status-merged": "Merged",
+  "@branches-status-merged": {
+    "description": "Branches tab › branch tag: the branch is in the default branch now."
+  },
+  "branches-status-idle": "Inactive",
+  "@branches-status-idle": {
+    "description": "Branches tab › branch tag: nobody has touched the branch for two weeks."
+  },
+  "branches-repo-invalid": "Write it as owner/name, like octocat/hello-world",
+  "@branches-repo-invalid": {
+    "description": "Branches tab › Read them from GitHub repository: the error when the repository typed in is not owner/name. Keep owner/name and octocat/hello-world as they are."
+  },
+  "branches-gh-bad-answer": "unexpected answer from gh",
+  "@branches-gh-bad-answer": {
+    "description": "Branches tab › Pull requests unavailable: the reason when the GitHub CLI (gh) answered with something Arakun could not read. Keep \"gh\": it is a command's name."
+  },
+  "branches-gh-crashed": "gh crashed",
+  "@branches-gh-crashed": {
+    "description": "Branches tab › Pull requests unavailable: the reason when reading the pull requests with the GitHub CLI (gh) crashed. Keep \"gh\": it is a command's name."
+  },
+  "branch-history-short-now": "now",
+  "@branch-history-short-now": {
+    "description": "Branches tab › history row, age column: the commit is under a minute old. Keep it very short."
+  },
+  "branch-history-short-minutes": "{count}m",
+  "@branch-history-short-minutes": {
+    "description": "Branches tab › history row, age column: minutes since the commit, such as \"4m\". $count is the number. Keep it very short."
+  },
+  "branch-history-short-hours": "{count}h",
+  "@branch-history-short-hours": {
+    "description": "Branches tab › history row, age column: hours since the commit, such as \"3h\". $count is the number. Keep it very short."
+  },
+  "branch-history-short-days": "{count}d",
+  "@branch-history-short-days": {
+    "description": "Branches tab › history row, age column: days since the commit, such as \"2d\". $count is the number. Keep it very short."
+  },
+  "branch-history-short-weeks": "{count}w",
+  "@branch-history-short-weeks": {
+    "description": "Branches tab › history row, age column: weeks since the commit, such as \"5w\". $count is the number. Keep it very short."
+  },
+  "branch-history-short-months": "{count}mo",
+  "@branch-history-short-months": {
+    "description": "Branches tab › history row, age column: months since the commit, such as \"3mo\". $count is the number. Keep it very short."
+  },
+  "branch-history-short-years": "{count}y",
+  "@branch-history-short-years": {
+    "description": "Branches tab › history row, age column: years since the commit, such as \"2y\". $count is the number. Keep it very short."
+  },
+  "branch-history-just-now": "just now",
+  "@branch-history-just-now": {
+    "description": "Branches tab › commit card: when the commit was made, under a minute ago."
+  },
+  "branch-history-minutes-ago": "{count, plural, one {# minute ago} other {# minutes ago}}",
+  "@branch-history-minutes-ago": {
+    "description": "Branches tab › commit card: when the commit was made. $count is the number of minutes."
+  },
+  "branch-history-hours-ago": "{count, plural, one {# hour ago} other {# hours ago}}",
+  "@branch-history-hours-ago": {
+    "description": "Branches tab › commit card: when the commit was made. $count is the number of hours."
+  },
+  "branch-history-days-ago": "{count, plural, one {# day ago} other {# days ago}}",
+  "@branch-history-days-ago": {
+    "description": "Branches tab › commit card: when the commit was made. $count is the number of days."
+  },
+  "branch-history-weeks-ago": "{count, plural, one {# week ago} other {# weeks ago}}",
+  "@branch-history-weeks-ago": {
+    "description": "Branches tab › commit card: when the commit was made. $count is the number of weeks."
+  },
+  "branch-history-months-ago": "{count, plural, one {# month ago} other {# months ago}}",
+  "@branch-history-months-ago": {
+    "description": "Branches tab › commit card: when the commit was made. $count is the number of months."
+  },
+  "branch-history-years-ago": "{count, plural, one {# year ago} other {# years ago}}",
+  "@branch-history-years-ago": {
+    "description": "Branches tab › commit card: when the commit was made. $count is the number of years."
+  },
+  "branches-title": "History",
+  "@branches-title": {
+    "description": "Branches tab › header: the title of the default branch's history."
+  },
+  "branches-prs-from": "PRs from {repo}",
+  "@branches-prs-from": {
+    "description": "Branches tab › header: the GitHub repository pull requests are read from, set by hand. $repo is owner/name."
+  },
+  "branches-link-repo": "No GitHub remote · Link a repo",
+  "@branches-link-repo": {
+    "description": "Branches tab › header: a link shown when the project has no GitHub remote; it opens a field to name a GitHub repository."
+  },
+  "branches-open-count": "{count, plural, one {# branch not in main} other {# branches not in main}}",
+  "@branches-open-count": {
+    "description": "Branches tab › header: how many branches have commits the default branch does not. $count is the number."
+  },
+  "branches-open-count-short": "{count} not in main",
+  "@branches-open-count-short": {
+    "description": "Branches tab › header, narrow window: how many branches have commits the default branch does not. $count is the number."
+  },
+  "branches-prs-unavailable": "Pull requests unavailable: {error}",
+  "@branches-prs-unavailable": {
+    "description": "Branches tab › repository card: pull requests could not be read. $error is the reason, often from the GitHub CLI."
+  },
+  "branches-no-remote": "This repository has no GitHub remote",
+  "@branches-no-remote": {
+    "description": "Branches tab › repository card: the reason pull requests could not be read."
+  },
+  "branches-repo-label": "Read them from GitHub repository",
+  "@branches-repo-label": {
+    "description": "Branches tab › repository card: the label before a field to type a GitHub repository (owner/name) to read pull requests from."
+  },
+  "branches-repo-use": "Use",
+  "@branches-repo-use": {
+    "description": "Branches tab › repository card: the button that reads pull requests from the repository typed in."
+  },
+  "branches-folded": "{count, plural, one {# more branch not in main} other {# more branches not in main}}",
+  "@branches-folded": {
+    "description": "Branches tab › history: a fold that opens the branches not shown in the history. $count is the number."
+  },
+  "branches-more-commits": "{count, plural, one {# more commit} other {# more commits}}",
+  "@branches-more-commits": {
+    "description": "Branches tab › history: a fold at the end of the list that shows more commits. $count is the number."
+  },
+  "branches-pr-draft": "Draft",
+  "@branches-pr-draft": {
+    "description": "Branches tab › history row: a tag on a branch whose pull request is a draft."
+  },
+  "branches-merged-label": "merged {branch}",
+  "@branches-merged-label": {
+    "description": "Branches tab › history row: a label on the commit that merged a branch. $branch is the branch's name."
+  },
+  "branches-coauthored": "Co-authored with {who}",
+  "@branches-coauthored": {
+    "description": "Branches tab › commit card: who wrote the commit with its author, from the Co-Authored-By trailer. $who is a name, often an agent's, such as \"Claude Opus 5.5\"."
+  },
+  "branches-card-commit": "Commit",
+  "@branches-card-commit": {
+    "description": "Branches tab › commit card: the label of the commit's short hash."
+  },
+  "branches-card-changed": "Changed",
+  "@branches-card-changed": {
+    "description": "Branches tab › commit card: the label of how many files the commit changed, and lines added and removed."
+  },
+  "branches-card-files": "{count, plural, one {# file} other {# files}}",
+  "@branches-card-files": {
+    "description": "Branches tab › commit card › Changed: how many files the commit changed. $count is the number."
+  },
+  "branches-card-committed": "Committed",
+  "@branches-card-committed": {
+    "description": "Branches tab › commit card: the label of when the commit was made."
+  },
+  "branches-card-branch": "Branch",
+  "@branches-card-branch": {
+    "description": "Branches tab › commit card: the label of the branch the commit is on."
+  },
+  "branches-card-pr": "Pull request",
+  "@branches-card-pr": {
+    "description": "Branches tab › commit card: the label of the commit's pull request."
+  },
+  "branches-card-pr-state": "{state, select, merged {#{number} Merged} draft {#{number} Draft} open {#{number} Open} other {#{number} Closed}}",
+  "@branches-card-pr-state": {
+    "description": "Branches tab › commit card › Pull request: the pull request's number and state. $number is its number; $state is merged, draft, open or closed."
+  },
+  "branches-pr-button": "PR #{number}",
+  "@branches-pr-button": {
+    "description": "Branches tab › selected branch: a button that opens its pull request on GitHub. $number is the pull request's number."
+  },
+  "branches-open-env": "Open {name}",
+  "@branches-open-env": {
+    "description": "Branches tab › selected branch: a button that opens the environment the branch is checked out in. $name is the environment's name."
+  },
+  "branches-check-out": "Check out in a new environment",
+  "@branches-check-out": {
+    "description": "Branches tab › selected branch: a button that makes a new environment on this branch."
+  },
+  "branches-ahead-behind": "{ahead} ahead, {behind} behind {main}",
+  "@branches-ahead-behind": {
+    "description": "Branches tab › selected branch: how many commits the branch has that the default branch does not, and the other way round. $ahead and $behind are numbers; $main is the default branch's name."
+  },
+  "branches-pr-fact": "{state, select, open {PR #{number} open by {author}} merged {PR #{number} merged by {author}} closed {PR #{number} closed by {author}} other {PR #{number} by {author}}}",
+  "@branches-pr-fact": {
+    "description": "Branches tab › selected branch: its pull request. $number is the pull request's number, $state is open, merged or closed, $author is its author's GitHub login."
+  },
+  "branches-last-commit": "last commit {ago}",
+  "@branches-last-commit": {
+    "description": "Branches tab › selected branch: when its newest commit was made. $ago is a time ago, such as \"5m ago\"."
+  },
+  "branches-only-github": "only on GitHub",
+  "@branches-only-github": {
+    "description": "Branches tab › selected branch: the branch exists only on GitHub, as a pull request's branch."
+  },
+  "branches-only-remote": "only on the remote",
+  "@branches-only-remote": {
+    "description": "Branches tab › selected branch: the branch exists on the remote but not on this machine."
+  },
+  "branches-conflict-files": "{count, plural, one {Merging into {main} would conflict in # file} other {Merging into {main} would conflict in # files}}",
+  "@branches-conflict-files": {
+    "description": "Branches tab › selected branch: a warning above the list of files that would conflict. $main is the default branch's name, $count the number of files."
+  },
+  "branches-commit-not-pushed": "not pushed",
+  "@branches-commit-not-pushed": {
+    "description": "Branches tab › selected branch › commits: a tag on a commit that is only on this machine."
+  },
+  "branches-close": "Close",
+  "@branches-close": {
+    "description": "Branches tab › selected branch: the button that closes the branch's panel."
+  },
+  "branches-commits-not-on": "Commits not on {main}",
+  "@branches-commits-not-on": {
+    "description": "Branches tab › selected branch: the heading of the branch's commits the default branch does not have. $main is the default branch's name."
+  },
+  "branches-checks-failed": "Checks failed on #{number}",
+  "@branches-checks-failed": {
+    "description": "Branches tab: a notification when a pull request's checks finish and fail. $number is the pull request's number."
+  },
+  "branches-checks-passed": "Checks passed on #{number}",
+  "@branches-checks-passed": {
+    "description": "Branches tab: a notification when a pull request's checks finish and pass. $number is the pull request's number."
+  },
+  "branches-fix-conflicts": "Resolve conflicts",
+  "@branches-fix-conflicts": {
+    "description": "Branches tab › selected branch: a button that starts an agent session to resolve the branch's merge conflicts; also the session's title."
+  },
+  "branches-fix-checks": "Fix failing checks",
+  "@branches-fix-checks": {
+    "description": "Branches tab › selected branch: a button that starts an agent session to fix the pull request's failing checks; also the session's title."
+  },
+  "branches-fix-update": "Update with {main}",
+  "@branches-fix-update": {
+    "description": "Branches tab › selected branch: a button that starts an agent session to bring the default branch's changes into a branch far behind it; also the session's title. $main is the default branch's name."
+  },
+  "branches-row-author-with": "{author} with {who}",
+  "@branches-row-author-with": {
+    "description": "Branches tab › history row, for screen readers: the commit's author and who wrote it with them. $author and $who are names."
+  },
+  "branches-row-branch": "branch {branch}",
+  "@branches-row-branch": {
+    "description": "Branches tab › history row, for screen readers: the branch the commit is on. $branch is its name."
+  },
+  "branches-row-pr": "pull request #{number}",
+  "@branches-row-pr": {
+    "description": "Branches tab › history row, for screen readers: the commit's pull request. $number is its number."
+  },
+  "branches-row-stat": "{count, plural, one {# file changed, {added} added, {removed} removed} other {# files changed, {added} added, {removed} removed}}",
+  "@branches-row-stat": {
+    "description": "Branches tab › history row, for screen readers: what the commit changed. $count is the number of files, $added and $removed the lines."
+  },
+  "branches-session-needs-you": "Needs you",
+  "@branches-session-needs-you": {
+    "description": "Branches tab › history row: the live session in the branch's environment waits for an answer."
+  },
+  "branches-no-project": "No project",
+  "@branches-no-project": {
+    "description": "Branches tab: the title when no project is open."
+  },
+  "branches-no-project-body": "Open a project to see its history.",
+  "@branches-no-project-body": {
+    "description": "Branches tab: shown when no project is open."
+  },
+  "branches-loading": "Reading history…",
+  "@branches-loading": {
+    "description": "Branches tab: shown while the history is read."
+  },
+  "branches-no-main": "No default branch",
+  "@branches-no-main": {
+    "description": "Branches tab: the title when the project has no main or master branch."
+  },
+  "branches-no-main-body": "This project has no main or master branch to compare with.",
+  "@branches-no-main-body": {
+    "description": "Branches tab: shown when the project has no main or master branch."
+  },
+  "branches-pick-project": "The Branches tab",
+  "@branches-pick-project": {
+    "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "branches-checkout-failed": "Couldn't check out {branch}",
+  "@branches-checkout-failed": {
+    "description": "Notification from the Branches tab: making a new environment on a branch failed. $branch is the branch's name."
+  },
+  "runs-pick-project": "The Runs tab",
+  "@runs-pick-project": {
+    "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "runs-checkout-failed": "Couldn't check out {branch}",
+  "@runs-checkout-failed": {
+    "description": "Notification from the Runs tab: making an environment on a run's branch, to fix it, failed. $branch is the branch's name."
+  },
+  "runs-pushing": "Pushing {branch}…",
+  "@runs-pushing": {
+    "description": "Runs tab › notice: the branch is being pushed. $branch is its name."
+  },
+  "runs-pushed": "Pushed {branch}. Waiting for CI…",
+  "@runs-pushed": {
+    "description": "Runs tab › notice: the branch was pushed and its CI run has not started yet. $branch is its name."
+  },
+  "runs-push-failed": "Couldn't push {branch}: {error}",
+  "@runs-push-failed": {
+    "description": "Runs tab › notice: pushing the branch failed. $branch is its name, $error the first line of git's error."
+  },
+  "runs-pr-failed": "Couldn't open a pull request for {branch}: {error}",
+  "@runs-pr-failed": {
+    "description": "Runs tab › notice: opening GitHub's page to make a pull request failed. $branch is the branch's name, $error the reason."
+  },
+  "runs-shipping": "Droid is committing and pushing {branch}; Arakun will follow its CI.",
+  "@runs-shipping": {
+    "description": "Runs tab › notice: the fix's agent was asked to commit and push. $branch is the branch's name. Keep \"Droid\": it is an agent's name."
+  },
+  "runs-fix-passed": "CI passes on {branch} · #{number}",
+  "@runs-fix-passed": {
+    "description": "Notification from the Runs tab: CI passed after an agent's fix. $branch is the branch's name, $number the run's number."
+  },
+  "runs-fix-passed-body": "Droid's fix is green.",
+  "@runs-fix-passed-body": {
+    "description": "Notification from the Runs tab: the body under \"CI passes on …\" after an agent's fix. Keep \"Droid\": it is an agent's name."
+  },
+  "runs-fix-passed-notice": "CI passes on {branch}. Fixed.",
+  "@runs-fix-passed-notice": {
+    "description": "Runs tab › notice: CI passed after an agent's fix. $branch is the branch's name."
+  },
+  "runs-fix-still-failing": "CI still fails on {branch} · #{number}",
+  "@runs-fix-still-failing": {
+    "description": "Notification from the Runs tab: CI failed again after an agent's fix. $branch is the branch's name, $number the run's number."
+  },
+  "runs-fix-sent-back": "Sent back to Droid (try {round} of {rounds}).",
+  "@runs-fix-sent-back": {
+    "description": "Notification from the Runs tab: the new failure went back to the fixing agent. $round is this try's number, $rounds how many tries it gets. Keep \"Droid\": it is an agent's name."
+  },
+  "runs-fix-gave-up": "Droid tried {rounds} times; it needs you now.",
+  "@runs-fix-gave-up": {
+    "description": "Notification from the Runs tab: the fixing agent used up its tries. $rounds is how many. Keep \"Droid\": it is an agent's name."
+  },
+  "runs-reverted": "Reverted {short} in {branch}. Push to run CI.",
+  "@runs-reverted": {
+    "description": "Runs tab › notice: a commit was reverted with a new local commit. $short is the commit's short hash, $branch the branch's name."
+  },
+  "runs-revert-failed": "Couldn't revert {short}: {error}",
+  "@runs-revert-failed": {
+    "description": "Runs tab › notice: reverting a commit failed. $short is the commit's short hash, $error the first line of git's error."
+  },
+  "runs-fix-session-title": "Fix CI #{number}",
+  "@runs-fix-session-title": {
+    "description": "The title of an agent session started to fix a failed CI run. $number is the run's number."
+  },
+  "runs-notice-deploy-failed": "Deploy failed · {branch}",
+  "@runs-notice-deploy-failed": {
+    "description": "Desktop notification: a deploy run failed. $branch is the run's branch."
+  },
+  "runs-notice-failed": "CI failed on {branch} · #{number}",
+  "@runs-notice-failed": {
+    "description": "Desktop notification: a CI run failed on the branch of an open environment. $branch is the branch, $number the run's number."
+  },
+  "runs-notice-passed": "CI passed on {branch} · #{number}",
+  "@runs-notice-passed": {
+    "description": "Desktop notification: a CI run Arakun was following passed. $branch is the branch, $number the run's number."
+  },
+  "runs-notice-passed-again": "CI passes again on {branch} · #{number}",
+  "@runs-notice-passed-again": {
+    "description": "Desktop notification: CI passed on a branch where it had failed before. $branch is the branch, $number the run's number."
+  },
+  "runs-chip-failed": "CI failed · #{number}",
+  "@runs-chip-failed": {
+    "description": "Status bar: the chip of the environment's CI when its latest run failed. $number is the run's number."
+  },
+  "runs-chip-running": "CI running · #{number}",
+  "@runs-chip-running": {
+    "description": "Status bar: the chip of the environment's CI while its latest run runs. $number is the run's number."
+  },
+  "runs-chip-queued": "CI queued · #{number}",
+  "@runs-chip-queued": {
+    "description": "Status bar: the chip of the environment's CI while its latest run waits for a runner. $number is the run's number."
+  },
+  "runs-chip-passed": "CI passed",
+  "@runs-chip-passed": {
+    "description": "Status bar: the chip of the environment's CI when its latest run passed."
+  },
+  "runs-chip-cancelled": "CI cancelled",
+  "@runs-chip-cancelled": {
+    "description": "Status bar: the chip of the environment's CI when its latest run was cancelled."
+  },
+  "runs-chip-skipped": "CI skipped",
+  "@runs-chip-skipped": {
+    "description": "Status bar: the chip of the environment's CI when its latest run was skipped."
+  },
+  "runs-title": "Runs",
+  "@runs-title": {
+    "description": "Runs tab: the page's title; the tab lists GitHub Actions runs."
+  },
+  "runs-subtitle": "{project} · GitHub Actions",
+  "@runs-subtitle": {
+    "description": "Runs tab: the line under the title. $project is the project's name. Keep \"GitHub Actions\": it is a product's name."
+  },
+  "runs-filter-all": "All",
+  "@runs-filter-all": {
+    "description": "Runs tab › list filter: every run."
+  },
+  "runs-filter-mine": "My branches",
+  "@runs-filter-mine": {
+    "description": "Runs tab › list filter: runs on the branches of your environments."
+  },
+  "runs-filter-failed": "Failed",
+  "@runs-filter-failed": {
+    "description": "Runs tab › list filter: runs that failed."
+  },
+  "runs-filter-deploys": "Deploys",
+  "@runs-filter-deploys": {
+    "description": "Runs tab › list filter: deploy runs."
+  },
+  "runs-mode-graph": "Graph",
+  "@runs-mode-graph": {
+    "description": "Runs tab: the switch to the graph of branches and their commits."
+  },
+  "runs-mode-list": "List",
+  "@runs-mode-list": {
+    "description": "Runs tab: the switch to the list of runs."
+  },
+  "runs-overview-production": "Production",
+  "@runs-overview-production": {
+    "description": "Runs tab › list › overview card: the latest deploy run."
+  },
+  "runs-overview-branch": "Branch",
+  "@runs-overview-branch": {
+    "description": "Runs tab › list › overview card: the latest run on one of your environments' branches."
+  },
+  "runs-off": "Runs are turned off",
+  "@runs-off": {
+    "description": "Runs tab: the title when reading CI runs is turned off."
+  },
+  "runs-off-body": "ARAKUN_CI=off is set.",
+  "@runs-off-body": {
+    "description": "Runs tab: why runs are turned off. Keep ARAKUN_CI=off as it is: it is an environment variable."
+  },
+  "runs-no-project": "No project",
+  "@runs-no-project": {
+    "description": "Runs tab: the title when no project is open."
+  },
+  "runs-no-project-body": "Add a project to see its GitHub Actions runs.",
+  "@runs-no-project-body": {
+    "description": "Runs tab and its graph: shown when no project is open."
+  },
+  "runs-not-github": "Not on GitHub",
+  "@runs-not-github": {
+    "description": "Runs tab: the title when the project has no GitHub remote."
+  },
+  "runs-not-github-body": "Runs show for repositories with a GitHub remote.",
+  "@runs-not-github-body": {
+    "description": "Runs tab: shown when the project has no GitHub remote."
+  },
+  "runs-read-failed": "Couldn't read the runs",
+  "@runs-read-failed": {
+    "description": "Runs tab: the title when the runs could not be read; the reason shows under it."
+  },
+  "runs-empty-failed": "Nothing failed recently.",
+  "@runs-empty-failed": {
+    "description": "Runs tab › list, Failed filter: no recent run failed."
+  },
+  "runs-empty-deploys": "No deploys in the recent runs.",
+  "@runs-empty-deploys": {
+    "description": "Runs tab › list, Deploys filter: no recent run is a deploy."
+  },
+  "runs-empty-mine": "No runs on the branches of your environments.",
+  "@runs-empty-mine": {
+    "description": "Runs tab › list, My branches filter: no recent run is on your environments' branches."
+  },
+  "runs-empty": "No runs yet.",
+  "@runs-empty": {
+    "description": "Runs tab › list: the project has no runs."
+  },
+  "runs-row-fixing": "Fixing",
+  "@runs-row-fixing": {
+    "description": "Runs tab › list row: a tag on a failed run an agent is fixing."
+  },
+  "runs-row-flaky": "Flaky · passed on retry",
+  "@runs-row-flaky": {
+    "description": "Runs tab › list row: a tag on a run that failed, then passed when run again."
+  },
+  "runs-graph-no-branches": "No branches yet",
+  "@runs-graph-no-branches": {
+    "description": "Runs tab › graph: the title when CI has run on no branch yet."
+  },
+  "runs-graph-no-branches-body": "Branches show here once CI runs on them.",
+  "@runs-graph-no-branches-body": {
+    "description": "Runs tab › graph: shown when CI has run on no branch yet."
+  },
+  "runs-graph-production": "Production",
+  "@runs-graph-production": {
+    "description": "Runs tab › graph › branch list: the heading above the latest deploy."
+  },
+  "runs-graph-yours": "Your environments",
+  "@runs-graph-yours": {
+    "description": "Runs tab › graph › branch list: the heading above the branches of your environments."
+  },
+  "runs-graph-other": "Other branches",
+  "@runs-graph-other": {
+    "description": "Runs tab › graph › branch list: the heading above other branches CI ran on."
+  },
+  "runs-graph-open-pr": "Open PR",
+  "@runs-graph-open-pr": {
+    "description": "Runs tab › graph: a button that opens GitHub's page to make a pull request for the branch."
+  },
+  "runs-graph-branches": "Branches",
+  "@runs-graph-branches": {
+    "description": "Runs tab › graph: the first part of the breadcrumb \"Branches › <branch>\"."
+  },
+  "runs-graph-failed": "Couldn't draw this branch",
+  "@runs-graph-failed": {
+    "description": "Runs tab › graph: the title when the branch's commits could not be read; the reason shows under it."
+  },
+  "runs-graph-broke": "broke {branch}",
+  "@runs-graph-broke": {
+    "description": "Runs tab › graph › verdict: under a commit's short hash, the commit that made CI fail. $branch is the branch's name."
+  },
+  "runs-graph-broke-after-green": "broke {branch}; the commit before it passed",
+  "@runs-graph-broke-after-green": {
+    "description": "Runs tab › graph › verdict: under a commit's short hash, the commit that made CI fail. $branch is the branch's name."
+  },
+  "runs-graph-broke-untested": "{count, plural, one {broke {branch}, or one of the # untested commit before it} other {broke {branch}, or one of the # untested commits before it}}",
+  "@runs-graph-broke-untested": {
+    "description": "Runs tab › graph › verdict: under a commit's short hash, the first failing commit, when commits before it never ran CI. $branch is the branch's name, $count how many commits were not tested."
+  },
+  "runs-graph-waiting": "Waiting for CI",
+  "@runs-graph-waiting": {
+    "description": "Runs tab › graph › verdict: the branch was pushed and its CI run has not started."
+  },
+  "runs-graph-waiting-body": "Pushed from Arakun; GitHub hasn't started its run yet",
+  "@runs-graph-waiting-body": {
+    "description": "Runs tab › graph › verdict: under \"Waiting for CI\"."
+  },
+  "runs-graph-commits": "{count, plural, one {# commit} other {# commits}}",
+  "@runs-graph-commits": {
+    "description": "Runs tab › graph › verdict: how many commits passed CI but are not deployed. $count is the number."
+  },
+  "runs-graph-undeployed": "on {branch} and green, not in production yet ({tag} is live)",
+  "@runs-graph-undeployed": {
+    "description": "Runs tab › graph › verdict: under the number of commits not deployed. $branch is the branch's name, $tag the deployed version."
+  },
+  "runs-graph-live": "In production",
+  "@runs-graph-live": {
+    "description": "Runs tab › graph › verdict: the branch's newest commit is deployed."
+  },
+  "runs-graph-live-body": "{commit} is what's live",
+  "@runs-graph-live-body": {
+    "description": "Runs tab › graph › verdict: under \"In production\". $commit is a commit's short hash."
+  },
+  "runs-graph-green": "All green",
+  "@runs-graph-green": {
+    "description": "Runs tab › graph › verdict: CI passed on the branch's newest commit."
+  },
+  "runs-graph-green-body": "{branch} passes CI at {commit}",
+  "@runs-graph-green-body": {
+    "description": "Runs tab › graph › verdict: under \"All green\". $branch is the branch's name, $commit a commit's short hash."
+  },
+  "runs-graph-checking": "Checking",
+  "@runs-graph-checking": {
+    "description": "Runs tab › graph › verdict: CI is running on the branch's newest commit."
+  },
+  "runs-graph-checking-body": "CI is running on {commit}",
+  "@runs-graph-checking-body": {
+    "description": "Runs tab › graph › verdict: under \"Checking\". $commit is a commit's short hash."
+  },
+  "runs-graph-not-pushed": "Not pushed",
+  "@runs-graph-not-pushed": {
+    "description": "Runs tab › graph › verdict: the branch's newest commit is only on this machine."
+  },
+  "runs-graph-not-pushed-body": "Push the branch to run CI on it",
+  "@runs-graph-not-pushed-body": {
+    "description": "Runs tab › graph › verdict: under \"Not pushed\"."
+  },
+  "runs-graph-no-ci": "No CI yet",
+  "@runs-graph-no-ci": {
+    "description": "Runs tab › graph › verdict: no CI run checked the branch's newest commit."
+  },
+  "runs-graph-no-ci-body": "No run has checked {commit} yet",
+  "@runs-graph-no-ci-body": {
+    "description": "Runs tab › graph › verdict: under \"No CI yet\". $commit is a commit's short hash."
+  },
+  "runs-graph-no-commits": "No commits",
+  "@runs-graph-no-commits": {
+    "description": "Runs tab › graph › verdict: the branch has no commits of its own."
+  },
+  "runs-graph-no-commits-body": "{branch} has nothing on top of {main}",
+  "@runs-graph-no-commits-body": {
+    "description": "Runs tab › graph › verdict: under \"No commits\". $branch is the branch's name, $main the default branch's."
+  },
+  "runs-graph-culprit": "culprit",
+  "@runs-graph-culprit": {
+    "description": "Runs tab › graph › commit row: a tag on the commit that made CI fail."
+  },
+  "runs-graph-commit-not-pushed": "not pushed",
+  "@runs-graph-commit-not-pushed": {
+    "description": "Runs tab › graph › commit row: a tag on a commit that is only on this machine."
+  },
+  "runs-graph-not-deployed": "not deployed",
+  "@runs-graph-not-deployed": {
+    "description": "Runs tab › graph › commit row: a tag on a commit on the default branch that is not in production yet."
+  },
+  "runs-graph-flaky": "flaky",
+  "@runs-graph-flaky": {
+    "description": "Runs tab › graph › commit row: a tag on a commit whose run failed, then passed when run again."
+  },
+  "runs-graph-push": "{count, plural, one {Push # commit} other {Push # commits}}",
+  "@runs-graph-push": {
+    "description": "Runs tab › graph: a button that pushes the branch's commits. $count is how many are not pushed."
+  },
+  "runs-fix-with-droid": "Fix with Droid",
+  "@runs-fix-with-droid": {
+    "description": "Runs tab › graph and run page: a button that starts a Droid session to fix the failed run. Keep \"Droid\": it is an agent's name."
+  },
+  "runs-graph-revert": "Revert {short}",
+  "@runs-graph-revert": {
+    "description": "Runs tab › graph: a button that reverts the commit that made CI fail. $short is its short hash."
+  },
+  "runs-graph-revert-confirm": "Revert {short} in {branch}?",
+  "@runs-graph-revert-confirm": {
+    "description": "Runs tab › graph: the revert button after one click, asking to click again to confirm. $short is the commit's short hash, $branch the branch's name."
+  },
+  "runs-pr-draft": "Draft",
+  "@runs-pr-draft": {
+    "description": "Runs tab › graph › pull request chip: the pull request is a draft."
+  },
+  "runs-pr-approved": "Approved",
+  "@runs-pr-approved": {
+    "description": "Runs tab › graph › pull request chip: the pull request is approved."
+  },
+  "runs-pr-changes-requested": "Changes requested",
+  "@runs-pr-changes-requested": {
+    "description": "Runs tab › graph › pull request chip: a reviewer asked for changes."
+  },
+  "runs-pr-review-required": "Review required",
+  "@runs-pr-review-required": {
+    "description": "Runs tab › graph › pull request chip: the pull request needs a review."
+  },
+  "runs-pr-open": "Open",
+  "@runs-pr-open": {
+    "description": "Runs tab › graph › pull request chip: the pull request is open."
+  },
+  "runs-pr-conflicts": "conflicts",
+  "@runs-pr-conflicts": {
+    "description": "Runs tab › graph › pull request chip: a tag when the pull request has merge conflicts."
+  },
+  "runs-detail-failed": "Couldn't read this run",
+  "@runs-detail-failed": {
+    "description": "Runs tab › run page: the title when the run's jobs could not be read; the reason shows under it."
+  },
+  "runs-detail-starting": "Starting…",
+  "@runs-detail-starting": {
+    "description": "Runs tab › run page: shown while a re-run is being started."
+  },
+  "runs-detail-cancelling": "Cancelling…",
+  "@runs-detail-cancelling": {
+    "description": "Runs tab › run page: shown while the run is being cancelled."
+  },
+  "runs-detail-cancel": "Cancel",
+  "@runs-detail-cancel": {
+    "description": "Runs tab › run page: a button that cancels the running run."
+  },
+  "runs-detail-rerun-failed": "Re-run failed",
+  "@runs-detail-rerun-failed": {
+    "description": "Runs tab › run page: a button that runs the failed jobs again."
+  },
+  "runs-detail-rerun": "Re-run",
+  "@runs-detail-rerun": {
+    "description": "Runs tab › run page: a button that runs the run again."
+  },
+  "runs-detail-send-to": "Send to “{title}”",
+  "@runs-detail-send-to": {
+    "description": "Runs tab › run page: a button that sends this failure to the session that fixed an earlier one on the branch. $title is the session's title."
+  },
+  "runs-detail-open-fix": "Open fix session",
+  "@runs-detail-open-fix": {
+    "description": "Runs tab › run page: a button that opens the agent session fixing this run."
+  },
+  "runs-detail-failed-in": "failed in the",
+  "@runs-detail-failed-in": {
+    "description": "Runs tab › run page › summary: between the failed step's name and the job's name, in \"<step> failed in the <job> job.\" The names show as chips around it."
+  },
+  "runs-detail-job-end": "job.",
+  "@runs-detail-job-end": {
+    "description": "Runs tab › run page › summary: after the job's name, in \"<step> failed in the <job> job.\""
+  },
+  "runs-detail-errors-in": "{count, plural, one {# error in} other {# errors in}}",
+  "@runs-detail-errors-in": {
+    "description": "Runs tab › run page › summary: before the first file the errors point at, in \"3 errors in <file> and more\". $count is the number of errors."
+  },
+  "runs-detail-and-more": "and more",
+  "@runs-detail-and-more": {
+    "description": "Runs tab › run page › summary: after the file name, when errors point at other files too."
+  },
+  "runs-detail-run-failed": "This run failed.",
+  "@runs-detail-run-failed": {
+    "description": "Runs tab › run page › summary: the run failed, with no failed step to name."
+  },
+  "runs-detail-run-passed": "Every job passed.",
+  "@runs-detail-run-passed": {
+    "description": "Runs tab › run page › summary: the run passed."
+  },
+  "runs-detail-run-running": "Running now.",
+  "@runs-detail-run-running": {
+    "description": "Runs tab › run page › summary: the run is running."
+  },
+  "runs-detail-run-queued": "Waiting for a runner.",
+  "@runs-detail-run-queued": {
+    "description": "Runs tab › run page › summary: the run waits for a machine to run on."
+  },
+  "runs-detail-run-cancelled": "This run was cancelled.",
+  "@runs-detail-run-cancelled": {
+    "description": "Runs tab › run page › summary: the run was cancelled."
+  },
+  "runs-detail-run-skipped": "Nothing ran.",
+  "@runs-detail-run-skipped": {
+    "description": "Runs tab › run page › summary: every job was skipped."
+  },
+  "runs-detail-prev-passed": "The previous run on {branch} passed.",
+  "@runs-detail-prev-passed": {
+    "description": "Runs tab › run page › summary: after a failure, the run before it passed. $branch is the branch's name."
+  },
+  "runs-detail-prev-failed": "The previous run failed too.",
+  "@runs-detail-prev-failed": {
+    "description": "Runs tab › run page › summary: after a failure, the run before it failed as well."
+  },
+  "runs-detail-fixed-since": "Fixed since #{number}.",
+  "@runs-detail-fixed-since": {
+    "description": "Runs tab › run page › summary: this run passed after run $number failed."
+  },
+  "runs-detail-status": "Status",
+  "@runs-detail-status": {
+    "description": "Runs tab › run page › facts: the label of the run's state."
+  },
+  "runs-detail-attempt": "· attempt {attempt}",
+  "@runs-detail-attempt": {
+    "description": "Runs tab › run page › facts › Status: which try of the run this is. $attempt is the number."
+  },
+  "runs-detail-flaky": "· flaky",
+  "@runs-detail-flaky": {
+    "description": "Runs tab › run page › facts › Status: the run failed, then passed when run again."
+  },
+  "runs-detail-tag": "Tag",
+  "@runs-detail-tag": {
+    "description": "Runs tab › run page › facts: the label of the version tag a deploy ran on."
+  },
+  "runs-detail-branch": "Branch",
+  "@runs-detail-branch": {
+    "description": "Runs tab › run page › facts: the label of the branch the run ran on."
+  },
+  "runs-detail-commit": "Commit",
+  "@runs-detail-commit": {
+    "description": "Runs tab › run page › facts: the label of the commit the run ran on."
+  },
+  "runs-detail-trigger": "Trigger",
+  "@runs-detail-trigger": {
+    "description": "Runs tab › run page › facts: the label of what started the run, such as a push."
+  },
+  "runs-detail-duration": "Duration",
+  "@runs-detail-duration": {
+    "description": "Runs tab › run page › facts: the label of how long the run took."
+  },
+  "runs-detail-runner": "Runner",
+  "@runs-detail-runner": {
+    "description": "Runs tab › run page › facts: the label of the machine the jobs ran on."
+  },
+  "runs-detail-regression": "Regression",
+  "@runs-detail-regression": {
+    "description": "Runs tab › run page › facts: the label of whether this run broke something that passed before."
+  },
+  "runs-detail-regression-yes": "Yes · after #{number}",
+  "@runs-detail-regression-yes": {
+    "description": "Runs tab › run page › facts › Regression: the run before, $number, passed."
+  },
+  "runs-detail-regression-no": "No · failing since #{number}",
+  "@runs-detail-regression-no": {
+    "description": "Runs tab › run page › facts › Regression: the branch has failed since run $number."
+  },
+  "runs-detail-since-green": "Since #{number} passed",
+  "@runs-detail-since-green": {
+    "description": "Runs tab › run page: the heading of the commits since the last passing run, $number."
+  },
+  "runs-detail-same-commit": "The same commit passed in #{number}. Nothing changed, so this failure is likely flaky; re-run it.",
+  "@runs-detail-same-commit": {
+    "description": "Runs tab › run page › Since … passed: shown when the last passing run, $number, ran on the same commit."
+  },
+  "runs-detail-not-fetched": "Those commits aren't in the local clone; fetch to see them.",
+  "@runs-detail-not-fetched": {
+    "description": "Runs tab › run page › Since … passed: the commits since the last passing run are not on this machine."
+  },
+  "runs-detail-more": "{count} more",
+  "@runs-detail-more": {
+    "description": "Runs tab › run page › Since … passed: how many more commits there are than shown. $count is the number."
+  },
+  "runs-detail-more-plus": "{count}+ more",
+  "@runs-detail-more-plus": {
+    "description": "Runs tab › run page › Since … passed: at least $count more commits than shown; some are not on this machine."
+  },
+  "runs-detail-slower": "{percent}% slower than usual",
+  "@runs-detail-slower": {
+    "description": "Runs tab › run page › duration trend: this run took longer than the workflow's average. $percent is how much."
+  },
+  "runs-detail-faster": "{percent}% faster than usual",
+  "@runs-detail-faster": {
+    "description": "Runs tab › run page › duration trend: this run took less time than the workflow's average. $percent is how much."
+  },
+  "runs-detail-usually": "usually {duration}",
+  "@runs-detail-usually": {
+    "description": "Runs tab › run page › duration trend: the workflow's average run time. $duration is a time, such as \"4m 12s\"."
+  },
+  "runs-detail-duration-trend": "Duration · last {count} runs",
+  "@runs-detail-duration-trend": {
+    "description": "Runs tab › run page: the heading of the chart of run times. $count is how many runs it shows (three or more)."
+  },
+  "runs-detail-this-branch": "This branch",
+  "@runs-detail-this-branch": {
+    "description": "Runs tab › run page: the heading of the other runs on the run's branch."
+  },
+  "runs-detail-page-steps": "Steps",
+  "@runs-detail-page-steps": {
+    "description": "Runs tab › run page: the page with the jobs and their steps."
+  },
+  "runs-detail-page-logs": "Logs",
+  "@runs-detail-page-logs": {
+    "description": "Runs tab › run page: the page with the jobs' logs."
+  },
+  "runs-detail-page-annotations": "Annotations",
+  "@runs-detail-page-annotations": {
+    "description": "Runs tab › run page: the page with the errors and warnings that point at code."
+  },
+  "runs-detail-page-artifacts": "Artifacts",
+  "@runs-detail-page-artifacts": {
+    "description": "Runs tab › run page: the page with the files the run uploaded."
+  },
+  "runs-detail-steps-passed": "{done} of {total} steps passed",
+  "@runs-detail-steps-passed": {
+    "description": "Runs tab › run page: how many of the run's steps passed. $done and $total are numbers."
+  },
+  "runs-detail-job-passed": "Job passed · {time}",
+  "@runs-detail-job-passed": {
+    "description": "Runs tab › run page › Steps: a folded job that passed. $time is how long it took."
+  },
+  "runs-detail-steps": "{count, plural, one {# step} other {# steps}}",
+  "@runs-detail-steps": {
+    "description": "Runs tab › run page › Steps: how many steps a folded job has. $count is the number."
+  },
+  "runs-detail-job-steps-passed": "{count, plural, one {{job} · # step passed} other {{job} · # steps passed}}",
+  "@runs-detail-job-steps-passed": {
+    "description": "Runs tab › run page › Steps: passed steps folded into one line. $job is the job's name, $count how many."
+  },
+  "runs-detail-steps-skipped": "{count, plural, one {# later step skipped} other {# later steps skipped}}",
+  "@runs-detail-steps-skipped": {
+    "description": "Runs tab › run page › Steps: steps after the failed one that did not run. $count is how many."
+  },
+  "runs-detail-step-failed": "Step {number} failed",
+  "@runs-detail-step-failed": {
+    "description": "Runs tab › run page › Steps: above the failed step. $number is the step's number."
+  },
+  "runs-detail-step-running": "{job} · Step {number} · running",
+  "@runs-detail-step-running": {
+    "description": "Runs tab › run page › Steps: above the running step. $job is the job's name, $number the step's."
+  },
+  "runs-detail-step": "{job} · Step {number}",
+  "@runs-detail-step": {
+    "description": "Runs tab › run page › Steps: above a step. $job is the job's name, $number the step's."
+  },
+  "runs-detail-fold": "Fold {job}",
+  "@runs-detail-fold": {
+    "description": "Runs tab › run page › Steps: folds the job's steps again. $job is the job's name."
+  },
+  "runs-detail-unfold": "Show every step of {job}",
+  "@runs-detail-unfold": {
+    "description": "Runs tab › run page › Steps: shows the job's passed steps too. $job is the job's name."
+  },
+  "runs-detail-no-jobs": "No jobs yet",
+  "@runs-detail-no-jobs": {
+    "description": "Runs tab › run page › Steps: the title when the run has no jobs yet."
+  },
+  "runs-detail-no-jobs-body": "GitHub hasn't started this run's jobs.",
+  "@runs-detail-no-jobs-body": {
+    "description": "Runs tab › run page › Steps: shown when the run has no jobs yet."
+  },
+  "runs-fix-started": "Fix started",
+  "@runs-fix-started": {
+    "description": "Runs tab › run page › Steps: the fix session's state, while its agent works."
+  },
+  "runs-fix-started-body": "{agent} is fixing it",
+  "@runs-fix-started-body": {
+    "description": "Runs tab › run page › Steps: under \"Fix started\". $agent is the agent's name, such as Droid."
+  },
+  "runs-fix-waiting": "Fix waiting",
+  "@runs-fix-waiting": {
+    "description": "Runs tab › run page › Steps: the fix session's state, when its agent waits for an answer."
+  },
+  "runs-fix-waiting-body": "{agent} needs your input",
+  "@runs-fix-waiting-body": {
+    "description": "Runs tab › run page › Steps: under \"Fix waiting\". $agent is the agent's name."
+  },
+  "runs-fix-stopped": "Fix stopped",
+  "@runs-fix-stopped": {
+    "description": "Runs tab › run page › Steps: the fix session's state, when it stopped with an error."
+  },
+  "runs-fix-stopped-body": "The session stopped with an error",
+  "@runs-fix-stopped-body": {
+    "description": "Runs tab › run page › Steps: under \"Fix stopped\"."
+  },
+  "runs-fix-ready": "Fix ready",
+  "@runs-fix-ready": {
+    "description": "Runs tab › run page › Steps: the fix session's state, when its agent finished."
+  },
+  "runs-fix-ready-body": "{agent} finished; review the changes",
+  "@runs-fix-ready-body": {
+    "description": "Runs tab › run page › Steps: under \"Fix ready\". $agent is the agent's name."
+  },
+  "runs-fix-ship": "Commit & push",
+  "@runs-fix-ship": {
+    "description": "Runs tab › run page › Steps: a button that has the fix's agent commit and push its changes."
+  },
+  "runs-fix-open-session": "Open session",
+  "@runs-fix-open-session": {
+    "description": "Runs tab › run page › Steps: a button that opens the fix session."
+  },
+  "runs-session-working": "Working",
+  "@runs-session-working": {
+    "description": "Runs tab › run page › fix session card: the session's agent is working."
+  },
+  "runs-session-needs-input": "Needs input",
+  "@runs-session-needs-input": {
+    "description": "Runs tab › run page › fix session card: the session's agent waits for an answer."
+  },
+  "runs-session-error": "Error",
+  "@runs-session-error": {
+    "description": "Runs tab › run page › fix session card: the session stopped with an error."
+  },
+  "runs-session-done": "Done",
+  "@runs-session-done": {
+    "description": "Runs tab › run page › fix session card: the session's agent finished."
+  },
+  "runs-detail-open-file": "Open file",
+  "@runs-detail-open-file": {
+    "description": "Runs tab › run page › code card: opens the file an annotation points at."
+  },
+  "runs-detail-copy": "Copy",
+  "@runs-detail-copy": {
+    "description": "Runs tab › run page: copies a file location or a log."
+  },
+  "runs-detail-copied": "Copied",
+  "@runs-detail-copied": {
+    "description": "Runs tab › run page: shown on the copy button right after copying."
+  },
+  "runs-detail-no-logs": "No logs yet",
+  "@runs-detail-no-logs": {
+    "description": "Runs tab › run page › Logs: the title when no job has started."
+  },
+  "runs-detail-no-logs-body": "The jobs haven't started.",
+  "@runs-detail-no-logs-body": {
+    "description": "Runs tab › run page › Logs: shown when no job has started."
+  },
+  "runs-detail-try-again": "Try again",
+  "@runs-detail-try-again": {
+    "description": "Runs tab › run page › Logs: reads the job's log again after it failed."
+  },
+  "runs-detail-log-failed": "Couldn't read the log",
+  "@runs-detail-log-failed": {
+    "description": "Runs tab › run page › Logs: the title when the job's log could not be read; the reason shows under it."
+  },
+  "runs-detail-no-annotations": "No annotations",
+  "@runs-detail-no-annotations": {
+    "description": "Runs tab › run page › Annotations: the title when nothing pointed at the code."
+  },
+  "runs-detail-no-annotations-body": "Nothing pointed at the code in this run.",
+  "@runs-detail-no-annotations-body": {
+    "description": "Runs tab › run page › Annotations: shown when the run has no annotations."
+  },
+  "runs-annotation-error": "Error",
+  "@runs-annotation-error": {
+    "description": "Runs tab › run page › Annotations: an annotation's level, after the job's name."
+  },
+  "runs-annotation-warning": "Warning",
+  "@runs-annotation-warning": {
+    "description": "Runs tab › run page › Annotations: an annotation's level, after the job's name."
+  },
+  "runs-annotation-notice": "Notice",
+  "@runs-annotation-notice": {
+    "description": "Runs tab › run page › Annotations: an annotation's level, after the job's name."
+  },
+  "runs-detail-no-artifacts": "No artifacts",
+  "@runs-detail-no-artifacts": {
+    "description": "Runs tab › run page › Artifacts: the title when the run uploaded no files."
+  },
+  "runs-detail-no-artifacts-body": "This run didn't upload any files.",
+  "@runs-detail-no-artifacts-body": {
+    "description": "Runs tab › run page › Artifacts: shown when the run uploaded no files."
+  },
+  "runs-detail-expired": "Expired",
+  "@runs-detail-expired": {
+    "description": "Runs tab › run page › Artifacts: GitHub deleted the file after its retention time."
+  },
+  "runs-detail-deploys": "Deploys",
+  "@runs-detail-deploys": {
+    "description": "Runs tab › run page of a deploy: the heading of the other deploy runs."
+  },
+  "runs-detail-crumb": "Runs",
+  "@runs-detail-crumb": {
+    "description": "Runs tab › run page: the first part of the breadcrumb \"Runs › #<number>\"; goes back to the list."
+  },
+  "cloudflare-pick-project": "The Cloudflare tab",
+  "@cloudflare-pick-project": {
+    "description": "Add-project picker: the view that needs a project, put before \"works in a project. Pick a git repository to open it in.\""
+  },
+  "cloudflare-connect-codex": "Connect Cloudflare to Codex",
+  "@cloudflare-connect-codex": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Codex failed."
+  },
+  "cloudflare-connect-codex-missing": "Codex isn't installed yet. Sign in to Codex in Settings to install it.",
+  "@cloudflare-connect-codex-missing": {
+    "description": "Cloudflare tab › notice: Codex is not installed, so its MCP server cannot be connected."
+  },
+  "cloudflare-connect-devin": "Connect Cloudflare to Devin",
+  "@cloudflare-connect-devin": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Devin."
+  },
+  "cloudflare-connect-devin-unsupported": "Arakun can't connect Cloudflare's MCP server to Devin yet. Add it with devin mcp in a terminal.",
+  "@cloudflare-connect-devin-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Devin; \"devin mcp\" is a command."
+  },
+  "cloudflare-connect-cursor": "Connect Cloudflare to Cursor",
+  "@cloudflare-connect-cursor": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Cursor."
+  },
+  "cloudflare-connect-cursor-unsupported": "Arakun can't connect Cloudflare's MCP server to Cursor yet. Add it to ~/.cursor/mcp.json.",
+  "@cloudflare-connect-cursor-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Cursor; the path is Cursor's config file."
+  },
+  "cloudflare-connect-antigravity": "Connect Cloudflare to Antigravity",
+  "@cloudflare-connect-antigravity": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Antigravity."
+  },
+  "cloudflare-connect-antigravity-unsupported": "Arakun can't connect Cloudflare's MCP server to Antigravity yet. Add it to ~/.gemini/config/mcp_config.json.",
+  "@cloudflare-connect-antigravity-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Antigravity; the path is its config file."
+  },
+  "cloudflare-sharing": "Sharing localhost:{port}. The link shows in the terminal; close it to stop sharing.",
+  "@cloudflare-sharing": {
+    "description": "Cloudflare tab › share note: a local port is shared through a tunnel. {port} is the port number."
+  },
+  "cloudflare-share-no-terminal": "Couldn't open a terminal.",
+  "@cloudflare-share-no-terminal": {
+    "description": "Cloudflare tab › share note: the terminal for sharing a port did not open."
+  },
+  "phone-old-key-listed": "The new key is in place, but this computer's old entry is still listed in your account ({error}). Remove it under Your computers.",
+  "@phone-old-key-listed": {
+    "description": "Phone tab › notice after a new relay key: the old one could not be removed from the account. {error} is why."
+  },
+  "phone-pick-project": "The Phone tab",
+  "@phone-pick-project": {
+    "description": "Add-project picker: the view that needs a project, put before \"works in a project. Pick a git repository to open it in.\""
+  },
+  "phone-tab": "Phone",
+  "@phone-tab": {
+    "description": "Tab strip: the title of the Phone tab."
+  },
+  "phone-remove-computer-failed": "Could not remove the computer",
+  "@phone-remove-computer-failed": {
+    "description": "Phone tab › notice title: a computer could not be removed from the account."
+  },
+  "phone-old-computer-listed": "Old computer still listed",
+  "@phone-old-computer-listed": {
+    "description": "Phone tab › notice title: after a new relay key, the old one is still listed in the account."
+  },
+  "phone-relay-key-failed": "Relay key not changed",
+  "@phone-relay-key-failed": {
+    "description": "Phone tab › notice title: a new relay key could not be made; the body says why."
+  },
+  "phone-listen-failed": "Could not listen on port {port}: {error}",
+  "@phone-listen-failed": {
+    "description": "Phone tab › error line: the phone server could not start. {port} is the port number, {error} the reason."
+  },
+  "phone-asking-tailscale": "Asking Tailscale…",
+  "@phone-asking-tailscale": {
+    "description": "Phone tab › address row: the Tailscale address is being worked out."
+  },
+  "phone-no-lan-address": "Could not tell this computer's address on the network.",
+  "@phone-no-lan-address": {
+    "description": "Phone tab › address row: with Same Wi-Fi, no local network address was found."
+  },
+  "phone-device-first-time": "{name} connected for the first time",
+  "@phone-device-first-time": {
+    "description": "Notice title: a phone connected for the first time. {name} is the phone's name."
+  },
+  "phone-relay-other-server": "The relay ({relay}) is not the server you signed in to ({account}). Set `relay_base` in phone.json and ARAKUN_TEAMS_URL to the same server.",
+  "@phone-relay-other-server": {
+    "description": "Phone tab: the relay and the account are on different servers. {relay} and {account} are their addresses; `relay_base` and ARAKUN_TEAMS_URL are setting names."
+  },
+  "phone-relay-connecting": "Connecting to the relay…",
+  "@phone-relay-connecting": {
+    "description": "Phone tab › address row: connecting to the relay."
+  },
+  "phone-relay-retry": "{why} Trying again in {wait}.",
+  "@phone-relay-retry": {
+    "description": "Phone tab › address row: the relay connection failed. {why} is the reason, {wait} how long until the next try, such as \"30 s\"."
+  },
+  "phone-relay-signed-out": "Waiting for your sign-in.",
+  "@phone-relay-signed-out": {
+    "description": "Phone tab › address row: the relay waits until the person signs in."
+  },
+  "phone-tailscale-serve-failed": "Tailscale could not serve the phone: {error}",
+  "@phone-tailscale-serve-failed": {
+    "description": "Phone tab › address row: Tailscale did not serve the phone page. {error} is the reason."
+  },
+  "phone-tailscale-missing": "Tailscale is not installed on this computer.",
+  "@phone-tailscale-missing": {
+    "description": "Phone tab › address row: Tailscale is not installed."
+  },
+  "phone-tailscale-get": "Get Tailscale",
+  "@phone-tailscale-get": {
+    "description": "Phone tab › address row: button that opens Tailscale's download page."
+  },
+  "phone-tailscale-down": "Tailscale is not connected. Connect it from its icon in the tray; this picks it up on its own.",
+  "@phone-tailscale-down": {
+    "description": "Phone tab › address row: Tailscale is installed but not connected."
+  },
+  "phone-tailscale-no-https": "Your tailnet does not issue HTTPS certificates yet. Turn on HTTPS Certificates in its DNS settings.",
+  "@phone-tailscale-no-https": {
+    "description": "Phone tab › address row: the tailnet has HTTPS certificates off. \"HTTPS Certificates\" is a Tailscale setting."
+  },
+  "phone-tailscale-dns-settings": "Open DNS settings",
+  "@phone-tailscale-dns-settings": {
+    "description": "Phone tab › address row: button that opens the tailnet's DNS settings."
+  },
+  "servers-remove-failed": "Could not remove the server: {error}",
+  "@servers-remove-failed": {
+    "description": "Computers tab › error line: a server could not be removed from the account. {error} is the reason."
+  },
+  "servers-artifacts-too-old": "This server cannot send its artifacts yet. Update arakun-server on it.",
+  "@servers-artifacts-too-old": {
+    "description": "Artifacts tab of a server's environment: the server is too old to send its artifacts."
+  },
+  "servers-artifacts-away": "{machine} is not connected. Its artifacts update once it is.",
+  "@servers-artifacts-away": {
+    "description": "Artifacts tab of a server's environment: the server is away. {machine} is its name."
+  },
+  "servers-artifacts-too-large": "Larger than {size} MB, so not shown here: {files}",
+  "@servers-artifacts-too-large": {
+    "description": "Artifacts tab of a server's environment: files too large to send. {size} is the limit in MB, {files} the file names, separated by commas."
+  },
+  "servers-files-too-old": "This server cannot send its files yet. Update arakun-server on it.",
+  "@servers-files-too-old": {
+    "description": "Files of a server's environment: the server is too old to send its files."
+  },
+  "servers-files-away": "{machine} is not connected. Its files show once it is.",
+  "@servers-files-away": {
+    "description": "Files of a server's environment: the server is away. {machine} is its name."
+  },
+  "servers-files-text-only": "Only text files of a server's environment open here.",
+  "@servers-files-text-only": {
+    "description": "Files of a server's environment: a file that is not text cannot open."
+  },
+  "servers-mirror-failed": "Could not mirror to {machine}",
+  "@servers-mirror-failed": {
+    "description": "Notice title: what this computer has installed could not be copied to a server. {machine} is the server's name."
+  },
+  "servers-mirror-too-big": "What this computer has installed is too big to send in one message. Install the rest there from the Marketplace.",
+  "@servers-mirror-too-big": {
+    "description": "Notice: mirroring to a server failed because there is too much to send."
+  },
+  "servers-the-server": "the server",
+  "@servers-the-server": {
+    "description": "Notices about mirroring: stands for {machine} when the server's name is not known."
+  },
+  "servers-mirror-forget-failed": "Could not remove the MCP sign-ins from {machine}",
+  "@servers-mirror-forget-failed": {
+    "description": "Notice title: MCP sign-ins could not be removed from a server. {machine} is the server's name."
+  },
+  "servers-mirror-forgot": "Removed the MCP sign-ins from {machine}",
+  "@servers-mirror-forgot": {
+    "description": "Notice title: MCP sign-ins were removed from a server. {machine} is the server's name."
+  },
+  "servers-mirror-forgot-body": "Removed the sign-ins for {names}.",
+  "@servers-mirror-forgot-body": {
+    "description": "Notice: which MCP servers' sign-ins were removed. {names} is a list of names, separated by commas."
+  },
+  "servers-mirrored": "Mirrored to {machine}",
+  "@servers-mirrored": {
+    "description": "Notice title: what this computer has installed was copied to a server. {machine} is the server's name."
+  },
+  "servers-mirrored-body": "Added {names}.",
+  "@servers-mirrored-body": {
+    "description": "Notice: what was added to the server by mirroring. {names} is a list of names, separated by commas."
+  },
+  "servers-mirror-partial": "Could not mirror everything to {machine}",
+  "@servers-mirror-partial": {
+    "description": "Notice title: some of what this computer has installed was not copied to a server. {machine} is the server's name."
+  },
+  "servers-term-failed": "Could not open a terminal",
+  "@servers-term-failed": {
+    "description": "Notice title: a terminal on a server did not open."
+  },
+  "servers-term-away": "{machine} is not connected. Try again once it is.",
+  "@servers-term-away": {
+    "description": "Notice: a terminal on a server did not open because the server is away. {machine} is its name."
+  },
+  "servers-term-too-old": "This server cannot open terminals yet. Update arakun-server on it and try again.",
+  "@servers-term-too-old": {
+    "description": "Notice: the server is too old to open terminals."
+  },
+  "servers-term-lost": "The connection to the server dropped first. Try again once it is back.",
+  "@servers-term-lost": {
+    "description": "Notice: a terminal on a server did not open because the connection dropped."
+  },
+  "servers-linear-too-old": "This server is too old to take work from Linear. Update Arakun on it, then map the project again.",
+  "@servers-linear-too-old": {
+    "description": "Computers tab › error line: the server is too old for a Linear mapping."
+  },
+  "servers-folder-request-lost": "The request did not reach the server. Try again once it is connected.",
+  "@servers-folder-request-lost": {
+    "description": "Computers tab › add folder or clone: the request did not leave before the connection dropped."
+  },
+  "servers-folder-busy": "A folder is being made on {machine}; try again once it is there.",
+  "@servers-folder-busy": {
+    "description": "Clone or new environment on a server: another folder is being made there. {machine} is the server's name."
+  },
+  "servers-away": "{machine} is not connected right now.",
+  "@servers-away": {
+    "description": "Notices and the Computers tab: the server is away. {machine} is its name."
+  },
+  "servers-clone-failed": "Could not clone on {machine}",
+  "@servers-clone-failed": {
+    "description": "Notice title: a repository could not be cloned on a server. {machine} is the server's name."
+  },
+  "servers-removed-before-answer": "The server was removed before it answered.",
+  "@servers-removed-before-answer": {
+    "description": "Git of a server's environment: the server was removed while a question to it was open."
+  },
+  "servers-removed-before-env": "The server was removed before it made the environment.",
+  "@servers-removed-before-env": {
+    "description": "New environment dialog: the server was removed before the environment was made."
+  },
+  "servers-pairing-expired": "Pairing took too long; ask the server for a new link.",
+  "@servers-pairing-expired": {
+    "description": "Computers tab › error line: the pairing link ran out."
+  },
+  "servers-follow-displaced": "{machine} sends one session at a time, and another was opened there. Update arakun-server on it to follow both. Open this session again to follow it.",
+  "@servers-follow-displaced": {
+    "description": "Session › notice: an older server stopped sending this session because another one was opened. {machine} is the server's name."
+  },
+  "servers-folder-retired": "{machine} no longer offers this folder, so no new session starts in it.",
+  "@servers-folder-retired": {
+    "description": "Session › notice, and the Computers tab: the server took this folder away. {machine} is the server's name."
+  },
+  "servers-not-connected-unsent": "The server is not connected, so this did not reach it.",
+  "@servers-not-connected-unsent": {
+    "description": "Session › notice under a message: the server was away, so it was not sent."
+  },
+  "servers-unpaired": "{machine} is not paired with this app any more.",
+  "@servers-unpaired": {
+    "description": "Computers tab and new environment: the server was unpaired. {machine} is its name."
+  },
+  "servers-prompt-lost": "The prompt did not reach {machine}",
+  "@servers-prompt-lost": {
+    "description": "Notice title: a prompt for a server's session was not delivered. {machine} is the server's name."
+  },
+  "servers-prompt-lost-body": "{why} {back, select, yes {It is back in the composer.} other {The composer already had text, so it was not put back.}}",
+  "@servers-prompt-lost-body": {
+    "description": "Notice: why a prompt was not delivered, and whether it went back in the composer. {why} is the reason, a sentence; {back} is yes when it went back."
+  },
+  "servers-dropped-first": "The connection dropped first.",
+  "@servers-dropped-first": {
+    "description": "Notice about a prompt that was not delivered: the reason, put before what happened to the prompt."
+  },
+  "servers-rename-dropped": "The connection dropped before the server renamed it. It stays {branch}.",
+  "@servers-rename-dropped": {
+    "description": "Notice: a branch on a server was not renamed. {branch} is its name as it stays."
+  },
+  "servers-rename-failed": "Could not name the branch",
+  "@servers-rename-failed": {
+    "description": "Notice title: a branch on a server could not be renamed."
+  },
+  "servers-archive-dropped": "The connection dropped first. Try again once the server is connected.",
+  "@servers-archive-dropped": {
+    "description": "Notice: archiving or restoring on a server did not go because the connection dropped."
+  },
+  "servers-dropped-before-reached": "The connection dropped before this reached the server.",
+  "@servers-dropped-before-reached": {
+    "description": "Session › notice under a message: it was not sent because the connection dropped."
+  },
+  "servers-new-env-failed": "Could not make the environment",
+  "@servers-new-env-failed": {
+    "description": "Notice title: a new environment on a server was not made."
+  },
+  "servers-archive-env-failed": "Could not archive the environment",
+  "@servers-archive-env-failed": {
+    "description": "Notice title: an environment on a server could not be archived."
+  },
+  "servers-delete-busy": "It is being deleted already. Wait for that to finish.",
+  "@servers-delete-busy": {
+    "description": "Delete environment dialog: the environment on the server is already being deleted."
+  },
+  "servers-delete-failed": "Could not delete the environment",
+  "@servers-delete-failed": {
+    "description": "Notice title: an environment on a server could not be deleted."
+  },
+  "servers-delete-refused": "The server did not delete it.",
+  "@servers-delete-refused": {
+    "description": "Delete environment dialog: the server answered without deleting the environment."
+  },
+  "servers-deleted-with-error": "The environment is deleted",
+  "@servers-deleted-with-error": {
+    "description": "Notice title: the environment on a server was deleted, with a problem the body tells."
+  },
+  "servers-relay-away-pairing": "The server is not at the relay right now. Pairing goes on if it comes back while the link lasts.",
+  "@servers-relay-away-pairing": {
+    "description": "Computers tab › error line: during pairing, the server is not connected to the relay."
+  },
+  "servers-relay-away": "The server is not at the relay right now.",
+  "@servers-relay-away": {
+    "description": "Computers tab › server row: the server is not connected to the relay."
+  },
+  "servers-dropped-before-answer": "The connection to the server dropped before it answered.",
+  "@servers-dropped-before-answer": {
+    "description": "Git of a server's environment: the connection dropped while a question was open."
+  },
+  "servers-folder-dropped": "The connection dropped before the server said whether the folder was added. Check its folders before you try again.",
+  "@servers-folder-dropped": {
+    "description": "Computers tab › add folder: the connection dropped before the answer."
+  },
+  "servers-new-env-dropped": "The connection dropped before the server said whether it made the environment. Check its environments before you try again.",
+  "@servers-new-env-dropped": {
+    "description": "New environment dialog: the connection dropped before the answer."
+  },
+  "servers-delete-dropped": "The server dropped before it answered. If the environment is still there, try again.",
+  "@servers-delete-dropped": {
+    "description": "Delete environment dialog: the connection dropped before the answer."
+  },
+  "servers-folder-too-old": "This server cannot add folders yet. Update arakun-server on it and try again.",
+  "@servers-folder-too-old": {
+    "description": "Computers tab › add folder: the server is too old to add folders."
+  },
+  "servers-said": "The server said: {message}.",
+  "@servers-said": {
+    "description": "Notice about a prompt that did not start a session: the server's reason. {message} is the server's words."
+  },
+  "servers-rename-refused": "{message}. `arakun rename <name>` in its terminal renames it.",
+  "@servers-rename-refused": {
+    "description": "Notice: the server did not rename a branch. {message} is its reason; `arakun rename <name>` is a command."
+  },
+  "servers-delete-too-old": "This server runs an older Arakun. Update it to delete environments from here.",
+  "@servers-delete-too-old": {
+    "description": "Delete environment dialog: the server is too old to delete environments."
+  },
+  "servers-archive-too-old": "This server runs an older Arakun. Update it to archive from here.",
+  "@servers-archive-too-old": {
+    "description": "Notice: the server is too old to archive or restore."
+  },
+  "servers-session-action-too-old": "The server cannot do that yet",
+  "@servers-session-action-too-old": {
+    "description": "Notice title: the server is too old for a session action."
+  },
+  "servers-session-action-too-old-body": "This server runs an older Arakun. Update it to fork, compact, rewind, stage or hand over its sessions from here.",
+  "@servers-session-action-too-old-body": {
+    "description": "Notice: the server is too old to fork, compact, rewind, stage or hand over sessions."
+  },
+  "servers-new-env-too-old": "This server runs an older Arakun. Update it to make environments there.",
+  "@servers-new-env-too-old": {
+    "description": "New environment dialog: the server is too old to make environments."
+  },
+  "servers-follow-unreadable": "A newer server? This session holds something this app cannot read ({error}). Update this app to follow it.",
+  "@servers-follow-unreadable": {
+    "description": "Session of a server: the app cannot read part of it. {error} says what."
+  },
+  "servers-follow-stopped": "The server stopped sending this session part way.",
+  "@servers-follow-stopped": {
+    "description": "Session of a server: the server stopped sending it."
+  },
+  "servers-rewind-unavailable": "Rewind is not available: {error}.",
+  "@servers-rewind-unavailable": {
+    "description": "Session of a server › rewind: the server cannot rewind. {error} is its reason."
+  },
+  "servers-archive-sessions-failed": "Could not archive the sessions",
+  "@servers-archive-sessions-failed": {
+    "description": "Notice title: sessions on a server could not be archived."
+  },
+  "servers-restore-sessions-failed": "Could not restore the sessions",
+  "@servers-restore-sessions-failed": {
+    "description": "Notice title: sessions on a server could not be restored."
+  },
+  "menu-env-heading": "Environments in {project}",
+  "@menu-env-heading": {
+    "description": "Environment menu: heading over the project's environments. {project} is the project's name."
+  },
+  "menu-env-tabs": "{tabs, plural, one {# tab} other {# tabs}} · {terminals, plural, one {# terminal} other {# terminals}}",
+  "@menu-env-tabs": {
+    "description": "Environment menu › environment row: how many tabs and terminals it has open. {tabs} and {terminals} are counts."
+  },
+  "menu-new-env": "New environment…",
+  "@menu-new-env": {
+    "description": "Environment menu and a project's right-click menu: creates a new environment. Keep the ellipsis: it opens a dialog."
+  },
+  "menu-droid-auto": "Auto {level}",
+  "@menu-droid-auto": {
+    "description": "Composer › permissions chip: Droid's autonomy when it is on. {level} is the autonomy level's name, such as Low or High."
+  },
+  "menu-droid-spec": "Spec · {autonomy}",
+  "@menu-droid-spec": {
+    "description": "Composer › permissions chip: Droid plans first (Spec mode), then works at this autonomy. {autonomy} is the autonomy label."
+  },
+  "menu-rail-usage-heading": "Show in sidebar",
+  "@menu-rail-usage-heading": {
+    "description": "Sidebar › usage card menu: heading over the switches for which providers the card shows."
+  },
+  "menu-rail-usage-open": "Open Usage",
+  "@menu-rail-usage-open": {
+    "description": "Sidebar › usage card menu: opens the Usage tab."
+  },
+  "menu-tree-sort-heading": "Order sessions by",
+  "@menu-tree-sort-heading": {
+    "description": "Sessions list › sort menu: heading over the orders the list can take."
+  },
+  "menu-tree-sort-group": "Group by project",
+  "@menu-tree-sort-group": {
+    "description": "Sessions list › sort menu: switch that groups the sessions under their projects."
+  },
+  "menu-tree-sort-archived": "Show archived",
+  "@menu-tree-sort-archived": {
+    "description": "Sessions list › sort menu: switch that lists archived sessions too."
+  },
+  "menu-tree-sort-picked": "{count, plural, one {# project} other {# projects}}",
+  "@menu-tree-sort-picked": {
+    "description": "Sessions list › sort menu › Applies to: the button once projects are picked. {count} is how many."
+  },
+  "menu-tree-sort-select": "Select projects…",
+  "@menu-tree-sort-select": {
+    "description": "Sessions list › sort menu › Applies to: the button that opens the list of projects to pick."
+  },
+  "menu-tree-sort-applies": "Applies to",
+  "@menu-tree-sort-applies": {
+    "description": "Sessions list › sort menu: heading over the choice of which projects the order goes to."
+  },
+  "menu-tree-sort-all": "All projects",
+  "@menu-tree-sort-all": {
+    "description": "Sessions list › sort menu › Applies to: the order goes to every project."
+  },
+  "menu-tree-sort-note-none": "Tick the projects that get the order picked.",
+  "@menu-tree-sort-note-none": {
+    "description": "Sessions list › sort menu › Select projects: note under the list when none is ticked."
+  },
+  "menu-tree-sort-note": "{count, plural, one {# project uses {order}} other {# projects use {order}}}. The rest stay on {rest}.",
+  "@menu-tree-sort-note": {
+    "description": "Sessions list › sort menu › Select projects: note under the list. {count} is how many projects are ticked, {order} the order they use, {rest} the order of the other projects."
+  },
+  "menu-tree-sort-note-own": "{count, plural, one {# project has an order of its own} other {# projects have orders of their own}}. The rest stay on {rest}.",
+  "@menu-tree-sort-note-own": {
+    "description": "Sessions list › sort menu › Select projects: note when the ticked projects have different orders. {count} is how many, {rest} the order of the other projects."
+  },
+  "menu-tree-sort-projects": "Select projects",
+  "@menu-tree-sort-projects": {
+    "description": "Sessions list › sort menu › Select projects: heading over the list of projects to tick."
+  },
+  "menu-model-continue": "Continue with {agent}",
+  "@menu-model-continue": {
+    "description": "Composer › model menu: hands the session over to another agent. {agent} is the agent's name, such as Codex."
+  },
+  "menu-model-use": "Use {agent}",
+  "@menu-model-use": {
+    "description": "Composer › model menu: switches the composer to another agent. {agent} is the agent's name, such as Codex."
+  },
+  "menu-model-heading": "{agent} models",
+  "@menu-model-heading": {
+    "description": "Composer › model menu: heading over an agent's models. {agent} is the agent's name, such as Claude Code."
+  },
+  "menu-model-switches": "Picking one switches agent",
+  "@menu-model-switches": {
+    "description": "Composer › model menu: note beside the heading when it shows another agent's models."
+  },
+  "menu-model-empty": "{agent}'s models show here after its first session.",
+  "@menu-model-empty": {
+    "description": "Composer › model menu: shown when the agent has not listed its models yet. {agent} is the agent's name."
+  },
+  "menu-model-fast-tip": "Faster output, at a higher price",
+  "@menu-model-fast-tip": {
+    "description": "Composer › model menu: tooltip on the fast mode switch."
+  },
+  "menu-model-reset": "Reset",
+  "@menu-model-reset": {
+    "description": "Composer › model menu: puts the model, reasoning and speed back to the defaults."
+  },
+  "menu-model-reset-tip": "Back to the default model, reasoning and speed",
+  "@menu-model-reset-tip": {
+    "description": "Composer › model menu: tooltip on Reset."
+  },
+  "menu-model-reasoning": "Reasoning",
+  "@menu-model-reasoning": {
+    "description": "Composer › model menu: label of the reasoning level row."
+  },
+  "menu-effort-auto": "Auto",
+  "@menu-effort-auto": {
+    "description": "Composer › model menu › Reasoning: the agent picks the level. Five characters at most."
+  },
+  "menu-effort-off": "Off",
+  "@menu-effort-off": {
+    "description": "Composer › model menu › Reasoning: no reasoning. Five characters at most."
+  },
+  "menu-effort-min": "Min",
+  "@menu-effort-min": {
+    "description": "Composer › model menu › Reasoning: the minimal level, short. Five characters at most."
+  },
+  "menu-effort-low": "Low",
+  "@menu-effort-low": {
+    "description": "Composer › model menu › Reasoning: the low level. Five characters at most."
+  },
+  "menu-effort-med": "Med",
+  "@menu-effort-med": {
+    "description": "Composer › model menu › Reasoning: the medium level, short. Five characters at most."
+  },
+  "menu-effort-high": "High",
+  "@menu-effort-high": {
+    "description": "Composer › model menu › Reasoning: the high level. Five characters at most."
+  },
+  "menu-effort-xhigh": "XHigh",
+  "@menu-effort-xhigh": {
+    "description": "Composer › model menu › Reasoning: the extra high level, short. Five characters at most."
+  },
+  "menu-effort-max": "Max",
+  "@menu-effort-max": {
+    "description": "Composer › model menu › Reasoning: the maximum level, short. Five characters at most."
+  },
+  "menu-effort-ultra": "Ultra",
+  "@menu-effort-ultra": {
+    "description": "Composer › model menu › Reasoning: the level above maximum. Five characters at most."
+  },
+  "menu-open-checkout-on": "Open main checkout on {machine}",
+  "@menu-open-checkout-on": {
+    "description": "Project right-click menu: opens the project's main checkout on another computer. {machine} is the computer's name."
+  },
+  "menu-open-checkout": "Open main checkout",
+  "@menu-open-checkout": {
+    "description": "Project right-click menu: opens the project's main checkout."
+  },
+  "menu-reveal": "Open in file manager",
+  "@menu-reveal": {
+    "description": "Project and environment right-click menus: shows the folder in the system's file manager."
+  },
+  "menu-copy-path": "Copy path",
+  "@menu-copy-path": {
+    "description": "Project and environment right-click menus: copies the folder's path."
+  },
+  "menu-edit-icon": "Edit icon…",
+  "@menu-edit-icon": {
+    "description": "Project right-click menu: opens the project icon editor."
+  },
+  "menu-setup-script": "Setup script…",
+  "@menu-setup-script": {
+    "description": "Project right-click menu: edits the script that runs in each new environment."
+  },
+  "menu-check-command": "Check command…",
+  "@menu-check-command": {
+    "description": "Project right-click menu: edits the command that checks the project's work."
+  },
+  "menu-move-up": "Move up",
+  "@menu-move-up": {
+    "description": "Project and title bar pin right-click menus: moves the item one place up."
+  },
+  "menu-move-down": "Move down",
+  "@menu-move-down": {
+    "description": "Project and title bar pin right-click menus: moves the item one place down."
+  },
+  "menu-project-remove": "Remove from Arakun",
+  "@menu-project-remove": {
+    "description": "Project right-click menu: removes the project from Arakun; its folder stays."
+  },
+  "menu-pin-unpin": "Unpin",
+  "@menu-pin-unpin": {
+    "description": "Title bar pin right-click menu: takes the pin off the title bar."
+  },
+  "menu-automation-new": "New automation…",
+  "@menu-automation-new": {
+    "description": "Automations menu: opens the form for a new automation."
+  },
+  "menu-automation-manage": "Manage automations…",
+  "@menu-automation-manage": {
+    "description": "Automations menu: opens the list of the project's automations."
+  },
+  "menu-change-open-diff": "Open diff",
+  "@menu-change-open-diff": {
+    "description": "Changes list › file right-click menu: opens the file's diff."
+  },
+  "menu-change-unstage": "Unstage",
+  "@menu-change-unstage": {
+    "description": "Changes list › file right-click menu: takes the file out of the next commit."
+  },
+  "menu-change-stage": "Stage",
+  "@menu-change-stage": {
+    "description": "Changes list › file right-click menu: puts the file in the next commit."
+  },
+  "menu-change-discard": "Discard changes…",
+  "@menu-change-discard": {
+    "description": "Changes list › file right-click menu: throws away the file's changes, after asking."
+  },
+  "menu-server-new-env": "New environment on {machine}",
+  "@menu-server-new-env": {
+    "description": "Environment right-click menu, for a folder on another computer: creates an environment there. {machine} is the computer's name."
+  },
+  "menu-server-add-folder": "Clone or add a folder…",
+  "@menu-server-add-folder": {
+    "description": "Environment right-click menu, for a folder on another computer: clones a repository or adds a folder there."
+  },
+  "menu-server-open-computers": "Open Computers",
+  "@menu-server-open-computers": {
+    "description": "Environment right-click menu, for a folder on another computer: opens the Computers tab."
+  },
+  "menu-env-archive": "Archive",
+  "@menu-env-archive": {
+    "description": "Environment right-click menu: archives the environment's sessions."
+  },
+  "menu-env-restore": "Restore",
+  "@menu-env-restore": {
+    "description": "Environment right-click menu, for an archived environment: brings its sessions back."
+  },
+  "menu-env-archive-tip": "Hide its sessions and resolve its pull request's review threads",
+  "@menu-env-archive-tip": {
+    "description": "Environment right-click menu: tooltip on Archive."
+  },
+  "menu-env-delete": "Delete environment…",
+  "@menu-env-delete": {
+    "description": "Environment right-click menu: deletes the environment, after asking."
+  },
+  "menu-env-delete-checkout": "Main checkout can't be deleted",
+  "@menu-env-delete-checkout": {
+    "description": "Environment right-click menu: the delete item, turned off, on the main checkout."
+  },
+  "menu-help-feedback": "Send feedback…",
+  "@menu-help-feedback": {
+    "description": "Sidebar › Help menu: opens the feedback form."
+  },
+  "menu-help-bug": "Report a bug…",
+  "@menu-help-bug": {
+    "description": "Sidebar › Help menu: opens the feedback form for a bug."
+  },
+  "menu-help-feature": "Request a feature…",
+  "@menu-help-feature": {
+    "description": "Sidebar › Help menu: opens the feedback form for a feature request."
+  },
+  "menu-help-docs": "Documentation",
+  "@menu-help-docs": {
+    "description": "Sidebar › Help menu: opens the docs in a browser tab."
+  },
+  "session-rename-placeholder": "Session title",
+  "@session-rename-placeholder": {
+    "description": "Rename session dialog: placeholder in the title field."
+  },
+  "session-rename-title": "Rename session",
+  "@session-rename-title": {
+    "description": "Rename session dialog: its title."
+  },
+  "session-cancel": "Cancel",
+  "@session-cancel": {
+    "description": "Rename, remove and import session dialogs: closes the dialog without doing anything."
+  },
+  "session-rename-submit": "Rename",
+  "@session-rename-submit": {
+    "description": "Rename session dialog: saves the new title."
+  },
+  "session-remove-kept-droid": "Droid keeps its own copy, so it can be imported again later.",
+  "@session-remove-kept-droid": {
+    "description": "Remove session dialog: what is left of a Droid session afterwards."
+  },
+  "session-remove-kept": "{agent} keeps its own copy of the session.",
+  "@session-remove-kept": {
+    "description": "Remove session dialog: what is left of the session afterwards. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "session-remove-kept-workers": "arakun keeps the messages the model saw until then.",
+  "@session-remove-kept-workers": {
+    "description": "Remove session dialog: what is left of a Workers AI session afterwards."
+  },
+  "session-remove-title": "Remove session from Arakun?",
+  "@session-remove-title": {
+    "description": "Remove session dialog: its title."
+  },
+  "session-remove-body": "It leaves the sessions list and Arakun's saved transcript is deleted. {kept}",
+  "@session-remove-body": {
+    "description": "Remove session dialog: what removing does. {kept} is the sentence on what the agent keeps."
+  },
+  "session-remove-busy": "The agent is still working; removing stops it.",
+  "@session-remove-busy": {
+    "description": "Remove session dialog: warning when the session is working."
+  },
+  "session-remove-submit": "Remove",
+  "@session-remove-submit": {
+    "description": "Remove session dialog: removes the session."
+  },
+  "session-import-loading": "Looking for sessions…",
+  "@session-import-loading": {
+    "description": "Import sessions dialog: shown while it looks for the agents' sessions."
+  },
+  "session-import-empty": "Droid and Claude Code have no other sessions for this folder.",
+  "@session-import-empty": {
+    "description": "Import sessions dialog: shown when there is nothing to import."
+  },
+  "session-import-title": "Import sessions",
+  "@session-import-title": {
+    "description": "Import sessions dialog: its title."
+  },
+  "session-import-description": "Sessions Droid and Claude Code have for {folder}",
+  "@session-import-description": {
+    "description": "Import sessions dialog: line under the title. {folder} is the environment's folder."
+  },
+  "session-import-select-none": "Select none",
+  "@session-import-select-none": {
+    "description": "Import sessions dialog: unticks every session."
+  },
+  "session-import-select-all": "Select all",
+  "@session-import-select-all": {
+    "description": "Import sessions dialog: ticks every session."
+  },
+  "session-import-submit": "{count, plural, one {Import session} other {Import # sessions}}",
+  "@session-import-submit": {
+    "description": "Import sessions dialog: imports the ticked sessions. {count} is how many."
+  },
+  "session-menu-rename": "Rename…",
+  "@session-menu-rename": {
+    "description": "Session right-click menu: opens the rename dialog."
+  },
+  "session-menu-fork": "Fork",
+  "@session-menu-fork": {
+    "description": "Session right-click menu: starts a copy of the session that goes its own way."
+  },
+  "session-menu-compact-busy": "Compact (wait for the turn)",
+  "@session-menu-compact-busy": {
+    "description": "Session right-click menu: Compact, turned off while the agent works."
+  },
+  "session-menu-compact": "Compact",
+  "@session-menu-compact": {
+    "description": "Session right-click menu: has the agent shorten its context."
+  },
+  "session-menu-restore": "Restore",
+  "@session-menu-restore": {
+    "description": "Session right-click menu, on an archived session: brings it back."
+  },
+  "session-menu-archive": "Archive",
+  "@session-menu-archive": {
+    "description": "Session right-click menu: hides the session from the lists."
+  },
+  "session-menu-remove": "Remove from list…",
+  "@session-menu-remove": {
+    "description": "Session right-click menu: opens the remove session dialog."
+  },
+  "session-state-needs-you": "Needs you",
+  "@session-state-needs-you": {
+    "description": "Sessions list › session row: the session waits on the user (an answer, a permission, a plan)."
+  },
+  "session-state-failed": "Failed",
+  "@session-state-failed": {
+    "description": "Sessions list › session row: the agent stopped with an error."
+  },
+  "session-state-ci-failed": "CI failed",
+  "@session-state-ci-failed": {
+    "description": "Sessions list › session row: the checks on its pull request failed."
+  },
+  "session-state-working": "Working",
+  "@session-state-working": {
+    "description": "Sessions list › session row: the agent is working."
+  },
+  "session-state-passed": "Passed",
+  "@session-state-passed": {
+    "description": "Sessions list › session row: the checks on its pull request passed."
+  },
+  "session-untitled": "Untitled session",
+  "@session-untitled": {
+    "description": "Sessions list › session row: the title of a session that has none yet."
+  },
+  "session-pick-count": "{count, plural, one {# session selected} other {# sessions selected}}",
+  "@session-pick-count": {
+    "description": "Sessions list › right-click menu on picked sessions: heading. {count} is how many are picked."
+  },
+  "session-pick-unpin": "Unpin from the title bar",
+  "@session-pick-unpin": {
+    "description": "Sessions list › picked sessions menu and bar: takes them off the title bar."
+  },
+  "session-pick-pin": "Pin to the title bar",
+  "@session-pick-pin": {
+    "description": "Sessions list › picked sessions menu and bar: pins them to the title bar."
+  },
+  "session-pick-archive": "Archive",
+  "@session-pick-archive": {
+    "description": "Sessions list › right-click menu on picked sessions: archives them."
+  },
+  "session-pick-close": "Close tabs",
+  "@session-pick-close": {
+    "description": "Sessions list › right-click menu on picked sessions: closes their tabs."
+  },
+  "session-pick-unavailable": "Not available for the selected sessions",
+  "@session-pick-unavailable": {
+    "description": "Sessions list › picked sessions bar: what screen readers hear on a button that does nothing for these sessions."
+  },
+  "session-pick-selected": "{count} selected",
+  "@session-pick-selected": {
+    "description": "Sessions list › picked sessions bar: how many sessions are picked. {count} is the number."
+  },
+  "session-pick-archive-tip": "Archive: hide them from the lists",
+  "@session-pick-archive-tip": {
+    "description": "Sessions list › picked sessions bar: tooltip on the archive button."
+  },
+  "session-pick-close-tip": "Close their tabs; the sessions stay",
+  "@session-pick-close-tip": {
+    "description": "Sessions list › picked sessions bar: tooltip on the close button."
+  },
+  "session-pick-clear": "Clear the selection (Esc)",
+  "@session-pick-clear": {
+    "description": "Sessions list › picked sessions bar: tooltip on the button that unpicks them. Keep (Esc), the key that does the same."
+  },
+  "session-tree-label": "Sessions",
+  "@session-tree-label": {
+    "description": "Sessions list: its heading, and what screen readers call the list."
+  },
+  "session-needs-you-label": "{count, plural, one {Needs you, # session} other {Needs you, # sessions}}",
+  "@session-needs-you-label": {
+    "description": "Sessions list › Needs you: what screen readers call the group of sessions that wait on the user. {count} is how many."
+  },
+  "session-needs-you": "Needs you",
+  "@session-needs-you": {
+    "description": "Sessions list: heading over the sessions that wait on the user."
+  },
+  "session-tree-new": "New session or project",
+  "@session-tree-new": {
+    "description": "Sessions list › heading: tooltip on the + button."
+  },
+  "session-tree-sort": "Sort sessions: {order}",
+  "@session-tree-sort": {
+    "description": "Sessions list › heading: tooltip on the sort button. {order} is the order in use, such as Recent."
+  },
+  "session-tree-project-label": "{project}, {count, plural, one {# session} other {# sessions}}",
+  "@session-tree-project-label": {
+    "description": "Sessions list › project heading: what screen readers hear. {project} is the project's name, {count} how many sessions it has."
+  },
+  "session-new-in": "New session in {project}",
+  "@session-new-in": {
+    "description": "Sessions list › project heading and the folded sidebar: tooltip on the + that starts a session there. {project} is the project's name."
+  },
+  "session-tree-done-label": "{count, plural, one {# done session in {project}} other {# done sessions in {project}}}",
+  "@session-tree-done-label": {
+    "description": "Sessions list › the done line under a project: what screen readers hear. {count} is how many finished sessions, {project} the project's name."
+  },
+  "session-tree-done": "{count} done",
+  "@session-tree-done": {
+    "description": "Sessions list › the line under a project that holds its finished sessions. {count} is how many."
+  },
+  "session-row-pinned": "Pinned",
+  "@session-row-pinned": {
+    "description": "Sessions list › session row: what screen readers call the pin mark."
+  },
+  "session-row-archive": "Archive",
+  "@session-row-archive": {
+    "description": "Sessions list › session row: the archive button shown under the pointer."
+  },
+  "session-add-project": "Add project",
+  "@session-add-project": {
+    "description": "Folded sidebar: the button after the project tiles that adds a project."
+  },
+  "session-flyout-label": "Sessions in {project}",
+  "@session-flyout-label": {
+    "description": "Folded sidebar › project flyout: what screen readers call its list of sessions. {project} is the project's name."
+  },
+  "session-flyout-empty": "No sessions yet",
+  "@session-flyout-empty": {
+    "description": "Folded sidebar › project flyout: shown when the project has no sessions."
+  },
+  "session-flyout-new": "New session",
+  "@session-flyout-new": {
+    "description": "Folded sidebar › project flyout: starts a session in the project."
+  },
+  "session-keys-place": "{at} of {of}",
+  "@session-keys-place": {
+    "description": "Sessions list, moved through with the keys: where the row sits, for screen readers. {at} is its place, {of} how many rows there are."
+  },
+  "session-keys-count": "{count, plural, one {# session} other {# sessions}}",
+  "@session-keys-count": {
+    "description": "Sessions list, moved through with the keys: how many sessions a project has, for screen readers. {count} is the number."
+  },
+  "session-keys-no-project": "There is no project {number}",
+  "@session-keys-no-project": {
+    "description": "Sessions list: what screen readers hear after Alt and a number with no project there. {number} is the number pressed."
+  },
+  "session-keys-flyout": "Sessions in {project}, {sessions}. {first}",
+  "@session-keys-flyout": {
+    "description": "Folded sidebar: what screen readers hear when Alt and a number opens a project's flyout. {project} is the project's name, {sessions} how many sessions (such as 3 sessions), {first} what the first row says."
+  },
+  "session-keys-empty": "{project}, no sessions",
+  "@session-keys-empty": {
+    "description": "Sessions list: what screen readers hear when Alt and a number picks a project with no sessions. {project} is the project's name."
+  },
+  "session-keys-project": "{project}, {sessions}, {state, select, open {open} other {folded}}",
+  "@session-keys-project": {
+    "description": "Sessions list › project heading, reached with the keys: what screen readers hear. {project} is the project's name, {sessions} how many sessions (such as 3 sessions), {state} whether its sessions show (open) or not (folded)."
+  },
+  "session-server-not-connected": "The server is not connected, so this did not reach it.",
+  "@session-server-not-connected": {
+    "description": "Session on another computer › transcript: notice when a prompt could not be sent because the server is offline."
+  },
+  "session-server-file-left-out": "A file did not go with the prompt",
+  "@session-server-file-left-out": {
+    "description": "Session on another computer: title of the warning when an attached file was too large to send."
+  },
+  "session-server-unreachable": "The server cannot be reached.",
+  "@session-server-unreachable": {
+    "description": "Session on another computer: body of the warning when the first prompt could not be sent and the server gave no reason."
+  },
+  "session-server-prompt-failed": "The prompt did not go",
+  "@session-server-prompt-failed": {
+    "description": "Session on another computer: title of the warning when the first prompt could not be sent."
+  },
+  "session-setting-default": "Default",
+  "@session-setting-default": {
+    "description": "Composer › model and setting chips: the agent's default choice, when none is picked."
+  },
+  "session-notify-finished": "Finished its turn.",
+  "@session-notify-finished": {
+    "description": "Desktop notification: the agent finished its turn."
+  },
+  "session-notify-plan": "Has a plan ready for your approval.",
+  "@session-notify-plan": {
+    "description": "Desktop notification: the agent waits for the user to approve its plan."
+  },
+  "session-notify-permission": "Needs permission: {tool}",
+  "@session-notify-permission": {
+    "description": "Desktop notification: the agent asks to use a tool. {tool} is what it asks for, such as a command."
+  },
+  "session-notify-question": "Has a question for you.",
+  "@session-notify-question": {
+    "description": "Desktop notification: the agent asks the user a question."
+  },
+  "session-notify-secret": "Asks for a secret: {secret}",
+  "@session-notify-secret": {
+    "description": "Desktop notification: the agent asks for a secret. {secret} is the secret's name."
+  },
+  "session-notify-input": "Needs your input.",
+  "@session-notify-input": {
+    "description": "Desktop notification: the agent waits on the user."
+  },
+  "session-notify-error": "Stopped with an error.",
+  "@session-notify-error": {
+    "description": "Desktop notification: the agent stopped with an error and gave no message."
+  },
+  "running-tip": "Local servers that run",
+  "@running-tip": {
+    "description": "Status bar › running servers button: its tooltip."
+  },
+  "running-count": "{count} running",
+  "@running-count": {
+    "description": "Status bar › running servers button: how many local servers run. {count} is the number."
+  },
+  "running-empty-title": "Nothing is running",
+  "@running-empty-title": {
+    "description": "Running servers list: title when no server runs."
+  },
+  "running-empty-body": "A server that a terminal or an agent starts in one of your projects shows here.",
+  "@running-empty-body": {
+    "description": "Running servers list: text under the title when no server runs."
+  },
+  "running-title": "Running",
+  "@running-title": {
+    "description": "Running servers list: its heading."
+  },
+  "running-servers": "{count, plural, one {# server} other {# servers}} · {memory}",
+  "@running-servers": {
+    "description": "Running servers list › heading: how many servers run and the memory they hold. {count} is how many, {memory} the memory, such as 95 MB."
+  },
+  "running-source-terminal": "Terminal {number}",
+  "@running-source-terminal": {
+    "description": "Running servers list › server row: the server runs in this terminal. {number} is the terminal's number."
+  },
+  "running-source-agent": "Agent",
+  "@running-source-agent": {
+    "description": "Running servers list › server row: an agent started the server."
+  },
+  "running-source-outside": "Outside Arakun",
+  "@running-source-outside": {
+    "description": "Running servers list › server row: the server was started outside Arakun."
+  },
+  "running-open": "Open in the browser",
+  "@running-open": {
+    "description": "Running servers list › server row: button that opens the server's page."
+  },
+  "running-show-terminal": "Show its terminal",
+  "@running-show-terminal": {
+    "description": "Running servers list › server row: button that shows the terminal the server runs in."
+  },
+  "running-stop": "Stop",
+  "@running-stop": {
+    "description": "Running servers list › server row: button that stops the server."
+  },
+  "session-active-needs-you": "Needs you",
+  "@session-active-needs-you": {
+    "description": "Sidebar › Active list: heading over the sessions that wait on the user. Shown in capitals."
+  },
+  "session-active-running": "Running",
+  "@session-active-running": {
+    "description": "Sidebar › Active list: heading over the sessions whose agent is working. Shown in capitals."
+  },
+  "session-active-untitled": "New session",
+  "@session-active-untitled": {
+    "description": "Sidebar › Active list: the title of a session that has none yet."
+  },
+  "session-active-archive": "Archive",
+  "@session-active-archive": {
+    "description": "Sidebar › Active list › session row: the archive button shown under the pointer."
+  },
+  "session-settle-failed": "Could not resolve the review threads",
+  "@session-settle-failed": {
+    "description": "Warning after archiving: title when the pull request's review threads could not be resolved."
+  },
+  "session-settle-failed-body": "Pull request #{number}: {error}",
+  "@session-settle-failed-body": {
+    "description": "Warning after archiving: which pull request and why. {number} is the pull request's number, {error} what GitHub said."
+  },
+  "git-discard-untracked-body": "This deletes the file. It was never committed, so it can't be recovered.",
+  "@git-discard-untracked-body": {
+    "description": "Changes panel › Discard changes dialog: what discarding a file that was never committed does."
+  },
+  "git-discard-added-body": "This removes the new file from the index and deletes it. It can't be undone.",
+  "@git-discard-added-body": {
+    "description": "Changes panel › Discard changes dialog: what discarding a newly added file does."
+  },
+  "git-discard-body": "This throws away every uncommitted change to the file, staged or not. It can't be undone.",
+  "@git-discard-body": {
+    "description": "Changes panel › Discard changes dialog: what discarding a changed file does."
+  },
+  "git-discard-title": "Discard changes?",
+  "@git-discard-title": {
+    "description": "Changes panel › Discard changes dialog: its title."
+  },
+  "git-discard": "Discard",
+  "@git-discard": {
+    "description": "Changes panel › Discard changes dialog: the button that throws the file's changes away."
+  },
+  "git-files": "{count, plural, one {# file} other {# files}}",
+  "@git-files": {
+    "description": "Changes panel: a number of changed files, in the list's summary, a folder's name and the Discard all dialog. count is the number of files."
+  },
+  "git-discard-all-title": "Discard all changes?",
+  "@git-discard-all-title": {
+    "description": "Changes panel › Discard all dialog: its title."
+  },
+  "git-discard-all": "Discard all",
+  "@git-discard-all": {
+    "description": "Changes panel › Discard all dialog: the button that throws every change away."
+  },
+  "git-merge-base-default": "the main checkout",
+  "@git-merge-base-default": {
+    "description": "Changes panel › Merge dialog: stands for the base branch when its name is unknown; it goes in git-merge-body and git-merge-title as base."
+  },
+  "git-merge-body": "Merges {branch} into {base} in the main checkout, with a merge commit.",
+  "@git-merge-body": {
+    "description": "Changes panel › Merge dialog: what merging does. branch is this environment's branch, base the branch of the main checkout."
+  },
+  "git-merge-title": "Merge into {base}?",
+  "@git-merge-title": {
+    "description": "Changes panel › Merge dialog: its title. base is the branch of the main checkout."
+  },
+  "git-merge": "Merge",
+  "@git-merge": {
+    "description": "Changes panel: the button that merges this environment's branch into the main checkout, and the Merge dialog's confirm button."
+  },
+  "git-merge-commits": "{count, plural, one {# commit} other {# commits}} to merge",
+  "@git-merge-commits": {
+    "description": "Changes panel › Merge dialog: how many commits the merge brings in. count is the number of commits."
+  },
+  "git-merge-uncommitted": "{count, plural, one {# uncommitted change in this environment is not included; commit it first.} other {# uncommitted changes in this environment are not included; commit them first.}}",
+  "@git-merge-uncommitted": {
+    "description": "Changes panel › Merge dialog: a warning that uncommitted changes are left out. count is the number of changed files."
+  },
+  "git-publish": "Publish",
+  "@git-publish": {
+    "description": "Changes panel › branch row: pushes a branch that is not on the remote yet."
+  },
+  "git-pr": "PR",
+  "@git-pr": {
+    "description": "Changes panel › branch row: opens or makes the branch's pull request, when it has none yet. Short for pull request."
+  },
+  "git-commit": "Commit",
+  "@git-commit": {
+    "description": "Changes panel › footer: the commit button when there is nothing to commit."
+  },
+  "git-commit-files": "{count, plural, one {Commit # file…} other {Commit # files…}}",
+  "@git-commit-files": {
+    "description": "Changes panel › footer: the commit button. Keep the ellipsis: it opens a dialog. count is the number of changed files."
+  },
+  "git-changes-read-failed": "Couldn't read the changes: {error}",
+  "@git-changes-read-failed": {
+    "description": "Changes panel: shown when git status failed. error is git's message."
+  },
+  "git-changes-empty": "No uncommitted changes in this environment.",
+  "@git-changes-empty": {
+    "description": "Changes panel: shown when nothing has changed."
+  },
+  "git-changes-stale": "These may be out of date. Couldn't read the changes again: {error}",
+  "@git-changes-stale": {
+    "description": "Changes panel: shown above the list when reading it again failed. error is git's message."
+  },
+  "git-show-list": "Show as a list",
+  "@git-show-list": {
+    "description": "Changes panel › summary row: shows the changed files as a flat list."
+  },
+  "git-show-tree": "Show as a tree",
+  "@git-show-tree": {
+    "description": "Changes panel › summary row: shows the changed files in their folders."
+  },
+  "git-section-staged": "Staged",
+  "@git-section-staged": {
+    "description": "Changes panel: the title of the section of staged files."
+  },
+  "git-section-changes": "Changes",
+  "@git-section-changes": {
+    "description": "Changes panel: the title of the section of unstaged changes."
+  },
+  "git-unstage-all": "Unstage all",
+  "@git-unstage-all": {
+    "description": "Changes panel › Staged section: unstages every file."
+  },
+  "git-discard-all-menu": "Discard all…",
+  "@git-discard-all-menu": {
+    "description": "Changes panel › Changes section: throws away every change, after asking. Keep the ellipsis."
+  },
+  "git-stage-all": "Stage all",
+  "@git-stage-all": {
+    "description": "Changes panel › Changes section: stages every file."
+  },
+  "git-unstage-folder": "Unstage everything in {name}",
+  "@git-unstage-folder": {
+    "description": "Changes panel › tree › folder: unstages its files. name is the folder."
+  },
+  "git-discard-folder": "Discard everything in {name}…",
+  "@git-discard-folder": {
+    "description": "Changes panel › tree › folder: throws away its files' changes, after asking. name is the folder."
+  },
+  "git-stage-folder": "Stage everything in {name}",
+  "@git-stage-folder": {
+    "description": "Changes panel › tree › folder: stages its files. name is the folder."
+  },
+  "git-change-modified": "modified",
+  "@git-change-modified": {
+    "description": "Changes panel › file row: read out after the path for a changed file."
+  },
+  "git-change-added": "added",
+  "@git-change-added": {
+    "description": "Changes panel › file row: read out after the path for a newly added file."
+  },
+  "git-change-untracked": "untracked",
+  "@git-change-untracked": {
+    "description": "Changes panel › file row: read out after the path for a file git does not track."
+  },
+  "git-change-deleted": "deleted",
+  "@git-change-deleted": {
+    "description": "Changes panel › file row: read out after the path for a deleted file."
+  },
+  "git-change-renamed": "renamed",
+  "@git-change-renamed": {
+    "description": "Changes panel › file row: read out after the path for a renamed file."
+  },
+  "git-unstage-file": "Unstage {file}",
+  "@git-unstage-file": {
+    "description": "Changes panel › file row: unstages the file. file is its name."
+  },
+  "git-discard-file": "Discard changes to {file}…",
+  "@git-discard-file": {
+    "description": "Changes panel › file row: throws away the file's changes, after asking. file is its name."
+  },
+  "git-stage-file": "Stage {file}",
+  "@git-stage-file": {
+    "description": "Changes panel › file row: stages the file. file is its name."
+  },
+  "git-discard-all-body": "{files, plural, one {This throws away every uncommitted change to the file, staged or not.} other {This throws away every uncommitted change to these files, staged or not.}} It can't be undone.",
+  "@git-discard-all-body": {
+    "description": "Changes panel › Discard all dialog: what it does when every file was committed before. files is the number of files."
+  },
+  "git-discard-all-body-new": "{files, plural, one {This throws away every uncommitted change to the file, staged or not. It was never committed, so it is deleted for good.} other {This throws away every uncommitted change to these files, staged or not. They were never committed, so they are deleted for good.}}",
+  "@git-discard-all-body-new": {
+    "description": "Changes panel › Discard all dialog: what it does when no file was ever committed. files is the number of files."
+  },
+  "git-discard-all-body-some-new": "This throws away every uncommitted change to these files, staged or not. {count, plural, one {# of them was never committed and is deleted for good.} other {# of them were never committed and are deleted for good.}}",
+  "@git-discard-all-body-some-new": {
+    "description": "Changes panel › Discard all dialog: what it does when some files were never committed. count is how many of them."
+  },
+  "checks-timed-out": "timed out after {minutes} min",
+  "@checks-timed-out": {
+    "description": "Session › check notice: how a check ended when it ran too long. minutes is the time limit."
+  },
+  "checks-exit": "exit {code}",
+  "@checks-exit": {
+    "description": "Session › check notice: how a check ended, with the command's exit code as code."
+  },
+  "checks-killed": "killed by a signal",
+  "@checks-killed": {
+    "description": "Session › check notice: how a check ended when the system stopped it."
+  },
+  "checks-no-sandbox": "Not checking · {command}: the agent's sandbox is not running",
+  "@checks-no-sandbox": {
+    "description": "Session › check notice: the project's check did not run because the sandbox is off. command is the check's shell command."
+  },
+  "checks-running": "Checking · {command}",
+  "@checks-running": {
+    "description": "Session › check notice: the project's check is running. command is its shell command."
+  },
+  "checks-stopped": "the check stopped",
+  "@checks-stopped": {
+    "description": "Session › check notice: the error when the check's thread ended without an answer; goes in checks-could-not-run as error."
+  },
+  "checks-passed": "Check passed · {command} · {time}",
+  "@checks-passed": {
+    "description": "Session › check notice: the project's check passed. command is its shell command, time how long it took, such as 12s or 1m 5s."
+  },
+  "checks-failed-sent-back": "Check failed · {command} · {outcome} · sent back to {agent} (try {round} of {rounds})",
+  "@checks-failed-sent-back": {
+    "description": "Session › check notice: the check failed and its output went to the agent to fix. command is the shell command, outcome how it ended (checks-exit and the like), agent the agent's name, round this try and rounds the most tries."
+  },
+  "checks-gave-up": "Check still fails after {rounds} tries · {command} · {outcome} · over to you",
+  "@checks-gave-up": {
+    "description": "Session › check notice: the agent did not fix the check in time and the user takes over. rounds is the number of tries, command the shell command, outcome how it ended."
+  },
+  "checks-failed": "Check failed · {command} · {outcome}",
+  "@checks-failed": {
+    "description": "Session › check notice: the check failed after the user moved on. command is the shell command, outcome how it ended."
+  },
+  "checks-could-not-run": "Check could not run · {command} · {error}",
+  "@checks-could-not-run": {
+    "description": "Session › check notice: the check did not start. command is the shell command, error the system's message."
+  },
+  "checks-gave-up-alert": "The check still fails after {rounds} tries.",
+  "@checks-gave-up-alert": {
+    "description": "Alert: a session's check still fails after the agent's tries; the session's title is the alert's title. rounds is the number of tries."
+  },
+  "subagents-pr-draft": "Draft",
+  "@subagents-pr-draft": {
+    "description": "Workspace panel › Session tab › pull request: badge of a draft pull request."
+  },
+  "subagents-pr-open": "Open",
+  "@subagents-pr-open": {
+    "description": "Workspace panel › Session tab › pull request: badge of an open pull request."
+  },
+  "subagents-pr-merged": "Merged",
+  "@subagents-pr-merged": {
+    "description": "Workspace panel › Session tab › pull request: badge of a merged pull request."
+  },
+  "subagents-pr-closed": "Closed",
+  "@subagents-pr-closed": {
+    "description": "Workspace panel › Session tab › pull request: badge of a pull request closed without merging."
+  },
+  "subagents-review-approved": "Approved",
+  "@subagents-review-approved": {
+    "description": "Workspace panel › Session tab › pull request: badge when the review approved it."
+  },
+  "subagents-review-changes-requested": "Changes requested",
+  "@subagents-review-changes-requested": {
+    "description": "Workspace panel › Session tab › pull request: badge when a reviewer asked for changes."
+  },
+  "subagents-review-required": "Review required",
+  "@subagents-review-required": {
+    "description": "Workspace panel › Session tab › pull request: badge when it still needs a review."
+  },
+  "subagents-checks-passed": "Checks passed",
+  "@subagents-checks-passed": {
+    "description": "Workspace panel › Session tab › pull request: badge when its CI checks passed."
+  },
+  "subagents-checks-failed": "Checks failed",
+  "@subagents-checks-failed": {
+    "description": "Workspace panel › Session tab › pull request: badge when a CI check failed; it opens the failed run."
+  },
+  "subagents-checks-running": "Checks running",
+  "@subagents-checks-running": {
+    "description": "Workspace panel › Session tab › pull request: badge while its CI checks run."
+  },
+  "subagents-back": "Back to the session",
+  "@subagents-back": {
+    "description": "Workspace panel › Session tab › subagent transcript: the button back to the list."
+  },
+  "subagents-no-session": "No session",
+  "@subagents-no-session": {
+    "description": "Workspace panel › Session tab: empty state title when no session is open."
+  },
+  "subagents-no-session-body": "Open a session to see its pull request and the subagents it runs.",
+  "@subagents-no-session-body": {
+    "description": "Workspace panel › Session tab: empty state text when no session is open."
+  },
+  "subagents-empty": "Nothing connected yet",
+  "@subagents-empty": {
+    "description": "Workspace panel › Session tab: empty state title when the session has no pull request or subagent."
+  },
+  "subagents-empty-body": "When the session opens or pushes to a pull request, or hands work to a subagent, it shows here while you go on.",
+  "@subagents-empty-body": {
+    "description": "Workspace panel › Session tab: empty state text when the session has no pull request or subagent."
+  },
+  "subagents-pull-request": "Pull request",
+  "@subagents-pull-request": {
+    "description": "Workspace panel › Session tab: title of the pull request section, shown in capitals."
+  },
+  "subagents-title": "Subagents",
+  "@subagents-title": {
+    "description": "Workspace panel › Session tab: title of the subagents section, shown in capitals."
+  },
+  "subagents-none": "None yet. Work the agent hands off shows here.",
+  "@subagents-none": {
+    "description": "Workspace panel › Session tab › Subagents: shown when the session has run no subagent."
+  },
+  "subagents-open-pr": "Open the pull request",
+  "@subagents-open-pr": {
+    "description": "Workspace panel › Session tab › pull request card: its tooltip."
+  },
+  "subagents-open-failed-run": "Open the failed run",
+  "@subagents-open-failed-run": {
+    "description": "Workspace panel › Session tab › pull request › Checks failed badge: its tooltip."
+  },
+  "subagents-conflicts": "Conflicts",
+  "@subagents-conflicts": {
+    "description": "Workspace panel › Session tab › pull request: badge when it has merge conflicts."
+  },
+  "subagents-watching-tip": "New review comments and failed checks go to this session. Click to stop.",
+  "@subagents-watching-tip": {
+    "description": "Workspace panel › Session tab › pull request › Watching chip: its tooltip."
+  },
+  "subagents-watch-tip": "Send new review comments and failed checks to this session to fix",
+  "@subagents-watch-tip": {
+    "description": "Workspace panel › Session tab › pull request › Watch chip: its tooltip."
+  },
+  "subagents-watching": "Watching",
+  "@subagents-watching": {
+    "description": "Workspace panel › Session tab › pull request: chip shown while the session gets the pull request's review comments and failed checks."
+  },
+  "subagents-watch": "Watch",
+  "@subagents-watch": {
+    "description": "Workspace panel › Session tab › pull request: chip that sends the pull request's review comments and failed checks to the session."
+  },
+  "titlebar-show-sidebar": "Show sidebar",
+  "@titlebar-show-sidebar": {
+    "description": "Title bar: the button that shows the sidebar, as screen readers name it."
+  },
+  "titlebar-workspace-panel": "Workspace panel",
+  "@titlebar-workspace-panel": {
+    "description": "Title bar: the button that shows or hides the Workspace panel; its name and tooltip."
+  },
+  "titlebar-show-sidebar-tip": "Show sidebar (Ctrl+B)",
+  "@titlebar-show-sidebar-tip": {
+    "description": "Title bar › Show sidebar button: its tooltip. Keep Ctrl+B as written."
+  },
+  "titlebar-back": "Back",
+  "@titlebar-back": {
+    "description": "Title bar: the button back to the tab before, as screen readers name it."
+  },
+  "titlebar-forward": "Forward",
+  "@titlebar-forward": {
+    "description": "Title bar: the button forward to the next tab in the history, as screen readers name it."
+  },
+  "titlebar-back-tip": "Back (Alt+Left)",
+  "@titlebar-back-tip": {
+    "description": "Title bar › Back button: its tooltip. Keep Alt+Left as written."
+  },
+  "titlebar-forward-tip": "Forward (Alt+Right)",
+  "@titlebar-forward-tip": {
+    "description": "Title bar › Forward button: its tooltip. Keep Alt+Right as written."
+  },
+  "titlebar-more-pinned": "{count, plural, one {# more pinned tab} other {# more pinned tabs}}",
+  "@titlebar-more-pinned": {
+    "description": "Title bar: the button that lists the pinned tabs that do not fit, as screen readers name it. count is how many."
+  },
+  "titlebar-close-tab": "Close {title}",
+  "@titlebar-close-tab": {
+    "description": "Title bar › tab: its close button, as screen readers name it. title is the tab's title."
+  },
+  "titlebar-new-session": "New session (Ctrl+T)",
+  "@titlebar-new-session": {
+    "description": "Title bar: the button that starts a new session. Keep Ctrl+T as written."
+  },
+  "titlebar-new-browser-tab": "New browser tab (Ctrl+Shift+B)",
+  "@titlebar-new-browser-tab": {
+    "description": "Title bar: the button that opens a browser tab. Keep Ctrl+Shift+B as written."
+  },
+  "titlebar-close-split": "Close split",
+  "@titlebar-close-split": {
+    "description": "Title bar: the button that closes the second pane."
+  },
+  "titlebar-split-right": "Split right (Ctrl+D)",
+  "@titlebar-split-right": {
+    "description": "Title bar: the button that splits the window into two panes. Keep Ctrl+D as written."
+  },
+  "titlebar-redacted-label": "Redacted mode (Ctrl+Shift+H)",
+  "@titlebar-redacted-label": {
+    "description": "Title bar › Redacted badge: its name for screen readers. Keep Ctrl+Shift+H as written."
+  },
+  "titlebar-redacted-description": "Emails, keys and codes are hidden. Press to show them.",
+  "@titlebar-redacted-description": {
+    "description": "Title bar › Redacted badge: what screen readers say after its name."
+  },
+  "titlebar-redacted-tip": "Redacted mode: emails, keys and codes are hidden. Click or Ctrl+Shift+H to show them.",
+  "@titlebar-redacted-tip": {
+    "description": "Title bar › Redacted badge: its tooltip. Keep Ctrl+Shift+H as written."
+  },
+  "titlebar-redacted": "Redacted",
+  "@titlebar-redacted": {
+    "description": "Title bar: the badge shown while Redacted mode hides emails, keys and codes."
+  },
+  "titlebar-minimize": "Minimize",
+  "@titlebar-minimize": {
+    "description": "Title bar › window buttons: minimizes the window, as screen readers name it."
+  },
+  "titlebar-restore": "Restore",
+  "@titlebar-restore": {
+    "description": "Title bar › window buttons: brings a maximized window back to its size, as screen readers name it."
+  },
+  "titlebar-maximize": "Maximize",
+  "@titlebar-maximize": {
+    "description": "Title bar › window buttons: maximizes the window, as screen readers name it."
+  },
+  "titlebar-close-window": "Close window",
+  "@titlebar-close-window": {
+    "description": "Title bar › window buttons: closes the window, as screen readers name it."
+  },
+  "cleanup-removed-environments": "{count, plural, one {Removed an old environment} other {Removed # old environments}}",
+  "@cleanup-removed-environments": {
+    "description": "Alert title: the daily cleanup removed old environments. count is how many."
+  },
+  "cleanup-removed-environments-body": "{names}. {branches}",
+  "@cleanup-removed-environments-body": {
+    "description": "Alert text: the daily cleanup removed old environments. names lists their folder names, branches is one of the cleanup-branch(es) texts on what happened to their branches."
+  },
+  "cleanup-removed-sessions": "{count, plural, one {Removed an archived session} other {Removed # archived sessions}}",
+  "@cleanup-removed-sessions": {
+    "description": "Alert title: the daily cleanup removed archived sessions. count is how many."
+  },
+  "cleanup-removed-sessions-body": "Archived for more than {time}, with their transcripts. Settings > Branches says how long archived sessions stay.",
+  "@cleanup-removed-sessions-body": {
+    "description": "Alert text: the daily cleanup removed archived sessions. time is the setting's time span in lower case, such as 30 days."
+  },
+  "cleanup-suggest": "Remove old environments by themselves?",
+  "@cleanup-suggest": {
+    "description": "Alert title: offers the daily cleanup of old environments, once."
+  },
+  "cleanup-suggest-body": "{count, plural, one {# environment has} other {# environments have}} a finished pull request and sat unused for {days, plural, one {# day} other {# days}}. Settings > Branches can remove such environments for you.",
+  "@cleanup-suggest-body": {
+    "description": "Alert text: offers the daily cleanup of old environments. count is how many could go, days how long they sat unused."
+  },
+  "cleanup-branch-kept": "Its pull request is done and its branch is kept.",
+  "@cleanup-branch-kept": {
+    "description": "Alert text after cleanup-removed-environments-body: one environment went and its branch stays."
+  },
+  "cleanup-branch-deleted": "Its pull request was merged and its branch is deleted.",
+  "@cleanup-branch-deleted": {
+    "description": "Alert text after cleanup-removed-environments-body: one environment went and its merged branch too."
+  },
+  "cleanup-branches-kept": "Their pull requests are done and their branches are kept.",
+  "@cleanup-branches-kept": {
+    "description": "Alert text after cleanup-removed-environments-body: several environments went and their branches stay."
+  },
+  "cleanup-branches-deleted": "Their pull requests were merged and their branches are deleted.",
+  "@cleanup-branches-deleted": {
+    "description": "Alert text after cleanup-removed-environments-body: several environments went and all their merged branches too."
+  },
+  "cleanup-branches-some-deleted": "Their pull requests are done. {count, plural, one {# merged branch is deleted} other {# merged branches are deleted}}, the others are kept.",
+  "@cleanup-branches-some-deleted": {
+    "description": "Alert text after cleanup-removed-environments-body: several environments went and some of their branches too. count is how many branches were deleted."
+  },
+  "panel-rail-summary": "{pieces, plural, one {# piece} other {# pieces}} in {segments, plural, one {# segment} other {# segments}}, {style, select, card {Card} flush {Flush} other {Floating}}, {side, select, left {on the left} other {on the right}}",
+  "@panel-rail-summary": {
+    "description": "Customize › Sidebar: what the sidebar holds now. pieces and segments are counts, style is the sidebar's style (Card, Flush or Floating) and side the window side it is on."
+  },
+  "panel-workspace": "Workspace",
+  "@panel-workspace": {
+    "description": "Workspace panel: its title in the main checkout, where there is no branch name to show."
+  },
+  "panel-search": "Search sessions (Ctrl+K)",
+  "@panel-search": {
+    "description": "Workspace panel › header: the button that searches the sessions. Keep Ctrl+K as written."
+  },
+  "panel-new-session": "New session (Ctrl+T)",
+  "@panel-new-session": {
+    "description": "Workspace panel › header: the button that starts a new session. Keep Ctrl+T as written."
+  },
+  "panel-tab-sessions": "Sessions",
+  "@panel-tab-sessions": {
+    "description": "Workspace panel: the tab that lists the environment's sessions."
+  },
+  "panel-tab-explorer": "Explorer",
+  "@panel-tab-explorer": {
+    "description": "Workspace panel: the tab with the environment's files."
+  },
+  "panel-tab-changes": "Changes",
+  "@panel-tab-changes": {
+    "description": "Workspace panel: the tab with the environment's uncommitted changes."
+  },
+  "panel-tab-session": "Session",
+  "@panel-tab-session": {
+    "description": "Workspace panel: the tab with the open session's pull request and subagents, shown as an icon; screen readers say this name."
+  },
+  "panel-tab-session-tip": "Pull request and subagents (Ctrl+Alt+S)",
+  "@panel-tab-session-tip": {
+    "description": "Workspace panel › Session tab: its tooltip. Keep Ctrl+Alt+S as written."
+  },
+  "panel-import": "Import sessions",
+  "@panel-import": {
+    "description": "Workspace panel › Sessions tab: the button that imports sessions from other agents, beside the search and in the empty list."
+  },
+  "panel-filter": "Filter by agent",
+  "@panel-filter": {
+    "description": "Workspace panel › Sessions tab: the button that shows one agent's sessions at a time."
+  },
+  "panel-no-sessions": "No sessions yet",
+  "@panel-no-sessions": {
+    "description": "Workspace panel › Sessions tab: shown when the environment has no session."
+  },
+  "panel-all-archived": "Every session here is archived",
+  "@panel-all-archived": {
+    "description": "Workspace panel › Sessions tab: shown when only archived sessions are left and they are hidden."
+  },
+  "panel-no-match": "No sessions match",
+  "@panel-no-match": {
+    "description": "Workspace panel › Sessions tab: shown when the search or filter leaves nothing."
+  },
+  "panel-archive": "Archive",
+  "@panel-archive": {
+    "description": "Workspace panel › Sessions tab › session card: the button that archives the session."
+  },
+  "panel-hide-archived": "Hide archived",
+  "@panel-hide-archived": {
+    "description": "Sidebar and Workspace panel: the row under a list that hides its archived items again."
+  },
+  "panel-archived": "{count} archived",
+  "@panel-archived": {
+    "description": "Sidebar: the row under the list that shows its archived items. count is how many."
+  },
+  "panel-archived-sessions": "{count, plural, one {# archived session} other {# archived sessions}}",
+  "@panel-archived-sessions": {
+    "description": "Workspace panel › Sessions tab: the row under the list that shows its archived sessions. count is how many."
+  },
+  "panel-status-finished": "Finished",
+  "@panel-status-finished": {
+    "description": "Workspace panel › session card: status of a session that finished a turn you have not looked at."
+  },
+  "panel-status-error": "Error",
+  "@panel-status-error": {
+    "description": "Workspace panel › session card: status of a session whose agent stopped on an error."
+  },
+  "panel-status-working": "Working...",
+  "@panel-status-working": {
+    "description": "Workspace panel › session card: status of a session whose agent is working."
+  },
+  "panel-status-needs-approval": "Need approval",
+  "@panel-status-needs-approval": {
+    "description": "Workspace panel › session card: status of a session waiting for you to approve a tool call."
+  },
+  "panes-drop-beside": "Drop to open beside",
+  "@panes-drop-beside": {
+    "description": "Pane: shown over the pane while a tab or file is dragged onto it to open in a split."
+  },
+  "panes-unpin": "Unpin from the title bar",
+  "@panes-unpin": {
+    "description": "Tab menu: takes a session's tab out of the title bar."
+  },
+  "panes-pin": "Pin to the title bar",
+  "@panes-pin": {
+    "description": "Tab menu: keeps a session's tab in the title bar."
+  },
+  "panes-open-right": "Open to the right",
+  "@panes-open-right": {
+    "description": "Tab menu: opens the tab in a pane to the right."
+  },
+  "panes-open-below": "Open below",
+  "@panes-open-below": {
+    "description": "Tab menu: opens the tab in a pane below."
+  },
+  "panes-swap": "Swap sides",
+  "@panes-swap": {
+    "description": "Tab menu: swaps the two panes of the split."
+  },
+  "panes-close-split": "Close split",
+  "@panes-close-split": {
+    "description": "Tab menu: closes the second pane."
+  },
+  "panes-new-session": "New session",
+  "@panes-new-session": {
+    "description": "Tab menu: starts a new session."
+  },
+  "panes-close-tab": "Close tab",
+  "@panes-close-tab": {
+    "description": "Tab menu: closes this tab."
+  },
+  "panes-close-others": "Close other tabs",
+  "@panes-close-others": {
+    "description": "Tab menu: closes every tab but this one."
+  },
+  "panes-close-right": "Close tabs to the right",
+  "@panes-close-right": {
+    "description": "Tab menu: closes the tabs after this one."
+  },
+  "panes-reopen": "Reopen closed tab",
+  "@panes-reopen": {
+    "description": "Tab menu: opens the last closed tab again."
+  },
+  "drag-untitled": "Untitled session",
+  "@drag-untitled": {
+    "description": "Session drag: the dragged session's name when it has no title yet."
+  },
+  "drag-same-session": "That is this session. Drop it on another session's composer.",
+  "@drag-same-session": {
+    "description": "Composer notice: a session was dropped on its own composer."
+  },
+  "drag-no-messages": "That session has no messages yet.",
+  "@drag-no-messages": {
+    "description": "Composer notice: the session dropped on the composer has nothing to add to the context."
+  },
+  "drag-link-failed": "Could not link the session: {error}",
+  "@drag-link-failed": {
+    "description": "Composer notice: writing the dropped session's transcript failed. error is the system's message."
+  },
+  "drag-use-this-session": "Use this session here",
+  "@drag-use-this-session": {
+    "description": "Session drop menu: its heading, for a session with no title."
+  },
+  "drag-use-title": "Use \"{title}\" here",
+  "@drag-use-title": {
+    "description": "Session drop menu: its heading. title is the dropped session's title."
+  },
+  "drag-add-context": "Add to context",
+  "@drag-add-context": {
+    "description": "Session drop menu: adds the session's recent turns to the next message."
+  },
+  "drag-add-context-hint": "Its recent turns go along with your next message.",
+  "@drag-add-context-hint": {
+    "description": "Session drop menu › Add to context: what it does."
+  },
+  "drag-link": "Link sessions",
+  "@drag-link": {
+    "description": "Session drop menu: mentions the session's transcript in the draft."
+  },
+  "drag-link-hint": "Mentions its full transcript so the agent can read it.",
+  "@drag-link-hint": {
+    "description": "Session drop menu › Link sessions: what it does."
+  },
+  "dock-sign-in": "Sign in to {agent}",
+  "@dock-sign-in": {
+    "description": "Alert title: signing in to an agent's account. agent is its name, such as Claude Code."
+  },
+  "dock-installing-npm": "Installing {package} into {dir} with npm first; the sign-in opens when it is done.",
+  "@dock-installing-npm": {
+    "description": "Alert text: the agent's adapter installs before the sign-in. package is the npm package, dir the folder it goes in."
+  },
+  "dock-installing": "Installing {agent} first; the sign-in opens when it is done.",
+  "@dock-installing": {
+    "description": "Alert text: the agent's adapter installs before the sign-in. agent is its name."
+  },
+  "dock-install-failed": "Installing {agent} failed: {error}",
+  "@dock-install-failed": {
+    "description": "Alert text: the agent's adapter did not install. agent is its name, error what went wrong."
+  },
+  "dock-sign-out": "Sign out of {agent}",
+  "@dock-sign-out": {
+    "description": "Alert title: signing out of an agent's account. agent is its name."
+  },
+  "dock-close-terminal": "Close {title}",
+  "@dock-close-terminal": {
+    "description": "Dock › terminal tab: its close button, as screen readers name it. title is the terminal's title."
+  },
+  "dock-show-in-branches": "Show in Branches",
+  "@dock-show-in-branches": {
+    "description": "Dock › status bar › branch: its tooltip; opens the branch in Branches."
+  },
+  "dock-copied-path": "Copied path",
+  "@dock-copied-path": {
+    "description": "Dock › status bar: shown for a moment after the environment's path was copied."
+  },
+  "dock-production": "Production {branch}",
+  "@dock-production": {
+    "description": "Dock › status bar: the last deploy's chip. branch is the branch it deployed."
+  },
+  "dock-reset-zoom": "Reset zoom (Ctrl+0)",
+  "@dock-reset-zoom": {
+    "description": "Dock › status bar › zoom: its tooltip. Keep Ctrl+0 as written."
+  },
+  "dock-new-terminal": "New terminal (Ctrl+Shift+T)",
+  "@dock-new-terminal": {
+    "description": "Dock: the button that opens a new terminal. Keep Ctrl+Shift+T as written."
+  },
+  "dock-hide-terminal": "Hide terminal (Ctrl+J)",
+  "@dock-hide-terminal": {
+    "description": "Dock: the button that hides the terminals. Keep Ctrl+J as written."
+  },
+  "dock-terminal": "Terminal",
+  "@dock-terminal": {
+    "description": "Dock › status bar: the button that shows the terminals."
+  },
+  "dock-no-terminals": "No terminals in this environment yet.",
+  "@dock-no-terminals": {
+    "description": "Dock: shown when the environment has no terminal."
+  },
+  "arrange-arranging": "Arranging",
+  "@arrange-arranging": {
+    "description": "Sidebar › arranging bar: says the sidebar is being arranged (Customize is open on its Sidebar tab)."
+  },
+  "arrange-done": "Done",
+  "@arrange-done": {
+    "description": "Sidebar › arranging bar: button that stops arranging and closes Customize."
+  },
+  "arrange-remove": "Remove from the sidebar",
+  "@arrange-remove": {
+    "description": "Sidebar while arranging: tooltip of the button that removes a piece."
+  },
+  "arrange-add": "Add",
+  "@arrange-add": {
+    "description": "Customize › Sidebar: heading over the pieces that can be added to the sidebar."
+  },
+  "arrange-add-to": "to {section}",
+  "@arrange-add-to": {
+    "description": "Customize › Sidebar › Add: note beside the heading saying where added pieces go. {section} is the name of a sidebar segment."
+  },
+  "arrange-link": "Link…",
+  "@arrange-link": {
+    "description": "Customize › Sidebar › Add: chip that asks for a link to pin."
+  },
+  "arrange-command": "Command…",
+  "@arrange-command": {
+    "description": "Customize › Sidebar › Add: chip that asks for a command to pin."
+  },
+  "arrange-this-tab": "This tab",
+  "@arrange-this-tab": {
+    "description": "Customize › Sidebar › Add: chip that pins the tab that is open now."
+  },
+  "arrange-more": "More in Settings › Tabs…",
+  "@arrange-more": {
+    "description": "Customize › Sidebar › Add: chip that opens the Tabs page of Settings."
+  },
+  "arrange-selected": "Selected",
+  "@arrange-selected": {
+    "description": "Customize › Sidebar: heading over the options of the selected piece."
+  },
+  "arrange-hint": "Click a piece in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Link and Command are added with a click.",
+  "@arrange-hint": {
+    "description": "Customize › Sidebar › Selected: shown when no piece is selected. \"Add\", \"Link\" and \"Command\" name the heading and chips above."
+  },
+  "automations-main-checkout": "Main checkout",
+  "@automations-main-checkout": {
+    "description": "Automations dialog › where it runs: the project's main folder, listed before its environments."
+  },
+  "automations-cancel-unsaved": "Cancel not saved yet",
+  "@automations-cancel-unsaved": {
+    "description": "Notice title: an automation was cancelled but the rules file could not be saved."
+  },
+  "automations-cancel-unsaved-body": "The automation won't run now, but if Arakun closes before it saves, it comes back. Arakun keeps trying. {why}",
+  "@automations-cancel-unsaved-body": {
+    "description": "Notice body under \"Cancel not saved yet\". {why} is the error from saving the file."
+  },
+  "beta-card-title": "Arakun on your phone",
+  "@beta-card-title": {
+    "description": "Sidebar › phone beta card: the card's title."
+  },
+  "beta-card-not-now": "Not now",
+  "@beta-card-not-now": {
+    "description": "Sidebar › phone beta card: name of the button that closes the card for good."
+  },
+  "beta-card-body": "The iOS and Android apps are in beta. The invite goes to this email: your Apple ID or Google account.",
+  "@beta-card-body": {
+    "description": "Sidebar › phone beta card: what the card offers, above the email field."
+  },
+  "beta-card-email": "Email for the invite",
+  "@beta-card-email": {
+    "description": "Sidebar › phone beta card: placeholder of the email field."
+  },
+  "beta-card-ios": "iOS",
+  "@beta-card-ios": {
+    "description": "Sidebar › phone beta card: button that signs up for the iOS beta."
+  },
+  "beta-card-android": "Android",
+  "@beta-card-android": {
+    "description": "Sidebar › phone beta card: button that signs up for the Android beta."
+  },
+  "beta-card-signing-up": "Signing up…",
+  "@beta-card-signing-up": {
+    "description": "Sidebar › phone beta card: a platform's button while the sign-up is sent."
+  },
+  "beta-card-admitted": "You are in. Look for the {store} invite at {email}.",
+  "@beta-card-admitted": {
+    "description": "Sidebar › phone beta card: shown once the user is a tester. {store} is TestFlight or Google Play; {email} is the address, partly hidden."
+  },
+  "beta-card-pending": "Signed up. We add testers by hand; the {store} invite will go to {email}.",
+  "@beta-card-pending": {
+    "description": "Sidebar › phone beta card: shown after signing up, until the user is added. {store} is TestFlight or Google Play; {email} is the address, partly hidden."
+  },
+  "browsers-new-tab": "New tab",
+  "@browsers-new-tab": {
+    "description": "Browser tab: the title of a tab that has no page yet."
+  },
+  "browsers-server-terminal": "terminal {number}",
+  "@browsers-server-terminal": {
+    "description": "Browser tab › new tab page › dev servers: which terminal a server runs in, when it has no command name. {number} is the terminal's number."
+  },
+  "doop-pick-project": "The Doop tab",
+  "@doop-pick-project": {
+    "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "doop-connect": "Connect Doop to an agent",
+  "@doop-connect": {
+    "description": "Notice title: connecting Doop to an agent did not run."
+  },
+  "doop-connect-remote": "This environment runs on a server. Open one on this computer, then connect again.",
+  "@doop-connect-remote": {
+    "description": "Notice body under \"Connect Doop to an agent\": why it did not run."
+  },
+  "extensions-pick-project": "The Marketplace tab",
+  "@extensions-pick-project": {
+    "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "posthog-pick-project": "The PostHog tab",
+  "@posthog-pick-project": {
+    "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "github-your-agent": "Your agent",
+  "@github-your-agent": {
+    "description": "Notice title over the GitHub agent's news when many items arrive at once."
+  },
+  "github-pilot-many": "{count, plural, one {# thing waits for you on GitHub} other {# things wait for you on GitHub}}",
+  "@github-pilot-many": {
+    "description": "Notice body under \"Your agent\": many GitHub items need the user at once. {count} is how many."
+  },
+  "github-new-many": "{count, plural, one {# new on GitHub} other {# new on GitHub}}",
+  "@github-new-many": {
+    "description": "Notice title: many new GitHub notifications at once; the body lists their repositories. {count} is how many."
+  },
+  "github-sign-in": "Sign in to GitHub",
+  "@github-sign-in": {
+    "description": "Notice title: signing in to GitHub from an environment on a server."
+  },
+  "github-sign-in-remote": "Run `gh auth login` in a terminal on this computer, then refresh.",
+  "@github-sign-in-remote": {
+    "description": "Notice body under \"Sign in to GitHub\". Keep the command `gh auth login` as it is."
+  },
+  "github-checkout-failed": "Couldn't check out {branch}",
+  "@github-checkout-failed": {
+    "description": "Notice title: a pull request's branch could not be checked out; the body is the error. {branch} is the branch's name."
+  },
+  "headless-project": "Headless",
+  "@headless-project": {
+    "description": "Sidebar: name of the project that holds headless sessions (`arakun agent run`) in no project's folder."
+  },
+  "headless-sent": "Sent to the headless agent, which goes on in its sandbox ({sandbox}). Its replies show here; approve its requests with `arakun agent pending`.",
+  "@headless-sent": {
+    "description": "Headless session › notice in the chat after the user writes to it. {sandbox} is what the sandbox allows, in English (for example \"sandbox, allow net\"). Keep the command `arakun agent pending` as it is."
+  },
+  "headless-send-failed": "Could not send it to the headless agent: {error}",
+  "@headless-send-failed": {
+    "description": "Headless session › notice in the chat: the message could not be sent. {error} is the error."
+  },
+  "headless-gone": "This headless session is gone.",
+  "@headless-gone": {
+    "description": "Headless session › notice in the chat: the session no longer exists."
+  },
+  "home-title": "What should we work on in {project}?",
+  "@home-title": {
+    "description": "Environment start screen: the question over the composer. {project} is the project's name."
+  },
+  "home-ready": "Arakun is ready",
+  "@home-ready": {
+    "description": "Environment start screen › tips after setup: says the setup is done."
+  },
+  "home-key-palette": "palette",
+  "@home-key-palette": {
+    "description": "Environment start screen › tips after setup: what Ctrl+K opens, beside the keys."
+  },
+  "home-key-new-session": "new session",
+  "@home-key-new-session": {
+    "description": "Environment start screen › tips after setup: what Ctrl+T does, beside the keys."
+  },
+  "home-key-new-environment": "new environment",
+  "@home-key-new-environment": {
+    "description": "Environment start screen › tips after setup: what Ctrl+Shift+N does, beside the keys."
+  },
+  "home-tips-close": "Close",
+  "@home-tips-close": {
+    "description": "Environment start screen › tips after setup: name of the button that hides the tips."
+  },
+  "home-welcome": "Welcome to Arakun",
+  "@home-welcome": {
+    "description": "Welcome screen (no projects yet): the title."
+  },
+  "home-welcome-body": "Add a git repository to start. Every branch you work on gets its own environment with agents, terminals and a browser.",
+  "@home-welcome-body": {
+    "description": "Welcome screen (no projects yet): the text under the title."
+  },
+  "home-add-project": "Add project",
+  "@home-add-project": {
+    "description": "Welcome screen (no projects yet): the button that opens the project picker."
+  },
+  "home-back": "Back to the welcome screen",
+  "@home-back": {
+    "description": "Welcome screen › a view opened with no project: name of the back button."
+  },
+  "home-terminal-back": "Close the terminal and go back",
+  "@home-terminal-back": {
+    "description": "Welcome screen › a sign-in terminal opened with no project: name of the back button."
+  },
+  "inbox-title": "Inbox",
+  "@inbox-title": {
+    "description": "Inbox popover: the title."
+  },
+  "inbox-unseen": "{count} new",
+  "@inbox-unseen": {
+    "description": "Inbox popover › title bar: pill with how many notices are unread. {count} is the number."
+  },
+  "inbox-mark-read": "Mark all read",
+  "@inbox-mark-read": {
+    "description": "Inbox popover › title bar: marks every notice read."
+  },
+  "inbox-clear": "Clear",
+  "@inbox-clear": {
+    "description": "Inbox popover › title bar: clears every notice; a first click asks to click again."
+  },
+  "inbox-clear-confirm": "Click again to clear",
+  "@inbox-clear-confirm": {
+    "description": "Inbox popover › title bar: the Clear button after one click, asking for a second."
+  },
+  "inbox-waiting": "Waiting on you",
+  "@inbox-waiting": {
+    "description": "Inbox popover: heading over the sessions that are running, need the user or failed."
+  },
+  "inbox-notices": "Notices",
+  "@inbox-notices": {
+    "description": "Inbox popover: heading over the notices shown before."
+  },
+  "inbox-empty": "No notices yet.",
+  "@inbox-empty": {
+    "description": "Inbox popover: shown when there is nothing in it."
+  },
+  "inbox-status-needs-you": "Needs you",
+  "@inbox-status-needs-you": {
+    "description": "Inbox popover › session row: the session waits for the user."
+  },
+  "inbox-status-failed": "Failed",
+  "@inbox-status-failed": {
+    "description": "Inbox popover › session row: the session failed."
+  },
+  "inbox-status-running": "Running",
+  "@inbox-status-running": {
+    "description": "Inbox popover › session row: the session is working."
+  },
+  "island-alert-finished": "{model} finished",
+  "@island-alert-finished": {
+    "description": "Dynamic Island › card: a session ended its turn. {model} is the model's or agent's name (\"Opus 5.5\")."
+  },
+  "island-alert-input": "{model} needs your decision",
+  "@island-alert-input": {
+    "description": "Dynamic Island › card: a session waits for an answer. {model} is the model's or agent's name (\"Opus 5.5\")."
+  },
+  "island-alert-failed": "{model} failed",
+  "@island-alert-failed": {
+    "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\")."
+  },
+  "island-plan-ready": "Has a plan ready to approve",
+  "@island-plan-ready": {
+    "description": "Dynamic Island › session row and card: the agent waits for its plan to be approved."
+  },
+  "island-asks-secret": "Asks for a secret: {secret}",
+  "@island-asks-secret": {
+    "description": "Dynamic Island › session row and card: the agent waits for a secret. {secret} is the secret's name."
+  },
+  "island-spoken-done": "Turn finished",
+  "@island-spoken-done": {
+    "description": "Screen reader announcement: the session on screen ended its turn."
+  },
+  "island-spoken-input": "{agent} needs you",
+  "@island-spoken-input": {
+    "description": "Screen reader announcement: the session on screen waits for the user. {agent} is the agent's name."
+  },
+  "island-spoken-failed": "{agent} failed",
+  "@island-spoken-failed": {
+    "description": "Screen reader announcement: the session on screen failed. {agent} is the agent's name."
+  },
+  "island-spoken-done-in": "{agent} in {place} finished its turn",
+  "@island-spoken-done-in": {
+    "description": "Screen reader announcement: a session elsewhere ended its turn. {agent} is the agent's name; {place} is project/environment (\"arakun/bold-valley\")."
+  },
+  "island-spoken-input-in": "{agent} in {place} needs you",
+  "@island-spoken-input-in": {
+    "description": "Screen reader announcement: a session elsewhere waits for the user. {agent} is the agent's name; {place} is project/environment (\"arakun/bold-valley\")."
+  },
+  "island-spoken-failed-in": "{agent} in {place} failed",
+  "@island-spoken-failed-in": {
+    "description": "Screen reader announcement: a session elsewhere failed. {agent} is the agent's name; {place} is project/environment (\"arakun/bold-valley\")."
+  },
+  "limits-reached": "{who} reached a limit",
+  "@limits-reached": {
+    "description": "Notice title: a window of a plan is used up. {who} is the plan's product (\"Claude Code\", \"Droid\")."
+  },
+  "limits-used-up": "{window} is used up{reset}",
+  "@limits-used-up": {
+    "description": "Notice body under \"… reached a limit\". {window} is the window's name (\"5-hour\", \"Core · Week\"); {reset} is empty or \" · \" and when it resets (\"resets Oct 31\")."
+  },
+  "limits-at": "{who} is at {percent}%",
+  "@limits-at": {
+    "description": "Notice title: a window of a plan is over 80% used. {who} is the plan's product (\"Claude Code\", \"Droid\"); {percent} is the number."
+  },
+  "limits-filling-up": "{window} is filling up{reset}",
+  "@limits-filling-up": {
+    "description": "Notice body under \"… is at …%\". {window} is the window's name (\"5-hour\", \"Core · Week\"); {reset} is empty or \" · \" and when it resets (\"resets Oct 31\")."
+  },
+  "limits-claude-out": "Claude Code's {window} is used up{reset}.",
+  "@limits-claude-out": {
+    "description": "Composer: why Claude Code can't take a prompt now. {window} is the window's name in lower case (\"5-hour\"); {reset} is empty or \", \" and when it resets (\"resets Oct 31\")."
+  },
+  "limits-droid-out": "Droid's plan is out: {summary}",
+  "@limits-droid-out": {
+    "description": "Composer: why Droid can't take a prompt now. {summary} says what is used up."
+  },
+  "linear-pick-project": "Working on a Linear issue",
+  "@linear-pick-project": {
+    "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "linear-add-project": "Add a project first",
+  "@linear-add-project": {
+    "description": "Notice title: the user asked an agent to work on a Linear issue with no project added."
+  },
+  "linear-add-project-body": "An agent works in a project. Add one, then ask again from the issue.",
+  "@linear-add-project-body": {
+    "description": "Notice body under \"Add a project first\", from the Linear tab."
+  },
+  "linear-run-review-title": "Review: {title}",
+  "@linear-run-review-title": {
+    "description": "Sidebar › session row: title of a session that reviews a Linear issue's pull request. {title} is the issue's key and title (\"ENG-12: Fix the login\")."
+  },
+  "linear-sync-project-on": "{project} on {server}",
+  "@linear-sync-project-on": {
+    "description": "Linear tab › delegation: a project in the menu and its rows when its folder is on a server. {project} is the project's name; {server} is the server's name."
+  },
+  "naming-failed": "Could not name the branch",
+  "@naming-failed": {
+    "description": "Notice title: naming an environment's branch after the first prompt failed."
+  },
+  "naming-failed-offline": "The server is not connected. It stays {branch}.",
+  "@naming-failed-offline": {
+    "description": "Notice body under \"Could not name the branch\", for an environment on a server. {branch} is the branch's name now."
+  },
+  "naming-failed-error": "{error}. It stays {branch}; `arakun rename <name>` renames it.",
+  "@naming-failed-error": {
+    "description": "Notice body under \"Could not name the branch\". {error} is the error; {branch} is the branch's name now. Keep the command `arakun rename <name>` as it is."
+  },
+  "new-dialog-title": "New",
+  "@new-dialog-title": {
+    "description": "New dialog (the + on the sidebar's Projects heading): the title."
+  },
+  "new-dialog-description": "Start a session, or add a project to work in.",
+  "@new-dialog-description": {
+    "description": "New dialog: the line under the title."
+  },
+  "new-dialog-session": "Session",
+  "@new-dialog-session": {
+    "description": "New dialog: the card that starts a new session."
+  },
+  "new-dialog-session-in": "In {project} · {environment}",
+  "@new-dialog-session-in": {
+    "description": "New dialog › Session card: where the session will start. {project} is the project's name; {environment} is the environment's name."
+  },
+  "new-dialog-add-project-first": "Add a project first",
+  "@new-dialog-add-project-first": {
+    "description": "New dialog › Session card: shown instead of where it starts when there is no project."
+  },
+  "new-dialog-project": "Project",
+  "@new-dialog-project": {
+    "description": "New dialog: the card that adds a project."
+  },
+  "new-dialog-project-detail": "Open a folder or clone a repository",
+  "@new-dialog-project-detail": {
+    "description": "New dialog › Project card: what adding a project does."
+  },
+  "new-dialog-other-projects": "SESSION IN ANOTHER PROJECT",
+  "@new-dialog-other-projects": {
+    "description": "New dialog: heading over the list of other projects to start a session in. Shown in capitals."
+  },
+  "pinned-more": "{count} MORE PINNED",
+  "@pinned-more": {
+    "description": "Title bar › \"N more\" menu: heading over the pinned sessions with no room in the bar. {count} is how many. Shown in capitals."
+  },
+  "pinned-unpin-done": "Unpin the ones that are done",
+  "@pinned-unpin-done": {
+    "description": "Title bar › \"N more\" menu: unpins every finished session."
+  },
+  "pinned-pin": "Pin to the title bar",
+  "@pinned-pin": {
+    "description": "Sidebar › session row menu: pins the session to the title bar."
+  },
+  "pinned-unpin": "Unpin from the title bar",
+  "@pinned-unpin": {
+    "description": "Sidebar › session row menu: takes the session off the title bar."
+  },
+  "pinned-open": "Open",
+  "@pinned-open": {
+    "description": "Sidebar › session row menu: opens the session."
+  },
+  "pinned-archive": "Archive",
+  "@pinned-archive": {
+    "description": "Sidebar › session row menu: archives the session."
+  },
+  "pinned-sessions": "Sessions",
+  "@pinned-sessions": {
+    "description": "Title bar: the Sessions button, shown while the sidebar is hidden; also its name for screen readers."
+  },
+  "pinned-sessions-waiting": "{count, plural, one {Sessions, # needs you} other {Sessions, # need you}}",
+  "@pinned-sessions-waiting": {
+    "description": "Title bar › Sessions button: its name for screen readers when sessions wait for the user. {count} is how many."
+  },
+  "pinned-shortcut-hint": "Alt+P pins the session under the pointer",
+  "@pinned-shortcut-hint": {
+    "description": "Title bar › Sessions menu: hint at the bottom. Keep Alt+P as it is."
+  },
+  "pr-watch-the-pull-request": "the pull request",
+  "@pr-watch-the-pull-request": {
+    "description": "Session › notices about watching a pull request: names it when its address has no number, in place of \"#41\"."
+  },
+  "pr-watch-watching": "Watching {pr} · new review comments and failed checks come back here",
+  "@pr-watch-watching": {
+    "description": "Session › notice in the chat: the session now watches a pull request. {pr} is \"#41\" or \"the pull request\"."
+  },
+  "pr-watch-stopped": "Stopped watching {pr}",
+  "@pr-watch-stopped": {
+    "description": "Session › notice in the chat: the session stopped watching a pull request. {pr} is \"#41\" or \"the pull request\"."
+  },
+  "pr-watch-stopped-done": "{how, select, merged {Stopped watching {pr} · merged} other {Stopped watching {pr} · closed}}",
+  "@pr-watch-stopped-done": {
+    "description": "Session › notice in the chat: the watched pull request was merged or closed, so watching stopped. {pr} is \"#41\" or \"the pull request\"; {how} is merged or closed."
+  },
+  "project-icon-title": "Project icon",
+  "@project-icon-title": {
+    "description": "Project icon editor: the dialog's title."
+  },
+  "project-icon-preview": "Preview",
+  "@project-icon-preview": {
+    "description": "Project icon editor: heading over the icon at its real sizes. Shown in capitals."
+  },
+  "project-icon-color": "Color",
+  "@project-icon-color": {
+    "description": "Project icon editor: heading over the color swatches. Shown in capitals."
+  },
+  "project-icon-start-from": "Start from",
+  "@project-icon-start-from": {
+    "description": "Project icon editor: heading over the ready-made icons to start from. Shown in capitals."
+  },
+  "project-icon-mirror": "Mirror",
+  "@project-icon-mirror": {
+    "description": "Project icon editor: switch that draws each cell on both sides at once, so the icon is symmetric."
+  },
+  "project-icon-shuffle": "Shuffle",
+  "@project-icon-shuffle": {
+    "description": "Project icon editor: button that draws a random icon."
+  },
+  "project-icon-clear": "Clear",
+  "@project-icon-clear": {
+    "description": "Project icon editor: button that empties the drawing."
+  },
+  "project-icon-reset": "Reset",
+  "@project-icon-reset": {
+    "description": "Project icon editor: button that goes back to the icon the project had."
+  },
+  "project-icon-cancel": "Cancel",
+  "@project-icon-cancel": {
+    "description": "Project icon editor: closes the dialog without saving."
+  },
+  "project-icon-save": "Save",
+  "@project-icon-save": {
+    "description": "Project icon editor: saves the icon."
+  },
+  "updates-ready": "Arakun {version} is ready",
+  "@updates-ready": {
+    "description": "Notice title: an update was downloaded. {version} is the new version (\"v0.42.0\")."
+  },
+  "updates-ready-body": "It is installed when you quit Arakun.",
+  "@updates-ready-body": {
+    "description": "Notice body under \"Arakun … is ready\"."
   }
 }

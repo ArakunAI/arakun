@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::git_call::DiffText;
+use crate::t;
 
 impl Shell {
     pub(super) fn ensure_explorer(&mut self, cx: &mut Context<Self>) {
@@ -336,11 +337,10 @@ pub(super) fn lines_document(path: &str, lines: Vec<SharedString>, is_diff: bool
 
 /// Why a diff over the limit for a file tab is held back (`git_call::diff`).
 fn too_large(size: u64) -> SharedString {
-    format!(
-        "This diff is too large to show ({:.1} MB)",
-        size as f64 / 1e6
+    t!(
+        "documents-diff-too-large",
+        size = format!("{:.1}", size as f64 / 1e6)
     )
-    .into()
 }
 
 /// A file tab whose file is markdown, so it can be shown rendered.
@@ -406,12 +406,13 @@ impl Shell {
         let env = self.env();
         let ex = &env.explorer;
         if !ex.children.contains_key(&ex.root) {
-            let why = ex.failed.as_ref().map_or("Loading files…", |w| w.as_ref());
+            let loading = t!("documents-loading-files");
+            let why = ex.failed.as_ref().map_or(&*loading, |w| w.as_ref());
             return panel_empty(why).into_any_element();
         }
         let rows = Rc::new(ex.rows());
         if rows.is_empty() {
-            return panel_empty("This environment is empty.").into_any_element();
+            return panel_empty(&t!("documents-environment-empty")).into_any_element();
         }
         let selected = ex.selected.clone();
         let changed: Rc<std::collections::HashSet<std::path::PathBuf>> =
@@ -668,10 +669,10 @@ impl Shell {
                                 theme::content(),
                                 "doc-md-viewer",
                             ))
-                            .tooltip(ui::tip(if on {
-                                "MD Viewer: show the raw file"
+                            .tooltip(ui::tip_text(if on {
+                                t!("documents-md-viewer-raw")
                             } else {
-                                "MD Viewer: show it rendered"
+                                t!("documents-md-viewer-rendered")
                             }))
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.toggle_md_viewer(id, cx)),
@@ -690,21 +691,35 @@ impl Shell {
                     });
                 d.when(editable, |d| {
                     d.child(
-                        ui::button("doc-edit", "Edit", ui::ButtonKind::Ghost, true)
-                            .h(px(24.))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        ui::button(
+                            "doc-edit",
+                            t!("documents-edit"),
+                            ui::ButtonKind::Ghost,
+                            true,
+                        )
+                        .h(px(24.))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.edit_in_terminal(&path, line, window, cx)
-                            })),
+                            },
+                        )),
                     )
                 })
                 .child(
-                    ui::button("doc-open", "Open", ui::ButtonKind::Ghost, true)
-                        .h(px(24.))
-                        .on_click(move |_, _, cx| cx.open_with_system(&open)),
+                    ui::button(
+                        "doc-open",
+                        t!("documents-open"),
+                        ui::ButtonKind::Ghost,
+                        true,
+                    )
+                    .h(px(24.))
+                    .on_click(move |_, _, cx| cx.open_with_system(&open)),
                 )
             });
         let body: AnyElement = match &tab.doc {
-            None | Some(Document::Loading) => panel_empty("Loading…").into_any_element(),
+            None | Some(Document::Loading) => {
+                panel_empty(&t!("documents-loading")).into_any_element()
+            }
             Some(Document::Failed(e) | Document::TooLarge(e)) => {
                 let too_large = matches!(tab.doc, Some(Document::TooLarge(_)));
                 let (env, kind) = (tab.env.clone(), tab.kind.clone());
@@ -726,7 +741,7 @@ impl Shell {
                         d.child(
                             ui::button(
                                 "doc-open-system",
-                                "Open with default app",
+                                t!("documents-open-default-app"),
                                 ui::ButtonKind::Ghost,
                                 true,
                             )
@@ -738,7 +753,7 @@ impl Shell {
                         d.child(
                             ui::button(
                                 "doc-show-large",
-                                "Show anyway",
+                                t!("documents-show-anyway"),
                                 ui::ButtonKind::Ghost,
                                 true,
                             )
@@ -987,7 +1002,7 @@ fn render_sheet(
     const ROW_H: f32 = 26.;
     let index = tab.sheet.min(book.sheets.len().saturating_sub(1));
     let Some(sheet) = book.sheets.get(index) else {
-        return panel_empty("This workbook is empty.").into_any_element();
+        return panel_empty(&t!("documents-workbook-empty")).into_any_element();
     };
     let digits = (sheet.rows.len().max(1) as f32).log10().floor() as usize + 1;
     let gutter_w = digits as f32 * 7.8 + 20.;
@@ -1107,7 +1122,7 @@ fn render_sheet(
                         .flex_none()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_faint())
-                        .child("Large sheet: only the first rows and columns are shown"),
+                        .child(t!("documents-large-sheet")),
                 )
             })
     });

@@ -9,6 +9,7 @@
 //! to it. Screen readers hear each row as the cursor comes to it.
 
 use super::*;
+use crate::t;
 
 /// A row the keys can be on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,13 +45,13 @@ fn step(rows: &[KeyRow], at: &KeyRow, down: bool) -> Option<KeyRow> {
 /// "2 of 5": where a row sits, for screen readers.
 fn place(rows: &[KeyRow], at: &KeyRow) -> String {
     match rows.iter().position(|r| r == at) {
-        Some(i) => format!("{} of {}", i + 1, rows.len()),
+        Some(i) => t!("session-keys-place", at = i + 1, of = rows.len()).to_string(),
         None => String::new(),
     }
 }
 
 fn sessions(n: usize) -> String {
-    format!("{n} session{}", if n == 1 { "" } else { "s" })
+    t!("session-keys-count", count = n).to_string()
 }
 
 impl Shell {
@@ -91,7 +92,10 @@ impl Shell {
         self.menu = None;
         self.drop_pick();
         let Some(name) = self.projects.get(pi).map(|p| p.name.clone()) else {
-            self.announce(format!("There is no project {}", pi + 1), cx);
+            self.announce(
+                t!("session-keys-no-project", number = pi + 1).to_string(),
+                cx,
+            );
             return;
         };
         if self.rail_narrow() {
@@ -105,7 +109,13 @@ impl Shell {
             let first = self.key_row_spoken(pi, &row, &rows, cx);
             self.rail.keys = Some(KeyCursor { pi, row });
             self.announce(
-                format!("Sessions in {name}, {}. {first}", sessions(count)),
+                t!(
+                    "session-keys-flyout",
+                    project = &*name,
+                    sessions = sessions(count),
+                    first = first
+                )
+                .to_string(),
                 cx,
             );
             cx.notify();
@@ -131,7 +141,7 @@ impl Shell {
         let rows = self.key_rows(pi, cx);
         let Some(row) = rows.first().cloned() else {
             self.rail.keys = None;
-            self.announce(format!("{name}, no sessions"), cx);
+            self.announce(t!("session-keys-empty", project = &*name).to_string(), cx);
             cx.notify();
             return;
         };
@@ -200,14 +210,15 @@ impl Shell {
                     .filter(|r| matches!(r, KeyRow::Session(_)))
                     .count();
                 let open = self.tree_project_open(pi, cx);
-                format!(
-                    "{}, {}, {}",
-                    project.name,
-                    sessions(count),
-                    if open { "open" } else { "folded" }
+                t!(
+                    "session-keys-project",
+                    project = &*project.name,
+                    sessions = sessions(count),
+                    state = if open { "open" } else { "folded" }
                 )
+                .to_string()
             }
-            KeyRow::New => format!("New session in {}", project.name),
+            KeyRow::New => t!("session-new-in", project = &*project.name).to_string(),
             KeyRow::Session(id) => match self.tree_rows(pi, cx).into_iter().find(|r| r.id == *id) {
                 Some(r) => row_label(&r.title, r.linear.as_deref(), r.state),
                 None => return String::new(),

@@ -9,13 +9,19 @@ use super::island::Open;
 use super::*;
 use crate::branches_view::{BranchesEvent, EnvInfo, SessionInfo};
 use crate::island::AlertKind;
+use crate::t;
 
 impl Shell {
     /// Opens (or focuses) the Branches tab of the visible environment.
     pub(super) fn open_branches_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         if !self.has_projects() {
-            self.pick_project_for("The Branches tab", Self::open_branches_tab, window, cx);
+            self.pick_project_for(
+                &t!("branches-pick-project"),
+                Self::open_branches_tab,
+                window,
+                cx,
+            );
             return;
         }
         self.show_view_tab("Branches", TabKind::Branches, |k| {
@@ -198,7 +204,7 @@ impl Shell {
                     let open = Open::Branches { root: repo_root };
                     this.notify(
                         AlertKind::Failure,
-                        &format!("Couldn't check out {branch}"),
+                        &t!("branches-checkout-failed", branch = &branch),
                         &format!("{e}"),
                         Some(open),
                         cx,

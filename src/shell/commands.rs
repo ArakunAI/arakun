@@ -11,6 +11,7 @@ use super::Shell;
 use crate::control::{self, Reply, Request};
 use crate::island::AlertKind;
 use crate::model::{Status, TabKind};
+use crate::t;
 
 impl Shell {
     /// Answers commands from the control socket for as long as the window lives.
@@ -26,6 +27,7 @@ impl Shell {
                         Ok(steps) => cx
                             .update(|window, cx| crate::dev::play(steps, window, cx))
                             .map_or_else(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 |_| Reply::err("the window is gone"),
                                 |r| r.map_or_else(Reply::err, |()| Reply::ok("")),
                             ),
@@ -71,6 +73,7 @@ impl Shell {
                 }
                 let reply = this
                     .update_in(cx, |this, window, cx| this.run_command(req, window, cx))
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     .unwrap_or_else(|_| Reply::err("the window is gone"));
                 let _ = done.send(reply);
             }
@@ -116,6 +119,7 @@ impl Shell {
         // this window comes up instead.
         if req.cmd == "focus" {
             window.activate_window();
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::ok("arakun is already running; brought its window up");
         }
         if req.cmd == "palette" {
@@ -123,6 +127,7 @@ impl Shell {
             if !matches!(self.modal, Some((super::Modal::Palette(_), _))) {
                 self.open_palette(window, cx);
             }
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::ok("palette open");
         }
         if req.cmd == "agent" {
@@ -134,6 +139,7 @@ impl Shell {
         }
         if req.cmd == "restart" {
             if !cfg!(unix) {
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 return Reply::err("arakun restart works on Linux only for now");
             }
             self.restarting = true;
@@ -145,9 +151,11 @@ impl Shell {
                 cx.update(|cx| cx.quit());
             })
             .detach();
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::ok("restarting arakun; turns running now go on after it is back");
         }
         let Some(env_path) = self.command_env(&req) else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err("no project is open in arakun");
         };
         let visible = self.has_projects() && self.env().path == env_path;
@@ -155,6 +163,7 @@ impl Shell {
         let where_ = if visible {
             String::new()
         } else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             format!(" in {place} (not on screen)")
         };
         match req.cmd.as_str() {
@@ -181,6 +190,7 @@ impl Shell {
             #[cfg(feature = "canvas")]
             "canvas" => {
                 self.open_canvas_tab(Some(arg.clone()), window, cx);
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 Reply::ok(format!("opening {arg} in the Canvas tab{where_}"))
             }
             "browse" => {
@@ -199,6 +209,7 @@ impl Shell {
                 let path = PathBuf::from(&arg);
                 if crate::explorer::file_kind(&path) == crate::explorer::FileKind::External {
                     cx.open_with_system(&path);
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     return Reply::ok(format!("opened {arg} with the default app"));
                 }
                 let line = req.args.get(1).and_then(|n| n.parse::<usize>().ok());
@@ -209,19 +220,23 @@ impl Shell {
                 match id {
                     Some(id) if req.side => self.show_beside(&env_path, id, window, cx),
                     Some(_) => self.save(cx),
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     None => return Reply::err("could not open the file"),
                 }
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 let at = line.map(|n| format!(" at line {n}")).unwrap_or_default();
                 Reply::ok(format!("opened {arg}{at}{where_}"))
             }
             "run" => match self.run_in_terminal(&env_path, &arg, false, window, cx) {
                 Some(i) => Reply::ok(format!(
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     "running in terminal {n}{where_}; `arakun logs {n}` shows its output",
                     n = self
                         .find_env(&env_path)
                         .and_then(|e| e.terminals.get(i))
                         .map_or(i + 1, |t| t.number)
                 )),
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 None => Reply::err("could not start a terminal"),
             },
             "logs" => {
@@ -237,17 +252,20 @@ impl Shell {
                     .iter()
                     .position(|p| p.env_index(&env_path).is_some())
                 else {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     return Reply::err("no project here");
                 };
                 self.projects[pi].check = Some(arg.clone());
                 self.projects[pi].check_declined = false;
                 self.save(cx);
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 Reply::ok(format!("check for {}: {arg}", self.projects[pi].name))
             }
             // `arakun check` runs the command itself; it only needs to know which.
             "check" => match self.project_of_env(&env_path).and_then(|p| p.check.clone()) {
                 Some(command) => Reply::ok(format!("{}\n{command}", env_path.display())),
                 None => Reply::err(format!(
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     "{place} has no check command; set one with \"Check command…\" in the project's menu"
                 )),
             },
@@ -262,6 +280,7 @@ impl Shell {
                 Reply::ok("")
             }
             "feedback" => self.agent_feedback(&req, &env_path, cx),
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             other => Reply::err(format!("unknown command `{other}` (see arakun help)")),
         }
     }
@@ -271,6 +290,7 @@ impl Shell {
     fn agent_feedback(&mut self, req: &Request, env_path: &Path, cx: &mut Context<Self>) -> Reply {
         use crate::surveys::{agent, ids, send, store};
         let [kind, text, name] = req.args.as_slice() else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err("usage: arakun feedback --kind <bug|feature|ux|other> <text…|->");
         };
         let survey = store::builtin(&ids::AGENT);
@@ -299,7 +319,10 @@ impl Shell {
         self.feedback_limits.record(env_path, Instant::now());
         self.notify_full(
             AlertKind::Info,
-            &format!("{} sent feedback", agent_label(&prepared.agent)),
+            &t!(
+                "control-feedback-sent",
+                agent = agent_label(&prepared.agent)
+            ),
             &prepared.first_line,
             &prepared.text,
             None,
@@ -307,6 +330,7 @@ impl Shell {
             "",
             cx,
         );
+        // l10n: CLI reply to `arakun <command>`, printed in a terminal.
         Reply::ok("sent to the Arakun team")
     }
 
@@ -322,6 +346,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let Some(env_path) = self.command_env(&req) else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             let _ = done.send(Reply::err("no project is open in arakun"));
             return;
         };
@@ -335,6 +360,7 @@ impl Shell {
             && port_open(port)
         {
             let _ = done.send(Reply::err(format!(
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 "port {port} already answers, before `{command}` started; is a server already running? \
                  `arakun logs` lists the terminals"
             )));
@@ -344,6 +370,7 @@ impl Shell {
         let where_ = if visible {
             String::new()
         } else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             format!(" in {} (not on screen)", self.env_label(&env_path))
         };
         let terminal = self
@@ -353,6 +380,7 @@ impl Shell {
                 Some((tab.number, tab.terminal.downgrade()))
             });
         let Some((n, terminal)) = terminal else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             let _ = done.send(Reply::err("could not start a terminal"));
             return;
         };
@@ -361,6 +389,7 @@ impl Shell {
             let mut port_up = wait.port.is_none();
             let reply = loop {
                 let Ok(out) = terminal.read_with(cx, |t, _| t.recent_text(usize::MAX)) else {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     break Reply::err(format!("terminal {n} was closed before `{command}` was ready"));
                 };
                 if !port_up && let Some(port) = wait.port {
@@ -371,6 +400,7 @@ impl Shell {
                     Progress::Ready => {
                         break Reply::ok(with_tail(
                             format!(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 "ready after {:.1} s ({}), running in terminal {n}{where_}; `arakun logs {n}` shows more",
                                 elapsed.as_secs_f32(),
                                 wait.describe(),
@@ -382,6 +412,7 @@ impl Shell {
                     Progress::Exited(code) => {
                         break Reply::err(with_tail(
                             format!(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 "`{command}` exited with code {code} before it was ready ({})",
                                 wait.missing(&out, port_up),
                             ),
@@ -392,6 +423,7 @@ impl Shell {
                     Progress::Waiting if elapsed >= wait.timeout => {
                         break Reply::err(with_tail(
                             format!(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 "not ready after {} s ({}); `{command}` is still running in terminal {n}{where_}",
                                 wait.timeout.as_secs(),
                                 wait.missing(&out, port_up),
@@ -424,6 +456,7 @@ impl Shell {
             .map_or(&[][..], |e| &e.terminals[..]);
         let opened = self.find_env(env_path).map_or(0, |e| e.terminals_opened);
         if terminals.is_empty() {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err(format!("no terminals are open in {place}"));
         }
         let names: Vec<String> = terminals
@@ -442,10 +475,12 @@ impl Shell {
             })
             .collect();
         let listing = || {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             let mut out = format!("{} terminals in {place}:\n", names.len());
             for (t, name) in terminals.iter().zip(&names) {
                 out.push_str(&format!("  {}  {name}\n", t.number));
             }
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             out.push_str("`arakun logs <number>` shows one.");
             out
         };
@@ -455,8 +490,10 @@ impl Shell {
             match terminals.iter().position(|t| t.number == n) {
                 Some(i) => Some(i),
                 None if (1..=opened).contains(&n) => {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     return Reply::err(format!("terminal {n} was closed\n{}", listing()));
                 }
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 None => return Reply::err(format!("there is no terminal {n}\n{}", listing())),
             }
         } else {
@@ -466,9 +503,11 @@ impl Shell {
                 .collect();
             match hits[..] {
                 [i] => Some(i),
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 [] => return Reply::err(format!("no terminal matches `{which}`\n{}", listing())),
                 _ => {
                     return Reply::err(format!(
+                        // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                         "more than one terminal matches `{which}`\n{}",
                         listing()
                     ));
@@ -478,6 +517,7 @@ impl Shell {
         match pick {
             Some(i) => Reply::ok(terminals[i].terminal.read(cx).recent_text(lines)),
             // `--until` needs one terminal to watch, not the list.
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             None if one => Reply::err(format!("say which terminal to watch\n{}", listing())),
             None => Reply::ok(listing()),
         }
@@ -551,6 +591,7 @@ impl Shell {
     /// `arakun <dir>`: switches to the environment holding `dir`, or adds it as a project.
     fn add_or_show(&mut self, dir: &Path, window: &mut Window, cx: &mut Context<Self>) -> Reply {
         if !dir.is_dir() {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err(format!("not a directory: {}", dir.display()));
         }
         let found = self.env_for(dir).and_then(|env_path| {
@@ -583,10 +624,12 @@ impl Shell {
             req.args.first().map(String::as_str),
             req.args.get(1).map(PathBuf::from),
         ) else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err("usage: arakun artifact url <file.html>");
         };
         let Some(env) = self.env_for(&file) else {
             return Reply::err(format!(
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 "{} is not in a project that is open in Arakun",
                 file.display()
             ));
@@ -606,6 +649,7 @@ impl Shell {
                 let mut state = Vec::new();
                 for (n, label) in [
                     (count(Status::Working), "working"),
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     (count(Status::NeedsInput), "needs input"),
                 ] {
                     if n > 0 {
@@ -613,6 +657,7 @@ impl Shell {
                     }
                 }
                 let sessions = match e.sessions.len() {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     0 => "no sessions".to_string(),
                     1 => "1 session".to_string(),
                     n => format!("{n} sessions"),
@@ -632,6 +677,7 @@ impl Shell {
             }
         }
         if out.is_empty() {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             out.push_str("no projects\n");
         }
         out.trim_end().to_string()
@@ -699,9 +745,11 @@ impl ReadyWait {
     fn describe(&self) -> String {
         let mut what = Vec::new();
         if let Some(t) = &self.text {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("output showed \"{t}\""));
         }
         if let Some(p) = self.port {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("port {p} answers"));
         }
         what.join(", ")
@@ -710,9 +758,11 @@ impl ReadyWait {
     fn missing(&self, out: &str, port_up: bool) -> String {
         let mut what = Vec::new();
         if let Some(t) = self.text.as_ref().filter(|_| !self.saw_text(out)) {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("output never showed \"{t}\""));
         }
         if let Some(p) = self.port.filter(|_| !port_up) {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("port {p} never answered"));
         }
         what.join(", ")
@@ -775,7 +825,10 @@ fn agent_label(id: &str) -> String {
     ]
     .into_iter()
     .find(|k| k.id() == id)
-    .map_or_else(|| "An agent".into(), |k| k.label().to_string())
+    .map_or_else(
+        || t!("control-feedback-an-agent").into(),
+        |k| k.label().to_string(),
+    )
 }
 
 /// `request_secret` from Arakun's MCP server: `[token, arguments]`. The chat
@@ -783,6 +836,7 @@ fn agent_label(id: &str) -> String {
 fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::AsyncWindowContext) {
     use crate::agent::secret;
     let [token, args] = req.args.as_slice() else {
+        // l10n: CLI reply to `arakun <command>`, printed in a terminal.
         let _ = done.send(Reply::err("usage: secret <token> <arguments>"));
         return;
     };
@@ -791,6 +845,7 @@ fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::As
     // here, and unlocking it can take a while.
     let asked = cx.background_executor().spawn(async move {
         serde_json::from_str(&args)
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             .map_err(|e| format!("bad arguments: {e}"))
             .and_then(|args| secret::call(&token, &args))
     });

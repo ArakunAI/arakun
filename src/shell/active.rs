@@ -4,6 +4,7 @@
 
 use super::rail::status_dot;
 use super::*;
+use crate::t;
 
 const ROW_H: f32 = 28.;
 
@@ -15,10 +16,10 @@ pub(super) enum Group {
 }
 
 impl Group {
-    fn title(self) -> &'static str {
+    fn title(self) -> SharedString {
         match self {
-            Group::NeedsYou => "Needs you",
-            Group::Running => "Running",
+            Group::NeedsYou => t!("session-active-needs-you"),
+            Group::Running => t!("session-active-running"),
         }
     }
 }
@@ -138,7 +139,7 @@ impl Shell {
         let s = row.session;
         let needs_you = s.shown_status() == Status::NeedsInput;
         let title: SharedString = if s.title.is_empty() {
-            "New session".into()
+            t!("session-active-untitled")
         } else {
             s.title.clone()
         };
@@ -223,7 +224,7 @@ impl Shell {
                             SharedString::from(format!("active-archive-{pi}-{ei}-{}", s.id)),
                             "archive02",
                             14.,
-                            "Archive",
+                            t!("session-active-archive"),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {

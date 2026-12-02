@@ -16,6 +16,7 @@ use crate::ci::LogLine;
 use crate::github::Problem;
 use crate::github::pr::{self, ItemRef, LOGS_READ, Pull, Watch, WatchStep};
 use crate::model::Status;
+use crate::t;
 
 /// How often a watched pull request is read. Reviews take minutes, and every
 /// read is a few `gh` calls.
@@ -29,7 +30,7 @@ type Read = Result<(Pull, Vec<(String, Vec<LogLine>)>), Problem>;
 fn label(url: &str) -> String {
     match url.rsplit('/').next().filter(|n| n.parse::<u64>().is_ok()) {
         Some(n) => format!("#{n}"),
-        None => "the pull request".into(),
+        None => t!("pr-watch-the-pull-request").into(),
     }
 }
 
@@ -139,12 +140,9 @@ impl Shell {
         let Some(s) = self.session_mut(env_path, id) else {
             return;
         };
-        let text = match (&url, &s.watch) {
-            (Some(url), _) => format!(
-                "Watching {} · new review comments and failed checks come back here",
-                label(url)
-            ),
-            (None, Some(w)) => format!("Stopped watching {}", label(&w.url)),
+        let text: String = match (&url, &s.watch) {
+            (Some(url), _) => t!("pr-watch-watching", pr = label(url)).into(),
+            (None, Some(w)) => t!("pr-watch-stopped", pr = label(&w.url)).into(),
             (None, None) => return,
         };
         s.watch = url.map(Watch::new);
@@ -205,10 +203,10 @@ impl Shell {
             WatchStep::Done { merged } => {
                 s.watch = None;
                 let how = if merged { "merged" } else { "closed" };
+                let text: String = t!("pr-watch-stopped-done", pr = &label, how = how).into();
                 if let Some(live) = &s.live {
-                    live.thread.update(cx, |t, cx| {
-                        t.post_notice(format!("Stopped watching {label} · {how}"), false, cx)
-                    });
+                    live.thread
+                        .update(cx, |t, cx| t.post_notice(text, false, cx));
                 }
             }
             WatchStep::GiveUp { notice } => {

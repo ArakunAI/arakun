@@ -10,6 +10,7 @@ use gpui::{
 
 use super::{Modal, Shell};
 use crate::model;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
@@ -170,7 +171,7 @@ impl Render for IconEditor {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(6.))
-                    .child(ui::overline("Preview"))
+                    .child(ui::overline(&t!("project-icon-preview")))
                     .child(
                         div()
                             .flex()
@@ -204,7 +205,7 @@ impl Render for IconEditor {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(6.))
-                    .child(ui::overline("Color"))
+                    .child(ui::overline(&t!("project-icon-color")))
                     .child(div().flex().flex_wrap().gap(ui::sp(6.)).children(
                         model::LOGO_COLORS.iter().enumerate().map(|(n, &c)| {
                             ui::swatch(
@@ -227,7 +228,7 @@ impl Render for IconEditor {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(6.))
-                    .child(ui::overline("Start from"))
+                    .child(ui::overline(&t!("project-icon-start-from")))
                     .child(div().flex().flex_wrap().gap(ui::sp(4.)).children(
                         ui::PROJECT_ART.iter().enumerate().map(|(n, rows)| {
                             let bits = ui::rows_to_bits(rows);
@@ -253,15 +254,15 @@ impl Render for IconEditor {
                     )),
             )
             .child(
-                ui::switch_row("icon-mirror", "Mirror", self.mirror).on_click(cx.listener(
-                    |this, _, _, cx| {
+                ui::switch_row("icon-mirror", &t!("project-icon-mirror"), self.mirror).on_click(
+                    cx.listener(|this, _, _, cx| {
                         this.mirror = !this.mirror;
                         cx.notify();
-                    },
-                )),
+                    }),
+                ),
             );
 
-        ui::modal_panel("project-icon", 540., "Project icon")
+        ui::modal_panel("project-icon", 540., t!("project-icon-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -275,7 +276,7 @@ impl Render for IconEditor {
                 cx.listener(|this, _, _, _| this.painting = None),
             )
             .child(ui::modal_header(
-                "Project icon",
+                t!("project-icon-title"),
                 None,
                 ui::close_button("project-icon-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(IconEvent::Dismissed))),
@@ -299,23 +300,28 @@ impl Render for IconEditor {
                         ui::button_with(
                             "icon-shuffle",
                             Some("refresh01"),
-                            "Shuffle",
+                            t!("project-icon-shuffle"),
                             ButtonKind::Outline,
                             true,
                         )
                         .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx))),
                     )
                     .child(
-                        ui::button("icon-clear", "Clear", ButtonKind::Ghost, self.icon != 0)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.icon = 0;
-                                cx.notify();
-                            })),
+                        ui::button(
+                            "icon-clear",
+                            t!("project-icon-clear"),
+                            ButtonKind::Ghost,
+                            self.icon != 0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.icon = 0;
+                            cx.notify();
+                        })),
                     )
                     .child(
                         ui::button(
                             "icon-reset",
-                            "Reset",
+                            t!("project-icon-reset"),
                             ButtonKind::Ghost,
                             self.icon != self.drawn,
                         )
@@ -327,12 +333,22 @@ impl Render for IconEditor {
                     )
                     .child(div().flex_1())
                     .child(
-                        ui::button("icon-cancel", "Cancel", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(IconEvent::Dismissed))),
+                        ui::button(
+                            "icon-cancel",
+                            t!("project-icon-cancel"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(IconEvent::Dismissed))),
                     )
                     .child(
-                        ui::button("icon-save", "Save", ButtonKind::Primary, self.icon != 0)
-                            .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
+                        ui::button(
+                            "icon-save",
+                            t!("project-icon-save"),
+                            ButtonKind::Primary,
+                            self.icon != 0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                     ),
             )
     }
