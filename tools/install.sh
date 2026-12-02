@@ -48,6 +48,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# Cargo's target directory: CARGO_TARGET_DIR, a shared [build] target-dir, or target/.
+# Call it from "$here", where cargo finds the workspace.
+target_dir() {
+  t=${CARGO_TARGET_DIR:-$(cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')}
+  echo "${t:-target}"
+}
+
 # macOS: an Arakun.app in ~/Applications, with CEF inside it (Contents/Frameworks, which
 # core/src/browser/loader.rs looks in first) and PREFIX/bin/arakun pointing into it.
 if [ "$(uname)" = Darwin ]; then
@@ -77,7 +84,7 @@ if [ "$(uname)" = Darwin ]; then
     [ -n "$framework" ] || { echo "install: the build left no CEF framework in .cef-sdk" >&2; exit 1; }
     set -- "$@" --framework "$framework"
   fi
-  sh tools/macos-app.sh "$@" "target/$profile/arakun" "$tmp"
+  sh tools/macos-app.sh "$@" "$(target_dir)/$profile/arakun" "$tmp"
 
   rm -rf "$app"
   mkdir -p "$(dirname "$app")"
@@ -149,9 +156,7 @@ fi
 # The dev profile's binary lives in target/debug; honor a shared target-dir too.
 dir=$profile
 [ "$profile" = dev ] && dir=debug
-target_dir=${CARGO_TARGET_DIR:-$(cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')}
-[ -n "$target_dir" ] || target_dir=target
-install -Dm755 "$target_dir/$dir/arakun" "$prefix/bin/arakun"
+install -Dm755 "$(target_dir)/$dir/arakun" "$prefix/bin/arakun"
 # The release profile keeps debug info for profiling; symbols stay for backtraces.
 if [ $debug = 0 ]; then
   command -v strip >/dev/null && strip --strip-debug "$prefix/bin/arakun"
