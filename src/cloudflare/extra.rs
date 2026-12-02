@@ -4,6 +4,8 @@
 
 use serde_json::Value;
 
+use crate::t;
+
 fn str_of(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
@@ -188,7 +190,7 @@ pub(super) fn parse_email_rules(v: &Value) -> Vec<EmailRule> {
             let to = items(&r["matchers"])
                 .find(|m| m["field"] == "to")
                 .map(|m| str_of(&m["value"]))
-                .unwrap_or_else(|| "everything else".into());
+                .unwrap_or_else(|| t!("cloudflare-email-everything-else").to_string());
             let action = items(&r["actions"]).next();
             EmailRule {
                 to,

@@ -1038,7 +1038,7 @@ impl CloudflareView {
                 t!(
                     "cloudflare-view-zone-mostly",
                     code = code,
-                    meaning = cloudflare::status_meaning(code)
+                    meaning = cloudflare::status_meaning(code).to_string()
                 )
                 .to_string(),
             );

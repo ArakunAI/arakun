@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::github::Problem;
+use crate::t;
 
 /// A review an agent wrote and nobody sent: the user reads it in the pull
 /// request view and posts, edits or discards it.
@@ -62,6 +63,7 @@ fn draft_file(dir: &Path, repo: &str, number: u64) -> PathBuf {
 fn save_draft_in(dir: &Path, draft: &Draft) -> std::io::Result<()> {
     if !valid_repo(&draft.repo) || draft.number == 0 {
         return Err(std::io::Error::other(format!(
+            // l10n: a guard only `arakun github draft` reaches; the command line stays English.
             "not a pull request: {}#{}",
             draft.repo, draft.number
         )));
@@ -300,9 +302,9 @@ pub fn post_draft(item: &ItemRef, draft: &Draft, verdict: Verdict) -> Result<(),
     if verdict == Verdict::Approve {
         let now = head_sha(item)?;
         if now != draft.head_sha {
-            return Err(invalid(&format!(
-                "New commits were pushed after {}: nothing was approved. Read the draft against them, or post it as a comment.",
-                short_sha(&draft.head_sha)
+            return Err(invalid(&t!(
+                "pr-draft-approve-moved",
+                commit = short_sha(&draft.head_sha)
             )));
         }
     }
@@ -323,6 +325,7 @@ impl DraftArgs {
         match (&self.head, self.verdict) {
             (Some(head), _) => Ok(head.clone()),
             (None, Verdict::Approve) => Err(format!(
+                // l10n: the command line stays English; agents call it.
                 "an approval needs --head <sha>, the commit you read; read it before the diff with `gh pr view {} --json headRefOid --jq .headRefOid`",
                 self.item.url()
             )),
@@ -358,6 +361,7 @@ pub struct DraftArgs {
     pub head: Option<String>,
 }
 
+// l10n: the command line stays English; agents call it.
 pub const DRAFT_USAGE: &str = "usage: arakun github draft <owner/repo>#<n> --verdict <approve|request-changes|comment> --body-file <file|-> [--head <sha>] [--agent <name>]";
 
 /// The arguments after `arakun github draft`. The pull request may also be
@@ -379,19 +383,23 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
         };
         if !flag.starts_with("--") {
             if item.is_some() {
+                // l10n: the command line stays English; agents call it.
                 return Err(format!("unexpected argument `{arg}`\n{DRAFT_USAGE}"));
             }
             let host = gh.to_string();
             let found = ItemRef::parse(arg).or_else(|| ItemRef::from_url_on(arg, &host));
             let found = found.ok_or_else(|| {
                 if ItemRef::from_url(arg).is_some() {
+                    // l10n: the command line stays English; agents call it.
                     format!("`{arg}` is not on {host}, the host gh works with; name it as owner/repo#number there")
                 } else {
+                    // l10n: the command line stays English; agents call it.
                     format!("`{arg}` is not a pull request (owner/repo#number)\n{DRAFT_USAGE}")
                 }
             })?;
             if found.kind != ItemKind::Pull {
                 return Err(format!(
+                    // l10n: the command line stays English; agents call it.
                     "`{arg}` is an issue; only a pull request takes a review"
                 ));
             }
@@ -399,16 +407,19 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
             continue;
         }
         if !matches!(flag, "--verdict" | "--body-file" | "--agent" | "--head") {
+            // l10n: the command line stays English; agents call it.
             return Err(format!("unknown option `{flag}`\n{DRAFT_USAGE}"));
         }
         let value = inline
             .or_else(|| args.next().cloned())
             .filter(|v| !v.is_empty());
+        // l10n: the command line stays English; agents call it.
         let value = value.ok_or_else(|| format!("`{flag}` needs a value\n{DRAFT_USAGE}"))?;
         match flag {
             "--verdict" => {
                 let found = Verdict::from_name(&value);
                 verdict = Some(found.ok_or_else(|| {
+                    // l10n: the command line stays English; agents call it.
                     format!("`{value}` is not a verdict: approve, request-changes or comment")
                 })?);
             }
@@ -416,6 +427,7 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
             "--head" if is_sha(&value) => head = Some(value.to_ascii_lowercase()),
             "--head" => {
                 return Err(format!(
+                    // l10n: the command line stays English; agents call it.
                     "`{value}` is not a full commit SHA (`gh pr view <url> --json headRefOid`)"
                 ));
             }
@@ -424,6 +436,7 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
     }
     let missing = |what: &str| format!("missing {what}\n{DRAFT_USAGE}");
     Ok(DraftArgs {
+        // l10n: the command line stays English; agents call it.
         item: item.ok_or_else(|| missing("the pull request"))?,
         verdict: verdict.ok_or_else(|| missing("--verdict"))?,
         body_file: body_file.ok_or_else(|| missing("--body-file"))?,
