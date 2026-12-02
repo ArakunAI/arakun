@@ -28,7 +28,20 @@ impl Shell {
             return self.agent_new(req, window, cx);
         }
         if sub == "ls" {
-            return Reply::ok(self.agent_listing(arg(1) == "all", cx));
+            let mut all = false;
+            let mut working = false;
+            let mut limit = None;
+            for flag in req.args.iter().skip(1) {
+                match flag.as_str() {
+                    "all" => all = true,
+                    "working" => working = true,
+                    s if let Some(n) = s.strip_prefix("limit=").and_then(|n| n.parse().ok()) => {
+                        limit = Some(n);
+                    }
+                    _ => {}
+                }
+            }
+            return Reply::ok(self.agent_listing(all, working, limit, cx));
         }
         let (env_path, id) = match self.find_session(arg(1)) {
             Ok(found) => found,
@@ -445,7 +458,7 @@ impl Shell {
         Some(f(&transcript.entries))
     }
 
-    fn agent_listing(&self, all: bool, cx: &App) -> String {
+    fn agent_listing(&self, all: bool, working: bool, limit: Option<usize>, cx: &App) -> String {
         let mut rows: Vec<(u64, String)> = Vec::new();
         for e in self.projects.iter().flat_map(|p| &p.environments) {
             let listed = |s: &&model::Session| {
@@ -454,6 +467,9 @@ impl Shell {
             };
             for s in e.sessions.iter().filter(listed) {
                 let (status, model, _) = self.agent_state(&e.path, &s.id, cx);
+                if working && status != Status::Working {
+                    continue;
+                }
                 let cli = if s.cli_model.is_some() { "  [cli]" } else { "" };
                 let kind = if all {
                     format!("{:?}  ", s.agent)
@@ -473,11 +489,18 @@ impl Shell {
             }
         }
         if rows.is_empty() {
-            // l10n: a reply to `arakun agent`, printed in the terminal.
-            return "no OpenCode or Workers AI sessions; `arakun agent new <prompt>` starts one"
-                .into();
+            return if working {
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                "no working sessions".into()
+            } else {
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                "no OpenCode or Workers AI sessions; `arakun agent new <prompt>` starts one".into()
+            };
         }
         rows.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
+        if let Some(n) = limit {
+            rows.truncate(n);
+        }
         rows.into_iter()
             .map(|(_, row)| row)
             .collect::<Vec<_>>()

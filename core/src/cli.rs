@@ -229,9 +229,10 @@ pub const COMMANDS: &[Command] = &[
     ),
     user(
         "agent ls",
-        "agent ls [--all]",
+        "agent ls [--all] [--working] [-n N]",
         "list the OpenCode, Workers AI and headless sessions and their status; --all adds \
-         the Claude Code and Droid ones",
+         the Claude Code and Droid ones, --working shows only working sessions, and -n N \
+         keeps the N newest",
     ),
     user(
         "agent log",
@@ -240,9 +241,9 @@ pub const COMMANDS: &[Command] = &[
     ),
     user(
         "agent wait",
-        "agent wait [--timeout <secs>] <id>",
-        "wait until it stops working (at most 3600 s) and print its status and last message; \
-         fail on error",
+        "agent wait [--any] [--timeout <secs>] <id>…",
+        "wait until one or more sessions stop working (at most 3600 s) and print their \
+         status and last message; --any returns as soon as the first stops; fail on error",
     ),
     user(
         "agent send",

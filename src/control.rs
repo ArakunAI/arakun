@@ -766,8 +766,8 @@ fn cli(args: Vec<String>) -> Cli {
                 }
                 request("agent", args)
             }
-            Ok(AgentCmd::Wait { id, timeout }) => {
-                return agent_wait(&request("agent", vec!["status".into(), id]), timeout);
+            Ok(AgentCmd::Wait { ids, any, timeout }) => {
+                return agent_wait(&cwd, &ids, any, timeout);
             }
             Err(stop) => return stopped(first, stop),
         },
@@ -1201,8 +1201,12 @@ pub const AGENT_WAIT: u64 = 3600;
 enum AgentCmd {
     /// Sent as `[subcommand, args…]`.
     Send(Vec<String>),
-    /// Stays with the client, which polls the session's status.
-    Wait { id: String, timeout: Duration },
+    /// Stays with the client, which polls one or more sessions' status.
+    Wait {
+        ids: Vec<String>,
+        any: bool,
+        timeout: Duration,
+    },
 }
 
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
@@ -1252,23 +1256,16 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
             };
             vec!["new".into(), model, dir, title, ask, prompt, effort, mode]
         }
-        ("log" | "wait", _) => {
-            let (mut id, mut lines, mut secs) = (None, AGENT_LOG, AGENT_WAIT);
+        ("log", _) => {
+            let (mut id, mut lines) = (None, AGENT_LOG);
             let mut it = rest.iter();
             while let Some(arg) = it.next() {
                 match arg.as_str() {
-                    "-n" | "--lines" if sub == "log" => {
+                    "-n" | "--lines" => {
                         lines = it
                             .next()
                             .and_then(|n| n.parse().ok())
                             .filter(|n| *n > 0)
-                            .ok_or_else(bad)?
-                    }
-                    "--timeout" if sub == "wait" => {
-                        secs = it
-                            .next()
-                            .and_then(|s| s.parse().ok())
-                            .filter(|s| *s > 0)
                             .ok_or_else(bad)?
                     }
                     _ if is_help(arg) => return Err(Stop::Help),
@@ -1277,17 +1274,70 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                 }
             }
             let id = id.ok_or_else(bad)?;
-            if sub == "wait" {
-                return Ok(AgentCmd::Wait {
-                    id,
-                    timeout: Duration::from_secs(secs),
-                });
-            }
             vec!["log".into(), id, lines.to_string()]
         }
-        ("ls", []) => vec!["ls".into()],
-        // Every session, Claude Code and Droid ones too (the voice needs to find them by title).
-        ("ls", [all]) if all == "--all" => vec!["ls".into(), "all".into()],
+        ("wait", _) => {
+            let (mut ids, mut any, mut secs) = (Vec::new(), false, AGENT_WAIT);
+            let mut it = rest.iter();
+            while let Some(arg) = it.next() {
+                match arg.as_str() {
+                    "--any" => any = true,
+                    "--timeout" => {
+                        secs = it
+                            .next()
+                            .and_then(|s| s.parse().ok())
+                            .filter(|s| *s > 0)
+                            .ok_or_else(bad)?
+                    }
+                    _ if is_help(arg) => return Err(Stop::Help),
+                    _ if !arg.starts_with('-') => {
+                        if !ids.contains(arg) {
+                            ids.push(arg.clone());
+                        }
+                    }
+                    _ => return Err(bad()),
+                }
+            }
+            if ids.is_empty() {
+                return Err(bad());
+            }
+            return Ok(AgentCmd::Wait {
+                ids,
+                any,
+                timeout: Duration::from_secs(secs),
+            });
+        }
+        ("ls", _) => {
+            let (mut all, mut working, mut limit) = (false, false, None::<usize>);
+            let mut it = rest.iter();
+            while let Some(arg) = it.next() {
+                match arg.as_str() {
+                    "--all" => all = true,
+                    "--working" => working = true,
+                    "-n" | "--limit" => {
+                        limit = Some(
+                            it.next()
+                                .and_then(|n| n.parse().ok())
+                                .filter(|n| *n > 0)
+                                .ok_or_else(bad)?,
+                        );
+                    }
+                    _ if is_help(arg) => return Err(Stop::Help),
+                    _ => return Err(bad()),
+                }
+            }
+            let mut out = vec!["ls".into()];
+            if all {
+                out.push("all".into());
+            }
+            if working {
+                out.push("working".into());
+            }
+            if let Some(n) = limit {
+                out.push(format!("limit={n}"));
+            }
+            out
+        }
         ("send", [id, text @ ..]) if !text.join(" ").trim().is_empty() => {
             vec!["send".into(), id.clone(), text.join(" ")]
         }
@@ -1469,29 +1519,63 @@ fn start_args(rest: &[String]) -> Result<Start, Stop> {
     })
 }
 
-/// `arakun agent wait`: polls the session until it stops working, then prints
-/// its status and the agent's last message; fails when it ended in an error or
-/// the time runs out.
-fn agent_wait(req: &Request, timeout: Duration) -> Cli {
+/// `arakun agent wait`: polls one or more sessions until they stop working,
+/// then prints their status and last message; `--any` returns as soon as the
+/// first stops. Fails when a session ended in an error or the time runs out.
+fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
     let start = Instant::now();
+    let multi = ids.len() > 1;
+    let mut pending: Vec<String> = ids.to_vec();
+    let mut had_error = false;
     loop {
-        let reply = match ask(req) {
-            Ok(text) => text,
-            Err(e) => return fail(&e),
-        };
-        let (status, last) = reply.split_once('\n').unwrap_or((&reply, ""));
-        if status != "working" {
-            println!("{status}");
+        let mut still = Vec::with_capacity(pending.len());
+        for id in pending {
+            let req = Request {
+                cwd: cwd.to_path_buf(),
+                cmd: "agent".into(),
+                args: vec!["status".into(), id.clone()],
+                side: false,
+            };
+            let reply = match ask(&req) {
+                Ok(text) => text,
+                Err(e) => return fail(&e),
+            };
+            let (status, last) = reply.split_once('\n').unwrap_or((&reply, ""));
+            if status == "working" {
+                still.push(id);
+                continue;
+            }
+            if multi {
+                println!("{id}  {status}");
+            } else {
+                println!("{status}");
+            }
             if !last.trim().is_empty() {
                 println!("{last}");
             }
-            return Cli::Exit(if status == "error" { 1 } else { 0 });
+            let errored = status == "error";
+            had_error |= errored;
+            if any || !multi {
+                return Cli::Exit(if errored { 1 } else { 0 });
+            }
         }
+        if still.is_empty() {
+            return Cli::Exit(if had_error { 1 } else { 0 });
+        }
+        pending = still;
         if start.elapsed() >= timeout {
-            return fail(&format!(
-                "the session is still working after {} s",
-                timeout.as_secs()
-            ));
+            return if multi {
+                fail(&format!(
+                    "still working after {} s: {}",
+                    timeout.as_secs(),
+                    pending.join(", ")
+                ))
+            } else {
+                fail(&format!(
+                    "the session is still working after {} s",
+                    timeout.as_secs()
+                ))
+            };
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -2291,6 +2375,12 @@ mod tests {
         assert_eq!(args(&["new", "--model", "", "go"]), None);
         assert_eq!(args(&["new", "--model"]), None);
         assert_eq!(args(&["ls"]), sent(&["ls"]));
+        assert_eq!(args(&["ls", "--all"]), sent(&["ls", "all"]));
+        assert_eq!(
+            args(&["ls", "--all", "--working", "-n", "10"]),
+            sent(&["ls", "all", "working", "limit=10"])
+        );
+        assert_eq!(args(&["ls", "-n", "0"]), None);
         assert_eq!(args(&["ls", "x"]), None);
         assert_eq!(
             args(&["log", "abc"]),
@@ -2303,17 +2393,28 @@ mod tests {
         assert_eq!(
             args(&["wait", "abc"]),
             Some(AgentCmd::Wait {
-                id: "abc".into(),
+                ids: vec!["abc".into()],
+                any: false,
                 timeout: Duration::from_secs(AGENT_WAIT)
             })
         );
         assert_eq!(
             args(&["wait", "--timeout", "30", "abc"]),
             Some(AgentCmd::Wait {
-                id: "abc".into(),
+                ids: vec!["abc".into()],
+                any: false,
                 timeout: Duration::from_secs(30)
             })
         );
+        assert_eq!(
+            args(&["wait", "--any", "a", "b", "a"]),
+            Some(AgentCmd::Wait {
+                ids: vec!["a".into(), "b".into()],
+                any: true,
+                timeout: Duration::from_secs(AGENT_WAIT)
+            })
+        );
+        assert_eq!(args(&["wait", "--any"]), None);
         assert_eq!(args(&["wait", "abc", "-n", "3"]), None);
         assert_eq!(args(&["wait", "--timeout", "0", "abc"]), None);
         assert_eq!(

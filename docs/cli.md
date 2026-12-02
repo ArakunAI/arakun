@@ -168,14 +168,18 @@ Usage:
                                reasoning (none, low, high, max: per model); it
                                allows its own tool calls unless --ask (Claude
                                Code always asks in the window)
-  arakun agent ls [--all]      list the OpenCode, Workers AI and headless
+  arakun agent ls [--all] [--working] [-n N]
+                               list the OpenCode, Workers AI and headless
                                sessions and their status; --all adds the Claude
-                               Code and Droid ones
+                               Code and Droid ones, --working shows only working
+                               sessions, and -n N keeps the N newest
   arakun agent log [-n N] <id>
                                print a session's status and last N entries (30)
-  arakun agent wait [--timeout <secs>] <id>
-                               wait until it stops working (at most 3600 s) and
-                               print its status and last message; fail on error
+  arakun agent wait [--any] [--timeout <secs>] <id>…
+                               wait until one or more sessions stop working (at
+                               most 3600 s) and print their status and last
+                               message; --any returns as soon as the first
+                               stops; fail on error
   arakun agent send <id> <text…>
                                send it a follow-up
   arakun agent stop <id>       stop its running turn
