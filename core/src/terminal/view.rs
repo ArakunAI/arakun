@@ -246,7 +246,7 @@ impl TerminalView {
             window.focus(&focus, cx);
             return;
         }
-        let input = cx.new(|cx| TextInput::new("Find", cx));
+        let input = cx.new(|cx| TextInput::new(crate::t!("terminal-find-placeholder"), cx));
         let sub = cx.subscribe_in(&input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Changed => this.find(None, true, cx),
             InputEvent::Submit | InputEvent::Up => this.find_step(true, cx),
@@ -326,7 +326,11 @@ impl TerminalView {
             .text_size(px(crate::ui::TEXT_SM))
             .child(div().flex_1().min_w_0().child(search.input.clone()))
             .when(search.missing, |d| {
-                d.child(div().text_color(theme::text_subtle()).child("No results"))
+                d.child(
+                    div()
+                        .text_color(theme::text_subtle())
+                        .child(crate::t!("terminal-find-none")),
+                )
             })
             .child(nav("term-find-up", "arrow-up01", true))
             .child(nav("term-find-down", "arrow-down01", false))
@@ -682,7 +686,7 @@ impl Render for TerminalView {
                 div()
                     .id("terminal")
                     .role(gpui::Role::Terminal)
-                    .aria_label("Terminal")
+                    .aria_label(crate::t!("terminal-label"))
                     // The grid is painted cell by cell, so screen readers get
                     // its rows as text. Only built while one listens.
                     .when(window.is_a11y_active(), |d| {

@@ -388,6 +388,7 @@ impl TabState {
     pub fn call(&self, method: &str, params: Value) -> oneshot::Receiver<DevToolsResult> {
         let (tx, rx) = oneshot::channel();
         let Some(host) = self.host() else {
+            // l10n: an error for the agent or command that called DevTools
             let _ = tx.send(Err("the page is not open".into()));
             return rx;
         };
@@ -399,6 +400,7 @@ impl TabState {
         if host.send_dev_tools_message(Some(message.as_bytes())) == 0
             && let Some(tx) = self.calls.borrow_mut().remove(&id)
         {
+            // l10n: an error for the agent or command that called DevTools
             let _ = tx.send(Err(format!("Chromium refused {method}")));
         }
         rx
@@ -1221,6 +1223,7 @@ fn devtools_result(mut message: Value) -> DevToolsResult {
     let text = error
         .get("message")
         .and_then(Value::as_str)
+        // l10n: an error for the agent or command that called DevTools
         .unwrap_or("DevTools error");
     Err(match error.get("data").and_then(Value::as_str) {
         Some(data) => format!("{text}: {data}"),

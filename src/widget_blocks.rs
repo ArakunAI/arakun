@@ -178,7 +178,7 @@ fn draw(block: &Block, width: f32) -> Div {
         Block::Unknown(_) => div()
             .ty(Type::Caption)
             .text_color(theme::text_faint())
-            .child(Block::NEWER),
+            .child(Block::newer()),
     }
 }
 

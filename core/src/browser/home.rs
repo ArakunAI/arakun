@@ -12,6 +12,7 @@ use gpui::{
 
 use super::text_field::TextField;
 use crate::mascot::Mascot;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, icon};
 
@@ -219,12 +220,13 @@ fn content(
                     .font_family(theme::FONT_MONO)
                     .text_size(px(ui::TEXT_MD))
                     .text_color(theme::text_muted())
+                    // l10n: a command to type
                     .child("$ arakun run --port 5173 npm run dev")
             } else {
                 div()
                     .text_size(px(LEDE))
                     .text_color(theme::accent().opacity(0.8))
-                    .child("Works on localhost. Works on staging. Works at 3am.")
+                    .child(t!("browser-home-tagline"))
             })
         })
         .child(chips(info, layout, open))
@@ -232,12 +234,12 @@ fn content(
 }
 
 fn pill(info: &HomeInfo, empty: bool) -> gpui::Div {
-    let mut label = String::from("New tab");
+    let mut label = t!("browser-new-tab").to_string();
     if !info.branch.is_empty() {
         label.push_str(&format!(" · {}", info.branch));
     }
     if empty {
-        label.push_str(" · nothing running");
+        label.push_str(&format!(" · {}", t!("browser-home-nothing-running")));
     }
     div()
         .flex()
@@ -266,20 +268,24 @@ fn title(small: bool) -> gpui::Div {
         .line_height(relative(1.1))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::text())
-        .child("Nothing to look at")
+        .child(t!("browser-home-title"))
         .child(
             div()
                 .flex()
-                .child(div().text_color(theme::accent()).child("yet"))
-                .child("."),
+                .child(
+                    div()
+                        .text_color(theme::accent())
+                        .child(t!("browser-home-title-accent")),
+                )
+                .child(t!("browser-home-title-end")),
         )
 }
 
 fn lede(layout: Layout, empty: bool) -> gpui::Div {
     let text = if empty {
-        "No servers running in this environment. The raccoon refuses to inspect a blank page, so start something it can look at:"
+        t!("browser-home-lede-empty")
     } else {
-        "Type an address, open a server running in this environment, or let an agent bring the page it just built. The raccoon checks it either way."
+        t!("browser-home-lede")
     };
     div()
         .flex_none()
@@ -338,7 +344,7 @@ fn address(field: Entity<TextField>, focused: bool, layout: Layout, open: Open) 
                     let text = submit.read(cx).text().to_string();
                     open(&text, window, cx);
                 })
-                .child("Open"),
+                .child(t!("browser-home-open")),
         )
 }
 
@@ -421,9 +427,11 @@ fn chip(id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
 /// What an agent (or F12) can do with this tab, in one quiet line.
 fn hints(port: u16, layout: Layout) -> gpui::Div {
     let items: [(&str, String); 3] = [
+        // l10n: a command to type
         ("bot", format!("arakun page open :{port}")),
+        // l10n: a command to type
         ("image01", "arakun page screenshot".into()),
-        ("keyboard", "F12 · real DevTools".into()),
+        ("keyboard", t!("browser-home-devtools").into()),
     ];
     let mut row = div()
         .flex()
