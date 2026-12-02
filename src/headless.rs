@@ -1242,7 +1242,9 @@ fn ls(f: &LsFlags) -> i32 {
             "{}",
             match window {
                 Some(w) => w,
+                // l10n: CLI output stays English.
                 None if f.working => "no working sessions",
+                // l10n: CLI output stays English.
                 None => "no agents; `arakun agent run <prompt>` starts one",
             }
         );
@@ -1327,6 +1329,7 @@ pub fn poll(id: &str) -> Result<Option<Polled>, String> {
         Status::NeedsInput => read_pending(id)
             .map(|p| {
                 format!(
+                    // l10n: CLI output stays English.
                     "pending {}: {}\n  {}\n  arakun agent approve {id} {}  |  arakun agent deny {id} {}",
                     p.req_id, p.summary, p.why, p.req_id, p.req_id
                 )
@@ -1335,6 +1338,7 @@ pub fn poll(id: &str) -> Result<Option<Polled>, String> {
         Status::Error => m
             .error
             .clone()
+            // l10n: CLI output stays English.
             .unwrap_or_else(|| "the agent's process ended mid-turn".into()),
         Status::Idle => last_message(id),
     };
@@ -1351,6 +1355,7 @@ fn wait(id: &str, timeout: Duration) -> i32 {
     loop {
         let p = match poll(id) {
             Ok(Some(p)) => p,
+            // l10n: CLI output stays English.
             Ok(None) => return fail(&format!("{id} is gone")),
             Err(e) => return fail(&e),
         };
