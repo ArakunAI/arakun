@@ -36,6 +36,7 @@ pub fn repo_key(origin: &str) -> Option<String> {
 /// `git clone …` or `gh repo clone …` line, or a GitHub `owner/repo`.
 pub fn parse_clone_source(query: &str) -> Option<CloneSource> {
     let mut q = query.trim();
+    // l10n: commands as they are typed.
     for prefix in ["gh repo clone ", "git clone "] {
         if let Some(rest) = q.strip_prefix(prefix) {
             q = rest;

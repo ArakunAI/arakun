@@ -35,11 +35,11 @@ impl DiffPalette {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            DiffPalette::Default => "Default",
-            DiffPalette::Colorblind => "Colorblind",
-            DiffPalette::HighContrast => "High contrast",
+            DiffPalette::Default => crate::t!("customize-diff-default"),
+            DiffPalette::Colorblind => crate::t!("customize-diff-colorblind"),
+            DiffPalette::HighContrast => crate::t!("customize-diff-high-contrast"),
         }
     }
 
@@ -51,13 +51,11 @@ impl DiffPalette {
     }
 
     /// What the choice is for, said under it in Customize.
-    pub fn note(self) -> &'static str {
+    pub fn note(self) -> gpui::SharedString {
         match self {
-            DiffPalette::Default => "Green and red.",
-            DiffPalette::Colorblind => {
-                "Blue and orange, which red-green colorblindness keeps apart."
-            }
-            DiffPalette::HighContrast => "Brighter text and stronger line backgrounds.",
+            DiffPalette::Default => crate::t!("customize-diff-default-note"),
+            DiffPalette::Colorblind => crate::t!("customize-diff-colorblind-note"),
+            DiffPalette::HighContrast => crate::t!("customize-diff-high-contrast-note"),
         }
     }
 
@@ -362,8 +360,10 @@ impl Palette {
     /// The palettes Arakun ships, the default first.
     pub fn built_in() -> Vec<Palette> {
         vec![
+            // l10n: the palettes' names are names, the same in every language.
             Palette::new("black", "Arakun Black", 0., 0., 0.043, AMBER),
             Palette::new("calma", "Calma", 240., 0.06, CALMA_BG, AMBER),
+            // l10n: a name, see above.
             Palette::new("night", "Arakun Night", 226., 0.28, 0.085, AMBER),
             Palette::new("graphite", "Graphite", 230., 0.06, 0.075, AMBER),
             Palette::new("midnight", "Midnight", 250., 0.45, 0.07, 0x8b9dff),
@@ -1208,7 +1208,7 @@ pub const CATEGORY: [u32; 8] = [
 /// and 600 and Geist Mono at 400 and 500, so only those weights are bundled; a
 /// heavier weight resolves to the nearest one.
 pub const FONT_SANS: &str = "Geist";
-pub const FONT_MONO: &str = "Geist Mono";
+pub const FONT_MONO: &str = "Geist Mono"; // l10n: a font's name.
 
 /// Where UI text finds the Han characters of the interface's language, which
 /// Geist lacks. The system falls back on its own for every script Geist lacks,
@@ -1318,12 +1318,12 @@ impl<E: gpui::Styled> FontSans for E {}
 /// people install for those prompts: GPUI drops a font without an 'm', so a
 /// symbols-only font can't serve. A family that isn't installed is skipped.
 pub const MONO_SYMBOL_FALLBACKS: [&str; 6] = [
-    "JetBrainsMono NFM",
-    "JetBrainsMono Nerd Font Mono",
-    "MesloLGS NF",
-    "MesloLGS Nerd Font Mono",
-    "FiraCode Nerd Font Mono",
-    "Hack Nerd Font Mono",
+    "JetBrainsMono NFM",            // l10n: a font's name.
+    "JetBrainsMono Nerd Font Mono", // l10n: a font's name.
+    "MesloLGS NF",                  // l10n: a font's name.
+    "MesloLGS Nerd Font Mono",      // l10n: a font's name.
+    "FiraCode Nerd Font Mono",      // l10n: a font's name.
+    "Hack Nerd Font Mono",          // l10n: a font's name.
 ];
 
 #[cfg(test)]
