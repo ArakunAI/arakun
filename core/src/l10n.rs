@@ -1,8 +1,9 @@
 //! The interface's words in the reader's language (docs/adr/0004-arb-and-poeditor.md).
 //!
 //! English is the source, in `locales/en.arb`; a translation is in
-//! `locales/<language>.arb`. Both are in the binary, and every file in
-//! `locales/` ships. A message is ICU MessageFormat (`message.rs`).
+//! `locales/<language>.arb`, exported from POEditor. Both are in the binary,
+//! and every file in `locales/` ships, so a test keeps out a language that is
+//! under 90% translated. A message is ICU MessageFormat (`message.rs`).
 //!
 //! `t!("key", name = value)` looks a key up in the language in use, then in
 //! English, then gives the key itself: a missing string shows, it never panics.
@@ -485,6 +486,13 @@ mod tests {
             .collect()
     }
 
+    /// Whether a translation with `have` of the `english` messages may ship:
+    /// a half-translated screen reads worse than English
+    /// (docs/adr/0003-localization.md).
+    fn ships(have: usize, english: usize) -> bool {
+        have * 10 >= english * 9
+    }
+
     fn translations() -> Vec<String> {
         languages()
             .into_iter()
@@ -589,21 +597,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_languages_crowdin_exports_ship() {
-        let yml = std::fs::read_to_string(root().join("crowdin.yml")).unwrap();
-        let exported: Vec<String> = yml
-            .lines()
-            .skip_while(|l| !l.starts_with("export_languages:"))
-            .skip(1)
-            .take_while(|l| l.starts_with("  - ") || l.trim_start().starts_with('#'))
-            .filter_map(|l| l.trim().strip_prefix("- "))
-            // `%two_letters_code%` names the folder: `pt-BR` goes in `pt/`.
-            .map(|id| id.split('-').next().unwrap_or(id).to_lowercase())
-            .collect();
+    fn only_languages_that_are_nine_tenths_translated_ship() {
+        assert!(ships(9, 10) && ships(713, 792));
+        assert!(!ships(712, 792) && !ships(0, 1));
+        let english = messages(ENGLISH, &file(ENGLISH)).len();
         for lang in translations() {
+            let have = messages(&lang, &file(&lang)).len();
             assert!(
-                exported.contains(&lang),
-                "locales/{lang} is not in crowdin.yml's export_languages {exported:?}"
+                ships(have, english),
+                "locales/{lang}.arb has {have} of the {english} English messages. A language \
+                 ships at 90%: take the file out until it is there."
             );
         }
     }

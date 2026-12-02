@@ -1314,7 +1314,7 @@ and git stay in English. Only part of the interface is translated so far; the re
 in English. A development build also lists Pseudo (en-XA), English with accented letters
 and about a third more text in brackets, to find text that is cut off or not yet
 translated. The choice is kept in `settings.json` as `general.language`. Translations
-come from volunteers on Crowdin (see `docs/adr/0003-localization.md`).
+are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
 
 - **Colors.** Mode draws the color scheme on black or on a white background with dark text.
   There are built-in color schemes (Arakun Black, the default, then Calma, Arakun Night,
