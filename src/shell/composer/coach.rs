@@ -2008,19 +2008,32 @@ impl ContextDialog {
                     }),
                 );
         } else if half {
-            let past = match facts {
-                Some(f) if f.best < f.now => t!(
+            let past_half = percent > ATTENTION_PERCENT;
+            let past = match (facts, past_half) {
+                (Some(f), true) if f.best < f.now => t!(
                     "composer-coach-past-half-fixes",
                     used = count(used),
                     now = count(f.now),
                     best = count(f.best)
                 ),
-                Some(f) => t!(
+                (Some(f), true) => t!(
                     "composer-coach-past-half-new",
                     used = count(used),
                     now = count(f.now)
                 ),
-                None => t!("composer-coach-past-half", used = count(used)),
+                (None, true) => t!("composer-coach-past-half", used = count(used)),
+                (Some(f), false) if f.best < f.now => t!(
+                    "composer-coach-past-200k-fixes",
+                    used = count(used),
+                    now = count(f.now),
+                    best = count(f.best)
+                ),
+                (Some(f), false) => t!(
+                    "composer-coach-past-200k-new",
+                    used = count(used),
+                    now = count(f.now)
+                ),
+                (None, false) => t!("composer-coach-past-200k", used = count(used)),
             };
             left = left
                 .child(

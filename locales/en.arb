@@ -25531,5 +25531,17 @@
   "coach-subagents-detail-opus": "{count, plural, one {1 subagent · {opus} Opus turns} other {{count} subagents · {opus} Opus turns}}",
   "@coach-subagents-detail-opus": {
     "description": "Context Coach › Overview: subtitle under the Subagents stat card when some turns ran on Opus. $count is how many subagents, $opus how many turns ran on Opus."
+  },
+  "composer-coach-past-200k": "Past 200k: each message resends all {used}.",
+  "@composer-coach-past-200k": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window. {used} is a token count, such as 230k."
+  },
+  "composer-coach-past-200k-new": "Past 200k: each message resends all {used}. A new session starts at {now}.",
+  "@composer-coach-past-200k-new": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window. {used} and {now} are token counts, such as 230k."
+  },
+  "composer-coach-past-200k-fixes": "Past 200k: each message resends all {used}. A new session starts at {now}, or {best} after these fixes.",
+  "@composer-coach-past-200k-fixes": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window and fixes would help. {used}, {now} and {best} are token counts, such as 230k."
   }
 }
