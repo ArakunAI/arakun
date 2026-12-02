@@ -600,7 +600,7 @@ fn config_file(home: &Path, cwd: &Path, scope: &Scope) -> Result<(PathBuf, bool)
 fn write_server(home: &Path, cwd: &Path, name: &str, scope: &Scope, config: &Value) -> Result<()> {
     let (file, private) = config_file(home, cwd, scope)?;
     // Write where a symlinked config points, so the link stays a link.
-    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    let file = crate::platform::canonicalize(&file).unwrap_or(file);
     let bytes =
         std::fs::read(&file).map_err(|e| anyhow!("could not read {}: {e}", file.display()))?;
     // A file that doesn't parse is never written over: it would be lost.
@@ -612,15 +612,10 @@ fn write_server(home: &Path, cwd: &Path, name: &str, scope: &Scope, config: &Val
                 .as_object_mut()
                 .ok_or_else(|| anyhow!("{name} is not in its config file anymore"))?;
             // The same key `project_entry` read the server under.
-            let key = cwd.to_string_lossy().trim_end_matches('/').to_string();
-            let key = if projects.contains_key(&key) {
-                key
-            } else {
-                std::fs::canonicalize(cwd)
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned()
-            };
+            let key = project_keys(cwd)
+                .into_iter()
+                .find(|k| projects.contains_key(k))
+                .unwrap_or_default();
             &mut projects
                 .get_mut(&key)
                 .ok_or_else(|| anyhow!("{name} is not in its config file anymore"))?["mcpServers"]
@@ -798,7 +793,7 @@ pub fn turn_on(cwd: &Path, name: &str) -> Result<()> {
 fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
     let file = home.join(".claude.json");
     // Write where a symlinked config points, so the link stays a link.
-    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    let file = crate::platform::canonicalize(&file).unwrap_or(file);
     let bytes =
         std::fs::read(&file).map_err(|e| anyhow!("could not read {}: {e}", file.display()))?;
     // A file that doesn't parse is never written over: it would be lost.
@@ -806,14 +801,10 @@ fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
         .map_err(|e| anyhow!("{} is not valid JSON ({e}); fix it first", file.display()))?;
     // The folder as given and as a real path, and Claude Code's project for
     // it: a worktree's turned-off servers sit under the main checkout.
-    let mut keys = vec![
-        cwd.to_string_lossy().trim_end_matches('/').to_string(),
-        std::fs::canonicalize(cwd)
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-    ];
+    let mut keys = project_keys(cwd);
     for dir in super::context_fix::project_folders(cwd, &[]) {
+        // As Claude Code writes it, and as an older Arakun did on Windows.
+        keys.push(claude_form(&dir));
         keys.push(dir.to_string_lossy().into_owned());
     }
     keys.sort_unstable();
@@ -891,16 +882,45 @@ fn read_json(path: &Path) -> Value {
 
 /// This folder's entry in `~/.claude.json` (keyed by absolute path).
 pub(super) fn project_entry<'a>(state: &'a Value, cwd: &Path) -> &'a Value {
-    let key = cwd.to_string_lossy();
-    let entry = &state["projects"][key.trim_end_matches('/')];
-    if entry.is_null() {
-        let canon = std::fs::canonicalize(cwd).unwrap_or_default();
-        let canon = canon.to_string_lossy();
-        if let Some(v) = state["projects"].get(canon.as_ref()) {
-            return v;
+    project_keys(cwd)
+        .iter()
+        .map(|k| &state["projects"][k.as_str()])
+        .find(|v| !v.is_null())
+        .unwrap_or(&Value::Null)
+}
+
+/// `path` as Claude Code writes it as a key: with `/` on Windows
+/// (`C:/Users/me/proj`), and no `/` at the end.
+pub(super) fn claude_form(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    let s = if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    };
+    match s.trim_end_matches('/') {
+        "" => s,
+        t => t.to_string(),
+    }
+}
+
+/// `dir`'s key for a new entry in `~/.claude.json`: its real path, as Claude
+/// Code writes it (std's canonical form on Windows starts with `\\?\`, which it
+/// never uses).
+pub(super) fn claude_key(dir: &Path) -> String {
+    claude_form(&crate::platform::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()))
+}
+
+/// The keys `dir`'s entry may be under: as given (older Arakun wrote that),
+/// and as Claude Code names it.
+pub(super) fn project_keys(dir: &Path) -> Vec<String> {
+    let mut keys = vec![dir.to_string_lossy().trim_end_matches('/').to_string()];
+    for k in [claude_form(dir), claude_key(dir)] {
+        if !keys.contains(&k) {
+            keys.push(k);
         }
     }
-    entry
+    keys
 }
 
 /// Settings files Claude reads for `cwd`, most important first.
@@ -1637,10 +1657,8 @@ mod tests {
         let wt = root.join("wt");
         std::fs::create_dir_all(&wt).unwrap();
         std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
-        let key = std::fs::canonicalize(&main)
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        // As Claude Code writes it: `C:/...` on Windows.
+        let key = claude_key(&main);
         let path = home.join(".claude.json");
         let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         state["projects"][&key] = json!({"disabledMcpServers": ["sentry"]});
@@ -1786,6 +1804,21 @@ mod tests {
         assert_eq!(l[1].transport.as_deref(), Some("http"));
         assert_eq!(l[4].target, "npx helius-mcp@latest");
         assert_eq!(w.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_is_found_under_the_key_claude_code_writes() {
+        if cfg!(windows) {
+            assert_eq!(
+                claude_form(Path::new(r"C:\Users\u\proj\")),
+                "C:/Users/u/proj"
+            );
+            let state = json!({"projects": {"C:/Users/u/proj": {"x": 1}}});
+            assert_eq!(project_entry(&state, Path::new(r"C:\Users\u\proj"))["x"], 1);
+        }
+        assert_eq!(claude_form(Path::new("/p/")), "/p");
+        assert_eq!(claude_form(Path::new("/")), "/");
+        assert!(project_entry(&json!({}), Path::new("/nowhere")).is_null());
     }
 
     #[test]
