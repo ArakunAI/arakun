@@ -91,7 +91,8 @@ build also needs CMake and Ninja on the `PATH`: use the **Developer PowerShell f
   add `export PATH="$HOME/.cargo/bin:$PATH"` to `~/.bashrc`.
 - **`.bat` scripts:** run them as `./script.bat`. Git Bash turns the `/c` of
   `cmd /c script.bat` into a path, so cmd starts empty, runs nothing and exits 0; write
-  `cmd //c` instead. A pipe (`./script.bat | tail`) gives the exit code of `tail`: read
+  `cmd //c '.\script.bat'` instead (without the `.\` cmd does not look in the current
+  folder). A pipe (`./script.bat | tail`) gives the exit code of `tail`: read
   `${PIPESTATUS[0]}`.
 - **Line endings:** with Git's default `core.autocrlf=true`, files are checked out with
   CRLF. A script that edits them and looks for `\n` finds nothing: read them in text
