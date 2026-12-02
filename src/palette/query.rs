@@ -2,6 +2,8 @@
 //! `:` settings, `@` people, `#` pull requests), tokens that became chips
 //! (`@opus`, a branch name), and the words left to search for.
 
+use crate::t;
+
 /// What the list is limited to, from the first character typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scope {
@@ -34,13 +36,13 @@ impl Scope {
         }
     }
 
-    pub fn placeholder(self) -> &'static str {
+    pub fn placeholder(self) -> gpui::SharedString {
         match self {
-            Scope::Commands => "Run a command…",
-            Scope::Files => "Find a file or symbol…",
-            Scope::Settings => "Change a setting…",
-            Scope::People => "Find a person…",
-            Scope::Pulls => "Find a pull request…",
+            Scope::Commands => t!("palette-scope-commands"),
+            Scope::Files => t!("palette-scope-files"),
+            Scope::Settings => t!("palette-scope-settings"),
+            Scope::People => t!("palette-scope-people"),
+            Scope::Pulls => t!("palette-scope-pulls"),
         }
     }
 }
@@ -56,9 +58,13 @@ pub enum Chip {
 
 /// Models one can name with `@`: the word typed, the id, the label.
 pub const MODELS: &[(&str, &str, &str)] = &[
+    // l10n: product names
     ("opus", "claude-opus-5-5", "Opus 5.5"),
+    // l10n: product names
     ("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"),
+    // l10n: product names
     ("haiku", "claude-haiku-5-5", "Haiku 5.5"),
+    // l10n: product names
     ("fable", "claude-fable-5-2", "Fable 5.2"),
 ];
 

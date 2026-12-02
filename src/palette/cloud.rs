@@ -3,7 +3,10 @@
 //! open pull request picked in the GitHub tab, or to a new branch named
 //! after the text. The request itself lives in `crate::github::pilot`.
 
+use gpui::SharedString;
+
 use crate::github::pilot::{self, TaskRequest, TaskTarget};
+use crate::t;
 
 /// The word that starts a task, lower case.
 const LEAD: &str = "cloud:";
@@ -101,9 +104,9 @@ pub fn suggest_branch(text: &str) -> String {
 /// Why git would refuse `name` as a new branch; None when it
 /// takes it. The common cases of `git check-ref-format`, enough to catch a
 /// typo before it reaches the Worker.
-pub fn branch_problem(name: &str) -> Option<&'static str> {
+pub fn branch_problem(name: &str) -> Option<SharedString> {
     if name.is_empty() {
-        return Some("Give the branch a name.");
+        return Some(t!("palette-cloud-branch-empty"));
     }
     let bad_char = name
         .chars()
@@ -118,9 +121,9 @@ pub fn branch_problem(name: &str) -> Option<&'static str> {
         || name.ends_with(".lock")
         || name.split('/').any(|p| p.starts_with('.'));
     if bad {
-        return Some("That branch name won't work: use letters, numbers, - and /.");
+        return Some(t!("palette-cloud-branch-bad"));
     }
-    (name == "main").then_some("The task can't go straight to main.")
+    (name == "main").then(|| t!("palette-cloud-branch-main"))
 }
 
 /// The request for `task`, or why it can't go yet. A task goes to the
@@ -134,7 +137,7 @@ pub fn request(
 ) -> Result<TaskRequest, String> {
     let prompt = task.trim();
     if prompt.is_empty() {
-        return Err("Write what the agent should do after “cloud:”.".into());
+        return Err(t!("palette-cloud-no-task").to_string());
     }
     if !seed.admin {
         return Err(pilot::NO_ADMIN.into());
@@ -144,7 +147,7 @@ pub fn request(
         None => {
             let name = branch.trim();
             if let Some(why) = branch_problem(name) {
-                return Err(why.into());
+                return Err(why.to_string());
             }
             TaskTarget::Branch {
                 name: name.to_string(),
@@ -163,9 +166,9 @@ pub fn request(
 pub fn sent_note(id: &str) -> String {
     let id = id.trim();
     if id.is_empty() {
-        "Sent to the cloud agent. The result comes back as a card in GitHub.".into()
+        t!("palette-cloud-sent").to_string()
     } else {
-        format!("Sent to the cloud agent ({id}). The result comes back as a card in GitHub.")
+        t!("palette-cloud-sent-id", id = id.to_string()).to_string()
     }
 }
 

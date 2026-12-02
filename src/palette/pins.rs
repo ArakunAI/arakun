@@ -174,6 +174,7 @@ impl Pins {
                 "dock",
                 "command",
                 "toggle-dock",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle terminal dock",
             ],
             [
@@ -181,6 +182,7 @@ impl Pins {
                 "sidebar",
                 "command",
                 "toggle-sidebar",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle sidebar",
             ],
             [
@@ -188,6 +190,7 @@ impl Pins {
                 "panel",
                 "command",
                 "toggle-panel",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle workspace panel",
             ],
             [
@@ -195,6 +198,7 @@ impl Pins {
                 "subagents",
                 "command",
                 "toggle-subagents",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle session tab",
             ],
         ];
@@ -222,6 +226,7 @@ impl Pins {
 
     fn write(&self, path: &std::path::Path) {
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            // l10n: a log line
             crate::stored::write_soon(path, bytes, "could not save the pins");
         }
     }

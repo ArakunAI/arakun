@@ -315,7 +315,7 @@ impl Shell {
         );
         let target = self
             .add_target()
-            .map(|s| self.sidebar.sections[s].title.clone());
+            .map(|s| crate::sidebar::shown_title(&self.sidebar.sections[s].title));
         let add = div()
             .flex()
             .flex_col()

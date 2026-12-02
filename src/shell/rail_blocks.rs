@@ -7,6 +7,7 @@ use gpui::Point;
 
 use super::*;
 use crate::sidebar::{Collapse, Item, Mode, Piece, Section, View};
+use crate::t;
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
 /// something waiting on the user keeps its color, with a dot.
@@ -34,15 +35,16 @@ pub(super) const RAIL_STRIP_W: f32 = 40.;
 /// What a tile's tooltip says under its name about sessions: how many need
 /// the user, failed and work, leaving out what is zero.
 fn sessions_line(waiting: usize, failed: usize, working: usize, notices: usize) -> Option<String> {
+    // Each count is a whole phrase, so a translation orders its own words.
     let parts: Vec<String> = [
-        (waiting, "need you"),
-        (failed, "failed"),
-        (working, "working"),
-        (notices, if notices == 1 { "notice" } else { "notices" }),
+        (waiting > 0).then(|| t!("sidebar-tile-need-you", count = waiting)),
+        (failed > 0).then(|| t!("sidebar-tile-failed", count = failed)),
+        (working > 0).then(|| t!("sidebar-tile-working", count = working)),
+        (notices > 0).then(|| t!("sidebar-tile-notices", count = notices)),
     ]
     .into_iter()
-    .filter(|(n, _)| *n > 0)
-    .map(|(n, what)| format!("{n} {what}"))
+    .flatten()
+    .map(|p| p.to_string())
     .collect();
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
@@ -121,6 +123,10 @@ pub(super) fn view_id(view: View) -> &'static str {
 
 /// How wide the rail must be to show a row's shortcut beside its label.
 const RAIL_SHORTCUT_MIN_W: f32 = 200.;
+/// The longest label that fits beside its shortcut at `RAIL_SHORTCUT_MIN_W`,
+/// and the room each letter past it takes.
+const RAIL_SHORTCUT_LABEL_CHARS: usize = 8;
+const RAIL_SHORTCUT_CHAR_W: f32 = 7.;
 
 /// The least a run of scrolling sections (the projects and environments)
 /// keeps on a short window: the rest of the rail scrolls instead.
@@ -403,7 +409,10 @@ impl Shell {
     pub(super) fn hide_rail_item(&mut self, path: crate::sidebar::Path, cx: &mut Context<Self>) {
         self.menu = None;
         self.remove_from_rail(
-            |s| s.get(path).map(|i| format!("{} hidden", i.name())),
+            |s| {
+                s.get(path)
+                    .map(|i| t!("sidebar-removed-hidden", name = i.name()).to_string())
+            },
             cx,
             |s| {
                 s.remove(path);
@@ -561,8 +570,12 @@ impl Shell {
             div()
                 .id(("rail-section", si))
                 .when(collapsible, |d| {
-                    ui::labelled(d, gpui::Role::Button, section.title.clone())
-                        .aria_expanded(!folded)
+                    ui::labelled(
+                        d,
+                        gpui::Role::Button,
+                        crate::sidebar::shown_title(&section.title),
+                    )
+                    .aria_expanded(!folded)
                 })
                 .group("rail-section")
                 .flex()
@@ -597,7 +610,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(section.title.clone()),
+                        .child(crate::sidebar::shown_title(&section.title)),
                 )
                 .when_some(peek, |d, (pieces, dot)| {
                     d.when(pieces > 0, |d| {
@@ -636,7 +649,7 @@ impl Shell {
                     d.child(
                         super::rail::heading_button(
                             ("rail-section-action", si),
-                            "New session or project",
+                            t!("sidebar-new-session-or-project"),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -697,8 +710,8 @@ impl Shell {
 
     /// The Help menu's button at the end of the Settings row.
     fn help_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        icon_button("rail-help", "help-circle", 14., "Help").on_click(cx.listener(
-            |this, ev: &gpui::ClickEvent, _, cx| {
+        icon_button("rail-help", "help-circle", 14., t!("sidebar-piece-help")).on_click(
+            cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
                 // The Settings row under it must not open too.
                 cx.stop_propagation();
                 this.menu = Some(ContextMenu {
@@ -706,8 +719,8 @@ impl Shell {
                     at: ev.position(),
                 });
                 cx.notify();
-            },
-        ))
+            }),
+        )
     }
 
     pub(super) fn render_item(
@@ -808,8 +821,13 @@ impl Shell {
                 )
         };
         // A rail squeezed by a small window keeps the label and drops the key:
-        // the tooltip still names it.
-        let roomy = self.rail_width() >= RAIL_SHORTCUT_MIN_W;
+        // the tooltip still names it. A label longer than the English
+        // "Settings", as in many languages, needs the room too.
+        let longer = name
+            .chars()
+            .count()
+            .saturating_sub(RAIL_SHORTCUT_LABEL_CHARS) as f32;
+        let roomy = self.rail_width() >= RAIL_SHORTCUT_MIN_W + longer * RAIL_SHORTCUT_CHAR_W;
         let shortcut = |p: &Piece| {
             piece_shortcut(p)
                 .filter(|_| style.shortcuts && roomy)
@@ -927,7 +945,9 @@ impl Shell {
                     row(shortcut(&item.piece))
                         .bg(theme::fill_hover())
                         .my(px(2.))
-                        .tooltip(ui::tip("Search in the palette (Ctrl+K)"))
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                            "sidebar-search-tip"
+                        ))))
                         .on_click(cx.listener(|this, _, window, cx| this.open_switcher(window, cx)))
                         .into_any_element()
                 }
@@ -935,7 +955,7 @@ impl Shell {
             // Signed out of GitHub: the row signs in, as Teams needs.
             Piece::User if self.teams.read(cx).ready() && !self.teams.read(cx).signed_in() => div()
                 .id(gpui::ElementId::Name(row_id.clone()))
-                .map(|d| ui::labelled(d, gpui::Role::Button, "Sign in"))
+                .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-sign-in")))
                 .group("rail-row")
                 .flex()
                 .items_center()
@@ -962,11 +982,17 @@ impl Shell {
                 .when(narrow, |d| {
                     d.justify_center()
                         .px(crate::ui::sp(0.))
-                        .tooltip(ui::tip("Sign in"))
+                        .tooltip(ui::tip_text(t!("sidebar-sign-in")))
                 })
                 .child(icon("user", 15.).text_color(theme::text_muted()))
                 .when(!narrow, |d| {
-                    d.child(div().flex_1().min_w_0().truncate().child("Sign in"))
+                    d.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("sidebar-sign-in")),
+                    )
                 })
                 .on_click(cx.listener(|this, _, window, cx| this.open_teams_sign_in(window, cx)))
                 // As on every rail row: hide it or edit it from Customize.
@@ -992,7 +1018,11 @@ impl Shell {
                     .picture(&login)
                     .filter(|_| !redacted)
                     .map(|p| p.to_path_buf());
-                let shown = if redacted { "You".to_string() } else { login };
+                let shown = if redacted {
+                    t!("sidebar-you").to_string()
+                } else {
+                    login
+                };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
                     .map(|d| ui::labelled(d, gpui::Role::Button, shown.clone()))
@@ -1057,7 +1087,7 @@ impl Shell {
                 let email = crate::redact::value(email);
                 // The avatar's letter would give the name away too.
                 let shown: String = if crate::redact::on() || git_name.is_empty() {
-                    "You".into()
+                    t!("sidebar-you").to_string()
                 } else {
                     git_name.clone()
                 };
@@ -1429,7 +1459,7 @@ impl Shell {
         let mut panel = ui::menu_panel("rail-block-menu", 220.);
         if let Some(i) = i {
             panel = panel.child(
-                ui::menu_item("rbm-hide", "view-off", "Hide from sidebar", false, true)
+                ui::menu_item("rbm-hide", "view-off", t!("sidebar-menu-hide"), false, true)
                     .on_click(cx.listener(move |this, _, _, cx| this.hide_rail_item((s, i), cx))),
             );
         }
@@ -1439,7 +1469,7 @@ impl Shell {
                 ui::menu_item(
                     "rbm-customize",
                     "paint-board",
-                    "Customize sidebar…",
+                    t!("sidebar-menu-customize"),
                     false,
                     true,
                 )
@@ -1458,7 +1488,7 @@ impl Shell {
                 ui::menu_item(
                     "rsm-customize",
                     "paint-board",
-                    "Customize sidebar…",
+                    t!("sidebar-menu-customize"),
                     false,
                     true,
                 )

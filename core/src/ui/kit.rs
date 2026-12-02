@@ -2158,7 +2158,11 @@ pub fn rule_well() -> gpui::Div {
         .text_size(px(P_SMALL))
 }
 
-pub fn rule_line(word: &'static str, icon_name: &str, text: impl Into<SharedString>) -> gpui::Div {
+pub fn rule_line(
+    word: impl Into<SharedString>,
+    icon_name: &str,
+    text: impl Into<SharedString>,
+) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -2170,7 +2174,7 @@ pub fn rule_line(word: &'static str, icon_name: &str, text: impl Into<SharedStri
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(Tint::Violet.color())
-                .child(word),
+                .child(word.into() as SharedString),
         )
         .child(
             div()

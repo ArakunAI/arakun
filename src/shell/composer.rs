@@ -26,7 +26,7 @@ use completion::Completion;
 pub(super) use completion::host_skills_reach;
 
 /// What an empty composer says; the setup's preview of the window shows it too.
-pub(super) const PLACEHOLDER: &str = "Ask, build, / for commands, @ for references...";
+pub(super) const PLACEHOLDER: crate::l10n::Text = crate::l10n::Text::Key("composer-placeholder");
 const DRAFT_SAVE_DELAY: Duration = Duration::from_millis(600);
 
 /// What one environment's composer holds until it is sent.
