@@ -604,14 +604,16 @@ node scripts/migrate-account.mjs close       # TRANSFER_SECRET deleted again
 object that failed. Run it again with `--only <BINDING>`. It skips objects whose counts
 already match the old ones, and refuses any other object that already holds data.
 `--force` replaces those objects. `copy-r2` skips objects
-already copied, so running it again only copies what changed. To copy a database again,
-delete it in the new account and run `provision`, `config` and
-`copy-d1 --only <name>`.
+already copied, so running it again only copies what changed. `copy-kv` and `copy-r2`
+also delete keys and objects the old account no longer has, such as a share an
+operator removed. To copy a database again, delete it in the new account and run
+`provision`, `config`, `copy-d1 --only <name>` and `deploy`. The new database has a
+new ID, and the Workers keep the old one until they are deployed again.
 
 The copies are a snapshot. Whatever the old Workers write later isn't in the new
 account. For the final copy, pick a quiet time and stop the cloud machines first
 (`PUT /admin/cloud/stop`). Then run `copy-kv`, `copy-r2` and `copy-do --force` again,
-and copy D1 again as above.
+and copy D1 again as above, with its `deploy`.
 
 The script keeps the new IDs, the transfer secret and the D1 exports in
 `cloud/.migrate/`, which git ignores. The exports are user data: delete the folder

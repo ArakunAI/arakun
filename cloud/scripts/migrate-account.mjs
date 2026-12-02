@@ -33,8 +33,9 @@
 // What the commands learn (new IDs, the transfer secret) is kept in
 // cloud/.migrate/, which git ignores; keep it until the move is done.
 //
-// Every command can run again: provision finds what it made, copy-r2 skips
-// objects already copied, copy-do refuses to write over an object with data
+// Every command can run again: provision finds what it made, copy-kv and
+// copy-r2 make the new side match (deleting what the old one no longer has)
+// and copy-r2 skips objects already copied, copy-do refuses to write over an object with data
 // unless --force, and copy-d1 only loads into an empty database.
 
 import { execFileSync } from "node:child_process";
@@ -453,7 +454,7 @@ async function copyD1() {
     if (!target) throw new Error(`no new ID for ${db.name}: run \`provision\` first`);
     const tables = await d1Query(to, target, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'");
     // An export only loads into an empty database: its CREATE TABLEs fail otherwise.
-    if (tables.length) throw new Error(`${db.name} in the new account already has ${tables.length} tables. To copy it again, delete it there (wrangler d1 delete ${db.name}, with TO_ account variables) and run provision, config and copy-d1 --only ${db.name}.`);
+    if (tables.length) throw new Error(`${db.name} in the new account already has ${tables.length} tables. To copy it again, delete it there (wrangler d1 delete ${db.name}, with TO_ account variables) and run provision, config, copy-d1 --only ${db.name} and deploy: the new database has a new ID.`);
     const file = join(STATE_DIR, `${db.name}.sql`);
     console.log(`${db.name}:`);
     wrangler(from, db.dir, ["d1", "export", db.name, "--remote", "--env", "production", "--output", file]);
@@ -587,6 +588,14 @@ async function copyKv() {
       }
       await change(`write keys ${i + 1} to ${i + batch.length}`, () => cf(to, "PUT", `/storage/kv/namespaces/${target}/bulk`, { body: batch }));
     }
+    // Keys deleted from the old namespace since an earlier run, such as a
+    // lifted `disabled` switch, go from the new one too.
+    const names = new Set(keys.map((k) => k.name));
+    const gone = (await kvKeys(to, target)).map((k) => k.name).filter((n) => !names.has(n));
+    for (let i = 0; i < gone.length; i += 1000) {
+      const batch = gone.slice(i, i + 1000);
+      await change(`delete ${batch.length} keys gone from the old namespace`, () => cf(to, "POST", `/storage/kv/namespaces/${target}/bulk/delete`, { body: batch }));
+    }
   }
 }
 
@@ -611,9 +620,14 @@ async function copyR2() {
       const h = have.get(o.key);
       return force || !h || h.size !== o.size || h.etag !== o.etag;
     });
+    // Gone from the old bucket since an earlier run, such as a share an
+    // operator removed: the new bucket must not keep serving it.
+    const keys = new Set(old.map((o) => o.key));
+    const gone = now.filter((o) => !keys.has(o.key));
     const bytes = todo.reduce((n, o) => n + o.size, 0);
-    console.log(`${b.name}: ${old.length} objects, ${todo.length} to copy (${bytes} bytes)`);
+    console.log(`${b.name}: ${old.length} objects, ${todo.length} to copy (${bytes} bytes), ${gone.length} to delete`);
     if (dryRun) continue;
+    report(await each(gone, (o) => transfer(state, "to", b.worker, "DELETE", `/r2/${b.binding}/object?key=${encodeURIComponent(o.key)}`)), `delete in ${b.name}`);
     let done = 0;
     const failed = await each(todo, async (o) => {
       const got = await transfer(state, "from", b.worker, "GET", `/r2/${b.binding}/object?key=${encodeURIComponent(o.key)}`);

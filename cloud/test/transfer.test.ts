@@ -150,6 +150,11 @@ describe("transfer", () => {
     expect(await copied!.text()).toBe("<p>hi</p>");
     expect(copied!.httpMetadata?.contentType).toBe("text/html; charset=utf-8");
     expect(copied!.customMetadata).toEqual({ title: "A%20page", created_at: "17" });
-    await env.ARTIFACTS!.delete([key, copyKey]);
+
+    // A share removed from the old bucket is deleted from the new one, so it stops being served.
+    const removed = await SELF.fetch(`https://app.example/_transfer/r2/ARTIFACTS/object?key=${copyKey}`, { method: "DELETE", headers: AUTH });
+    expect(removed.status).toBe(204);
+    expect(await env.ARTIFACTS!.get(copyKey)).toBeNull();
+    await env.ARTIFACTS!.delete(key);
   });
 });

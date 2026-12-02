@@ -13,6 +13,7 @@
 //   GET  /_transfer/r2/<binding>?cursor=        → { objects, cursor } with their metadata
 //   GET  /_transfer/r2/<binding>/object?key=    → the body; X-Transfer-Meta holds the metadata
 //   PUT  /_transfer/r2/<binding>/object?key=    → writes it, with X-Transfer-Meta
+//   DELETE /_transfer/r2/<binding>/object?key=  → removes it: gone from the old bucket since the last copy
 //
 // This file imports nothing, so cloud/canvas uses it too.
 
@@ -339,6 +340,10 @@ async function object(request: Request, bucket: R2Bucket, url: URL): Promise<Res
     const o = await bucket.get(key);
     if (!o) return jsonError(404, "no such object");
     return new Response(o.body, { headers: { "content-type": "application/octet-stream", "x-transfer-meta": JSON.stringify(metaOf(o)) } });
+  }
+  if (request.method === "DELETE") {
+    await bucket.delete(key);
+    return new Response(null, { status: 204 });
   }
   if (request.method === "PUT") {
     const meta = JSON.parse(request.headers.get("x-transfer-meta") ?? "{}") as Partial<ObjectMeta>;
