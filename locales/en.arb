@@ -10056,9 +10056,9 @@
   "@usage-droid-standard-out": {
     "description": "Usage tab › Droid, and the composer: Factory's Standard Usage is used up. Standard Usage, Droid Core and Extra Usage are Factory's names for its plan pools; droid is the command. Keep them."
   },
-  "usage-droid-standard-filling": "You are using Standard Usage, but the {window} window is at {percent}%.",
+  "usage-droid-standard-filling": "{window, select, five_hours {You are using Standard Usage, but the 5 hours window is at {percent}%.} week {You are using Standard Usage, but the week window is at {percent}%.} other {You are using Standard Usage, but the month window is at {percent}%.}}",
   "@usage-droid-standard-filling": {
-    "description": "Usage tab › Droid: the plan is on Standard Usage and one window is over 70%. {window} is the window's name in lower case (\"5-hour\", \"week\"); {percent} is a whole number."
+    "description": "Usage tab › Droid: the plan is on Standard Usage and one of its windows (5 hours, a week or a month) is over 70%. {window} picks the window; {percent} is a whole number."
   },
   "usage-droid-standard": "You are using Standard Usage.",
   "@usage-droid-standard": {

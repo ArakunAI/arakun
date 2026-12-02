@@ -168,7 +168,12 @@ impl Limits {
             UsageMode::Standard => match self.headline(now) {
                 Some((label, pct)) if pct >= 70. => crate::t!(
                     "usage-droid-standard-filling",
-                    window = label.to_lowercase(),
+                    // The window picks its own words in the message: a select key.
+                    window = match label {
+                        "5 hours" => "five_hours",
+                        "Week" => "week",
+                        _ => "month",
+                    },
                     percent = pct.ceil() as i64
                 )
                 .to_string(),
