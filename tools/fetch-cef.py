@@ -32,7 +32,7 @@ def download(name: str, to: Path) -> None:
     url = f"{CDN}/{urllib.parse.quote(name)}"
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(to, "wb") as f:
+            with urllib.request.urlopen(url, timeout=60) as r, open(to, "wb") as f:  # nosec B310 - CDN is https
                 shutil.copyfileobj(r, f, 1024 * 1024)
             return
         except OSError as e:

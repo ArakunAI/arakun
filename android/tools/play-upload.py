@@ -68,13 +68,17 @@ def token(account):
 
 
 def call(method, url, body=None, kind="application/json", auth=None):
+    # token_uri comes from the key file; refuse file: and plain http, which
+    # would read a local file or send the signed token in the clear.
+    if not url.startswith("https://"):
+        sys.exit(f"{method} {url.split('?')[0]}: only https URLs are allowed")
     req = urllib.request.Request(url, data=body, method=method)
     if body is not None:
         req.add_header("Content-Type", kind)
     if auth:
         req.add_header("Authorization", "Bearer " + auth)
     try:
-        with urllib.request.urlopen(req, timeout=600) as res:
+        with urllib.request.urlopen(req, timeout=600) as res:  # nosec B310 - https checked above
             text = res.read()
     except urllib.error.HTTPError as e:
         # Google's error body says what is wrong; it holds no secret.

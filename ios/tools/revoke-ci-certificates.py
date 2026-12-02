@@ -74,10 +74,12 @@ def token(key_id, issuer, key_path):
 
 
 def call(method, url, auth):
+    if not url.startswith("https://"):
+        sys.exit(f"{method} {url.split('?')[0]}: only https URLs are allowed")
     req = urllib.request.Request(url, method=method)
     req.add_header("Authorization", "Bearer " + auth)
     try:
-        with urllib.request.urlopen(req, timeout=60) as res:
+        with urllib.request.urlopen(req, timeout=60) as res:  # nosec B310 - https checked above
             text = res.read()
     except urllib.error.HTTPError as e:
         # Apple's error body says what is wrong; it holds no secret.
