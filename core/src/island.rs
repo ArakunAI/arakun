@@ -38,7 +38,7 @@ use lyon_tessellation::{LineCap, LineJoin};
 use serde::{Deserialize, Serialize};
 
 use crate::mascot::{Mascot, Mood};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 
 /// The layer stays this big; only the shape inside moves, and the input
 /// region follows it so clicks around it reach the windows below. On macOS
@@ -948,9 +948,9 @@ impl CardLayout {
         let buttons = alert.kind == AlertKind::Confirm;
         let bold = gpui::Font {
             weight: FontWeight::SEMIBOLD,
-            ..gpui::font(theme::FONT_SANS)
+            ..theme::sans()
         };
-        let plain = gpui::font(theme::FONT_SANS);
+        let plain = theme::sans();
         let tx = Self::text_x(alert);
         if !buttons && !session {
             let room = PILL_W - tx - 18.;
@@ -2343,7 +2343,7 @@ impl Island {
             .size_full()
             .flex()
             .flex_col()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .child(head)
             .children(rows)
             .into_any_element()
@@ -3133,7 +3133,7 @@ impl Render for Island {
 
         div()
             .size_full()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(IslandEvent::Pressed)),

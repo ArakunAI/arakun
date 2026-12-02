@@ -18,7 +18,7 @@ use super::{
 use crate::ci::graph::{Graph, Lane};
 use crate::ci::{Load, Pr, Repo, Review, Run, State};
 use crate::model;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon};
 
 const ROW_H: f32 = 46.;
@@ -698,7 +698,7 @@ impl RunsView {
                     div()
                         .min_w_0()
                         .truncate()
-                        .font_family(theme::FONT_SANS)
+                        .font_sans()
                         .text_color(if error { hex(RED) } else { hex(GREEN) })
                         .child(text),
                 )
@@ -717,7 +717,7 @@ impl RunsView {
                             ),
                             None,
                         )
-                        .font_family(theme::FONT_SANS)
+                        .font_sans()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.revert_confirm = None;
                             cx.emit(RunsEvent::Push { branch: b.clone() });
@@ -728,7 +728,7 @@ impl RunsView {
             .when_some(failing_run, |d, id| {
                 d.child(
                     header_button("graph-fix", "sparkles", "Fix with Droid", None)
-                        .font_family(theme::FONT_SANS)
+                        .font_sans()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(root) = this.root.clone() {
                                 cx.emit(RunsEvent::Fix { root, run: id });
@@ -748,7 +748,7 @@ impl RunsView {
                         .h(px(26.))
                         .px(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(8.))
-                        .font_family(theme::FONT_SANS)
+                        .font_sans()
                         .text_size(px(ui::TEXT_SM))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hex(CULPRIT))

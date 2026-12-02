@@ -88,7 +88,7 @@ fn drag_pill(title: SharedString, offset: Point<Pixels>, icon_name: &str) -> gpu
         .border_color(theme::active().opacity(0.6))
         .bg(theme::dialog())
         .shadow_lg()
-        .font_family(theme::FONT_SANS)
+        .font_sans()
         .text_size(px(ui::TEXT_MD))
         .text_color(theme::content())
         .child(icon(icon_name, 14.).text_color(theme::text_subtle()))

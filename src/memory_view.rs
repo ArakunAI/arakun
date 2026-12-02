@@ -14,7 +14,7 @@ use gpui::{
 
 use crate::input::{InputEvent, TextInput};
 use crate::memory::{self, Memory, Scope};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon, icon_button};
 
 const POLL: Duration = Duration::from_secs(2);
@@ -399,7 +399,7 @@ impl Render for MemoryView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(
                 div()

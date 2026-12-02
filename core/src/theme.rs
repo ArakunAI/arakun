@@ -1210,6 +1210,106 @@ pub const CATEGORY: [u32; 8] = [
 pub const FONT_SANS: &str = "Geist";
 pub const FONT_MONO: &str = "Geist Mono";
 
+/// Where UI text finds the Han characters of the interface's language, which
+/// Geist lacks. The system falls back on its own for every script Geist lacks,
+/// but it draws Han in the system language's shapes: Japanese read in Chinese
+/// shapes looks foreign. So with Chinese, Japanese or Korean in use, their
+/// fonts come first; with any other language there is no list and the system
+/// decides. A family that isn't installed is skipped. Each one has Latin, since
+/// GPUI drops a font without an 'm'.
+pub fn sans_fallbacks() -> Option<gpui::FontFallbacks> {
+    use crate::l10n::Han;
+    use std::sync::LazyLock;
+    fn list(han: Han) -> gpui::FontFallbacks {
+        gpui::FontFallbacks::from_fonts(han_families(han).iter().map(|f| f.to_string()).collect())
+    }
+    // Built once each: a root asks every frame, and clones only bump an Arc.
+    static SIMPLIFIED: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Simplified));
+    static TRADITIONAL: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Traditional));
+    static JAPANESE: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Japanese));
+    static KOREAN: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Korean));
+    let list = match crate::l10n::han()? {
+        Han::Simplified => &SIMPLIFIED,
+        Han::Traditional => &TRADITIONAL,
+        Han::Japanese => &JAPANESE,
+        Han::Korean => &KOREAN,
+    };
+    Some(LazyLock::force(list).clone())
+}
+
+/// The system fonts for `han`, best first: the ones the system ships for UI
+/// text in that language.
+#[cfg(target_os = "macos")]
+fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
+    use crate::l10n::Han;
+    match han {
+        Han::Simplified => &["PingFang SC", "Hiragino Sans GB"],
+        Han::Traditional => &["PingFang TC"],
+        Han::Japanese => &["Hiragino Sans", "Hiragino Kaku Gothic ProN"],
+        Han::Korean => &["Apple SD Gothic Neo"],
+    }
+}
+
+/// The system fonts for `han`, best first: the UI faces Windows ships for
+/// that language, then their document faces.
+#[cfg(target_os = "windows")]
+fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
+    use crate::l10n::Han;
+    match han {
+        Han::Simplified => &["Microsoft YaHei UI", "Microsoft YaHei"],
+        Han::Traditional => &["Microsoft JhengHei UI", "Microsoft JhengHei"],
+        Han::Japanese => &["Yu Gothic UI", "Meiryo UI", "Meiryo"],
+        Han::Korean => &["Malgun Gothic"],
+    }
+}
+
+/// The fonts for `han`, best first: Noto Sans CJK and Source Han Sans (one
+/// design under two names), then the families distributions often install
+/// instead.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
+    use crate::l10n::Han;
+    match han {
+        Han::Simplified => &[
+            "Noto Sans CJK SC",
+            "Source Han Sans SC",
+            "WenQuanYi Zen Hei",
+        ],
+        Han::Traditional => &["Noto Sans CJK TC", "Source Han Sans TC"],
+        Han::Japanese => &[
+            "Noto Sans CJK JP",
+            "Source Han Sans",
+            "IPAexGothic",
+            "IPAGothic",
+        ],
+        Han::Korean => &["Noto Sans CJK KR", "Source Han Sans K", "NanumGothic"],
+    }
+}
+
+/// [`FONT_SANS`] as a whole font, for text laid out by hand.
+pub fn sans() -> gpui::Font {
+    gpui::Font {
+        fallbacks: sans_fallbacks(),
+        ..gpui::font(FONT_SANS)
+    }
+}
+
+/// Sets UI text in [`FONT_SANS`] with [`sans_fallbacks`]. Fallbacks cascade
+/// like the family does, so a window's root is enough; a view sets it too
+/// where it may draw outside one, as a drag preview does.
+pub trait FontSans: gpui::Styled + Sized {
+    fn font_sans(mut self) -> Self {
+        let text = self.text_style();
+        text.font_family = Some(FONT_SANS.into());
+        if let Some(fallbacks) = sans_fallbacks() {
+            text.font_fallbacks = Some(fallbacks);
+        }
+        self
+    }
+}
+
+impl<E: gpui::Styled> FontSans for E {}
+
 /// Where the terminal finds what Geist Mono lacks: the Nerd Font and powerline
 /// symbols that prompts like starship draw. Patched families only, the ones
 /// people install for those prompts: GPUI drops a font without an 'm', so a

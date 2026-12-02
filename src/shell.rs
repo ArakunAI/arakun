@@ -134,7 +134,7 @@ use crate::tasks_view::TasksView;
 #[cfg(feature = "team")]
 use crate::team_view::{TeamEvent, TeamView};
 use crate::terminal::{Terminal, TerminalEvent, TerminalView};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, hover_icon, icon, icon_button};
 use crate::usage_card;
 
@@ -5170,7 +5170,7 @@ impl Render for Shell {
             .p(crate::ui::window_gap_px())
             .gap(crate::ui::window_gap_px())
             .text_color(theme::content())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .child(
                 div()
                     .flex()

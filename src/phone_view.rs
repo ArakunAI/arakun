@@ -18,7 +18,7 @@ use gpui::{
 use crate::cloud::BetaPlatform;
 use crate::input::{InputEvent, TextInput};
 use crate::phone::Reach;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Type, Typography as _, icon};
 
 pub enum PhoneEvent {
@@ -1436,7 +1436,7 @@ impl Render for PhoneView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(header)
             .child(

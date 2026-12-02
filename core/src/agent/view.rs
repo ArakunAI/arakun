@@ -38,7 +38,7 @@ use super::{AgentKind, launch};
 use crate::highlight::LineSpans;
 use crate::input::{InputEvent, TextInput};
 use crate::mascot::{Mascot, Mood};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
 mod anim;
@@ -3297,7 +3297,7 @@ impl Render for ThreadView {
             .flex_col()
             .size_full()
             .min_h_0()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .children(ssh_bar)
             .child(ssh_body.unwrap_or_else(|| {

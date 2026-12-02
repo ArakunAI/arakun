@@ -29,7 +29,7 @@ use crate::loadable::Loadable;
 use crate::logos;
 use crate::sidebar::{self, View};
 use crate::subnav::{Entry, Lead, Line};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::Typography as _;
 use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
@@ -3422,7 +3422,7 @@ impl Render for ExtensionsView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(header)
             .child(div().flex().flex_1().min_h_0().child(content))

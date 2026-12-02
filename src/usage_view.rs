@@ -31,7 +31,7 @@ use crate::agent::{AgentKind, fmt_cost};
 use crate::agent::{devin_plan, opencode_plan};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind};
 use crate::usage_card;
 use crate::usage_history::{self, Record};
@@ -2539,7 +2539,7 @@ impl Render for UsageView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(header)
             .child(

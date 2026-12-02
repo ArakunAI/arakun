@@ -43,7 +43,7 @@ use gpui::{
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
 use crate::posthog::{self, ApiError, Directory, Overview, Project, Region, Resolved, Session};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, AreaChart, ButtonKind, Format, Series, Tone, Type, Typography as _, icon};
 use detail::Detail;
 use events::{EventsEvent, EventsTab};
@@ -1071,7 +1071,7 @@ impl Render for PostHogView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::text())
             .child(header)
             .child(if own_scroll {
