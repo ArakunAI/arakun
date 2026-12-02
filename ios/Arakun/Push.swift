@@ -26,6 +26,9 @@ enum PushSetup {
     /// Whether the person turned notifications on here. No secret, so
     /// UserDefaults; the keys stay in the Keychain.
     static let wantedKey = "arakun.notify"
+    /// Whether the inbox's offer to turn them on was put away, as the phone
+    /// page keeps it.
+    static let hideOfferKey = "arakun.hideNotify"
 }
 
 /// What the system says about notifications for Arakun. Asked off the main

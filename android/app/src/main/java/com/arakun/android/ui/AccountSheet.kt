@@ -179,19 +179,14 @@ private fun Notifications(model: AppModel) {
         allowed = Push.allowed(context)
         onPauseOrDispose {}
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+    val turnOn = rememberTurnOn(model) { yes ->
         allowed = Push.allowed(context)
         refused = !yes
-        if (yes) model.notifications(true)
     }
     val w = Push.wanted
     Column(Modifier.fillMaxWidth().card()) {
         SwitchRow("Notifications", "For permissions, questions, finished turns and errors.", Push.on) { on ->
-            when {
-                !on -> model.notifications(false)
-                Build.VERSION.SDK_INT >= 33 && !allowed -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else -> model.notifications(true)
-            }
+            if (on) turnOn() else model.notifications(false)
         }
         if (Push.on) {
             listOf(
@@ -230,6 +225,67 @@ private fun Notifications(model: AppModel) {
         style = Type.small,
         color = c.textFaint,
     )
+}
+
+/**
+ * Turns notifications on as the switch in Settings does: from Android 13 on,
+ * Android asks the person first. [answered] hears what they said.
+ */
+@Composable
+fun rememberTurnOn(model: AppModel, answered: (Boolean) -> Unit = {}): () -> Unit {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        Push.answered(yes)
+        answered(yes)
+        if (yes) model.notifications(true)
+    }
+    return {
+        if (Build.VERSION.SDK_INT >= 33 && !Push.allowed(context)) {
+            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            model.notifications(true)
+        }
+    }
+}
+
+/** Whether the inbox shows [NotificationOffer]; it reads state, so it changes as the person answers. */
+@Composable
+fun offersNotifications(model: AppModel): Boolean {
+    val context = LocalContext.current
+    // Android's own switch for the app can change while the app is away.
+    var allowed by remember { mutableStateOf(Push.allowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = Push.allowed(context)
+        onPauseOrDispose {}
+    }
+    model.demo?.let { return it.offer }
+    return Push.offers(allowed)
+}
+
+/**
+ * The offer to turn notifications on, at the top of the inbox until taken or
+ * put away. The phone page's setup card says the same.
+ */
+@Composable
+fun NotificationOffer(model: AppModel) {
+    val c = Palette.current
+    val turnOn = rememberTurnOn(model)
+    Row(
+        Modifier.fillMaxWidth().card().padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BrandIcon(R.drawable.ic_notification01, 16.dp, c.text, Modifier.padding(top = 2.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Know when the agent needs you", style = Type.callout, color = c.text)
+            Text("A notice for permissions, questions and finished turns.", style = Type.small, color = c.textMuted)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlineButton("Turn on", turnOn)
+                TextButton(onClick = { Push.hideOffer() }) {
+                    Text("Not now", color = c.textMuted, style = geist(14f, FontWeight.Medium))
+                }
+            }
+        }
+    }
 }
 
 /** A row with one of a few times to pick; 0 turns the rule off. A value set elsewhere stays on the list. */

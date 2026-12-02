@@ -17,9 +17,10 @@ import com.arakun.kit.SignedInDevice
  * It is signed in to a sample account with two computers and opens the
  * first. `demoOpen <id>` opens a session, `demoNew true` the New session
  * sheet, `demoMachines true` the list of computers, `demoSignIn true` the
- * sign-in screen and `demoMoods true` every mood of the raccoon side by side.
+ * sign-in screen, `demoOffer true` the inbox's offer to turn notifications on
+ * and `demoMoods true` every mood of the raccoon side by side.
  */
-data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, val new: Boolean, val moods: Boolean) {
+data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, val new: Boolean, val moods: Boolean, val offer: Boolean = false) {
     companion object {
         fun from(intent: Intent?): Demo? {
             if (!BuildConfig.DEBUG || intent?.getBooleanExtra("demo", false) != true) return null
@@ -29,6 +30,7 @@ data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, v
                 open = intent.getStringExtra("demoOpen"),
                 new = intent.getBooleanExtra("demoNew", false),
                 moods = intent.getBooleanExtra("demoMoods", false),
+                offer = intent.getBooleanExtra("demoOffer", false),
             )
         }
 
