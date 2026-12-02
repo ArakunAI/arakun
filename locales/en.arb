@@ -3979,5 +3979,21 @@
   "usage-fix-subagent-model-working": "Applying…",
   "@usage-fix-subagent-model-working": {
     "description": "Context Coach: the subagent model button while it saves."
+  },
+  "usage-where-subagents-fact": "Subagents: {count} ({tokens} tokens)",
+  "@usage-where-subagents-fact": {
+    "description": "Usage › Where tokens go: summary fact for total subagent usage across the scanned sessions. $count is how many subagent messages, $tokens their tokens."
+  },
+  "coach-subagents-title": "Subagents",
+  "@coach-subagents-title": {
+    "description": "Context Coach › Overview: label of the stat card showing tokens spent by this session's subagents."
+  },
+  "coach-subagents-detail": "{count, plural, one {1 subagent · {messages} turns} other {{count} subagents · {messages} turns}}",
+  "@coach-subagents-detail": {
+    "description": "Context Coach › Overview: subtitle under the Subagents stat card when none ran on Opus. $count is how many subagents, $messages how many turns they took."
+  },
+  "coach-subagents-detail-opus": "{count, plural, one {1 subagent · {opus} Opus turns} other {{count} subagents · {opus} Opus turns}}",
+  "@coach-subagents-detail-opus": {
+    "description": "Context Coach › Overview: subtitle under the Subagents stat card when some turns ran on Opus. $count is how many subagents, $opus how many turns ran on Opus."
   }
 }

@@ -3023,6 +3023,16 @@ impl UsageView {
                 usage_where::count(t.tokens)
             ));
         }
+        if r.subagents.count > 0 {
+            facts.push(
+                crate::t!(
+                    "usage-where-subagents-fact",
+                    count = r.subagents.count,
+                    tokens = usage_where::count(r.subagents.context)
+                )
+                .to_string(),
+            );
+        }
         out = out.child(note(facts.join(" · ")));
 
         if r.findings.is_empty() {

@@ -21,6 +21,9 @@ use crate::usage_where::{Kind, SessionReport, count};
 /// Past this share of the window the context gets the attention color and
 /// a new session is offered: each message sends all of it again.
 const ATTENTION_PERCENT: u64 = 50;
+/// Past this many tokens in context, attention fires even on a 1M window
+/// (50% of 1M is 500k, well after cache reads and misses start hurting).
+const ATTENTION_TOKENS: u64 = 200_000;
 
 /// The dialog's size on a roomy window; it never outgrows a short one.
 const WIDTH: f32 = 780.;
@@ -46,8 +49,8 @@ const AROUND_TREEMAP: f32 = 200.;
 const TREEMAP_MIN_H: f32 = 160.;
 const INSPECTOR_W: f32 = 260.;
 
-pub(in crate::shell) fn past_half(percent: u64) -> bool {
-    percent > ATTENTION_PERCENT
+pub(in crate::shell) fn needs_attention(percent: u64, used: Option<u64>) -> bool {
+    percent > ATTENTION_PERCENT || used.is_some_and(|u| u >= ATTENTION_TOKENS)
 }
 
 /// Only Claude Code's transcripts are read, and only on this computer.
@@ -1218,7 +1221,7 @@ impl ContextDialog {
 
     /// A stat card: what it counts, the number, and a line under it.
     fn stat(
-        label: &'static str,
+        label: impl Into<SharedString>,
         value: String,
         under: String,
         spark: Option<AnyElement>,
@@ -1250,7 +1253,7 @@ impl ContextDialog {
             format!("{} turns", r.messages)
         };
         let spark = (r.curve.len() >= 2).then(|| {
-            let color: Hsla = if past_half(percent) {
+            let color: Hsla = if needs_attention(percent, Some(used)) {
                 theme::attention().into()
             } else {
                 theme::text_muted()
@@ -1269,6 +1272,29 @@ impl ContextDialog {
                 };
                 format!("{}: {} in {calls}", t.tool, count(t.tokens))
             });
+        let subagent_card = (r.subagents.count > 0).then(|| {
+            let detail = if r.subagents.opus_messages > 0 {
+                crate::t!(
+                    "coach-subagents-detail-opus",
+                    count = r.subagents.count,
+                    opus = r.subagents.opus_messages
+                )
+                .to_string()
+            } else {
+                crate::t!(
+                    "coach-subagents-detail",
+                    count = r.subagents.count,
+                    messages = r.subagents.messages
+                )
+                .to_string()
+            };
+            Self::stat(
+                crate::t!("coach-subagents-title"),
+                count(r.subagents.context),
+                detail,
+                None,
+            )
+        });
         div()
             .flex()
             .gap(crate::ui::sp(8.))
@@ -1289,6 +1315,7 @@ impl ContextDialog {
                 None,
             ))
             .child(Self::stat("Tool results", count(r.tools_total), top, None))
+            .when_some(subagent_card, |d, card| d.child(card))
     }
 
     fn render_window(&self, parts: Split, size: u64) -> gpui::Div {
@@ -1901,7 +1928,7 @@ impl ContextDialog {
         percent: u64,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let half = past_half(percent);
+        let half = needs_attention(percent, Some(used));
         let last = facts.zip(self.last).and_then(|(f, i)| {
             let record = f.applied.get(&i)?.clone();
             let name = f
@@ -2216,9 +2243,11 @@ mod tests {
     use crate::usage_where::{Finding, Place, Setup, SetupTokens};
 
     #[test]
-    fn the_context_wants_attention_past_half_the_window() {
-        assert!(!past_half(50));
-        assert!(past_half(51));
+    fn the_context_wants_attention_past_half_or_200k() {
+        assert!(!needs_attention(50, None));
+        assert!(needs_attention(51, None));
+        assert!(!needs_attention(20, Some(199_999)));
+        assert!(needs_attention(20, Some(200_000)));
     }
 
     #[test]
