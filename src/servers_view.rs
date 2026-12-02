@@ -14,14 +14,15 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable as _, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div, px,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div, px,
 };
 use serde_json::Value;
 
 use crate::input::{InputEvent, TextInput};
 use crate::model::Status;
 use crate::servers::balance::{Balance, Preference};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 
@@ -251,27 +252,20 @@ pub struct CloudRow {
 pub fn hours(ms: u64) -> String {
     if ms < 3_600_000 {
         let m = (ms as f64 / 60_000.).round() as u64;
-        return if m == 1 {
-            "1 minute".into()
-        } else {
-            format!("{m} minutes")
-        };
+        return t!("computers-minutes", count = m).to_string();
     }
     let h = (ms as f64 / 3_600_000. * 10.).round() / 10.;
-    if h == 1. {
-        "1 hour".into()
-    } else {
-        format!("{h} hours")
-    }
+    t!("computers-hours", count = h).to_string()
 }
 
 /// What is left of this month's hours.
 pub fn usage_line(u: &crate::cloud::CloudUsage) -> String {
-    format!(
-        "{} of {} left this month",
-        hours(u.left_ms),
-        hours(u.allowance_ms)
+    t!(
+        "computers-cloud-hours-left",
+        left = hours(u.left_ms),
+        allowance = hours(u.allowance_ms)
     )
+    .to_string()
 }
 
 /// Whether the account may ask for access now: never did, or was declined
@@ -284,23 +278,19 @@ pub fn can_ask(a: &crate::cloud::CloudAccess, now: u64) -> bool {
     }
 }
 
-/// Why an account without GitHub can't ask for access or start an
-/// environment, under the line of where its request stands.
-pub const GITHUB_LINE: &str = "Cloud environments need a GitHub account linked to your Arakun account. We look at its age and activity when we decide a request.";
-
 /// Where the account's request for access stands.
 pub fn access_line(a: &crate::cloud::CloudAccess, now: u64) -> String {
     match a.status.as_str() {
-        "pending" => "You asked for access. We look at each request by hand and send a notice when it is decided.".into(),
-        "granted" => "You have access.".into(),
+        "pending" => t!("computers-cloud-access-pending").to_string(),
+        "granted" => t!("computers-cloud-access-granted").to_string(),
         "declined" => match a.retry_at.filter(|t| *t > now) {
             Some(t) => {
                 let days = (t - now).div_ceil(86_400);
-                format!("Not this time. You can ask again in {}.", plural(days as usize, "day", "days"))
+                t!("computers-cloud-access-declined-wait", days = days).to_string()
             }
-            None => "Not last time, but you can ask again.".into(),
+            None => t!("computers-cloud-access-declined").to_string(),
         },
-        _ => "A cloud environment keeps your sessions working with your computer off. We give access by hand.".into(),
+        _ => t!("computers-cloud-access-none").to_string(),
     }
 }
 
@@ -310,36 +300,35 @@ pub fn machine_line(
     usage: Option<&crate::cloud::CloudUsage>,
 ) -> String {
     if m.running {
-        return "Awake".into();
+        return t!("computers-cloud-awake").to_string();
     }
+    let at_cap = |ms: u64| t!("computers-cloud-stopped-at-cap", time = hours(ms)).to_string();
     match m.stopped.as_deref() {
-        None if m.snapshot => "Asleep. Opening it wakes it.".into(),
-        None => "Starting. The first start takes a few minutes.".into(),
+        None if m.snapshot => t!("computers-cloud-asleep").to_string(),
+        None => t!("computers-cloud-starting").to_string(),
         // The environment's own run limit; the plan's from a service that
         // does not say it.
         Some("task_cap") => match m.run_limit_minutes {
-            Some(Some(min)) if m.run_limit_default => format!(
-                "Stopped after {}, the most one task may run. Wake it to go on.",
-                hours(u64::from(min) * 60_000)
-            ),
-            Some(Some(min)) => format!(
-                "Stopped after {}, its run limit. Wake it to go on.",
-                hours(u64::from(min) * 60_000)
-            ),
+            Some(Some(min)) if m.run_limit_default => at_cap(u64::from(min) * 60_000),
+            Some(Some(min)) => t!(
+                "computers-cloud-stopped-run-limit",
+                time = hours(u64::from(min) * 60_000)
+            )
+            .to_string(),
             // No limit now, but it stopped at one chosen before.
-            Some(None) => "Stopped at its run limit. Wake it to go on.".into(),
-            None => format!(
-                "Stopped after {}, the most one task may run. Wake it to go on.",
-                usage.map_or_else(
-                    || "the longest a task may run".into(),
-                    |u| hours(u.task_cap_ms)
-                )
-            ),
+            Some(None) => t!("computers-cloud-stopped-chosen-limit").to_string(),
+            None => match usage {
+                Some(u) => at_cap(u.task_cap_ms),
+                None => t!("computers-cloud-stopped-cap").to_string(),
+            },
         },
+        // The service's own words, when it gives them.
         Some(limit) => match usage.and_then(|u| u.message.clone()) {
             Some(message) => message,
-            None if limit == "allowance_used" => "Stopped: this month's hours are used.".into(),
-            None => "Stopped by Arakun for now.".into(),
+            None if limit == "allowance_used" => {
+                t!("computers-cloud-stopped-hours-used").to_string()
+            }
+            None => t!("computers-cloud-stopped-by-arakun").to_string(),
         },
     }
 }
@@ -347,8 +336,8 @@ pub fn machine_line(
 /// What a run limit is called in the "Sleep after" choice.
 pub fn run_limit_label(minutes: Option<u32>) -> String {
     match minutes {
-        Some(m) => format!("{} h", m / 60),
-        None => "No limit".into(),
+        Some(m) => t!("computers-cloud-run-limit-hours", hours = m / 60).to_string(),
+        None => t!("computers-cloud-run-limit-none").to_string(),
     }
 }
 
@@ -367,16 +356,10 @@ pub fn run_limit_line(
         usage.map(|u| u.task_cap_ms).filter(|ms| *ms > 0)
     };
     match plan {
-        Some(ms) => format!(
-            "How long one task may run. Your plan's default is {}.",
-            hours(ms)
-        ),
-        None => "How long one task may run.".into(),
+        Some(ms) => t!("computers-cloud-run-limit-note-plan", time = hours(ms)).to_string(),
+        None => t!("computers-cloud-run-limit-note").to_string(),
     }
 }
-
-/// Under the "Sleep after" choice with No limit.
-pub const NO_LIMIT_LINE: &str = "An agent that gets stuck can use all of this month's hours.";
 
 /// Whether a wake can lift the stop: not one the operator or the month made.
 pub fn can_wake(m: &crate::cloud::CloudMachine) -> bool {
@@ -425,27 +408,25 @@ pub struct ServersState {
 }
 
 /// Where a server's MCP sign-ins stand, under their switch.
-pub fn sign_ins_note(server: &ServerRow) -> &'static str {
+pub fn sign_ins_note(server: &ServerRow) -> SharedString {
     let clear = server.via == (Via::Direct { clear: true });
     match (server.sign_ins && !clear, server.holds_sign_ins) {
-        (true, true) => "It holds a copy. Turn this off to remove it.",
-        (true, false) => "A copy goes there when it connects.",
-        (false, true) => "It holds a copy, which goes when it next connects.",
-        (false, false) if clear => {
-            "Not over plain http: they only go to a server whose key is checked."
-        }
-        (false, false) => "Agents there sign in to your MCP servers themselves.",
+        (true, true) => t!("computers-sign-ins-held-on"),
+        (true, false) => t!("computers-sign-ins-on"),
+        (false, true) => t!("computers-sign-ins-held-off"),
+        (false, false) if clear => t!("computers-sign-ins-plain-http"),
+        (false, false) => t!("computers-sign-ins-off"),
     }
 }
 
 /// How a computer is doing, as a dot and a word. Only what is live gets a
 /// color; a computer that is away is gray, whatever the reason.
-pub fn presence(reach: &Reach) -> (Tone, &'static str) {
+pub fn presence(reach: &Reach) -> (Tone, SharedString) {
     match reach {
-        Reach::Connected => (Tone::Success, "Online"),
-        Reach::Connecting => (Tone::Neutral, "Connecting"),
-        Reach::Away(_) => (Tone::Neutral, "Offline"),
-        Reach::Refused(_) => (Tone::Neutral, "Not connected"),
+        Reach::Connected => (Tone::Success, t!("computers-online")),
+        Reach::Connecting => (Tone::Neutral, t!("computers-connecting")),
+        Reach::Away(_) => (Tone::Neutral, t!("computers-offline")),
+        Reach::Refused(_) => (Tone::Neutral, t!("computers-not-connected")),
     }
 }
 
@@ -460,14 +441,13 @@ pub fn counts(sessions: &[SessionRow]) -> (usize, usize) {
 
 /// "3 working · 1 needs you", or nothing when nothing is going on.
 pub fn activity(working: usize, needs: usize) -> Option<String> {
-    let mut parts = Vec::new();
-    if working > 0 {
-        parts.push(format!("{working} working"));
-    }
-    if needs > 0 {
-        parts.push(format!("{needs} needs you"));
-    }
-    (!parts.is_empty()).then(|| parts.join(" · "))
+    let line = match (working, needs) {
+        (0, 0) => return None,
+        (_, 0) => t!("computers-activity-working", working = working),
+        (0, _) => t!("computers-activity-needs", needs = needs),
+        _ => t!("computers-activity-both", working = working, needs = needs),
+    };
+    Some(line.to_string())
 }
 
 /// "4m", "3h": how long ago, short.
@@ -478,8 +458,8 @@ fn short_age(t: u64, now: u64) -> String {
 /// "just now", "2h ago": when a computer was last seen.
 pub fn ago(t: u64, now: u64) -> String {
     match short_age(t, now).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
+        "now" => t!("computers-just-now").to_string(),
+        age => t!("computers-ago", age = age).to_string(),
     }
 }
 
@@ -493,7 +473,9 @@ pub fn row_line(server: &ServerRow, now: u64) -> String {
             activity(working, needs).unwrap_or_else(|| word.to_string())
         }
         Reach::Away(_) | Reach::Refused(_) => match server.seen {
-            Some(t) if t > 0 => format!("{word} · seen {}", ago(t, now)),
+            Some(t) if t > 0 => {
+                t!("computers-row-seen", state = &*word, ago = ago(t, now)).to_string()
+            }
             _ => word.to_string(),
         },
         Reach::Connecting => word.to_string(),
@@ -502,20 +484,20 @@ pub fn row_line(server: &ServerRow, now: u64) -> String {
 
 /// How a server is reached, and for how long, for the detail's header.
 pub fn reached(server: &ServerRow, now: u64) -> String {
-    let way = match server.via {
-        Via::Account => "through your account, end-to-end encrypted",
-        Via::Direct { clear: false } => "direct, encrypted",
-        Via::Direct { clear: true } => "direct, key not checked yet",
-        Via::OldRelay => "paired by link before accounts",
+    let line = match server.via {
+        Via::Account => t!("computers-reached-account"),
+        Via::Direct { clear: false } => t!("computers-reached-direct"),
+        Via::Direct { clear: true } => t!("computers-reached-direct-unchecked"),
+        Via::OldRelay => t!("computers-reached-old-relay"),
     };
-    let mut line = format!("Your server · {way}");
-    if let (Reach::Connected, Some(since)) = (&server.reach, server.since) {
-        match short_age(since, now).as_str() {
-            "now" => line.push_str(" · just connected"),
-            age => line.push_str(&format!(" · connected for {age}")),
-        }
-    }
-    line
+    let line = match (&server.reach, server.since) {
+        (Reach::Connected, Some(since)) => match short_age(since, now).as_str() {
+            "now" => t!("computers-reached-just-connected", way = &*line),
+            age => t!("computers-reached-connected-for", way = &*line, age = age),
+        },
+        _ => line,
+    };
+    line.to_string()
 }
 
 /// The servers in the order the list shows them: by name, so a row stays
@@ -590,12 +572,12 @@ pub fn short_label(label: &str) -> String {
 }
 
 /// A session's state as a word, and its tone: live states only take a color.
-pub fn session_word(status: Status) -> (Tone, &'static str) {
+pub fn session_word(status: Status) -> (Tone, SharedString) {
     match status {
-        Status::Working => (Tone::Info, "Working"),
-        Status::NeedsInput => (Tone::Warning, "Needs you"),
-        Status::Error => (Tone::Danger, "Failed"),
-        Status::Idle => (Tone::Neutral, "Idle"),
+        Status::Working => (Tone::Info, t!("computers-session-working")),
+        Status::NeedsInput => (Tone::Warning, t!("computers-session-needs-you")),
+        Status::Error => (Tone::Danger, t!("computers-session-failed")),
+        Status::Idle => (Tone::Neutral, t!("computers-session-idle")),
     }
 }
 
@@ -605,10 +587,6 @@ fn projects_of(envs: &[EnvRow]) -> usize {
         .map(|e| e.project.as_str())
         .collect::<BTreeSet<_>>()
         .len()
-}
-
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// The computer picked in the list.
@@ -637,7 +615,7 @@ const DETAIL_MIN_W: f32 = 320.;
 const SIDE_W: f32 = 320.;
 
 /// What a server is installed with.
-const INSTALL: &str = "curl -fsSL https://arakun.dev/install-server | sh";
+const INSTALL: &str = "curl -fsSL https://arakun.dev/install-server | sh"; // l10n: a shell command
 
 pub struct ServersView {
     state: ServersState,
@@ -672,10 +650,10 @@ impl EventEmitter<ServersEvent> for ServersView {}
 impl ServersView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let link = cx.new(|cx| TextInput::new("https://…", cx).mono().redacted());
-        let clone_url =
-            cx.new(|cx| TextInput::new("https://github.com/owner/repo or owner/repo", cx));
+        let clone_url = cx.new(|cx| TextInput::new(t!("computers-clone-placeholder"), cx));
         let folder = cx.new(|cx| TextInput::new("~/code/app", cx).mono());
-        let cloud_reason = cx.new(|cx| TextInput::new("What would you use it for? (optional)", cx));
+        let cloud_reason =
+            cx.new(|cx| TextInput::new(t!("computers-cloud-reason-placeholder"), cx));
         let on_submit = |cx: &mut Context<Self>,
                          input: &Entity<TextInput>,
                          act: fn(&mut Self, &mut Context<Self>)| {
@@ -971,8 +949,8 @@ impl ServersView {
             .collect();
         let (working, needs) = counts(&here);
         let this_line = match activity(working, needs) {
-            Some(a) => format!("This computer · {a}"),
-            None => "This computer".into(),
+            Some(a) => t!("computers-this-activity", activity = a).to_string(),
+            None => t!("computers-this-computer").to_string(),
         };
         let this_row = self.list_row(
             ("computers-row-this", 0),
@@ -1012,9 +990,9 @@ impl ServersView {
                 Type::Caption,
                 theme::text_faint(),
                 if self.signed_in() {
-                    "None yet. A server signed in to your account shows up here by itself."
+                    t!("computers-servers-empty-signed-in")
                 } else {
-                    "None yet. Add one with its pairing link, or sign in."
+                    t!("computers-servers-empty-signed-out")
                 },
             )
             .px(ui::sp(16.))
@@ -1037,22 +1015,18 @@ impl ServersView {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(ui::text(
-                        Type::Label,
-                        theme::text(),
-                        "Spread new environments",
-                    ))
+                    .child(ui::text(Type::Label, theme::text(), t!("computers-spread")))
                     .child(ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        "The least busy computer that has the project",
+                        t!("computers-spread-note"),
                     )),
             )
             .child(
                 div()
                     .id("computers-spread")
                     .role(gpui::Role::Switch)
-                    .aria_label("Spread new environments")
+                    .aria_label(t!("computers-spread"))
                     .aria_toggled(ui::toggled(spread))
                     .cursor_pointer()
                     .map(ui::focusable)
@@ -1080,9 +1054,9 @@ impl ServersView {
                     .gap(ui::sp(2.))
                     .pb(ui::sp(12.))
                     .overflow_y_scroll()
-                    .child(Self::section("This computer"))
+                    .child(Self::section(&t!("computers-this-computer")))
                     .child(this_row)
-                    .child(Self::section("Your servers"))
+                    .child(Self::section(&t!("computers-section-servers")))
                     .children(rows)
                     .children(empty)
                     .children(account)
@@ -1116,13 +1090,13 @@ impl ServersView {
                     .child(ui::text(
                         Type::Caption,
                         theme::text_subtle(),
-                        "The servers on your account show up here once you sign in.",
+                        t!("computers-signed-out-note"),
                     ))
                     .child(
                         ui::button_with(
                             "computers-sign-in",
                             Some("user"),
-                            "Sign in",
+                            t!("computers-sign-in"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -1130,10 +1104,9 @@ impl ServersView {
                     )
                     .into_any_element(),
             ),
-            YourServers::Failed(why) => Some(note(format!(
-                "Could not ask your account for its servers: {}",
-                crate::redact::text(why)
-            ))),
+            YourServers::Failed(why) => Some(note(
+                t!("computers-servers-failed", why = crate::redact::text(why)).to_string(),
+            )),
             YourServers::Loading | YourServers::Listed(_) => None,
         }
     }
@@ -1152,14 +1125,20 @@ impl ServersView {
                 let mut body =
                     vec![text(access_line(access, now), theme::text_subtle()).into_any_element()];
                 if !access.github {
-                    body.push(text(GITHUB_LINE.into(), theme::text_subtle()).into_any_element());
+                    body.push(
+                        text(
+                            t!("computers-cloud-github-needed").to_string(),
+                            theme::text_subtle(),
+                        )
+                        .into_any_element(),
+                    );
                     body.push(
                         buttons()
                             .child(
                                 ui::button_with(
                                     "computers-cloud-link-github",
                                     Some("github"),
-                                    "Link GitHub",
+                                    t!("computers-cloud-link-github"),
                                     ButtonKind::Outline,
                                     true,
                                 )
@@ -1180,7 +1159,11 @@ impl ServersView {
                             .child(
                                 ui::button(
                                     "computers-cloud-ask",
-                                    if busy { "Asking…" } else { "Ask for access" },
+                                    if busy {
+                                        t!("computers-cloud-asking")
+                                    } else {
+                                        t!("computers-cloud-ask")
+                                    },
                                     ButtonKind::Outline,
                                     !busy,
                                 )
@@ -1197,8 +1180,7 @@ impl ServersView {
             } => {
                 let mut body = vec![
                     text(
-                        "Runs Arakun in the cloud, so sessions keep working with your computer off."
-                            .into(),
+                        t!("computers-cloud-intro").to_string(),
                         theme::text_subtle(),
                     )
                     .into_any_element(),
@@ -1206,7 +1188,11 @@ impl ServersView {
                         .child(
                             ui::button(
                                 "computers-cloud-make",
-                                if busy { "Making…" } else { "New cloud environment" },
+                                if busy {
+                                    t!("computers-cloud-making")
+                                } else {
+                                    t!("computers-cloud-new")
+                                },
                                 ButtonKind::Outline,
                                 !busy,
                             )
@@ -1226,7 +1212,7 @@ impl ServersView {
                 usage,
             } => {
                 let label = m.label.clone();
-                let act = |id: &'static str, name: &'static str, act: crate::cloud::CloudAct| {
+                let act = |id: &'static str, name: SharedString, act: crate::cloud::CloudAct| {
                     let label = label.clone();
                     ui::button(id, name, ButtonKind::Outline, !busy).on_click(cx.listener(
                         move |_, _, _, cx| {
@@ -1243,16 +1229,21 @@ impl ServersView {
                         .flex()
                         .gap(ui::sp(6.))
                         .child(
-                            ui::button("computers-cloud-keep", "Keep", ButtonKind::Ghost, true)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.confirm_cloud_remove = false;
-                                    cx.notify();
-                                })),
+                            ui::button(
+                                "computers-cloud-keep",
+                                t!("computers-keep"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.confirm_cloud_remove = false;
+                                cx.notify();
+                            })),
                         )
                         .child(
                             ui::button(
                                 "computers-cloud-remove-yes",
-                                "Remove",
+                                t!("computers-remove"),
                                 ButtonKind::Danger,
                                 !busy,
                             )
@@ -1268,12 +1259,17 @@ impl ServersView {
                         )
                         .into_any_element()
                 } else {
-                    ui::button("computers-cloud-remove", "Remove", ButtonKind::Ghost, !busy)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.confirm_cloud_remove = true;
-                            cx.notify();
-                        }))
-                        .into_any_element()
+                    ui::button(
+                        "computers-cloud-remove",
+                        t!("computers-remove"),
+                        ButtonKind::Ghost,
+                        !busy,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.confirm_cloud_remove = true;
+                        cx.notify();
+                    }))
+                    .into_any_element()
                 };
                 let mut body = vec![
                     div()
@@ -1294,7 +1290,7 @@ impl ServersView {
                 if self.confirm_cloud_remove {
                     body.push(
                         text(
-                            "Its files and sessions go with it.".into(),
+                            t!("computers-cloud-remove-note").to_string(),
                             theme::text_subtle(),
                         )
                         .into_any_element(),
@@ -1305,14 +1301,14 @@ impl ServersView {
                         .when(m.running, |d| {
                             d.child(act(
                                 "computers-cloud-sleep",
-                                "Stop",
+                                t!("computers-cloud-stop"),
                                 crate::cloud::CloudAct::Sleep,
                             ))
                         })
                         .when(can_wake(m), |d| {
                             d.child(act(
                                 "computers-cloud-wake",
-                                "Wake",
+                                t!("computers-cloud-wake"),
                                 crate::cloud::CloudAct::Wake,
                             ))
                         })
@@ -1335,7 +1331,7 @@ impl ServersView {
             div()
                 .flex()
                 .flex_col()
-                .child(Self::section("Cloud"))
+                .child(Self::section(&t!("computers-section-cloud")))
                 .child(
                     div()
                         .flex()
@@ -1364,7 +1360,7 @@ impl ServersView {
         &self,
         icon_name: &str,
         name: &str,
-        status: (Tone, &str),
+        status: (Tone, SharedString),
         line: String,
         actions: Option<AnyElement>,
     ) -> gpui::Div {
@@ -1395,7 +1391,7 @@ impl ServersView {
                                 )
                                 .truncate(),
                             )
-                            .child(ui::status_dot(status.1.to_string(), status.0)),
+                            .child(ui::status_dot(status.1, status.0)),
                     )
                     .child(ui::text(Type::Body, theme::text_subtle(), line)),
             )
@@ -1425,32 +1421,32 @@ impl ServersView {
             .border_color(theme::border_subtle())
             .child(cell(
                 ui::stat(
-                    "Working now",
+                    &t!("computers-stat-working"),
                     working.to_string(),
                     if needs > 0 {
-                        format!("{needs} needs you")
+                        t!("computers-activity-needs", needs = needs)
                     } else {
-                        "nothing waits on you".to_string()
+                        t!("computers-stat-nothing-waits")
                     },
                 ),
                 true,
             ))
             .child(cell(
                 ui::stat(
-                    "Environments",
+                    &t!("computers-environments"),
                     envs.len().to_string(),
-                    format!("in {}", plural(projects_of(envs), "project", "projects")),
+                    t!("computers-stat-projects", count = projects_of(envs)),
                 ),
                 false,
             ))
             .child(cell(
                 ui::stat(
-                    "Agents",
+                    &t!("computers-stat-agents"),
                     agents.len().to_string(),
                     if names.is_empty() {
-                        "none signed in".to_string()
+                        t!("computers-stat-no-agents")
                     } else {
-                        names.join(", ")
+                        names.join(", ").into()
                     },
                 ),
                 false,
@@ -1523,7 +1519,13 @@ impl ServersView {
                 body.push(
                     div()
                         .id(("computers-session", ei * 1000 + si))
-                        .map(|d| ui::labelled(d, gpui::Role::Button, format!("Open {}", s.title)))
+                        .map(|d| {
+                            ui::labelled(
+                                d,
+                                gpui::Role::Button,
+                                t!("computers-open-session", title = &s.title),
+                            )
+                        })
                         .flex()
                         .items_center()
                         .gap(ui::sp(8.))
@@ -1580,7 +1582,7 @@ impl ServersView {
                     ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        "No sessions. Start one here from the project.",
+                        t!("computers-env-no-sessions"),
                     )
                     .pl(ui::sp(32.))
                     .pb(ui::sp(6.))
@@ -1591,7 +1593,7 @@ impl ServersView {
                     ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        format!("{} more in the project", env.more),
+                        t!("computers-env-more", count = env.more),
                     )
                     .pl(ui::sp(32.))
                     .pb(ui::sp(6.))
@@ -1605,9 +1607,9 @@ impl ServersView {
                     Type::Caption,
                     theme::text_faint(),
                     if server.is_some() {
-                        "No folders yet. Add a folder to start sessions there."
+                        t!("computers-envs-empty-server")
                     } else {
-                        "No environments yet."
+                        t!("computers-envs-empty")
                     },
                 )
                 .p(ui::sp(12.))
@@ -1623,7 +1625,7 @@ impl ServersView {
                     .flex()
                     .items_baseline()
                     .gap(ui::sp(8.))
-                    .child(ui::heading("Environments"))
+                    .child(ui::heading(t!("computers-environments")))
                     .child(ui::text(
                         Type::Caption,
                         theme::text_faint(),
@@ -1666,14 +1668,15 @@ impl ServersView {
     }
 
     /// The Computer card: what is known of it, and nothing that isn't.
-    fn computer_card(rows: Vec<(&'static str, String)>, agents: &[AgentRow]) -> AnyElement {
+    fn computer_card(rows: Vec<(SharedString, String)>, agents: &[AgentRow]) -> AnyElement {
         let mut lines: Vec<AnyElement> = rows
             .into_iter()
-            .map(|(k, v)| ui::kv(k, v).into_any_element())
+            .map(|(k, v)| ui::kv(&k, v).into_any_element())
             .collect();
         for (i, a) in agents.iter().enumerate() {
+            // The plan's name as the agent's account gives it.
             let plan = if a.plan.is_empty() {
-                "Signed in".to_string()
+                t!("computers-agent-signed-in").to_string()
             } else {
                 a.plan.clone()
             };
@@ -1717,7 +1720,10 @@ impl ServersView {
                     .into_any_element(),
             );
         }
-        Self::side_card("Computer", div().flex().flex_col().children(lines))
+        Self::side_card(
+            &t!("computers-card-computer"),
+            div().flex().flex_col().children(lines),
+        )
     }
 
     /// "Sleep after": how long one task may run on the cloud environment
@@ -1754,7 +1760,11 @@ impl ServersView {
             .flex_col()
             .gap(ui::sp(4.))
             .pt(ui::sp(4.))
-            .child(ui::text(Type::Label, theme::text(), "Sleep after"))
+            .child(ui::text(
+                Type::Label,
+                theme::text(),
+                t!("computers-cloud-sleep-after"),
+            ))
             .child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
@@ -1770,7 +1780,7 @@ impl ServersView {
                 d.child(ui::text(
                     Type::Caption,
                     theme::attention().into(),
-                    NO_LIMIT_LINE,
+                    t!("computers-cloud-no-limit-warning"),
                 ))
             })
             .into_any_element()
@@ -1795,17 +1805,26 @@ impl ServersView {
             .flex_col()
             .gap(ui::sp(4.))
             .py(ui::sp(12.))
-            .child(ui::text(Type::Label, theme::text(), "New environments"))
+            .child(ui::text(
+                Type::Label,
+                theme::text(),
+                t!("computers-new-environments"),
+            ))
             .child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
                 if self.state.balance.spread {
-                    "When they spread, how much this one is wanted."
+                    t!("computers-new-environments-note")
                 } else {
-                    "When they spread, how much this one is wanted. Spreading is off: a new environment is made on the open environment's computer."
+                    t!("computers-new-environments-note-off")
                 },
             ))
-            .child(div().flex().pt(ui::sp(6.)).child(ui::segmented().children(choices)))
+            .child(
+                div()
+                    .flex()
+                    .pt(ui::sp(6.))
+                    .child(ui::segmented().children(choices)),
+            )
             .into_any_element()
     }
 
@@ -1823,7 +1842,7 @@ impl ServersView {
             .border_t_1()
             .border_color(theme::border_subtle())
             .child(
-                ui::switch_row("computers-sign-ins", "Copy MCP sign-ins", on)
+                ui::switch_row("computers-sign-ins", &t!("computers-sign-ins"), on)
                     .px_0()
                     .when(!clear, |d| {
                         d.on_click(cx.listener(move |_, _, _, cx| {
@@ -1844,11 +1863,11 @@ impl ServersView {
         let name = crate::redact::text(&server.name).into_owned();
         let asking = self.confirm_remove.as_deref() == Some(server.id.as_str());
         let what = if server.cloud {
-            "The cloud environment is deleted, with its files and sessions."
+            t!("computers-remove-cloud-note")
         } else if server.via == Via::Account {
-            "It leaves this app and your account. Its sessions stay on it."
+            t!("computers-remove-account-note")
         } else {
-            "It leaves this app. Its sessions stay on it."
+            t!("computers-remove-note")
         };
         let id = server.id.clone();
         let actions = if asking {
@@ -1857,29 +1876,42 @@ impl ServersView {
                 .flex_none()
                 .gap(ui::sp(6.))
                 .child(
-                    ui::button("computers-remove-keep", "Keep", ButtonKind::Ghost, true).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.confirm_remove = None;
-                            cx.notify();
-                        }),
-                    ),
+                    ui::button(
+                        "computers-remove-keep",
+                        t!("computers-keep"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.confirm_remove = None;
+                        cx.notify();
+                    })),
                 )
                 .child(
-                    ui::button("computers-remove-yes", "Remove", ButtonKind::Danger, true)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.confirm_remove = None;
-                            cx.emit(ServersEvent::Remove(id.clone()));
-                        })),
+                    ui::button(
+                        "computers-remove-yes",
+                        t!("computers-remove"),
+                        ButtonKind::Danger,
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.confirm_remove = None;
+                        cx.emit(ServersEvent::Remove(id.clone()));
+                    })),
                 )
         } else {
             div().flex().flex_none().child(
-                ui::button("computers-remove", "Remove", ButtonKind::Danger, true).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.confirm_remove = Some(id.clone());
-                        this.menu = None;
-                        cx.notify();
-                    }),
-                ),
+                ui::button(
+                    "computers-remove",
+                    t!("computers-remove"),
+                    ButtonKind::Danger,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.confirm_remove = Some(id.clone());
+                    this.menu = None;
+                    cx.notify();
+                })),
             )
         };
         div()
@@ -1904,9 +1936,9 @@ impl ServersView {
                             theme::text()
                         },
                         if asking {
-                            format!("Remove {name}?")
+                            t!("computers-remove-ask", name = &name)
                         } else {
-                            format!("Remove {name}")
+                            t!("computers-remove-title", name = &name)
                         },
                     ))
                     .child(ui::text(Type::Caption, theme::text_subtle(), what)),
@@ -1919,14 +1951,14 @@ impl ServersView {
     fn away_notice(server: &ServerRow, now: u64) -> Option<AnyElement> {
         let name = crate::redact::text(&server.name).into_owned();
         let (title, why) = match &server.reach {
-            Reach::Away(why) => (format!("{name} is not answering"), why.clone()),
-            Reach::Refused(why) => (format!("{name} is not connected"), why.clone()),
+            Reach::Away(why) => (t!("computers-away-title", name = &name), why.clone()),
+            Reach::Refused(why) => (t!("computers-refused-title", name = &name), why.clone()),
             Reach::Connecting | Reach::Connected => return None,
         };
         let seen = server
             .seen
             .filter(|t| *t > 0)
-            .map(|t| format!("Last seen {}.", ago(t, now)));
+            .map(|t| t!("computers-away-seen", ago = ago(t, now)));
         let away = matches!(server.reach, Reach::Away(_));
         Some(
             div()
@@ -1960,9 +1992,12 @@ impl ServersView {
                             d.child(ui::text(
                                 Type::Body,
                                 theme::text_subtle(),
-                                "Arakun tries again by itself. If it was turned off, start it on that machine:",
+                                t!("computers-away-start"),
                             ))
-                            .child(div().flex().child(Self::command("computers-away-copy", "arakun-server serve")))
+                            .child(div().flex().child(Self::command(
+                                "computers-away-copy",
+                                "arakun-server serve", // l10n: a shell command
+                            )))
                         }),
                 )
                 .into_any_element(),
@@ -1990,9 +2025,11 @@ impl ServersView {
                     .truncate(),
             )
             .child(
-                ui::icon_button(id, "copy01", 13., "Copy").on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
-                }),
+                ui::icon_button(id, "copy01", 13., t!("computers-copy")).on_click(
+                    move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
+                    },
+                ),
             )
             .into_any_element()
     }
@@ -2007,21 +2044,26 @@ impl ServersView {
         let header = self.header(
             "computer",
             &this.name,
-            (Tone::Success, "Online"),
-            "This computer · where this app runs".into(),
+            (Tone::Success, t!("computers-online")),
+            t!("computers-this-line").to_string(),
             None,
         );
-        let info =
-            Self::computer_card(vec![("Reached", "This app runs here".into())], &this.agents);
+        let info = Self::computer_card(
+            vec![(
+                t!("computers-card-reached"),
+                t!("computers-card-reached-here").to_string(),
+            )],
+            &this.agents,
+        );
         let settings = Self::side_card(
-            "Settings",
+            &t!("computers-card-settings"),
             div().flex().flex_col().child(self.preference_row(None, cx)),
         );
         self.detail(
             header,
             None,
             Some(Self::stats(&sessions, &this.envs, &this.agents)),
-            self.render_envs(None, &this.envs, "a session opens in its project", cx),
+            self.render_envs(None, &this.envs, &t!("computers-envs-note-live"), cx),
             vec![info, settings],
         )
     }
@@ -2042,7 +2084,11 @@ impl ServersView {
                     ui::button_with(
                         "computers-add-folder",
                         Some("folder-add"),
-                        if busy { "Adding…" } else { "Add a folder" },
+                        if busy {
+                            t!("computers-adding")
+                        } else {
+                            t!("computers-add-folder")
+                        },
                         ButtonKind::Outline,
                         !busy,
                     )
@@ -2051,17 +2097,23 @@ impl ServersView {
                     ),
                 )
             })
-            .child(div().relative().child(
-                ui::icon_button("computers-more", "more-horizontal", 14., "More").on_click(
-                    cx.listener(move |this, _, _, cx| {
+            .child(
+                div().relative().child(
+                    ui::icon_button(
+                        "computers-more",
+                        "more-horizontal",
+                        14.,
+                        t!("computers-more"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         this.menu = match this.menu {
                             Some(_) => None,
                             None => Some(more_id.clone()),
                         };
                         cx.notify();
-                    }),
+                    })),
                 ),
-            ))
+            )
             .into_any_element();
         let header = self.header(
             "server",
@@ -2071,27 +2123,37 @@ impl ServersView {
             Some(actions),
         );
         let envs = server_envs(server);
-        let mut rows: Vec<(&'static str, String)> = Vec::new();
+        let mut rows: Vec<(SharedString, String)> = Vec::new();
         rows.push((
-            "Reached",
+            t!("computers-card-reached"),
             match server.via {
-                Via::Account => "Relay · your account".into(),
-                Via::Direct { .. } => format!("Direct · {}", crate::redact::text(&server.origin)),
-                Via::OldRelay => "Relay · pairing link".into(),
+                Via::Account => t!("computers-card-reached-account").to_string(),
+                Via::Direct { .. } => t!(
+                    "computers-card-reached-direct",
+                    origin = crate::redact::text(&server.origin)
+                )
+                .to_string(),
+                Via::OldRelay => t!("computers-card-reached-link").to_string(),
             },
         ));
         if let Some(label) = &server.label {
-            rows.push(("Label", crate::redact::value(&short_label(label))));
+            rows.push((
+                t!("computers-card-label"),
+                crate::redact::value(&short_label(label)),
+            ));
         }
         if !connected && let Some(t) = server.seen.filter(|t| *t > 0) {
-            rows.push(("Last seen", ago(t, now)));
+            rows.push((t!("computers-card-last-seen"), ago(t, now)));
         }
         if server.holds_sign_ins {
-            rows.push(("MCP sign-ins", "A copy from here".into()));
+            rows.push((
+                t!("computers-card-sign-ins"),
+                t!("computers-card-sign-ins-copy").to_string(),
+            ));
         }
         let info = Self::computer_card(rows, &server.agents);
         let settings = Self::side_card(
-            "Settings",
+            &t!("computers-card-settings"),
             div()
                 .flex()
                 .flex_col()
@@ -2115,15 +2177,15 @@ impl ServersView {
             (f, n) => f.or(n),
         };
         let note = if connected {
-            "a session opens in its project"
+            t!("computers-envs-note-live")
         } else {
-            "as it last listed them"
+            t!("computers-envs-note-last")
         };
         self.detail(
             header,
             top,
             connected.then(|| Self::stats(&server.sessions, &envs, &server.agents)),
-            self.render_envs(Some(&server.id), &envs, note, cx),
+            self.render_envs(Some(&server.id), &envs, &note, cx),
             vec![info, settings],
         )
     }
@@ -2178,8 +2240,10 @@ impl ServersView {
         let id = server.id.clone();
         // What there is to copy: the relay label, or the address it is dialed at.
         let copy = match (&server.label, server.via) {
-            (Some(label), _) => Some(("Copy label", label.clone())),
-            (None, Via::Direct { .. }) => Some(("Copy address", server.origin.clone())),
+            (Some(label), _) => Some((t!("computers-copy-label"), label.clone())),
+            (None, Via::Direct { .. }) => {
+                Some((t!("computers-copy-address"), server.origin.clone()))
+            }
             (None, _) => None,
         };
         div()
@@ -2207,7 +2271,10 @@ impl ServersView {
                         ui::menu_item(
                             "computers-menu-remove",
                             "delete02",
-                            format!("Remove {}…", crate::redact::text(&server.name)),
+                            t!(
+                                "computers-menu-remove",
+                                name = crate::redact::text(&server.name)
+                            ),
                             true,
                             true,
                         )
@@ -2233,7 +2300,7 @@ impl ServersView {
                 .child(icon(icon_name, 14.).text_color(theme::text_subtle()))
                 .child(field)
         };
-        let part = |label: &'static str| {
+        let part = |label: SharedString| {
             div().flex().flex_col().gap(ui::sp(8.)).child(ui::text(
                 Type::Label,
                 theme::text_subtle(),
@@ -2258,26 +2325,31 @@ impl ServersView {
                             .flex_col()
                             .flex_1()
                             .gap(ui::sp(2.))
-                            .child(ui::heading(format!(
-                                "A folder on {}",
-                                crate::redact::text(&server.name)
+                            .child(ui::heading(t!(
+                                "computers-add-place-title",
+                                name = crate::redact::text(&server.name)
                             )))
                             .child(ui::text(
                                 Type::Caption,
                                 theme::text_subtle(),
-                                "Sessions start in the folders a server offers. Clone a repository there, or add one it already has.",
+                                t!("computers-add-place-note"),
                             )),
                     )
                     .child(
-                        ui::button("computers-add-place-cancel", "Cancel", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.adding_place = None;
-                                cx.notify();
-                            })),
+                        ui::button(
+                            "computers-add-place-cancel",
+                            t!("computers-cancel"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.adding_place = None;
+                            cx.notify();
+                        })),
                     ),
             )
             .child(
-                part("Clone a repository, with that machine's git and its logins:").child(
+                part(t!("computers-add-place-clone")).child(
                     div()
                         .flex()
                         .items_center()
@@ -2286,7 +2358,11 @@ impl ServersView {
                         .child(
                             ui::button(
                                 "computers-clone",
-                                if busy { "Working…" } else { "Clone" },
+                                if busy {
+                                    t!("computers-cloning")
+                                } else {
+                                    t!("computers-clone")
+                                },
                                 ButtonKind::Primary,
                                 ready,
                             )
@@ -2295,15 +2371,20 @@ impl ServersView {
                 ),
             )
             .child(
-                part("Or add a folder already on it, as a whole path or from ~/:").child(
+                part(t!("computers-add-place-folder")).child(
                     div()
                         .flex()
                         .items_center()
                         .gap(ui::sp(8.))
                         .child(row(self.folder.clone(), "folder01"))
                         .child(
-                            ui::button("computers-add-folder-go", "Add", ButtonKind::Outline, ready)
-                                .on_click(cx.listener(|this, _, _, cx| this.add_folder(cx))),
+                            ui::button(
+                                "computers-add-folder-go",
+                                t!("computers-add"),
+                                ButtonKind::Outline,
+                                ready,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.add_folder(cx))),
                         ),
                 ),
             )
@@ -2311,7 +2392,7 @@ impl ServersView {
                 d.child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
-                    "The server is not connected right now.",
+                    t!("computers-add-place-offline"),
                 ))
             })
             .into_any_element()
@@ -2410,14 +2491,14 @@ impl ServersView {
                 .child(ui::text(
                     Type::Caption,
                     theme::text_subtle(),
-                    "Sign in here with the same GitHub account first.",
+                    t!("computers-own-sign-in-first"),
                 ))
                 .child(
                     div().flex().child(
                         ui::button_with(
                             "computers-sheet-sign-in",
                             Some("user"),
-                            "Sign in",
+                            t!("computers-sign-in"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -2428,7 +2509,7 @@ impl ServersView {
             YourServers::Failed(why) => ui::text(
                 Type::Caption,
                 theme::text_subtle(),
-                format!("Could not ask your account: {}", crate::redact::text(why)),
+                t!("computers-own-failed", why = crate::redact::text(why)),
             )
             .into_any_element(),
             YourServers::Loading | YourServers::Listed(_) => div()
@@ -2439,7 +2520,7 @@ impl ServersView {
                 .child(ui::text(
                     Type::Caption,
                     theme::text_subtle(),
-                    "Waiting for a new server on your account…",
+                    t!("computers-own-waiting"),
                 ))
                 .into_any_element(),
         };
@@ -2453,19 +2534,22 @@ impl ServersView {
             .border_color(theme::border_subtle())
             .child(Self::step(
                 1,
-                "Install Arakun on the server",
+                &t!("computers-own-step-install"),
                 Self::command("computers-copy-install", INSTALL),
             ))
             .child(Self::step(
                 2,
-                "Sign it in with the same GitHub account",
-                Self::command("computers-copy-login", "arakun-server login"),
+                &t!("computers-own-step-login"),
+                Self::command(
+                    "computers-copy-login",
+                    "arakun-server login", // l10n: a shell command
+                ),
             ))
-            .child(Self::step(3, "It shows up here by itself", status))
+            .child(Self::step(3, &t!("computers-own-step-wait"), status))
             .child(ui::text(
                 Type::Caption,
                 theme::text_faint(),
-                "Your MCP sign-ins are not copied to it. Turn that on in its settings.",
+                t!("computers-own-sign-ins"),
             ))
             .into_any_element()
     }
@@ -2482,18 +2566,24 @@ impl ServersView {
             .border_color(theme::border_subtle())
             .child(Self::step(
                 1,
-                "Start the server on that machine, and ask it for a link",
+                &t!("computers-link-step-start"),
                 div()
                     .flex()
                     .flex_col()
                     .gap(ui::sp(6.))
-                    .child(Self::command("computers-copy-serve", "arakun-server serve"))
-                    .child(Self::command("computers-copy-pair", "arakun-server pair"))
+                    .child(Self::command(
+                        "computers-copy-serve",
+                        "arakun-server serve", // l10n: a shell command
+                    ))
+                    .child(Self::command(
+                        "computers-copy-pair",
+                        "arakun-server pair", // l10n: a shell command
+                    ))
                     .into_any_element(),
             ))
             .child(Self::step(
                 2,
-                "Paste the link here. It is good for two minutes, and for one device",
+                &t!("computers-link-step-paste"),
                 div()
                     .flex()
                     .items_center()
@@ -2507,7 +2597,11 @@ impl ServersView {
                     .child(
                         ui::button(
                             "computers-pair",
-                            if pairing { "Pairing…" } else { "Pair" },
+                            if pairing {
+                                t!("computers-pairing")
+                            } else {
+                                t!("computers-pair")
+                            },
                             ButtonKind::Primary,
                             !pairing,
                         )
@@ -2517,10 +2611,15 @@ impl ServersView {
                     // server for as long as the link lasts.
                     .when(pairing, |d| {
                         d.child(
-                            ui::button("computers-pair-cancel", "Cancel", ButtonKind::Ghost, true)
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(ServersEvent::CancelPairing)),
-                                ),
+                            ui::button(
+                                "computers-pair-cancel",
+                                t!("computers-cancel"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(ServersEvent::CancelPairing)),
+                            ),
                         )
                     })
                     .into_any_element(),
@@ -2533,7 +2632,7 @@ impl ServersView {
                     .child(
                         ui::switch_row(
                             "computers-pair-sign-ins",
-                            "Copy my MCP sign-ins there",
+                            &t!("computers-pair-sign-ins"),
                             self.pair_sign_ins,
                         )
                         .px_0()
@@ -2545,7 +2644,7 @@ impl ServersView {
                     .child(ui::text(
                         Type::Caption,
                         theme::text_subtle(),
-                        "Agents there then use the MCP servers you signed in to here, with your tokens. You can change this in its settings.",
+                        t!("computers-pair-sign-ins-note"),
                     )),
             )
             .children(self.state.error.clone().map(|e| {
@@ -2558,7 +2657,7 @@ impl ServersView {
             .child(ui::text(
                 Type::Caption,
                 theme::text_faint(),
-                "A link that starts with http:// is not encrypted: use one only on a network you trust. Agents there use that machine's logins and run in its folders.",
+                t!("computers-link-warning"),
             ))
             .into_any_element()
     }
@@ -2585,15 +2684,12 @@ impl ServersView {
                 cx.listener(|this, _, _, cx| this.close_sheet(cx)),
             )
             .child(
-                ui::modal_panel("computers-sheet", 640., "Add a computer")
+                ui::modal_panel("computers-sheet", 640., t!("computers-add-computer"))
                     // A click inside does not reach the backdrop.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(ui::modal_header(
-                        "Add a computer",
-                        Some(
-                            "Agents run there. You follow them from here and from your phone."
-                                .into(),
-                        ),
+                        t!("computers-add-computer"),
+                        Some(t!("computers-add-computer-note")),
                         ui::close_button("computers-sheet-close")
                             .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
                     ))
@@ -2614,16 +2710,16 @@ impl ServersView {
                                         "computers-way-account",
                                         Sheet::Account,
                                         "server",
-                                        "Your own server",
-                                        "Sign it in with your GitHub account.",
+                                        &t!("computers-way-account"),
+                                        &t!("computers-way-account-note"),
                                         cx,
                                     ))
                                     .child(self.way_card(
                                         "computers-way-link",
                                         Sheet::Link,
                                         "link01",
-                                        "By link",
-                                        "For one on Tailscale or your network.",
+                                        &t!("computers-way-link"),
+                                        &t!("computers-way-link-note"),
                                         cx,
                                     )),
                             )
@@ -2636,8 +2732,13 @@ impl ServersView {
                             .px(ui::sp(16.))
                             .pb(ui::sp(14.))
                             .child(
-                                ui::button("computers-sheet-done", "Done", ButtonKind::Ghost, true)
-                                    .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
+                                ui::button(
+                                    "computers-sheet-done",
+                                    t!("computers-done"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
                             ),
                     ),
             )
@@ -2647,6 +2748,13 @@ impl ServersView {
 
 impl Render for ServersView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.clone_url.update(cx, |i, cx| {
+            i.set_placeholder(t!("computers-clone-placeholder"), cx)
+        });
+        self.cloud_reason.update(cx, |i, cx| {
+            i.set_placeholder(t!("computers-cloud-reason-placeholder"), cx)
+        });
         let online = 1 + self
             .state
             .servers
@@ -2664,21 +2772,22 @@ impl Render for ServersView {
             .border_b_1()
             .border_color(theme::stroke())
             .child(icon("computer", 14.).text_color(theme::text_subtle()))
-            .child(ui::text(Type::Label, theme::content(), "Computers"))
+            .child(ui::text(
+                Type::Label,
+                theme::content(),
+                t!("computers-title"),
+            ))
             .child(ui::text(
                 Type::Label,
                 theme::text_faint(),
-                format!(
-                    "{} · {online} online",
-                    plural(total, "computer", "computers")
-                ),
+                t!("computers-count", count = total, online = online),
             ))
             .child(div().flex_1())
             .child(
                 ui::button_with(
                     "computers-add",
                     Some("add01"),
-                    "Add a computer",
+                    t!("computers-add-computer"),
                     ButtonKind::Outline,
                     true,
                 )
@@ -2943,26 +3052,32 @@ mod tests {
 
     #[test]
     fn a_status_is_a_word_and_only_what_is_live_has_a_color() {
-        assert_eq!(presence(&Reach::Connected), (Tone::Success, "Online"));
-        assert_eq!(presence(&Reach::Connecting), (Tone::Neutral, "Connecting"));
+        assert_eq!(
+            presence(&Reach::Connected),
+            (Tone::Success, "Online".into())
+        );
+        assert_eq!(
+            presence(&Reach::Connecting),
+            (Tone::Neutral, "Connecting".into())
+        );
         // Away is gray, never amber, whatever the reason.
         assert_eq!(
             presence(&Reach::Away(
                 "The server is not at the relay right now.".into()
             )),
-            (Tone::Neutral, "Offline")
+            (Tone::Neutral, "Offline".into())
         );
         assert_eq!(
             presence(&Reach::Refused("Sign in to reconnect.".into())),
-            (Tone::Neutral, "Not connected")
+            (Tone::Neutral, "Not connected".into())
         );
         assert_eq!(
             session_word(Status::NeedsInput),
-            (Tone::Warning, "Needs you")
+            (Tone::Warning, "Needs you".into())
         );
         assert_eq!(session_word(Status::Working).1, "Working");
-        assert_eq!(session_word(Status::Error), (Tone::Danger, "Failed"));
-        assert_eq!(session_word(Status::Idle), (Tone::Neutral, "Idle"));
+        assert_eq!(session_word(Status::Error), (Tone::Danger, "Failed".into()));
+        assert_eq!(session_word(Status::Idle), (Tone::Neutral, "Idle".into()));
     }
 
     #[test]

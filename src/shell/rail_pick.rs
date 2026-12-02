@@ -7,14 +7,14 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, AppContext, Context, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use super::{ContextMenu, MenuTarget, Modal, Shell};
 use crate::git_dialogs::{ConfirmDialog, GitDialogEvent};
 use crate::model::Status;
-use crate::{git, theme, ui};
+use crate::{git, t, theme, ui};
 
 /// The rows from `anchor` to `to`, both included, in the order `order` lists
 /// them. Without the anchor in the list, `to` alone.
@@ -280,7 +280,12 @@ impl Shell {
                 .max_by_key(|s| s.updated)
                 .map_or_else(|| env.name.to_string(), |s| s.title.to_string());
             if let Some(r) = &env.remote {
-                remote.push((r.clone(), format!("{title} (on {})", r.machine)));
+                let line = t!(
+                    "sidebar-delete-remote",
+                    title = title,
+                    machine = r.machine.to_string()
+                );
+                remote.push((r.clone(), line.to_string()));
                 continue;
             }
             targets.push((
@@ -299,10 +304,12 @@ impl Shell {
         let mut details = Vec::new();
         for (_, _, title, dirty) in &targets {
             let text = if *dirty > 0 {
-                format!(
-                    "{title}: {dirty} uncommitted change{} discarded",
-                    plural(*dirty)
+                t!(
+                    "sidebar-delete-dirty",
+                    title = title.clone(),
+                    count = *dirty
                 )
+                .to_string()
             } else {
                 title.clone()
             };
@@ -311,27 +318,16 @@ impl Shell {
         for (_, title) in &remote {
             details.push((muted, title.clone()));
         }
-        let mut body = format!(
-            "This removes the folder{s} of {n} environment{s}. Their branches and commits stay.",
-            s = plural(n)
-        );
-        if !remote.is_empty() {
-            body.push_str(
-                " A server deletes its own, with everything in it, uncommitted changes too.",
-            );
-        }
-        if skipped > 0 {
-            body.push_str(" The main checkout stays.");
-        }
+        let body = delete_body(n, !remote.is_empty(), skipped > 0);
         let work: Vec<(PathBuf, PathBuf)> = targets
             .iter()
             .map(|(r, p, _, _)| (r.clone(), p.clone()))
             .collect();
         let dialog = cx.new(|cx| {
             let mut d = ConfirmDialog::new(
-                format!("Delete {n} environment{}?", plural(n)),
+                t!("sidebar-delete-title", count = n),
                 body,
-                "Delete",
+                t!("sidebar-delete"),
                 true,
                 move || {
                     // One that fails does not stop the rest.
@@ -441,7 +437,6 @@ impl Shell {
         let picked = self.picked();
         let n = picked.len();
         let (can_archive, can_close, can_delete) = self.pick_allows(&picked);
-        let s = plural(n);
         ui::menu_panel("pick-menu", 240.)
             .child(
                 div()
@@ -449,25 +444,29 @@ impl Shell {
                     .py(ui::sp(4.))
                     .text_size(px(ui::TEXT_XS))
                     .text_color(theme::text_faint())
-                    .child(format!("{n} environment{s} selected")),
+                    .child(t!("sidebar-pick-menu-count", count = n)),
             )
             .child(
-                ui::menu_item("pm-archive", "archive02", "Archive", false, can_archive)
-                    .tooltip(ui::tip(
-                        "Hide their sessions and resolve their pull requests' review threads",
-                    ))
-                    .when(can_archive, |d| {
-                        d.on_click(cx.listener(|this, _, _, cx| {
-                            this.menu = None;
-                            this.archive_picked(cx);
-                        }))
-                    }),
+                ui::menu_item(
+                    "pm-archive",
+                    "archive02",
+                    t!("sidebar-pick-archive"),
+                    false,
+                    can_archive,
+                )
+                .tooltip(ui::tip_text(t!("sidebar-pick-archive-tip")))
+                .when(can_archive, |d| {
+                    d.on_click(cx.listener(|this, _, _, cx| {
+                        this.menu = None;
+                        this.archive_picked(cx);
+                    }))
+                }),
             )
             .child(
                 ui::menu_item(
                     "pm-close",
                     "cancel-circle",
-                    "Close sessions",
+                    t!("sidebar-pick-close"),
                     false,
                     can_close,
                 )
@@ -483,7 +482,7 @@ impl Shell {
                 ui::menu_item(
                     "pm-delete",
                     "delete02",
-                    format!("Delete {n} environment{s}…"),
+                    t!("sidebar-pick-delete", count = n),
                     true,
                     can_delete,
                 )
@@ -504,13 +503,13 @@ impl Shell {
         }
         let n = picked.len();
         let (can_archive, can_close, can_delete) = self.pick_allows(&picked);
-        let action = |id: &'static str, icon_name: &'static str, tip: &'static str, on: bool| {
+        let action = |id: &'static str, icon_name: &'static str, tip: SharedString, on: bool| {
             // gpui has no disabled state to give screen readers: without a
             // click handler the button offers no action, and this says why.
             ui::icon_button(id, icon_name, 14., tip).when(!on, |d| {
                 d.opacity(0.4)
                     .cursor_default()
-                    .aria_description("Not available for the selected environments")
+                    .aria_description(t!("sidebar-pick-unavailable"))
             })
         };
         Some(
@@ -531,13 +530,13 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(format!("{n} selected")),
+                        .child(t!("sidebar-pick-count", count = n)),
                 )
                 .child(
                     action(
                         "pick-archive",
                         "archive02",
-                        "Archive: hide their sessions and resolve their review threads",
+                        t!("sidebar-pick-archive-button"),
                         can_archive,
                     )
                     .when(can_archive, |d| {
@@ -548,7 +547,7 @@ impl Shell {
                     action(
                         "pick-close",
                         "cancel-circle",
-                        "Close their sessions; the environments stay",
+                        t!("sidebar-pick-close-button"),
                         can_close,
                     )
                     .when(can_close, |d| {
@@ -559,7 +558,7 @@ impl Shell {
                     action(
                         "pick-delete",
                         "delete02",
-                        "Delete the environments…",
+                        t!("sidebar-pick-delete-button"),
                         can_delete,
                     )
                     .when(can_delete, |d| {
@@ -569,7 +568,7 @@ impl Shell {
                     }),
                 )
                 .child(
-                    ui::icon_button("pick-clear", "cancel01", 14., "Clear the selection (Esc)")
+                    ui::icon_button("pick-clear", "cancel01", 14., t!("sidebar-pick-clear"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.drop_pick();
                             cx.notify();
@@ -580,8 +579,16 @@ impl Shell {
     }
 }
 
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
+/// The delete dialog's text for `n` environments, some on a server
+/// (`remote`), and with the main checkout picked and left out (`checkout`).
+fn delete_body(n: usize, remote: bool, checkout: bool) -> SharedString {
+    let yes = |b: bool| if b { "yes" } else { "no" };
+    t!(
+        "sidebar-delete-body",
+        count = n,
+        remote = yes(remote),
+        checkout = yes(checkout)
+    )
 }
 
 #[cfg(test)]
@@ -590,6 +597,20 @@ mod tests {
 
     fn paths(names: &[&str]) -> Vec<PathBuf> {
         names.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn the_delete_dialog_says_what_goes_and_what_stays() {
+        assert_eq!(
+            delete_body(1, false, false),
+            "This removes the folder of 1 environment. Their branches and commits stay."
+        );
+        assert_eq!(
+            delete_body(3, true, true),
+            "This removes the folders of 3 environments. Their branches and commits stay. \
+             A server deletes its own, with everything in it, uncommitted changes too. \
+             The main checkout stays."
+        );
     }
 
     #[test]

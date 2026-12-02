@@ -38,7 +38,7 @@ use crate::github::pr::{self, Draft, FileDiff, ItemKind, ItemRef, MergeMethod, V
 use crate::github::queue::{Details, Entry};
 use crate::github::{GitHub, Problem};
 use crate::input::{InputEvent, TextInput};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, Type, Typography as _};
 
 /// Under this width the sheet covers the whole tab.
@@ -2777,7 +2777,7 @@ impl Render for GitHubView {
             .flex()
             .size_full()
             .overflow_hidden()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .ty(Type::Body)
             .text_color(theme::text())
             .child(measure);

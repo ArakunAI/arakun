@@ -23,7 +23,7 @@ static STATE: AtomicU8 = AtomicU8::new(0);
 pub fn on() -> bool {
     match STATE.load(Ordering::Relaxed) {
         0 => {
-            let on = std::env::var("ARAKUN_REDACTED").is_ok_and(|v| v == "1")
+            let on = crate::env_flag::on("ARAKUN_REDACTED")
                 || crate::settings::read(|s| s.privacy.redacted);
             STATE.store(if on { 2 } else { 1 }, Ordering::Relaxed);
             on

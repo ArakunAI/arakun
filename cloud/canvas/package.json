@@ -1,0 +1,36 @@
+{
+  "name": "arakun-canvas",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "Arakun's canvas backend: a Worker that keeps the design canvases of the Canvas tab, with a Durable Object per canvas, D1 and R2.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8790",
+    "deploy": "wrangler deploy --env production",
+    "db:migrate": "wrangler d1 migrations apply arakun-canvas-db-dev --local",
+    "db:generate": "drizzle-kit generate",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "check": "biome check . && tsc --noEmit"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@cloudflare/workers-types": "^5.20261121.1",
+    "@types/node": "^26.6.11",
+    "drizzle-kit": "0.31.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1",
+    "wrangler": "4.167.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
+  }
+}

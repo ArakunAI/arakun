@@ -277,7 +277,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     bound(
         TABS,
         "Split right / down (again for a third pane, then to unsplit)",
-        NOT_TERMINAL,
+        // the Canvas tab duplicates frames with Ctrl+D, as design tools do
+        "Shell && !Terminal && !Canvas",
         &["ctrl-d", "ctrl-shift-d"],
         &[act!(shell::SplitRight), act!(shell::SplitDown)],
     ),
@@ -724,7 +725,7 @@ mod tests {
         if doc[start..end] == want {
             return;
         }
-        if std::env::var_os("ARAKUN_BLESS").is_some() {
+        if crate::env_flag::on("ARAKUN_BLESS") {
             std::fs::write(&path, format!("{}{want}{}", &doc[..start], &doc[end..])).unwrap();
             return;
         }

@@ -1,0 +1,58 @@
+# `lienzo`: renders the HTML/CSS dialect of the design canvas's frames without a
+# browser. The app takes it only with the `canvas` feature (src/canvas). A workspace
+# member, but not a default one: plain `cargo build` and
+# `cargo test` leave it out, so name it with `-p lienzo`.
+[package]
+name = "lienzo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+description = "Renders the HTML/CSS dialect of Arakun's design canvas without a browser"
+
+[dependencies]
+# HTML parsing and selector matching (html5ever + Servo's selectors)
+scraper = "0.24"
+ego-tree = "0.10"
+# layout: block, flex and grid (the version GPUI uses)
+taffy = "0.15"
+# text shaping and rasterization (the version GPUI uses)
+cosmic-text = "0.19"
+# painting
+tiny-skia = "0.11.4"
+image = { workspace = true, features = ["jpeg", "webp", "gif"] }
+# animated GIF frame counts (the decoder image uses)
+gif = "0.14"
+anyhow.workspace = true
+# font outlines: the scaler Chrome uses for web fonts (Fontations)
+skrifa = "0.49"
+# shaping: the Rust port of HarfBuzz
+harfrust = "0.15"
+# parallel tile raster
+rayon = "1.11"
+# PNG output: deflate strips in parallel
+flate2 = "1.1"
+crc32fast = "1.5"
+# WOFF2 web fonts
+wuff = "0.2"
+# fast hashing for hot style maps
+rustc-hash = "2"
+# images and web fonts that frames link to, over kept-alive connections
+ureq.workspace = true
+
+[[bin]]
+name = "lienzo"
+path = "src/main.rs"
+
+# Much of the engine ports Skia and Blink code, and keeps its shape so a reader can
+# compare it line by line with the original: index loops, long argument lists, field
+# by field setup and the types as they are.
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+needless_range_loop = "allow"
+field_reassign_with_default = "allow"
+# `!(a < b)` and a max then a min send NaN where Chrome's code sends it; partial_cmp
+# and clamp do not (clamp also panics when the bounds cross).
+neg_cmp_op_on_partial_ord = "allow"
+manual_clamp = "allow"

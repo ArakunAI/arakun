@@ -36,7 +36,7 @@ impl Demo {
         let mut demo = Demo {
             tabs: Vec::new(),
             active: 0,
-            dock: std::env::var_os("ARAKUN_TERM_DOCK").is_some(),
+            dock: arakun_core::env_flag::on("ARAKUN_TERM_DOCK"),
             focus: cx.focus_handle(),
         };
         demo.add_tab(window, cx);

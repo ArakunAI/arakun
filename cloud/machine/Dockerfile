@@ -8,7 +8,8 @@
 # Two users. `arakun` runs the server and holds its sign-in and relay key.
 # `agent` runs the agents: the server starts an adapter through
 # /opt/arakun/bin/claude-acp or codex-acp, which may only become `agent`, with
-# no capabilities, and only to run an adapter or an agent's CLI. Both are in the group `work`,
+# no capabilities, and only to run an adapter, an agent's CLI or a terminal
+# (/opt/arakun/bin/terminal), so what a terminal makes is the agents'. Both are in the group `work`,
 # which owns /work, where sessions start.
 #
 # The release binary, not a build from source: deploys happen on a release
@@ -27,7 +28,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # openssl checks the release's signature; sudo and setpriv (util-linux) start
 # the agents as their own user.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssl ripgrep sudo util-linux procps \
+      ca-certificates curl git openssl procps ripgrep sudo util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 # What agents reach for while they work. `agent` is not root and cannot add
@@ -35,8 +36,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # into a venv (`python3 -m venv`): Debian refuses system-wide installs. No `gh`:
 # api.github.com gets no token from the Worker yet (cloud/README.md, GitHub).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential pkg-config python3 python3-pip python3-venv \
-      jq unzip zip xz-utils less file openssh-client \
+      build-essential file jq less openssh-client pkg-config \
+      python3 python3-pip python3-venv unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system work \
@@ -45,9 +46,12 @@ RUN groupadd --system work \
     && install -d -o agent -g work -m 2775 /work
 
 # Fails the build unless the signature was checked: the installer only warns
-# when it has no way to.
+# when it has no way to. pipefail, so a failed install is not hidden by `tee`.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY tools/install-release.sh /tmp/install-release.sh
-RUN HOME=/tmp/install sh /tmp/install-release.sh --server --no-tools ${ARAKUN_VERSION:+--version "$ARAKUN_VERSION"} | tee /tmp/install.log \
+RUN HOME=/tmp/install sh /tmp/install-release.sh --server --no-tools \
+      ${ARAKUN_VERSION:+--version "$ARAKUN_VERSION"} \
+      | tee /tmp/install.log \
     && grep -q "SHA256SUMS is signed with Arakun's" /tmp/install.log \
     && install -m 755 /tmp/install/.local/bin/arakun-server /usr/local/bin/arakun-server \
     && rm -rf /tmp/install /tmp/install.log /tmp/install-release.sh \
@@ -60,6 +64,8 @@ RUN HOME=/tmp/install sh /tmp/install-release.sh --server --no-tools ${ARAKUN_VE
 # of the two (glibc, musl) that runs here: `claude` on the PATH starts it as
 # `agent`, for the owner's sign-in.
 COPY core/src/agent/launch.rs /tmp/launch.rs
+# The packages carry the version launch.rs pins.
+# hadolint ignore=DL3016
 RUN package=$(sed -n 's/^pub const CLAUDE_ACP_PACKAGE: &str = "\(.*\)";$/\1/p' /tmp/launch.rs) \
     && test -n "$package" \
     && npm install --prefix /opt/arakun/agent --include=optional --no-audit --no-fund --loglevel=error "$package" \
@@ -75,14 +81,15 @@ RUN package=$(sed -n 's/^pub const CLAUDE_ACP_PACKAGE: &str = "\(.*\)";$/\1/p' /
     && /opt/arakun/codex/node_modules/.bin/codex --version \
     && rm /tmp/launch.rs
 
-# machine/run under the four names it answers to: the adapters for the server,
-# the CLIs on the PATH for the owner's sign-in.
+# machine/run under the five names it answers to: the adapters and the
+# terminals for the server, the CLIs on the PATH for the owner's sign-in.
 COPY cloud/machine/entrypoint.sh cloud/machine/run cloud/machine/as-agent cloud/machine/model-env /opt/arakun/bin/
 COPY cloud/machine/sudoers /etc/sudoers.d/arakun
 RUN chown root:root /opt/arakun/bin/* /etc/sudoers.d/arakun \
     && chmod 755 /opt/arakun/bin/* \
     && ln -s run /opt/arakun/bin/claude-acp \
     && ln -s run /opt/arakun/bin/codex-acp \
+    && ln -s run /opt/arakun/bin/terminal \
     && ln -s /opt/arakun/bin/run /usr/local/bin/claude \
     && ln -s /opt/arakun/bin/run /usr/local/bin/codex \
     && chmod 440 /etc/sudoers.d/arakun \

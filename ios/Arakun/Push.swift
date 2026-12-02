@@ -26,6 +26,9 @@ enum PushSetup {
     /// Whether the person turned notifications on here. No secret, so
     /// UserDefaults; the keys stay in the Keychain.
     static let wantedKey = "arakun.notify"
+    /// Whether the inbox's offer to turn them on was put away, as the phone
+    /// page keeps it.
+    static let hideOfferKey = "arakun.hideNotify"
 }
 
 /// What the system says about notifications for Arakun. Asked off the main
@@ -82,12 +85,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return onScreen ? [] : [.banner, .list, .sound]
     }
 
-    /// A tap opens the session the notice is about.
+    /// A tap opens the session the notice is about; a button answers it.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              let session = response.notification.request.content.userInfo["session"] as? String
-        else { return }
-        await MainActor.run { self.model.tapped(session: session) }
+        guard let session = response.notification.request.content.userInfo["session"] as? String else { return }
+        switch response.actionIdentifier {
+        case UNNotificationDefaultActionIdentifier:
+            await MainActor.run { self.model.tapped(session: session) }
+        case UNNotificationDismissActionIdentifier:
+            break
+        default:
+            let model = await MainActor.run { self.model }
+            await NoticeAnswers.answer(response, session: session, model: model)
+        }
     }
 }

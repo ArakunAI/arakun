@@ -27,7 +27,7 @@ use super::chart::{self, Diagram};
 use super::search::{self, Find};
 use super::selection::{Chip, Seg, SelText, TextMap};
 use crate::highlight::{self, LineSpans};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
 /// Padding around inline code, as text so the chip wraps with its words. A
@@ -1353,11 +1353,11 @@ impl Ctx<'_> {
         let mut runs = Vec::with_capacity(inline.spans.len());
         let mut links: Vec<(Range<usize>, SharedString)> = Vec::new();
         for span in &inline.spans {
-            let mut f = font(if span.style.code {
-                theme::FONT_MONO
+            let mut f = if span.style.code {
+                font(theme::FONT_MONO)
             } else {
-                theme::FONT_SANS
-            });
+                theme::sans()
+            };
             f.weight = if span.style.bold {
                 FontWeight::SEMIBOLD
             } else {
@@ -1926,7 +1926,7 @@ fn lay_out(id: ElementId, blocks: &[Block], st: MdStyle, ctx: Ctx) -> AnyElement
         .text_size(px(st.size))
         .line_height(px(st.line_height))
         .text_color(st.color)
-        .font_family(theme::FONT_SANS)
+        .font_sans()
         .children(ctx.blocks(blocks, st))
         .into_any_element()
 }

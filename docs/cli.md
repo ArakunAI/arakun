@@ -78,7 +78,9 @@ Usage:
   arakun --version             print the version (needs no running Arakun)
   arakun <dir> | add [dir]     add a project (or switch to it) and show it;
                                starts Arakun when it is not running
-  arakun browse [-s] <url>     open a browser tab (a path opens as file://)
+  arakun browse [-s | -b] <url>
+                               open a browser tab (a path opens as file://); -b
+                               adds it without switching to it
   arakun open [-s] <file[:N]>  open a file tab, at line N
   arakun palette               bring the window up with Ctrl+K open (bind it to
                                a global key, such as Super+K)
@@ -225,8 +227,8 @@ Usage:
   arakun mem …                 memory agents keep across sessions: save, search,
                                get, context, list, forget (arakun mem help)
   arakun artifact …            artifacts (HTML pages in artifacts/): list,
-                               check, url, export, docs, example (arakun
-                               artifact help)
+                               check, url, export, share, shares, unshare, docs,
+                               example (arakun artifact help)
   arakun peer-review <goal>    use one review paired in Teams for this
                                environment and print the team's recommendation
   arakun github draft <owner/repo>#<n> --verdict <v> --body-file <file|->

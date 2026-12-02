@@ -19,7 +19,8 @@
 #
 # Browser tabs also need the CEF runtime in ${XDG_DATA_HOME:-~/.local/share}/arakun/cef.
 # When it is missing and an unpacked CEF distribution is around, tools/install-cef.sh
-# runs first (it also provides the build-time SDK). --no-browser builds without CEF.
+# runs first (it also provides the build-time SDK). --no-browser builds without CEF,
+# with the other parts a release has (the `shipped` feature).
 set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -63,7 +64,7 @@ if [ "$(uname)" = Darwin ]; then
   [ $debug = 1 ] && profile=debug
   flags=
   [ $debug = 1 ] || flags="--profile $profile"
-  [ $browser = 1 ] || flags="$flags --no-default-features"
+  [ $browser = 1 ] || flags="$flags --no-default-features --features shipped"
   # shellcheck disable=SC2086
   cargo build $flags $features
 
@@ -72,7 +73,11 @@ if [ "$(uname)" = Darwin ]; then
   set --
   [ $debug = 1 ] || set -- --strip
   if [ $browser = 1 ]; then
-    framework=$(ls -d .cef-sdk/*/cef_macos_*/"Chromium Embedded Framework.framework" 2>/dev/null | tail -1)
+    # The glob sorts like `ls`, so the last match is the newest CEF.
+    framework=
+    for f in .cef-sdk/*/cef_macos_*/"Chromium Embedded Framework.framework"; do
+      [ -e "$f" ] && framework=$f
+    done
     [ -n "$framework" ] || { echo "install: the build left no CEF framework in .cef-sdk" >&2; exit 1; }
     set -- "$@" --framework "$framework"
   fi
@@ -142,7 +147,7 @@ if [ $browser = 1 ]; then
   if [ $debug = 1 ]; then cargo build $features; else cargo build --profile $profile $features; fi
 else
   # shellcheck disable=SC2086
-  if [ $debug = 1 ]; then cargo build --no-default-features $features; else cargo build --profile $profile --no-default-features $features; fi
+  if [ $debug = 1 ]; then cargo build --no-default-features --features shipped $features; else cargo build --profile $profile --no-default-features --features shipped $features; fi
 fi
 
 # The dev profile's binary lives in target/debug.

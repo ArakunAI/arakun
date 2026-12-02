@@ -1,5 +1,8 @@
 package com.arakun.android.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,18 +22,25 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
@@ -39,6 +49,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.arakun.android.AppModel
 import com.arakun.android.R
 import com.arakun.kit.Machine
+import com.arakun.kit.SharedArtifact
 import kotlinx.coroutines.delay
 
 /** The account's computers: pick one to open its inbox. */
@@ -53,6 +64,8 @@ fun MachinesScreen(model: AppModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Shares change only when someone shares or stops: once each time the screen comes back is enough.
+            model.loadShares()
             while (true) {
                 delay(15_000)
                 model.loadAccount()
@@ -126,6 +139,9 @@ fun MachinesScreen(model: AppModel) {
                     }
                 }
             }
+            if (blocked == null && model.shares.isNotEmpty()) {
+                item(key = "shares") { SharedArtifacts(model, now) }
+            }
         }
     }
 
@@ -159,6 +175,97 @@ private fun MachineRow(m: Machine, now: Long, onClick: () -> Unit) {
             Text(seen, style = Type.caption, color = c.textMuted)
         }
     }
+}
+
+/**
+ * The artifacts the account shared by link: open one, send its link, or stop
+ * sharing it. Shown only once there is one; sharing happens in Arakun on the
+ * computer, where the artifact is.
+ */
+@Composable
+private fun SharedArtifacts(model: AppModel, now: Long) {
+    val c = Palette.current
+    var stopping by remember { mutableStateOf<SharedArtifact?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Eyebrow("Shared artifacts")
+        Column(Modifier.fillMaxWidth().card()) {
+            model.shares.forEachIndexed { i, share ->
+                if (i > 0) Box(Modifier.padding(start = 48.dp).fillMaxWidth().height(1.dp).background(c.line))
+                ShareRow(share, now) { stopping = share }
+            }
+        }
+        Text(
+            "Anyone with a link can open its artifact. Share one from the Artifacts tab in Arakun on your computer.",
+            style = Type.small,
+            color = c.textFaint,
+        )
+    }
+    stopping?.let { share ->
+        AlertDialog(
+            onDismissRequest = { stopping = null },
+            title = { Text("Stop sharing “${share.title}”?", style = geist(18f, FontWeight.SemiBold)) },
+            text = { Text("Its link stops working for everyone who has it.", style = Type.callout, color = c.textMuted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    stopping = null
+                    model.stopSharing(share)
+                }) { Text("Stop sharing", color = c.failure, style = geist(15f, FontWeight.Medium)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { stopping = null }) { Text("Cancel", color = c.textMuted, style = geist(15f, FontWeight.Medium)) }
+            },
+            containerColor = c.raised,
+        )
+    }
+}
+
+@Composable
+private fun ShareRow(share: SharedArtifact, now: Long, onStop: () -> Unit) {
+    val c = Palette.current
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            BrandIcon(R.drawable.ic_file01, 20.dp, c.textMuted)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(share.title, style = geist(16f, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shareLine(share, now), style = Type.small, color = c.textMuted)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A link that is not https opens nowhere: only Stop sharing is left.
+            share.link?.let { link ->
+                OutlineButton("Open", { openLink(context, link) }, Modifier.semantics { contentDescription = "Open ${share.title}" })
+                OutlineButton("Send link", { sendLink(context, share.title, link) }, Modifier.semantics { contentDescription = "Send the link to ${share.title}" })
+            }
+            OutlineButton("Stop sharing", onStop, Modifier.semantics { contentDescription = "Stop sharing ${share.title}" }, tone = c.failure)
+        }
+    }
+}
+
+/** "Shared 2h ago · 1.5 MB", as the phone page says it. */
+internal fun shareLine(share: SharedArtifact, now: Long): String {
+    val ago = shortAgo(share.createdAt * 1000, now)
+    val shared = when {
+        share.createdAt <= 0 -> "Shared"
+        ago == "now" -> "Shared just now"
+        else -> "Shared $ago ago"
+    }
+    return "$shared · ${share.sizeText}"
+}
+
+/** The artifact is a page of its own on another host, so the browser shows it. */
+private fun openLink(context: Context, link: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+}
+
+/** Hands the link to another app with the share sheet. */
+private fun sendLink(context: Context, title: String, link: String) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, link)
+        .putExtra(Intent.EXTRA_SUBJECT, title)
+        .putExtra(Intent.EXTRA_TITLE, title)
+    runCatching { context.startActivity(Intent.createChooser(send, null)) }
 }
 
 /** What went wrong, in the failure color, with its icon. */

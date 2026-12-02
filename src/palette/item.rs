@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use gpui::SharedString;
 
 use super::clip::ErrorText;
+use crate::t;
 use crate::ui::Tint;
 
 /// Where Enter takes a row. Everything the old switcher reached is here.
@@ -40,7 +41,6 @@ pub enum Target {
     MaximizeWindow,
     ToggleFullScreen,
     Quit,
-    Account,
     Settings,
     SendFeedback,
     #[cfg(feature = "coderlabs")]
@@ -48,8 +48,11 @@ pub enum Target {
     Runs,
     Branches,
     GitHub,
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     Canvas,
+    /// The Canvas tab, asking for a folder to open in it.
+    #[cfg(feature = "canvas")]
+    CanvasOpen,
     /// A branch of the visible project, shown in the Branches tab.
     Branch(String),
     /// A CoderSpace task, by id.
@@ -72,6 +75,8 @@ pub enum Target {
         line: Option<u32>,
     },
     Url(String),
+    /// A shell command, run in a new terminal of the active environment.
+    Shell(String),
     Setting(Setting),
     /// A row of Settings that isn't a switch: the dialog opens on it.
     OpenSetting(crate::settings_registry::Id),
@@ -150,17 +155,18 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Tab::All => "All",
-            Tab::Sessions => "Sessions",
-            Tab::GitHub => "GitHub",
-            Tab::Files => "Files",
-            Tab::Commands => "Commands",
-            Tab::Memory => "Memory",
-            Tab::Settings => "Settings",
-            Tab::People => "People",
-            Tab::Views => "Views",
+            Tab::All => t!("palette-tab-all"),
+            Tab::Sessions => t!("palette-tab-sessions"),
+            // A product name: stays as it is.
+            Tab::GitHub => "GitHub".into(),
+            Tab::Files => t!("palette-tab-files"),
+            Tab::Commands => t!("palette-tab-commands"),
+            Tab::Memory => t!("palette-tab-memory"),
+            Tab::Settings => t!("palette-tab-settings"),
+            Tab::People => t!("palette-tab-people"),
+            Tab::Views => t!("palette-tab-views"),
         }
     }
 

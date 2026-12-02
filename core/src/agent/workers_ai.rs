@@ -1924,7 +1924,7 @@ pub fn keep_warm(on: bool) {
 }
 
 fn keep_warm_on() -> bool {
-    KEEP_WARM.load(Ordering::SeqCst) && std::env::var("ARAKUN_KEEP_WARM").map_or(true, |v| v != "0")
+    KEEP_WARM.load(Ordering::SeqCst) && !crate::env_flag::off("ARAKUN_KEEP_WARM")
 }
 
 /// The model that reads attached photos: the ones the session runs on are

@@ -6,6 +6,7 @@ use gpui::{AnyElement, Context, IntoElement, MouseButton, Window, canvas, div, p
 
 use super::*;
 use crate::model::{MAX_PANES, Split, SplitDir};
+use crate::t;
 
 impl Shell {
     /// Registers the pane and tab actions, and the divider drag, on the window root.
@@ -170,7 +171,7 @@ impl Shell {
             #[cfg(feature = "team")]
             TabKind::Team => self.team_view.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Teams => self.teams_view.update(cx, |v, cx| v.focus(window, cx)),
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             TabKind::Canvas => self.canvas_view.update(cx, |v, cx| v.focus(window, cx)),
             kind => self.views.focus(kind, window, cx),
         }
@@ -412,7 +413,7 @@ impl Shell {
                             .bg(theme::background().opacity(0.4))
                             .text_size(px(ui::TEXT_MD))
                             .text_color(theme::text_subtle())
-                            .child("Drop to open beside")
+                            .child(t!("panes-drop-beside"))
                             .drag_over::<crate::zoom::DraggedImage>(|s, _, _, _| {
                                 s.bg(theme::active().opacity(0.12))
                                     .border_color(theme::active().opacity(0.55))
@@ -607,11 +608,14 @@ impl Shell {
             TabKind::Branches => self.open_branches_tab(window, cx),
             TabKind::GitHub => self.open_github_tab(window, cx),
             TabKind::Memory => self.open_memory_tab(window, cx),
+            #[cfg(feature = "cloudflare")]
             TabKind::Cloudflare => self.open_cloudflare_tab(window, cx),
+            #[cfg(feature = "posthog")]
             TabKind::PostHog => self.open_posthog_tab(window, cx),
             TabKind::Linear => self.open_linear_tab(window, cx),
             TabKind::Doop => self.open_doop_tab(window, cx),
             TabKind::Usage => self.open_usage_tab(window, cx),
+            #[cfg(feature = "gallery")]
             TabKind::Gallery => self.open_gallery_tab(window, cx),
             TabKind::Artifacts => self.open_artifacts_tab(window, cx),
             TabKind::Marketplace => self.open_extensions_tab(window, cx),
@@ -844,9 +848,9 @@ impl Shell {
                         "tm-pin",
                         if pinned { "pin-off" } else { "pin" },
                         if pinned {
-                            "Unpin from the title bar"
+                            t!("panes-unpin")
                         } else {
-                            "Pin to the title bar"
+                            t!("panes-pin")
                         },
                         false,
                         true,
@@ -865,110 +869,119 @@ impl Shell {
                 )
                 .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()));
         }
-        panel =
-            panel
+        panel = panel
+            .child(
+                ui::menu_item(
+                    "tm-right",
+                    "layout-two-column",
+                    t!("panes-open-right"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.menu = None;
+                    this.split_with(Some(index), SplitDir::Right, window, cx)
+                })),
+            )
+            .child(
+                ui::menu_item(
+                    "tm-down",
+                    "layout-two-row",
+                    t!("panes-open-below"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.menu = None;
+                    this.split_with(Some(index), SplitDir::Down, window, cx)
+                })),
+            )
+            .when(split_open, |d| {
+                let icon = match self.strip.split.as_ref().map(|s| s.dir) {
+                    Some(SplitDir::Down) => "arrow-data-transfer-vertical",
+                    _ => "arrow-data-transfer-horizontal",
+                };
+                d.child(
+                    ui::menu_item("tm-swap", icon, t!("panes-swap"), false, true).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.menu = None;
+                            this.swap_panes(cx)
+                        }),
+                    ),
+                )
                 .child(
-                    ui::menu_item(
-                        "tm-right",
-                        "layout-two-column",
-                        "Open to the right",
-                        false,
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    ui::menu_item("tm-unsplit", "square", t!("panes-close-split"), false, true)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.menu = None;
+                            this.close_split(cx)
+                        })),
+                )
+            })
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(
+                ui::menu_item("tm-new", "add01", t!("panes-new-session"), false, true).on_click(
+                    cx.listener(|this, _, window, cx| {
                         this.menu = None;
-                        this.split_with(Some(index), SplitDir::Right, window, cx)
-                    })),
-                )
-                .child(
-                    ui::menu_item("tm-down", "layout-two-row", "Open below", false, true).on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            this.menu = None;
-                            this.split_with(Some(index), SplitDir::Down, window, cx)
-                        }),
-                    ),
-                )
-                .when(split_open, |d| {
-                    let icon = match self.strip.split.as_ref().map(|s| s.dir) {
-                        Some(SplitDir::Down) => "arrow-data-transfer-vertical",
-                        _ => "arrow-data-transfer-horizontal",
-                    };
-                    d.child(
-                        ui::menu_item("tm-swap", icon, "Swap sides", false, true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.menu = None;
-                                this.swap_panes(cx)
-                            }),
-                        ),
-                    )
-                    .child(
-                        ui::menu_item("tm-unsplit", "square", "Close split", false, true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.menu = None;
-                                this.close_split(cx)
-                            }),
-                        ),
-                    )
-                })
-                .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
-                .child(
-                    ui::menu_item("tm-new", "add01", "New session", false, true).on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.menu = None;
-                            this.new_session(window, cx)
-                        }),
-                    ),
-                )
-                .child(
-                    ui::menu_item("tm-close", "cancel01", "Close tab", false, can_close).when(
-                        can_close,
-                        |d| {
-                            d.on_click(cx.listener(move |this, _, window, cx| {
-                                this.menu = None;
-                                this.close_tab(index, window, cx)
-                            }))
-                        },
-                    ),
-                )
-                .child(
-                    ui::menu_item(
-                        "tm-close-others",
-                        "cancel01",
-                        "Close other tabs",
-                        false,
-                        several,
-                    )
-                    .when(several, |d| {
-                        d.on_click(cx.listener(move |this, _, window, cx| {
-                            this.menu = None;
-                            this.close_tabs(index, |_| true, window, cx)
-                        }))
+                        this.new_session(window, cx)
                     }),
+                ),
+            )
+            .child(
+                ui::menu_item(
+                    "tm-close",
+                    "cancel01",
+                    t!("panes-close-tab"),
+                    false,
+                    can_close,
                 )
-                .child(
-                    ui::menu_item(
-                        "tm-close-right",
-                        "cancel01",
-                        "Close tabs to the right",
-                        false,
-                        any_right,
-                    )
-                    .when(any_right, |d| {
-                        d.on_click(cx.listener(move |this, _, window, cx| {
+                .when(can_close, |d| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
+                        this.menu = None;
+                        this.close_tab(index, window, cx)
+                    }))
+                }),
+            )
+            .child(
+                ui::menu_item(
+                    "tm-close-others",
+                    "cancel01",
+                    t!("panes-close-others"),
+                    false,
+                    several,
+                )
+                .when(several, |d| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
+                        this.menu = None;
+                        this.close_tabs(index, |_| true, window, cx)
+                    }))
+                }),
+            )
+            .child(
+                ui::menu_item(
+                    "tm-close-right",
+                    "cancel01",
+                    t!("panes-close-right"),
+                    false,
+                    any_right,
+                )
+                .when(any_right, |d| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
+                        this.menu = None;
+                        this.close_tabs(index, move |i| i > index, window, cx)
+                    }))
+                }),
+            )
+            .child(
+                ui::menu_item("tm-reopen", "undo", t!("panes-reopen"), false, can_reopen).when(
+                    can_reopen,
+                    |d| {
+                        d.on_click(cx.listener(|this, _, window, cx| {
                             this.menu = None;
-                            this.close_tabs(index, move |i| i > index, window, cx)
+                            this.reopen_closed_tab(window, cx)
                         }))
-                    }),
-                )
-                .child(
-                    ui::menu_item("tm-reopen", "undo", "Reopen closed tab", false, can_reopen)
-                        .when(can_reopen, |d| {
-                            d.on_click(cx.listener(|this, _, window, cx| {
-                                this.menu = None;
-                                this.reopen_closed_tab(window, cx)
-                            }))
-                        }),
-                );
+                    },
+                ),
+            );
         // The session menu acts on the environment on screen.
         if let TabKind::Session { id, .. } = &tab.kind
             && tab.is_in(&self.env().path)

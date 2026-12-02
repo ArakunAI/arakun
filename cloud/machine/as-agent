@@ -1,18 +1,24 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-# Runs an agent's ACP adapter, or its CLI, as `agent`, called as root by
-# machine/run through sudo. The capabilities go before the user changes, bounding set
+# Runs an agent's ACP adapter, its CLI or a terminal as `agent`, called as
+# root by machine/run through sudo, or as `agent` from a terminal already its. The capabilities go before the user changes, bounding set
 # included, so nothing the agent starts can get them back; no_new_privs keeps
 # setuid programs (sudo among them) from raising it again. Group `work` and
 # umask 002 let the server and the agent share the files under /work.
 #
 # The owner's model credentials (model-env) are root's file: they go into the
-# agent's environment here and nowhere else, so the server never holds them.
+# agent's environment here and nowhere else, so the server never has them. Not
+# a terminal's either: the server reads all it prints, so `env` there would
+# hand them over. `claude` and `codex` typed there use the plan sign-in.
 set -eu
 umask 0002
-export HOME=/home/agent USER=agent LOGNAME=agent
+if [ "$(id -u)" != 0 ] && [ "$(id -un)" != agent ]; then
+  echo "as-agent: only root starts the agents' programs" >&2
+  exit 77
+fi
+export HOME=/home/agent USER=agent LOGNAME=agent SHELL=/bin/bash
 model=/run/arakun/model.env
-if [ -r "$model" ]; then
+if [ "${1:-}" != terminal ] && [ -r "$model" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     case $line in
       [A-Z]*=*) export "$line" ;;
@@ -22,8 +28,17 @@ fi
 # Node (the adapters, Codex) keeps a CA list of its own: it must also trust the
 # system's, which has the CA github.com's traffic is ended with (entrypoint.sh).
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
-# The first argument names the program, one of these and nothing else.
+# The first argument names the program, one of these and nothing else. A
+# terminal's is the command after it: the server's shell, or a line it runs.
 case ${1:-} in
+  terminal)
+    [ $# -ge 2 ] || {
+      echo "as-agent: a terminal needs a command" >&2
+      exit 64
+    }
+    program=$2
+    shift
+    ;;
   claude-acp) program=/opt/arakun/agent/node_modules/.bin/claude-agent-acp ;;
   claude) program=/opt/arakun/agent/claude ;;
   codex-acp) program=/opt/arakun/codex/node_modules/.bin/codex-acp ;;
@@ -51,6 +66,10 @@ fi
 # kill an agent, not the server, when memory runs out. Raising the score needs no
 # capability, so it holds after the drop and passes to everything the agent starts.
 echo 500 >/proc/self/oom_score_adj 2>/dev/null || true
+# From a terminal of `agent`'s: that one is niced and has no capabilities already.
+if [ "$(id -u)" != 0 ]; then
+  exec "$program" "$@"
+fi
 exec /usr/bin/nice -n 10 /usr/bin/setpriv --reuid=agent --regid=agent --init-groups \
   --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs \
   -- "$program" "$@"

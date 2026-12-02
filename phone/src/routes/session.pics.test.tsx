@@ -9,6 +9,7 @@ import { SessionScreen } from "./session";
 vi.mock("../lib/start", async (load) => ({ ...(await load<typeof import("../lib/start")>()), mode: () => "account" }));
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "t",
   agent: "claude",

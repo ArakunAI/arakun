@@ -80,9 +80,9 @@ pub const COMMANDS: &[Command] = &[
     ),
     agent(
         "browse",
-        "browse [-s] <url>",
-        "open a browser tab (a path opens as file://)",
-        "`arakun browse -s <url>` shows a page in the side pane.",
+        "browse [-s | -b] <url>",
+        "open a browser tab (a path opens as file://); -b adds it without switching to it",
+        "`arakun browse -s <url>` shows a page in the side pane; `-b` opens it behind the tab in front.",
     ),
     agent(
         "open",
@@ -329,8 +329,8 @@ pub const COMMANDS: &[Command] = &[
     user(
         "artifact",
         "artifact …",
-        "artifacts (HTML pages in artifacts/): list, check, url, export, docs, example \
-         (arakun artifact help)",
+        "artifacts (HTML pages in artifacts/): list, check, url, export, share, shares, \
+         unshare, docs, example (arakun artifact help)",
     ),
     user(
         "peer-review",

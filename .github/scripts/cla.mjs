@@ -29,8 +29,8 @@ const BRANCH = "cla-signatures";
 const FILE = "signatures/cla.json";
 // Finds our own comment again, so a pull request gets one, kept up to date.
 const MARKER = "<!-- arakun-cla -->";
-// The copyright holder doesn't need a license from themselves.
-// By user id (KarloAldrete), which survives a rename.
+// Accounts that don't sign: the maintainer (KarloAldrete). By user id, which
+// survives a rename.
 const ALLOWED = new Set([66887635]);
 // Coding agents that commits name as a co-author. They are tools, not people,
 // and can't sign; the person who ran them signs for the commit. By user id:

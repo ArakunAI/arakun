@@ -15,13 +15,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, px, relative,
+    AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
+    FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
+    px, relative,
 };
 
-use crate::account::{Account, UsageMode};
-use crate::account_view;
+use crate::account::{self, Account, AccountEvent, KeySource, UsageMode};
 use crate::agent::claude_auth;
 use crate::agent::cliproxy;
 use crate::agent::context_fix::{self, FixRecord, Reach, SkillScope};
@@ -31,8 +31,9 @@ use crate::agent::{AgentKind, fmt_cost};
 use crate::agent::{devin_plan, opencode_plan};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind};
+use crate::usage_card;
 use crate::usage_history::{self, Record};
 use crate::usage_where::{self, Fix};
 
@@ -365,8 +366,8 @@ impl SummaryCache {
 /// terminals only the shell can open).
 #[derive(Clone)]
 pub enum UsageEvent {
-    /// Open the Factory account dialog (connect or manage the API key).
-    OpenAccount,
+    /// Open a page, such as Factory's API keys.
+    OpenUrl(String),
     /// Run `claude /login` in a terminal.
     ClaudeSignIn,
     /// The plan windows changed; the rail card shows them too.
@@ -411,7 +412,10 @@ pub struct UsageView {
     _proxy_subs: [Subscription; 2],
     /// The Factory account, shared by the shell once it exists.
     account: Option<Entity<Account>>,
-    _account_sub: Option<Subscription>,
+    _account_subs: Vec<Subscription>,
+    /// The Factory API key, typed in once.
+    factory_key: Entity<TextInput>,
+    _factory_key_sub: Subscription,
     /// The agents' logs. No data until the first scan is done.
     records: Loadable<Arc<Vec<Record>>, Infallible>,
     /// Counts the record lists `records` was given, for `summary`.
@@ -614,6 +618,13 @@ impl UsageView {
                     this.save_proxy_address(cx);
                 }
             });
+        let factory_key = cx.new(|cx| TextInput::new("fk-…", cx).mono().secret());
+        let factory_key_sub =
+            cx.subscribe(&factory_key, |this: &mut Self, _, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Submit) {
+                    this.connect_factory(cx);
+                }
+            });
         Self {
             plan: None,
             access: None,
@@ -632,7 +643,9 @@ impl UsageView {
             proxy_address_open: false,
             _proxy_subs: [proxy_key_sub, proxy_address_sub],
             account: None,
-            _account_sub: None,
+            _account_subs: Vec::new(),
+            factory_key,
+            _factory_key_sub: factory_key_sub,
             records: Loadable::default(),
             records_rev: 0,
             summary: SummaryCache::default(),
@@ -920,8 +933,27 @@ impl UsageView {
             return;
         }
         account.update(cx, |a, cx| a.refresh_if_stale(Duration::from_secs(60), cx));
-        self._account_sub = Some(cx.observe(&account, |_, _, cx| cx.notify()));
+        self._account_subs = vec![
+            cx.observe(&account, |_, _, cx| cx.notify()),
+            cx.subscribe(&account, |this: &mut Self, _, ev, cx| {
+                if let AccountEvent::Connected = ev {
+                    this.factory_key.update(cx, |i, cx| i.set_text("", cx));
+                }
+            }),
+        ];
         self.account = Some(account);
+    }
+
+    /// Checks the typed Factory API key and keeps it in the keyring.
+    fn connect_factory(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.account.clone() else {
+            return;
+        };
+        let key = self.factory_key.read(cx).text().to_string();
+        if key.trim().is_empty() || account.read(cx).busy() {
+            return;
+        }
+        account.update(cx, |a, cx| a.connect(key, cx));
     }
 
     fn project_of(&self, cwd: &Path) -> String {
@@ -1592,33 +1624,17 @@ impl UsageView {
     }
 
     /// Droid's limits: the pool in use in full, the other one in a line, or
-    /// the connect prompt.
+    /// the form that connects a Factory API key.
     fn droid_limits(&self, cx: &mut Context<Self>) -> AnyElement {
-        let prompt = |cx: &mut Context<Self>| {
-            connect_hint(
-                "usage-droid-connect",
-                "Sign in to droid or connect a Factory API key to see Droid's plan limits.",
-                "Connect",
-                UsageEvent::OpenAccount,
-                cx,
-            )
+        let Some(account) = self
+            .account
+            .as_ref()
+            .map(|a| a.read(cx))
+            .filter(|a| a.connected())
+        else {
+            return limits_block(AgentKind::Droid, "Droid", None, self.factory_form(cx));
         };
-        let Some(account) = &self.account else {
-            return limits_block(AgentKind::Droid, "Droid", None, prompt(cx));
-        };
-        let account = account.read(cx);
-        if !account.connected() {
-            return limits_block(AgentKind::Droid, "Droid", None, prompt(cx));
-        }
         let at = now();
-        let manage = div()
-            .id("usage-droid-manage")
-            .text_size(px(ui::TEXT_SM))
-            .text_color(theme::text_subtle())
-            .cursor_pointer()
-            .hover(|s| s.text_color(theme::content()))
-            .child("Manage")
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(UsageEvent::OpenAccount)));
         let body = match account.limits() {
             Some(limits) => {
                 let mode = limits.mode(at);
@@ -1642,7 +1658,7 @@ impl UsageView {
                             col = col.child(ui::limit_line(
                                 &format!("{name} · {label}"),
                                 b.current(at),
-                                Some(account_view::reset_label(&b, at)),
+                                Some(usage_card::reset_label(&b, at)),
                             ));
                         } else {
                             idle.push(format!("{name} · {label}"));
@@ -1660,7 +1676,7 @@ impl UsageView {
                         col = col.child(ui::limit_line(
                             &format!("{name} · {label}"),
                             b.current(at),
-                            Some(account_view::reset_label(&b, at)),
+                            Some(usage_card::reset_label(&b, at)),
                         ));
                     }
                 }
@@ -1698,12 +1714,136 @@ impl UsageView {
                     None => "Reading usage…".to_string(),
                 }),
         };
-        limits_block(
-            AgentKind::Droid,
-            "Droid",
-            Some(manage.into_any_element()),
-            body,
-        )
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(10.))
+            .child(body)
+            .child(self.factory_controls(account, at, cx));
+        limits_block(AgentKind::Droid, "Droid", None, body)
+    }
+
+    /// Without a key: where to get one, and the field to paste it in.
+    fn factory_form(&self, cx: &Context<Self>) -> gpui::Div {
+        let account = self.account.as_ref().map(|a| a.read(cx));
+        let busy = account.is_some_and(Account::busy);
+        let error = account.and_then(|a| a.error().cloned());
+        let hint = |text: &'static str| {
+            div()
+                .text_size(px(ui::TEXT_SM))
+                .line_height(px(17.))
+                .text_color(theme::text_subtle())
+                .child(text)
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(10.))
+            .child(hint("Sign in to droid, or connect a Factory API key, to see Droid's plan limits."))
+            .child(hint("Create a key in Factory under Settings → API Keys, then paste it here. Arakun keeps it in the system keyring and only reads usage with it; droid keeps its own login."))
+            .child(
+                div()
+                    .flex()
+                    .gap(crate::ui::sp(8.))
+                    .child(ui::field().flex_1().child(self.factory_key.clone()))
+                    .child(
+                        ui::button(
+                            "usage-droid-connect",
+                            if busy { "Checking…" } else { "Connect" },
+                            ButtonKind::Outline,
+                            !busy,
+                        )
+                        .when(!busy, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.connect_factory(cx)))
+                        }),
+                    ),
+            )
+            .children(error.map(|e| proxy_note(e.to_string(), theme::danger().into())))
+            .child(
+                div().flex().child(
+                    ui::button_with(
+                        "usage-droid-keys",
+                        Some("link-square02"),
+                        "Open API Keys page",
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(UsageEvent::OpenUrl(account::API_KEYS_URL.into()))
+                    })),
+                ),
+            )
+    }
+
+    /// Where the key comes from and when usage was read, with Refresh,
+    /// Disconnect and Factory's own usage page.
+    fn factory_controls(&self, account: &Account, at: u64, cx: &Context<Self>) -> gpui::Div {
+        let busy = account.busy();
+        let source = account.key_source();
+        let read = match (source, account.fetched_at()) {
+            (_, None) => None,
+            (Some(KeySource::Env), Some(t)) => Some(format!(
+                "Key from FACTORY_API_KEY · read {}",
+                account::ago(t, at)
+            )),
+            (Some(KeySource::Droid), Some(t)) => {
+                Some(format!("From droid's login · read {}", account::ago(t, at)))
+            }
+            (_, Some(t)) => Some(format!("Read {}", account::ago(t, at))),
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(crate::ui::sp(4.))
+            .children(read.map(|r| {
+                div()
+                    .mr(crate::ui::sp(4.))
+                    .text_size(px(ui::TEXT_XS))
+                    .text_color(theme::text_faint())
+                    .child(r)
+            }))
+            .child(
+                ui::button("usage-droid-refresh", "Refresh", ButtonKind::Ghost, !busy)
+                    .when(busy, |d| d.child(ui::spinner(11., theme::mix(0.6))))
+                    .when(!busy, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(a) = &this.account {
+                                a.update(cx, |a, cx| a.refresh(cx));
+                            }
+                        }))
+                    }),
+            )
+            .when(source == Some(KeySource::Keyring), |d| {
+                d.child(
+                    ui::button(
+                        "usage-droid-disconnect",
+                        "Disconnect",
+                        ButtonKind::Ghost,
+                        !busy,
+                    )
+                    .when(!busy, |b| {
+                        b.on_click(cx.listener(|this, _, window, cx| {
+                            if let Some(a) = &this.account {
+                                a.update(cx, |a, cx| a.disconnect(cx));
+                            }
+                            window.focus(&this.factory_key.focus_handle(cx), cx);
+                        }))
+                    }),
+                )
+            })
+            .child(
+                ui::button_with(
+                    "usage-droid-page",
+                    Some("link-square02"),
+                    "Usage page",
+                    ButtonKind::Ghost,
+                    true,
+                )
+                .on_click(cx.listener(|_, _, _, cx| {
+                    cx.emit(UsageEvent::OpenUrl(account::USAGE_URL.into()))
+                })),
+            )
     }
 
     // ---- breakdown ---------------------------------------------------------------
@@ -2399,7 +2539,7 @@ impl Render for UsageView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(header)
             .child(

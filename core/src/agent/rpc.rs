@@ -151,7 +151,7 @@ pub fn uuid_v4() -> String {
 }
 
 fn trace_enabled() -> bool {
-    std::env::var_os("ARAKUN_ACP_TRACE").is_some_and(|v| !v.is_empty() && v != "0")
+    crate::env_flag::on("ARAKUN_ACP_TRACE")
 }
 
 /// Prints one ACP message for `ARAKUN_ACP_TRACE`. Prompts and tool output
@@ -398,6 +398,12 @@ impl Connection {
             let _ = tx.send(Err(RpcError::disconnected()));
         }
         async move { rx.await.unwrap_or_else(|_| Err(RpcError::disconnected())) }
+    }
+
+    /// CPU seconds the agent's process tree has used, where the platform tells;
+    /// None for an agent that runs in this process.
+    pub fn cpu_seconds(&self) -> Option<f64> {
+        self.tree.as_ref()?.cpu_seconds()
     }
 
     pub fn notify(&self, method: &str, params: Value) {

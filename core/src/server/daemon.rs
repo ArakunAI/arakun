@@ -799,10 +799,10 @@ fn relay_change(
 fn server_words(status: relay::Status) -> relay::Status {
     let name = super::name();
     match status {
-        relay::Status::Rejected(why) if why == relay::REMOVED => relay::Status::Rejected(format!(
-            "This server was removed from your account. `{name} login` adds it back."
-        )),
-        relay::Status::Rejected(why) if why == relay::MACHINES_FULL => {
+        relay::Status::Rejected(why) if why == relay::removed() => relay::Status::Rejected(
+            format!("This server was removed from your account. `{name} login` adds it back."),
+        ),
+        relay::Status::Rejected(why) if why == relay::machines_full() => {
             relay::Status::Rejected(format!(
                 "Your account has as many computers on the relay as its plan allows. Remove one with `{name} forget <label>`, then run `{name} login`."
             ))
@@ -926,6 +926,32 @@ fn listed_status(t: &Thread) -> Status {
     status_of(t).listed(t.in_background())
 }
 
+/// One open turn in `status --json`.
+struct TurnActivity<'a> {
+    session: &'a str,
+    started: Option<Instant>,
+    last_event: Option<Instant>,
+    waiting_on_you: bool,
+    /// The ACP kind of the tool call that has run longest, and its start.
+    tool: Option<(&'a str, Instant)>,
+    cpu_seconds: Option<f64>,
+}
+
+impl TurnActivity<'_> {
+    /// Times as Unix seconds, so a reader in another process can use them.
+    fn json(&self, now: Instant, unix: u64) -> serde_json::Value {
+        let at = |i: Instant| unix.saturating_sub(now.saturating_duration_since(i).as_secs());
+        json!({
+            "session": self.session,
+            "started": self.started.map(at),
+            "last_event": self.last_event.map(at),
+            "waiting_on_you": self.waiting_on_you,
+            "tool": self.tool.map(|(kind, since)| json!({"kind": kind, "since": at(since)})),
+            "cpu_seconds": self.cpu_seconds.map(|s| (s * 100.0).round() / 100.0),
+        })
+    }
+}
+
 /// What a session is doing. A prompt still waiting for the agent to connect
 /// already counts as work: nobody is looking at a window here to see that it
 /// is on its way, and an agent that reads as idle is let go.
@@ -958,9 +984,12 @@ fn stop_turn(thread: &Entity<Thread>, cx: &mut App) -> usize {
     })
 }
 
-/// The first line of a prompt, cut to a title's length.
+/// The first line of a prompt, cut to a title's length. Notes for the agent
+/// are not the user's words.
 fn summary(text: &str) -> String {
-    agent::attach::title(text, 80)
+    let mut text = text.to_string();
+    agent::chart::strip_hint(&mut text);
+    agent::attach::title(&text, 80)
 }
 
 /// The notice a phone gets. Only a finished turn says how long it took.
@@ -971,11 +1000,12 @@ fn notice_payload(
     env: &str,
     body: &str,
     entries: &[Arc<Entry>],
+    ask: Option<&serde_json::Value>,
 ) -> String {
     let secs = (kind == notify::Kind::Done)
         .then(|| notify::turn_secs(entries))
         .flatten();
-    push::notice(kind.as_str(), id, title, body, env, secs)
+    push::notice(kind.as_str(), id, title, body, env, secs, ask)
 }
 
 /// How long an idle time an app told is trusted: it tells at least every 30 s.
@@ -1389,7 +1419,8 @@ impl Daemon {
     }
 
     /// The tick's part: once at start and then once a day, removes old
-    /// uploads, unlisted transcripts and dead temp files, off this thread.
+    /// uploads, unlisted transcripts, dead temp files and the sandbox folders
+    /// of a server that crashed, off this thread.
     fn housekeep_tick(&mut self, cx: &mut Context<Self>) {
         if self
             .housekept_at
@@ -1401,7 +1432,7 @@ impl Daemon {
         self.remove_idle_sessions(cx);
         let job = self.store.housekeeping(self.live.keys());
         cx.background_spawn(crate::guard::task(async move {
-            let removed = job.run();
+            let removed = job.run() + crate::agent::sandbox::remove_leftovers();
             if removed > 0 {
                 eprintln!("arakun server: removed {removed} files no session needs");
             }
@@ -3582,6 +3613,51 @@ impl Daemon {
                     }
                 }
             }
+            ClientMsg::ListArtifacts { place } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => {
+                        self.answer_off_thread(client, move || files::list_artifacts(&place), cx)
+                    }
+                    Err(e) => {
+                        let msg = json!({ "type": "artifacts", "place": place, "error": e });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
+            ClientMsg::ReadArtifact { place, path } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => self.answer_off_thread(
+                        client,
+                        move || files::read_artifact(&place, &path),
+                        cx,
+                    ),
+                    Err(e) => {
+                        let msg = json!({
+                            "type": "artifact_file", "place": place, "path": path, "error": e,
+                        });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
+            ClientMsg::ArtifactPage { place, name, id } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => self.answer_off_thread(
+                        client,
+                        move || files::artifact_page(&place, &name, id),
+                        cx,
+                    ),
+                    Err(e) => {
+                        let msg = json!({
+                            "type": "artifact_page", "place": place, "name": name, "id": id,
+                            "error": e,
+                        });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
             ClientMsg::ListFiles { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
@@ -3912,6 +3988,14 @@ impl Daemon {
                 place,
                 call,
             } => self.git(client, reference, place, call, cx),
+            // Teams keys live on the app's devices only.
+            ClientMsg::TeamsList | ClientMsg::TeamsOpen { .. } | ClientMsg::TeamsSend { .. } => {
+                self.transport.send(
+                    client,
+                    wire::error("Teams opens through Arakun on a computer, not a server"),
+                );
+            }
+            ClientMsg::TeamsClose => {}
             // Handled by `host::dispatch`.
             ClientMsg::Upload { .. }
             | ClientMsg::Settings { .. }
@@ -4499,6 +4583,9 @@ impl Daemon {
         if self.notified.insert(id.to_string(), kind) == Some(kind) {
             return;
         }
+        let reply = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::reply(t.pending_permission(), t.pending_question()))
+            .flatten();
         let title = self
             .store
             .session(id)
@@ -4523,11 +4610,18 @@ impl Daemon {
         let secs = (kind == notify::Kind::Done)
             .then(|| notify::turn_secs(t.entries()))
             .flatten();
+        // What the phone may answer from the notice, without opening the session.
+        let ask = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::ask(t.pending_permission(), t.pending_question()))
+            .flatten();
         let c = notify::Candidate {
             session: id.to_string(),
             kind,
             turn_secs: secs,
-            payload: notice_payload(kind, id, &title, &env, &body, t.entries()),
+            payload: push::with_reply(
+                notice_payload(kind, id, &title, &env, &body, t.entries(), ask.as_ref()),
+                reply,
+            ),
         };
         let now = offer_notice(
             &mut self.notifier,
@@ -4633,6 +4727,7 @@ impl Daemon {
         }
         let arg = |i: usize| req.args.get(i).map_or("", String::as_str);
         match req.cmd.as_str() {
+            "status" if arg(0) == super::JSON_FLAG => Reply::ok(self.status_json(cx)),
             "status" => Reply::ok(self.status_text(cx)),
             "pair" => self.pair().into(),
             login::CHANGED => self.account_changed(cx),
@@ -4742,6 +4837,50 @@ impl Daemon {
             count(Status::NeedsInput),
             agents,
         )
+    }
+
+    /// `status --json`: what a cloud machine needs to tell work from a stuck
+    /// agent, as counts, times and CPU seconds. Nothing a session says: no
+    /// text, no tool titles, no paths.
+    fn status_json(&self, cx: &App) -> String {
+        let (now, unix) = (Instant::now(), unix_now());
+        let mut turns: Vec<serde_json::Value> = self
+            .live
+            .iter()
+            .filter_map(|(id, live)| {
+                let t = live.thread.read(cx);
+                let open = t.is_busy()
+                    || t.in_background()
+                    || matches!(status_of(t), Status::Working | Status::NeedsInput);
+                if !open {
+                    return None;
+                }
+                // A subagent's news is its parent turn's too.
+                let last_event = t
+                    .subagents()
+                    .iter()
+                    .filter_map(|s| s.thread.read(cx).last_event())
+                    .chain(t.last_event())
+                    .max();
+                Some(
+                    TurnActivity {
+                        session: id,
+                        started: t.turn_elapsed().map(|e| now - e),
+                        last_event,
+                        waiting_on_you: t.status() == ThreadStatus::NeedsInput,
+                        tool: t.longest_tool(),
+                        cpu_seconds: t.agent_cpu_seconds(),
+                    }
+                    .json(now, unix),
+                )
+            })
+            .collect();
+        turns.sort_by(|a, b| a["session"].as_str().cmp(&b["session"].as_str()));
+        json!({
+            "devices_connected": self.transport.connected_devices().len(),
+            "turns": turns,
+        })
+        .to_string()
     }
 
     /// Opens a pairing: the link a device opens (and its code, on the network),
@@ -6130,6 +6269,44 @@ fn checkout_origin(dir: &Path) -> Option<clone_source::CloneSource> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn turn_activity_is_unix_seconds_and_no_content() {
+        let now = Instant::now();
+        let ago = |s| now - Duration::from_secs(s);
+        let turn = TurnActivity {
+            session: "s1",
+            started: Some(ago(600)),
+            last_event: Some(ago(30)),
+            waiting_on_you: false,
+            tool: Some(("execute", ago(90))),
+            cpu_seconds: Some(12.3456),
+        };
+        assert_eq!(
+            turn.json(now, 1_000_000),
+            json!({
+                "session": "s1", "started": 999_400, "last_event": 999_970,
+                "waiting_on_you": false,
+                "tool": {"kind": "execute", "since": 999_910},
+                "cpu_seconds": 12.35,
+            })
+        );
+        let quiet = TurnActivity {
+            session: "s2",
+            started: None,
+            last_event: None,
+            waiting_on_you: true,
+            tool: None,
+            cpu_seconds: None,
+        };
+        assert_eq!(
+            quiet.json(now, 1_000_000),
+            json!({
+                "session": "s2", "started": null, "last_event": null,
+                "waiting_on_you": true, "tool": null, "cpu_seconds": null,
+            })
+        );
+    }
+
+    #[test]
     fn a_turn_during_a_handover_shows_in_the_conversation() {
         let user = |text: &str| {
             Arc::new(Entry::User {
@@ -6435,9 +6612,8 @@ mod tests {
     #[test]
     fn a_server_removed_from_the_account_is_told_login_adds_it_back() {
         let login = format!("`{} login`", super::super::name());
-        for app_words in [relay::REMOVED, relay::MACHINES_FULL] {
-            let relay::Status::Rejected(why) =
-                server_words(relay::Status::Rejected(app_words.into()))
+        for app_words in [relay::removed(), relay::machines_full()] {
+            let relay::Status::Rejected(why) = server_words(relay::Status::Rejected(app_words))
             else {
                 panic!("still turned away");
             };
@@ -6445,8 +6621,7 @@ mod tests {
             // A server has no relay switch.
             assert!(!why.contains("off and on"), "{why}");
         }
-        let relay::Status::Rejected(why) =
-            server_words(relay::Status::Rejected(relay::REMOVED.into()))
+        let relay::Status::Rejected(why) = server_words(relay::Status::Rejected(relay::removed()))
         else {
             panic!("still turned away");
         };
@@ -7564,6 +7739,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             "app",
             &body,
             &entries,
+            None,
         ))
         .unwrap();
         assert_eq!(n["body"], "Done: 3 files");
@@ -7577,6 +7753,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             "app",
             "x",
             &entries,
+            None,
         ))
         .unwrap();
         assert!(n.get("secs").is_none());
@@ -7766,6 +7943,8 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         );
         let long = "x".repeat(100);
         assert_eq!(summary(&long), format!("{}…", "x".repeat(80)));
+        let hinted = format!("continue{}", agent::chart::hint("(renamed from a to b)"));
+        assert_eq!(summary(&hinted), "continue");
         assert_eq!(
             summary("ghp_abcdefghijklmnopqrstuvwxyz0123456789\nrotate the key"),
             "rotate the key"
@@ -7849,6 +8028,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         }
     }

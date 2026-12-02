@@ -468,6 +468,7 @@ fn main() {
                     | ThreadEvent::LoginRequested
                     | ThreadEvent::ShellChanges
                     | ThreadEvent::CheckOffer { .. }
+                    | ThreadEvent::WatchOffer { .. }
                     | ThreadEvent::SecretsSaved(_)
                     | ThreadEvent::Remote(_) => {}
                 }

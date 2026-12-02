@@ -154,6 +154,7 @@ fn make_folder(folder: &Path) -> std::io::Result<()> {
         // Files of an earlier run on this issue: they may be out of date.
         Ok(m) if m.is_dir() => std::fs::remove_dir_all(folder)?,
         // A link could point anywhere; leave it alone.
+        // l10n: for the log.
         Ok(_) => return Err(std::io::Error::other("something else has its name")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
@@ -223,6 +224,7 @@ fn extension(dl: &Download, link: &str) -> String {
 /// Only a link to Linear's uploads gets the key. Any redirect drops it.
 pub fn download(key: &str, link: &str, limit: u64) -> Result<Download, String> {
     if !link.starts_with(HOST) {
+        // l10n: never shown; a file that fails is only counted.
         return Err("not a Linear upload".into());
     }
     let request = ureq::http::Request::builder()
@@ -234,6 +236,7 @@ pub fn download(key: &str, link: &str, limit: u64) -> Result<Download, String> {
     let mut reply = super::http().run(request).map_err(|e| e.to_string())?;
     let status = reply.status().as_u16();
     if !(200..300).contains(&status) {
+        // l10n: never shown; a file that fails is only counted.
         return Err(format!("Linear answered {status}."));
     }
     let content_type = reply

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Asking for access to what is given by hand, one grant per GitHub account:
 // cloud environments, which run on CPU we pay for, so a person with many
-// accounts must not get many allowances, and Teams while it is tried out.
+// accounts must not get many allowances, Teams while it is tried out, and
+// sharing artifacts by link, which puts a page anyone can open on our domain.
+// Sharing will be part of the paid plans; until then it is asked for here.
 // Each is an `AccessKind` with its own table and flag; the code is the same.
 // An account asks here; the operator grants or declines at
 // /admin/<kind>/requests (admin.ts calls the functions at the bottom).
 //
-//   GET  /cloud/access, /teams/access  → { status, requested_at, decided_at, retry_at, github }
-//   POST /cloud/access, /teams/access  → 201 with the same, after asking, { reason? }
+//   GET  /cloud/access, /teams/access, /artifacts/access  → { status, requested_at, decided_at, retry_at, github }
+//   POST /cloud/access, /teams/access, /artifacts/access  → 201 with the same, after asking, { reason? }
 //
 // `status` is "none", "pending", "granted" or "declined"; the times are null
 // when they do not apply. `retry_at` is set only for "declined": when the
@@ -30,14 +32,16 @@ import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_ACCESS, TEAMS_FLAG, 
 
 /// The flag that lets an account make cloud environments.
 export const CLOUD_FLAG = "cloud";
+/// The flag that lets an account share artifacts by link (artifact_shares.ts).
+export const ARTIFACTS_FLAG = "artifacts";
 
 /// One thing an account can ask for.
 export interface AccessKind {
   /// The first segment of its paths (/<key>/access, /admin/<key>/requests)
   /// and of its log actions (<key>.grant).
-  key: "cloud" | "teams";
+  key: "cloud" | "teams" | "artifacts";
   /// Its requests, one row per account; the tables have the same columns.
-  table: "cloud_access_requests" | "teams_access_requests";
+  table: "cloud_access_requests" | "teams_access_requests" | "artifact_access_requests";
   /// The flag a grant sets.
   flag: string;
   /// SQL for whether the account `account` (an SQL expression) has access.
@@ -54,7 +58,16 @@ export const CLOUD: AccessKind = { key: "cloud", table: "cloud_access_requests",
 /// A team that took the account in gives Teams too, so a member never needs
 /// to ask, and one who asks first and joins later reads as granted.
 export const TEAMS: AccessKind = { key: "teams", table: "teams_access_requests", flag: TEAMS_FLAG, access: TEAMS_ACCESS, name: "Teams access" };
-const KINDS = [CLOUD, TEAMS];
+export const ARTIFACTS: AccessKind = {
+  key: "artifacts",
+  table: "artifact_access_requests",
+  flag: ARTIFACTS_FLAG,
+  access: hasFlag(ARTIFACTS_FLAG),
+  name: "artifact sharing",
+};
+const KINDS = [CLOUD, TEAMS, ARTIFACTS];
+/// The keys, for the admin door's paths.
+export const KIND_KEYS = KINDS.map((k) => k.key).join("|");
 
 /// The kind an admin path names by its key, or null.
 export function kindOf(key: string): AccessKind | null {
@@ -108,8 +121,8 @@ interface Row {
   github: number;
 }
 
-/// The answer for /cloud/access or /teams/access, or null when the path is
-/// neither. Before the teams router, which would refuse an account without
+/// The answer for /<kind>/access, or null when the path is
+/// none. Before the teams router, which would refuse an account without
 /// Teams: the very account that asks here.
 export async function accessRequests(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
   const kind = KINDS.find((k) => url.pathname === `/${k.key}/access`);
@@ -338,7 +351,7 @@ export async function postToWebhook(webhook: string, name: string, lines: string
 //   PUT /admin/<kind>/requests/<account_id>/grant    { by? } → request, and the kind's flag
 //   PUT /admin/<kind>/requests/<account_id>/decline  { by? } → request; it may ask again at retry_at
 //
-// <kind> is `cloud` or `teams`.
+// <kind> is `cloud`, `teams` or `artifacts`.
 
 /// What the operator sees about one request, its table as `req`: TEAMS_ACCESS
 /// uses `r` inside. `flagged` is the kind's flag,
@@ -431,6 +444,7 @@ export async function listRequests(env: Env, kind: AccessKind, url: URL): Promis
 export async function decideRequest(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   kind: AccessKind,
   idText: string,
   decision: "grant" | "decline",
@@ -466,7 +480,7 @@ export async function decideRequest(
       if (!row) return error(404, "no request from this account");
     } else {
       // A grant that only restores a revoked flag is a change too.
-      await record(env, op, `${kind.key}.grant`, id);
+      await record(env, ctx, op, `${kind.key}.grant`, id);
     }
   } else {
     // Only a pending request: a granted one is ended by revoking the flag.
@@ -479,7 +493,7 @@ export async function decideRequest(
       if (!row) return error(404, "no request from this account");
       return error(409, `the request is ${row.status}, not pending`);
     }
-    await record(env, op, `${kind.key}.decline`, id);
+    await record(env, ctx, op, `${kind.key}.decline`, id);
   }
   return Response.json(await requestFor(env, kind, id));
 }

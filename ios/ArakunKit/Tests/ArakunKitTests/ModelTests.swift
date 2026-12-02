@@ -53,6 +53,28 @@ struct ModelTests {
         #expect(s.status == .idle)
     }
 
+    @Test func isLoadedOnceTheComputerSendsIt() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        #expect(!s.loaded)
+        s.apply(session: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(s.loaded)
+        var t = LiveSession(id: "s1", title: "", agent: "")
+        t.apply(entries: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(t.loaded)
+    }
+
+    @Test func tellsARefusedOpenFromOtherErrors() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        // The app says it with no id, a server with the session's.
+        #expect(s.refuses(json(#"{"type":"error","message":"that session is gone"}"#)))
+        #expect(s.refuses(json(#"{"type":"error","id":"s1","message":"that session is gone"}"#)))
+        #expect(!s.refuses(json(#"{"type":"error","id":"s2","message":"that session is gone"}"#)))
+        #expect(!s.refuses(json(#"{"type":"error","message":"something else"}"#)))
+        // Once it came, a later refusal is about something else.
+        s.apply(session: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(!s.refuses(json(#"{"type":"error","message":"that session is gone"}"#)))
+    }
+
     @Test func readsAPermissionAndAQuestion() {
         var s = LiveSession(id: "s1", title: "", agent: "")
         s.apply(state: json(#"""
@@ -154,6 +176,81 @@ struct ModelTests {
         guard case .tool(let a) = alone else { Issue.record("not a tool entry"); return }
         #expect(a.parent == nil)
         #expect(under != alone)
+    }
+
+    @Test func aToolNamesTheArtifactPageItWrote() {
+        let wrote = Entry(json(#"{"type":"tool","id":"t","title":"Write flow.html","kind":"edit","status":"completed","artifact":"flow.html"}"#))
+        guard case .tool(let t) = wrote else { Issue.record("not a tool entry"); return }
+        #expect(t.artifact == "flow.html")
+        // An older computer says nothing, and an empty name names no page.
+        let old = Entry(json(#"{"type":"tool","id":"t","title":"Write flow.html","kind":"edit","status":"completed"}"#))
+        guard case .tool(let o) = old else { Issue.record("not a tool entry"); return }
+        #expect(o.artifact == nil)
+        let empty = Entry(json(#"{"type":"tool","id":"t","title":"x","kind":"edit","status":"completed","artifact":""}"#))
+        guard case .tool(let e) = empty else { Issue.record("not a tool entry"); return }
+        #expect(e.artifact == nil)
+        #expect(wrote != old)
+    }
+
+    @Test func aSessionKnowsItsPlace() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        #expect(s.place == "")
+        s.apply(session: json(#"{"type":"session","id":"s1","place":"/w/app","from":0,"count":0,"entries":[]}"#))
+        #expect(s.place == "/w/app")
+        // A message without it leaves the one known.
+        s.apply(session: json(#"{"type":"session","id":"s1","from":0,"count":0,"entries":[]}"#))
+        #expect(s.place == "/w/app")
+    }
+
+    @Test func readsAnArtifactPage() throws {
+        let page = try #require(ArtifactPage(json(#"""
+        {"type":"artifact_page","place":"/w/app","name":"flow.html","id":4,"title":"The flow","html":"<!doctype html><p>hi</p>"}
+        """#)))
+        #expect(page.place == "/w/app")
+        #expect(page.name == "flow.html")
+        #expect(page.id == 4)
+        #expect(page.content == .page(title: "The flow", html: "<!doctype html><p>hi</p>"))
+        // Without a title, the name stands in.
+        let untitled = try #require(ArtifactPage(json(#"{"type":"artifact_page","place":"/w/app","name":"a.html","title":"","html":"x"}"#)))
+        #expect(untitled.content == .page(title: "a.html", html: "x"))
+        #expect(untitled.id == nil)
+        let failed = try #require(ArtifactPage(json(#"{"type":"artifact_page","place":"/w/app","name":"a.html","error":"no such page"}"#)))
+        #expect(failed.content == .failed("no such page"))
+        let empty = try #require(ArtifactPage(json(#"{"type":"artifact_page","place":"/w/app","name":"a.html"}"#)))
+        #expect(empty.content == .failed("The computer did not send the artifact."))
+        // Without what it was asked by, nobody waits for it.
+        #expect(ArtifactPage(json(#"{"type":"artifact_page","html":"x"}"#)) == nil)
+    }
+
+    @Test func anOlderComputerDoesNotKnowArtifactPages() {
+        #expect(ArtifactPage.unknown(json(#"""
+        {"type":"error","message":"bad message: unknown variant `artifact_page`, expected one of `open`, `close`"}
+        """#)))
+        #expect(!ArtifactPage.unknown(json(#"{"type":"error","message":"bad message: not json"}"#)))
+        #expect(!ArtifactPage.unknown(json(#"{"type":"error","message":"unknown variant `artifact_page`"}"#)))
+    }
+
+    @Test func anArtifactPageStaysThePageItWasSent() {
+        func go(_ s: String, clicked: Bool = false, mainFrame: Bool = true) -> ArtifactPage.Navigation {
+            ArtifactPage.navigation(to: URL(string: s), clicked: clicked, mainFrame: mainFrame)
+        }
+        // The page itself, its anchors and its own frames.
+        #expect(go("about:blank") == .allow)
+        #expect(go("about:blank#part-2", clicked: true) == .allow)
+        #expect(go("about:srcdoc", mainFrame: false) == .allow)
+        #expect(go("data:text/html,hi", mainFrame: false) == .allow)
+        // A link tapped to the web opens in the browser.
+        let site = URL(string: "https://example.com/docs")!
+        #expect(go("https://example.com/docs", clicked: true) == .openOutside(site))
+        #expect(go("HTTP://example.com", clicked: true) == .openOutside(URL(string: "HTTP://example.com")!))
+        // Anything else that would leave the page is blocked.
+        #expect(go("https://example.com/docs") == .block)
+        #expect(go("https://example.com/docs", clicked: true, mainFrame: false) == .block)
+        #expect(go("data:text/html,hi") == .block)
+        #expect(go("file:///etc/passwd", clicked: true) == .block)
+        #expect(go("javascript:alert(1)", clicked: true) == .block)
+        #expect(go("tel:123", clicked: true) == .block)
+        #expect(ArtifactPage.navigation(to: nil, clicked: true, mainFrame: true) == .block)
     }
 
     @Test func aSubagentsTranscriptPagesAsASessionDoes() {

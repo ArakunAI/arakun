@@ -67,7 +67,7 @@ export async function unreadNotices(env: Env, accountId: number): Promise<Notice
 /// `{ account_id?, text, url?, expires_at? }` from the operator. The text is
 /// plain, and the URL is https and stored as the URL parser writes it
 /// (`https://host/...`), so a client can open it without a check.
-export async function createNotice(request: Request, env: Env, op: Operator): Promise<Response> {
+export async function createNotice(request: Request, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
   const body = await jsonBody(request, MAX_BODY);
   if (!isObject(body)) return error(400, "expected a JSON object");
   const { account_id: accountId, text, url, expires_at: expiresAt } = body;
@@ -87,11 +87,11 @@ export async function createNotice(request: Request, env: Env, op: Operator): Pr
   await env.DB.prepare("INSERT INTO notices (id, account_id, text, url, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(id, accountId ?? null, text, typeof url === "string" ? new URL(url).href : null, now(), expiresAt ?? null)
     .run();
-  await record(env, op, "notice.create", typeof accountId === "number" ? accountId : null, { notice_id: id });
+  await record(env, ctx, op, "notice.create", typeof accountId === "number" ? accountId : null, { notice_id: id });
   return Response.json({ id });
 }
 
-export async function deleteNotice(env: Env, id: string, op: Operator): Promise<Response> {
+export async function deleteNotice(env: Env, ctx: ExecutionContext, id: string, op: Operator): Promise<Response> {
   // Read first for the log: the row is gone after the delete.
   const notice = await env.DB.prepare("SELECT account_id FROM notices WHERE id = ?").bind(id).first<{ account_id: number | null }>();
   // Its reads go with it, in one transaction.
@@ -100,7 +100,7 @@ export async function deleteNotice(env: Env, id: string, op: Operator): Promise<
     env.DB.prepare("DELETE FROM notices WHERE id = ?").bind(id),
   ]);
   if (result!.meta.changes === 0) return error(404, "no such notice");
-  await record(env, op, "notice.delete", notice?.account_id ?? null, { notice_id: id });
+  await record(env, ctx, op, "notice.delete", notice?.account_id ?? null, { notice_id: id });
   return new Response(null, { status: 204 });
 }
 

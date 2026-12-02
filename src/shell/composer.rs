@@ -11,6 +11,7 @@ use gpui::EventEmitter;
 
 use super::*;
 use crate::agent::notes::ChatNote;
+use crate::t;
 
 mod coach;
 mod completion;
@@ -26,7 +27,7 @@ use completion::Completion;
 pub(super) use completion::host_skills_reach;
 
 /// What an empty composer says; the setup's preview of the window shows it too.
-pub(super) const PLACEHOLDER: &str = "Ask, build, / for commands, @ for references...";
+pub(super) const PLACEHOLDER: crate::l10n::Text = crate::l10n::Text::Key("composer-placeholder");
 const DRAFT_SAVE_DELAY: Duration = Duration::from_millis(600);
 
 /// What one environment's composer holds until it is sent.
@@ -716,7 +717,7 @@ impl Composer {
             self.prompts[i].pinned = !self.prompts[i].pinned;
         } else {
             let gone = self.prompts.remove(i);
-            self.flash = Some(format!("Deleted !{}", gone.name).into());
+            self.flash = Some(t!("composer-prompt-deleted", name = gone.name));
         }
         crate::prompts::store(&self.prompts);
         let selected = self.completion.as_ref().map_or(0, |c| c.selected);
@@ -731,12 +732,10 @@ impl Composer {
     fn save_draft_as_prompt(&mut self, cx: &mut Context<Self>) {
         let text = self.here().text.trim().to_string();
         if text.is_empty() || text.starts_with('!') {
-            self.flash = Some(
-                crate::platform::shortcut_label("Write a prompt first; Ctrl+S saves it for !")
-                    .into(),
-            );
+            self.flash =
+                Some(crate::platform::shortcut_label(&t!("composer-prompt-save-empty")).into());
         } else if let Some(p) = self.prompts.iter().find(|p| p.text == text) {
-            self.flash = Some(format!("Already saved as !{}", p.name).into());
+            self.flash = Some(t!("composer-prompt-already-saved", name = &p.name));
         } else {
             let name = crate::prompts::name_for(&text, &self.prompts);
             self.prompts.push(crate::prompts::SavedPrompt {
@@ -747,7 +746,7 @@ impl Composer {
                 last_used: model::unix_now(),
             });
             crate::prompts::store(&self.prompts);
-            self.flash = Some(format!("Saved as !{name}. Type ! to use it.").into());
+            self.flash = Some(t!("composer-prompt-saved", name = name));
         }
         cx.notify();
     }
@@ -964,7 +963,7 @@ impl Shell {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Attach".into()),
+            prompt: Some(t!("composer-attach-picker")),
         });
         cx.spawn(async move |this, cx| {
             let picked = match rx.await {
@@ -973,10 +972,7 @@ impl Shell {
                 Ok(Err(err)) => {
                     eprintln!("arakun: file picker: {err:#}");
                     let _ = this.update(cx, |this, cx| {
-                        this.flash(
-                            "This system has no file picker. Drag files in or paste them instead.",
-                            cx,
-                        );
+                        this.flash(t!("composer-no-file-picker"), cx);
                     });
                     return;
                 }
@@ -1005,10 +1001,7 @@ impl Shell {
         let env_path = self.env().path.clone();
         // A dropped session still being read would miss this prompt.
         if self.dropping.contains_key(&env_path) {
-            self.flash(
-                "Still reading the dropped session. Send again in a moment.",
-                cx,
-            );
+            self.flash(t!("composer-still-reading-drop"), cx);
             return;
         }
         // A server that cannot be reached would lose the prompt: it stays here.
@@ -1018,10 +1011,7 @@ impl Shell {
             if let Some(thread) = self.active_thread(cx) {
                 thread.update(cx, |t, cx| {
                     t.post_notice(
-                        format!(
-                            "{} is not connected; the prompt stays in the composer.",
-                            remote.machine
-                        ),
+                        t!("composer-server-not-connected", machine = &*remote.machine).to_string(),
                         true,
                         cx,
                     )

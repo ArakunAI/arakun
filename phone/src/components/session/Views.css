@@ -6,6 +6,9 @@
 #picview img { max-width: 100%; max-height: 100%; border-radius: var(--radius-lg); }
 #tableview { position: fixed; inset: 0; z-index: 60; background: var(--color-background); display: flex; flex-direction: column; padding: var(--top) 0 var(--bot); }
 #tableview[hidden] { display: none; }
+/* An artifact fills the screen under the bar, edge to edge: it is a page. */
+#tableview .tvframe { flex: 1; border: 0; width: 100%; background: var(--color-background); }
+#tableview .tvnote { padding: 0 var(--gr) 0 var(--gl); color: var(--color-text-muted); }
 #tableview .tvbar { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--gr) 10px var(--gl); font-weight: 600; }
 #tableview .tvbody { flex: 1; overflow: auto; padding: 0 var(--gr) 0 var(--gl); }
 #tableview table { background: var(--color-raised); border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--color-border-subtle); overflow: hidden; }

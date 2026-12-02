@@ -37,7 +37,9 @@ use gpui::{
 };
 
 use crate::input::{InputEvent, TextInput};
+use crate::l10n::Text;
 use crate::memory::Scope as MemScope;
+use crate::t;
 use crate::ui::Tint;
 pub use item::{Item, Kind, Lead, Preview, Tab, Target};
 use query::{Chip, Lead as QueryLead, Scope};
@@ -154,16 +156,16 @@ impl Page {
             Page::Person { login } => vec![(Some("user"), login.clone())],
             Page::Branches { project } => vec![
                 (None, project.clone()),
-                (Some("git-branch"), "Branches".into()),
+                (Some("git-branch"), t!("palette-crumb-branches").to_string()),
             ],
         }
     }
 
     fn placeholder(&self) -> String {
         match self {
-            Page::Project { name, .. } => format!("filter {name}…"),
-            Page::Person { login } => format!("filter {login}'s pull requests…"),
-            Page::Branches { .. } => "filter branches…".into(),
+            Page::Project { name, .. } => t!("palette-filter-project", name = name.clone()).into(),
+            Page::Person { login } => t!("palette-filter-person", login = login.clone()).into(),
+            Page::Branches { .. } => t!("palette-filter-branches").into(),
         }
     }
 }
@@ -304,8 +306,7 @@ impl EventEmitter<PaletteEvent> for Palette {}
 impl Palette {
     pub fn new(seed: Seed, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            TextInput::new("Search, run a command or ask an agent…", cx)
-                .caret_color(crate::theme::active())
+            TextInput::new(t!("palette-placeholder"), cx).caret_color(crate::theme::active())
         });
         let sub = cx.subscribe_in(&input, window, |this: &mut Self, _, ev, window, cx| {
             this.on_input(*ev, window, cx)
@@ -407,8 +408,8 @@ impl Palette {
     }
 
     /// Shown under the list: what happened after a write.
-    pub fn show_note(&mut self, text: impl Into<String>, ok: bool, cx: &mut Context<Self>) {
-        self.note = Some((text.into(), ok));
+    pub fn show_note(&mut self, text: impl Into<SharedString>, ok: bool, cx: &mut Context<Self>) {
+        self.note = Some((text.into().to_string(), ok));
         cx.notify();
     }
 
@@ -681,7 +682,7 @@ impl Palette {
                 self.todos.add(text, crate::memory::now());
                 self.todos.save();
                 self.input.update(cx, |i, cx| i.set_text("", cx));
-                self.show_note("Added to your to-dos", true, cx);
+                self.show_note(t!("palette-note-todo-added"), true, cx);
                 return;
             }
             Some(Card::Confirm(item, _, head)) => {
@@ -708,7 +709,12 @@ impl Palette {
                 let done = self.todos.toggle(*id, crate::memory::now());
                 self.todos.save();
                 self.refilter_keep(cx);
-                self.show_note(if done { "Done" } else { "Back on your list" }, true, cx);
+                let note = if done {
+                    t!("palette-note-todo-done")
+                } else {
+                    t!("palette-note-todo-back")
+                };
+                self.show_note(note, true, cx);
                 return;
             }
             Target::Setting(_) => {
@@ -724,7 +730,7 @@ impl Palette {
             }
             Target::Copy(text) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                self.show_note("Copied", true, cx);
+                self.show_note(t!("palette-note-copied"), true, cx);
                 return;
             }
             _ => {}
@@ -765,10 +771,7 @@ impl Palette {
     ) {
         if self.seed.read_only {
             self.show_note(
-                format!(
-                    "Did not merge #{}: GitHub is read-only in this Arakun, so nothing was sent.",
-                    item.number
-                ),
+                t!("palette-note-merge-read-only", number = item.number),
                 false,
                 cx,
             );
@@ -778,10 +781,7 @@ impl Palette {
         // merges. Unread, nothing is offered to merge.
         let Some(head) = head_to_merge(&self.seed.heads, &item) else {
             self.show_note(
-                format!(
-                    "Did not merge #{}: its latest commit isn't loaded yet; open it in the GitHub tab.",
-                    item.number
-                ),
+                t!("palette-note-merge-not-loaded", number = item.number),
                 false,
                 cx,
             );
@@ -925,7 +925,7 @@ impl Palette {
             actions::Do::Go(target) => match target {
                 Target::Copy(text) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    self.show_note("Copied", true, cx);
+                    self.show_note(t!("palette-note-copied"), true, cx);
                 }
                 Target::Merge(item) => {
                     let title = self
@@ -1022,15 +1022,15 @@ impl Palette {
             if pinned {
                 // The pins' chords are Ctrl+Alt+1...9, not Ctrl+1...9, which pick tabs.
                 let keys = format!("Ctrl+Alt+{}", self.pins.items.len());
-                format!(
-                    "Pinned “{}”: {} opens it",
-                    item.title,
-                    crate::platform::shortcut_label(&keys)
+                t!(
+                    "palette-note-pinned",
+                    title = item.title.to_string(),
+                    keys = crate::platform::shortcut_label(&keys)
                 )
             } else if self.pins.items.len() >= pins::MAX && !self.pins.has(&item.key) {
-                "Nine pins at most: unpin one first".into()
+                t!("palette-note-pins-full")
             } else {
-                format!("Unpinned “{}”", item.title)
+                t!("palette-note-unpinned", title = item.title.to_string())
             },
             true,
             cx,
@@ -1048,8 +1048,18 @@ impl Palette {
             .find(|i| i.key == pin.key())
             .cloned()
             .or_else(|| {
-                // Files pin by path; they are not in the seed.
-                (pin.kind == "file").then(|| file_item(Path::new(&pin.id), pin.label.clone(), None))
+                // Files, links and commands pin by what they open; they are
+                // not in the seed.
+                if pin.kind == "file" {
+                    return Some(file_item(Path::new(&pin.id), pin.label.clone(), None));
+                }
+                let target = pin.target()?;
+                Some(Item::new(
+                    pin.key(),
+                    Kind::Command,
+                    pin.label.clone(),
+                    target,
+                ))
             })
     }
 
@@ -1132,7 +1142,11 @@ impl Palette {
                     .collect::<Vec<_>>()
                     .join("\n");
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
-                self.show_note(format!("Copied {}", picked.len()), true, cx);
+                self.show_note(
+                    t!("palette-note-copied-count", count = picked.len()),
+                    true,
+                    cx,
+                );
                 self.marked.clear();
             }
             Bulk::Open | Bulk::Summarize => {
@@ -1187,6 +1201,7 @@ impl Palette {
             && self.branch_chip().is_some()
         {
             prompt = format!(
+                // l10n: a prompt to the agent
                 "{q}\n\nContext: {}.\n```\n{}\n```",
                 f.what,
                 f.log.join("\n")
@@ -1273,7 +1288,10 @@ impl Palette {
                     }
                     Err(e) => {
                         this.refilter_keep(cx);
-                        this.note = Some((format!("Not read as an automation: {e}"), false));
+                        this.note = Some((
+                            t!("palette-note-not-a-rule", error = e.to_string()).to_string(),
+                            false,
+                        ));
                     }
                 }
                 cx.notify();
@@ -1354,7 +1372,7 @@ impl Palette {
             return false;
         }
         cx.write_to_clipboard(ClipboardItem::new_string(a.text.clone()));
-        self.show_note("Answer copied", true, cx);
+        self.show_note(t!("palette-note-answer-copied"), true, cx);
         true
     }
 
@@ -1373,8 +1391,8 @@ impl Palette {
         let placeholder = match (self.pages.last(), self.scope) {
             (Some(p), _) => p.placeholder(),
             (None, Some(s)) => s.placeholder().to_string(),
-            (None, None) if !self.chips.is_empty() => "Ask an agent…".to_string(),
-            (None, None) => "Search, run a command or ask an agent…".to_string(),
+            (None, None) if !self.chips.is_empty() => t!("palette-placeholder-ask").to_string(),
+            (None, None) => t!("palette-placeholder").to_string(),
         };
         self.input
             .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
@@ -1534,14 +1552,11 @@ impl Palette {
         let lead_card = entries.first().and_then(|e| e.card.clone());
         if matches!(lead_card, Some(Card::Answer | Card::Rule(_))) {
             let (label, next) = match &lead_card {
-                Some(Card::Rule(d)) => ("Or just now", self.rule_now(d, &q)),
-                _ => ("Next", self.answer_next(&q)),
+                Some(Card::Rule(d)) => (t!("palette-section-or-now"), self.rule_now(d, &q)),
+                _ => (t!("palette-section-next"), self.answer_next(&q)),
             };
             if !next.is_empty() {
-                rows.push(Row::Section {
-                    label: label.into(),
-                    count: None,
-                });
+                rows.push(Row::Section { label, count: None });
                 for item in next {
                     rows.push(Row::Entry(entries.len()));
                     entries.push(Entry {
@@ -1570,18 +1585,18 @@ impl Palette {
                 && let Some(abs) = self.known_file(path)
             {
                 let mut item = file_item(&abs, path.clone(), Some(*line));
-                item.sub = format!("line {line}").into();
+                item.sub = t!("palette-related-line", line = *line);
                 item.key = format!("related:{}", abs.display());
                 related.push(item);
             }
             for m in self.memory_items(&e.headline).into_iter().take(2) {
                 let mut m = m;
-                m.title = format!("Arakun remembers: {}", m.title).into();
+                m.title = t!("palette-related-memory", title = m.title.to_string());
                 related.push(m);
             }
             if !related.is_empty() {
                 rows.push(Row::Section {
-                    label: "Related".into(),
+                    label: t!("palette-section-related"),
                     count: Some(related.len().to_string()),
                 });
                 for item in related {
@@ -1690,7 +1705,7 @@ impl Palette {
                 && let Some(n) = self.line_counts.get(&path.display().to_string())
                 && *n > 0
             {
-                e.item.meta = lines_label(*n).into();
+                e.item.meta = lines_label(*n);
             }
         }
     }
@@ -1781,7 +1796,11 @@ impl Palette {
                 .find(|i| matches!(&i.target, Target::Pull(r) if r.number == *number && r.repo.eq_ignore_ascii_case(repo)))
                 .cloned()
         {
-            pull.title = format!("Open #{number} · {}", pull.title).into();
+            pull.title = t!(
+                "palette-next-open-pull",
+                number = *number,
+                title = pull.title.to_string()
+            );
             pull.pill = None;
             out.push(pull);
         }
@@ -1789,7 +1808,7 @@ impl Palette {
             Item::new(
                 "next:ask",
                 Kind::Command,
-                "Ask an agent instead",
+                t!("palette-next-ask-instead"),
                 Target::Ask {
                     prompt: q.to_string(),
                     model: self.model_chip().map(|(id, _)| id),
@@ -1815,11 +1834,13 @@ impl Palette {
             .and_then(|w| self.seed.failures.iter().find(|f| f.what == *w));
         let prompt = match failure {
             Some(f) => format!(
+                // l10n: a prompt to the agent
                 "{q}\n\nThe last failed run: {}.\n```\n{}\n```\n\nA quick answer said: {}",
                 f.what,
                 f.log.join("\n"),
                 a.text
             ),
+            // l10n: a prompt to the agent
             None => format!("{q}\n\nA quick answer said: {}", a.text),
         };
         out.push(
@@ -1827,9 +1848,9 @@ impl Palette {
                 "next:fix",
                 Kind::Command,
                 if failure.is_some() {
-                    "Fix it in a new session"
+                    t!("palette-next-fix")
                 } else {
-                    "Go deeper in a new session"
+                    t!("palette-next-deeper")
                 },
                 Target::Ask {
                     prompt,
@@ -1843,7 +1864,8 @@ impl Palette {
         if let Some((path, line)) = clip::location(&a.text.replace('`', " "))
             && let Some(abs) = self.known_file(&path)
         {
-            let mut item = file_item(&abs, format!("Open {path} at line {line}"), Some(line));
+            let title = t!("palette-next-open-file", path = path.clone(), line = line);
+            let mut item = file_item(&abs, title.to_string(), Some(line));
             item.key = format!("next:file:{}", abs.display());
             out.push(item);
         }
@@ -1854,9 +1876,15 @@ impl Palette {
                 Item::new(
                     "next:rerun",
                     Kind::Command,
-                    format!(
-                        "Re-run {}",
-                        f.what.split(" failed").next().unwrap_or("the run")
+                    t!(
+                        "palette-next-rerun",
+                        // `what` is English: "CI failed".
+                        run = f
+                            .what
+                            .split(" failed")
+                            .next()
+                            .unwrap_or_default()
+                            .to_string()
                     ),
                     Target::Rerun {
                         root: f.root.clone(),
@@ -2005,7 +2033,11 @@ impl Palette {
                 )
                 .section("To-do")
                 .meta(crate::memory::ago(t.done.unwrap_or(t.created), now))
-                .extra("todo to-do todos to-dos".to_string())
+                .extra(format!(
+                    // l10n: English words a search matches, with the translated ones
+                    "todo to-do todos to-dos {}",
+                    t!("palette-search-todo-words")
+                ))
                 .boost(if done { -20 } else { 30 });
                 item.dim = done;
                 item
@@ -2028,8 +2060,8 @@ impl Palette {
         .into_iter()
         .map(|m| {
             let scope = match m.scope {
-                MemScope::Project => "project",
-                MemScope::Global => "global",
+                MemScope::Project => t!("palette-memory-scope-project"),
+                MemScope::Global => t!("palette-memory-scope-global"),
             };
             Item::new(
                 format!("memory:{}", m.id()),
@@ -2043,7 +2075,7 @@ impl Palette {
             // BM25 found it: the title alone may not hold the words.
             .boost(((m.score * 8.) as i32).min(40) - 20)
             .preview(Preview::Memory {
-                scope: scope.into(),
+                scope: scope.to_string(),
                 id: m.id(),
                 kind: m.memory.kind.clone(),
                 body: m.memory.body.clone(),
@@ -2177,7 +2209,7 @@ impl Palette {
             Ok(req) => {
                 self.cloud_sending = true;
                 self.cloud_sent_draft = Some((self.query(cx), branch, self.cloud_to_pull));
-                self.show_note("Sending to the cloud agent…", true, cx);
+                self.show_note(t!("palette-note-cloud-sending"), true, cx);
                 cx.emit(PaletteEvent::CloudTask(req));
             }
             Err(e) => self.show_note(e, false, cx),
@@ -2210,7 +2242,7 @@ impl Palette {
                 }
                 self.show_note(cloud::sent_note(&id), true, cx);
             }
-            Err(e) => self.show_note(format!("Not sent: {e}"), false, cx),
+            Err(e) => self.show_note(t!("palette-note-not-sent", error = e), false, cx),
         }
     }
 }
@@ -2249,21 +2281,8 @@ fn known_file(root: &Path, files: &[String], path: &str) -> Option<PathBuf> {
 }
 
 /// `1,204 lines`, `1 line`.
-pub fn lines_label(n: usize) -> String {
-    if n == 1 {
-        "1 line".into()
-    } else {
-        format!("{} lines", thousands(n))
-    }
-}
-
-/// `1 setting`, `5 settings`.
-pub fn plural(n: usize, word: &str) -> String {
-    if n == 1 {
-        format!("1 {word}")
-    } else {
-        format!("{} {word}s", thousands(n))
-    }
+pub fn lines_label(n: usize) -> SharedString {
+    t!("palette-lines", count = n, shown = thousands(n))
 }
 
 /// `1,204`.
@@ -2349,12 +2368,14 @@ fn home_groups(
     f: &rank::Frecency,
     now: u64,
     hour: usize,
-) -> Vec<(&'static str, Option<usize>, Vec<Scored>)> {
+) -> Vec<(Text, Option<usize>, Vec<Scored>)> {
     let mut needs = Vec::new();
     let mut running = Vec::new();
     let mut rest = Vec::new();
     for s in scored {
+        // The shell's section tags, in English; the headers below are shown.
         match s.1.section {
+            // l10n: a tag the shell sets, not shown
             "Needs you" => needs.push(s),
             "Running" => running.push(s),
             _ => rest.push(s),
@@ -2376,9 +2397,9 @@ fn home_groups(
     });
     let suggested = back.first().is_some_and(|s| f.usual_at(&s.1.key, hour));
     let mut label = if suggested {
-        "Suggested now"
+        Text::Key("palette-section-suggested")
     } else {
-        "Jump back in"
+        Text::Key("palette-section-jump-back")
     };
     if back.is_empty() {
         back = rest
@@ -2390,7 +2411,7 @@ fn home_groups(
     }
     if back.is_empty() {
         // Nothing opened yet: the things everyone starts with.
-        label = "Quick actions";
+        label = Text::Key("palette-section-quick-actions");
         for key in [
             "command:new-session",
             "command:new-terminal",
@@ -2404,29 +2425,33 @@ fn home_groups(
     }
     back.truncate(5);
     vec![
-        ("Needs you", Some(needs_n), needs),
-        ("Running", Some(running_n), running),
+        (Text::Key("palette-section-needs-you"), Some(needs_n), needs),
+        (
+            Text::Key("palette-section-running"),
+            Some(running_n),
+            running,
+        ),
         (label, None, back),
     ]
 }
 
-fn kind_label(kind: Kind) -> &'static str {
+fn kind_label(kind: Kind) -> Text {
     match kind {
-        Kind::Session => "Sessions",
-        Kind::Pull => "Pull requests",
-        Kind::Person => "People",
-        Kind::Run => "Runs",
-        Kind::File => "Files",
-        Kind::Symbol => "Symbols",
-        Kind::Command => "Commands",
-        Kind::View => "Views",
-        Kind::Setting => "Settings",
-        Kind::Project => "Projects",
-        Kind::Branch => "Branches",
-        Kind::Memory => "Memory",
-        Kind::Rule => "Automations",
-        Kind::Todo => "To-do",
-        Kind::Card => "",
+        Kind::Session => Text::Key("palette-kind-sessions"),
+        Kind::Pull => Text::Key("palette-kind-pulls"),
+        Kind::Person => Text::Key("palette-kind-people"),
+        Kind::Run => Text::Key("palette-kind-runs"),
+        Kind::File => Text::Key("palette-kind-files"),
+        Kind::Symbol => Text::Key("palette-kind-symbols"),
+        Kind::Command => Text::Key("palette-kind-commands"),
+        Kind::View => Text::Key("palette-kind-views"),
+        Kind::Setting => Text::Key("palette-kind-settings"),
+        Kind::Project => Text::Key("palette-kind-projects"),
+        Kind::Branch => Text::Key("palette-kind-branches"),
+        Kind::Memory => Text::Key("palette-kind-memory"),
+        Kind::Rule => Text::Key("palette-kind-automations"),
+        Kind::Todo => Text::Key("palette-kind-todo"),
+        Kind::Card => Text::Plain(""),
     }
 }
 
@@ -2436,7 +2461,7 @@ fn kind_groups(
     scored: Vec<Scored>,
     limit: usize,
     page: Option<&Page>,
-) -> Vec<(&'static str, Option<usize>, Vec<Scored>)> {
+) -> Vec<(Text, Option<usize>, Vec<Scored>)> {
     let mut groups: Vec<(Kind, i32, Vec<Scored>)> = Vec::new();
     for s in scored {
         // A person's page splits their pull requests by who it waits on.
@@ -2453,8 +2478,8 @@ fn kind_groups(
             let n = items.len();
             items.truncate(limit);
             let label = match (page, kind) {
-                (Some(Page::Person { .. }), Kind::Pull) => "Their pull requests",
-                (Some(Page::Branches { .. }), Kind::Branch) => "Branches",
+                (Some(Page::Person { .. }), Kind::Pull) => Text::Key("palette-section-their-pulls"),
+                (Some(Page::Branches { .. }), Kind::Branch) => Text::Key("palette-kind-branches"),
                 _ => kind_label(kind),
             };
             (label, Some(n), items)
@@ -2611,12 +2636,6 @@ mod tests {
     }
 
     #[test]
-    fn plurals() {
-        assert_eq!(plural(1, "setting"), "1 setting");
-        assert_eq!(plural(5, "setting"), "5 settings");
-    }
-
-    #[test]
     fn thousands_are_separated() {
         assert_eq!(thousands(1204), "1,204");
         assert_eq!(thousands(12), "12");
@@ -2631,10 +2650,10 @@ mod tests {
             (0, item("c", Kind::Session, "Sessions"), vec![]),
         ];
         let g = home_groups(scored, &rank::Frecency::default(), 0, 0);
-        assert_eq!(g[0].0, "Needs you");
+        assert_eq!(g[0].0.english(), "Needs you");
         assert_eq!(g[0].2[0].1.key, "b");
         assert_eq!(g[1].2[0].1.key, "a");
-        assert_eq!(g[2].0, "Jump back in");
+        assert_eq!(g[2].0.english(), "Jump back in");
         assert_eq!(g[2].2[0].1.key, "c");
     }
 
@@ -2648,7 +2667,7 @@ mod tests {
             (0, item("s", Kind::Session, "Sessions"), vec![]),
         ];
         let g = home_groups(scored, &f, 100, 9);
-        assert_eq!(g[2].0, "Suggested now");
+        assert_eq!(g[2].0.english(), "Suggested now");
         assert_eq!(g[2].2.len(), 1);
         assert_eq!(g[2].2[0].1.key, "v");
     }
@@ -2662,10 +2681,10 @@ mod tests {
             (90, item("f3", Kind::File, ""), vec![]),
         ];
         let g = kind_groups(scored, 2, None);
-        assert_eq!(g[0].0, "Files");
+        assert_eq!(g[0].0.english(), "Files");
         assert_eq!(g[0].1, Some(3));
         assert_eq!(g[0].2.len(), 2);
-        assert_eq!(g[1].0, "Sessions");
+        assert_eq!(g[1].0.english(), "Sessions");
     }
 
     #[test]

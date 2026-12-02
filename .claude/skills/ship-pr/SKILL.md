@@ -33,11 +33,11 @@ one row (`Cargo.lock` needs the Rust checks and cargo-deny).
 | any path outside `cloud/` and `ios/` that the last row does not list (`src/`, `examples/`, `assets/`, `Cargo.*`, `tools/rustfmt.sh`, `lefthook.yml`, a `.md` inside a folder such as `examples/`...) | rustfmt, clippy, tests |
 | `phone/` | rustfmt, clippy, tests, cloud, phone |
 | `cloud/` | cloud, phone |
-| `ios/` | on macOS with Xcode: `swift test` in `ios/ArakunKit`, then `xcodegen generate` and the `xcodebuild` simulator build in `ios/` (the commands under "Before you commit" in AGENTS.md). Only `ios/` changed: no Rust checks |
+| `ios/` | on macOS with Xcode: `swift test` in `ios/ArakunKit`, then `xcodegen generate` and the `xcodebuild` simulator build in `ios/` (the commands under "Before you commit" in `ios/AGENTS.md`). Only `ios/` changed: no Rust checks |
 | `.github/workflows/ci.yml`, `.github/actions/` | everything: rustfmt, clippy, tests, cloud, phone |
 | `tools/install-cef.sh` | rustfmt, clippy, tests (CI also builds with the browser) |
 | `Cargo.toml`, `Cargo.lock`, `deny.toml` | also `cargo deny check` |
-| `docs/`, `tools/`, `.claude/`, `.github/`, `LICENSE`, `NOTICE`, `.gitignore`, `deny.toml`, `cubic.yaml`, and `*.md` at the top level, apart from the paths named above | nothing to build; proofread (only when no path matched a row above) |
+| `docs/`, `tools/`, `.claude/`, `.github/`, `LICENSE`, `NOTICE`, `.gitignore`, `deny.toml`, `.greptile/`, and `*.md` at the top level, apart from the paths named above | nothing to build; proofread (only when no path matched a row above) |
 
 `phone/`, `assets/brand/mascot.json` and `assets/fonts/` also run CI's iOS job, which
 `tools/wait-checks.sh` then waits for.
@@ -46,15 +46,15 @@ Locally, run only the quick ones and leave the rest to CI on the draft:
 
 ```sh
 tools/rustfmt.sh --check        # fix with tools/rustfmt.sh, never plain cargo fmt
-cargo clippy --locked --all-targets --no-default-features -- -D warnings
-cargo test --locked --no-default-features <module>   # the modules you touched
+cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+cargo test --locked --no-default-features --features extras <module>   # the modules you touched
 (cd cloud && npx tsc --noEmit)  # cloud/ changed
 (cd phone && npm ci && npm test && npm run build)  # phone/ changed; commit phone/dist
 ```
 
 - Skip the full `cargo test`, `cargo deny check`, `zizmor`, the cloud tests and
   the other platforms. Run the phone tests, as above. CI runs them; if one goes red, step 5 handles it.
-- For a UI change, also run `cargo test --locked --no-default-features design_lint`.
+- For a UI change, also run `cargo test --locked --no-default-features --features extras design_lint`.
 - `cargo: command not found`: run `export PATH="$HOME/.cargo/bin:$PATH"` first.
 - Fix every warning. `#[allow(...)]` only with a comment saying why the lint is
   wrong there.
@@ -100,7 +100,7 @@ EOF
 - **Problem** stays true under another solution. **Changes** says what a person
   will see or do differently; mark mechanical parts as mechanical.
 - **How did you test this?** Only commands you ran and things you tried. Say
-  what you could not try. Tick a box under **Checks** only if you ran it.
+  what you could not try. Under **Ran**, list only the commands you ran.
 - **Agent context**: autonomy, the tool and exact model, every skill that ran
   (this one is `/ship-pr`).
 - No "I" in the body. No @mention you have not checked this session. No
@@ -126,17 +126,16 @@ part of the wait either: it is a merge gate that only resolves after a person
 approves, and marking ready is what asks for the review.
 
 - Exit 1 (a check failed): use the `triage-ci` skill, push the fix, wait again.
-- Exit 0: `gh pr ready`. cubic, the review bot, reviews drafts too, so its
-  review is often done before the checks. Marking ready is what lets the
+- Exit 0: `gh pr ready`. Greptile, the review bot, skips drafts to save
+  credits, so marking ready starts its review. Marking ready is what lets the
   reviewers be asked, so never before the required checks pass. They are asked
-  only once cubic has finished and every cubic comment is resolved or answered,
-  and not at all if cubic approved and every review thread is resolved.
+  only once Greptile has finished and every Greptile comment is resolved or answered,
+  and not at all if Greptile approved and every review thread is resolved.
 - The first pull request of a new contributor needs the CLA signed; only the
   person can do that.
-- cubic comments: fix each one and push, or reply with the reason you
+- Greptile comments: fix each one and push, or reply with the reason you
   won't. Once the push is up, resolve the threads it fixed (right away: an
   approval with threads still open is dismissed). Leave the declined ones open
-  for the reviewer. Never resolve a thread you didn't fix to get cubic's
-  approval. cubic may push its own fixes to the branch: `git pull --rebase`
-  before you push.
+  for the reviewer. Never resolve a thread you didn't fix to get Greptile's
+  approval.
 - Never merge, approve or self-review. A person does that.

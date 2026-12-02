@@ -57,7 +57,7 @@ The page's title (`<title>`) is the scene's name and
 | option | |
 |---|---|
 | `seconds` | Loop length, default 4. |
-| `look` | `"arakun"` (night blue, amber; the default) or `"paper"` (white, near-black ink, teal). `?look=` in the URL and the reader's saved choice win over it. |
+| `look` | `"arakun"` (night blue, amber; the default), `"paper"` (white, near-black ink, teal), `"midnight"`, `"forest"`, `"blueprint"`, `"contrast"`, `"sand"` or `"mono"`; or the artifact's own colors, `{ ink, ground, accent }` (`"#rrggbb"`; `series` for five chart colors). `arakun.defineLook(name, colors)` adds a named one to the Look menu. `?look=` in the URL and the reader's saved choice win over it. |
 | `style: "soft"` | The game-like finish: organic bodies (and their decals) lit with gradients and a sheen, walls darkening toward the ground, soft contact shadows (`shadow`), quieter outlines. Without it, the flat line-iso style. |
 | `steps`, `hold` | A guided scene: the loop is `steps` equal steps, and the bar gets a **Guide** mode (beside Video) with ← → buttons and keys. → hurries through the rest of the step and plays the next one in full; ← starts the previous step over and plays it to its stop (never in reverse); each stop is `hold` (default 0.85) into its step. Time every step so its story has played and its caption and labels are up at the stop, and nothing important is caught mid-flight there. |
 | `render` | `"line"` (default) or `"lit"`: shaded, with soft shadows. `?render=` in the URL wins; the reader switches in the bar. |

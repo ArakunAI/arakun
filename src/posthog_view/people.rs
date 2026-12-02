@@ -49,7 +49,7 @@ impl EventEmitter<PeopleEvent> for PeopleTab {}
 
 impl PeopleTab {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new("Search by email or distinct_id", cx));
+        let search = cx.new(|cx| TextInput::new(t!("posthog-people-search"), cx));
         let subs = vec![
             cx.subscribe(&search, |this: &mut Self, _, e: &InputEvent, cx| {
                 if matches!(e, InputEvent::Changed | InputEvent::Submit) {
@@ -361,10 +361,11 @@ fn kv_card(rows: Vec<(String, String)>) -> gpui::Div {
 fn duration(secs: u64) -> String {
     let m = secs.div_ceil(60).max(1);
     if m < 60 {
-        format!("{m} min")
+        t!("posthog-duration-minutes", minutes = m)
     } else {
-        format!("{} h {} min", m / 60, m % 60)
+        t!("posthog-duration-hours", hours = m / 60, minutes = m % 60)
     }
+    .to_string()
 }
 
 impl PeopleTab {
@@ -378,9 +379,9 @@ impl PeopleTab {
         if self.people.is_empty() {
             list = list.child(
                 quiet(if self.loading {
-                    "Reading people…"
+                    t!("posthog-people-reading")
                 } else {
-                    "Nobody with events in the last 30 days matches."
+                    t!("posthog-people-empty")
                 })
                 .px(ui::sp(12.)),
             );
@@ -388,13 +389,16 @@ impl PeopleTab {
         for (i, p) in self.people.iter().enumerate() {
             let on = self.selected.as_ref().is_some_and(|s| s.0 == p.id);
             let sub = if p.email.is_some() && p.first_seen > 0 {
-                format!(
-                    "first seen {} · last seen {}",
-                    day(p.first_seen),
-                    short_ago(p.last_seen, now)
+                t!(
+                    "posthog-people-row-seen",
+                    first = day(p.first_seen),
+                    last = short_ago(p.last_seen, now)
                 )
             } else {
-                format!("anonymous · last seen {}", short_ago(p.last_seen, now))
+                t!(
+                    "posthog-people-row-anonymous",
+                    last = short_ago(p.last_seen, now)
+                )
             };
             let (pid, did) = (p.id.clone(), p.distinct_id.clone());
             list = list.child(
@@ -455,15 +459,19 @@ impl PeopleTab {
                         Type::Caption,
                         theme::text_subtle(),
                         match self.total {
-                            Some(n) => format!(
-                                "{} {} seen in 30 days",
-                                ev::group_digits(n),
-                                if n == 1 { "person" } else { "people" }
+                            Some(n) => t!(
+                                "posthog-people-total",
+                                count = n,
+                                shown = ev::group_digits(n)
                             ),
-                            None => "People seen in 30 days".into(),
+                            None => t!("posthog-people-total-unknown"),
                         },
                     ))
-                    .child(ui::text(Type::Caption, theme::text_subtle(), "Events")),
+                    .child(ui::text(
+                        Type::Caption,
+                        theme::text_subtle(),
+                        t!("posthog-people-events"),
+                    )),
             )
             .child(list)
             .child(
@@ -482,9 +490,9 @@ impl PeopleTab {
                             ui::button(
                                 "ph-pp-more",
                                 if self.loading_more {
-                                    "Loading…"
+                                    t!("posthog-loading-more")
                                 } else {
-                                    "Load more"
+                                    t!("posthog-people-load-more")
                                 },
                                 ButtonKind::Ghost,
                                 !self.loading_more,
@@ -519,22 +527,25 @@ impl PeopleTab {
                 .and_then(|m| m.first())
                 .map(|m| m.time))
             .unwrap_or(0);
-        let mut facts: Vec<String> = Vec::new();
+        let mut facts: Vec<SharedString> = Vec::new();
         if let Some(i) = identity {
             facts.push(if i.identified {
-                "Identified".into()
+                t!("posthog-people-identified")
             } else {
-                "Anonymous".into()
+                t!("posthog-people-anonymous")
             });
             if i.distinct_ids.len() > 1 {
-                facts.push(format!("{} distinct_ids merged", i.distinct_ids.len()));
+                facts.push(t!("posthog-people-merged", count = i.distinct_ids.len()));
             }
             if i.created_at > 0 {
-                facts.push(format!("first seen {}", day(i.created_at)));
+                facts.push(t!("posthog-people-first-seen", day = day(i.created_at)));
             }
         }
         if last_seen > 0 {
-            facts.push(format!("last seen {}", short_ago(last_seen, now)));
+            facts.push(t!(
+                "posthog-people-last-seen",
+                ago = short_ago(last_seen, now)
+            ));
         }
         let first_name = name
             .split(['@', '.', ' '])
@@ -565,24 +576,33 @@ impl PeopleTab {
                             .truncate(),
                     )
                     .child(
-                        ui::text(Type::Body, theme::text_subtle(), facts.join(" · ")).truncate(),
+                        ui::text(
+                            Type::Body,
+                            theme::text_subtle(),
+                            facts
+                                .iter()
+                                .map(|f| f.as_ref())
+                                .collect::<Vec<&str>>()
+                                .join(" · "),
+                        )
+                        .truncate(),
                     ),
             )
             .child(
                 ui::button_with(
                     "ph-pp-ask",
                     Some("sparkles"),
-                    format!("Ask about {first_name}"),
+                    t!("posthog-people-ask", name = first_name),
                     ButtonKind::Outline,
                     false,
                 )
-                .tooltip(ui::tip("Comes with the Ask tab")),
+                .tooltip(ui::tip_text(t!("posthog-ask-later"))),
             )
             .child(
                 ui::button_with(
                     "ph-pp-open",
                     Some("link-square02"),
-                    "Open in PostHog",
+                    t!("posthog-open-in-posthog"),
                     ButtonKind::Outline,
                     true,
                 )
@@ -607,7 +627,10 @@ impl PeopleTab {
                 .map(|d| crate::redact::text(d).into_owned())
                 .collect();
             if !merged.is_empty() {
-                idrows.push(("merged".into(), merged.join(" · ")));
+                idrows.push((
+                    t!("posthog-people-merged-ids").to_string(),
+                    merged.join(" · "),
+                ));
             }
         }
         let mut props: Vec<(String, String)> = identity
@@ -636,7 +659,7 @@ impl PeopleTab {
             .gap(ui::sp(10.))
             .flex_1()
             .min_w(px(320.))
-            .child(label("IDENTITY"))
+            .child(label(t!("posthog-people-identity")))
             .child(kv_card(idrows))
             .child(
                 div()
@@ -644,7 +667,7 @@ impl PeopleTab {
                     .items_center()
                     .justify_between()
                     .pt(ui::sp(14.))
-                    .child(label(format!("PROPERTIES · {n_props}")))
+                    .child(label(t!("posthog-people-properties", count = n_props)))
                     .when(n_props > TOP_PROPS, |d| {
                         d.child(
                             div()
@@ -653,7 +676,11 @@ impl PeopleTab {
                                 .ty(Type::Label)
                                 .text_color(theme::text_muted())
                                 .hover(|s| s.text_color(theme::text()))
-                                .child(if self.all_props { "Top" } else { "All" })
+                                .child(if self.all_props {
+                                    t!("posthog-people-props-top")
+                                } else {
+                                    t!("posthog-people-props-all")
+                                })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.all_props = !this.all_props;
                                     cx.notify();
@@ -662,15 +689,15 @@ impl PeopleTab {
                     }),
             )
             .child(if props.is_empty() {
-                quiet("No properties.").into_any_element()
+                quiet(t!("posthog-people-no-props")).into_any_element()
             } else {
                 kv_card(props).into_any_element()
             });
         if let Some(cohorts) = &p.cohorts {
             left = left
-                .child(label("COHORTS").pt(ui::sp(14.)))
+                .child(label(t!("posthog-people-cohorts")).pt(ui::sp(14.)))
                 .child(if cohorts.is_empty() {
-                    quiet("In no cohort.").into_any_element()
+                    quiet(t!("posthog-people-no-cohorts")).into_any_element()
                 } else {
                     div()
                         .flex()
@@ -681,16 +708,18 @@ impl PeopleTab {
                 });
         }
         left = left
-            .child(label("FLAGS THEY GET").pt(ui::sp(14.)))
+            .child(label(t!("posthog-people-flags")).pt(ui::sp(14.)))
             .child(match &p.flags {
                 Ok(f) if !f.is_empty() => kv_card(f.clone()).into_any_element(),
-                Ok(_) => quiet("Their recent events carry no flags.").into_any_element(),
+                Ok(_) => quiet(t!("posthog-people-no-flags")).into_any_element(),
                 Err(e) => quiet(e.message()).into_any_element(),
             });
 
         // Right column: what they did.
-        let peak_ticks: Vec<SharedString> =
-            vec![day(now.saturating_sub(13 * 86_400)).into(), "Today".into()];
+        let peak_ticks: Vec<SharedString> = vec![
+            day(now.saturating_sub(13 * 86_400)).into(),
+            t!("posthog-today"),
+        ];
         let mut sessions = card().p(ui::sp(6.));
         match &p.sessions {
             Err(e) => {
@@ -698,12 +727,17 @@ impl PeopleTab {
             }
             Ok(list) => {
                 if list.is_empty() {
-                    sessions = sessions.child(quiet("No sessions in 14 days.").px(ui::sp(12.)));
+                    sessions =
+                        sessions.child(quiet(t!("posthog-people-no-sessions")).px(ui::sp(12.)));
                 }
                 for (i, s) in list.iter().enumerate() {
                     let live = now.saturating_sub(s.end) < 5 * 60;
                     let title = if live {
-                        format!("Now · {} so far", duration(s.end.saturating_sub(s.start)))
+                        t!(
+                            "posthog-people-session-live",
+                            duration = duration(s.end.saturating_sub(s.start))
+                        )
+                        .to_string()
                     } else {
                         format!(
                             "{} {} · {}",
@@ -712,7 +746,8 @@ impl PeopleTab {
                             duration(s.end.saturating_sub(s.start))
                         )
                     };
-                    let detail = [s.detail.clone(), format!("{} events", s.events)]
+                    let events = t!("posthog-people-session-events", count = s.events).to_string();
+                    let detail = [s.detail.clone(), events]
                         .into_iter()
                         .filter(|x| !x.is_empty())
                         .collect::<Vec<_>>()
@@ -739,10 +774,13 @@ impl PeopleTab {
                                     ),
                             )
                             .child(
-                                ui::button(("ph-pp-watch", i), "Watch", ButtonKind::Outline, true)
-                                    .on_click(
-                                        cx.listener(move |this, _, _, cx| this.open(&path, cx)),
-                                    ),
+                                ui::button(
+                                    ("ph-pp-watch", i),
+                                    t!("posthog-people-watch"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(cx.listener(move |this, _, _, cx| this.open(&path, cx))),
                             ),
                     );
                 }
@@ -750,9 +788,9 @@ impl PeopleTab {
         }
         let mut seg = ui::segmented();
         for (i, (k, l)) in [
-            (None, "All"),
-            (Some(Kind::AgentTurn), "Agent turns"),
-            (Some(Kind::Error), "Errors"),
+            (None, t!("posthog-people-timeline-all")),
+            (Some(Kind::AgentTurn), t!("posthog-people-timeline-agent")),
+            (Some(Kind::Error), t!("posthog-people-timeline-errors")),
         ]
         .into_iter()
         .enumerate()
@@ -779,7 +817,7 @@ impl PeopleTab {
                 .collect(),
         };
         if p.timeline.is_ok() && moments.is_empty() {
-            timeline = timeline.child(quiet("Nothing in 14 days.").px(ui::sp(16.)));
+            timeline = timeline.child(quiet(t!("posthog-people-timeline-empty")).px(ui::sp(16.)));
         }
         for (i, m) in moments.into_iter().enumerate() {
             timeline = timeline.child(
@@ -825,12 +863,12 @@ impl PeopleTab {
             .gap(ui::sp(10.))
             .flex_1()
             .min_w(px(320.))
-            .child(label(format!("EVENTS · {} DAYS", pp::DAYS)))
+            .child(label(t!("posthog-people-events-days", count = pp::DAYS)))
             .child(div().pt(ui::sp(16.)).child(match &p.daily {
                 Ok(daily) => bars::bars(daily, 56., peak_ticks),
                 Err(e) => div().pt(ui::sp(16.)).child(quiet(e.message())),
             }))
-            .child(label("SESSIONS").pt(ui::sp(14.)))
+            .child(label(t!("posthog-people-sessions")).pt(ui::sp(14.)))
             .child(sessions)
             .child(
                 div()
@@ -838,7 +876,7 @@ impl PeopleTab {
                     .items_center()
                     .justify_between()
                     .pt(ui::sp(14.))
-                    .child(label("TIMELINE"))
+                    .child(label(t!("posthog-people-timeline")))
                     .child(seg),
             )
             .child(timeline);
@@ -874,12 +912,11 @@ impl Render for PeopleTab {
             return div()
                 .size_full()
                 .child(super::scope::missing_scope(
-                    "People",
+                    Tab::People,
                     scope,
                     &t.session.email,
                     &t.session.host,
                     works,
-                    "Overview, Events, Flags and Errors",
                     cx.listener(move |_, _, _, cx| cx.emit(PeopleEvent::Open(url.clone()))),
                     cx.listener(|this, _, _, cx| {
                         this.error = None;
@@ -898,16 +935,13 @@ impl Render for PeopleTab {
                 ApiError::RateLimited(until) => notice(
                     "clock01",
                     Tone::Info,
-                    format!(
-                        "This account used its queries for the hour. The tab reads again after {}.",
-                        posthog::clock(*until)
-                    ),
+                    t!("posthog-rate-limited-body", time = posthog::clock(*until)),
                 ),
                 e => notice("alert-circle", Tone::Warning, e.message()),
             });
         let profile: AnyElement = match &self.profile.data {
             Some(p) => self.render_profile(&p.clone(), cx),
-            None if self.profile.loading() => ui::loading("Reading the profile…")
+            None if self.profile.loading() => ui::loading(t!("posthog-people-profile-reading"))
                 .flex_1()
                 .into_any_element(),
             None => div().flex_1().into_any_element(),

@@ -1,6 +1,7 @@
 //! The Artifacts tab: the pages of the environment's `artifacts/` folder, one
 //! of them showing live. The page draws itself and its own controls; the tab
-//! lists, asks an agent for a new one or a change, reloads and exports.
+//! lists, asks an agent for a new one or a change, reloads, exports and
+//! shares one by link.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -8,16 +9,19 @@ use std::time::{Duration, Instant, SystemTime};
 use base64::Engine as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
+    AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, ParentElement as _, Render,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
+
+use crate::arakun_teams::Teams;
 
 use crate::artifacts::ask::{self, Ask};
 use crate::artifacts::list::{self, Artifact};
 use crate::artifacts::starters::{self, Starter};
 use crate::artifacts::{self, DIR, export, server};
 use crate::browser::{self, BrowserEvent, BrowserView};
+use crate::cloud::{self, ArtifactShare, CloudAccess};
 use crate::input::{InputEvent, TextInput};
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
@@ -125,7 +129,29 @@ pub struct ArtifactsView {
     pending: Vec<PathBuf>,
     /// Why the last request could not be sent.
     ask_error: Option<String>,
+    /// The environment is on a server: `root` holds a copy of its folder
+    /// that the shell keeps in step, and its sessions start there.
+    on_server: bool,
+    /// What the shell says about that copy: the server is away, or too old.
+    note: Option<String>,
     exporting: Exporting,
+    /// The account, whose session shares an artifact.
+    teams: Entity<Teams>,
+    sharing: Sharing,
+    /// Where the account's request to share stands, once it was needed.
+    access: Access,
+    /// Counts what `sharing` is about: an answer for an earlier artifact, or
+    /// for a row since closed, is dropped.
+    share_turn: u64,
+    /// The file name of the artifact `sharing` is about: with another one on
+    /// screen, the row closes.
+    share_for: String,
+    /// The service and session `sharing` and `access` belong to. Under
+    /// another account, or signed out, both are forgotten.
+    share_session: Option<(String, String)>,
+    /// Links made too late to show, which could not be taken down.
+    leftovers: Vec<Leftover>,
+    _account: Subscription,
     _watch: gpui::Task<()>,
 }
 
@@ -173,10 +199,157 @@ enum Exporting {
     Failed(String, Instant),
 }
 
+/// Sharing the artifact on screen by link, shown as a row under the toolbar.
+enum Sharing {
+    Idle,
+    /// Asked first: once made, the link is open to anyone who has it.
+    Confirm,
+    Busy,
+    Shared {
+        share: ArtifactShare,
+        removing: bool,
+        /// Why the link could not be removed.
+        error: Option<String>,
+    },
+    /// The account may not share yet; `access` says where its request stands.
+    NeedsAccess,
+    /// The upload got no answer, and the shares could not be read either: the
+    /// page may be up. Sharing again would make a second one, so the row
+    /// offers to look again instead.
+    Unsure {
+        upload: Upload,
+        /// What went wrong, in the server's or the network's words.
+        said: String,
+        checking: bool,
+    },
+    Failed(String),
+}
+
+/// What tells an upload's share from the account's others when its answer was
+/// lost: the page's size and when it was sent.
+#[derive(Clone, Copy)]
+struct Upload {
+    size: u64,
+    since: u64,
+}
+
+/// How an upload ended, when not with its link.
+enum Lost {
+    Refused(cloud::Error),
+    /// No answer, and no list of shares to look in.
+    Unsure(Upload, cloud::Error),
+}
+
+/// A link made for a row that had closed by then, which could not be taken
+/// down. It stays on screen until it is: the page is open to anyone with it.
+struct Leftover {
+    share: ArtifactShare,
+    removing: bool,
+    error: Option<String>,
+}
+
+/// How long before a link nobody saw is taken down a second time.
+const CLEANUP_RETRY: Duration = Duration::from_secs(5);
+
+/// The share an upload made, when it failed in a way that leaves that open:
+/// found in the account's shares, known not to be there, or still unknown.
+fn after_lost_answer(
+    upload: Upload,
+    e: cloud::Error,
+    shares: Result<Vec<ArtifactShare>, cloud::Error>,
+) -> Result<ArtifactShare, Lost> {
+    match shares {
+        Ok(list) => match cloud::find_share(&list, upload.size, upload.since) {
+            Some(share) => Ok(share.clone()),
+            None => Err(Lost::Refused(e)),
+        },
+        Err(cloud::Error::SignedOut) => Err(Lost::Refused(cloud::Error::SignedOut)),
+        Err(_) => Err(Lost::Unsure(upload, e)),
+    }
+}
+
+/// The account's request to share artifacts.
+#[derive(Default)]
+struct Access {
+    /// Where it stands, once the server answered.
+    access: Option<CloudAccess>,
+    /// Asking, or reading where it stands.
+    busy: bool,
+    error: Option<String>,
+}
+
+/// What a call about the Share row was made for. Its answer counts only while
+/// all three still hold: the row was not put in another state, the same
+/// artifact is on screen, and the same account is signed in.
+struct Ticket {
+    turn: u64,
+    file: String,
+    session: (String, String),
+}
+
+/// Whether the answer to `ticket` is still about what is on screen.
+fn holds(ticket: &Ticket, turn: u64, file: &str, session: Option<&(String, String)>) -> bool {
+    ticket.turn == turn && ticket.file == file && session == Some(&ticket.session)
+}
+
+/// What sharing is, for an account that has never used it.
+const SHARING: &str = "Sharing gives an artifact a link that anyone can open.";
+
+/// What the Share row says before the link is made.
+const CONFIRM: &str = "Anyone with the link can open this artifact, without signing in. It shows the artifact as it is now.";
+
+const SIGN_IN: &str = "Sign in to your Arakun account to share an artifact.";
+
+/// What sharing is and where the account's request stands.
+fn access_line(access: Option<&CloudAccess>, now: u64) -> String {
+    let by_hand = || format!("{SHARING} We turn it on by hand for now.");
+    let Some(a) = access else {
+        return by_hand();
+    };
+    match a.status.as_str() {
+        "pending" => "You asked to share artifacts. We look at each request by hand.".into(),
+        "granted" => "Sharing is on for your account.".into(),
+        _ if !a.github => format!(
+            "{SHARING} Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account."
+        ),
+        "declined" => match a.retry_at.filter(|t| *t > now) {
+            Some(t) => {
+                let days = (t - now).div_ceil(86_400);
+                format!(
+                    "You asked to share artifacts, and it was not turned on this time. You can ask again in {} {}.",
+                    days,
+                    if days == 1 { "day" } else { "days" }
+                )
+            }
+            None => format!("{SHARING} It was not turned on last time, but you can ask again."),
+        },
+        _ => by_hand(),
+    }
+}
+
+/// Whether the account may ask now. Before the server said where the request
+/// stands, asking is allowed: the server refuses what it must.
+fn can_ask(access: Option<&CloudAccess>, now: u64) -> bool {
+    access.is_none_or(|a| a.github && crate::servers_view::can_ask(a, now))
+}
+
+/// The fixture's account: no sharing yet, and a pending request once asked.
+fn fixture_access(asked: bool) -> CloudAccess {
+    CloudAccess {
+        status: if asked { "pending" } else { "none" }.into(),
+        requested_at: None,
+        decided_at: None,
+        retry_at: None,
+        github: true,
+    }
+}
+
 /// What the tab asks the shell for.
 pub enum ArtifactsEvent {
     /// A session with this title and first prompt.
     Ask { title: String, prompt: String },
+    /// Bring the copy of a server's folder up to date: the tab is on screen.
+    Sync,
     /// A link of the page that opens in a tab of its own.
     Browse(String),
 }
@@ -184,15 +357,20 @@ pub enum ArtifactsEvent {
 impl EventEmitter<ArtifactsEvent> for ArtifactsView {}
 
 impl ArtifactsView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(teams: Entity<Teams>, cx: &mut Context<Self>) -> Self {
         // Saving a page shows it: the folder is checked twice a second, while
-        // the tab is on screen.
+        // the tab is on screen. A server's is asked for every two seconds.
         let watch = cx.spawn(async move |this, cx| {
+            let mut tick = 0u32;
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))
                     .await;
+                tick = tick.wrapping_add(1);
                 let alive = this.update(cx, |v, cx| {
+                    if v.shown && v.on_server && tick.is_multiple_of(4) {
+                        cx.emit(ArtifactsEvent::Sync);
+                    }
                     if v.shown && v.changed_on_disk() {
                         v.reload();
                         cx.notify();
@@ -202,6 +380,12 @@ impl ArtifactsView {
                     break;
                 }
             }
+        });
+        // A link belongs to the account that made it: under another one, or
+        // signed out, the row closes and the request is read again.
+        let account = cx.observe(&teams, |v, teams, cx| {
+            let now = teams.read(cx).session();
+            v.account_changed(now, cx);
         });
         let mut view = Self {
             entries: Vec::new(),
@@ -216,7 +400,17 @@ impl ArtifactsView {
             asking: None,
             pending: Vec::new(),
             ask_error: None,
+            on_server: false,
+            note: None,
             exporting: Exporting::Idle,
+            teams,
+            sharing: Sharing::Idle,
+            access: Access::default(),
+            share_turn: 0,
+            share_for: String::new(),
+            share_session: None,
+            leftovers: Vec::new(),
+            _account: account,
             _watch: watch,
         };
         view.reload();
@@ -244,23 +438,46 @@ impl ArtifactsView {
         if shown && self.changed_on_disk() {
             self.reload();
         }
+        if shown && self.on_server {
+            cx.emit(ArtifactsEvent::Sync);
+        }
         cx.notify();
     }
 
-    /// Lists the artifacts of `root`'s `artifacts/` folder.
-    pub fn set_root(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+    /// Lists the artifacts of `root`'s `artifacts/` folder. `on_server`:
+    /// `root` is the copy of a server's environment.
+    pub fn set_root(&mut self, root: PathBuf, on_server: bool, cx: &mut Context<Self>) {
         if self.root.as_ref() != Some(&root) {
             // Requests belong to the environment they were made in.
             self.pending.clear();
             self.asking = None;
             self.ask_error = None;
+            self.note = None;
             self.root = Some(root);
+            self.on_server = on_server;
             // Another environment's list: start at its first artifact, not at
             // the one of the same name.
             self.entries.clear();
             self.reload();
+            if on_server && self.shown {
+                cx.emit(ArtifactsEvent::Sync);
+            }
             cx.notify();
         }
+    }
+
+    /// What the shell says about the copy of a server's folder, or nothing
+    /// once it is up to date.
+    pub fn set_note(&mut self, note: Option<String>, cx: &mut Context<Self>) {
+        if self.note != note {
+            self.note = note;
+            cx.notify();
+        }
+    }
+
+    /// The folder this tab lists, when it is the copy of a server's.
+    pub fn server_copy(&self) -> Option<&Path> {
+        self.root.as_deref().filter(|_| self.on_server)
     }
 
     /// Shows the page `file` of the folder. One the agent has not written
@@ -407,7 +624,7 @@ impl ArtifactsView {
                 self.ask_error = None;
                 cx.emit(ArtifactsEvent::Ask {
                     title: ask::title(&ask),
-                    prompt: ask::prompt(&ask),
+                    prompt: ask::prompt(&ask, self.on_server),
                 });
             }
             Err(e) => self.ask_error = Some(e),
@@ -440,6 +657,12 @@ impl ArtifactsView {
                 words,
                 copied_from: None,
             }),
+            // The copy would be written here, not on the server.
+            Entry::Starter { .. } if self.on_server => Err(
+                "An artifact that ships with Arakun can be changed in a project on this \
+                 computer only. Ask for a new artifact instead."
+                    .into(),
+            ),
             // Never edited where it ships: the project gets its own copy,
             // under the same file name, so it takes the starter's place.
             Entry::Starter { starter, title, .. } => {
@@ -512,6 +735,587 @@ impl ArtifactsView {
     }
 }
 
+impl ArtifactsView {
+    /// Puts the Share row in a new state, for the artifact on screen. What a
+    /// call started before it answers is dropped.
+    fn set_sharing(&mut self, sharing: Sharing, cx: &mut Context<Self>) {
+        self.share_turn += 1;
+        self.share_for = self.on_screen();
+        self.share_session = self.teams.read(cx).session();
+        self.sharing = sharing;
+        cx.notify();
+    }
+
+    /// The file name of the artifact on screen, or nothing.
+    fn on_screen(&self) -> String {
+        (self.entries.get(self.selected)).map_or_else(String::new, Entry::file)
+    }
+
+    /// The account signed in changed, or signed out: what the row shows was
+    /// the other account's.
+    fn account_changed(&mut self, now: Option<(String, String)>, cx: &mut Context<Self>) {
+        if self.share_session == now {
+            return;
+        }
+        self.share_turn += 1;
+        self.share_session = now;
+        self.sharing = Sharing::Idle;
+        self.access = Access::default();
+        // The other account's: its own list of shares still has them.
+        self.leftovers.clear();
+        cx.notify();
+    }
+
+    /// A ticket for a call made now, with `session`.
+    fn ticket(&self, session: (String, String)) -> Ticket {
+        Ticket {
+            turn: self.share_turn,
+            file: self.on_screen(),
+            session,
+        }
+    }
+
+    fn ticket_holds(&self, ticket: &Ticket, cx: &Context<Self>) -> bool {
+        let session = self.teams.read(cx).session();
+        holds(ticket, self.share_turn, &self.on_screen(), session.as_ref())
+    }
+
+    /// The Share button: asks first, or says what stands in the way.
+    fn open_share(&mut self, cx: &mut Context<Self>) {
+        let next = match (&self.sharing, self.teams.read(cx).session()) {
+            // Pressed again, the row closes.
+            (Sharing::Confirm | Sharing::Failed(_) | Sharing::NeedsAccess, _) => Sharing::Idle,
+            // Not while it is unknown whether the last upload made a link:
+            // another would be a second page.
+            (Sharing::Busy | Sharing::Shared { .. } | Sharing::Unsure { .. }, _) => return,
+            (Sharing::Idle, None) => Sharing::Failed(SIGN_IN.into()),
+            (Sharing::Idle, Some(_)) => Sharing::Confirm,
+        };
+        self.set_sharing(next, cx);
+    }
+
+    /// Uploads the artifact on screen as one file and copies its link.
+    fn share(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.entries.get(self.selected) else {
+            return;
+        };
+        let Some((base, session)) = self.teams.read(cx).session() else {
+            self.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+            return;
+        };
+        let title = entry.title().to_string();
+        let job = match entry {
+            Entry::Page(a) => Job::Page(a.path.clone()),
+            Entry::Starter { starter, .. } => Job::Source(starter.source),
+        };
+        self.set_sharing(Sharing::Busy, cx);
+        let ticket = self.ticket((base.clone(), session.clone()));
+        cx.spawn(async move |this, cx| {
+            let result = match job.bytes(cx).await {
+                Ok(page) => {
+                    cx.background_spawn(async move {
+                        // The fixture's session is made up: its account has
+                        // not been given sharing.
+                        if crate::arakun_teams::fixture().is_some() {
+                            return Err(Lost::Refused(cloud::Error::Refused(
+                                cloud::ARTIFACTS_ACCESS_REQUIRED.into(),
+                            )));
+                        }
+                        let upload = Upload {
+                            size: page.len() as u64,
+                            since: crate::model::unix_now(),
+                        };
+                        match cloud::share_artifact(&base, &session, &title, page) {
+                            Ok(share) => Ok(share),
+                            // The page may be up all the same: look for it.
+                            Err(e) if cloud::share_answer_lost(&e) => {
+                                let shares = cloud::artifact_shares(&base, &session);
+                                after_lost_answer(upload, e, shares)
+                            }
+                            Err(e) => Err(Lost::Refused(e)),
+                        }
+                    })
+                    .await
+                }
+                Err(e) => Err(Lost::Refused(cloud::Error::Refused(e))),
+            };
+            let _ = this.update(cx, |v, cx| {
+                if !v.ticket_holds(&ticket, cx) {
+                    // The row closed, another artifact is on screen or
+                    // another account is signed in. Nobody saw this link, so
+                    // it is taken down rather than left open and unlisted.
+                    if let Ok(share) = result {
+                        v.take_down_unseen(share, ticket.session.clone(), cx);
+                    }
+                    // Still this call's row: "Sharing…" must not stay.
+                    if v.share_turn == ticket.turn {
+                        v.set_sharing(Sharing::Idle, cx);
+                    }
+                    return;
+                }
+                match result {
+                    Ok(share) => {
+                        cx.write_to_clipboard(ClipboardItem::new_string(share.url.clone()));
+                        let shared = Sharing::Shared {
+                            share,
+                            removing: false,
+                            error: None,
+                        };
+                        v.set_sharing(shared, cx);
+                    }
+                    Err(Lost::Unsure(upload, e)) => {
+                        let said = crate::redact::text(&e.to_string()).into_owned();
+                        let unsure = Sharing::Unsure {
+                            upload,
+                            said,
+                            checking: false,
+                        };
+                        v.set_sharing(unsure, cx);
+                    }
+                    Err(Lost::Refused(e)) if cloud::needs_artifacts_access(&e) => {
+                        v.set_sharing(Sharing::NeedsAccess, cx);
+                        v.access_call(false, cx);
+                    }
+                    Err(Lost::Refused(cloud::Error::SignedOut)) => {
+                        v.teams.update(cx, |t, cx| t.session_ended(cx));
+                        v.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+                    }
+                    Err(Lost::Refused(e)) => {
+                        // The server's words, which may hold what redaction hides.
+                        let said = crate::redact::text(&e.to_string()).into_owned();
+                        v.set_sharing(Sharing::Failed(said), cx);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Looks again for the share of an upload whose answer was lost.
+    fn check_upload(&mut self, cx: &mut Context<Self>) {
+        let Sharing::Unsure {
+            upload, checking, ..
+        } = &mut self.sharing
+        else {
+            return;
+        };
+        let Some((base, session)) = self.teams.read(cx).session() else {
+            self.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+            return;
+        };
+        let upload = *upload;
+        *checking = true;
+        cx.notify();
+        let ticket = self.ticket((base.clone(), session.clone()));
+        cx.spawn(async move |this, cx| {
+            let shares = cx
+                .background_spawn(async move { cloud::artifact_shares(&base, &session) })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                if !v.ticket_holds(&ticket, cx) {
+                    return;
+                }
+                match shares {
+                    Ok(list) => match cloud::find_share(&list, upload.size, upload.since) {
+                        Some(share) => {
+                            cx.write_to_clipboard(ClipboardItem::new_string(share.url.clone()));
+                            let shared = Sharing::Shared {
+                                share: share.clone(),
+                                removing: false,
+                                error: None,
+                            };
+                            v.set_sharing(shared, cx);
+                        }
+                        None => v.set_sharing(
+                            Sharing::Failed("The artifact was not shared. Share it again.".into()),
+                            cx,
+                        ),
+                    },
+                    Err(cloud::Error::SignedOut) => {
+                        v.teams.update(cx, |t, cx| t.session_ended(cx));
+                        v.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+                    }
+                    Err(e) => {
+                        if let Sharing::Unsure { said, checking, .. } = &mut v.sharing {
+                            *said = crate::redact::text(&e.to_string()).into_owned();
+                            *checking = false;
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Takes down a link nobody saw: its row had closed, another artifact was
+    /// on screen or another account signed in by the time it was made. Tried
+    /// twice; a link that is still up then stays on screen until it is not,
+    /// because its page is open to anyone who has it.
+    fn take_down_unseen(
+        &mut self,
+        share: ArtifactShare,
+        with: (String, String),
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let mut gone = false;
+            for attempt in 0..2 {
+                if attempt > 0 {
+                    cx.background_executor().timer(CLEANUP_RETRY).await;
+                }
+                let (base, session, id) = (with.0.clone(), with.1.clone(), share.id.clone());
+                gone = cx
+                    .background_spawn(async move {
+                        cloud::unshare_artifact(&base, &session, &id).is_ok()
+                    })
+                    .await;
+                if gone {
+                    break;
+                }
+            }
+            if gone {
+                return;
+            }
+            let _ = this.update(cx, |v, cx| {
+                // Only for the account that made it; another one's shares are its own.
+                if v.teams.read(cx).session().as_ref() != Some(&with) {
+                    return;
+                }
+                v.leftovers.push(Leftover {
+                    share,
+                    removing: false,
+                    error: None,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Tries again to take down a link that could not be removed.
+    fn remove_leftover(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(left) = self.leftovers.iter_mut().find(|l| l.share.id == id) else {
+            return;
+        };
+        let Some((base, session)) = self.teams.read(cx).session() else {
+            left.error = Some(SIGN_IN.into());
+            cx.notify();
+            return;
+        };
+        left.removing = true;
+        left.error = None;
+        cx.notify();
+        let asked = (base.clone(), session.clone());
+        cx.spawn(async move |this, cx| {
+            let call_id = id.clone();
+            let result = cx
+                .background_spawn(async move { cloud::unshare_artifact(&base, &session, &call_id) })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                if v.teams.read(cx).session().as_ref() != Some(&asked) {
+                    return;
+                }
+                match result {
+                    Ok(()) => v.leftovers.retain(|l| l.share.id != id),
+                    Err(e) => {
+                        if let Some(left) = v.leftovers.iter_mut().find(|l| l.share.id == id) {
+                            left.removing = false;
+                            left.error = Some(crate::redact::text(&e.to_string()).into_owned());
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// One row for each link that could not be taken down, whatever artifact
+    /// is on screen.
+    fn leftover_rows(&self, cx: &mut Context<Self>) -> Vec<gpui::Div> {
+        (self.leftovers.iter().enumerate())
+            .map(|(i, left)| {
+                let (url, id) = (left.share.url.clone(), left.share.id.clone());
+                let removing = left.removing;
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(ui::sp(10.))
+                    .child(ui::text(
+                        Type::Body,
+                        theme::error().into(),
+                        format!(
+                            "A link to “{}” was made after its row closed, and could not be removed. Anyone with it can still open the artifact.",
+                            left.share.title
+                        ),
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(ui::text(Type::Mono, theme::text(), url.clone())),
+                    )
+                    .child(
+                        ui::button_with(
+                            ("artifact-leftover-copy", i),
+                            Some("copy01"),
+                            "Copy link",
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                        }),
+                    )
+                    .child(
+                        ui::button(
+                            ("artifact-leftover-remove", i),
+                            if removing { "Removing…" } else { "Remove link" },
+                            ButtonKind::Outline,
+                            !removing,
+                        )
+                        .when(!removing, |b| {
+                            b.on_click(cx.listener(move |this, _, _, cx| {
+                                this.remove_leftover(id.clone(), cx);
+                            }))
+                        }),
+                    )
+                    .when_some(left.error.clone(), |d, e| {
+                        d.child(ui::text(Type::Caption, theme::error().into(), e))
+                    })
+            })
+            .collect()
+    }
+
+    /// Removes the link just made: it stops working for everyone.
+    fn stop_sharing(&mut self, cx: &mut Context<Self>) {
+        let Sharing::Shared {
+            share,
+            removing,
+            error,
+        } = &mut self.sharing
+        else {
+            return;
+        };
+        let Some((base, session)) = self.teams.read(cx).session() else {
+            *error = Some(SIGN_IN.into());
+            cx.notify();
+            return;
+        };
+        *removing = true;
+        *error = None;
+        let id = share.id.clone();
+        let ticket = self.ticket((base.clone(), session.clone()));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { cloud::unshare_artifact(&base, &session, &id) })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                if !v.ticket_holds(&ticket, cx) {
+                    return;
+                }
+                match result {
+                    Ok(()) => v.set_sharing(Sharing::Idle, cx),
+                    Err(e) => {
+                        if let Sharing::Shared {
+                            removing, error, ..
+                        } = &mut v.sharing
+                        {
+                            *removing = false;
+                            *error = Some(crate::redact::text(&e.to_string()).into_owned());
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Reads where the account's request to share stands or, with `ask`,
+    /// makes the request first. A refused ask (already pending, or granted
+    /// since) reads where it stands instead, so the line is never stale.
+    fn access_call(&mut self, ask: bool, cx: &mut Context<Self>) {
+        if self.access.busy {
+            return;
+        }
+        let Some((base, session)) = self.teams.read(cx).session() else {
+            return;
+        };
+        self.access.busy = true;
+        self.access.error = None;
+        cx.notify();
+        let asked = (base.clone(), session.clone());
+        cx.spawn(async move |this, cx| {
+            let answer = cx
+                .background_spawn(async move {
+                    if crate::arakun_teams::fixture().is_some() {
+                        return Ok(fixture_access(ask));
+                    }
+                    let asked = if ask {
+                        cloud::ask_artifacts_access(&base, &session, "")
+                    } else {
+                        cloud::artifacts_access(&base, &session)
+                    };
+                    match asked {
+                        Err(cloud::Error::Refused(why)) if ask => {
+                            cloud::artifacts_access(&base, &session)
+                                .map_err(|_| cloud::Error::Refused(why))
+                        }
+                        other => other,
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                // An answer about another account's request says nothing here.
+                if v.teams.read(cx).session().as_ref() != Some(&asked) {
+                    return;
+                }
+                v.access.busy = false;
+                match answer {
+                    Ok(access) => v.access.access = Some(access),
+                    Err(cloud::Error::SignedOut) => {
+                        v.teams.update(cx, |t, cx| t.session_ended(cx));
+                        v.access.error = Some(SIGN_IN.into());
+                    }
+                    Err(cloud::Error::NeedsGitHub) => {
+                        v.access.error = Some("Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.".into());
+                    }
+                    // Only an ask the person made says what went wrong.
+                    Err(e) if ask => {
+                        v.access.error = Some(crate::redact::text(&e.to_string()).into_owned());
+                    }
+                    Err(_) => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The row under the toolbar while the artifact on screen is being shared.
+    fn share_row(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let row = || div().flex().flex_wrap().items_center().gap(ui::sp(10.));
+        let words = |text: String| ui::text(Type::Body, theme::text_subtle(), text);
+        let failed = |text: String| ui::text(Type::Caption, theme::error().into(), text);
+        Some(match &self.sharing {
+            Sharing::Idle | Sharing::Busy => return None,
+            Sharing::Confirm => row()
+                .child(div().flex_1().min_w_0().child(words(CONFIRM.into())))
+                .child(
+                    ui::button(
+                        "artifact-share-make",
+                        "Create link",
+                        ButtonKind::Primary,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.share(cx))),
+                )
+                .child(
+                    ui::button("artifact-share-cancel", "Cancel", ButtonKind::Ghost, true)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_sharing(Sharing::Idle, cx);
+                        })),
+                ),
+            Sharing::Shared {
+                share,
+                removing,
+                error,
+            } => {
+                let url = share.url.clone();
+                row()
+                    .child(words(
+                        "Link copied. Anyone with it can open this artifact.".into(),
+                    ))
+                    .child(div().flex_1().min_w_0().child(ui::text(
+                        Type::Mono,
+                        theme::text(),
+                        share.url.clone(),
+                    )))
+                    .child(
+                        ui::button_with(
+                            "artifact-share-copy",
+                            Some("copy01"),
+                            "Copy link",
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                        }),
+                    )
+                    .child(
+                        ui::button(
+                            "artifact-share-stop",
+                            if *removing {
+                                "Removing…"
+                            } else {
+                                "Stop sharing"
+                            },
+                            ButtonKind::Outline,
+                            !removing,
+                        )
+                        .when(!removing, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.stop_sharing(cx)))
+                        })
+                        .tooltip(ui::tip("Removes the link: it stops working for everyone")),
+                    )
+                    .when_some(error.clone(), |d, e| d.child(failed(e)))
+            }
+            Sharing::NeedsAccess => {
+                let now = crate::model::unix_now();
+                let access = self.access.access.as_ref();
+                let line = match &self.access.error {
+                    Some(e) => e.clone(),
+                    None => access_line(access, now),
+                };
+                let busy = self.access.busy;
+                row()
+                    .child(div().flex_1().min_w_0().child(words(line)))
+                    .when(can_ask(access, now), |d| {
+                        d.child(
+                            ui::button(
+                                "artifact-share-ask",
+                                if busy { "Asking…" } else { "Request access" },
+                                ButtonKind::Primary,
+                                !busy,
+                            )
+                            .when(!busy, |b| {
+                                b.on_click(cx.listener(|this, _, _, cx| this.access_call(true, cx)))
+                            }),
+                        )
+                    })
+            }
+            Sharing::Unsure { said, checking, .. } => {
+                let checking = *checking;
+                row()
+                    .child(div().flex_1().min_w_0().child(failed(format!(
+                        "{said} The link may have been made anyway."
+                    ))))
+                    .child(
+                        ui::button(
+                            "artifact-share-check",
+                            if checking {
+                                "Checking…"
+                            } else {
+                                "Check again"
+                            },
+                            ButtonKind::Primary,
+                            !checking,
+                        )
+                        .when(!checking, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.check_upload(cx)))
+                        }),
+                    )
+            }
+            Sharing::Failed(e) => row().child(failed(e.clone())),
+        })
+    }
+}
+
 /// What an export writes, worked out before the save dialog opens so it is
 /// the artifact that was on screen then.
 enum Job {
@@ -581,6 +1385,14 @@ impl Render for ArtifactsView {
         {
             self.exporting = Exporting::Idle;
         }
+
+        // The Share row is about one artifact: with another on screen it closes.
+        if !matches!(self.sharing, Sharing::Idle) && self.share_for != self.on_screen() {
+            self.share_turn += 1;
+            self.sharing = Sharing::Idle;
+        }
+        let share_row = self.share_row(cx);
+        let leftover_rows = self.leftover_rows(cx);
 
         let entry = self.entries.get(self.selected);
         let title = entry.map_or("Artifacts", Entry::title).to_string();
@@ -688,12 +1500,31 @@ impl Render for ArtifactsView {
                 ))
             })
         });
+        let sharing = matches!(self.sharing, Sharing::Busy);
+        let can_share = entry.is_some()
+            && !sharing
+            && !matches!(
+                self.sharing,
+                Sharing::Shared { .. } | Sharing::Unsure { .. }
+            );
+        let share = ui::button_with(
+            "artifact-share",
+            Some("share02"),
+            if sharing { "Sharing…" } else { "Share" },
+            ButtonKind::Outline,
+            can_share,
+        )
+        .when(can_share, |b| {
+            b.on_click(cx.listener(|this, _, _, cx| this.open_share(cx)))
+        })
+        .tooltip(ui::tip("Make a link that anyone can open"));
         let ask_row = self.asking.as_ref().map(|a| {
             ui::field()
                 .child(ui::icon("sparkles", 14.).text_color(theme::text_muted()))
                 .child(div().flex_1().min_w_0().child(a.input.clone()))
         });
         let ask_error = self.ask_error.clone();
+        let note = self.note.clone();
 
         // ---- the page ------------------------------------------------------------
         // Square corners: the page is painted as one picture, which a rounded
@@ -762,15 +1593,21 @@ impl Render for ArtifactsView {
                             .child(change)
                             .child(reload)
                             .child(open)
-                            .children(exports),
+                            .children(exports)
+                            .child(share),
                     ),
             )
+            .when_some(share_row, |d, row| d.child(row))
+            .children(leftover_rows)
             .when_some(export_failed, |d, e| {
                 d.child(ui::text(Type::Caption, theme::error().into(), e))
             })
             .when_some(ask_row, |d, row| d.child(row))
             .when_some(ask_error, |d, e| {
                 d.child(ui::text(Type::Caption, theme::error().into(), e))
+            })
+            .when_some(note, |d, n| {
+                d.child(ui::text(Type::Caption, theme::text_muted(), n))
             })
             .child(stage)
     }
@@ -824,6 +1661,95 @@ mod tests {
         assert_eq!(take_arrived(&mut pending, &files), Some(1));
         assert_eq!(pending, [a]);
         assert_eq!(take_arrived(&mut pending, &files), None);
+    }
+
+    fn access(status: &str, retry_at: Option<u64>, github: bool) -> CloudAccess {
+        CloudAccess {
+            status: status.into(),
+            requested_at: None,
+            decided_at: None,
+            retry_at,
+            github,
+        }
+    }
+
+    #[test]
+    fn the_access_line_says_what_sharing_is_until_the_account_has_asked() {
+        assert!(access_line(None, 0).starts_with(SHARING));
+        assert!(access_line(Some(&access("none", None, true)), 0).starts_with(SHARING));
+        assert!(!access_line(Some(&access("pending", None, true)), 0).contains(SHARING));
+        let declined = access("declined", Some(100 + 86_400 - 5), true);
+        let line = access_line(Some(&declined), 100);
+        assert!(line.ends_with("ask again in 1 day."), "{line}");
+    }
+
+    #[test]
+    fn an_answer_counts_only_for_the_row_artifact_and_account_it_was_asked_for() {
+        let me = (
+            "https://app.arakun.dev".to_string(),
+            "session-a".to_string(),
+        );
+        let other = (me.0.clone(), "session-b".to_string());
+        let ticket = Ticket {
+            turn: 3,
+            file: "a.html".into(),
+            session: me.clone(),
+        };
+        assert!(holds(&ticket, 3, "a.html", Some(&me)));
+        // The row was closed or changed since.
+        assert!(!holds(&ticket, 4, "a.html", Some(&me)));
+        // Another artifact is on screen: its row must not get this link.
+        assert!(!holds(&ticket, 3, "b.html", Some(&me)));
+        // Another account signed in, or none.
+        assert!(!holds(&ticket, 3, "a.html", Some(&other)));
+        assert!(!holds(&ticket, 3, "a.html", None));
+    }
+
+    #[test]
+    fn a_lost_answer_ends_as_shared_refused_or_unsure() {
+        let upload = Upload {
+            size: 10,
+            since: 5000,
+        };
+        let made = ArtifactShare {
+            id: "new".into(),
+            url: "https://artifacts.arakun.dev/new".into(),
+            title: "x".into(),
+            size: 10,
+            created_at: 5001,
+        };
+        let lost = || cloud::Error::Unreachable("timed out".into());
+        // The page went up: its share is in the list.
+        let found = after_lost_answer(upload, lost(), Ok(vec![made.clone()]));
+        assert_eq!(found.ok().map(|s| s.id), Some("new".to_string()));
+        // The list has no such share: it did not go up.
+        assert!(matches!(
+            after_lost_answer(upload, lost(), Ok(Vec::new())),
+            Err(Lost::Refused(cloud::Error::Unreachable(_)))
+        ));
+        // No list either: not known, and not to be shared a second time.
+        assert!(matches!(
+            after_lost_answer(upload, lost(), Err(lost())),
+            Err(Lost::Unsure(..))
+        ));
+        assert!(matches!(
+            after_lost_answer(upload, lost(), Err(cloud::Error::SignedOut)),
+            Err(Lost::Refused(cloud::Error::SignedOut))
+        ));
+    }
+
+    #[test]
+    fn asks_to_share_only_when_the_server_would_take_it() {
+        assert!(can_ask(None, 0));
+        assert!(can_ask(Some(&access("none", None, true)), 0));
+        assert!(!can_ask(Some(&access("pending", None, true)), 0));
+        assert!(!can_ask(Some(&access("granted", None, true)), 0));
+        assert!(!can_ask(Some(&access("declined", Some(200), true)), 100));
+        assert!(can_ask(Some(&access("declined", Some(200), true)), 200));
+        // Without GitHub the server answers 403: the line says to link it.
+        let unlinked = access("none", None, false);
+        assert!(!can_ask(Some(&unlinked), 0));
+        assert!(access_line(Some(&unlinked), 0).contains("Link one in Settings › Account"));
     }
 
     #[test]

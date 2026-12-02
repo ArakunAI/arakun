@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::arakun_teams::{Teams, api::TEAMS_FLAG};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 
@@ -21,8 +22,6 @@ pub enum ProfileEvent {
 
 pub struct ProfileDialog {
     teams: Entity<Teams>,
-    /// A name set in Customize, which wins over the login and the git name.
-    label: Option<String>,
     /// The global git `user.name` and `user.email`.
     git: (String, String),
     focus: FocusHandle,
@@ -40,7 +39,6 @@ impl Focusable for ProfileDialog {
 impl ProfileDialog {
     pub fn new(
         teams: Entity<Teams>,
-        label: Option<String>,
         git: (String, String),
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -54,23 +52,21 @@ impl ProfileDialog {
         let sub = cx.observe(&teams, |_, _, cx| cx.notify());
         Self {
             teams,
-            label: label.filter(|l| !l.trim().is_empty()),
             git,
             focus,
             _sub: sub,
         }
     }
 
-    /// The name at the top: Customize's, then the GitHub login, then git's.
+    /// The name at the top: the GitHub login, then git's.
     fn shown_name(&self, login: Option<&str>) -> String {
         if crate::redact::on() {
-            return "You".into();
+            return t!("profile-you").to_string();
         }
-        self.label
-            .clone()
-            .or_else(|| login.map(str::to_string))
+        login
+            .map(str::to_string)
             .or_else(|| (!self.git.0.is_empty()).then(|| self.git.0.clone()))
-            .unwrap_or_else(|| "You".into())
+            .unwrap_or_else(|| t!("profile-you").to_string())
     }
 
     fn row(
@@ -133,9 +129,9 @@ impl Render for ProfileDialog {
                 crate::arakun_teams::account_name(l),
                 crate::arakun_teams::signed_in_with(l)
             ),
-            None if signed_in => "Signed in".to_string(),
+            None if signed_in => t!("profile-signed-in").to_string(),
             None if !self.git.1.is_empty() => crate::redact::value(&self.git.1).to_string(),
-            None => "Not signed in".to_string(),
+            None => t!("profile-not-signed-in").to_string(),
         };
 
         let identity = div()
@@ -167,26 +163,21 @@ impl Render for ProfileDialog {
                     ),
             )
             .when(signed_in, |d| {
-                d.child(ui::badge("Connected", Tone::Success))
+                d.child(ui::badge(t!("profile-connected"), Tone::Success))
             });
 
         let github = if !ready {
             Self::row(
-                "Checking…",
-                "Checking the session with the Teams server.",
+                t!("profile-checking"),
+                t!("profile-checking-hint"),
                 ui::spinner(14., theme::text_subtle()),
             )
         } else if signed_in {
             let without = me.as_ref().is_some_and(|m| !m.has(TEAMS_FLAG));
             let hint = match &me {
-                Some(m) if m.has(TEAMS_FLAG) => {
-                    "Teams is on for this account. The session is kept in the system keyring."
-                        .to_string()
-                }
+                Some(m) if m.has(TEAMS_FLAG) => t!("profile-teams-on").to_string(),
                 Some(_) => request,
-                None => {
-                    "The Teams server has not said yet what is on for this account.".to_string()
-                }
+                None => t!("profile-teams-unknown").to_string(),
             };
             let ask = without
                 .then(|| {
@@ -194,6 +185,7 @@ impl Render for ProfileDialog {
                 })
                 .flatten();
             Self::row(
+                // l10n: a product name.
                 "GitHub",
                 hint,
                 div()
@@ -202,20 +194,30 @@ impl Render for ProfileDialog {
                     .gap(ui::sp(8.))
                     .children(ask)
                     .child(
-                        ui::button("profile-sign-out", "Sign out", ButtonKind::Danger, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.teams.update(cx, |t, cx| t.sign_out(cx));
-                            })),
+                        ui::button(
+                            "profile-sign-out",
+                            t!("profile-sign-out"),
+                            ButtonKind::Danger,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.teams.update(cx, |t, cx| t.sign_out(cx));
+                        })),
                     ),
             )
         } else {
             Self::row(
+                // l10n: a product name.
                 "GitHub",
-                "An optional sign-in, for what Arakun is still trying out with some people, such as Teams. GitHub shares only your user name and ID. Agents never need it.",
+                t!("profile-github-about"),
                 ui::button_with(
                     "profile-sign-in",
                     Some("github"),
-                    if busy { "Signing in…" } else { "Sign in" },
+                    if busy {
+                        t!("profile-signing-in")
+                    } else {
+                        t!("profile-sign-in")
+                    },
                     ButtonKind::Outline,
                     true,
                 )
@@ -233,10 +235,16 @@ impl Render for ProfileDialog {
             .child(github)
             .when(signed_in && enabled, |d| {
                 d.child(Self::row(
+                    // l10n: a product name.
                     "Teams",
-                    "Your team's end-to-end encrypted messages.",
-                    ui::button("profile-open-team", "Open Team", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ProfileEvent::OpenTeam))),
+                    t!("profile-teams-about"),
+                    ui::button(
+                        "profile-open-team",
+                        t!("profile-open-team"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ProfileEvent::OpenTeam))),
                 ))
             })
             .when_some(error, |d, e| {
@@ -260,7 +268,7 @@ impl Render for ProfileDialog {
                 )
             });
 
-        ui::modal_panel("profile", 440., "Profile")
+        ui::modal_panel("profile", 440., t!("profile-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" {
@@ -268,7 +276,7 @@ impl Render for ProfileDialog {
                 }
             }))
             .child(ui::modal_header(
-                "Profile",
+                t!("profile-title"),
                 None,
                 ui::close_button("profile-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ProfileEvent::Dismissed))),

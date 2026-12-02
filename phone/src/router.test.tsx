@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppRouter, onLinkEvent } from "./router";
 import { useSaid } from "./lib/account";
 import { noteNoticeOpen, openSession, pairMessage, resetStart, whereTo } from "./lib/start";
-import { renderHook } from "@testing-library/react";
+import { render, renderHook, screen } from "@testing-library/react";
+import { Crashed } from "./routes/crashed";
 import type { Link } from "./lib/link";
 import { PIN_KEY, TOKEN_KEY } from "./lib/token";
 
@@ -190,5 +191,17 @@ describe("a session opened from a notification", () => {
     noteNoticeOpen("abc", 1);
     openSession(link, "abc");
     expect(calls).toEqual(["open"]);
+  });
+});
+
+describe("a screen that throws", () => {
+  it("shows what happened and a Reload button, not a white page", async () => {
+    const router = createAppRouter(new QueryClient());
+    const Shown = router.options.defaultErrorComponent;
+    expect(Shown).toBe(Crashed);
+    render(<Crashed error={new Error("boom")} reset={() => {}} />);
+    expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
+    expect(screen.getByText("boom")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 });

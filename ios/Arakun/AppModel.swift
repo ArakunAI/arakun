@@ -21,6 +21,27 @@ final class AppModel {
         case limited(which: String, until: Date)
     }
 
+    /// An artifact page asked for, full screen over the session.
+    struct ShownArtifact: Identifiable {
+        enum State {
+            case loading
+            case ready(title: String, html: String)
+            case failed(String)
+        }
+
+        let id = UUID()
+        let place: String
+        let name: String
+        /// The number of its ask, which the answer carries back.
+        let ask: Int
+        var state: State
+
+        var isLoading: Bool {
+            if case .loading = state { return true }
+            return false
+        }
+    }
+
     /// Where sign-in stands, while it is under way.
     enum SignIn: Equatable {
         /// Asking GitHub for a code.
@@ -61,6 +82,11 @@ final class AppModel {
     private(set) var devices: [SignedInDevice] = []
     /// Why the signed-in devices did not load.
     private(set) var devicesError: String?
+    /// The artifacts the account shared by link, under the computers.
+    private(set) var shares: [SharedArtifact] = []
+    /// Counts share list loads, so an older answer that comes in late
+    /// does not overwrite a newer one.
+    private var sharesLoad = 0
     private(set) var signIn: SignIn?
     /// Why the last sign-in did not work, for the sign-in screen.
     var signInError: String?
@@ -96,6 +122,11 @@ final class AppModel {
     private(set) var planLimits: [PlanCard]?
     /// The subagent whose transcript is open, kept live by the computer.
     private(set) var subagent: SubagentTranscript?
+    /// The artifact page open over the session. Not the session's: it stays
+    /// while the cover is up, whatever the session view does under it.
+    private(set) var artifact: ShownArtifact?
+    /// The number of the last artifact page asked for.
+    private var artifactAsks = 0
     var loadingOlderSubagent = false
     /// A message worth a moment on screen.
     var notice: String?
@@ -107,8 +138,10 @@ final class AppModel {
 
     /// Whether the person turned notifications on for this phone.
     private(set) var notifying = UserDefaults.standard.bool(forKey: PushSetup.wantedKey)
-    /// What the system says about notifications for Arakun.
-    private(set) var permission: PushPermission = .ask
+    /// What the system says about notifications for Arakun; nil until asked.
+    private(set) var permission: PushPermission?
+    /// Whether the person put the offer to turn notifications on away.
+    private(set) var offerHidden = UserDefaults.standard.bool(forKey: PushSetup.hideOfferKey)
     /// Which notices the computer picked sends this phone; nil until it says.
     private(set) var notices: NoticeChoice?
     /// The sessions the computer picked sends this phone no notices about.
@@ -135,6 +168,9 @@ final class AppModel {
     /// The computer opened last, by label, to open again at the next launch.
     /// Only the label: it is no secret, and the session stays in the Keychain.
     private static let lastMachineKey = "arakun.machine"
+
+    /// The label of the computer opened last, which an answer from a notice tries first.
+    var lastMachine: String? { UserDefaults.standard.string(forKey: Self.lastMachineKey) }
     /// Set at the first launch. UserDefaults go with the app when it is
     /// deleted and the Keychain does not, so a session found without this was
     /// left by an install that is gone.
@@ -380,6 +416,7 @@ final class AppModel {
         blocked = false
         devices = []
         devicesError = nil
+        shares = []
         accountSaid = nil
         loadFailed = false
         signInError = nil
@@ -515,6 +552,48 @@ final class AppModel {
         }
     }
 
+    /// The artifacts the account shared by link. A list that does not load
+    /// leaves the one on screen: the group is an extra, not what the screen is for.
+    func loadShares() async {
+        guard let token = signedIn, !Self.isDemoLaunch else { return }
+        sharesLoad += 1
+        let load = sharesLoad
+        do {
+            let list = try await keeper.call { c, t in try await c.sharedArtifacts(session: t) }
+            guard signedIn == token, sharesLoad == load else { return }
+            shares = list
+        } catch {
+            accountFailed(error, token, quiet: true)
+        }
+    }
+
+    /// Stops sharing an artifact: its link stops working for everyone.
+    func stopSharing(_ share: SharedArtifact) {
+        guard let token = signedIn else { return }
+        let index = shares.firstIndex { $0.id == share.id }
+        shares.removeAll { $0.id == share.id }
+        guard !Self.isDemoLaunch else { return }
+        // A list that was loading still has the row; it must not bring it back.
+        sharesLoad += 1
+        let id = share.id
+        Task {
+            do {
+                try await keeper.call { c, t in try await c.stopSharing(session: t, id: id) }
+            } catch {
+                accountFailed(error, token, quiet: true)
+                if signedIn == token {
+                    // The link still works, so the row comes back even when
+                    // the list below does not load.
+                    if !shares.contains(where: { $0.id == id }) {
+                        shares.insert(share, at: min(index ?? 0, shares.count))
+                    }
+                    notice = "Could not stop sharing \(share.title). Try again."
+                }
+            }
+            await loadShares()
+        }
+    }
+
     /// Puts an operator's notice away; the account host stops listing it.
     func dismiss(_ n: Notice) {
         me?.notices.removeAll { $0.id == n.id }
@@ -617,6 +696,7 @@ final class AppModel {
         openWhenLinked = nil
         loadingOlder = false
         forgetChanges()
+        artifact = nil
         starting = false
         notices = nil
         muted = []
@@ -665,6 +745,9 @@ final class AppModel {
         // again after a drop is safe.
         loadingOlder = false
         loadingOlderSubagent = false
+        if artifact?.isLoading == true {
+            artifact?.state = .failed("Could not open the artifact: the connection dropped. Try again.")
+        }
         if starting {
             starting = false
             notice = "The connection dropped while the session was starting. Check the inbox before you start it again."
@@ -803,10 +886,32 @@ final class AppModel {
             startOptions = StartOptions(msg)
         case "usage":
             planLimits = PlanCard.list(msg)
+        case "artifact_page":
+            // Only the answer to the last ask: a late one, also for the same
+            // page, is for an ask given up since.
+            guard let page = ArtifactPage(msg), let a = artifact, a.isLoading,
+                  a.ask == page.id, a.place == page.place, a.name == page.name
+            else { return }
+            switch page.content {
+            case .page(let title, let html):
+                artifact?.state = .ready(title: title, html: html)
+            case .failed(let why):
+                artifact?.state = .failed(Self.artifactSentence(why))
+            }
         case "started":
             starting = false
             open(msg["id"].str)
         case "error":
+            // Refused before it came: the session screen says so, no notice on top.
+            if session?.refuses(msg) == true {
+                session?.gone = true
+                return
+            }
+            // An older computer turns the ask down: it is no start's error.
+            if artifact?.isLoading == true, ArtifactPage.unknown(msg) {
+                artifact?.state = .failed(ArtifactPage.tooOld)
+                return
+            }
             starting = false
             notice = msg["message"].string
         default:
@@ -855,6 +960,40 @@ final class AppModel {
             else { return nil }
             return reply.body
         }
+    }
+
+    /// Opens page `name` of the session folder's `artifacts/` full screen:
+    /// loading until the computer sends it as one file.
+    func openArtifact(_ name: String) {
+        guard let s = session else { return }
+        let place = s.place.isEmpty ? (inbox.first(where: { $0.id == s.id })?.place ?? "") : s.place
+        artifactAsks += 1
+        var shown = ShownArtifact(place: place, name: name, ask: artifactAsks, state: .loading)
+        #if DEBUG
+        if Self.isDemo {
+            shown.state = .ready(title: "Pairing flow", html: Self.demoArtifact)
+            artifact = shown
+            return
+        }
+        #endif
+        if place.isEmpty {
+            shown.state = .failed("Could not open the artifact: the computer has not said where this session is yet. Try again.")
+        } else if !canSend {
+            shown.state = .failed("Could not open the artifact: the computer is not connected.")
+        } else {
+            send(["type": "artifact_page", "place": place, "name": name, "id": shown.ask])
+        }
+        artifact = shown
+    }
+
+    func closeArtifact() {
+        artifact = nil
+    }
+
+    /// The computer's reason, as a sentence.
+    private nonisolated static func artifactSentence(_ why: String) -> String {
+        let said = why.hasSuffix(".") ? String(why.dropLast()) : why
+        return said.isEmpty ? "Could not open the artifact." : "Could not open the artifact: \(said)."
     }
 
     /// They belong to the session on screen and go with it.
@@ -1140,6 +1279,24 @@ final class AppModel {
         UserDefaults.standard.set(on, forKey: PushSetup.wantedKey)
     }
 
+    /// Whether the inbox offers notifications: not on yet, not refused in the
+    /// iPhone's Settings, and not put away. Waits for the system's answer, so
+    /// a phone that refused them never sees the offer flash by.
+    var offersNotifications: Bool {
+        guard let permission else { return false }
+        return !notifying && permission != .denied && !offerHidden
+    }
+
+    /// "Not now" on the offer: gone for good; the switch in Settings stays.
+    func hideNotificationOffer() {
+        offerHidden = true
+        #if DEBUG
+        // The demo's choice is not kept: the next demo launch offers again.
+        if Self.isDemo { return }
+        #endif
+        UserDefaults.standard.set(true, forKey: PushSetup.hideOfferKey)
+    }
+
     func tookPushToken(_ token: Data) {
         pushToken = token
         guard notifying, let l = link, l.isReady, let body = subscriptionBody() else { return }
@@ -1304,8 +1461,15 @@ extension AppModel {
             SignedInDevice(id: "d2", name: "studio", kind: "app", createdAt: now - 864000, lastUsedAt: now - 60, current: false),
             SignedInDevice(id: "d3", name: "build-box", kind: "server", createdAt: now - 864000, lastUsedAt: now - 7200, current: false),
         ]
-        notifying = true
-        permission = .granted
+        shares = [
+            SharedArtifact(id: "abcdefghijklmnopqrstuvwx", url: "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                           title: "Quarterly numbers", size: 1_572_864, createdAt: now - 7200),
+        ]
+        // demoOffer: notifications not asked for yet, so the inbox offers them.
+        let offer = defaults.bool(forKey: "demoOffer")
+        notifying = !offer
+        permission = offer ? .ask : .granted
+        if offer { offerHidden = false }
         if defaults.bool(forKey: "demoMachines") { return }
         machine = machines[0]
         connection = .connected
@@ -1332,7 +1496,7 @@ extension AppModel {
         var s = LiveSession(id: id, title: line?.title ?? "", agent: line?.agent ?? "")
         let at = Date().timeIntervalSince1970 - 600
         s.apply(session: JSON.parse(Data("""
-        {"from":0,"count":8,"status":"\(line?.status == .working ? "working" : "needs_input")","usage":{"summary":"48k tok · $0.41 · 62% context","context_percent":62,"tokens":48000},
+        {"from":0,"count":9,"status":"\(line?.status == .working ? "working" : "needs_input")","usage":{"summary":"48k tok · $0.41 · 62% context","context_percent":62,"tokens":48000},
          "changes":{"files":3,"added":42,"removed":7},"elapsed_ms":95000,
          "entries":[
           {"type":"user","text":"Pairing links fail with limit:phones. Find out why and fix it.","at":\(at),"elapsed_ms":null,"pastes":[]},
@@ -1342,6 +1506,7 @@ extension AppModel {
           {"type":"agent","text":"Found it. `acceptPhone` deletes the pairing code in `admit()` **before** the limit check. When the check refuses the phone, the code is already gone, so every retry gets `no_pairing`."},
           {"type":"plan","entries":[{"content":"Check the limit before spending the code","status":"completed"},{"content":"Add a test for a refused phone that retries","status":"in_progress"},{"content":"Run the relay tests","status":"pending"}]},
           {"type":"tool","id":"t3","title":"Edit cloud/src/relay/relay.ts","kind":"edit","status":"completed","diffs":[{"path":"cloud/src/relay/relay.ts","added":12,"removed":5}],"added":12,"removed":5},
+          {"type":"tool","id":"t4","title":"Write artifacts/pairing-flow.html","kind":"edit","status":"completed","diffs":[{"path":"artifacts/pairing-flow.html","added":38,"removed":0}],"added":38,"removed":0,"artifact":"pairing-flow.html"},
           {"type":"agent","text":"## The fix\\n\\n`admit()` now checks the limit first:\\n\\n```ts\\nif (this.phones.size >= LIMIT) return refuse('limit:phones');\\nthis.codes.delete(code);\\n```\\n\\n| Case | Before | After |\\n| --- | --- | --- |\\n| A refused phone retries | `no_pairing` | Paired |\\n| A phone under the limit | Paired | Paired |\\n\\n- [x] Spend the code only once the phone is in\\n- [ ] Test a refused phone that retries\\n\\n> Run `cargo test -p arakun relay` to check it."}],
          "permission":{"tool_call_id":"p1","title":"cargo test -p arakun relay","options":[{"id":"a","name":"Allow","kind":"allow_once"},{"id":"b","name":"Always allow","kind":"allow_always"},{"id":"c","name":"Deny","kind":"reject_once"}]}}
         """.utf8))!)
@@ -1356,6 +1521,15 @@ extension AppModel {
         }
         return s
     }
+
+    /// The sample artifact page.
+    static let demoArtifact = """
+    <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pairing flow</title><style>body{font:16px -apple-system,sans-serif;margin:24px;color:#0b0b0b}
+    @media (prefers-color-scheme:dark){body{background:#0b0b0b;color:#f2f2f2}}ol{line-height:1.6}</style></head>
+    <body><h1>Pairing flow</h1><ol><li>The phone scans the code.</li><li>The relay checks the phone limit.</li>
+    <li>Only then is the code spent.</li></ol><p><a href="https://example.com">A link opens in the browser</a></p></body></html>
+    """
 
     /// What the sample session changed, as the computer would list it.
     func demoChanges() -> [ChangedTurn] {

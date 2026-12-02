@@ -100,6 +100,7 @@ fn profile_owner(profile: &std::path::Path) -> Option<String> {
 #[cfg(windows)]
 fn profile_owner(profile: &std::path::Path) -> Option<String> {
     let lock = profile.join("lockfile");
+    // l10n: for the log
     (lock.exists() && std::fs::remove_file(&lock).is_err()).then(|| "another process".to_string())
 }
 
@@ -153,11 +154,11 @@ fn idle_tick() -> Option<Duration> {
 
 fn debug() -> bool {
     static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DEBUG.get_or_init(|| std::env::var_os("ARAKUN_BROWSER_DEBUG").is_some())
+    *DEBUG.get_or_init(|| crate::env_flag::on("ARAKUN_BROWSER_DEBUG"))
 }
 
 pub fn timing() -> bool {
-    std::env::var_os("ARAKUN_TIMING").is_some()
+    crate::env_flag::on("ARAKUN_TIMING")
 }
 
 /// Starts CEF if it is not running yet. Must run on the main thread.
@@ -222,9 +223,13 @@ fn subprocess_path() -> Option<PathBuf> {
 fn subprocess_path() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
+/// Linux: `/proc/self/exe`, which each child resolves to the image it was forked from.
+/// Left to itself Chromium runs the path that link reads as, and after an update has
+/// replaced the binary that path ends in " (deleted)": the zygote cannot start and
+/// Chromium aborts the whole process.
 #[cfg(target_os = "linux")]
 fn subprocess_path() -> Option<PathBuf> {
-    None
+    Some(PathBuf::from("/proc/self/exe"))
 }
 
 /// Whether Chromium's user-namespace sandbox can start. The same test Chromium makes
@@ -241,10 +246,10 @@ pub(super) fn userns_sandbox_works() -> bool {
     // SAFETY: getuid and getgid cannot fail.
     let uid_map = format!("0 {} 1\n", unsafe { libc::getuid() });
     let gid_map = format!("0 {} 1\n", unsafe { libc::getgid() });
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
-    let mut cmd = Command::new(exe);
+    // `/proc/self/exe`, not `current_exe()`: after an update replaces the binary,
+    // `current_exe()` names a file that is gone, the probe fails to start, and a
+    // working sandbox would read as one AppArmor blocks.
+    let mut cmd = Command::new("/proc/self/exe");
     cmd.arg(super::SANDBOX_PROBE)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -353,19 +358,13 @@ fn adopt_ns_app() {
     }
 }
 
-/// Why browser tabs cannot start where Linux blocks Chromium's sandbox.
-#[cfg(target_os = "linux")]
-const NO_SANDBOX: &str = "This system blocks the sandbox Chromium keeps web pages in, so \
-Arakun does not start it. Ubuntu 23.10 and later block it with AppArmor; \
-\"Browser tabs on Ubuntu\" in docs/browser.md shows the rule that allows it.";
-
 fn start(cx: &mut App) -> Result<Arc<PumpSignal>, String> {
     let started = Instant::now();
     // Chromium aborts the whole process ("No usable sandbox!") on the first page
     // otherwise, taking every terminal and agent with it.
     #[cfg(target_os = "linux")]
     if !userns_sandbox_works() {
-        return Err(NO_SANDBOX.into());
+        return Err(crate::t!("browser-no-sandbox").to_string());
     }
     loader::load()?;
     let _ = cef::api_hash(cef::sys::CEF_API_VERSION_LAST, 0);
@@ -447,10 +446,11 @@ fn start(cx: &mut App) -> Result<Arc<PumpSignal>, String> {
         std::ptr::null_mut(),
     ) != 1
     {
-        return Err(format!(
-            "CEF failed to start (is another arakun using {}? see cef.log there)",
-            profile.display()
-        ));
+        return Err(crate::t!(
+            "browser-start-failed",
+            profile = profile.display().to_string()
+        )
+        .to_string());
     }
     CDP_PORT.store(port, Ordering::Relaxed);
     if timing() {

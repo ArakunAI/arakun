@@ -93,7 +93,7 @@ target\release\arakun.exe
 Without the browser (no CMake, Ninja or CEF download needed):
 
 ```powershell
-cargo build --release --no-default-features
+cargo build --release --no-default-features --features shipped
 ```
 
 A debug `cargo build` does not need `fxc.exe` (gpui compiles the shaders at run time).
@@ -151,13 +151,14 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Saved palettes | `%LOCALAPPDATA%\arakun\palettes.json` |
 | Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring) | `%LOCALAPPDATA%\arakun\widgets\` |
 | `Ctrl+K` rules | `%LOCALAPPDATA%\arakun\rules.json` |
-| What you pinned from the palette (`Alt+P`) | `%LOCALAPPDATA%\arakun\pins.json` |
+| Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar | `%LOCALAPPDATA%\arakun\pins.json` |
 | Your to-dos, added from the palette | `%LOCALAPPDATA%\arakun\todos.json` |
 | What the palette ranks first | `%LOCALAPPDATA%\arakun\palette-frecency.json` |
 | Voice settings | `%LOCALAPPDATA%\arakun\voice.json` |
 | The Phone tab's settings and pairings (the private keys are in the keyring) | `%LOCALAPPDATA%\arakun\phone.json` |
 | Servers the app is paired with or reaches through your account (Computers tab) | `%LOCALAPPDATA%\arakun\servers.json` |
 | What each paired server listed last | `%LOCALAPPDATA%\arakun\servers-inbox.json` |
+| Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab | `%LOCALAPPDATA%\arakun\server-artifacts\` |
 | GitHub tab settings | `%LOCALAPPDATA%\arakun\github.json` |
 | Review drafts (GitHub tab) | `%LOCALAPPDATA%\arakun\github\drafts\` |
 | The PR agent's cards you saw and dealt with (arakun-pilot) | `%LOCALAPPDATA%\arakun\pilot.json` |
@@ -201,7 +202,7 @@ These stay in `%LOCALAPPDATA%\arakun\` whatever `ARAKUN_STATE` says.
 | Linear: the sessions started from Linear (deliveries handled, runs, reports not yet sent) | `%LOCALAPPDATA%\arakun\linear\runs.json` |
 | Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`) | `%LOCALAPPDATA%\arakun\doop\` |
 | PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`) | `%LOCALAPPDATA%\arakun\posthog\` |
-| Caches: Doop renders, PostHog answers, favicons, marketplaces, Marketplace items | `%LOCALAPPDATA%\arakun\cache\` |
+| Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items | `%LOCALAPPDATA%\arakun\cache\` |
 | `arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names) | `%LOCALAPPDATA%\arakun\server\` |
 | Updates: the version waiting | `%LOCALAPPDATA%\arakun\update.json` |
 | Held while an update downloads | `%LOCALAPPDATA%\arakun\update.lock` |
@@ -362,8 +363,13 @@ Manager (Windows Credentials, Generic Credentials).
 
 - **Headless agents (`arakun agent start --headless`):** their sandbox is bubblewrap on Linux
   and Seatbelt on macOS; Windows has neither.
-- **`arakun dev`** (the test instance in Xvfb) and the **Claude SEO** installer in the
-  Marketplace tab are Linux-only; on Windows they print a notice instead of running.
+- The **Claude SEO** installer in the Marketplace tab is Linux-only; on Windows it prints
+  a notice instead of running.
+
+`arakun dev` runs the test Arakun in a window of its own, behind yours, that never takes
+the focus; it keeps its data in `%LOCALAPPDATA%\arakun\dev\data`, apart from yours, and
+starts without the island. `arakun dev text` and clicking by text need tesseract on the
+`PATH` (`winget install UB-Mannheim.TesseractOCR`).
 
 ## Known issues
 
@@ -396,7 +402,7 @@ Manager (Windows Credentials, Generic Credentials).
 - **`Failed to find fxc.exe`:** the Windows SDK is missing, or set `GPUI_FXC_PATH`.
 - **The build fails in `cef-dll-sys`:** CMake or Ninja is missing (see above), or CEF
   could not be downloaded. Without the browser, build with
-  `cargo build --release --no-default-features`.
+  `cargo build --release --no-default-features --features shipped`.
 - **`LNK` errors about missing libraries:** the *Desktop development with C++* workload or
   the Windows SDK is not installed.
 - **A git command fails with `Unable to create '...\.git\index.lock': File exists`:**

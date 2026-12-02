@@ -2,6 +2,7 @@
 //! Customize panel in their place while it is open.
 
 use super::*;
+use crate::t;
 
 /// The Workspace panel's own state: whether it is open, its width and tab,
 /// and the Customize panel while it stands in the panel's place.
@@ -73,20 +74,23 @@ impl Shell {
                     .flat_map(|s| &s.items)
                     .filter(|i| !i.piece.is_decoration())
                     .count();
+                // l10n: select values, not shown.
                 let style = match self.sidebar.style.variant {
-                    crate::sidebar::Variant::Card => "Card",
-                    crate::sidebar::Variant::Flush => "Flush",
-                    crate::sidebar::Variant::Floating => "Floating",
+                    crate::sidebar::Variant::Card => "card",
+                    crate::sidebar::Variant::Flush => "flush",
+                    crate::sidebar::Variant::Floating => "floating",
                 };
                 let side = match self.sidebar.style.side {
                     crate::sidebar::Side::Left => "left",
                     crate::sidebar::Side::Right => "right",
                 };
-                format!(
-                    "{pieces} pieces in {} segments, {style}, on the {side}",
-                    self.sidebar.sections.len()
+                t!(
+                    "panel-rail-summary",
+                    pieces = pieces,
+                    segments = self.sidebar.sections.len(),
+                    style = style,
+                    side = side
                 )
-                .into()
             },
         }
     }
@@ -112,7 +116,7 @@ impl Shell {
         }
         let env = self.env();
         let title: SharedString = if env.is_checkout {
-            "Workspace".into()
+            t!("panel-workspace")
         } else if env.branch.is_empty() {
             env.name.clone()
         } else {
@@ -164,7 +168,7 @@ impl Shell {
                     }),
             )
             .child(
-                icon_button("panel-search", "search01", 14., "Search sessions (Ctrl+K)").on_click(
+                icon_button("panel-search", "search01", 14., t!("panel-search")).on_click(
                     cx.listener(|this, _, window, cx| {
                         this.set_panel_tab(PanelTab::Sessions, cx);
                         this.env_menu_open = false;
@@ -176,7 +180,7 @@ impl Shell {
                 ),
             )
             .child(
-                icon_button("panel-new", "add01", 14., "New session (Ctrl+T)")
+                icon_button("panel-new", "add01", 14., t!("panel-new-session"))
                     .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
             );
 
@@ -214,11 +218,11 @@ impl Shell {
                     .bg(theme::fill_hover())
                     .children(shown_tabs.into_iter().map(|tab| {
                         let active = tab == self.panel.tab;
-                        let label = match tab {
-                            PanelTab::Sessions => "Sessions",
-                            PanelTab::Explorer => "Explorer",
-                            PanelTab::Changes => "Changes",
-                            PanelTab::Session => "Session",
+                        let (id, label) = match tab {
+                            PanelTab::Sessions => ("Sessions", t!("panel-tab-sessions")),
+                            PanelTab::Explorer => ("Explorer", t!("panel-tab-explorer")),
+                            PanelTab::Changes => ("Changes", t!("panel-tab-changes")),
+                            PanelTab::Session => ("Session", t!("panel-tab-session")),
                         };
                         let count = match tab {
                             PanelTab::Changes => changed_files,
@@ -226,10 +230,10 @@ impl Shell {
                             PanelTab::Sessions | PanelTab::Explorer => 0,
                         };
                         div()
-                            .id(label)
+                            .id(id)
                             // Session shows only an icon: its name comes from here.
                             .role(gpui::Role::Tab)
-                            .aria_label(label)
+                            .aria_label(label.clone())
                             .aria_selected(active)
                             .flex()
                             // Sized from their labels, so a tab with a
@@ -260,7 +264,9 @@ impl Shell {
                             .map(|d| {
                                 if tab == PanelTab::Session {
                                     d.flex_none()
-                                        .tooltip(ui::tip("Pull request and subagents (Ctrl+Alt+S)"))
+                                        .tooltip(ui::tip_text(crate::platform::shortcut_label(
+                                            &t!("panel-tab-session-tip"),
+                                        )))
                                         .child(icon("bot", 14.).text_color(if active {
                                             theme::content()
                                         } else {
@@ -364,12 +370,12 @@ impl Shell {
                 )
             })
             .child(
-                icon_button("session-import", "download04", 12., "Import sessions").on_click(
+                icon_button("session-import", "download04", 12., t!("panel-import")).on_click(
                     cx.listener(|this, _, window, cx| this.open_import_dialog(window, cx)),
                 ),
             )
             .child(
-                icon_button("session-filter", "filter", 12., "Filter by agent")
+                icon_button("session-filter", "filter", 12., t!("panel-filter"))
                     .when(self.session_filter.is_some(), |d| {
                         d.bg(theme::fill_selected())
                     })
@@ -434,13 +440,13 @@ impl Shell {
                         .text_size(px(ui::TEXT_MD))
                         .text_center()
                         .text_color(theme::text_subtle())
-                        .child("No sessions yet"),
+                        .child(t!("panel-no-sessions")),
                 )
                 .child(
                     ui::button_with(
                         "sessions-import",
                         Some("circle-arrow-down01"),
-                        "Import sessions",
+                        t!("panel-import"),
                         ui::ButtonKind::Outline,
                         true,
                     )
@@ -467,9 +473,9 @@ impl Shell {
                             .text_size(px(ui::TEXT_SM))
                             .text_color(theme::text_faint())
                             .child(if settled > 0 && !show_settled && filter.is_none() {
-                                "Every session here is archived"
+                                t!("panel-all-archived")
                             } else {
-                                "No sessions match"
+                                t!("panel-no-match")
                             }),
                     )
                 })
@@ -496,15 +502,22 @@ impl Shell {
                             let archive = (can_archive && !active).then(|| {
                                 let env_path = env.path.clone();
                                 let id = s.id.to_string();
-                                icon_button(("session-archive", i), "archive02", 14., "Archive")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                icon_button(
+                                    ("session-archive", i),
+                                    "archive02",
+                                    14.,
+                                    t!("panel-archive"),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         cx.stop_propagation();
                                         this.archive_sessions(
                                             &env_path,
                                             std::slice::from_ref(&id),
                                             cx,
                                         );
-                                    }))
+                                    },
+                                ))
                             });
                             let card = session_card(
                                 i,
@@ -559,7 +572,7 @@ impl Shell {
 }
 
 /// The row under a list that shows or hides its `n` archived `noun`s
-/// ("session"; empty for just "N archived").
+/// ("session"; empty for just "N archived"). No other noun has words in `locales/`.
 pub(super) fn archived_toggle(
     id: impl Into<gpui::ElementId>,
     n: usize,
@@ -567,9 +580,9 @@ pub(super) fn archived_toggle(
     open: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let label = match (open, noun) {
-        (true, _) => "Hide archived".to_string(),
-        (false, "") => format!("{n} archived"),
-        (false, noun) => format!("{n} archived {noun}{}", if n == 1 { "" } else { "s" }),
+        (true, _) => t!("panel-hide-archived"),
+        (false, "") => t!("panel-archived", count = n),
+        (false, _) => t!("panel-archived-sessions", count = n),
     };
     div()
         .id(id)
@@ -604,11 +617,11 @@ pub(super) fn session_card(
 ) -> gpui::Stateful<gpui::Div> {
     let can_archive = archive.is_some();
     let (status, color): (SharedString, Hsla) = match s.status {
-        Status::Idle if s.unread => ("Finished".into(), theme::needs_you()),
+        Status::Idle if s.unread => (t!("panel-status-finished"), theme::needs_you()),
         Status::Idle => (model::age(s.updated), theme::mix(0.45)),
-        Status::Error => ("Error".into(), theme::diff_del().into()),
-        Status::Working => ("Working...".into(), theme::working()),
-        Status::NeedsInput => ("Need approval".into(), theme::needs_you()),
+        Status::Error => (t!("panel-status-error"), theme::diff_del().into()),
+        Status::Working => (t!("panel-status-working"), theme::working()),
+        Status::NeedsInput => (t!("panel-status-needs-approval"), theme::needs_you()),
     };
     div()
         .id(("session", i))

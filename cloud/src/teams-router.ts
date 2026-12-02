@@ -8,6 +8,7 @@
 import { admin } from "./admin";
 import { beta } from "./beta";
 import { accessRequests } from "./access_requests";
+import { artifactShares } from "./artifact_shares";
 import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
 import { emailAuth } from "./email_auth";
@@ -16,6 +17,7 @@ import { linear } from "./linear";
 import { signInMethods } from "./sign_in_methods";
 import { machines } from "./machines";
 import { notices } from "./notices";
+import { phonePush } from "./phone_push";
 import { push } from "./push";
 import { teams } from "./teams";
 import { webAuthCallback, webAuthStart } from "./web_auth";
@@ -24,12 +26,16 @@ import { error, type Env } from "./util";
 
 /// The API's paths: the first segment of each route, so an unknown path under
 /// one stays a JSON 404 and never turns into the page.
-const API = new Set(["auth", "me", "sessions", "machines", "notices", "admin", "cloud", "beta", "healthz", "devices", "users", "teams", "invites", "pending", "_relay", "push", "feedback", "linear", "widgets"]);
+const API = new Set(["auth", "me", "sessions", "machines", "notices", "admin", "cloud", "beta", "healthz", "devices", "events", "users", "teams", "invites", "pending", "_relay", "push", "feedback", "linear", "widgets", "artifacts"]);
 
 export async function teamsFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   // The page and its files are the same for every account, so the assets'
   // own caching stands.
-  if (isPage(request)) return withPagePolicy(await env.ASSETS.fetch(request), new URL(request.url).host);
+  if (isPage(request)) {
+    const url = new URL(request.url);
+    const res = await env.ASSETS.fetch(request);
+    return url.pathname === FRAME ? withFramePolicy(res) : withPagePolicy(res, url.host);
+  }
   const res = await route(request, env, ctx);
   // Every answer is about one account (sessions, flags, teams, keys), so no
   // cache, a browser's included, may keep it for the next account. A 101
@@ -65,6 +71,32 @@ export function pagePolicy(host: string): string {
   ].join("; ");
 }
 
+/// Where the phone shows an artifact, a page an agent wrote, inside its own
+/// page.
+export const FRAME = "/frame.html";
+
+/// The artifact's frame runs the agent's page, scripts and all, so it gets an
+/// origin of its own (`sandbox` without `allow-same-origin`): the page's
+/// session cookie, storage and keys are out of its reach. Only the page may
+/// hold it. A link it opens is a page of its own, as in the apps and on
+/// artifacts.arakun.dev: its opener is the frame, not the page.
+export function framePolicy(): string {
+  return [
+    "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms",
+    "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
+/// The frame's answer with its policy, a copy as for the page.
+export function withFramePolicy(res: Response): Response {
+  const copy = new Response(res.body, res);
+  copy.headers.set("Content-Security-Policy", framePolicy());
+  copy.headers.set("X-Content-Type-Options", "nosniff");
+  copy.headers.set("Referrer-Policy", "no-referrer");
+  return copy;
+}
+
 /// The page's answer with its policy. A copy: the assets' headers cannot be
 /// changed in place.
 export function withPagePolicy(res: Response, host: string): Response {
@@ -85,10 +117,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const url = new URL(request.url);
   const { pathname } = url;
   try {
-    if (pathname.startsWith("/admin/")) return await admin(request, env, url);
+    if (pathname.startsWith("/admin/")) return await admin(request, env, url, ctx);
     // Before teams(), which refuses /teams/access to the account that asks.
     const asked = await accessRequests(request, env, url, ctx);
     if (asked) return asked;
+    const shared = await artifactShares(request, env, url);
+    if (shared) return shared;
     const cloudMachine = await cloudMachines(request, env, url, ctx);
     if (cloudMachine) return cloudMachine;
     const signup = await beta(request, env, url, ctx);
@@ -103,6 +137,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (notice) return notice;
     const pushed = await push(request, env, url);
     if (pushed) return pushed;
+    const subscribed = await phonePush(request, env, url);
+    if (subscribed) return subscribed;
     const linked = await linear(request, env, url, ctx);
     if (linked) return linked;
     const answer = await teams(request, env, url);

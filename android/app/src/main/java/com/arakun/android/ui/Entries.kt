@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
@@ -200,9 +202,34 @@ fun Fold(
     }
 }
 
-/** A tool call, folded to its title; open it for the command and output. */
+/**
+ * A tool call, folded to its title; open it for the command and output. One
+ * that wrote an artifact page has a button under it that opens the page.
+ */
 @Composable
 private fun ToolView(tool: Entry.Tool) {
+    val openArtifact = LocalOpenArtifact.current
+    val artifact = tool.artifact
+    // One shape for every row, so the fold keeps its open state when the
+    // edit finishes and the page arrives.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ToolFold(tool)
+        if (artifact != null && openArtifact != null) {
+            OutlineButton(
+                onClick = { openArtifact(artifact) },
+                modifier = Modifier
+                    .padding(start = 25.dp)
+                    .semantics { contentDescription = "Open artifact $artifact" },
+            ) {
+                BrandIcon(R.drawable.ic_file01, 14.dp, LocalContentColor.current)
+                Text("Open artifact", maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolFold(tool: Entry.Tool) {
     val c = Palette.current
     val icon = when (tool.kind) {
         "execute" -> R.drawable.ic_computer_terminal01
@@ -303,4 +330,3 @@ private fun PlanView(plan: Entry.Plan) {
         }
     }
 }
-

@@ -17,7 +17,10 @@ your computer off. Access is given by hand: ask for it there, with what you woul
 for. With access, **New cloud environment** makes one (the first start takes a few
 minutes), and the section shows whether it is awake, why it stopped, and the hours left
 this month, with **Wake**, **Stop** and **Remove**. The phone's Computers screen has the
-same. In the Linear tab you can map a team or project to a project in your cloud
+same. It goes to sleep 15 minutes after its sessions stop working and no device is
+connected, and keeps your files. A session waiting on you counts as stopped. An agent with
+no progress for 20 minutes looks stuck; if no device is connected and no other session is
+working, the environment sleeps at once. For these two you get a notice. In the Linear tab you can map a team or project to a project in your cloud
 environment, as to any server. An issue delegated there wakes the environment, so it runs
 with your computer off. The hours come from your allowance, also when a Linear automation
 delegated the issue for you. Linear never wakes an environment past the month's hours or
@@ -160,8 +163,9 @@ reach each other this way. There are two ways to use it:
   To add a folder on a server, press **Add a folder** on it in the Computers tab,
   or right-click one of its environments. Clone runs that machine's git, with its
   logins, and puts the repository in the folder that holds most of the server's
-  folders. Folders right in the home folder do not count; with none elsewhere, the
-  clone goes into `~/code`. Clone takes https and ssh addresses, not plain http, and
+  folders. A folder right under the root, such as a cloud machine's `/work`, holds
+  the clones itself (`/work/<repo>`). Folders right in the home folder do not count;
+  with none elsewhere, the clone goes into `~/code`. Clone takes https and ssh addresses, not plain http, and
   gives up after 20 minutes. Add offers a folder the server already has, as
   `arakun server add` does. The app keeps what pairing gave it in `servers.json`
   next to its state, which only your user can read: a server's address, with the token
@@ -198,7 +202,7 @@ arakun server send <id> <text>    # a follow-up
 arakun server approve <id>        # or deny: answer the permission it asks for
 arakun server stop <id>           # stop its turn; follow-ups waiting behind it are dropped
 arakun server devices             # paired devices; `unpair <device>` forgets one
-arakun server status
+arakun server status              # `--json`: open turns as times and CPU use, no content
 arakun server service install   # keep it running; see Keep it running
 ```
 
@@ -266,8 +270,10 @@ arakun server service install   # keep it running; see Keep it running
   instead; this needs `gh` signed in on the server. A mention or a reply that starts
   with `fix comments`, `fix checks` or `update branch` works on that pull request
   instead of the issue, as in the app, and a reply of `ready` waits for its required
-  checks and marks it ready for review, without a session. At most three run at
-  once; the rest wait, and a reply to one that waits is kept for when it starts. Replies
+  checks and marks it ready for review, without a session. Reviews run in the app, not
+  on a server yet: a `review` mention or reply, and a reply of `post` or `discard`, gets
+  a line that says so. In a mention, `post` and `discard` are ordinary text. At most
+  three run at once; the rest wait, and a reply to one that waits is kept for when it starts. Replies
   and stops from Linear reach the session (a reply that starts with `!` interrupts
   the turn), and the issue hears what it does. It needs the
   sign-in (`login`) and the relay. `linear-runs.json` in its folder holds the

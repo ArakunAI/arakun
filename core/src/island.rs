@@ -38,7 +38,7 @@ use lyon_tessellation::{LineCap, LineJoin};
 use serde::{Deserialize, Serialize};
 
 use crate::mascot::{Mascot, Mood};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 
 /// The layer stays this big; only the shape inside moves, and the input
 /// region follows it so clicks around it reach the windows below. On macOS
@@ -948,9 +948,9 @@ impl CardLayout {
         let buttons = alert.kind == AlertKind::Confirm;
         let bold = gpui::Font {
             weight: FontWeight::SEMIBOLD,
-            ..gpui::font(theme::FONT_SANS)
+            ..theme::sans()
         };
-        let plain = gpui::font(theme::FONT_SANS);
+        let plain = theme::sans();
         let tx = Self::text_x(alert);
         if !buttons && !session {
             let room = PILL_W - tx - 18.;
@@ -2343,7 +2343,7 @@ impl Island {
             .size_full()
             .flex()
             .flex_col()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .child(head)
             .children(rows)
             .into_any_element()
@@ -2472,7 +2472,7 @@ fn bars(t: f32, color: gpui::Hsla, speed: f32, level: Option<f32>, n: usize) -> 
 /// the user's clicks on their own island don't land on it.
 fn passthrough() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("ARAKUN_ISLAND_PASSTHROUGH").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| crate::env_flag::on("ARAKUN_ISLAND_PASSTHROUGH"))
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -3133,7 +3133,7 @@ impl Render for Island {
 
         div()
             .size_full()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(IslandEvent::Pressed)),

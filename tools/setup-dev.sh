@@ -94,16 +94,16 @@ fi
 case $pm in
   apt) pkgs="build-essential pkg-config git curl ca-certificates
     libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
-    libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev"
+    libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev libturbojpeg0-dev"
     display_pkgs="xvfb tesseract-ocr" ;;
   # libX11-devel has x11-xcb.pc; vulkan-loader-devel pulls in vulkan-headers.
   dnf) pkgs="gcc gcc-c++ make pkgconf-pkg-config git curl ca-certificates
     libxkbcommon-devel libxkbcommon-x11-devel wayland-devel libX11-devel libxcb-devel
-    fontconfig-devel freetype-devel vulkan-loader-devel openssl-devel"
+    fontconfig-devel freetype-devel vulkan-loader-devel openssl-devel turbojpeg-devel"
     display_pkgs="xorg-x11-server-Xvfb tesseract tesseract-langpack-eng" ;;
   pacman) pkgs="base-devel pkgconf git curl
     libxkbcommon libxkbcommon-x11 wayland libxcb fontconfig freetype2
-    vulkan-icd-loader vulkan-headers openssl"
+    vulkan-icd-loader vulkan-headers openssl libjpeg-turbo"
     display_pkgs="xorg-server-xvfb tesseract tesseract-data-eng" ;;
   *) pkgs='' display_pkgs='' ;;
 esac
@@ -410,7 +410,7 @@ if [ $hooks = 1 ]; then
     Linux/aarch64|Linux/arm64) gl_arch=linux_arm64 gl_sum=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
     Darwin/arm64) gl_arch=darwin_arm64 gl_sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
     Darwin/x86_64) gl_arch=darwin_x64 gl_sum=dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 ;;
-    *) gl_arch= gl_sum= ;;
+    *) gl_arch='' gl_sum='' ;;
   esac
   gl_url=https://github.com/gitleaks/gitleaks/releases/download/v$gitleaks_version/gitleaks_${gitleaks_version}_$gl_arch.tar.gz
   if have=$(gitleaks version 2>/dev/null); then
@@ -462,14 +462,14 @@ fi
 # --- warm build ---
 if [ $build = 1 ]; then
   say "building the tests (the first build takes a while)"
-  (cd "$here" && cargo test --locked --no-default-features --no-run)
+  (cd "$here" && cargo test --locked --no-default-features --features extras --no-run)
 fi
 
 say "ready. The checks CI runs (the full list is under \"Checks\" in CONTRIBUTING.md):"
 cat <<'EOF'
   tools/rustfmt.sh --check
-  cargo clippy --locked --all-targets --no-default-features -- -D warnings
-  cargo test --locked --no-default-features
+  cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+  cargo test --locked --no-default-features --features extras
   cargo deny check   # Cargo.toml, Cargo.lock or deny.toml changed (--ci-tools)
   zizmor .github     # .github/ changed (--ci-tools)
 EOF

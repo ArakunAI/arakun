@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::Context;
+use gpui::{AppContext as _, Context};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -1055,17 +1055,27 @@ impl Thread {
     }
 
     /// Answers the pending AskUser questionnaire, one answer per question.
-    pub fn answer_question(&mut self, answers: Vec<String>, cx: &mut Context<Self>) {
+    /// False when nothing took the answer: no questionnaire waits, or a
+    /// server's was answered already.
+    pub fn answer_question(&mut self, answers: Vec<String>, cx: &mut Context<Self>) -> bool {
         // A server's question stays until the server says it is answered: if
         // this does not reach it, the card and the typed answers are still here.
         if self.remote {
-            if self.remote_answer_once() {
-                cx.emit(ThreadEvent::Remote(super::RemoteAction::Answer(answers)));
+            let once = self.remote_answer_once();
+            if once {
+                let call = self
+                    .pending_question()
+                    .map(|q| q.tool_call_id.clone())
+                    .unwrap_or_default();
+                cx.emit(ThreadEvent::Remote(super::RemoteAction::Answer {
+                    answers,
+                    call,
+                }));
             }
-            return;
+            return once;
         }
         let Some(req) = self.native.questions.pop_front() else {
-            return;
+            return false;
         };
         self.hide_secret_answer(&req, cx);
         let reply = if req.fields.is_empty() {
@@ -1080,6 +1090,7 @@ impl Thread {
             json!({"action": "accept", "content": form_content(&req, &answers)})
         };
         self.reply_question(req, reply, cx);
+        true
     }
 
     /// Whether the server's questionnaire on show can be answered: once,
@@ -1870,38 +1881,56 @@ impl Thread {
 
     pub(super) fn native_send(
         &mut self,
-        conn: &Connection,
+        conn: &Rc<Connection>,
         text: String,
         message_id: String,
         images: Vec<PathBuf>,
         cx: &mut Context<Self>,
     ) {
         self.native.turn_error = false;
-        let mut params = json!({"text": text, "messageId": message_id});
-        let mut paths = Vec::new();
-        for path in images {
-            let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            if len > attach::MAX_IMAGE_BYTES {
-                let name = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned();
-                self.notice(
-                    format!("Not attached: {name} is larger than 5 MB"),
-                    false,
-                    cx,
-                );
-            } else {
-                paths.push(path.display().to_string());
-            }
-        }
-        if !paths.is_empty() {
-            params["imagePaths"] = json!(paths);
-        }
-        let request = conn.request("droid.add_user_message", params);
-        // The reply only acknowledges the message; `agent_turn_completed` ends the turn.
+        let conn = conn.clone();
         self._prompt = Some(cx.spawn(async move |this, cx| {
+            // Droid reads the files itself, so a large one goes as the path of
+            // a smaller copy. Making one takes a while, so not on this thread.
+            let picked = cx
+                .background_spawn(crate::guard::task(async move {
+                    images
+                        .iter()
+                        .map(|p| attach::sendable_image(p))
+                        .collect::<Vec<_>>()
+                }))
+                .await;
+            let mut paths = Vec::new();
+            for image in picked {
+                match image {
+                    Ok(path) => paths.push(path.display().to_string()),
+                    Err(e) => {
+                        let _ = this.update(cx, |t, cx| {
+                            t.notice(format!("Not attached: {e}"), false, cx)
+                        });
+                    }
+                }
+            }
+            let mut params = json!({"text": text, "messageId": message_id});
+            if !paths.is_empty() {
+                params["imagePaths"] = json!(paths);
+            }
+            // Stopped while the images were made: Droid has no turn to
+            // interrupt, so the message is not sent and the turn ends here.
+            let stopped = this
+                .update(cx, |t, cx| {
+                    let stopped = t.cancelling;
+                    if stopped {
+                        t.finish_turn(Ok(json!({"stopReason": "cancelled"})), cx);
+                    }
+                    stopped
+                })
+                .unwrap_or(true);
+            if stopped {
+                return;
+            }
+            let request = conn.request("droid.add_user_message", params);
+            // The reply only acknowledges the message; `agent_turn_completed` ends the turn.
             if let Err(e) = request.await {
                 let _ = this.update(cx, |t, cx| t.finish_turn(Err(e), cx));
             }
@@ -2020,7 +2049,11 @@ impl Thread {
             return;
         }
         let n = &params["notification"];
-        match n["type"].as_str().unwrap_or("") {
+        let kind = n["type"].as_str().unwrap_or("");
+        if is_native_work(kind) {
+            self.last_event = Some(std::time::Instant::now());
+        }
+        match kind {
             "settings_updated" => {
                 if let Some(s) = NativeSettings::from_json(&n["settings"])
                     && self.native.settings.as_ref() != Some(&s)
@@ -2508,10 +2541,42 @@ fn trim_one(x: f64, unit: &str) -> String {
     format!("{}{unit}", s.strip_suffix(".0").unwrap_or(&s))
 }
 
+/// Whether a Droid notification of this kind shows the agent at work, as
+/// [`super::is_agent_event`] does for ACP: its text, its thinking, its tool
+/// calls and their progress, a change in what it is doing. Retries, usage and
+/// settings say nothing about progress.
+fn is_native_work(kind: &str) -> bool {
+    matches!(
+        kind,
+        "assistant_text_delta"
+            | "thinking_text_delta"
+            | "create_message"
+            | "tool_call"
+            | "tool_execution_phase_changed"
+            | "tool_result"
+            | "droid_working_state_changed"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::Usage;
     use super::*;
+
+    #[test]
+    fn only_droids_work_counts_as_an_event() {
+        for kind in ["assistant_text_delta", "tool_call", "tool_result"] {
+            assert!(is_native_work(kind), "{kind}");
+        }
+        for kind in [
+            "llm_retry",
+            "session_token_usage_changed",
+            "settings_updated",
+            "",
+        ] {
+            assert!(!is_native_work(kind), "{kind}");
+        }
+    }
 
     #[test]
     fn claude_question_form_round_trips() {

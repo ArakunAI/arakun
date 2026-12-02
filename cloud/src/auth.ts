@@ -143,9 +143,14 @@ export const MIN_NEW_ACCOUNT_ID = 2 ** 32;
 /// so none is ever reused or tells how many accounts there are, and below 2^53
 /// so JSON numbers hold it exactly in every client.
 export function newAccountId(): number {
-  const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
-  const n = (hi! % 2 ** 21) * 2 ** 32 + lo!;
-  return MIN_NEW_ACCOUNT_ID + (n % (Number.MAX_SAFE_INTEGER - MIN_NEW_ACCOUNT_ID));
+  // n is uniform over [0, 2^53). Draw again when it falls past the range
+  // rather than wrap it with %, which would favour the low IDs; that happens
+  // about once in two million draws.
+  for (;;) {
+    const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
+    const n = (hi! >>> 11) * 2 ** 32 + lo!;
+    if (n < Number.MAX_SAFE_INTEGER - MIN_NEW_ACCOUNT_ID) return MIN_NEW_ACCOUNT_ID + n;
+  }
 }
 
 /// Two statements that make an account for a GitHub user and link it, unless
@@ -348,7 +353,16 @@ export async function me(request: Request, env: Env): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
   const flags = flagList(await accountFlagsQuery(env.DB, s.accountId).run());
-  return Response.json({ account_id: s.accountId, github_id: s.accountId, login: s.login, flags, plan: s.plan, notices: await unreadNotices(env, s.accountId) });
+  // Only a blocked account carries `blocked`, so the canvas backend, which trusts /me, can refuse it.
+  return Response.json({
+    account_id: s.accountId,
+    github_id: s.accountId,
+    login: s.login,
+    flags,
+    plan: s.plan,
+    notices: await unreadNotices(env, s.accountId),
+    ...(s.blocked ? { blocked: true } : {}),
+  });
 }
 
 export async function logout(request: Request, env: Env): Promise<Response> {

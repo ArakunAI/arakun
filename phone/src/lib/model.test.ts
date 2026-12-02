@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARTIFACT_TOO_OLD,
+  askArtifact,
   closeSession,
   emptyLink,
   type Entry,
@@ -34,6 +36,27 @@ function run(s: LinkState, msg: ServerMessage): LinkState {
 }
 
 describe("reduce", () => {
+  it("an opened session is loaded once the computer sends it", () => {
+    const s = openSession(emptyLink(), "a");
+    expect(s.session?.loaded).toBeFalsy();
+    const got = reduce(s, { type: "session", id: "a", from: 0, count: 0, entries: [] });
+    expect(got.session?.loaded).toBe(true);
+    const older = reduce(s, { type: "entries", id: "a", from: 0, count: 0, entries: [] });
+    expect(older.session?.loaded).toBe(true);
+  });
+
+  it("an open the computer refuses leaves the session gone", () => {
+    const s = openSession(emptyLink(), "a");
+    // The app says it with no id, a server with the session's.
+    expect(reduce(s, { type: "error", message: "that session is gone" }).session?.gone).toBe(true);
+    expect(reduce(s, { type: "error", message: "that session is gone", id: "a" }).session?.gone).toBe(true);
+    expect(reduce(s, { type: "error", message: "that session is gone", id: "b" }).session?.gone).toBeFalsy();
+    expect(reduce(s, { type: "error", message: "something else" }).session?.gone).toBeFalsy();
+    // Once it came, a later refusal is about something else.
+    const loaded = reduce(s, { type: "session", id: "a", from: 0, count: 0, entries: [] });
+    expect(reduce(loaded, { type: "error", message: "that session is gone" }).session?.gone).toBeFalsy();
+  });
+
   it("inbox sets the host, the sessions and the places", () => {
     const s = run(emptyLink(), { type: "inbox", host: "mbp", sessions: [s1], places: [place] });
     expect(s.host).toBe("mbp");
@@ -155,6 +178,22 @@ describe("reduce", () => {
     s = run(s, { type: "files", place: "/w/app", files: ["a.rs"], more: true });
     expect(s.files?.more).toBe(true);
     expect(closeSession(s).files).toBeNull();
+  });
+
+  it("an artifact page asked for comes as one file, or says why not", () => {
+    let s = askArtifact(opened(0, []), "/w/app", "flow.html", 2);
+    expect(s.artifact).toEqual({ place: "/w/app", name: "flow.html", id: 2 });
+    // An answer for another page, or for an earlier ask of this one, is not this ask's.
+    expect(run(s, { type: "artifact_page", place: "/w/app", name: "old.html", id: 2, html: "<p>" })).toBe(s);
+    expect(run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 1, html: "<p>" })).toBe(s);
+    const got = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 2, title: "Flow", html: "<p>hi" });
+    expect(got.artifact).toEqual({ place: "/w/app", name: "flow.html", id: 2, title: "Flow", html: "<p>hi" });
+    const failed = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 2, error: "gone" });
+    expect(failed.artifact?.error).toBe("gone");
+    // A computer from before artifacts refuses the ask by its name.
+    const old = run(s, { type: "error", message: "bad message: unknown variant `artifact_page`, expected one of …" });
+    expect(old.artifact?.error).toBe(ARTIFACT_TOO_OLD);
+    expect(closeSession(got).artifact).toBeNull();
   });
 
   it("a subagent's transcript comes as its tail, then changes and older pages", () => {

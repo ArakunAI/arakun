@@ -33,9 +33,19 @@ declare namespace Cloudflare {
     INVITE_LIMIT: RateLimit;
     /// Counts every Teams request each session makes.
     TEAMS_LIMIT: RateLimit;
-    /// Counts the requests for cloud access and Teams each user makes, apart,
+    /// Counts the requests for cloud access, Teams and artifact sharing each
+    /// user makes, apart,
     /// since each one asks GitHub and may post to the webhook.
     CLOUD_ACCESS_LIMIT: RateLimit;
+    /// The pages of shared artifacts, by the ID in their link
+    /// (artifact_shares.ts). This Worker writes and removes them; the artifacts
+    /// Worker (cloud/artifacts) reads the same bucket. Unset = no sharing.
+    ARTIFACTS?: R2Bucket;
+    /// Where the artifacts Worker serves them, such as
+    /// `https://artifacts.arakun.dev`: a link is `<origin>/<id>`. Unset = no sharing.
+    ARTIFACTS_ORIGIN?: string;
+    /// Counts the artifacts each account shares.
+    ARTIFACT_SHARE_LIMIT: RateLimit;
     /// Counts the beta sign-ups each user makes, since each one asks GitHub
     /// and may post to the webhook.
     BETA_LIMIT: RateLimit;
@@ -57,8 +67,14 @@ declare namespace Cloudflare {
     GITHUB_APP_PRIVATE_KEY?: string;
     /// One object per channel: its messages and live sockets.
     CHANNEL: DurableObjectNamespace<import("./channel").Channel>;
+    /// One object per team (`team:<id>`) and per user (`user:<id>`): live
+    /// events and each team's channel heads (events.ts).
+    EVENTS: DurableObjectNamespace<import("./events").Events>;
     /// Bearer for /admin, from `wrangler secret put ADMIN_SECRET`; unset = no admin.
     ADMIN_SECRET?: string;
+    /// Bearer for /_transfer (transfer.ts), set only while the Worker moves
+    /// to another Cloudflare account; unset = no such routes.
+    TRANSFER_SECRET?: string;
     /// The GitHub OAuth App's client ID (public, in wrangler.toml).
     GITHUB_CLIENT_ID?: string;
     /// Its client secret, from `wrangler secret put GITHUB_CLIENT_SECRET`; it
@@ -70,6 +86,10 @@ declare namespace Cloudflare {
     /// A Discord webhook URL, from `wrangler secret put BETA_REQUESTS_WEBHOOK`:
     /// each new sign-up for a phone app beta is posted there. Unset = no post.
     BETA_REQUESTS_WEBHOOK?: string;
+    /// A Discord webhook URL, from `wrangler secret put STAFF_WEBHOOK`: each
+    /// change an operator makes (each row of the admin log) is posted there.
+    /// Unset = no post.
+    STAFF_WEBHOOK?: string;
     /// Counts the feedback each client IP sends (src/feedback.ts).
     FEEDBACK_LIMIT: RateLimit;
     /// A Linear API key that may create issues and customer requests, from
@@ -108,6 +128,6 @@ declare namespace Cloudflare {
   /// The main module's exports, for the type of `ctx.exports`.
   interface GlobalProps {
     mainModule: typeof import("./index");
-    durableNamespaces: "Channel" | "CloudMachine" | "Relay";
+    durableNamespaces: "Channel" | "CloudMachine" | "Events" | "Relay";
   }
 }

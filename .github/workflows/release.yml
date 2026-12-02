@@ -1190,13 +1190,15 @@ jobs:
     permissions:
       contents: read
 
-  # The Android app too: once the release is out, upload it to Google Play
-  # from the tag. It skips pre-releases, and skips without failing until the
-  # `release` environment has the upload key.
+  # The Android app too: once the release is out, upload it to Google Play's
+  # alpha track (closed testing) from the tag. It skips pre-releases, and
+  # skips without failing until the `release` environment has the upload key.
   android:
     name: Android
     needs: release
     uses: $/.github/workflows/android-release.yml
+    with:
+      track: alpha
     # It lives in the `release` environment, which the called job uses.
     secrets:
       ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}

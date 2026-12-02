@@ -22,6 +22,9 @@
 //   GET    /admin/teams/requests                  → requests for Teams, the same way
 //   PUT    /admin/teams/requests/<account_id>/grant   → grants one and the `teams` flag, { by? }
 //   PUT    /admin/teams/requests/<account_id>/decline → declines a pending one, { by? }
+//   …      /admin/artifacts/requests[/…]          → requests for sharing artifacts, the same way, with the `artifacts` flag
+//   GET    /admin/artifacts/shares                → shared artifacts, newest first, ?account_id= (artifact_shares.ts)
+//   DELETE /admin/artifacts/shares/<id>           → removes one: its link stops working
 //   GET    /admin/cloud/machines                  → every cloud machine, its owner and whether it runs (cloud_machines.ts)
 //   POST   /admin/cloud/machines/<label>/sleep    → stops one now, after a snapshot
 //   PUT    /admin/cloud/stop                      → stops every cloud machine until DELETE, { reason? } (cloud_machines.ts)
@@ -41,7 +44,7 @@
 // The flag routes answer { account_id, flags } with the user's flags after the
 // change; the sessions route answers { account_id, closed } with how many ended.
 // Block, plan and notice delete answer 204; a new notice answers { id }. Each of them, and the sessions route, makes the
-// account's machine objects recheck their sockets at once. The cloud and Teams
+// account's machine objects recheck their sockets at once. The access
 // request routes answer with the request (access_requests.ts), the beta routes with the
 // sign-up (beta.ts).
 //
@@ -51,7 +54,8 @@
 import { listLog, operator, record, type Operator } from "./admin_log";
 import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
 import { decideSignup, listSignups } from "./beta";
-import { decideRequest, kindOf, listRequests } from "./access_requests";
+import { KIND_KEYS, decideRequest, kindOf, listRequests } from "./access_requests";
+import { adminShares } from "./artifact_shares";
 import { holdAccount, listAllMachines, releaseAccount, resumeEveryone, sleepMachine, stopEveryone } from "./cloud_machines";
 import { accountFor, GITHUB_ACCOUNT } from "./auth";
 import { recheckAccount } from "./machines";
@@ -64,51 +68,55 @@ const FLAG = /^[a-z][a-z0-9_]{0,31}$/;
 const PLAN = /^[a-z][a-z0-9_]{0,31}$/;
 const MAX_REASON = 500;
 const MAX_BODY = 4096;
+const REQUESTS = new RegExp(`^/admin/(${KIND_KEYS})/requests$`);
+const DECIDE = new RegExp(`^/admin/(${KIND_KEYS})/requests/([^/]+)/(grant|decline)$`);
 
-export async function admin(request: Request, env: Env, url: URL): Promise<Response> {
+export async function admin(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const path = url.pathname;
   if (!(await authorized(request, env))) return error(401, "unauthorized");
   const op = operator(request);
   const flag = /^\/admin\/users\/([^/]+)\/flags\/([^/]+)$/.exec(path);
-  if (flag && (request.method === "PUT" || request.method === "DELETE")) return setFlag(request.method, env, op, flag[1]!, flag[2]!);
+  if (flag && (request.method === "PUT" || request.method === "DELETE")) return setFlag(request.method, env, ctx, op, flag[1]!, flag[2]!);
   const sessions = /^\/admin\/users\/([^/]+)\/sessions$/.exec(path);
-  if (sessions && request.method === "DELETE") return closeSessions(env, op, sessions[1]!);
+  if (sessions && request.method === "DELETE") return closeSessions(env, ctx, op, sessions[1]!);
   const block = /^\/admin\/users\/([^/]+)\/block$/.exec(path);
-  if (block && request.method === "PUT") return setBlock(request, env, op, block[1]!);
-  if (block && request.method === "DELETE") return unblock(env, op, block[1]!);
+  if (block && request.method === "PUT") return setBlock(request, env, ctx, op, block[1]!);
+  if (block && request.method === "DELETE") return unblock(env, ctx, op, block[1]!);
   const plan = /^\/admin\/users\/([^/]+)\/plan$/.exec(path);
-  if (plan && request.method === "PUT") return setPlan(request, env, op, plan[1]!);
+  if (plan && request.method === "PUT") return setPlan(request, env, ctx, op, plan[1]!);
   if (path === "/admin/users" && request.method === "GET") return listUsers(env, url);
   const github = /^\/admin\/github\/([^/]+)$/.exec(path);
-  if (github && request.method === "PUT") return githubAccount(env, op, github[1]!);
+  if (github && request.method === "PUT") return githubAccount(env, ctx, op, github[1]!);
   const user = /^\/admin\/users\/([^/]+)$/.exec(path);
   if (user && request.method === "GET") return getUser(env, user[1]!);
   if (path === "/admin/machines" && request.method === "GET") return listMachines(env);
-  if (path === "/admin/notices" && request.method === "POST") return createNotice(request, env, op);
+  if (path === "/admin/notices" && request.method === "POST") return createNotice(request, env, ctx, op);
   const notice = /^\/admin\/notices\/([^/]+)$/.exec(path);
-  if (notice && request.method === "DELETE") return deleteNotice(env, notice[1]!, op);
+  if (notice && request.method === "DELETE") return deleteNotice(env, ctx, notice[1]!, op);
   if (path === "/admin/notices" && request.method === "GET") return listNotices(env);
   if (path === "/admin/plans" && request.method === "GET") return listPlans(env);
   if (path === "/admin/log" && request.method === "GET") return listLog(env, url);
-  const requests = /^\/admin\/(cloud|teams)\/requests$/.exec(path);
+  const requests = REQUESTS.exec(path);
   if (requests && request.method === "GET") return listRequests(env, kindOf(requests[1]!)!, url);
-  const decide = /^\/admin\/(cloud|teams)\/requests\/([^/]+)\/(grant|decline)$/.exec(path);
-  if (decide && request.method === "PUT") return decideRequest(request, env, kindOf(decide[1]!)!, decide[2]!, decide[3] as "grant" | "decline", op);
+  const decide = DECIDE.exec(path);
+  if (decide && request.method === "PUT") return decideRequest(request, env, ctx, kindOf(decide[1]!)!, decide[2]!, decide[3] as "grant" | "decline", op);
   if (path === "/admin/cloud/machines" && request.method === "GET") return listAllMachines(env);
   const cloudMachine = /^\/admin\/cloud\/machines\/([a-z2-7]{16})\/sleep$/.exec(path);
-  if (cloudMachine && request.method === "POST") return sleepMachine(env, op, cloudMachine[1]!);
-  if (path === "/admin/cloud/stop" && request.method === "PUT") return stopEveryone(request, env, op);
-  if (path === "/admin/cloud/stop" && request.method === "DELETE") return resumeEveryone(env, op);
+  if (cloudMachine && request.method === "POST") return sleepMachine(env, ctx, op, cloudMachine[1]!);
+  if (path === "/admin/cloud/stop" && request.method === "PUT") return stopEveryone(request, env, ctx, op);
+  if (path === "/admin/cloud/stop" && request.method === "DELETE") return resumeEveryone(env, ctx, op);
   const hold = /^\/admin\/users\/([^/]+)\/cloud\/stop$/.exec(path);
   if (hold && (request.method === "PUT" || request.method === "DELETE")) {
     const id = numericId(hold[1]!);
     if (id === null) return error(400, NO_ID);
-    return request.method === "PUT" ? holdAccount(request, env, op, id) : releaseAccount(env, op, id);
+    return request.method === "PUT" ? holdAccount(request, env, ctx, op, id) : releaseAccount(env, ctx, op, id);
   }
   if (path === "/admin/beta/signups" && request.method === "GET") return listSignups(env, url);
   const signup = /^\/admin\/beta\/signups\/([^/]+)\/([^/]+)\/(admit|decline)$/.exec(path);
-  if (signup && request.method === "PUT") return decideSignup(request, env, signup[1]!, signup[2]!, signup[3] as "admit" | "decline", op);
-  const widget = await adminWidgets(request, env, url, op);
+  if (signup && request.method === "PUT") return decideSignup(request, env, ctx, signup[1]!, signup[2]!, signup[3] as "admit" | "decline", op);
+  const share = await adminShares(request, env, url, ctx, op);
+  if (share) return share;
+  const widget = await adminWidgets(request, env, url, ctx, op);
   if (widget) return widget;
   return error(404, "not found");
 }
@@ -130,18 +138,18 @@ async function exists(env: Env, id: number): Promise<boolean> {
 /// The account linked to a GitHub user, made when there is none, so the
 /// operator can give it a flag, a plan or a block before its first sign-in. The
 /// first sign-in fills in the login.
-async function githubAccount(env: Env, op: Operator, idText: string): Promise<Response> {
+async function githubAccount(env: Env, ctx: ExecutionContext, op: Operator, idText: string): Promise<Response> {
   const githubId = numericId(idText);
   if (githubId === null) return error(400, "the GitHub ID must be a positive integer");
   const db = env.DB;
   const results = await db.batch([...accountFor(db, githubId, now()), db.prepare(`SELECT ${GITHUB_ACCOUNT} AS id`).bind(String(githubId))]);
   const created = results[0]!.meta.changes > 0;
   const accountId = (results[2]!.results[0] as { id: number }).id;
-  if (created) await record(env, op, "account.create", accountId, { github_id: githubId });
+  if (created) await record(env, ctx, op, "account.create", accountId, { github_id: githubId });
   return Response.json({ account_id: accountId, github_id: githubId, created });
 }
 
-async function setFlag(method: "PUT" | "DELETE", env: Env, op: Operator, idText: string, flag: string): Promise<Response> {
+async function setFlag(method: "PUT" | "DELETE", env: Env, ctx: ExecutionContext, op: Operator, idText: string, flag: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
   if (!FLAG.test(flag)) return error(400, "a flag is a lower-case letter, then up to 31 of a-z, 0-9 and _");
@@ -156,18 +164,18 @@ async function setFlag(method: "PUT" | "DELETE", env: Env, op: Operator, idText:
           flagsQuery(db, id),
         ])
       : await db.batch([db.prepare("DELETE FROM user_flags WHERE account_id = ? AND flag = ?").bind(id, flag), flagsQuery(db, id)]);
-  await record(env, op, method === "PUT" ? "flag.grant" : "flag.revoke", id, { flag });
+  await record(env, ctx, op, method === "PUT" ? "flag.grant" : "flag.revoke", id, { flag });
   return Response.json({ account_id: id, flags: flagList(results[results.length - 1]!) });
 }
 
 /// Ends every session of the user, as when a session token may have leaked.
 /// The user can sign in again; block the account to keep them out. Taking a
 /// flag away is not enough for Teams, which a team or an invite also gives.
-async function closeSessions(env: Env, op: Operator, idText: string): Promise<Response> {
+async function closeSessions(env: Env, ctx: ExecutionContext, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
   const result = await env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(id).run();
-  await record(env, op, "sessions.close", id, { closed: result.meta.changes });
+  await record(env, ctx, op, "sessions.close", id, { closed: result.meta.changes });
   await recheckAccount(env, id);
   return Response.json({ account_id: id, closed: result.meta.changes });
 }
@@ -177,7 +185,7 @@ async function closeSessions(env: Env, op: Operator, idText: string): Promise<Re
 /// closes its socket at the next message or presence check, as for a removed
 /// member. It can still sign in; `GET /machines` answers it 403 with
 /// `{ error: "blocked", reason }`, which is how it learns why.
-async function setBlock(request: Request, env: Env, op: Operator, idText: string): Promise<Response> {
+async function setBlock(request: Request, env: Env, ctx: ExecutionContext, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
   const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY);
@@ -190,23 +198,23 @@ async function setBlock(request: Request, env: Env, op: Operator, idText: string
     .bind(id, now(), reason ?? null)
     .run();
   if (result.meta.changes === 0) return error(404, NO_ACCOUNT);
-  await record(env, op, "block", id, { reason: reason ?? null });
+  await record(env, ctx, op, "block", id, { reason: reason ?? null });
   await recheckAccount(env, id);
   return new Response(null, { status: 204 });
 }
 
-async function unblock(env: Env, op: Operator, idText: string): Promise<Response> {
+async function unblock(env: Env, ctx: ExecutionContext, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
   const result = await env.DB.prepare("UPDATE accounts SET blocked_at = NULL, blocked_reason = NULL WHERE id = ?").bind(id).run();
   if (result.meta.changes === 0) return error(404, NO_ACCOUNT);
-  await record(env, op, "unblock", id);
+  await record(env, ctx, op, "unblock", id);
   return new Response(null, { status: 204 });
 }
 
 /// The plan names a built-in plan or a key of the KV `plans`; any other name
 /// is the free plan. Open sockets go by the new plan after the recheck.
-async function setPlan(request: Request, env: Env, op: Operator, idText: string): Promise<Response> {
+async function setPlan(request: Request, env: Env, ctx: ExecutionContext, op: Operator, idText: string): Promise<Response> {
   const id = numericId(idText);
   if (id === null) return error(400, NO_ID);
   const body = await jsonBody(request, MAX_BODY);
@@ -214,7 +222,7 @@ async function setPlan(request: Request, env: Env, op: Operator, idText: string)
   if (typeof plan !== "string" || !PLAN.test(plan)) return error(400, "a plan is a lower-case letter, then up to 31 of a-z, 0-9 and _");
   const result = await env.DB.prepare("UPDATE accounts SET plan = ? WHERE id = ?").bind(plan, id).run();
   if (result.meta.changes === 0) return error(404, NO_ACCOUNT);
-  await record(env, op, "plan.set", id, { plan });
+  await record(env, ctx, op, "plan.set", id, { plan });
   await recheckAccount(env, id);
   return new Response(null, { status: 204 });
 }

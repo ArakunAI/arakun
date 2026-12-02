@@ -11,6 +11,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _, icon};
 
@@ -126,7 +127,7 @@ impl NewDialog {
         id: &'static str,
         choice: Option<Choice>,
         glyph: &'static str,
-        title: &'static str,
+        title: SharedString,
         detail: SharedString,
         keys: &'static [&'static str],
         cx: &mut Context<Self>,
@@ -267,8 +268,12 @@ impl Focusable for NewDialog {
 impl Render for NewDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let session_detail: SharedString = match &self.open {
-            Some(p) => format!("In {} · {}", p.name, p.env).into(),
-            None => "Add a project first".into(),
+            Some(p) => t!(
+                "new-dialog-session-in",
+                project = &*p.name,
+                environment = &*p.env
+            ),
+            None => t!("new-dialog-add-project-first"),
         };
         let session = self.open.as_ref().map(|p| Choice::Session(p.index));
         let others: Vec<_> = self
@@ -276,7 +281,7 @@ impl Render for NewDialog {
             .iter()
             .map(|p| self.project_row(p, cx).into_any_element())
             .collect();
-        ui::modal_panel("new-dialog", 480., "New")
+        ui::modal_panel("new-dialog", 480., t!("new-dialog-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(move |this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -306,8 +311,8 @@ impl Render for NewDialog {
                 cx.listener(|this, _: &super::AddProject, _, cx| this.pick(Choice::Project, cx)),
             )
             .child(ui::modal_header(
-                "New",
-                Some("Start a session, or add a project to work in.".into()),
+                t!("new-dialog-title"),
+                Some(t!("new-dialog-description")),
                 ui::close_button("new-dialog-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(NewDialogEvent::Dismissed))),
             ))
@@ -326,7 +331,7 @@ impl Render for NewDialog {
                                 "new-dialog-session",
                                 session,
                                 "message01",
-                                "Session",
+                                t!("new-dialog-session"),
                                 session_detail,
                                 &["Ctrl", "T"],
                                 cx,
@@ -335,8 +340,8 @@ impl Render for NewDialog {
                                 "new-dialog-project",
                                 Some(Choice::Project),
                                 "folder-add",
-                                "Project",
-                                "Open a folder or clone a repository".into(),
+                                t!("new-dialog-project"),
+                                t!("new-dialog-project-detail"),
                                 &["Ctrl", "O"],
                                 cx,
                             )),
@@ -353,7 +358,7 @@ impl Render for NewDialog {
                                         .px(ui::sp(10.))
                                         .ty(Type::Overline)
                                         .text_color(theme::text_faint())
-                                        .child("SESSION IN ANOTHER PROJECT"),
+                                        .child(t!("new-dialog-other-projects")),
                                 )
                                 .child(
                                     div()

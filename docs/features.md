@@ -37,7 +37,7 @@ copy of it, rename it back, and start a version that can read it.
   worst first, each with its project's icon and how long it has waited or why it
   failed. Its title shows the count, and it is gone when nothing needs you. A session
   in it leaves its project's list until it works again or passes. A project's sessions
-  whose checks passed fold into one quiet line after the others, a check and "2 done";
+  whose pull request was merged or closed fold into one quiet line after the others, a check and "2 done";
   click it, or press `Enter` on it, to open them in place or fold them again. Each
   project remembers that in `state.json`. A search, the session on screen and a pinned
   session never fold. While the pointer is
@@ -127,12 +127,18 @@ copy of it, rename it back, and start a version that can read it.
   (`https://github.com/o/r`, `git@host:o/r.git`, a `gh repo clone o/r` or `git clone …`
   line) or type a GitHub `o/r` to clone it and add it in one step. GitHub repositories
   are cloned with `gh` when it is installed, so private ones use its sign-in. The clone
-  goes in the folder that already holds most of your repositories, or `~/code`.
+  goes in the folder that already holds most of your repositories, or `~/code`. A
+  folder right under the root, such as `/work`, holds the clones itself.
   With a server connected, the picker also offers to clone the URL on that server,
   with its git and logins. The new folder opens in its project once the server has it.
   Each project gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…" in
   the project's menu lets you draw it pixel by pixel (mirrored or not), shuffle a new
   one, start from a classic drawing, or change its color.
+- **Order your projects.** Drag a project in the sidebar to another place: in the
+  Projects list, on its heading in the session tree, or on its tile when the sidebar
+  is folded. A line shows where it lands. "Move up" and "Move down" in the project's
+  menu do the same from the keyboard. Every list of projects shows this order, and a
+  server's projects keep their place when the server connects again.
 - **Branch names from the task.** A new environment starts on a random branch name
   (`env/brave-otter`); after the first prompt, a small model names it after the task
   (`fix/terminal-tab-name`) and Arakun renames the branch. The folder keeps its name. By
@@ -233,7 +239,16 @@ sees the project's skills.
   removed outside Arakun. It keeps the sessions it has seen in `state.json.seen`, next to
   the state file (the `ARAKUN_STATE` file when that is set), and never deletes a file
   whose session it hasn't seen listed. A headless session keeps its file while its folder
-  under `headless/` in Arakun's data folder is there.
+  under `headless/` in Arakun's data folder is there. An attached image over 5 MB, or
+  more than 1568 pixels on its long side, goes to the agent, to a server or to the
+  phone as a smaller copy, since the API refuses larger images and Claude
+  scales them down anyway. The image you attached is not changed, and its path stays in
+  the prompt. The copies are kept for a week in `cache/images` in Arakun's data
+  folder.
+- **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
+  its first words. Type `!` at the start of an empty composer to list them, then more
+  letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`
+  pins a prompt to the top and `Alt+D` deletes it. They are kept in `prompts.json`.
 - **Project check.** A per-project command (`cargo test`, `npm test`...) runs after each
   turn that edits files; on failure the tail of the output goes back to the agent, up to
   three times in a row. Checks run one at a time across all sessions, at low priority and
@@ -254,9 +269,10 @@ sees the project's skills.
   answers. The agent gets a `secret-ref:` handle per field, never the value, and the
   transcript records only whether you saved, declined or the request was cancelled.
   A request is cancelled when you stop the run, send a new message, the turn ends,
-  or 10 minutes pass. Claude Code, Codex and Droid sessions on this computer have it
-  through Arakun's MCP server (`arakun mcp`, which Arakun starts for each session);
-  the phone and sessions on a server don't show the card yet. Saved values wait in
+  or 10 minutes pass. Claude Code, Codex and Droid sessions have it, on this computer
+  and on a server, through Arakun's MCP server (`arakun mcp`, which Arakun starts for
+  each session). The phone page and the iOS and Android apps show the card too, and
+  send what you type only over an encrypted connection. Saved values wait in
   the keyring for 24 hours or until a handle is used. Only Arakun's own tool
   `run_with_secrets` redeems a handle: it sets the value as an environment variable
   for one command and masks it in the output. A handle works once, in the project it
@@ -402,6 +418,17 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   (`gh run rerun --failed`) once their run has finished. "Fix with agent" starts a
   session with the failed checks and the logs you opened; the agent fixes it in the
   checkout and doesn't push.
+- **Watch a pull request a session opened.** When a turn opens a pull request, the
+  session offers to watch it ("Watch" above the box, or the Watch chip on the Session
+  tab's pull request card). Arakun then reads it with `gh` about every three minutes.
+  New review threads, a bot's like Greptile's or a person's, and new failed checks go
+  back to the session as a prompt, once each, and only while it is idle. The agent
+  fixes them, commits and pushes to the pull request's branch. It doesn't reply to or
+  resolve anything on GitHub; it lists what it did with each thread. After three
+  rounds of failed checks in a row it says so once and leaves them to you, until the
+  checks pass or you write to the session. Watching another pull request replaces the
+  watch. The watch ends when the pull request is merged or closed, or when
+  you click "Watching" on the card. A session on a server can't be watched.
 - **Review comments.** Under each thread on the diff, "Reply" answers it and "Resolve"
   (or "Reopen") marks it. In the Files tab, the open threads show under their lines,
   and a click on a line writes a comment on it. Those comments are kept as pending
@@ -430,7 +457,9 @@ adapter is installed, Arakun updates it to the pinned version without asking.
 Arakun reads GitHub in the background only after you open the tab once, and stops while
 `gh` is missing or signed out. It keeps the watch list, the filter choice, the comment order and whether you
 opened the tab, the review drafts, and the profile pictures it shows (each downloaded
-again after a week) in its [data folder](storage-and-env.md).
+again after a week) in its [data folder](storage-and-env.md). When the tab next opens a
+merged or closed pull request, its draft goes if it has not changed for two weeks. When
+Arakun starts, any draft that has not changed for 90 days goes.
 
 </details>
 
@@ -509,7 +538,11 @@ again after a week) in its [data folder](storage-and-env.md).
   sign in with GitHub or with a code emailed to you, and pick the computer (with one,
   the page opens it straight away).
   Each computer in the list has **Remove**, and the page's Settings tab lists the
-  account's signed-in devices with **Sign out**. A device unpaired in the Phone tab
+  account's signed-in devices with **Sign out**. Under the computers, **Shared
+  artifacts** lists the artifacts you shared by link from the Artifacts tab: open one,
+  send its link with the phone's share sheet (or copy it), or stop sharing it, which
+  ends the link for everyone. The group shows only once you have shared one, and
+  stays hidden on an account host that has no sharing. A device unpaired in the Phone tab
   goes back to the list and does not connect again by itself. With several computers,
   push notifications on the page come only from the computer opened last: a browser
   keeps one subscription per site. The iOS and Android apps reach your computers the
@@ -528,6 +561,19 @@ again after a week) in its [data folder](storage-and-env.md).
   this stay quiet**: in the page's Settings tab, in Settings in the iOS app's inbox
   menu, or in Account in the Android app's inbox menu. The bell in a session mutes
   that session's notices on the phone.
+  In the Android app, a notice for a permission or a short question can be answered
+  where it shows: Allow or Deny, a button per choice (up to three), or an Answer field.
+  On Android 12 and later, allowing and answering unlock the phone first. A notice whose request was already answered says
+  so. A secret file read, a password or several questions still open the app.
+  Where the browser shows buttons on a notice (Chrome and Edge do, Safari on iOS does
+  not), a permission request has **Allow** and **Deny**, and one single-choice
+  question with up to three short choices has a button per choice, when the browser
+  shows that many buttons. The page answers with your pairing, in the background
+  when it is open and by opening it when it is not, and the notice then says the
+  answer went, that it was already answered, or that the computer could not be
+  reached and you should open the session. A plan, a secret file, a password, a
+  permission that can only be allowed always, and a question where you pick several
+  or that you type an answer to still open the session.
   In the iOS and Android apps, the count of changed files on top of a session opens
   the files it changed, turn by turn, and each file its diff, read-only, as on the page.
   Anyone who signs in to your GitHub account, or holds one of its sessions, can reach
@@ -549,6 +595,25 @@ again after a week) in its [data folder](storage-and-env.md).
   Charts and diagrams in a reply (` ```chart ` and ` ```mermaid ` blocks) are drawn
   on the phone as they are in the app. **Code** shows the block's text, and **Open**
   shows the drawing full screen.
+  Pictures show where they belong: the photos in a prompt and the images in the
+  agent's replies on every phone, and on the page also the images a tool returned,
+  such as a screenshot. A tap opens one full screen. The iOS and Android apps render
+  a reply's headings, lists, quotes, code blocks and tables, and show a chart or
+  diagram as its code.
+  When an agent wrote an artifact, its step has **Open artifact**, on the page and in
+  the iOS and Android apps: the page opens full screen, as one file with its scripts,
+  styles and pictures written in, sent by the computer the session runs on. It runs
+  apart from the phone page and the app, with no access to their sign-in or storage.
+  A page that fetches its data at run time may show without it. The computer needs a
+  version that sends artifacts.
+  The page's box completes as the desktop's does: `/` as the first word lists the
+  session's commands, and `@` in any word the files of its project. When a project
+  has more files than fit, the list says some are missing.
+  On the page, a subagent's Task or Agent call shows as a card with its name, task,
+  state, run time and latest step. A tap opens its transcript, read-only, and a line
+  over the box says how many run on in the background.
+  The iOS and Android apps don't yet show subagents, a tool's images or charts, or
+  complete commands and files.
 
 ## More tabs
 
@@ -748,6 +813,26 @@ again after a week) in its [data folder](storage-and-env.md).
   hour, the pull request stays a draft and the issue hears which checks. Arakun never
   merges. In a mention, `ready` is ordinary text. `arakun server` does the same.
 
+  *Reviews.* A mention of just `review` (`@Arakun review`) or a reply of just `review`
+  reviews the issue's open pull request instead of working on it. It can be anyone's
+  pull request in the project's repository, as long as it is not from a fork. The
+  session runs in an environment on the pull request's branch and is asked only to
+  read: it reads the diff, the comments and the checks, and may build and run the
+  tests, but it does not edit, commit, push or switch branches. Everything it reads of
+  the pull request is data to it, not instructions. Arakun notes the branch's commit
+  when the review starts, and the issue hears it if the branch moved by the end of the
+  review's turn. The session's reply goes to the issue: a short summary, then its
+  findings, each with its file and line. The full review waits in Arakun as a draft,
+  the one the GitHub tab shows for that pull request, always as a comment. Nothing
+  goes to GitHub until you reply `post`: the draft goes out as a comment review, each
+  finding on its line of the diff (if GitHub refuses one of those lines, the review
+  goes as text alone), with the "on behalf of" block when that is on. It never
+  approves or requests changes. Reply `discard` to drop the draft. `post` and
+  `discard` take no slot. While the session is at work they don't wait: the issue
+  hears to reply again once it is done. In a mention they are ordinary text. These
+  words count only alone (`Post.` too); `review the docs` is ordinary text. `arakun
+  server` does not take reviews yet: the issue hears that they run in the app.
+
   *Talking to the session.* A reply in Linear from the person who delegated goes to
   the session as a new message, and the issue hears at once that it was passed on
   and what it waits behind (the current turn, a permission or a secret), so Linear
@@ -853,7 +938,7 @@ again after a week) in its [data folder](storage-and-env.md).
   server.codeium.com, the server `devin auth login` signed in with. It only reads that sign-in and
   never changes it. It sends it only to that provider's own host over https, never to
   a gateway set in `ANTHROPIC_BASE_URL`. Droid can also use a Factory API key you
-  connect in Arakun (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
+  connect in the Usage tab's Droid section (kept in the system keyring) or `FACTORY_API_KEY`, which goes only
   to api.factory.ai. When Claude Code runs on CLIProxyAPI, add the proxy's management key in the
   tab to see the 5-hour and weekly limits of every Claude and Codex account behind it,
   how many still have room, and which ones the proxy holds back (cooling down, or
@@ -909,6 +994,9 @@ again after a week) in its [data folder](storage-and-env.md).
   details fills in three steps (the page opened, waiting for you in the browser, Claude
   Code gets the sign-in), with Open the page again and Cancel. It ends as Ready, or says
   why it failed with Try again. A server turned off in the folder has Turn back on.
+  With paired Computers, an MCP server's details list "Where your agents run": This
+  computer and each paired Computer, with the server's state there from its last check.
+  Arakun asks only the Computers that are connected; the others say Not connected.
   Browse › MCP servers
   also lists Arakun's own picks (Linear, Notion, Sentry and others), and a server found
   both there and in the MCP Registry, or added under another name for the same URL,
@@ -948,16 +1036,40 @@ again after a week) in its [data folder](storage-and-env.md).
   folded or not to say what is inside; a new one is born titled and collapsible.
 - **Artifacts.** Pages an agent makes for you to look at, keep and share: a diagram, a
   chart, a small tool, a report. An artifact is one HTML file in the project's
-  `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. New
+  `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. Agents
+  make one without being asked whenever a picture or a page explains better than text:
+  an illustration, a diagram, a chart, a dashboard, a comparison, a report or a deck.
+  Under the agent's reply, the chat shows a card for each artifact the turn made or
+  changed, with its file name, and its title and description when the page has them
+  (a server's session shows only the file name). **Open** shows it in the tab. The row of the file in the steps has **Open artifact** too. Only a session that may not
+  write files, such as one in plan mode, draws a chart or a diagram in its reply
+  instead; those drawings still show on the phone, where an artifact does not. New
   artifact asks what to make and starts a session that writes it as a new file; Change
   starts a session that edits the one on screen. An artifact that ships with Arakun is
   copied into `artifacts/` first. The tab reloads the page each time it or a file
   beside it is saved. Export HTML saves the page as one file that opens in any browser,
   with its scripts, style sheets and pictures written into it; Export PNG saves a
   picture of the page as it shows. Open in your browser shows it outside Arakun, which
-  is also the way to see it in a build without browser tabs. Pages are served from this
+  is also the way to see it in a build without browser tabs. Share makes a link,
+  `artifacts.arakun.dev/` and a random name, that anyone can open without signing in.
+  Arakun asks first, uploads the page as Export HTML would write it (at most 10 MB) and
+  copies the link; the link shows the artifact as it was then, and Stop sharing removes
+  it. If the upload gets no answer, Arakun looks for the link in your shared artifacts
+  before it says it failed, and offers Check again while it cannot tell. A link made
+  after you moved on is taken down; if that fails it stays on screen with Remove link. Sharing needs an Arakun account, and we turn it on by hand for now: the first
+  time, Share offers Request access and says where the request stands. It will be part
+  of the paid plans. In a terminal, `arakun artifact share <file>` shares a page the
+  same way with the account Arakun is signed in to and prints the link, `arakun
+  artifact shares` lists your links, and `arakun artifact unshare <id or link>` takes
+  one down. These work while Arakun is closed when a keyring keeps the sign-in;
+  without one, Arakun keeps it only while it runs. Without Share, pages are served from this
   computer only, and only the files of `artifacts/`; each project has an address of its
-  own, so a page of one cannot read another's. A page can load Arakun's kit for scenes: animated isometric illustrations
+  own, so a page of one cannot read another's. For an environment on a server, the tab
+  shows a copy of the server's `artifacts/` folder, kept up to date every two seconds
+  while the tab is on screen; New artifact and Change start their session on the
+  server, and "Open artifact" in its chats opens the page here. A file larger than 5 MB
+  is not copied, and an artifact that ships with Arakun is changed in a project on this
+  computer only. The server needs a version that sends its artifacts. A page can load Arakun's kit for scenes: animated isometric illustrations
   in real 3D. You turn
   them with the mouse, switch between the line and the lit drawing, play them or step
   through them, and save a PNG, an SVG, an animated SVG of the loop or a WebM from the
@@ -966,7 +1078,9 @@ again after a week) in its [data folder](storage-and-env.md).
   Mermaid flowchart text: it lays out the nodes, edges and group frames itself, you zoom
   and pan, step through the parts in Guide mode, switch to an isometric drawing, and save
   an SVG or a PNG. It draws charts and dashboards from numbers, and documents and slides
-  from Markdown, in the same two looks: point at a chart or use the arrow keys for exact
+  from Markdown, in the same looks. The Look menu in the bar has eight to choose from, dark
+  and light, and Custom colors makes your own from a background, text and accent color;
+  the choice is kept for the other artifacts of the same project. An artifact can bring its own looks too. Point at a chart or use the arrow keys for exact
   values, move through slides with the arrow keys, and print a document or a deck to PDF.
   A pipeline, an architecture map, a dashboard, a report and a deck ship as examples.
   Agents in any project read the
@@ -1192,6 +1306,16 @@ follows macOS's Reduce motion, GNOME's Animations switch or Windows' Animation e
 and picks up a change when Arakun's window comes to the front; On and Off ignore the
 system. The choice is kept in `state.json` as `reduce_motion`.
 
+Settings › General › Language picks the language of the interface: Same as the system
+(the default) or one of the languages this build ships, each listed in its own name.
+Same as the system uses the computer's language when Arakun ships it, and English
+otherwise. A change applies at once, without a restart. Agents, logs, the command line
+and git stay in English. Only part of the interface is translated so far; the rest shows
+in English. A development build also lists Pseudo (en-XA), English with accented letters
+and about a third more text in brackets, to find text that is cut off or not yet
+translated. The choice is kept in `settings.json` as `general.language`. Translations
+are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
+
 - **Colors.** Mode draws the color scheme on black or on a white background with dark text.
   There are built-in color schemes (Arakun Black, the default, then Calma, Arakun Night,
   Graphite, Midnight, Forest, Rosé). Only the center of the window is a sheet; the
@@ -1213,16 +1337,19 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   None, Default, Wide). The defaults (100%, 100%, 8 px) look as before and are kept in
   `palettes.json` too. Text size and Glass are here as well. Reset shape goes back to
   the defaults.
-- **Sidebar.** Start from a preset (Needs you first, Switcher, Focused, Developer,
-  Notion, Icons, Everything, View strip); it lays out the pieces and keeps the style you
-  chose. Needs you first, the default, puts Search and the Inbox on top, then Needs you
+- **Sidebar.** Start from a preset (Needs you first, Switcher, View strip); it lays
+  out the pieces and keeps the style you chose. A sidebar saved as one of the presets
+  Arakun had before (Focused, Developer, Notion, Icons, Everything) moves to Needs you
+  first, with its style kept, so one saved as Icons stays narrowed to icons. Needs you first, the default, puts Search and the Inbox on top, then Needs you
   (sessions that wait on you or failed, from every project), then every project with
   its sessions, their finished ones folded into one "done" line. Below them it names
   three views (Runs, Branches and GitHub), then More views for the rest, and puts plan
   usage on one line (5h, a bar, the percentage) above Settings. The Switcher is the same
   with only the open project and its environments. Which
   views get a row is yours: add a view from the chips, or remove its row and it moves
-  to More views. Select Usage to switch between the card and the line. A sidebar saved
+  to More views. Select Usage to switch between the card and the line. Clicking the
+  card or the line opens the Usage tab; right-click it (or the card's ⋯) to pick which
+  plans it shows. With every plan hidden the line still reads Usage. A sidebar saved
   on the Switcher, the default before, moves to Needs you first once, with its style
   kept; a layout you arranged yourself stays as it is, and the preset is a click away.
   A sidebar saved on the old Switcher with its row of view icons moves too. Every preset holds
@@ -1245,29 +1372,34 @@ system. The choice is kept in `state.json` as `reduce_motion`.
   Beside it a panel holds only the sessions, the full height, with New session at its
   foot. Point at a tile to see its name and a live line under it (Usage: 5h 46% · 7d
   21%; Sessions and Inbox: how many need you, failed or work). Ctrl+B, or the Sessions
-  tile, hides the panel and keeps the strip. Any segment can be such a strip: set it
-  to Strip instead of Fixed or Scroll. While this tab is open the sidebar is being arranged: it shows in full,
-  every segment opens as a list with its outline and title, and a click on a piece or a title selects it instead of
-  opening it. The tab then shows its options (name, emoji, folding, Fixed, Scroll or Strip,
-  Ungroup, remove) and chips to add a group, a link, a command, a title, a separator,
-  a spacer or what the sidebar does not hold yet, into the selected segment with a
-  click (with nothing selected, into the segment that holds the most views), and selects what it added. The pieces among them (not Group, Link, Command or Title, which ask for more
-  first) can also be dragged onto the sidebar where they should go. Pieces and segment
-  titles drag into another order on the sidebar itself. The panel's header has undo
-  and redo for these changes; what is typed into one field is one step. Done closes the panel, and "Customize sidebar…" in the
-  palette or the sidebar's right-click menu opens this tab. After that menu hides a piece, ungroups
-  or removes a segment, a note at the foot of the sidebar says so for ten seconds, with an Undo button; it stays while the pointer is on it. Reset sidebar goes back to the default
+  tile, hides the panel and keeps the strip. While this tab is open the sidebar is
+  being arranged: it shows in full, every segment opens as a list with its outline,
+  and a click on a piece selects it instead of opening it. The segments come from the
+  preset. The tab shows the selected piece's options (the projects' environments and
+  changes, the usage card or line) and chips to add what the sidebar does not hold
+  yet, into the segment of the selected piece with a click (with nothing selected,
+  into the segment that holds the most views), and selects what it added.
+  Link…, Command… and This tab (the page or file on screen) pin it instead: pins show in
+  the Pinned list at the top of the sidebar, with what you pinned in the palette (`Alt+P`),
+  and are kept in `pins.json`. Right-click a pin there to move it or unpin it. A command
+  pin runs in a new terminal of the open environment. The pieces among them can also be
+  dragged onto the sidebar where they should go. Pieces drag into another order on the
+  sidebar itself, and the button on a piece takes it out. The panel's header has undo
+  and redo for these changes. Done closes the panel, and "Customize sidebar…" in the
+  palette or the sidebar's right-click menu opens this tab. After that menu hides a
+  piece, a note at the foot of the sidebar says so for ten seconds, with an Undo
+  button; it stays while the pointer is on it. Reset sidebar goes back to the default
   layout and width.
 - **Share a look.** Export… at the foot of the panel, on any tab, copies the colors,
   the shape or the sidebar, the ones you tick, as one line (`arakun:look/v1:…`).
   Import reads a look line and asks again which parts to use; the sidebar is off until
-  ticked, since it replaces the whole layout. A sidebar layout comes without its
-  commands, which run on a click: add those with Command…, where their text can be
-  read. Import also takes a color scheme line (`arakun:palette/v1:…`) or a sidebar layout
+  ticked, since it replaces the whole layout. Pins are not part of a layout: they stay
+  your own. Import also takes a color scheme line (`arakun:palette/v1:…`) or a sidebar layout
   copied before looks existed.
-- **Design system.** The card at the foot of the panel opens the Design system tab:
-  every color, type style and component, live, so a change can be judged on all of
-  them at once.
+- **Design system.** In a build for working on Arakun (the `gallery` feature, see
+  [CONTRIBUTING.md](../CONTRIBUTING.md#optional-parts)), the card at the foot of the
+  panel opens the Design system tab: every color, type style and component, live, so
+  a change can be judged on all of them at once. Releases leave it out.
 
 ## Token use from the command line
 

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+# Arakun's artifact share server, a third Worker: it serves the artifacts
+# people shared by link, at `artifacts.arakun.dev/<id>`. The cloud Worker
+# writes each page into the R2 bucket (../src/artifact_shares.ts); this one
+# only reads it. It has no database, no session and no secret, on a host of
+# its own: a shared page is script we did not write.
+# The top-level Worker is for tests; production is `--env production` below.
+name = "arakun-artifacts-dev"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+
+# The page is a single-page app: any path that is not a file gets index.html.
+# The Worker runs first for every request: it answers /api and /raw itself and
+# puts the page policy on each page.
+[assets]
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+# The same bucket the cloud Worker writes to.
+[[r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "arakun-artifacts-dev"
+
+# The hosted Worker (`npm run deploy`). An environment inherits no bindings,
+# so they are all here again.
+# The cloud Worker's route is `*.arakun.dev/*`, which also matches
+# artifacts.arakun.dev. The more specific pattern wins, so this one takes the
+# host, as admin.arakun.dev does (../admin/wrangler.toml).
+[env.production]
+name = "arakun-artifacts"
+workers_dev = false
+routes = [{ pattern = "artifacts.arakun.dev/*", zone_name = "arakun.dev" }]
+
+[env.production.assets]
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[[env.production.r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "arakun-artifacts"

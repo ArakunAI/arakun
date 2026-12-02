@@ -179,10 +179,21 @@ struct Fold<Content: View, Trailing: View>: View {
 }
 
 /// A tool call, folded to its title; open it for the command and output.
+/// One that wrote an artifact page offers to open it, folded or not.
 struct ToolView: View {
     let tool: Entry.Tool
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            fold
+            if let name = tool.artifact {
+                OpenArtifactButton(name: name)
+                    .padding(.leading, 25)
+            }
+        }
+    }
+
+    private var fold: some View {
         Fold(icon: symbol, title: tool.title.isEmpty ? tool.kind : tool.title, mono: true) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(tool.diffs.enumerated()), id: \.offset) { _, d in
@@ -246,5 +257,26 @@ struct ToolView: View {
         case "think": "ai-idea"
         default: "wrench01"
         }
+    }
+}
+
+/// Opens an artifact page the agent wrote, full screen.
+private struct OpenArtifactButton: View {
+    let name: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button { model.openArtifact(name) } label: {
+            HStack(spacing: 6) {
+                Icon("globe", size: 14)
+                Text("Open artifact")
+            }
+        }
+        .buttonStyle(.outline)
+        // Offline the ask would be dropped.
+        .disabled(!model.isLinked)
+        .accessibilityLabel("Open artifact")
+        .accessibilityValue(name)
+        .accessibilityHint("Opens the page full screen")
     }
 }

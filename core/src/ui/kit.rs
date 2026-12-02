@@ -430,7 +430,7 @@ pub fn radio(on: bool) -> gpui::Div {
 /// shows (COST | TOKENS). `ui::segmented` is the larger one for page modes.
 pub fn toggle_group<T: Copy + PartialEq + 'static>(
     id: &'static str,
-    options: &[(T, &'static str)],
+    options: &[(T, impl Into<SharedString> + Clone)],
     current: T,
     mut on_pick: impl FnMut(gpui::Stateful<gpui::Div>, T) -> gpui::Stateful<gpui::Div>,
 ) -> gpui::Div {
@@ -446,10 +446,11 @@ pub fn toggle_group<T: Copy + PartialEq + 'static>(
         .bg(theme::fill_raised());
     for (i, (value, label)) in options.iter().enumerate() {
         let on = *value == current;
+        let label: SharedString = label.clone().into();
         let seg = div()
             .id((id, i))
             .role(Role::RadioButton)
-            .aria_label(*label)
+            .aria_label(label.clone())
             .aria_toggled(crate::ui::toggled(on))
             .px(crate::ui::sp(8.))
             .h(px(20.))
@@ -2158,7 +2159,11 @@ pub fn rule_well() -> gpui::Div {
         .text_size(px(P_SMALL))
 }
 
-pub fn rule_line(word: &'static str, icon_name: &str, text: impl Into<SharedString>) -> gpui::Div {
+pub fn rule_line(
+    word: impl Into<SharedString>,
+    icon_name: &str,
+    text: impl Into<SharedString>,
+) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -2170,7 +2175,7 @@ pub fn rule_line(word: &'static str, icon_name: &str, text: impl Into<SharedStri
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(Tint::Violet.color())
-                .child(word),
+                .child(word.into() as SharedString),
         )
         .child(
             div()

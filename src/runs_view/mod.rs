@@ -19,7 +19,8 @@ use gpui::{
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci, Load, Run, State};
 use crate::model::{self, Status};
-use crate::theme;
+use crate::t;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon};
 
 /// An arakun session linked to something it was started from (a run it fixes, a task).
@@ -88,12 +89,12 @@ enum Filter {
 impl Filter {
     const ALL: [Filter; 4] = [Filter::All, Filter::Mine, Filter::Failed, Filter::Deploys];
 
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            Self::All => "All",
-            Self::Mine => "My branches",
-            Self::Failed => "Failed",
-            Self::Deploys => "Deploys",
+            Self::All => t!("runs-filter-all"),
+            Self::Mine => t!("runs-filter-mine"),
+            Self::Failed => t!("runs-filter-failed"),
+            Self::Deploys => t!("runs-filter-deploys"),
         }
     }
 }
@@ -375,7 +376,7 @@ impl RunsView {
                 if let Some(d) = r.latest_deploy() {
                     overview.push((
                         "cloud-upload",
-                        "Production",
+                        t!("runs-overview-production"),
                         d.head_branch.clone(),
                         d.clone(),
                     ));
@@ -385,7 +386,12 @@ impl RunsView {
                     if seen.insert(b.clone())
                         && let Some((_, run)) = r.branch_state(b)
                     {
-                        overview.push(("git-branch", "Branch", b.to_string(), run.clone()));
+                        overview.push((
+                            "git-branch",
+                            t!("runs-overview-branch"),
+                            b.to_string(),
+                            run.clone(),
+                        ));
                     }
                 }
                 List::Ready {
@@ -405,13 +411,18 @@ impl RunsView {
         }));
         let modes = ui::segmented().children(
             [
-                (Mode::Graph, "git-branch", "Graph"),
-                (Mode::List, "left-to-right-list-bullet", "List"),
+                (Mode::Graph, "git-branch", "Graph", t!("runs-mode-graph")),
+                (
+                    Mode::List,
+                    "left-to-right-list-bullet",
+                    "List",
+                    t!("runs-mode-list"),
+                ),
             ]
             .into_iter()
-            .map(|(m, icon_name, label)| {
+            .map(|(m, icon_name, id, label)| {
                 ui::segment(
-                    SharedString::from(format!("runs-mode-{label}")),
+                    SharedString::from(format!("runs-mode-{id}")),
                     Some(icon_name),
                     label,
                     m == self.mode,
@@ -432,13 +443,13 @@ impl RunsView {
             .pb(crate::ui::sp(16.))
             .child(
                 ui::page_title(
-                    "Runs",
+                    t!("runs-title"),
                     // One line: a long project name would otherwise break mid-word
                     // beside the view switch.
                     Some(
                         div()
                             .truncate()
-                            .child(format!("{} · GitHub Actions", self.project_name))
+                            .child(t!("runs-subtitle", project = &*self.project_name))
                             .into_any_element(),
                     ),
                 )
@@ -462,21 +473,21 @@ impl RunsView {
             );
 
         let body: AnyElement = match list {
-            List::Off => empty("activity01", "Runs are turned off", "ARAKUN_CI=off is set."),
+            List::Off => empty("activity01", &t!("runs-off"), &t!("runs-off-body")),
             List::NoProject => empty(
                 "activity01",
-                "No project",
-                "Add a project to see its GitHub Actions runs.",
+                &t!("runs-no-project"),
+                &t!("runs-no-project-body"),
             ),
             List::NotGitHub => empty(
                 "git-branch",
-                "Not on GitHub",
-                "Runs show for repositories with a GitHub remote.",
+                &t!("runs-not-github"),
+                &t!("runs-not-github-body"),
             ),
             List::Loading(error) => match error {
                 Some(e) => ui::empty_state(
                     "alert-circle",
-                    "Couldn't read the runs",
+                    &t!("runs-read-failed"),
                     e.as_ref(),
                     crate::github_view::gh_fix("runs-gh-fix", e.as_ref()),
                 )
@@ -530,10 +541,10 @@ impl RunsView {
                             .text_size(px(ui::TEXT_MD))
                             .text_color(theme::text_subtle())
                             .child(match self.filter {
-                                Filter::Failed => "Nothing failed recently.",
-                                Filter::Deploys => "No deploys in the recent runs.",
-                                Filter::Mine => "No runs on the branches of your environments.",
-                                Filter::All => "No runs yet.",
+                                Filter::Failed => t!("runs-empty-failed"),
+                                Filter::Deploys => t!("runs-empty-deploys"),
+                                Filter::Mine => t!("runs-empty-mine"),
+                                Filter::All => t!("runs-empty"),
                             }),
                     );
                 }
@@ -555,14 +566,14 @@ impl RunsView {
     /// Production and the branch of each environment, at a glance.
     fn render_overview(
         &self,
-        overview: Vec<(&'static str, &'static str, String, Run)>,
+        overview: Vec<(&'static str, SharedString, String, Run)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let cards: Vec<AnyElement> = overview
             .into_iter()
             .enumerate()
             .map(|(i, (icon_name, kind, name, run))| {
-                self.overview_card(("ov-card", i), icon_name, kind, name, &run, cx)
+                self.overview_card(("ov-card", i), icon_name, &kind, name, &run, cx)
             })
             .collect();
         if cards.is_empty() {
@@ -713,7 +724,7 @@ impl RunsView {
                                         .text_size(px(ui::TEXT_XS))
                                         .text_color(hex(AMBER))
                                         .child(icon("sparkles", 11.).text_color(hex(AMBER)))
-                                        .child("Fixing"),
+                                        .child(t!("runs-row-fixing")),
                                 )
                             })
                             .when(run.passed_on_retry(), |d| {
@@ -728,7 +739,7 @@ impl RunsView {
                                         .bg(soft(AMBER, 0.12))
                                         .text_size(px(ui::TEXT_XS))
                                         .text_color(hex(AMBER))
-                                        .child("Flaky · passed on retry"),
+                                        .child(t!("runs-row-flaky")),
                                 )
                             }),
                     )
@@ -846,7 +857,7 @@ impl Render for RunsView {
             .size_full()
             .overflow_hidden()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_size(px(ui::TEXT_MD))
             .text_color(theme::content())
             .child(content)
@@ -873,7 +884,7 @@ enum List {
     Ready {
         runs: Vec<Run>,
         error: Option<SharedString>,
-        overview: Vec<(&'static str, &'static str, String, Run)>,
+        overview: Vec<(&'static str, SharedString, String, Run)>,
     },
 }
 

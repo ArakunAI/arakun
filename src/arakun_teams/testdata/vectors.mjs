@@ -7,11 +7,15 @@
 //       `rust` part no longer holds and is left out (`rust: null`). Make it
 //       again and put what it prints in the file as `rust`:
 //         cargo test --locked --no-default-features print_rust_vectors -- --ignored --nocapture
+//   node src/arakun_teams/testdata/vectors.mjs --log
+//       makes the `log` part again (two membership log entries, signed by
+//       the sender's key in vectors.json) and writes it into the file,
+//       leaving the rest as it is. log.rs's tests read it.
 //   node src/arakun_teams/testdata/vectors.mjs --check
 //       checks the `rust` part (values crypto.rs made, see its tests) with
 //       WebCrypto, as the Worker would: exits 1 if one does not hold.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { webcrypto as crypto } from "node:crypto";
 
 const here = new URL(".", import.meta.url);
@@ -84,6 +88,57 @@ async function open(teamKey, nonce, ad, ct) {
   return new TextDecoder().decode(await subtle.decrypt({ name: "AES-GCM", iv: unb64(nonce), additionalData: utf8(ad) }, key, unb64(ct)));
 }
 
+/// The text a membership log entry signs, as cloud/PROTOCOL.md spells it.
+function logSigned(e) {
+  return ["arakun-teams/v1/log", e.team_id, e.seq, e.prev, e.at, e.by, e.device, e.kind, e.subject, e.role ?? "", e.first_device ?? "", e.first_enc_pub ?? ""].join("|");
+}
+
+/// Two log entries signed by `sender`, user `githubId`'s first device: the
+/// team's create, then the add of user `githubId + 1` with `recipient` as
+/// their first device. With each one's signed text and hash, as the Worker
+/// computes them.
+async function logPart(githubId, teamId, sender, recipient) {
+  const out = { entries: [], signed: [], hashes: [] };
+  let prev = "";
+  const changes = [
+    { kind: "create", subject: githubId, role: "owner", first: sender },
+    { kind: "add", subject: githubId + 1, role: "member", first: recipient },
+  ];
+  for (const [seq, c] of changes.entries()) {
+    const e = {
+      v: 1,
+      team_id: teamId,
+      seq,
+      prev,
+      at: 1795000000 + seq,
+      by: githubId,
+      device: sender.device_id,
+      kind: c.kind,
+      subject: c.subject,
+      role: c.role,
+      first_device: c.first.device_id,
+      first_enc_pub: c.first.enc_pub,
+    };
+    const text = logSigned(e);
+    const hash = b64url(new Uint8Array(await subtle.digest("SHA-256", utf8(text))));
+    out.entries.push({ ...e, sig: await sign(sender, text) });
+    out.signed.push(text);
+    out.hashes.push(hash);
+    prev = hash;
+  }
+  return out;
+}
+
+/// Writes the `log` part into vectors.json, with the sender's key from it.
+async function remakeLog() {
+  const file = new URL("vectors.json", here);
+  const v = JSON.parse(readFileSync(file, "utf8"));
+  const key = await subtle.importKey("pkcs8", unb64(v.sender.sig_pkcs8), P256, false, ["sign"]);
+  const sender = { ...v.sender, keys: { sig: { privateKey: key } } };
+  v.log = await logPart(v.github_id, v.team_id, sender, v.recipient);
+  writeFileSync(file, `${JSON.stringify(v, null, 2)}\n`);
+}
+
 async function make() {
   const githubId = 9001;
   const teamId = "01JD0000000000000000000000";
@@ -125,6 +180,7 @@ async function make() {
       name: "general",
       sealed: { v: 1, epoch, nonce: n, ct: await seal(teamKey, nonce, `arakun-teams/v1/channel|${teamId}|${channelId}|${channelId}`, "general") },
     },
+    log: await logPart(githubId, teamId, sender, strip(recipient)),
     // Signed and sealed with the keys of the file this replaces: see the top.
     rust: null,
   };
@@ -155,4 +211,5 @@ async function check() {
 }
 
 if (process.argv.includes("--check")) await check();
+else if (process.argv.includes("--log")) await remakeLog();
 else console.log(JSON.stringify(await make(), null, 2));

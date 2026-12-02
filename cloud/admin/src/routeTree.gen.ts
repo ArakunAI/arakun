@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
+import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as BetaRouteImport } from './routes/beta'
 import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as NoticesRouteImport } from './routes/notices'
@@ -26,6 +27,11 @@ const IndexRoute = IndexRouteImport.update({
 const ActivityRoute = ActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArtifactsRoute = ArtifactsRouteImport.update({
+  id: '/artifacts',
+  path: '/artifacts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BetaRoute = BetaRouteImport.update({
@@ -62,6 +68,7 @@ const UsersAccountIdRoute = UsersAccountIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activity'
+    | '/artifacts'
     | '/beta'
     | '/machines'
     | '/notices'
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activity'
+    | '/artifacts'
     | '/beta'
     | '/machines'
     | '/notices'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/activity'
+    | '/artifacts'
     | '/beta'
     | '/machines'
     | '/notices'
@@ -126,6 +138,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
+  ArtifactsRoute: typeof ArtifactsRoute
   BetaRoute: typeof BetaRoute
   MachinesRoute: typeof MachinesRoute
   NoticesRoute: typeof NoticesRoute
@@ -148,6 +161,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof ActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/artifacts': {
+      id: '/artifacts'
+      path: '/artifacts'
+      fullPath: '/artifacts'
+      preLoaderRoute: typeof ArtifactsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/beta': {
@@ -198,6 +218,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
+  ArtifactsRoute: ArtifactsRoute,
   BetaRoute: BetaRoute,
   MachinesRoute: MachinesRoute,
   NoticesRoute: NoticesRoute,

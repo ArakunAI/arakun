@@ -9,16 +9,19 @@
 use super::*;
 use crate::explorer::{self, FileKind};
 use crate::model::Document;
+use crate::t;
 
 /// The messages a server older than file browsing refuses.
 const FILE_KINDS: [&str; 3] = ["list_dir", "read_file", "list_files"];
 
 /// Said where the files would be when the server is too old to send them.
-const TOO_OLD: &str = "This server cannot send its files yet. Update arakun-server on it.";
+fn too_old() -> SharedString {
+    t!("servers-files-too-old")
+}
 
 /// Said where the files would be while the server is away.
 fn away(machine: &str) -> String {
-    format!("{machine} is not connected. Its files show once it is.")
+    t!("servers-files-away", machine = machine).to_string()
 }
 
 /// `rel`, as the server names it, under `env_path`: one part at a time, so it
@@ -84,7 +87,7 @@ impl Shell {
             return;
         };
         let failed = if !opens_as_text(path) {
-            Some("Only text files of a server's environment open here.".to_string())
+            Some(t!("servers-files-text-only").to_string())
         } else if let Some(client) = self.connected(&remote.server)
             && let Some(rel) = explorer::relative(env_path, path)
         {
@@ -127,7 +130,7 @@ impl Shell {
     ) -> bool {
         let kind = msg["type"].as_str().unwrap_or("");
         if kind == "error" && older_server_refused(&text(msg, "message"), &FILE_KINDS) {
-            self.server_files_failed(server, TOO_OLD, cx);
+            self.server_files_failed(server, &too_old(), cx);
             return true;
         }
         if !matches!(kind, "dir" | "file" | "files") {

@@ -29,10 +29,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -99,6 +99,7 @@ fun InboxScreen(model: AppModel) {
     val waiting = shown.filter { it.status == SessionStatus.NEEDS_INPUT }
     val projects = shown.filter { it.status != SessionStatus.NEEDS_INPUT }.groupBy { it.project }.toList()
     val mood = inboxMood(model)
+    val offers = offersNotifications(model)
     val insets = WindowInsets.safeDrawing.asPaddingValues()
 
     Column(
@@ -131,6 +132,7 @@ fun InboxScreen(model: AppModel) {
                 item(key = "header") { Header(model, mood) }
                 item(key = "search") { SearchField(query) }
                 if (model.connection.hasBanner) item(key = "banner") { ConnectionBanner(model) }
+                if (offers) item(key = "offer") { NotificationOffer(model) }
                 if (waiting.isNotEmpty()) {
                     item(key = "needs") { Group("Needs you", c.amberInk, waiting, highlight = true, muted = model.muted, open = model::open) }
                 }

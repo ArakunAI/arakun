@@ -7,6 +7,9 @@
 /cloud/.dev.vars*
 /cloud/.env*
 /cloud/.peers-key.json
+# scripts/migrate-account.mjs: its state, the D1 exports and the new account's configs.
+/cloud/.migrate
+cloud/**/wrangler.migrate.toml
 /cloud/bun.lock
 __pycache__/
 /shots

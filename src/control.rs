@@ -334,6 +334,8 @@ fn help_text(all: bool) -> String {
     let extra: &[&str] = &[
         #[cfg(feature = "coderlabs")]
         HELP_CODERLABS,
+        #[cfg(feature = "canvas")]
+        HELP_CANVAS,
         #[cfg(feature = "coderlabs")]
         crate::lab::HELP,
         #[cfg(feature = "team")]
@@ -355,19 +357,30 @@ fn help_with(all: bool, extra: &str) -> String {
     )
 }
 
-/// `arakun help` lines of the commands only some builds have.
-#[cfg(feature = "coderlabs")]
-const HELP_CODERLABS: &str = "\
-  arakun canvas <source>       open the Canvas tab on a canvas: a JSON (Doop's
-                             get_canvas, or a list of frames), a folder with
-                             canvas.json, an .html, or a Doop canvas URL (read
-                             with the agent key in DOOP_KEY or
-                             ~/.config/arakun/doop_key)
+/// `arakun help` lines of the Canvas tab (the local `canvas` build).
+#[cfg(feature = "canvas")]
+const HELP_CANVAS: &str = "\
+  arakun canvas <command>      read and edit canvases on canvas.arakun.dev, for
+                             agents (ls, show, cat, new, edit, apply, shot, …);
+                             arakun canvas --help lists them
+  arakun canvas <source>       open the Canvas tab on a canvas: its
+                             https://canvas.arakun.dev/<id> URL (live and
+                             editable), a folder with canvas.json, a JSON
+                             (Doop's get_canvas, or a list of frames), an .html, or a Doop canvas URL (read with
+                             the agent key in DOOP_KEY or
+                             ~/.config/arakun/doop_key, from doop.design,
+                             doop.arakun.dev or an instance signed in to in
+                             the Doop tab)
   arakun canvas --stats        frame times of the canvas while it last moved, and
                              what its animations cost since the last --stats
   arakun canvas --bench [zoom] [px/s]
                              pan by itself over every frame (default 0.3 and
                              2400 px/s), to measure frame times with --stats
+";
+
+/// `arakun help` lines of the commands only some builds have.
+#[cfg(feature = "coderlabs")]
+const HELP_CODERLABS: &str = "\
   arakun voz [on|off]          start or end a voice call with the island's
                              assistant (no word flips it; so does a click on
                              the island's raccoon)
@@ -556,6 +569,12 @@ fn cli(args: Vec<String>) -> Cli {
     if first == "seat" {
         return Cli::Exit(crate::agent::seats::cli(&args[1..]));
     }
+    // `arakun canvas ls|show|edit|…` talks to the canvas server, not the window;
+    // `arakun canvas <source>` still opens the tab below.
+    #[cfg(feature = "canvas")]
+    if first == "canvas" && crate::canvas::cli::handles(&args[1..]) {
+        return Cli::Exit(crate::canvas::cli::run(&args[1..]));
+    }
     if first == "artifact" {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         return Cli::Exit(crate::artifacts::cli::run(&args[1..], &cwd));
@@ -620,6 +639,16 @@ fn cli(args: Vec<String>) -> Cli {
             None => stopped(first, Stop::Help),
         };
     }
+    // `browse -b`: add the tab without switching to it, so an agent can show a
+    // page while the person keeps working in another tab.
+    let (background, rest) = match rest.split_first() {
+        Some((flag, tail))
+            if first == "browse" && matches!(flag.as_str(), "-b" | "--background") =>
+        {
+            (true, tail.to_vec())
+        }
+        _ => (false, rest),
+    };
     // These take no flags of their own: a dash there is a typo, unless `--`
     // comes first to let a message or a name start with one.
     let rest = if NO_FLAGS.contains(&first.as_str()) {
@@ -657,7 +686,7 @@ fn cli(args: Vec<String>) -> Cli {
             }
             _ => return usage("arakun help [--all]"),
         },
-        #[cfg(feature = "coderlabs")]
+        #[cfg(feature = "canvas")]
         "canvas" => match rest.as_slice() {
             [flag] if flag == "--stats" => request("canvas", vec![flag.clone()]),
             [flag, rest @ ..]
@@ -681,6 +710,10 @@ fn cli(args: Vec<String>) -> Cli {
             }
         },
         "browse" => match rest.as_slice() {
+            [target] if background => request(
+                "browse",
+                vec![browse_target(&cwd, target), "background".into()],
+            ),
             [target] => request("browse", vec![browse_target(&cwd, target)]),
             _ => return stopped(first, Stop::Usage),
         },
@@ -1516,7 +1549,7 @@ fn check_here(req: &Request) -> Cli {
 }
 
 /// `flag` followed by `rest`, as a request's arguments.
-#[cfg(feature = "coderlabs")]
+#[cfg(any(feature = "coderlabs", feature = "canvas"))]
 fn args_with(flag: &str, rest: &[String]) -> Vec<String> {
     std::iter::once(flag.to_string())
         .chain(rest.iter().cloned())
@@ -2482,7 +2515,7 @@ mod tests {
         if doc[start..end] == want {
             return;
         }
-        if std::env::var_os("ARAKUN_BLESS").is_some() {
+        if crate::env_flag::on("ARAKUN_BLESS") {
             std::fs::write(&path, format!("{}{want}{}", &doc[..start], &doc[end..])).unwrap();
             return;
         }

@@ -4,6 +4,7 @@
 
 use super::rail::status_dot;
 use super::*;
+use crate::t;
 
 const ROW_H: f32 = 28.;
 
@@ -15,10 +16,10 @@ pub(super) enum Group {
 }
 
 impl Group {
-    fn title(self) -> &'static str {
+    fn title(self) -> SharedString {
         match self {
-            Group::NeedsYou => "Needs you",
-            Group::Running => "Running",
+            Group::NeedsYou => t!("session-active-needs-you"),
+            Group::Running => t!("session-active-running"),
         }
     }
 }
@@ -138,7 +139,7 @@ impl Shell {
         let s = row.session;
         let needs_you = s.shown_status() == Status::NeedsInput;
         let title: SharedString = if s.title.is_empty() {
-            "New session".into()
+            t!("session-active-untitled")
         } else {
             s.title.clone()
         };
@@ -150,9 +151,9 @@ impl Shell {
         let (archive_path, archive_id) = (env.path.clone(), s.id.to_string());
         // From the shell's state, not `group_hover`: that one only paints, and
         // the title needs the room the project name gives up.
-        // Not on the open session: archiving it there is too easy by accident.
+        // On the open session too: a New session then takes its place.
         let under_pointer = self.rail.active_hover.as_ref() == Some(&s.id);
-        let archive_shown = can_archive && !current && under_pointer && !cx.has_active_drag();
+        let archive_shown = can_archive && under_pointer && !cx.has_active_drag();
         let hovered = s.id.clone();
         div()
             .id(SharedString::from(format!("active-{pi}-{ei}-{}", s.id)))
@@ -223,16 +224,14 @@ impl Shell {
                             SharedString::from(format!("active-archive-{pi}-{ei}-{}", s.id)),
                             "archive02",
                             14.,
-                            "Archive",
+                            t!("session-active-archive"),
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.archive_sessions(
-                                &archive_path,
-                                std::slice::from_ref(&archive_id),
-                                cx,
-                            );
-                        })),
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.archive_from_row(&archive_path, &archive_id, window, cx);
+                            },
+                        )),
                     ),
                 )
             })

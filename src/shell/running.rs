@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::t;
 
 use crate::running::{Scope, Server, Source, TerminalRoot};
 use crate::ui::Type;
@@ -174,9 +175,9 @@ impl Shell {
                 })
                 .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
                 // Open, the tooltip would sit over the list's own title.
-                .when(!open, |d| d.tooltip(ui::tip("Local servers that run")))
+                .when(!open, |d| d.tooltip(ui::tip_text(t!("running-tip"))))
                 .child(icon("server-stack01", 12.).text_color(theme::text_subtle()))
-                .child(format!("{count} running"))
+                .child(t!("running-count", count = count))
                 .child(
                     div()
                         .font_family(theme::FONT_MONO)
@@ -225,8 +226,8 @@ impl Shell {
             list = list.child(
                 ui::empty_state(
                     "server-stack01",
-                    "Nothing is running",
-                    "A server that a terminal or an agent starts in one of your projects shows here.",
+                    &t!("running-empty-title"),
+                    &t!("running-empty-body"),
                     None,
                 )
                 .py(crate::ui::sp(24.)),
@@ -241,17 +242,17 @@ impl Shell {
             .h(px(44.))
             .border_b_1()
             .border_color(theme::border_subtle())
-            .child(ui::text(Type::Heading, theme::text(), "Running"))
+            .child(ui::text(Type::Heading, theme::text(), t!("running-title")))
             .child(div().flex_1())
             .when(count > 0, |d| {
                 d.child(
                     ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        format!(
-                            "{count} server{} · {}",
-                            if count == 1 { "" } else { "s" },
-                            memory_label(memory)
+                        t!(
+                            "running-servers",
+                            count = count,
+                            memory = memory_label(memory)
                         ),
                     )
                     .font_family(theme::FONT_MONO),
@@ -290,9 +291,12 @@ impl Shell {
             .filter(|rest| !rest.as_os_str().is_empty())
             .map(|rest| format!("{}/", rest.to_string_lossy().replace('\\', "/")));
         let (source_icon, source) = match server.source {
-            Source::Terminal(number) => ("computer-terminal01", format!("Terminal {number}")),
-            Source::Agent => ("bot", "Agent".to_string()),
-            Source::Outside => ("app-window", "Outside Arakun".to_string()),
+            Source::Terminal(number) => (
+                "computer-terminal01",
+                t!("running-source-terminal", number = number).to_string(),
+            ),
+            Source::Agent => ("bot", t!("running-source-agent").to_string()),
+            Source::Outside => ("app-window", t!("running-source-outside").to_string()),
         };
         // One environment needs no name: the project's heading says it all.
         let source = if project.environments.len() > 1 {
@@ -322,7 +326,7 @@ impl Shell {
             .invisible()
             .group_hover("running-row", |s| s.visible())
             .child(
-                icon_button(("running-open", id), "globe", 13., "Open in the browser").on_click(
+                icon_button(("running-open", id), "globe", 13., t!("running-open")).on_click(
                     cx.listener(move |this, _, window, cx| {
                         this.menu = None;
                         this.open_url(format!("http://localhost:{port}"), window, cx);
@@ -335,7 +339,7 @@ impl Shell {
                     ("running-terminal", id),
                     "computer-terminal01",
                     13.,
-                    "Show its terminal",
+                    t!("running-show-terminal"),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.show_running_terminal(&env, number, window, cx);
@@ -343,11 +347,11 @@ impl Shell {
                 }))
             }))
             .child(
-                icon_button(("running-stop", id), "square", 13., "Stop").on_click(cx.listener(
-                    move |this, _, _, cx| {
+                icon_button(("running-stop", id), "square", 13., t!("running-stop")).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         this.stop_running(pid, started, cx);
-                    },
-                )),
+                    }),
+                ),
             );
         div()
             .id(("running-row", id))

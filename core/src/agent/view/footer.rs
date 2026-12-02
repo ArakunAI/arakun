@@ -377,6 +377,7 @@ impl ThreadView {
         let rows = t.queued().len().min(5)
             + usize::from(t.stuck().is_some())
             + usize::from(t.check_offer().is_some())
+            + usize::from(t.watch_offer().is_some())
             + usize::from(background);
         if rows == 0 {
             return 0.;
@@ -391,11 +392,17 @@ impl ThreadView {
         let queue = t.queued();
         let stuck = t.stuck().map(|s| s.message());
         let offer = t.check_offer().map(str::to_string);
+        let watch = t.watch_offer().map(watch_label);
         // Subagents left running once the turn was handed back.
         let background = (!t.is_subagent_view() && !t.is_busy())
             .then(|| t.running_subagents())
             .filter(|&n| n > 0);
-        if queue.is_empty() && stuck.is_none() && offer.is_none() && background.is_none() {
+        if queue.is_empty()
+            && stuck.is_none()
+            && offer.is_none()
+            && watch.is_none()
+            && background.is_none()
+        {
             return None;
         }
         let paused = t.queue_paused();
@@ -403,8 +410,7 @@ impl ThreadView {
         // Prompts sent now go next; they need no button for it.
         let now = t.sending_now();
         let button = |id: &'static str, glyph: Option<&'static str>, label: &'static str| {
-            div()
-                .id(id)
+            crate::ui::labelled(div().id(id), gpui::Role::Button, label)
                 .flex()
                 .flex_none()
                 .items_center()
@@ -446,7 +452,7 @@ impl ThreadView {
                                             .items_center()
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
-                                            .when(stuck.is_some() || offer.is_some() || paused || !queue.is_empty(), |d| {
+                                            .when(stuck.is_some() || offer.is_some() || watch.is_some() || paused || !queue.is_empty(), |d| {
                                                 d.border_b_1().border_color(theme::stroke())
                                             })
                                             .child(spinner(self.active, 14., theme::text_subtle()))
@@ -519,7 +525,7 @@ impl ThreadView {
                                             .items_center()
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
-                                            .when(!queue.is_empty() || paused, |d| {
+                                            .when(watch.is_some() || !queue.is_empty() || paused, |d| {
                                                 d.border_b_1().border_color(theme::stroke())
                                             })
                                             .child(icon("checkmark-circle02", 14.).text_color(theme::text_subtle()))
@@ -535,6 +541,35 @@ impl ThreadView {
                                             .child(button("check-offer-use", None, "Use it").on_click(answer(CheckAnswer::Use)))
                                             .child(button("check-offer-edit", None, "Edit…").on_click(answer(CheckAnswer::Edit)))
                                             .child(button("check-offer-never", None, "Don't ask").on_click(answer(CheckAnswer::Never))),
+                                    )
+                                })
+                                .when_some(watch, |d, label| {
+                                    let answer = |watch: bool| {
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.thread.update(cx, |t, cx| t.answer_watch_offer(watch, cx))
+                                        })
+                                    };
+                                    d.child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(crate::ui::sp(8.))
+                                            .min_h(px(28.))
+                                            .when(!queue.is_empty() || paused, |d| {
+                                                d.border_b_1().border_color(theme::stroke())
+                                            })
+                                            .child(icon("git-pull-request", 14.).text_color(theme::text_subtle()))
+                                            .child(
+                                                div()
+                                                    .id("watch-offer-message")
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_color(theme::text_muted())
+                                                    .child(format!("Watch {label}? New review comments and failed checks come back here to fix.")),
+                                            )
+                                            .child(button("watch-offer-yes", None, "Watch").on_click(answer(true)))
+                                            .child(button("watch-offer-no", None, "Not now").on_click(answer(false))),
                                     )
                                 })
                                 .when(paused, |d| {
@@ -651,5 +686,13 @@ impl ThreadView {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+/// `#41` of a pull request's address, or the address when it names none.
+fn watch_label(url: &str) -> String {
+    match url.rsplit('/').next().filter(|n| n.parse::<u64>().is_ok()) {
+        Some(n) => format!("#{n}"),
+        None => url.to_string(),
     }
 }

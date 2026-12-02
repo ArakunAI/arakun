@@ -29,7 +29,8 @@ use crate::branches::{self, Branch, Checks, Commit, Map, Status, Who};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
 use crate::model::Status as SessionStatus;
-use crate::theme;
+use crate::t;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, icon, icon_button};
 
 /// Reopening the tab reloads a map older than this.
@@ -450,12 +451,10 @@ impl BranchesView {
                     .gap(crate::ui::sp(8.))
                     .text_size(px(ui::TEXT_SM))
                     .child(icon("git-pull-request", 14.).text_color(theme::text_subtle()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(format!("Pull requests unavailable: {error}")),
-                    )
+                    .child(div().flex_1().min_w_0().child(t!(
+                        "branches-prs-unavailable",
+                        error = shown_error(error).to_string()
+                    )))
                     .children(fix),
             );
         if gh_problem {
@@ -470,7 +469,7 @@ impl BranchesView {
                     div()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_muted())
-                        .child("Read them from GitHub repository"),
+                        .child(t!("branches-repo-label")),
                 )
                 .child(
                     div()
@@ -487,8 +486,13 @@ impl BranchesView {
                         .child(self.repo.clone()),
                 )
                 .child(
-                    ui::button("branches-repo", "Use", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.use_repo(cx))),
+                    ui::button(
+                        "branches-repo",
+                        t!("branches-repo-use"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.use_repo(cx))),
                 ),
         )
         .when_some(self.repo_error.clone(), |d, e| {
@@ -645,7 +649,7 @@ impl BranchesView {
                         .flex_none()
                         .text_size(px(ui::TEXT_LG))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("History"),
+                        .child(t!("branches-title")),
                 )
             })
             .when_some(map, |d, m| {
@@ -684,7 +688,7 @@ impl BranchesView {
                             .truncate()
                             .text_size(px(ui::TEXT_SM))
                             .text_color(theme::text_faint())
-                            .child(format!("PRs from {g}")),
+                            .child(t!("branches-prs-from", repo = g)),
                     )
                 })
             })
@@ -698,7 +702,7 @@ impl BranchesView {
                         .text_color(theme::text_faint())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
-                        .child("No GitHub remote · Link a repo")
+                        .child(t!("branches-link-repo"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.show_repo = !this.show_repo;
                             cx.notify();
@@ -706,10 +710,10 @@ impl BranchesView {
                 )
             })
             .when(open > 0, |d| {
-                let text = match (compact, open) {
-                    (true, n) => format!("{n} not in main"),
-                    (false, 1) => "1 branch not in main".to_string(),
-                    (false, n) => format!("{n} branches not in main"),
+                let text = if compact {
+                    t!("branches-open-count-short", count = open)
+                } else {
+                    t!("branches-open-count", count = open)
                 };
                 d.child(
                     div()
@@ -782,11 +786,7 @@ impl BranchesView {
         if n == 0 {
             return None;
         }
-        let label = if n == 1 {
-            "1 more branch not in main".to_string()
-        } else {
-            format!("{n} more branches not in main")
-        };
+        let label = t!("branches-folded", count = n).to_string();
         let toggle = self.disclosure(
             "history-folded",
             &self.folded_focus,
@@ -882,11 +882,7 @@ impl BranchesView {
                 list.child(self.render_row(&info, r, active == Some(r), compact, gutter, now, cx));
         }
         if more > 0 {
-            let label = if more == 1 {
-                "1 more commit".to_string()
-            } else {
-                format!("{more} more commits")
-            };
+            let label = t!("branches-more-commits", count = more).to_string();
             list = list.child(self.disclosure(
                 "history-more",
                 &self.more_focus,
@@ -996,7 +992,7 @@ impl BranchesView {
                 }
             }
             if b.pr.as_ref().is_some_and(|p| p.open() && p.draft) {
-                tags.push(ui::tag("Draft", theme::pr_draft()).into_any_element());
+                tags.push(ui::tag(t!("branches-pr-draft"), theme::pr_draft()).into_any_element());
             }
             let status = self.status_of(b, now);
             if matches!(status, Status::Conflict | Status::Failing) {
@@ -1004,7 +1000,10 @@ impl BranchesView {
             }
         }
         if let (Some(b), false) = (info.merged, compact) {
-            tags.push(branch_label(format!("merged {}", b.name), info.lane));
+            tags.push(branch_label(
+                t!("branches-merged-label", branch = &b.name).to_string(),
+                info.lane,
+            ));
         }
         if let Some(t) = info.tag {
             tags.push(ui::tag(t.to_string(), theme::content()).into_any_element());
@@ -1103,7 +1102,7 @@ impl BranchesView {
     /// its sha, what it changed, when, its branch and its pull request.
     fn render_card(&self, map: &Map, info: &RowInfo, now: u64) -> Div {
         let c = info.commit;
-        let fact = |label: &'static str, value: AnyElement| {
+        let fact = |label: SharedString, value: AnyElement| {
             div()
                 .flex()
                 .items_center()
@@ -1169,24 +1168,23 @@ impl BranchesView {
                                         .truncate()
                                         .text_size(px(ui::TEXT_SM))
                                         .text_color(theme::text_subtle())
-                                        .child(format!("Co-authored with {who}")),
+                                        .child(t!("branches-coauthored", who = who)),
                                 )
                             }),
                     ),
             )
             .child(div().h(px(1.)).bg(theme::border_subtle()))
-            .child(fact("Commit", mono(c.short().to_string())))
+            .child(fact(
+                t!("branches-card-commit"),
+                mono(c.short().to_string()),
+            ))
             .when_some(c.stat, |d, s| {
                 d.child(fact(
-                    "Changed",
+                    t!("branches-card-changed"),
                     div()
                         .flex()
                         .gap(crate::ui::sp(6.))
-                        .child(format!(
-                            "{} {}",
-                            s.files,
-                            if s.files == 1 { "file" } else { "files" }
-                        ))
+                        .child(t!("branches-card-files", count = s.files))
                         .child(
                             div()
                                 .text_color(theme::diff_add())
@@ -1201,25 +1199,30 @@ impl BranchesView {
                 ))
             })
             .child(fact(
-                "Committed",
+                t!("branches-card-committed"),
                 div()
                     .child(branch_history::long_ago(c.time, now))
                     .into_any_element(),
             ))
-            .child(fact("Branch", mono(branch)))
+            .child(fact(t!("branches-card-branch"), mono(branch)))
             .when_some(pr, |d, p| {
-                let (word, color): (&str, Hsla) = if p.merged() {
-                    ("Merged", theme::pr_merged().into())
+                // l10n: select keys for branches-card-pr-state, not shown.
+                let (state, color): (&str, Hsla) = if p.merged() {
+                    ("merged", theme::pr_merged().into())
                 } else if p.open() && p.draft {
-                    ("Draft", theme::pr_draft().into())
+                    ("draft", theme::pr_draft().into())
                 } else if p.open() {
-                    ("Open", theme::pr_open().into())
+                    ("open", theme::pr_open().into())
                 } else {
-                    ("Closed", theme::pr_closed().into())
+                    ("closed", theme::pr_closed().into())
                 };
                 d.child(fact(
-                    "Pull request",
-                    ui::tag(format!("#{} {word}", p.number), color).into_any_element(),
+                    t!("branches-card-pr"),
+                    ui::tag(
+                        t!("branches-card-pr-state", number = p.number, state = state),
+                        color,
+                    )
+                    .into_any_element(),
                 ))
             })
     }
@@ -1233,7 +1236,7 @@ impl BranchesView {
                 ui::button_with(
                     SharedString::from("branch-pr"),
                     Some("git-pull-request"),
-                    format!("PR #{}", pr.number),
+                    t!("branches-pr-button", number = pr.number),
                     ButtonKind::Outline,
                     true,
                 )
@@ -1248,7 +1251,7 @@ impl BranchesView {
                     ui::button_with(
                         SharedString::from("branch-env"),
                         Some("folder-open"),
-                        format!("Open {}", e.name),
+                        t!("branches-open-env", name = &*e.name),
                         ButtonKind::Outline,
                         true,
                     )
@@ -1284,7 +1287,7 @@ impl BranchesView {
                     ui::button_with(
                         SharedString::from("branch-checkout"),
                         Some("folder-add"),
-                        "Check out in a new environment",
+                        t!("branches-check-out"),
                         ButtonKind::Outline,
                         true,
                     )
@@ -1299,17 +1302,19 @@ impl BranchesView {
 
         let mut facts = Vec::new();
         if !b.ghost && !matches!(status, Status::Merged | Status::Idle) {
-            facts.push(format!(
-                "{} ahead, {} behind {}",
-                b.ahead, b.behind, map.main
+            facts.push(t!(
+                "branches-ahead-behind",
+                ahead = b.ahead,
+                behind = b.behind,
+                main = &map.main
             ));
         }
         if let Some(pr) = &b.pr {
-            facts.push(format!(
-                "PR #{} {} by {}",
-                pr.number,
-                pr.state.word(),
-                if pr.author.is_empty() {
+            facts.push(t!(
+                "branches-pr-fact",
+                number = pr.number,
+                state = pr.state.word(),
+                author = if pr.author.is_empty() {
                     "?"
                 } else {
                     &pr.author
@@ -1317,12 +1322,15 @@ impl BranchesView {
             ));
         }
         if b.time > 0 {
-            facts.push(format!("last commit {}", crate::account::ago(b.time, now)));
+            facts.push(t!(
+                "branches-last-commit",
+                ago = crate::account::ago(b.time, now)
+            ));
         }
         if b.ghost {
-            facts.push("only on GitHub".into());
+            facts.push(t!("branches-only-github"));
         } else if b.remote_only {
-            facts.push("only on the remote".into());
+            facts.push(t!("branches-only-remote"));
         }
 
         let conflicts = b.conflicts.as_ref().filter(|c| !c.is_empty()).map(|files| {
@@ -1338,11 +1346,10 @@ impl BranchesView {
                         .text_size(px(ui::TEXT_SM))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::danger())
-                        .child(format!(
-                            "Merging into {} would conflict in {} {}",
-                            map.main,
-                            files.len(),
-                            if files.len() == 1 { "file" } else { "files" }
+                        .child(t!(
+                            "branches-conflict-files",
+                            main = &map.main,
+                            count = files.len()
                         )),
                 )
                 .children(files.iter().take(8).map(|f| {
@@ -1427,7 +1434,9 @@ impl BranchesView {
                             Who::Person => c.author.clone(),
                         }),
                 )
-                .when(!c.pushed, |d| d.child(ui::tag("not pushed", theme::warn())))
+                .when(!c.pushed, |d| {
+                    d.child(ui::tag(t!("branches-commit-not-pushed"), theme::warn()))
+                })
                 .child(
                     div()
                         .flex_none()
@@ -1465,7 +1474,7 @@ impl BranchesView {
                     .child(ui::tag(status.label(), status_color(status)))
                     .child(div().flex_1())
                     .child(
-                        icon_button("branch-close", "cancel01", 12., "Close")
+                        icon_button("branch-close", "cancel01", 12., t!("branches-close"))
                             .on_click(cx.listener(|this, _, _, cx| this.select(None, cx))),
                     ),
             )
@@ -1485,7 +1494,7 @@ impl BranchesView {
             })
             .children(sessions)
             .when(!b.commits.is_empty(), |d| {
-                d.child(meta(format!("Commits not on {}", map.main)))
+                d.child(meta(t!("branches-commits-not-on", main = &map.main)))
                     .child(commits)
             })
     }
@@ -1579,12 +1588,12 @@ fn finished_checks(old: &Map, new: &Map) -> Vec<(String, String, bool)> {
         })
         .map(|p| {
             let failed = p.checks == Checks::Failed;
-            let title = format!(
-                "Checks {} on #{}",
-                if failed { "failed" } else { "passed" },
-                p.number
-            );
-            (title, p.title, failed)
+            let title = if failed {
+                t!("branches-checks-failed", number = p.number)
+            } else {
+                t!("branches-checks-passed", number = p.number)
+            };
+            (title.to_string(), p.title, failed)
         })
         .collect()
 }
@@ -1599,8 +1608,9 @@ fn fix_prompt(map: &Map, b: &Branch, status: Status) -> Option<(String, String)>
                 .map(|f| f.join(", "))
                 .unwrap_or_default();
             Some((
-                "Resolve conflicts".into(),
+                t!("branches-fix-conflicts").to_string(),
                 format!(
+                    // l10n: a prompt to the agent.
                     "This branch (`{}`) is {} commits ahead and {} behind `{}`, and merging it would conflict{}.\n\nBring `{}` into this branch (merge it, unless the branch's history says rebases are the norm), resolve every conflict keeping the intent of both sides, run the project's checks, and commit. Don't push or force-push without asking me.",
                     b.name,
                     b.ahead,
@@ -1609,6 +1619,7 @@ fn fix_prompt(map: &Map, b: &Branch, status: Status) -> Option<(String, String)>
                     if files.is_empty() {
                         String::new()
                     } else {
+                        // l10n: part of the prompt to the agent.
                         format!(" in {files}")
                     },
                     map.main_ref
@@ -1618,16 +1629,18 @@ fn fix_prompt(map: &Map, b: &Branch, status: Status) -> Option<(String, String)>
         Status::Failing => {
             let n = b.pr.as_ref()?.number;
             Some((
-                "Fix failing checks".into(),
+                t!("branches-fix-checks").to_string(),
                 format!(
+                    // l10n: a prompt to the agent.
                     "The checks of PR #{n} (branch `{}`) are failing. Read them with `gh pr checks {n}` and the failed job logs (`gh run view --log-failed`), fix the cause in this branch, run the same checks locally, and commit. Don't push without asking me.",
                     b.name
                 ),
             ))
         }
         _ if b.behind > 20 => Some((
-            format!("Update with {}", map.main),
+            t!("branches-fix-update", main = &map.main).to_string(),
             format!(
+                // l10n: a prompt to the agent.
                 "This branch (`{}`) is {} commits behind `{}`. Bring those changes in (merge, unless rebases are the norm here), make sure everything still builds and the tests pass, and commit. Don't push without asking me.",
                 b.name, b.behind, map.main_ref
             ),
@@ -1761,27 +1774,27 @@ fn row_info<'a>(
 /// What a screen reader says for a row: the card's facts in one line.
 fn row_label(info: &RowInfo, now: u64) -> String {
     let c = info.commit;
-    let mut out = format!("{}, {}", info.title, info.author);
-    if let Some(who) = &c.coauthor {
-        out.push_str(&format!(" with {who}"));
-    }
-    out.push_str(&format!(", {}", branch_history::long_ago(c.time, now)));
+    let mut parts: Vec<SharedString> = vec![info.title.to_string().into()];
+    parts.push(match &c.coauthor {
+        Some(who) => t!("branches-row-author-with", author = info.author, who = who),
+        None => info.author.to_string().into(),
+    });
+    parts.push(branch_history::long_ago(c.time, now).into());
     if let Some(b) = info.branch {
-        out.push_str(&format!(", branch {}", b.name));
+        parts.push(t!("branches-row-branch", branch = &b.name));
     }
     if let Some(n) = info.pr.map(|p| p.number).or(info.pr_number) {
-        out.push_str(&format!(", pull request #{n}"));
+        parts.push(t!("branches-row-pr", number = n));
     }
     if let Some(s) = c.stat {
-        out.push_str(&format!(
-            ", {} {} changed, {} added, {} removed",
-            s.files,
-            if s.files == 1 { "file" } else { "files" },
-            s.added,
-            s.removed
+        parts.push(t!(
+            "branches-row-stat",
+            count = s.files,
+            added = s.added,
+            removed = s.removed
         ));
     }
-    out
+    parts.join(", ")
 }
 
 /// The agent that wrote a commit with its author: from the author or the
@@ -1847,10 +1860,20 @@ fn branch_label(text: String, lane: Option<Hsla>) -> AnyElement {
         .into_any_element()
 }
 
-fn session_label(s: SessionStatus) -> &'static str {
+fn session_label(s: SessionStatus) -> SharedString {
     match s {
-        SessionStatus::NeedsInput => "Needs you",
-        _ => "Working",
+        SessionStatus::NeedsInput => t!("branches-session-needs-you"),
+        _ => t!("branches-status-working"),
+    }
+}
+
+/// The reason pull requests can't be read, in words: [`branches::NO_REMOTE`]
+/// is a marker, the rest comes from `gh` as it is.
+fn shown_error(error: &str) -> SharedString {
+    if error == branches::NO_REMOTE {
+        t!("branches-no-remote")
+    } else {
+        error.to_string().into()
     }
 }
 
@@ -2086,19 +2109,19 @@ impl Render for BranchesView {
         let body: AnyElement = match map.as_deref() {
             None if self.root.is_none() => ui::empty_state(
                 "git-branch",
-                "No project",
-                "Open a project to see its history.",
+                &t!("branches-no-project"),
+                &t!("branches-no-project-body"),
                 None,
             )
             .into_any_element(),
             None => div()
                 .pt(crate::ui::sp(60.))
-                .child(ui::loading("Reading history…"))
+                .child(ui::loading(t!("branches-loading")))
                 .into_any_element(),
             Some(map) if map.main.is_empty() => ui::empty_state(
                 "git-branch",
-                "No default branch",
-                "This project has no main or master branch to compare with.",
+                &t!("branches-no-main"),
+                &t!("branches-no-main-body"),
                 None,
             )
             .into_any_element(),
@@ -2129,7 +2152,7 @@ impl Render for BranchesView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(measure)
             .child(header)

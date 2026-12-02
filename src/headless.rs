@@ -1682,7 +1682,7 @@ impl Host {
             && self.meta.no_sandbox
             && self.meta.unsandboxed
             && self.meta.policy == Policy::Full
-            && std::env::var_os("ARAKUN_LAB_ALLOW_ALL").is_some_and(|v| v == "1");
+            && crate::env_flag::on("ARAKUN_LAB_ALLOW_ALL");
         if verdict.level == Level::Allow || lab_allow {
             self.thread.update(cx, |t, cx| t.allow_permission(cx));
             return;
@@ -2428,6 +2428,7 @@ mod tests {
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         };
         let dir = std::env::temp_dir().join(format!("arakun-headless-{}", std::process::id()));

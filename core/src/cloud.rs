@@ -734,6 +734,123 @@ fn ask_access(base: &str, session: &str, path: &str, reason: &str) -> Result<Clo
     json(status, &answer)
 }
 
+/// Where the account stands with sharing artifacts by link, as
+/// `GET /artifacts/access` answers, in the shape of cloud access.
+pub fn artifacts_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
+    get(base, session, "/artifacts/access", SMALL_LIMIT)
+}
+
+/// Asks the operator for sharing artifacts, as `ask_cloud_access` asks for
+/// cloud environments. The operator grants the `artifacts` flag by hand.
+pub fn ask_artifacts_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/artifacts/access", reason)
+}
+
+/// An artifact shared by link, as `POST /artifacts/shares` answers. Anyone
+/// with `url` can open it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ArtifactShare {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub created_at: u64,
+}
+
+/// The largest page the service takes.
+pub const ARTIFACT_SHARE_MAX: usize = 10 * 1024 * 1024;
+
+/// The `error` of the service's 403 for an account that may not share
+/// artifacts yet.
+pub const ARTIFACTS_ACCESS_REQUIRED: &str = "access required";
+
+/// Whether sharing was refused because the account has not been given it,
+/// so the caller can offer to ask.
+pub fn needs_artifacts_access(e: &Error) -> bool {
+    matches!(e, Error::Refused(said) if said == ARTIFACTS_ACCESS_REQUIRED)
+}
+
+/// Shares `page`, an artifact exported as one file, under `title`. The
+/// answer has the link.
+pub fn share_artifact(
+    base: &str,
+    session: &str,
+    title: &str,
+    page: Vec<u8>,
+) -> Result<ArtifactShare, Error> {
+    if page.len() > ARTIFACT_SHARE_MAX {
+        return Err(Error::Refused(format!(
+            "the artifact is over {} MB with its files written in, which is the most a shared one may be",
+            ARTIFACT_SHARE_MAX / (1024 * 1024)
+        )));
+    }
+    let path = format!("/artifacts/shares?title={}", query_value(title));
+    let req = request(base, "POST", &path, Some(session))?
+        .header("Content-Type", "text/html; charset=utf-8")
+        .body(page)
+        .map_err(|e| Error::Unreachable(e.to_string()))?;
+    let (status, body) = read(http_for(base).run(req), SMALL_LIMIT)?;
+    json(status, &body)
+}
+
+/// The artifacts the account shared by link, newest first.
+pub fn artifact_shares(base: &str, session: &str) -> Result<Vec<ArtifactShare>, Error> {
+    #[derive(Deserialize)]
+    struct Shares {
+        shares: Vec<ArtifactShare>,
+    }
+    let list: Shares = get(base, session, "/artifacts/shares", LIST_LIMIT)?;
+    Ok(list.shares)
+}
+
+/// Whether an upload failed in a way that leaves it unknown if the service
+/// took the page: no answer came, or one that could not be read. The page
+/// may be up, open to anyone with a link nobody here has.
+pub fn share_answer_lost(e: &Error) -> bool {
+    matches!(e, Error::Unreachable(_)) || *e == unreadable()
+}
+
+/// How far the service's clock may differ from this computer's and an upload
+/// still be found by its time.
+const SHARE_CLOCK_SLACK: u64 = 300;
+
+/// The share an upload of `size` bytes started at `since` made, when its
+/// answer was lost: the newest one of that size made since then.
+pub fn find_share(shares: &[ArtifactShare], size: u64, since: u64) -> Option<&ArtifactShare> {
+    shares
+        .iter()
+        .filter(|s| s.size == size && s.created_at + SHARE_CLOCK_SLACK >= since)
+        .max_by_key(|s| s.created_at)
+}
+
+/// Removes a shared artifact: its link stops working.
+pub fn unshare_artifact(base: &str, session: &str, id: &str) -> Result<(), Error> {
+    // The ID goes into the path: only the service's own shape may.
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        return Err(Error::Refused("that is not a shared artifact".into()));
+    }
+    act(base, session, "DELETE", &format!("/artifacts/shares/{id}"))
+}
+
+/// `text` as the value of a query parameter.
+fn query_value(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// The account's cloud environments, or `None` where the service has none
 /// set up (503) or the account has no access (403 other than a block).
 pub fn cloud_machines(base: &str, session: &str) -> Result<Option<Vec<CloudMachine>>, Error> {
@@ -1199,16 +1316,14 @@ fn act(base: &str, session: &str, method: &str, path: &str) -> Result<(), Error>
     }
 }
 
-/// Sends one request to the server. Sessions and GitHub tokens go in it, so
-/// plain `http://` is refused unless the server is on this machine.
-fn send(
+/// A request to the server, with the session. Sessions and GitHub tokens go
+/// in it, so plain `http://` is refused unless the server is on this machine.
+fn request(
     base: &str,
     method: &str,
     path: &str,
     session: Option<&str>,
-    body: Option<serde_json::Value>,
-    limit: u64,
-) -> Result<(u16, String), Error> {
+) -> Result<ureq::http::request::Builder, Error> {
     if !(base.starts_with("https://") || local_http(base)) {
         return Err(Error::Refused(format!(
             "{base} must start with https:// (http:// only for localhost)"
@@ -1220,6 +1335,19 @@ fn send(
     if let Some(session) = session {
         req = req.header("Authorization", format!("Bearer {session}"));
     }
+    Ok(req)
+}
+
+/// Sends one request to the server, with a JSON body or none.
+fn send(
+    base: &str,
+    method: &str,
+    path: &str,
+    session: Option<&str>,
+    body: Option<serde_json::Value>,
+    limit: u64,
+) -> Result<(u16, String), Error> {
+    let req = request(base, method, path, session)?;
     let built = |e: ureq::http::Error| Error::Unreachable(e.to_string());
     let sent = match body {
         Some(body) => http_for(base).run(
@@ -1793,6 +1921,85 @@ mod tests {
                 .unwrap()
                 .starts_with("GET /teams/access HTTP/1.1\r\n")
         );
+    }
+
+    #[test]
+    fn sharing_an_artifact_sends_the_page_and_its_title() {
+        let answer = r#"{"id": "abcdefghijklmnopqrstuvwx", "url": "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx", "title": "Café plan", "size": 9, "created_at": 5}"#;
+        let (base, rx) = serve(201, answer);
+        let share = share_artifact(&base, "s", "Café plan", b"<h1>x</h1>".to_vec()).unwrap();
+        assert_eq!(
+            share.url,
+            "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx"
+        );
+        let req = rx.recv().unwrap();
+        assert!(
+            req.starts_with("POST /artifacts/shares?title=Caf%C3%A9%20plan HTTP/1.1\r\n"),
+            "{req}"
+        );
+        assert!(
+            req.to_ascii_lowercase()
+                .contains("authorization: bearer s\r\n")
+        );
+        assert!(req.ends_with("\r\n\r\n<h1>x</h1>"), "{req}");
+    }
+
+    #[test]
+    fn sharing_without_access_says_so_and_a_large_page_is_not_sent() {
+        let (base, _rx) = serve(403, r#"{"error": "access required"}"#);
+        let refused = share_artifact(&base, "s", "x", b"x".to_vec()).unwrap_err();
+        assert!(needs_artifacts_access(&refused));
+        assert!(!needs_artifacts_access(&Error::Refused("other".into())));
+
+        // No server at this address: a call would be Unreachable.
+        let big = vec![b'x'; ARTIFACT_SHARE_MAX + 1];
+        let e = share_artifact("http://127.0.0.1:9", "s", "x", big).unwrap_err();
+        assert!(matches!(e, Error::Refused(m) if m.contains("10 MB")));
+    }
+
+    #[test]
+    fn a_lost_answer_is_told_from_a_refusal_and_its_share_is_found() {
+        assert!(share_answer_lost(&Error::Unreachable("timed out".into())));
+        assert!(share_answer_lost(&unreadable()));
+        assert!(!share_answer_lost(&Error::Refused("internal error".into())));
+        assert!(!share_answer_lost(&Error::SignedOut));
+
+        let answer = r#"{"shares": [
+            {"id": "old", "url": "https://a/old", "title": "x", "size": 10, "created_at": 100},
+            {"id": "new", "url": "https://a/new", "title": "x", "size": 10, "created_at": 5000},
+            {"id": "big", "url": "https://a/big", "title": "x", "size": 99, "created_at": 5001}
+        ], "limit": 100}"#;
+        let (base, rx) = serve(200, answer);
+        let shares = artifact_shares(&base, "s").unwrap();
+        assert!(rx.recv().unwrap().starts_with("GET /artifacts/shares "));
+        assert_eq!(shares.len(), 3);
+        // The one of this size made since the upload began, clocks apart or not.
+        assert_eq!(
+            find_share(&shares, 10, 5100).map(|s| s.id.as_str()),
+            Some("new")
+        );
+        assert_eq!(
+            find_share(&shares, 10, 400).map(|s| s.id.as_str()),
+            Some("new")
+        );
+        // An older share of the same size is not this upload.
+        assert!(find_share(&shares, 10, 6000).is_none());
+        assert!(find_share(&shares, 11, 5000).is_none());
+    }
+
+    #[test]
+    fn unsharing_names_the_share_in_the_path() {
+        let (base, rx) = serve(204, "");
+        unshare_artifact(&base, "s", "abcdefghijklmnopqrstuvwx").unwrap();
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("DELETE /artifacts/shares/abcdefghijklmnopqrstuvwx HTTP/1.1\r\n")
+        );
+        assert!(unshare_artifact("http://127.0.0.1:9", "s", "../me").is_err());
+        let (base, rx) = serve(200, r#"{"status": "none"}"#);
+        assert_eq!(artifacts_access(&base, "s").unwrap().status, "none");
+        assert!(rx.recv().unwrap().starts_with("GET /artifacts/access "));
     }
 
     #[test]

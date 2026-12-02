@@ -1,13 +1,15 @@
 Arakun
-Copyright (C) 2026 Karlo Aldrete
+Copyright (C) 2026 Arakun (https://arakun.dev)
 
-Licensed under the GNU Affero General Public License v3.0 (see LICENSE).
-Commercial licenses are available from the copyright holder.
+Everything outside cloud/ is open source, licensed under the GNU Affero
+General Public License v3.0 only (see LICENSE).
 
-Arakun's cloud (cloud/: the cloud Worker, the admin panel and the cloud
-machine container image) is the exception: it is licensed under the PolyForm
-Noncommercial License 1.0.0 (see cloud/LICENSE). Only Arakun may use it
-commercially or sell it.
+Arakun's cloud (cloud/: the cloud Worker, the admin panel, the artifact share
+server and the cloud machine container image) is source-available, not open
+source: it is licensed under the PolyForm Noncommercial License 1.0.0 (see
+cloud/LICENSE). Only Arakun may use it commercially or sell it.
+
+Arakun offers commercial licenses for both parts.
 
 This product includes software developed by third parties:
 
@@ -21,3 +23,7 @@ This product includes software developed by third parties:
   Font License 1.1.
 - three.js (inside artifacts-kit/dist/kit.js), Copyright (c) 2010-2026 three.js
   authors, licensed under MIT.
+- The web fonts in crates/lienzo/fonts (Archivo, Bricolage Grotesque, Geist, Geist
+  Mono, Hanken Grotesk, IBM Plex Mono, IBM Plex Sans, Instrument Sans, Instrument
+  Serif, Inter, JetBrains Mono and Space Grotesk), each by its own authors, licensed
+  under the SIL Open Font License 1.1 (see crates/lienzo/fonts/OFL.txt).

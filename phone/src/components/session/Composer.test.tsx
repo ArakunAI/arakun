@@ -6,6 +6,7 @@ import { fakeLink, renderScreen } from "../../test/screen";
 import { STOP_WINDOW } from "./StopRow";
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "Fix the build",
   agent: "claude",

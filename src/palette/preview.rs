@@ -9,18 +9,19 @@ use gpui::{
 
 use super::*;
 use crate::model::Status;
+use crate::t;
 use crate::theme;
 use crate::ui::icon;
 use crate::ui::{self as kit};
 
-fn hint(keys: &[&str], label: &str) -> AnyElement {
+fn hint(keys: &[&str], label: SharedString) -> AnyElement {
     div()
         .flex()
         .items_center()
         .gap(crate::ui::sp(6.))
         .text_color(theme::text_faint())
         .child(kit::keycaps(keys))
-        .child(label.to_string())
+        .child(label)
         .into_any_element()
 }
 
@@ -40,7 +41,12 @@ fn hints(parts: Vec<AnyElement>) -> AnyElement {
         .into_any_element()
 }
 
-fn status_line(lead: AnyElement, word: &str, color: gpui::Hsla, rest: String) -> AnyElement {
+fn status_line(
+    lead: AnyElement,
+    word: impl Into<SharedString>,
+    color: gpui::Hsla,
+    rest: String,
+) -> AnyElement {
     div()
         .flex()
         .items_center()
@@ -55,7 +61,7 @@ fn status_line(lead: AnyElement, word: &str, color: gpui::Hsla, rest: String) ->
                     div()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(color)
-                        .child(word.to_string()),
+                        .child(word.into()),
                 )
                 .when(!rest.is_empty(), |d| {
                     d.child(div().text_color(theme::text_faint()).child(rest))
@@ -72,7 +78,7 @@ impl Palette {
             .map(|e| e.item.key.clone())
             .unwrap_or_default();
         let body: Vec<AnyElement> = match &entry {
-            None => vec![kit::palette_note("Nothing selected").into_any_element()],
+            None => vec![kit::palette_note(t!("palette-preview-nothing")).into_any_element()],
             Some(e) => self.preview_body(e, cx),
         };
         let id = key
@@ -120,20 +126,24 @@ impl Palette {
                 quote,
             } => {
                 let (lead, word, color) = match status {
-                    Status::Working => (kit::lead_spinner(), "Working", theme::success().into()),
+                    Status::Working => (
+                        kit::lead_spinner(),
+                        t!("palette-status-working"),
+                        theme::success().into(),
+                    ),
                     Status::NeedsInput => (
                         kit::lead_dot(theme::accent(), true).into_any_element(),
-                        "Needs you",
+                        t!("palette-status-needs-you"),
                         theme::accent(),
                     ),
                     Status::Error => (
                         kit::lead_dot(theme::error().into(), false).into_any_element(),
-                        "Failed",
+                        t!("palette-status-failed"),
                         theme::error().into(),
                     ),
                     Status::Idle => (
                         kit::lead_ring().into_any_element(),
-                        "Idle",
+                        t!("palette-status-idle"),
                         theme::text_muted(),
                     ),
                 };
@@ -147,21 +157,21 @@ impl Palette {
                 }
                 let mut stats = vec![(
                     format!("+{added}"),
-                    "lines".to_string(),
+                    t!("palette-stat-lines").to_string(),
                     Some(gpui::Hsla::from(theme::success())),
                 )];
                 if *removed > 0 {
                     stats.push((
                         format!("−{removed}"),
-                        "removed".into(),
+                        t!("palette-stat-removed").to_string(),
                         Some(theme::error().into()),
                     ));
                 }
                 if let Some(f) = files {
-                    stats.push((f.to_string(), "files".into(), None));
+                    stats.push((f.to_string(), t!("palette-stat-files").to_string(), None));
                 }
                 if let Some(c) = cost {
-                    stats.push((c.clone(), "cost".into(), None));
+                    stats.push((c.clone(), t!("palette-stat-cost").to_string(), None));
                 }
                 stats.truncate(3);
                 if *added > 0 || *removed > 0 || cost.is_some() {
@@ -205,18 +215,21 @@ impl Palette {
                             ))
                         })
                         .when(!opened.is_empty(), |d| {
-                            d.child(kit::row_sub(format!("opened {opened}"), true))
+                            d.child(kit::row_sub(
+                                t!("palette-pull-opened", when = opened.clone()),
+                                true,
+                            ))
                         })
                         .into_any_element(),
                 );
                 let mut props = kit::props();
                 if !author.is_empty() {
-                    props = props.child(kit::prop("Author", author.clone()));
+                    props = props.child(kit::prop(t!("palette-prop-author"), author.clone()));
                 }
                 if let Some((passed, total, colors)) = checks {
                     let colors: Vec<gpui::Hsla> = colors.iter().map(|t| t.color()).collect();
                     props = props.child(kit::prop(
-                        "Checks",
+                        t!("palette-prop-checks"),
                         div()
                             .flex()
                             .items_center()
@@ -227,19 +240,22 @@ impl Palette {
                 }
                 if let Some((text, tint)) = merge {
                     props = props.child(kit::prop(
-                        "Merge",
+                        t!("palette-prop-merge"),
                         div().text_color(tint.color()).child(text.clone()),
                     ));
                 }
                 if let Some((a, d, f)) = changes {
                     props = props.child(kit::prop(
-                        "Changes",
+                        t!("palette-prop-changes"),
                         div()
                             .flex()
                             .gap(crate::ui::sp(6.))
                             .child(kit::mono(format!("+{a}"), theme::success().into()))
                             .child(kit::mono(format!("−{d}"), theme::error().into()))
-                            .child(kit::mono(format!("· {f} files"), theme::text())),
+                            .child(kit::mono(
+                                t!("palette-changes-files", count = *f),
+                                theme::text(),
+                            )),
                     ));
                 }
                 out.push(props.into_any_element());
@@ -259,7 +275,10 @@ impl Palette {
                             .into_any_element(),
                     );
                 }
-                out.push(hints(vec![hint(&["→"], "actions"), hint(&["↵"], "open")]));
+                out.push(hints(vec![
+                    hint(&["→"], t!("palette-preview-hint-actions")),
+                    hint(&["↵"], t!("palette-preview-hint-open")),
+                ]));
                 out
             }
             Preview::Person {
@@ -279,12 +298,24 @@ impl Palette {
                     .child(kit::row_sub(format!("@{login}"), false))
                     .into_any_element(),
                 kit::stat_grid(&[
-                    (for_you.to_string(), "for you".into(), Some(theme::accent())),
-                    (you_owe.to_string(), "waiting on them".into(), None),
-                    (theirs.to_string(), "open".into(), None),
+                    (
+                        for_you.to_string(),
+                        t!("palette-person-for-you").to_string(),
+                        Some(theme::accent()),
+                    ),
+                    (
+                        you_owe.to_string(),
+                        t!("palette-person-waiting").to_string(),
+                        None,
+                    ),
+                    (
+                        theirs.to_string(),
+                        t!("palette-person-open").to_string(),
+                        None,
+                    ),
                 ])
                 .into_any_element(),
-                hints(vec![hint(&["→"], "their pull requests")]),
+                hints(vec![hint(&["→"], t!("palette-preview-hint-their-pulls"))]),
             ],
             Preview::Run {
                 title,
@@ -300,7 +331,7 @@ impl Palette {
                     kit::preview_eyebrow("activity01", place.clone()).into_any_element(),
                     status_line(
                         kit::lead_dot(tint.color(), false).into_any_element(),
-                        state,
+                        state.clone(),
                         tint.color(),
                         format!(
                             "· {ago}{}",
@@ -332,25 +363,31 @@ impl Palette {
                 let mut props = kit::props();
                 if !commit.is_empty() {
                     props = props.child(kit::prop(
-                        "Commit",
+                        t!("palette-prop-commit"),
                         kit::mono(commit.clone(), theme::text()),
                     ));
                 }
                 out.push(props.into_any_element());
-                out.push(hints(vec![hint(&["→"], "fix, re-run, copy log")]));
+                out.push(hints(vec![hint(
+                    &["→"],
+                    t!("palette-preview-hint-run-actions"),
+                )]));
                 out
             }
             Preview::File { path, rel, line } => self.file_preview(path, rel, *line, cx),
             Preview::Command { blurb, keys, cli } => {
                 let mut props = kit::props();
                 if !keys.is_empty() {
-                    props = props.child(kit::prop("Shortcut", kit::keycaps(keys)));
+                    props = props.child(kit::prop(t!("palette-prop-shortcut"), kit::keycaps(keys)));
                 }
                 if let Some(c) = cli {
-                    props = props.child(kit::prop("CLI", kit::mono(c.clone(), theme::text())));
+                    props = props.child(kit::prop(
+                        t!("palette-prop-cli"),
+                        kit::mono(c.clone(), theme::text()),
+                    ));
                 }
                 vec![
-                    kit::preview_eyebrow("flash", "command").into_any_element(),
+                    kit::preview_eyebrow("flash", t!("palette-eyebrow-command")).into_any_element(),
                     kit::preview_title(item.title.clone()).into_any_element(),
                     kit::preview_text(blurb.clone()).into_any_element(),
                     props.into_any_element(),
@@ -363,7 +400,7 @@ impl Palette {
                             Lead::Icon(i, _) => i,
                             _ => "dashboard-square01",
                         },
-                        "view",
+                        t!("palette-eyebrow-view"),
                     )
                     .into_any_element(),
                     kit::preview_title(item.title.clone()).into_any_element(),
@@ -378,8 +415,8 @@ impl Palette {
                 }
                 out.push(kit::preview_text(blurb.clone()).into_any_element());
                 out.push(hints(vec![
-                    hint(&["↵"], "open"),
-                    hint(&["Ctrl", "P"], "pin"),
+                    hint(&["↵"], t!("palette-preview-hint-open")),
+                    hint(&["Ctrl", "P"], t!("palette-preview-hint-pin")),
                 ]));
                 out
             }
@@ -389,20 +426,27 @@ impl Palette {
                 kit::preview_text(blurb.clone()).into_any_element(),
                 match on {
                     Some(on) => kit::props()
-                        .child(kit::prop("Toggle", kit::keycap("↵")))
+                        .child(kit::prop(t!("palette-prop-toggle"), kit::keycap("↵")))
                         .child(kit::prop(
-                            "Status",
+                            t!("palette-prop-status"),
                             div()
                                 .text_color(if *on {
                                     theme::success().into()
                                 } else {
                                     theme::text_muted()
                                 })
-                                .child(if *on { "On" } else { "Off" }),
+                                .child(if *on {
+                                    t!("palette-setting-on")
+                                } else {
+                                    t!("palette-setting-off")
+                                }),
                         ))
                         .into_any_element(),
                     None => kit::props()
-                        .child(kit::prop("Open in Settings", kit::keycap("↵")))
+                        .child(kit::prop(
+                            t!("palette-prop-open-in-settings"),
+                            kit::keycap("↵"),
+                        ))
                         .into_any_element(),
                 },
             ],
@@ -416,22 +460,31 @@ impl Palette {
                 kit::preview_title(item.title.clone()).into_any_element(),
                 kit::props()
                     .child(kit::prop(
-                        "Branch",
+                        t!("palette-prop-branch"),
                         kit::mono(branch.clone(), theme::text()),
                     ))
-                    .child(kit::prop("Environments", envs.to_string()))
-                    .child(kit::prop("Sessions", sessions.to_string()))
+                    .child(kit::prop(t!("palette-prop-environments"), envs.to_string()))
+                    .child(kit::prop(t!("palette-prop-sessions"), sessions.to_string()))
                     .into_any_element(),
-                hints(vec![hint(&["→"], "go in"), hint(&["↵"], "open")]),
+                hints(vec![
+                    hint(&["→"], t!("palette-preview-hint-go-in")),
+                    hint(&["↵"], t!("palette-preview-hint-open")),
+                ]),
             ],
             Preview::Branch { name, detail } => vec![
-                kit::preview_eyebrow("git-branch", format!("{} · branch", self.seed.project))
-                    .into_any_element(),
+                kit::preview_eyebrow(
+                    "git-branch",
+                    t!(
+                        "palette-eyebrow-branch",
+                        project = self.seed.project.clone()
+                    ),
+                )
+                .into_any_element(),
                 kit::preview_title(name.clone()).into_any_element(),
                 kit::preview_text(detail.clone()).into_any_element(),
                 hints(vec![
-                    hint(&["↵"], "open in Branches"),
-                    hint(&["→"], "actions"),
+                    hint(&["↵"], t!("palette-preview-hint-open-in-branches")),
+                    hint(&["→"], t!("palette-preview-hint-actions")),
                 ]),
             ],
             Preview::Memory {
@@ -443,17 +496,29 @@ impl Palette {
                 age,
                 hits,
             } => {
-                let mut props = kit::props().child(kit::prop("Kind", kind.clone()));
+                let mut props =
+                    kit::props().child(kit::prop(t!("palette-prop-kind"), kind.clone()));
                 if !files.is_empty() {
                     props = props.child(kit::prop(
-                        "Files",
+                        t!("palette-prop-files"),
                         kit::mono(files.join(", "), theme::text()),
                     ));
                 }
-                props = props.child(kit::prop("Used", format!("{hits} times")));
+                props = props.child(kit::prop(
+                    t!("palette-prop-used"),
+                    t!("palette-used-times", count = *hits),
+                ));
                 vec![
-                    kit::preview_eyebrow("bot", format!("memory {id} · {scope} · {age}"))
-                        .into_any_element(),
+                    kit::preview_eyebrow(
+                        "bot",
+                        t!(
+                            "palette-eyebrow-memory",
+                            id = id.clone(),
+                            scope = scope.clone(),
+                            age = age.clone()
+                        ),
+                    )
+                    .into_any_element(),
                     kit::preview_title(item.title.clone()).into_any_element(),
                     kit::preview_text(body.chars().take(420).collect::<String>())
                         .line_clamp(9)
@@ -479,13 +544,21 @@ impl Palette {
         let Some(snip) = self.snippet(path, line, cx) else {
             return vec![
                 kit::preview_eyebrow("folder01", rel.to_string()).into_any_element(),
-                kit::palette_note("Reading…").into_any_element(),
+                kit::palette_note(t!("palette-preview-reading")).into_any_element(),
             ];
         };
         let total = snip.as_ref().map(|(_, n)| *n).unwrap_or(0);
         let mut out = vec![
-            kit::preview_eyebrow("folder01", format!("{rel} · {} lines", thousands(total)))
-                .into_any_element(),
+            kit::preview_eyebrow(
+                "folder01",
+                t!(
+                    "palette-eyebrow-file",
+                    path = rel.to_string(),
+                    count = total,
+                    shown = thousands(total)
+                ),
+            )
+            .into_any_element(),
         ];
         match snip {
             Some((lines, _)) if !lines.is_empty() => out.push(
@@ -505,18 +578,18 @@ impl Palette {
                     }))
                     .into_any_element(),
             ),
-            _ => out.push(kit::palette_note("No preview for this file").into_any_element()),
+            _ => out.push(kit::palette_note(t!("palette-preview-no-file")).into_any_element()),
         }
         out.push(hints(vec![
             hint(
                 &["↵"],
                 if line.is_some() {
-                    "open at line"
+                    t!("palette-preview-hint-open-at-line")
                 } else {
-                    "open"
+                    t!("palette-preview-hint-open")
                 },
             ),
-            hint(&["→"], "ask about it"),
+            hint(&["→"], t!("palette-preview-hint-ask-about")),
         ]));
         out
     }
@@ -526,9 +599,11 @@ impl Palette {
             Card::Clip(clip::Clip::Error(e)) => error_preview(e),
             Card::Clip(clip::Clip::GitHub { link, url }) => {
                 let found = self.seed.items.iter().find(|it| match (link, &it.target) {
-                    (clip::GitHubLink::Pull { number, repo } | clip::GitHubLink::Issue { number, repo }, Target::Pull(r)) => {
-                        r.number == *number && r.repo.eq_ignore_ascii_case(repo)
-                    }
+                    (
+                        clip::GitHubLink::Pull { number, repo }
+                        | clip::GitHubLink::Issue { number, repo },
+                        Target::Pull(r),
+                    ) => r.number == *number && r.repo.eq_ignore_ascii_case(repo),
                     _ => false,
                 });
                 match found.cloned() {
@@ -543,18 +618,24 @@ impl Palette {
                     None => vec![
                         kit::preview_eyebrow("github", link.repo().to_string()).into_any_element(),
                         kit::preview_title(url.clone()).into_any_element(),
-                        kit::preview_text("Not in your GitHub queue yet: Enter opens it in the GitHub tab.").into_any_element(),
+                        kit::preview_text(t!("palette-preview-clip-unknown")).into_any_element(),
                     ],
                 }
             }
             Card::Ask => {
-                let model = self.model_chip().map(|(_, l)| l).unwrap_or_else(|| self.seed.agent.clone());
-                let branch = self.branch_chip().unwrap_or_else(|| self.seed.branch.clone());
+                let model = self
+                    .model_chip()
+                    .map(|(_, l)| l)
+                    .unwrap_or_else(|| self.seed.agent.clone());
+                let branch = self
+                    .branch_chip()
+                    .unwrap_or_else(|| self.seed.branch.clone());
                 let mut out = vec![
-                    kit::preview_eyebrow("message01", format!("{} · {branch}", self.seed.project)).into_any_element(),
-                    kit::preview_title(format!("New session with {model}")).into_any_element(),
-                    kit::preview_text("Starts a session with what you typed as the first message. Nothing is sent until you press Enter.")
+                    kit::preview_eyebrow("message01", format!("{} · {branch}", self.seed.project))
                         .into_any_element(),
+                    kit::preview_title(t!("palette-preview-ask-title", model = model.clone()))
+                        .into_any_element(),
+                    kit::preview_text(t!("palette-preview-ask-text")).into_any_element(),
                 ];
                 if let Some(f) = self.failure().cloned()
                     && self.branch_chip().is_some()
@@ -563,7 +644,15 @@ impl Palette {
                     out.push(
                         kit::code_well()
                             .children(f.log.iter().take(8).enumerate().map(|(n, l)| {
-                                kit::code_line(None, l.clone(), if n == 0 { theme::error().into() } else { theme::text_subtle() })
+                                kit::code_line(
+                                    None,
+                                    l.clone(),
+                                    if n == 0 {
+                                        theme::error().into()
+                                    } else {
+                                        theme::text_subtle()
+                                    },
+                                )
                             }))
                             .into_any_element(),
                     );
@@ -576,7 +665,9 @@ impl Palette {
                         .memory_items(&m.memory.title)
                         .into_iter()
                         .find(|i| i.key == format!("memory:{}", m.id()))
-                        .unwrap_or_else(|| Item::new("", Kind::Memory, m.memory.title.clone(), Target::Memory)),
+                        .unwrap_or_else(|| {
+                            Item::new("", Kind::Memory, m.memory.title.clone(), Target::Memory)
+                        }),
                     ranges: Vec::new(),
                     card: None,
                 },
@@ -584,46 +675,65 @@ impl Palette {
             ),
             Card::Answer => {
                 let f = self.answer.as_ref().and_then(|a| a.failure.clone());
-                match f.and_then(|what| self.seed.failures.iter().find(|x| x.what == what).cloned()) {
+                match f.and_then(|what| self.seed.failures.iter().find(|x| x.what == what).cloned())
+                {
                     Some(f) => vec![
-                        kit::preview_eyebrow("activity01", format!("run #{} · {}", f.id, f.branch)).into_any_element(),
+                        kit::preview_eyebrow(
+                            "activity01",
+                            t!("palette-eyebrow-run", id = f.id, branch = f.branch.clone()),
+                        )
+                        .into_any_element(),
                         status_line(
                             kit::lead_dot(theme::error().into(), false).into_any_element(),
-                            "Failed",
+                            t!("palette-status-failed"),
                             theme::error().into(),
                             String::new(),
                         ),
                         kit::preview_title(f.what.clone()).into_any_element(),
                         kit::code_well()
                             .children(f.log.iter().take(10).enumerate().map(|(n, l)| {
-                                kit::code_line(None, l.clone(), if n == 0 { theme::error().into() } else { theme::text_subtle() })
+                                kit::code_line(
+                                    None,
+                                    l.clone(),
+                                    if n == 0 {
+                                        theme::error().into()
+                                    } else {
+                                        theme::text_subtle()
+                                    },
+                                )
                             }))
                             .into_any_element(),
                     ],
                     None => vec![
-                        kit::preview_eyebrow("sparkles", format!("quick answer · {}", answer::MODEL_LABEL)).into_any_element(),
-                        kit::preview_text(
-                            "A short answer from a small model, with what Arakun already knows. Tab keeps chatting in a real session.",
+                        kit::preview_eyebrow(
+                            "sparkles",
+                            t!("palette-eyebrow-quick", model = answer::MODEL_LABEL),
                         )
                         .into_any_element(),
+                        kit::preview_text(t!("palette-preview-quick-text")).into_any_element(),
                     ],
                 }
             }
             Card::OfferAnswer => vec![
-                kit::preview_eyebrow("sparkles", format!("quick answer · {}", answer::MODEL_LABEL)).into_any_element(),
-                kit::preview_title("Ask Claude for a short answer").into_any_element(),
-                kit::preview_text(
-                    "Enter sends the question, the memories that match it and the failed CI runs of this branch to Anthropic through Claude Code, on your Claude account. Nothing is sent before.",
+                kit::preview_eyebrow(
+                    "sparkles",
+                    t!("palette-eyebrow-quick", model = answer::MODEL_LABEL),
                 )
                 .into_any_element(),
+                kit::preview_title(t!("palette-preview-quick-offer-title")).into_any_element(),
+                kit::preview_text(t!("palette-preview-quick-offer-text")).into_any_element(),
             ],
             Card::OfferRule => vec![
-                kit::preview_eyebrow("flash", format!("automation · {}", answer::MODEL_LABEL)).into_any_element(),
-                kit::preview_title("Read it as an automation").into_any_element(),
-                kit::preview_text(
-                    "Enter sends the sentence and your session titles to Anthropic through Claude Code, which reads it as a rule. You still confirm the rule before it waits. Nothing is sent before.",
+                kit::preview_eyebrow(
+                    "flash",
+                    t!(
+                        "palette-eyebrow-automation-model",
+                        model = answer::MODEL_LABEL
+                    ),
                 )
                 .into_any_element(),
+                kit::preview_title(t!("palette-preview-automation-offer-title")).into_any_element(),
+                kit::preview_text(t!("palette-preview-automation-offer-text")).into_any_element(),
             ],
             Card::Rule(d) => {
                 let pull = match &d.trigger {
@@ -636,69 +746,98 @@ impl Palette {
                     _ => None,
                 };
                 let mut props = kit::props();
-                if let Some(Preview::Pull { checks, waiting, .. }) = pull.as_ref().map(|p| &p.preview) {
+                if let Some(Preview::Pull {
+                    checks, waiting, ..
+                }) = pull.as_ref().map(|p| &p.preview)
+                {
                     if let Some((passed, total, _)) = checks {
-                        props = props.child(kit::prop("Watching", format!("{} checks · {passed}/{total} passed", total)));
+                        props = props.child(kit::prop(
+                            t!("palette-prop-watching"),
+                            t!("palette-watching-checks", total = *total, passed = *passed),
+                        ));
                     }
                     if let Some((w, _)) = waiting
-                        && d.steps.iter().any(|s| matches!(s, rules::Step::Merge { .. }))
+                        && d.steps
+                            .iter()
+                            .any(|s| matches!(s, rules::Step::Merge { .. }))
                     {
-                        props = props.child(kit::prop("Needs", div().text_color(theme::accent()).child(w.clone())));
+                        props = props.child(kit::prop(
+                            t!("palette-prop-needs"),
+                            div().text_color(theme::accent()).child(w.clone()),
+                        ));
                     }
                 }
-                if let Some(rules::Step::Merge { method }) =
-                    d.steps.iter().find(|s| matches!(s, rules::Step::Merge { .. }))
+                if let Some(rules::Step::Merge { method }) = d
+                    .steps
+                    .iter()
+                    .find(|s| matches!(s, rules::Step::Merge { .. }))
                 {
-                    props = props.child(kit::prop("Merge method", format!("{method} (repo default)")));
+                    props = props.child(kit::prop(
+                        t!("palette-prop-merge-method"),
+                        t!("palette-merge-method-default", method = method.to_string()),
+                    ));
                 }
                 props = match &d.trigger {
-                    rules::Trigger::At { at } => props.child(kit::prop("Rings", rules::clock(*at))),
-                    _ => props.child(kit::prop("Expires", format!("in {} h", d.hours))),
+                    rules::Trigger::At { at } => {
+                        props.child(kit::prop(t!("palette-prop-rings"), rules::clock(*at)))
+                    }
+                    _ => props.child(kit::prop(
+                        t!("palette-prop-expires"),
+                        t!("palette-expires-in", hours = d.hours),
+                    )),
                 };
                 vec![
                     if matches!(d.trigger, rules::Trigger::At { .. }) {
-                        kit::preview_eyebrow("alarm-clock", "reminder · draft")
+                        kit::preview_eyebrow("alarm-clock", t!("palette-eyebrow-reminder-draft"))
                     } else {
-                        kit::preview_eyebrow("flash", "automation · draft")
+                        kit::preview_eyebrow("flash", t!("palette-eyebrow-automation-draft"))
                     }
                     .into_any_element(),
                     kit::preview_title(d.title.clone()).into_any_element(),
                     props.into_any_element(),
-                    kit::preview_text("It shows in Automations, and you can cancel it there or from here.")
-                        .into_any_element(),
+                    kit::preview_text(t!("palette-preview-automation-text")).into_any_element(),
                 ]
             }
             Card::Todo(text) => vec![
-                kit::preview_eyebrow("check-list", "to-do · draft").into_any_element(),
+                kit::preview_eyebrow("check-list", t!("palette-eyebrow-todo-draft"))
+                    .into_any_element(),
                 kit::preview_title(text.clone()).into_any_element(),
-                kit::preview_text("Kept in your to-dos. Type “to-do” here to see them.").into_any_element(),
+                kit::preview_text(t!("palette-preview-todo-text")).into_any_element(),
             ],
             Card::Cloud(task) => {
                 let pilot = self.seed.pilot.clone().unwrap_or_default();
                 let place = match pilot.pull.as_ref().filter(|_| self.cloud_to_pull) {
-                    Some((n, t)) => format!("Works on your pull request #{n} ({t}) and pushes commits there."),
-                    None => "Opens a new branch from main and leaves a pull request with the work.".into(),
+                    Some((n, t)) => {
+                        t!("palette-preview-cloud-pull", number = *n, title = t.clone())
+                    }
+                    None => t!("palette-preview-cloud-branch"),
                 };
                 vec![
-                    kit::preview_eyebrow("cloud-upload", "arakun-pilot · task").into_any_element(),
+                    kit::preview_eyebrow("cloud-upload", t!("palette-eyebrow-cloud"))
+                        .into_any_element(),
                     kit::preview_title(if task.is_empty() {
-                        "Send to the cloud agent".to_string()
+                        t!("palette-cloud-title")
                     } else {
-                        cloud::title(task)
+                        cloud::title(task).into()
                     })
                     .into_any_element(),
                     kit::preview_text(place).into_any_element(),
-                    kit::preview_text(
-                        "Runs in the cloud, not on this machine. When it's done, the result comes back as a card in the GitHub tab.",
-                    )
-                    .into_any_element(),
+                    kit::preview_text(t!("palette-preview-cloud-text")).into_any_element(),
                 ]
             }
             Card::Confirm(item, title, head) => vec![
-                kit::preview_eyebrow("git-merge", format!("{} · #{} · {}", item.repo, item.number, super::short_head(head))).into_any_element(),
+                kit::preview_eyebrow(
+                    "git-merge",
+                    format!(
+                        "{} · #{} · {}",
+                        item.repo,
+                        item.number,
+                        super::short_head(head)
+                    ),
+                )
+                .into_any_element(),
                 kit::preview_title(title.clone()).into_any_element(),
-                kit::preview_text("Merging writes to GitHub. Enter squashes and merges the commit shown here, and says why when GitHub refuses.")
-                    .into_any_element(),
+                kit::preview_text(t!("palette-preview-merge-text")).into_any_element(),
             ],
         }
     }
@@ -707,8 +846,11 @@ impl Palette {
 fn error_preview(e: &clip::ErrorText) -> Vec<AnyElement> {
     let lines: Vec<&str> = e.text.lines().collect();
     vec![
-        kit::preview_eyebrow("alert-circle", format!("clipboard · {} lines", lines.len()))
-            .into_any_element(),
+        kit::preview_eyebrow(
+            "alert-circle",
+            t!("palette-eyebrow-clipboard", count = lines.len()),
+        )
+        .into_any_element(),
         kit::code_well()
             .children(lines.iter().take(14).enumerate().map(|(n, l)| {
                 kit::code_line(
@@ -727,10 +869,7 @@ fn error_preview(e: &clip::ErrorText) -> Vec<AnyElement> {
             .items_center()
             .gap(crate::ui::sp(6.))
             .child(icon("sparkles", 12.).text_color(theme::text_subtle()))
-            .child(kit::row_sub(
-                "Enter starts a session with the error and its file as context",
-                false,
-            ))
+            .child(kit::row_sub(t!("palette-preview-error-hint"), false))
             .into_any_element(),
     ]
 }

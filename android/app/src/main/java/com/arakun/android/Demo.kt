@@ -5,6 +5,7 @@ import com.arakun.kit.DiffRef
 import com.arakun.kit.Machine
 import com.arakun.kit.Notice
 import com.arakun.kit.SessionStatus
+import com.arakun.kit.SharedArtifact
 import com.arakun.kit.SignedInDevice
 
 /**
@@ -16,9 +17,10 @@ import com.arakun.kit.SignedInDevice
  * It is signed in to a sample account with two computers and opens the
  * first. `demoOpen <id>` opens a session, `demoNew true` the New session
  * sheet, `demoMachines true` the list of computers, `demoSignIn true` the
- * sign-in screen and `demoMoods true` every mood of the raccoon side by side.
+ * sign-in screen, `demoOffer true` the inbox's offer to turn notifications on
+ * and `demoMoods true` every mood of the raccoon side by side.
  */
-data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, val new: Boolean, val moods: Boolean) {
+data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, val new: Boolean, val moods: Boolean, val offer: Boolean = false) {
     companion object {
         fun from(intent: Intent?): Demo? {
             if (!BuildConfig.DEBUG || intent?.getBooleanExtra("demo", false) != true) return null
@@ -28,6 +30,7 @@ data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, v
                 open = intent.getStringExtra("demoOpen"),
                 new = intent.getBooleanExtra("demoNew", false),
                 moods = intent.getBooleanExtra("demoMoods", false),
+                offer = intent.getBooleanExtra("demoOffer", false),
             )
         }
 
@@ -42,6 +45,16 @@ data class Demo(val signIn: Boolean, val machines: Boolean, val open: String?, v
             SignedInDevice("d1", "Pixel 9", "android", now - 86400 * 3, now, true),
             SignedInDevice("d2", "studio", "app", now - 86400 * 40, now - 60, false),
             SignedInDevice("d3", "iPhone", "phone", now - 86400 * 12, now - 7200, false),
+        )
+
+        fun shares(now: Long) = listOf(
+            SharedArtifact(
+                "abcdefghijklmnopqrstuvwx",
+                "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
+                "Quarterly numbers",
+                1_572_864,
+                now - 7200,
+            ),
         )
 
         private fun wire(status: SessionStatus) = when (status) {

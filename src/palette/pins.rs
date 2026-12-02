@@ -1,6 +1,7 @@
-//! What the person pinned from the palette (Alt+P): shown at the top of the
+//! What the person pinned: a palette row (Alt+P in the palette), or a link,
+//! a command or a file added in Customize > Sidebar. Shown at the top of the
 //! palette and of the sidebar, opened with Ctrl+Alt+1..9. Kept in `pins.json`
-//! next to the state.
+//! next to the state; the only place pins live.
 
 use std::path::PathBuf;
 
@@ -17,6 +18,62 @@ pub struct Pin {
 impl Pin {
     pub fn key(&self) -> String {
         format!("{}:{}", self.kind, self.id)
+    }
+
+    /// A web page; `id` is its address.
+    pub fn url(label: String, url: String) -> Self {
+        Pin {
+            kind: "url".into(),
+            id: url,
+            label,
+        }
+    }
+
+    /// A shell command run in a new terminal of the active environment.
+    /// Not `command`: that kind is a palette command.
+    pub fn shell(label: String, command: String) -> Self {
+        Pin {
+            kind: "shell".into(),
+            id: command,
+            label,
+        }
+    }
+
+    /// A file, by path, as the palette's file rows are keyed.
+    pub fn file(label: String, path: &std::path::Path) -> Self {
+        Pin {
+            kind: "file".into(),
+            id: path.display().to_string(),
+            label,
+        }
+    }
+
+    /// What a pin opens when it is not a palette row: those are found by
+    /// their key among the palette's rows instead.
+    pub fn target(&self) -> Option<super::Target> {
+        match self.kind.as_str() {
+            "file" => Some(super::Target::File {
+                path: PathBuf::from(&self.id),
+                line: None,
+            }),
+            // Kept as typed: give it a scheme as the address bar would, for
+            // the desktop's browser.
+            "url" => Some(super::Target::Url(crate::browser::url::from_input(
+                &self.id,
+            ))),
+            "shell" => Some(super::Target::Shell(self.id.clone())),
+            _ => None,
+        }
+    }
+
+    /// The icon of a pin that is not a palette row.
+    pub fn own_icon(&self) -> Option<&'static str> {
+        match self.kind.as_str() {
+            "file" => Some("folder01"),
+            "url" => Some("globe"),
+            "shell" => Some("computer-terminal01"),
+            _ => None,
+        }
     }
 }
 
@@ -47,6 +104,28 @@ impl Pins {
         }
         self.items.push(pin);
         true
+    }
+
+    /// Pins it at the end unless it is pinned already. False when it was, or
+    /// when there are `MAX` pins.
+    pub fn add(&mut self, pin: Pin) -> bool {
+        if self.has(&pin.key()) {
+            return false;
+        }
+        self.toggle(pin)
+    }
+
+    /// Takes pins kept elsewhere by an older Arakun, after the ones here. All
+    /// of them, even past `MAX`: they are the person's own, and only
+    /// the first nine have a shortcut. Returns whether any were new.
+    pub fn adopt(&mut self, pins: Vec<Pin>) -> bool {
+        let before = self.items.len();
+        for pin in pins {
+            if !self.has(&pin.key()) {
+                self.items.push(pin);
+            }
+        }
+        self.items.len() > before
     }
 
     /// Moves the pin at `from` one step (`-1` up, `1` down).
@@ -95,6 +174,7 @@ impl Pins {
                 "dock",
                 "command",
                 "toggle-dock",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle terminal dock",
             ],
             [
@@ -102,6 +182,7 @@ impl Pins {
                 "sidebar",
                 "command",
                 "toggle-sidebar",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle sidebar",
             ],
             [
@@ -109,6 +190,7 @@ impl Pins {
                 "panel",
                 "command",
                 "toggle-panel",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle workspace panel",
             ],
             [
@@ -116,6 +198,7 @@ impl Pins {
                 "subagents",
                 "command",
                 "toggle-subagents",
+                // l10n: stored in pins.json; the palette shows the row's own title
                 "Toggle session tab",
             ],
         ];
@@ -143,6 +226,7 @@ impl Pins {
 
     fn write(&self, path: &std::path::Path) {
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            // l10n: a log line
             crate::stored::write_soon(path, bytes, "could not save the pins");
         }
     }
@@ -223,6 +307,41 @@ mod tests {
             p.toggle(pin(&i.to_string()));
         }
         assert_eq!(p.items.len(), MAX);
+    }
+
+    #[test]
+    fn adding_never_unpins() {
+        let mut p = Pins::default();
+        assert!(p.add(Pin::url("Docs".into(), "https://example.com".into())));
+        assert!(!p.add(Pin::url("Docs".into(), "https://example.com".into())));
+        assert!(p.has("url:https://example.com"));
+    }
+
+    #[test]
+    fn old_sidebar_pins_join_past_nine() {
+        let mut p = Pins::default();
+        for i in 0..MAX {
+            p.toggle(pin(&i.to_string()));
+        }
+        let moved = vec![
+            Pin::shell("Build".into(), "make".into()),
+            pin("0"),
+            Pin::file("a.rs".into(), std::path::Path::new("/p/a.rs")),
+        ];
+        assert!(p.adopt(moved.clone()));
+        assert_eq!(p.items.len(), MAX + 2, "the one already pinned stays once");
+        assert!(p.has("shell:make") && p.has("file:/p/a.rs"));
+        assert!(!p.adopt(moved));
+    }
+
+    #[test]
+    fn own_pins_open_without_the_palette() {
+        use super::super::Target;
+        let url = Pin::url("Docs".into(), "example.com".into());
+        assert!(matches!(url.target(), Some(Target::Url(u)) if u.starts_with("https://")));
+        let sh = Pin::shell("Build".into(), "make".into());
+        assert!(matches!(sh.target(), Some(Target::Shell(c)) if c == "make"));
+        assert!(pin("notes").target().is_none(), "a view is a palette row");
     }
 
     #[test]

@@ -3,7 +3,10 @@
 //! theme. The script builds them with the functions in [`register`] or as
 //! maps with a `block` key; [`Block::from_dynamic`] reads either.
 
+use gpui::SharedString;
 use rhai::{Array, Dynamic, Engine, FLOAT, INT, Map};
+
+use crate::t;
 
 /// Longest text a block keeps; the rest is cut.
 const MAX_TEXT: usize = 400;
@@ -65,8 +68,10 @@ impl Action {
     /// Exactly what will happen, for the question Arakun asks each time.
     pub fn ask(&self) -> String {
         match self {
-            Action::StartSession { prompt } => format!("Start a session with: {prompt}"),
-            Action::OpenUrl { url } => format!("Open {url}"),
+            Action::StartSession { prompt } => {
+                t!("widget-ask-start-session", prompt = prompt.clone()).into()
+            }
+            Action::OpenUrl { url } => t!("widget-ask-open", url = url.clone()).into(),
         }
     }
 }
@@ -137,7 +142,9 @@ pub enum Block {
 
 impl Block {
     /// What an unknown block shows.
-    pub const NEWER: &'static str = "This widget needs a newer Arakun";
+    pub fn newer() -> SharedString {
+        t!("widget-block-newer")
+    }
 
     /// Reads what `view` returned. An array is a stack.
     pub fn from_dynamic(v: &Dynamic) -> Result<Block, String> {
@@ -168,7 +175,7 @@ impl Block {
 
 fn read(v: &Dynamic, depth: usize) -> Result<Block, String> {
     if depth > MAX_DEPTH {
-        return Err(format!("Blocks nest more than {MAX_DEPTH} deep"));
+        return Err(t!("widget-blocks-deep", count = MAX_DEPTH).into());
     }
     if let Some(a) = v.read_lock::<Array>() {
         return Ok(Block::Stack(children(&a, depth)?));
@@ -180,7 +187,7 @@ fn read(v: &Dynamic, depth: usize) -> Result<Block, String> {
         });
     }
     let Some(m) = v.read_lock::<Map>() else {
-        return Err(format!("view returned {}, not blocks", v.type_name()));
+        return Err(t!("widget-view-not-blocks", kind = v.type_name().to_string()).into());
     };
     let kind = text(&m, "block");
     let tone = tone(&m, "tone")?;
@@ -219,7 +226,9 @@ fn read(v: &Dynamic, depth: usize) -> Result<Block, String> {
             items(&m, "rows")
                 .iter()
                 .map(|r| {
-                    let r = r.read_lock::<Map>().ok_or("A list row must be a map")?;
+                    let r = r
+                        .read_lock::<Map>()
+                        .ok_or_else(|| t!("widget-list-row").to_string())?;
                     Ok(ListRow {
                         dot: match r.get("dot") {
                             Some(_) => Some(tone_of(&r, "dot")?),
@@ -266,7 +275,7 @@ fn read(v: &Dynamic, depth: usize) -> Result<Block, String> {
                 "open_url" => Action::OpenUrl {
                     url: https(&text(&m, "url"))?,
                 },
-                other => return Err(format!("A button can't `{other}`")),
+                other => return Err(t!("widget-button-action", action = other.to_string()).into()),
             },
         },
         "link" => Block::Link {
@@ -336,16 +345,14 @@ fn tone(m: &Map, key: &str) -> Result<Tone, String> {
 
 fn tone_of(m: &Map, key: &str) -> Result<Tone, String> {
     let t = text(m, key);
-    Tone::parse(&t).ok_or_else(|| {
-        format!("`{t}` is not a tone: use success, error, attention, link, muted or category1 to 8")
-    })
+    Tone::parse(&t).ok_or_else(|| t!("widget-tone", tone = t.clone()).into())
 }
 
 fn https(url: &str) -> Result<String, String> {
     if url.starts_with("https://") && !url.contains(char::is_whitespace) {
         Ok(url.to_string())
     } else {
-        Err(format!("`{url}` is not an https address"))
+        Err(t!("widget-not-https", url = url.to_string()).into())
     }
 }
 

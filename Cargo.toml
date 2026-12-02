@@ -1,6 +1,6 @@
 [package]
 name = "arakun"
-version = "0.30.0"
+version = "0.36.0"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-only"
@@ -29,10 +29,17 @@ base64.workspace = true
 # UI zoom wraps gpui's platform window (src/ui_zoom.rs); these name types in its traits
 raw-window-handle.workspace = true
 smallvec = "1"
-# the Canvas tab (src/canvas): Doop's HTML frames rendered natively, without a browser
-# (private crate: only the `coderlabs` build has it)
+# the Canvas tab (src/canvas): design frames' HTML drawn natively, without a browser
+# (crates/lienzo; only the `canvas` build has it)
+lienzo = { path = "crates/lienzo", optional = true }
+# the Canvas tab's scene frames (src/canvas/scene_engine): Rhai scripts, as the
+# widgets have them (core/Cargo.toml), rasterized with exact coverage and labels
+# drawn from glyph outlines. lienzo already pulls tiny-skia and skrifa in.
+rhai = { workspace = true, optional = true }
+tiny-skia = { workspace = true, optional = true }
+skrifa = { workspace = true, optional = true }
 # its renders run on a pool of their own, below the UI thread (gpui already pulls it in)
-rayon = "1"
+rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
 calamine = { version = "0.38", features = ["dates"] }
 tungstenite.workspace = true
@@ -52,6 +59,9 @@ rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled
 # the processes behind the local servers that run (src/running.rs): parent, command line,
 # folder, memory and start; zed-scap already pulls it in
 sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
+# the Changes list reads git status when the work tree, index or HEAD change
+# (src/git_watch.rs): inotify, FSEvents or ReadDirectoryChangesW
+notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
@@ -95,9 +105,11 @@ required-features = ["browser"]
 # examples. `arakun-server` is the server (core/src/server.rs) for a machine with no
 # display. A package of its own, because it takes GPUI without Wayland and X11, and
 # features are per package. Cargo commands run here leave it out; name it with
-# `-p arakun-server` (see server/Cargo.toml).
+# `-p arakun-server` (see server/Cargo.toml). `lienzo` (crates/lienzo) draws the
+# Canvas tab's frames and is only built with the `canvas` feature; name it with
+# `-p lienzo` too.
 [workspace]
-members = ["core", "server"]
+members = ["core", "server", "crates/lienzo"]
 default-members = [".", "core"]
 
 # What more than one package depends on, written once so all resolve to the same
@@ -125,6 +137,11 @@ qrcode = { version = "0.15.0", default-features = false }
 getrandom = "0.4"
 sha2 = "0.11"
 ring = "0.17"
+# Scripts with f32 numbers: core's widgets and the Canvas tab's scene frames.
+rhai = { version = "1", features = ["f32_float"] }
+# What crates/lienzo draws and reads fonts with; the Canvas tab's scenes use them too.
+tiny-skia = "0.11.4"
+skrifa = "0.49"
 libc = "0.2"
 cef = { version = "=156.3.0", default-features = false }
 uds_windows = "1.2"
@@ -140,6 +157,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_Credentials",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
+    # `arakun dev shot`: PrintWindow copies the test arakun's window (src/dev.rs)
+    "Win32_Storage_Xps",
     "Win32_System_Console",
     "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
@@ -154,13 +173,39 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [features]
-default = ["browser"]
+default = ["browser", "shipped"]
 browser = ["dep:cef", "dep:cef-dll-sys", "arakun-core/browser"]
+# The Cloudflare tab (src/cloudflare, src/cloudflare_view): the signed-in account's
+# Workers, tunnels and DNS. The Workers AI agent (core/src/agent/workers_ai.rs) is
+# Arakun's own agent loop and is in every build.
+cloudflare = []
+# The PostHog tab (src/posthog, src/posthog_view): the PostHog project of the open
+# project. Arakun's own telemetry, surveys and flags are not part of it.
+posthog = []
+# Droid's questions read aloud with an ElevenLabs voice (src/voice.rs), and its rows
+# in Settings.
+voice = []
+# The Design system tab (src/gallery_view.rs): every token and component on one page,
+# for people who work on Arakun. Not in release builds.
+gallery = []
+# The optional parts a release has besides the browser. A build from source without
+# CEF takes them with `--no-default-features --features shipped`. A part moves out of
+# releases by moving from this list to `extras`.
+shipped = ["cloudflare", "posthog", "voice"]
+# Every optional part except the browser, which needs CEF. CI and the commands in
+# CONTRIBUTING.md build with `--no-default-features --features extras`, so a part
+# behind a feature is still linted and tested. A new optional part goes in this list
+# or in `shipped`.
+extras = ["gallery", "shipped"]
 # The private team hub (src/team*, src/team_view*, src/shell/team.rs). Not in the public build.
 team = []
 # CoderLabs/owner-only parts (Lab, site analytics, X log, CoderSpace tasks, OKC, voice call,
-# meeting recorder, the borrowed Claude seat, the Canvas tab). Not in the public build.
-coderlabs = ["arakun-core/coderlabs"]
+# meeting recorder, the borrowed Claude seat). Not in the public build.
+coderlabs = ["arakun-core/coderlabs", "dep:rayon"]
+# The Canvas tab and `arakun canvas` (src/canvas, src/canvas_view.rs): design frames
+# drawn by lienzo, on the canvas backend (cloud/canvas). Off by default: the backend
+# only lets in the accounts it is told to.
+canvas = ["dep:lienzo", "dep:rhai", "dep:tiny-skia", "dep:skrifa", "dep:rayon"]
 
 # Thin LTO and one codegen unit let the compiler inline across crates (GPUI, the
 # terminal, the parsers), which the app's hot paths cross every frame. Release builds
@@ -206,23 +251,23 @@ opt-level = 2
 # Chromium's DMA-BUF frames copied into it on the GPU) and wgpu-hal (enables
 # VK_EXT_image_drm_format_modifier to import those frames).
 [patch."https://github.com/zed-industries/zed"]
-collections = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-derive_refineable = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e", version = "=0.2.2" }
-gpui_apple = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_linux = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_macos = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_macros = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_platform = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_shared_string = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e", version = "=0.1.0" }
-gpui_util = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_web = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_wgpu = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-gpui_windows = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-http_client = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-refineable = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-scheduler = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-sum_tree = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-ztracing = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
-ztracing_macro = { git = "https://github.com/arakunhq/zed", rev = "958d408919396444e17d7ce78ce02c318a4ac44e" }
+collections = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+derive_refineable = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac", version = "=0.2.2" }
+gpui_apple = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_linux = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_macos = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_macros = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_platform = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_shared_string = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac", version = "=0.1.0" }
+gpui_util = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_web = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_wgpu = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+gpui_windows = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+http_client = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+refineable = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+scheduler = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+sum_tree = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+ztracing = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
+ztracing_macro = { git = "https://github.com/arakunhq/zed", rev = "ef44095464c24e5c3adbfb5ae289db8effa964ac" }
 

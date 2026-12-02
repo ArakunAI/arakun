@@ -23,7 +23,7 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 
 Read the code around you and reuse its components before writing new ones. The
 Design system tab (Settings → Design system → Open) shows every token and
-component. A new reusable component goes in `ui`, and shows up in
+component; it is behind the `gallery` feature, which `--features extras` turns on. A new reusable component goes in `ui`, and shows up in
 `src/gallery_view.rs`.
 
 Screen readers only see what has a role and a label. The kit's controls set
@@ -38,7 +38,7 @@ the count may only go down. Something clickable that is not a control (a
 backdrop that closes a dialog) says why in an `// a11y: …` comment instead.
 
 ```sh
-cargo test --locked --no-default-features --bin arakun a11y_lint
+cargo test --locked --no-default-features --features extras --bin arakun a11y_lint
 ```
 
 `src/design_lint.rs` fails `cargo test` on hand-written text colors, faint
@@ -47,7 +47,7 @@ names, animations with a literal duration and `.repeat()` loops. Run it alone
 while you work:
 
 ```sh
-cargo test --locked --no-default-features design_lint
+cargo test --locked --no-default-features --features extras design_lint
 ```
 
 Fix what it reports with the token it names. Don't add a file to its `EXEMPT`
@@ -69,15 +69,16 @@ the pull request.
 ## See it
 
 `arakun dev` runs a second, fresh Arakun from your build. On Linux it runs on a
-virtual display and needs `Xvfb`. On macOS it opens a window of its own that
-never takes the focus, and `dev shot` has it render its own window, so it needs
-no Screen Recording permission and works while the window is covered. Input goes into the test Arakun directly, so
+virtual display and needs `Xvfb`. On macOS and Windows it opens a window of its
+own that never takes the focus (on Windows behind your windows), and `dev shot`
+has it render its own window, so it needs no Screen Recording permission and
+works while the window is covered. Input goes into the test Arakun directly, so
 it never touches the user's pointer, keyboard or own Arakun. `dev text` and
 clicking by text need `tesseract` (`tools/setup-dev.sh --yes --display`
-installs what is missing).
+installs what is missing; on Windows `winget install UB-Mannheim.TesseractOCR`).
 
 ```sh
-cargo build --no-default-features
+cargo build --no-default-features --features extras
 ./target/debug/arakun dev start            # this checkout as its project
 ./target/debug/arakun dev click "Settings" # by visible text, or x y
 ./target/debug/arakun dev key ctrl-f       # also: type, scroll, move, wait, text
@@ -122,4 +123,4 @@ first edit, and save it as `before.png` the same way.
 - Changed a shortcut, a setting or a command? Update its page in `docs/`
   (`docs/features.md` for settings), and `docs/windows.md` if Windows differs.
 - Code for one platform goes behind `cfg(...)`. Say in the pull request which
-  platforms you saw it on: `arakun dev` runs on Linux and macOS.
+  platforms you saw it on: `arakun dev` runs on Linux, macOS and Windows.

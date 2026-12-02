@@ -31,7 +31,8 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
   XL; split anything XL), and link a parent or blocking issue when there is one.
   Then it can be sorted and planned. An epic, work that needs several pull
   requests, is a Linear project with one issue per part and sub-issues for the
-  steps. AGENTS.md says how to choose each value.
+  steps. [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) says how to
+  choose each value.
 - **Coding agents track every task in an issue** the same way. Before it changes
   anything, the agent finds or opens the issue, assigns it to the person running the
   agent, sets it to In Progress in Linear, keeps the plan and progress in it up to
@@ -93,12 +94,35 @@ For most work, build **without the browser**. You do not need CEF, and it is wha
 does:
 
 ```sh
-cargo run --no-default-features
+cargo run --no-default-features --features extras
 ```
 
 You only need the `browser` feature (and CEF) if you work on `src/browser` or
 `arakun page`. Dependencies are optimized in dev builds as well, so the first build takes
 a while and later ones are quick.
+
+### Optional parts
+
+A part of the app that is not central sits behind a cargo feature, so a build can
+leave it out. `shipped` turns on the ones a release has besides the browser, and
+`extras` turns on all of them except the browser:
+
+| Feature | What it adds | In a release |
+| --- | --- | --- |
+| `browser` | Browser tabs and `arakun page`; needs CEF | yes |
+| `cloudflare` | The Cloudflare tab: the account's Workers, tunnels and DNS | yes |
+| `gallery` | The Design system tab, for work on Arakun's own interface | no |
+| `posthog` | The PostHog tab: the PostHog project of the open project | yes |
+| `voice` | Droid's questions read aloud with an ElevenLabs voice | yes |
+
+`--no-default-features` alone builds none of them. Always add `--features extras`, or
+the code behind a feature is not compiled, linted or tested. CI also runs Clippy once
+with no optional part, so gate everything that only the part uses: its module, its tab
+kind, its settings and the buttons that open it.
+
+To add one, name the feature in `[features]` in `Cargo.toml`, add it to `shipped` if
+releases have it and to `extras` if not, and add a row here. To build a release from
+source without CEF, use `--no-default-features --features shipped`.
 
 The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams API, is a
 separate TypeScript project. It needs Node 24 or newer; see
@@ -119,7 +143,9 @@ jobs, the cloud job runs only when `cloud/`, `phone/`, `artifacts-kit/` or CI it
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
 alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
-`.github/` changes. Every pull request is scanned for secrets by TruffleHog, a required
+`.github/` changes. Every pull request also checks that the relative links and
+`#anchors` in the AGENTS.md and CLAUDE.md files, CONTRIBUTING.md and `docs/agents/`
+still point at a file and heading (`tools/check-doc-links.py`). Every pull request is scanned for secrets by TruffleHog, a required
 check: it fails on a secret in the new commits that it verified as live, and on any
 secret, verified or not, in a file the pull request adds. A fake secret in a new file,
 such as a test fixture, ends its line with a `trufflehog:ignore` comment. A pull request that changes a manifest,
@@ -129,7 +155,7 @@ OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
 
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
-you touched (`cargo test --locked --no-default-features <module>`, for example
+you touched (`cargo test --locked --no-default-features --features extras <module>`, for example
 `terminal` or `design_lint` for a UI change). For `phone/`, run
 `(cd phone && npm ci && npm test && npm run build)` and commit the rebuilt
 `phone/dist`. For `artifacts-kit/`, run
@@ -140,12 +166,18 @@ finds there. These are the commands CI runs:
 
 ```sh
 # the app and core/ (with CEF set up, you can leave out --no-default-features)
+# `extras` is every optional part but the browser; see "Optional parts"
 tools/rustfmt.sh --check
-cargo clippy --locked --all-targets --no-default-features -- -D warnings
-cargo test --locked --no-default-features
+cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
+cargo test --locked --no-default-features --features extras
 
 # server/ or core/ changed
 cargo clippy --locked -p arakun-server -- -D warnings
+
+# the Canvas tab (src/canvas*, the `canvas` feature) or lienzo (crates/lienzo)
+cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
+cargo test --locked -p lienzo
+cargo test --locked --no-default-features --features canvas --bin arakun canvas
 
 # Cargo.toml, Cargo.lock or deny.toml changed (tools/setup-dev.sh --ci-tools)
 cargo deny check
@@ -153,6 +185,8 @@ cargo deny check
 # cloud/ or phone/ changed
 (cd cloud && npm ci && npx tsc --noEmit && npx vitest run)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
+(cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
+(cd cloud/canvas && npm ci && npm run check && npm test)
 (cd phone && npm ci && npm test && tools/check-dist.sh)
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
@@ -165,6 +199,9 @@ cargo deny check
 # android/ changed (JDK 17 and the Android SDK)
 (cd android && ./gradlew :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
 # CI also builds the release bundle, signed with a throwaway key; R8 is slow, so leave it to CI.
+
+# AGENTS.md, CLAUDE.md, CONTRIBUTING.md or docs/agents/ changed, or a file they link to moved
+python3 tools/check-doc-links.py
 
 # .github/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
 zizmor .github
@@ -205,6 +242,15 @@ Some notes:
   the job pushes, and a job only the `permissions:` it uses. If a finding is safe
   where it is, add `# zizmor: ignore[<rule>]` to the line it points at and say why.
   Set `GH_TOKEN` to also run the audits that look up the actions online.
+- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles, Kotlin and Python
+  with one command, set up in [`.qlty/qlty.toml`](.qlty/qlty.toml). `qlty check` looks
+  at the files you changed, and `qlty check --all` at everything, which is clean. Fix
+  what it finds; a rule that does not fit this code goes off in `.qlty/qlty.toml` with
+  the reason (the linters' own settings are in `.github/actionlint.yaml`,
+  `android/.editorconfig` and `tools/ruff.toml`). It is a local aid, not a CI check,
+  and it leaves out clippy, zizmor and Biome, which the commands above run the way CI
+  does.
+  Install it with `curl https://qlty.sh | bash`.
 - Warnings fail clippy. Fix what causes them. Use `#[allow(...)]` only with a comment
   that says why the lint is wrong in that place.
 - Tests marked `#[ignore]` read this machine's own state (Claude Code, the Cloudflare
@@ -230,9 +276,9 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
   `core/src/phone/` changed. Apart from the secret scan, they check the files on disk, not only what you staged.
-- **On push:** `cargo test`, the cloud tests, on macOS the iOS
+- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
   and build, if the commits you push change those parts.
 - **On the commit message:** the Conventional Commits check (see
@@ -250,7 +296,7 @@ pull requests. Run it when a change could make the app slower, and put the `comp
 table in the pull request.
 
 ```sh
-cargo build --release --locked --no-default-features
+cargo build --release --locked --no-default-features --features shipped
 tools/bench/bench.py perf --out target/bench/after.json     # frame times, CPU, memory
 tools/bench/bench.py compare target/bench/before.json target/bench/after.json --markdown
 tools/bench/bench.py agent --tasks fix-bug --model haiku    # Claude Code on a task, in Arakun
@@ -308,7 +354,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   change it, run `ARAKUN_BLESS=1 cargo test -p arakun-core paths`. The shortcuts in
   docs/shortcuts.md and the commands in docs/cli.md come from `src/keymap.rs` and the
   help in `src/control.rs` the same way (`ARAKUN_BLESS=1 cargo test
-  --no-default-features keymap control`).
+  --no-default-features --features extras keymap control`).
 
 ### The iOS app
 
@@ -342,7 +388,15 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `.role(Role::…)` and `.aria_label(…)`, or `ui::labelled`. A test in
   `src/a11y_lint.rs` fails on an `on_click` element without a role. The files
   counted in `src/a11y_baseline.txt` may only get fewer; lower a count with
-  `ARAKUN_BLESS=1 cargo test --no-default-features --bin arakun a11y_lint`.
+  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun a11y_lint`.
+- **Show new text with `t!`.** Interface text is in `locales/en.arb`, so it can be
+  translated (`docs/adr/0004-arb-and-poeditor.md`): a key next to its area's other
+  keys, and an `"@key"` whose description says where the text shows. A count goes in
+  as `{count, plural, one {…} other {…}}`. A test in `src/l10n_lint.rs` fails on
+  prose written inline; text that stays English, such as a git word, says why in an
+  `// l10n: …` comment. The files counted in `src/l10n_baseline.txt` may only get
+  fewer; lower a count with
+  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun l10n_lint`.
 - **See your change.** `arakun dev start` runs a second, fresh Arakun from your build,
   with data of its own. On Linux it runs on a virtual display (it needs `Xvfb`). On
   macOS it opens a window that never takes the focus, and `dev shot` has it render
@@ -351,7 +405,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   directly, so it never touches your pointer, your keyboard or your own Arakun:
 
   ```sh
-  cargo build --no-default-features
+  cargo build --no-default-features --features extras
   ./target/debug/arakun dev start          # this checkout as its project
   ./target/debug/arakun dev click "Settings"
   ./target/debug/arakun dev shot after.png
@@ -371,7 +425,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   app on a display; a test in `src/design_lint.rs` checks the script itself.
 
   ```sh
-  cargo build --locked --no-default-features
+  cargo build --locked --no-default-features --features extras
   tools/layout-audit.sh
   ```
 - **Add a screenshot** to the pull request, before and after if something changed.
@@ -494,9 +548,9 @@ that keeps one on purpose goes on its allow-list.
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI and cubic (the
-  review bot) run: cubic reviews drafts too, so its comments are usually waiting when the
-  checks are. Once the required checks pass, mark it ready with `gh pr ready` or the
+  GitHub). Nobody is asked to review a draft, so you can push while CI runs. Greptile (the
+  review bot) skips drafts to save credits: it reviews once you mark the pull
+  request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
   touches what that job builds (the paths under "Checks"). Don't wait for the other checks
@@ -504,24 +558,26 @@ that keeps one on purpose goes on its allow-list.
   status either: for a pull request from outside the team it is required, but it only
   resolves after a person approves, and marking ready is what asks for the review. It
   stays a merge gate, not a pre-ready one. The Reviewers workflow asks people to review
-  only once the pull request is ready, cubic has finished and you have resolved or
-  answered every cubic comment, and not at all if cubic approved and every review thread
-  is resolved. A maintainer who runs it by hand skips the wait for cubic and for its
+  only once the pull request is ready, Greptile has finished and you have resolved or
+  answered every Greptile comment, and not at all if Greptile approved and every review thread
+  is resolved. A maintainer who runs it by hand skips the wait for Greptile and for its
   comments. A pull request from outside the team always needs a
-  maintainer's approval: a workflow dismisses cubic's, and the **Human approval**
+  maintainer's approval: a workflow dismisses Greptile's, and the **Human approval**
   status waits for a person.
-- **Answer every cubic comment.** Fix it and push, or reply with the reason you
-  won't. cubic reviews each push and resolves the comments it sees fixed. It labels
-  each comment P0 to P3, and approves a change only once all its comments are
-  resolved. When asked, cubic can also fix its own comments and push the fix to your
-  branch, so pull before you push. When a commit you pushed fixes a comment it left
-  open, resolve that thread yourself, right after the push. Only resolve what you fixed:
-  leave a comment you declined open for the reviewer. If cubic approves with comments
-  still open, a workflow dismisses its approval and asks a person, who resolves them
-  and approves. To have cubic review again, comment `@cubic-dev-ai review`. Its review
-  rules are in [cubic.yaml](cubic.yaml); cubic reads that file from `main`, so a
-  change to it takes effect once merged. If you change a rule in this guide, check the
-  rules there too.
+- **Answer every Greptile comment.** Fix it and push, or reply with the reason you
+  won't. Once the pull request is ready, Greptile reviews each push. It labels each
+  comment P0 to P2 and gives the pull request a confidence score; it approves a pull
+  request from the team only after a clean 5/5 review of the latest commit, and never
+  one that touches the paths a person must approve. Each comment has a prompt you can
+  hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve
+  that thread yourself, right after the push. Only resolve what you fixed: leave a
+  comment you declined open for the reviewer. If Greptile approves with comments still
+  open, a workflow dismisses its approval and asks a person, who resolves them and
+  approves. To have Greptile review again, comment `@greptileai`. A 👍 or 👎 on its
+  comments teaches it what matters here. Its review rules are in
+  [.greptile/](.greptile/README.md). Greptile reads them from the pull request's
+  branch, so a change applies at once, but its approval rules (`autoApprove`) come
+  from `main`. If you change a rule in this guide, check the rules there too.
 - **Keep the branch up to date** with `main`, and make sure the required checks pass before you
   ask for a review. If a check fails and you think it is not your change, say so in the pull
   request.
@@ -534,7 +590,8 @@ that keeps one on purpose goes on its allow-list.
 - **Coding agents are welcome.** Arakun is a tool for working with them, after all. You
   are still responsible for the change: read the diff, run the checks, and make sure you
   can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
-  (`CLAUDE.md` loads it for Claude Code). If you change a rule here, change it there too.
+  (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
+  from running the commands it bans). If you change a rule here, change it there too.
 
 You don't need to set labels. A workflow gives pull requests area labels
 (`area: cloud`, `area: ci`, ...) from the paths they change, and issues from
@@ -652,10 +709,17 @@ which stacks don't support), do the same with Git and `gh pr`:
 
 ## License
 
-By contributing you agree that your contribution is released under the
-[GNU Affero General Public License v3.0](LICENSE), in addition to the grants in
-the [CLA](CLA.md). The exception is `cloud/`, Arakun's cloud (the cloud Worker, the
-admin panel and the cloud machine container image): a contribution there is released
-under the [PolyForm Noncommercial License 1.0.0](cloud/LICENSE), and only Arakun may
-sell it or use it commercially. Start every new file there with the SPDX line the
-others have, and don't copy code between `cloud/` and the rest of the repository.
+Where you contribute decides the license of your contribution (the table under
+"License" in the [README](README.md) lists the parts):
+
+- **Outside `cloud/`:** released under the
+  [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+- **In `cloud/`,** Arakun's cloud (the cloud Worker, the admin panel, the artifact
+  share server and the cloud machine image): released under the
+  [PolyForm Noncommercial License 1.0.0](cloud/LICENSE). Only Arakun may sell it or
+  use it commercially. Start every new file there that can hold a comment with the
+  SPDX line the others have.
+
+Don't copy code between `cloud/` and the rest of the repository. Both parts also
+come with the grants in the [CLA](CLA.md), which let Arakun offer them under
+commercial licenses.

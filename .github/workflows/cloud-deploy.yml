@@ -1,8 +1,10 @@
 name: Cloud deploy
 
 # Deploys the hosted cloud Worker (cloud/: the relay and the teams API), the
-# phone page it serves (phone/dist, the committed build of phone/) and the admin
-# Worker (cloud/admin/: the operator panel at admin.arakun.dev) to arakun.dev.
+# phone page it serves (phone/dist, the committed build of phone/), the admin
+# Worker (cloud/admin/: the operator panel at admin.arakun.dev) and the
+# artifacts Worker (cloud/artifacts/: shared artifacts at artifacts.arakun.dev)
+# to arakun.dev.
 # It ships with the app's versions: release.yml calls this workflow after it
 # publishes a release, so the Worker that runs is the one from the latest
 # release, and a change merged on main waits for the next version, unless
@@ -96,7 +98,7 @@ jobs:
           exit 1
 
   deploy:
-    name: Deploy the cloud Worker and the admin Worker
+    name: Deploy the cloud, admin and artifacts Workers
     # Pre-releases don't deploy; a branch other than a hotfix one or main never
     # does, and main only by hand. The step below checks the rest exactly.
     if: >-
@@ -223,6 +225,7 @@ jobs:
           cache-dependency-path: |
             cloud/package-lock.json
             cloud/admin/package-lock.json
+            cloud/artifacts/package-lock.json
             phone/package-lock.json
 
       - run: npm ci
@@ -325,6 +328,38 @@ jobs:
       - name: Deploy the admin Worker
         if: steps.admin.outputs.ready == 'true'
         working-directory: cloud/admin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0156eeaadfaba2bf822554cefa9ea5d8
+          MESSAGE: ${{ steps.ref.outputs.message }}
+        run: npx wrangler deploy --env production --message "$MESSAGE"
+
+      # The artifacts Worker (cloud/artifacts: shared artifacts at
+      # artifacts.arakun.dev) has no secret and nothing to set up but the R2
+      # bucket the cloud Worker above already needed. After the cloud Worker,
+      # which writes what this one serves. Safe to repeat, like the rest.
+      - name: Install the artifacts Worker
+        working-directory: cloud/artifacts
+        run: npm ci
+
+      # CLOUDFLARE_ENV for the same reason as the admin panel's build.
+      - name: Build the artifacts page
+        working-directory: cloud/artifacts
+        env:
+          CLOUDFLARE_ENV: production
+        run: npm run build
+
+      - name: Check the artifacts build is production's
+        working-directory: cloud/artifacts
+        run: |
+          name=$(node -e 'const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(c.name)' "$(node -e 'const d = JSON.parse(require("fs").readFileSync(".wrangler/deploy/config.json", "utf8")); console.log(require("path").resolve(".wrangler/deploy", d.configPath))')")
+          if [ "$name" != arakun-artifacts ]; then
+            echo "::error::The artifacts build is for the Worker \"$name\", not arakun-artifacts. Build it with CLOUDFLARE_ENV=production."
+            exit 1
+          fi
+
+      - name: Deploy the artifacts Worker
+        working-directory: cloud/artifacts
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 0156eeaadfaba2bf822554cefa9ea5d8

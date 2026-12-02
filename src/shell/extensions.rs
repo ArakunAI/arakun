@@ -6,6 +6,7 @@ use gpui::{Context, Window};
 
 use super::*;
 use crate::extensions_view::ExtensionsEvent;
+use crate::t;
 
 impl Shell {
     /// Opens (or focuses) the Marketplace tab of the visible environment.
@@ -13,7 +14,12 @@ impl Shell {
         self.menu = None;
         self.env_menu_open = false;
         if !self.has_projects() {
-            self.pick_project_for("The Marketplace tab", Self::open_extensions_tab, window, cx);
+            self.pick_project_for(
+                &t!("extensions-pick-project"),
+                Self::open_extensions_tab,
+                window,
+                cx,
+            );
             return;
         }
         self.show_view_tab("Marketplace", TabKind::Marketplace, |k| {

@@ -18,6 +18,7 @@ import { useEffect } from "react";
 import { dropMachine, leaveMachine, pickedMachine, signedOut, useMe } from "./lib/account";
 import { activeLink, subscribeActiveLink } from "./lib/api";
 import type { LinkEvent } from "./lib/link";
+import { answerForWorker } from "./lib/reply";
 import { mode, setPairMessage, tappedNotice, whereTo } from "./lib/start";
 import { Toaster, toast } from "./lib/toast";
 import { useViewportFit } from "./lib/viewport";
@@ -25,6 +26,7 @@ import { Resubscribe } from "./components/Resubscribe";
 import { Shell } from "./components/shell/Shell";
 import { validateSessionSearch } from "./components/session/sheetNav";
 import { Computers } from "./routes/computers";
+import { Crashed } from "./routes/crashed";
 import { Fatal } from "./routes/fatal";
 import { Inbox } from "./routes/inbox";
 import { Moved } from "./routes/moved";
@@ -71,7 +73,8 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, history: createHashHistory(), context: { queryClient } });
+  // A screen that throws shows Crashed in its place, not a white page.
+  return createRouter({ routeTree, history: createHashHistory(), context: { queryClient }, defaultErrorComponent: Crashed });
 }
 
 declare module "@tanstack/react-router" {
@@ -142,8 +145,12 @@ function Root() {
     const sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
     const onMessage = (ev: MessageEvent) => {
       if (ev.data && ev.data.open) tappedNotice(String(ev.data.open), router.state.location.pathname, qc, go);
+      // A button on a notice: answered here, without changing the screen.
+      if (ev.data && ev.data.reply) void answerForWorker(ev.data.reply, ev.ports[0]);
     };
     sw?.addEventListener("message", onMessage);
+    // A page the worker opened to answer a button waits for this.
+    sw?.controller?.postMessage({ ready: true });
     return () => {
       stop();
       sw?.removeEventListener("message", onMessage);

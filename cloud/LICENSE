@@ -1,9 +1,10 @@
 The files in this folder (cloud/) make up Arakun's cloud: the cloud Worker
 (the relay, sign-in, feature flags, teams and cloud machines), the operator
-admin panel (cloud/admin/), the database migrations, the scripts and the cloud
-machine container image (cloud/machine/). They are licensed under the PolyForm
-Noncommercial License 1.0.0 below, not under the AGPL-3.0 license of the rest
-of the repository.
+admin panel (cloud/admin/), the artifact share server (cloud/artifacts/), the
+database migrations, the scripts and the cloud machine container image
+(cloud/machine/). They are source-available, not open source: they are licensed
+under the PolyForm Noncommercial License 1.0.0 below, not under the AGPL-3.0
+license of the rest of the repository.
 
 Licensor: Arakun
 

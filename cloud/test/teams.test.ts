@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { b64url, ulid } from "../src/util";
 import { deviceSigned, sigKey, verify } from "../src/wire";
 import { api, envelope, expectJson, makeDevice, newKey, register, seal, signText, team, user, join, type TeamSetup, type User } from "./clients";
-import { ADMIN, call, github, nowSeconds, onGitHub } from "./helpers";
+import { ADMIN, call, github, nowSeconds, onGitHub, roomInWindow } from "./helpers";
 
 /// Sets KV's `plans`, which the Teams caps come from.
 async function plans(given: Record<string, object>): Promise<void> {
@@ -188,6 +188,9 @@ describe("devices", () => {
 describe("the gate", () => {
   it("slows down one session that makes too many requests, and not the next", async () => {
     const u = await user(1001, "busy");
+    // About 600 calls take a few seconds on CI; a new window halfway through
+    // would start the count again and the loop would end before the limit.
+    await roomInWindow(60, 15_000);
     let status = 0;
     let n = 0;
     for (; n < 700 && status !== 429; n++) status = (await api(u, "GET", "/teams/nope")).status;
@@ -323,6 +326,7 @@ describe("teams", () => {
       rotation_pending: false,
       roster_epoch: 1,
       keyed_epoch: 1,
+      log_head: null,
       members: [{ github_id: u.id, login: "octocat", role: "owner", joined_at: expect.any(Number), first_key_epoch: 1 }],
       channels: [],
     });

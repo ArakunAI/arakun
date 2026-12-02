@@ -151,7 +151,8 @@ More about some of them:
   "timer 10 min" sets a reminder that rings on the island. One that comes due while
   Arakun is closed rings, marked as missed, the next time it opens. "to-do: …" (or a
   reminder with no time) adds a to-do, and typing "to-do" lists them,
-  `Enter` ticking one off. Pins are kept in `pins.json`, rules (reminders too) in
+  `Enter` ticking one off. Pins (with the links, commands and files pinned in Customize ›
+  Sidebar) are kept in `pins.json`, rules (reminders too) in
   `rules.json`, to-dos in `todos.json` and what you open in `palette-frecency.json`,
   next to the state file.
 - `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom the whole interface (in a browser tab, the page);

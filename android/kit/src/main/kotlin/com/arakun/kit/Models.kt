@@ -111,6 +111,12 @@ sealed interface Entry {
         val diffs: List<Diff>,
         /** The subagent it ran under (OpenCode's and Droid's Task call), if any. */
         val parent: String? = null,
+        /**
+         * The page it wrote, by its file name in the session folder's
+         * `artifacts/`: only a completed edit that wrote one has it, and only
+         * from a computer that knows artifact pages.
+         */
+        val artifact: String? = null,
     ) : Entry
 
     data class Diff(val path: String, val added: Int, val removed: Int)
@@ -141,6 +147,7 @@ sealed interface Entry {
                 added = j["added"].int ?: 0, removed = j["removed"].int ?: 0,
                 diffs = j["diffs"].array.map { Diff(it["path"].str, it["added"].int ?: 0, it["removed"].int ?: 0) },
                 parent = j["parent"].string,
+                artifact = j["artifact"].string?.takeIf { it.isNotEmpty() },
             )
             "plan" -> Plan(j["entries"].array.map { PlanItem(it["content"].str, it["status"].str) })
             "notice" -> Notice(j["text"].str, j["error"].bool)
@@ -240,7 +247,26 @@ data class LiveSession(
     /** When the running turn started, by this phone's clock. */
     val turnStarted: Long? = null,
     val changes: Changes = Changes(),
+    /**
+     * The session's folder, as the inbox's `place`: what its artifacts are
+     * asked by. Empty until a `session` message says.
+     */
+    val place: String = "",
+    /** The computer has sent the session since it was opened here. */
+    val loaded: Boolean = false,
+    /** The computer does not know the session, such as one deleted since a notice came. */
+    val gone: Boolean = false,
 ) {
+    /**
+     * Whether [error] refuses this session before it came. Once it has come,
+     * a refusal is about something else, such as a prompt.
+     */
+    fun refuses(error: JsonElement): Boolean {
+        if (loaded || error["type"].str != "error") return false
+        val about = error["id"].string ?: return error["message"].str == GONE_MESSAGE
+        return about == id
+    }
+
     /**
      * A `session` message: its tail of entries and its state. Opened again
      * after a reconnect, the tail overlaps what is loaded, older ones included.
@@ -259,13 +285,15 @@ data class LiveSession(
             count = j["count"].int ?: (newFrom + newEntries.size),
             title = j["title"].string?.takeIf { it.isNotEmpty() } ?: title,
             agent = j["agent"].string ?: agent,
+            place = j["place"].string?.takeIf { it.isNotEmpty() } ?: place,
+            loaded = true,
         ).applyState(j, now)
     }
 
     /** An `entries` message: from `from` on changed, or older ones (`older`). */
     fun applyEntries(j: JsonElement): LiveSession {
         val (newFrom, newEntries) = page(from, entries, j)
-        return copy(from = newFrom, entries = newEntries, count = j["count"].int ?: count)
+        return copy(from = newFrom, entries = newEntries, count = j["count"].int ?: count, loaded = true)
     }
 
     /** A `state` message (and the same fields of a `session` one). */
@@ -285,6 +313,14 @@ data class LiveSession(
             turnStarted = j["elapsed_ms"].double?.let { now - it.toLong() },
             changes = Changes(c["files"].int ?: 0, c["added"].int ?: 0, c["removed"].int ?: 0),
         )
+    }
+
+    companion object {
+        /**
+         * What a computer says to an open of a session it does not have. The
+         * app says it with no id, so the words are all there is to go by.
+         */
+        const val GONE_MESSAGE = "that session is gone"
     }
 }
 
@@ -453,5 +489,50 @@ data class SubagentTranscript(
         if (j["id"].str != session || j["subagent"].str != id) return this
         val (newFrom, newEntries) = page(from, entries, j)
         return copy(from = newFrom, entries = newEntries, count = j["count"].int ?: count)
+    }
+}
+
+/**
+ * An `artifact_page` message: page `name` of `place`'s `artifacts/` folder as
+ * one self-contained HTML file, or why it could not be read.
+ */
+data class ArtifactPage(
+    val place: String,
+    val name: String,
+    val title: String,
+    /** Null when there is an [error]. */
+    val html: String?,
+    val error: String?,
+    /**
+     * The number of the ask it answers: an app that asked for the page again
+     * takes only the answer to its last ask.
+     */
+    val id: Int? = null,
+) {
+    companion object {
+        /** What a computer from before artifact pages makes the phone say. */
+        const val OLD_COMPUTER = "Update Arakun on the computer to open artifacts here."
+
+        /** Null without the name it was asked by: there is nowhere to show it. */
+        fun of(j: JsonElement): ArtifactPage? {
+            val name = j["name"].string?.takeIf { it.isNotEmpty() } ?: return null
+            val html = j["html"].string
+            val error = j["error"].string ?: if (html == null) "The computer sent no page." else null
+            return ArtifactPage(
+                place = j["place"].str,
+                name = name,
+                title = j["title"].string?.takeIf { it.isNotEmpty() } ?: name.removeSuffix(".html"),
+                html = if (error == null) html else null,
+                error = error,
+                id = j["id"].int,
+            )
+        }
+
+        /**
+         * An `error` message's text, when it says the computer does not know
+         * `artifact_page`: it is from before artifact pages.
+         */
+        fun isOldComputer(message: String?): Boolean =
+            message?.startsWith("bad message: unknown variant `artifact_page`") == true
     }
 }

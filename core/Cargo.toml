@@ -6,7 +6,7 @@
 [package]
 name = "arakun-core"
 # The app's version: `ARAKUN_VERSION` falls back to it (build.rs).
-version = "0.30.0"
+version = "0.36.0"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-only"
@@ -17,7 +17,7 @@ gpui_platform.workspace = true
 # the phone's page (phone/) and the app's assets (assets/), embedded in the binary
 rust-embed = "8"
 anyhow.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["jpeg", "gif", "webp"] }
 imagesize = "0.15"
 serde.workspace = true
 serde_json.workspace = true
@@ -56,12 +56,15 @@ qrcode.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
 # community widgets (src/widget): scripts in a sandbox, with f32 numbers
-rhai = { version = "1", features = ["f32_float"] }
+rhai.workspace = true
 # a widget's manifest, widget.toml, and the install settings in widgets.toml
 toml = "1.1"
 # Web Push to the phones (src/phone/push.rs): VAPID signing, ECDH and
 # aes128gcm with the ring rustls already pulls in
 ring.workspace = true
+intl_pluralrules = "7"
+unic-langid = "0.9"
+sys-locale = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

@@ -11,7 +11,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, AreaChart, ButtonKind, Series, Tone, Type, Typography as _};
 
 pub struct GalleryView {
@@ -878,7 +878,7 @@ impl Render for GalleryView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::text())
             .child(header)
             .child(

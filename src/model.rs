@@ -68,11 +68,13 @@ pub enum TabKind {
     /// What agents remember about the project and the user (`arakun mem`).
     Memory,
     /// The signed-in Cloudflare account: Workers, domains, activity.
+    #[cfg(feature = "cloudflare")]
     Cloudflare,
     /// arakun.dev's live visitors and waitlist (`site_view`).
     #[cfg(feature = "coderlabs")]
     Site,
     /// The PostHog project of the open project (`posthog_view`).
+    #[cfg(feature = "posthog")]
     PostHog,
     /// The Linear issues assigned to the user (`linear_view`).
     Linear,
@@ -81,11 +83,12 @@ pub enum TabKind {
     /// What agent sessions used: cost, tokens and credits over time.
     Usage,
     /// The design system's tokens and components (`gallery_view`).
+    #[cfg(feature = "gallery")]
     Gallery,
     /// The pages of the environment's `artifacts/` folder (`artifacts_view`).
     Artifacts,
     /// A design canvas's HTML frames rendered natively (`canvas_view`).
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     Canvas,
     /// MCP servers, plugins, skills and permissions of the agents (`extensions_view`).
     Marketplace,
@@ -94,13 +97,6 @@ pub enum TabKind {
     /// What the team hub holds, to read with time (`team_view`).
     #[cfg(feature = "team")]
     Team,
-}
-
-/// A mono: a canned prompt that starts a new session.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub struct Snippet {
-    pub name: String,
-    pub body: String,
 }
 
 /// A saved task of a project: a shell command run in a terminal, or a prompt
@@ -294,6 +290,9 @@ pub struct Session {
     pub task: Option<String>,
     /// The GitHub Actions run it was started to fix.
     pub ci_run: Option<u64>,
+    /// The pull request it opened, while arakun watches it for review
+    /// comments and failed checks to send back (`shell/pr_watch.rs`).
+    pub watch: Option<crate::github::pr::Watch>,
     /// The identifier of the Linear issue it was started for (`ENG-412`).
     /// Kept apart from the title, which the agent may replace.
     pub linear: Option<SharedString>,
@@ -346,6 +345,7 @@ impl Session {
             #[cfg(feature = "coderlabs")]
             task: None,
             ci_run: None,
+            watch: None,
             linear: None,
             cli_model: None,
             auto_allow: false,
@@ -799,6 +799,20 @@ impl TabStrip {
                 .iter()
                 .enumerate()
                 .any(|(i, t)| i != index && t.is_in(env))
+    }
+
+    /// Whether tab `id` is a pane of a split, the one on screen or one put
+    /// aside: closing it would change that split.
+    pub fn in_split(&self, id: u64) -> bool {
+        let on_screen = self
+            .split
+            .as_ref()
+            .is_some_and(|s| s.others.contains(&id) || self.active().is_some_and(|t| t.id == id));
+        on_screen
+            || self
+                .parked
+                .values()
+                .any(|(s, focus)| *focus == id || s.others.contains(&id))
     }
 
     /// The tab to show for the environment at `env`: the one it showed last,
@@ -1452,9 +1466,6 @@ pub struct Project {
     pub base: Option<String>,
     /// Scratch notes, shown by the Notes tab.
     pub notes: Vec<String>,
-    /// Canned prompts. Nothing shows them for now; they stay in the saved
-    /// state so they come back when the feature does.
-    pub monos: Vec<Snippet>,
     pub automations: Vec<Automation>,
     /// The order the user dragged its sessions into in the sidebar's tree
     /// (`tab_layout::Sort::Manual`), by id. A session not in it goes first.
@@ -2186,6 +2197,27 @@ mod tests {
         strip.bring_split(b, Some(ids[2]));
         assert_eq!(panes(&strip), (ids[0], ids[1]));
         assert_eq!(strip.tabs[strip.active_tab].id, ids[1]);
+    }
+
+    #[test]
+    fn a_tab_is_in_a_split_on_screen_or_put_aside() {
+        let mut strip = strip_of(&["a", "a", "b", "c"]);
+        let ids: Vec<u64> = strip.tabs.iter().map(|t| t.id).collect();
+        assert!(!ids.iter().any(|id| strip.in_split(*id)));
+        let split = |other| Split::pair(other, SplitDir::Right, true, 0.5);
+        // a1|a2 on screen, with a1 focused.
+        strip.split = Some(split(ids[1]));
+        strip.split_env = Some("a".into());
+        strip.active_tab = 0;
+        assert!(strip.in_split(ids[0]) && strip.in_split(ids[1]));
+        assert!(!strip.in_split(ids[2]));
+        // Put aside with `a` while `c` is on screen: its panes still count.
+        strip.split = None;
+        strip.split_env = None;
+        strip.parked.insert("a".into(), (split(ids[1]), ids[0]));
+        strip.active_tab = 3;
+        assert!(strip.in_split(ids[0]) && strip.in_split(ids[1]));
+        assert!(!strip.in_split(ids[2]) && !strip.in_split(ids[3]));
     }
 
     #[test]

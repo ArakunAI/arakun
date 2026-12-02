@@ -14,6 +14,7 @@ use std::sync::Arc;
 use gpui::{App, WeakEntity};
 
 use super::*;
+use crate::t;
 use crate::terminal::{RemoteOut, RemoteSink, Terminal};
 
 /// The messages about a terminal after its `term_open`.
@@ -109,10 +110,15 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<usize> {
         let remote = self.find_env(env_path)?.remote.clone()?;
-        let title = "Could not open a terminal";
         if self.connected(&remote.server).is_none() {
-            let body = format!("{} is not connected. Try again once it is.", remote.machine);
-            self.notify(crate::island::AlertKind::Warning, title, &body, None, cx);
+            let body = t!("servers-term-away", machine = &*remote.machine);
+            self.notify(
+                crate::island::AlertKind::Warning,
+                &t!("servers-term-failed"),
+                &body,
+                None,
+                cx,
+            );
             return None;
         }
         let link = self.servers.as_mut()?;
@@ -221,14 +227,13 @@ impl Shell {
         }
         if refused || failed {
             let body = if refused {
-                "This server cannot open terminals yet. Update arakun-server on it and try again."
-                    .to_string()
+                t!("servers-term-too-old").to_string()
             } else {
                 text(msg, "message")
             };
             self.notify(
                 crate::island::AlertKind::Failure,
-                "Could not open a terminal",
+                &t!("servers-term-failed"),
                 &body,
                 None,
                 cx,
@@ -283,8 +288,8 @@ impl Shell {
     pub(super) fn server_term_lost(&mut self, msg: &Value, cx: &mut Context<Self>) {
         self.notify(
             crate::island::AlertKind::Warning,
-            "Could not open a terminal",
-            "The connection to the server dropped first. Try again once it is back.",
+            &t!("servers-term-failed"),
+            &t!("servers-term-lost"),
             None,
             cx,
         );

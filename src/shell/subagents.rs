@@ -4,6 +4,8 @@
 
 use super::*;
 use crate::agent::{SubagentState, Thread, ThreadView, ThreadViewEvent};
+use crate::l10n::Text;
+use crate::t;
 use crate::ui::{Tone, Type, Typography as _};
 
 /// The pull request a session is connected to, as the panel shows it.
@@ -15,8 +17,8 @@ struct PrCard {
     repo: String,
     title: Option<String>,
     /// Draft, Open, Merged or Closed; None when nothing read says.
-    state: Option<(&'static str, Tone)>,
-    review: Option<(&'static str, Tone)>,
+    state: Option<(Text, Tone)>,
+    review: Option<(Text, Tone)>,
     conflicts: bool,
     /// The checks on its branch, and the run that speaks for them.
     checks: Option<(ci::State, u64)>,
@@ -63,21 +65,24 @@ fn pr_card(
     // Merged is final: an open entry left in an older list read is stale.
     let open = open.filter(|_| !read.is_some_and(|p| p.state == "MERGED"));
     let state = match (open, read) {
-        (Some(p), _) if p.is_draft => Some(("Draft", Tone::Neutral)),
-        (Some(_), _) => Some(("Open", Tone::Success)),
+        (Some(p), _) if p.is_draft => Some((DRAFT, Tone::Neutral)),
+        (Some(_), _) => Some((OPEN, Tone::Success)),
         (None, Some(p)) => match p.state.as_str() {
-            "MERGED" => Some(("Merged", Tone::Accent)),
-            "CLOSED" => Some(("Closed", Tone::Danger)),
-            "OPEN" if p.is_draft => Some(("Draft", Tone::Neutral)),
-            "OPEN" => Some(("Open", Tone::Success)),
+            "MERGED" => Some((MERGED, Tone::Accent)),
+            "CLOSED" => Some((Text::Key("subagents-pr-closed"), Tone::Danger)),
+            "OPEN" if p.is_draft => Some((DRAFT, Tone::Neutral)),
+            "OPEN" => Some((OPEN, Tone::Success)),
             _ => None,
         },
         (None, None) => None,
     };
     let review = open.and_then(|p| match p.review() {
-        ci::Review::Approved => Some(("Approved", Tone::Success)),
-        ci::Review::ChangesRequested => Some(("Changes requested", Tone::Warning)),
-        ci::Review::Required => Some(("Review required", Tone::Neutral)),
+        ci::Review::Approved => Some((APPROVED, Tone::Success)),
+        ci::Review::ChangesRequested => Some((
+            Text::Key("subagents-review-changes-requested"),
+            Tone::Warning,
+        )),
+        ci::Review::Required => Some((Text::Key("subagents-review-required"), Tone::Neutral)),
         ci::Review::Draft | ci::Review::None => None,
     });
     // Its own branch when it is open; the environment's when that is the one read.
@@ -99,12 +104,19 @@ fn pr_card(
     })
 }
 
+const DRAFT: Text = Text::Key("subagents-pr-draft");
+const OPEN: Text = Text::Key("subagents-pr-open");
+const MERGED: Text = Text::Key("subagents-pr-merged");
+const APPROVED: Text = Text::Key("subagents-review-approved");
+
 /// The checks' state as the panel words it; None for a state that says nothing.
-fn checks_label(state: ci::State) -> Option<(&'static str, Tone)> {
+fn checks_label(state: ci::State) -> Option<(SharedString, Tone)> {
     match state {
-        ci::State::Passed => Some(("Checks passed", Tone::Success)),
-        ci::State::Failed => Some(("Checks failed", Tone::Danger)),
-        ci::State::Running | ci::State::Queued => Some(("Checks running", Tone::Info)),
+        ci::State::Passed => Some((t!("subagents-checks-passed"), Tone::Success)),
+        ci::State::Failed => Some((t!("subagents-checks-failed"), Tone::Danger)),
+        ci::State::Running | ci::State::Queued => {
+            Some((t!("subagents-checks-running"), Tone::Info))
+        }
         ci::State::Cancelled | ci::State::Skipped => None,
     }
 }
@@ -159,7 +171,7 @@ fn fmt_secs(secs: u64) -> String {
 }
 
 /// A group's eyebrow in the panel, with how many it holds.
-fn section_title(title: &'static str, count: Option<usize>) -> gpui::Div {
+fn section_title(title: SharedString, count: Option<usize>) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -425,7 +437,7 @@ impl Shell {
                 .border_b_1()
                 .border_color(theme::border_subtle())
                 .child(
-                    icon_button("subagent-back", "arrow-left01", 14., "Back to the session")
+                    icon_button("subagent-back", "arrow-left01", 14., t!("subagents-back"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.subagents.view = None;
                             cx.notify();
@@ -449,8 +461,8 @@ impl Shell {
                 .into_any_element(),
             (None, None) => ui::empty_state(
                 "bot",
-                "No session",
-                "Open a session to see its pull request and the subagents it runs.",
+                &t!("subagents-no-session"),
+                &t!("subagents-no-session-body"),
                 None,
             )
             .into_any_element(),
@@ -481,8 +493,8 @@ impl Shell {
                 if rows.is_empty() && pr.is_none() {
                     ui::empty_state(
                         "bot",
-                        "Nothing connected yet",
-                        "When the session opens or pushes to a pull request, or hands work to a subagent, it shows here while you go on.",
+                        &t!("subagents-empty"),
+                        &t!("subagents-empty-body"),
                         None,
                     )
                     .into_any_element()
@@ -499,17 +511,16 @@ impl Shell {
                         .p(crate::ui::sp(6.))
                         .overflow_y_scroll()
                         .when_some(pr, |d, pr| {
-                            d.child(section_title("Pull request", None))
-                                .child(self.pr_section(pr, cx))
+                            d.child(section_title(t!("subagents-pull-request"), None))
+                                .child(self.pr_section(pr, session.as_ref(), cx))
                         })
-                        .child(section_title("Subagents", (count > 0).then_some(count)))
+                        .child(section_title(
+                            t!("subagents-title"),
+                            (count > 0).then_some(count),
+                        ))
                         .when(rows.is_empty(), |d| {
                             d.child(div().px(crate::ui::sp(8.)).py(crate::ui::sp(4.)).child(
-                                ui::text(
-                                    Type::Caption,
-                                    theme::text_subtle(),
-                                    "None yet. Work the agent hands off shows here.",
-                                ),
+                                ui::text(Type::Caption, theme::text_subtle(), t!("subagents-none")),
                             ))
                         })
                         .children(
@@ -546,7 +557,19 @@ impl Shell {
         pr_card(link.as_deref(), &env.branch, repo, env.pr.as_ref())
     }
 
-    fn pr_section(&self, pr: PrCard, cx: &mut Context<Self>) -> AnyElement {
+    fn pr_section(
+        &self,
+        pr: PrCard,
+        session: Option<&SharedString>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let env_path = self.env().path.clone();
+        // Whether the session watches this pull request (it may watch
+        // another one); None when it can't watch (on a server).
+        let watching = session.and_then(|id| {
+            let watched = self.watching(&env_path, id)?;
+            Some((id.clone(), watched.as_deref() == Some(pr.url.as_str())))
+        });
         let PrCard {
             number,
             url,
@@ -560,6 +583,7 @@ impl Shell {
         let failed_run = checks.and_then(|(s, id)| (s == ci::State::Failed).then_some(id));
         let checks = checks.and_then(|(s, _)| checks_label(s));
         let open = url.clone();
+        let watch_url = url.clone();
         div()
             .id("session-pr")
             .flex()
@@ -570,7 +594,7 @@ impl Shell {
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
             .hover(|d| d.bg(theme::fill_hover()))
-            .tooltip(ui::tip("Open the pull request"))
+            .tooltip(ui::tip_text(t!("subagents-open-pr")))
             .child(
                 div()
                     .flex()
@@ -615,7 +639,7 @@ impl Shell {
                                 // A red build opens its run, not the pull request.
                                 Some(id) => div()
                                     .id("session-pr-checks")
-                                    .tooltip(ui::tip("Open the failed run"))
+                                    .tooltip(ui::tip_text(t!("subagents-open-failed-run")))
                                     .child(ui::badge(label, tone))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         cx.stop_propagation();
@@ -626,7 +650,35 @@ impl Shell {
                             })
                         })
                         .when_some(review, |d, (label, tone)| d.child(ui::badge(label, tone)))
-                        .when(conflicts, |d| d.child(ui::badge("Conflicts", Tone::Danger))),
+                        .when(conflicts, |d| {
+                            d.child(ui::badge(t!("subagents-conflicts"), Tone::Danger))
+                        }),
+                )
+            })
+            .when_some(watching, |d, (id, on)| {
+                let tip = if on {
+                    t!("subagents-watching-tip")
+                } else {
+                    t!("subagents-watch-tip")
+                };
+                d.child(
+                    div().flex().child(
+                        ui::chip(
+                            "session-pr-watch",
+                            if on {
+                                t!("subagents-watching")
+                            } else {
+                                t!("subagents-watch")
+                            },
+                            on,
+                        )
+                        .tooltip(ui::tip_text(tip))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            let url = (!on).then(|| watch_url.clone());
+                            this.set_watch(&env_path, &id, url, cx);
+                        })),
+                    ),
                 )
             })
             // Through the shell, as a chat link: the GitHub tab when it has the
@@ -779,8 +831,8 @@ mod tests {
         let card = pr_card(Some(URL), "main", Some(&repo), None).unwrap();
         assert_eq!(card.number, 12);
         assert_eq!(card.title.as_deref(), Some("Pull request 12"));
-        assert_eq!(card.state, Some(("Open", Tone::Success)));
-        assert_eq!(card.review, Some(("Approved", Tone::Success)));
+        assert_eq!(card.state, Some((OPEN, Tone::Success)));
+        assert_eq!(card.review, Some((APPROVED, Tone::Success)));
         assert!(card.conflicts);
         assert_eq!(card.checks, Some((ci::State::Failed, 7)));
     }
@@ -792,7 +844,7 @@ mod tests {
         let card = pr_card(None, "feat", Some(&repo), None).unwrap();
         assert_eq!(
             (card.number, card.state),
-            (12, Some(("Draft", Tone::Neutral)))
+            (12, Some((DRAFT, Tone::Neutral)))
         );
         assert_eq!(pr_card(None, "other", Some(&repo), None), None);
         assert_eq!(pr_card(None, "feat", None, None), None);
@@ -807,10 +859,7 @@ mod tests {
             is_draft: false,
         };
         let card = pr_card(None, "feat", None, Some(&read)).unwrap();
-        assert_eq!(
-            (card.number, card.state),
-            (12, Some(("Open", Tone::Success)))
-        );
+        assert_eq!((card.number, card.state), (12, Some((OPEN, Tone::Success))));
         read.state = "MERGED".into();
         assert_eq!(pr_card(None, "feat", None, Some(&read)), None);
         read.state = "CLOSED".into();
@@ -828,7 +877,7 @@ mod tests {
             is_draft: false,
         };
         let card = pr_card(Some(URL), "feat", Some(&repo), Some(&merged)).unwrap();
-        assert_eq!(card.state, Some(("Merged", Tone::Accent)));
+        assert_eq!(card.state, Some((MERGED, Tone::Accent)));
         assert_eq!(card.title.as_deref(), Some("Pull request 12"));
         assert_eq!((card.review, card.conflicts), (None, false));
     }
@@ -842,7 +891,7 @@ mod tests {
             is_draft: false,
         };
         let card = pr_card(Some(URL), "feat", None, Some(&merged)).unwrap();
-        assert_eq!(card.state, Some(("Merged", Tone::Accent)));
+        assert_eq!(card.state, Some((MERGED, Tone::Accent)));
         assert_eq!((card.title, card.review, card.checks), (None, None, None));
         assert_eq!(card.repo, "acme/app");
     }

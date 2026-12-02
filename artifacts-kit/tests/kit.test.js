@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Clock } from "../src/clock.js";
-import { startLook, variables } from "../src/looks.js";
+import { defineLook, isBuiltIn, LOOKS, makeLook, seriesFor, startLook, variables } from "../src/looks.js";
 import { along, centered, clamp, ease, keyed, lerp, progress } from "../src/motion.js";
 import { bodyTones, custom, fill, mix, parseHex, solidTones, stroke, toHex } from "../src/palette.js";
 import { ISO, fit, lens, makeView, mapping, projRest, zoomAbout } from "../src/scene/camera.js";
@@ -145,6 +145,57 @@ test("a look is CSS variables", () => {
   assert.equal(v["--accent"], "#1daf9c");
   assert.match(v["--mute"], /^#[0-9a-f]{6}$/);
   assert.equal(variables("arakun")["--ground"], "#10121c");
+});
+
+test("every built-in look is whole and has a name of its own", () => {
+  const names = Object.keys(LOOKS).filter(isBuiltIn);
+  assert.ok(names.length >= 8);
+  assert.equal(new Set(names.map((n) => LOOKS[n].label)).size, names.length);
+  for (const n of names) {
+    const l = LOOKS[n];
+    for (const key of ["ink", "ground", "accent"]) assert.match(l[key], /^#[0-9a-f]{6}$/, `${n}.${key}`);
+    assert.equal(typeof l.dark, "boolean");
+    assert.equal(new Set([l.accent, ...l.series]).size, 6, `${n} repeats a chart color`);
+  }
+});
+
+test("a look made from colors: checked, lower case, dark from its ground", () => {
+  const night = makeLook({ ink: "#EEEEEE", ground: "#202020", accent: "#ff8800" }, "Night");
+  assert.deepEqual([night.ink, night.ground, night.dark, night.label], ["#eeeeee", "#202020", true, "Night"]);
+  assert.equal(night.series.length, 5);
+  assert.equal(makeLook({ ink: "#222222", ground: "#f0f0f0", accent: "#0055ff" }).dark, false);
+  assert.equal(makeLook({ ink: "#222222", ground: "#f0f0f0", accent: "#0055ff", dark: true }).dark, true);
+  assert.throws(() => makeLook({ ink: "#222222", ground: "#f0f0f0" }), /accent/);
+  assert.throws(() => makeLook({ ink: "red", ground: "#f0f0f0", accent: "#000000" }), /not a color/);
+  assert.throws(() => makeLook({ ink: "#000000", ground: "#ffffff", accent: "#000000", series: ["#ff0000"] }), /series/);
+});
+
+test("a custom look's chart colors leave out the one nearest its accent", () => {
+  const pink = seriesFor("#ff5fa2", true);
+  assert.equal(pink.length, 5);
+  assert.ok(!pink.includes("#d55181"));
+  assert.ok(!seriesFor("#2f6fd0", true).includes("#256abf"));
+  assert.ok(!seriesFor("#f07030", false).includes("#eb6834"));
+  assert.deepEqual(makeLook({ ink: "#f3e9ff", ground: "#2b1d3a", accent: "#ff5fa2" }).series, pink);
+});
+
+test("text on a custom accent is whichever of black and white reads better", () => {
+  assert.equal(makeLook({ ink: "#000000", ground: "#ffffff", accent: "#ffee00" }).onAccent, "#151515");
+  assert.equal(makeLook({ ink: "#000000", ground: "#ffffff", accent: "#1a237e" }).onAccent, "#ffffff");
+  // The built-in looks keep theirs.
+  assert.equal(variables("paper")["--on-accent"], "#ffffff");
+  assert.equal(variables("arakun")["--on-accent"], "#151515");
+});
+
+test("a page can define looks, but not replace a built-in one", () => {
+  assert.equal(defineLook("brand-blue", { ink: "#101820", ground: "#f5f8fc", accent: "#0b5fff" }), "brand-blue");
+  assert.equal(LOOKS["brand-blue"].label, "Brand blue");
+  assert.equal(variables("brand-blue")["--accent"], "#0b5fff");
+  assert.equal(startLook({ search: "?look=brand-blue" }), "brand-blue");
+  assert.throws(() => defineLook("paper", { ink: "#000000", ground: "#ffffff", accent: "#ff0000" }), /built-in/);
+  assert.throws(() => defineLook("custom", { ink: "#000000", ground: "#ffffff", accent: "#ff0000" }), /reader/);
+  assert.throws(() => defineLook("Not OK", { ink: "#000000", ground: "#ffffff", accent: "#ff0000" }), /name/);
+  delete LOOKS["brand-blue"];
 });
 
 // ---- the clocks ----------------------------------------------------------------------

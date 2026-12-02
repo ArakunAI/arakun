@@ -17,6 +17,7 @@ use super::{
 use crate::ci::{self, Annotation, Detail, Job, Level, LineKind, LogLine, Run, State};
 use crate::model::{self, Status};
 use crate::runs_view::LinkedSession;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, icon};
 
@@ -61,7 +62,7 @@ impl RunsView {
                                     .child(ui::spinner(18., theme::mix(0.4)))
                                     .into_any_element(),
                                 Some(DetailState::Failed(e)) => {
-                                    empty("alert-circle", "Couldn't read this run", e.as_ref())
+                                    empty("alert-circle", &t!("runs-detail-failed"), e.as_ref())
                                 }
                                 Some(DetailState::Ready(d)) => match self.page {
                                     Page::Steps => self.render_steps(run, &d, cx),
@@ -106,7 +107,7 @@ impl RunsView {
                     .text_color(theme::text_subtle())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::content()))
-                    .child("Runs")
+                    .child(t!("runs-detail-crumb"))
                     .on_click(cx.listener(|this, _, _, cx| this.select(None, cx))),
             )
             .child(icon("arrow-right01", 12.).text_color(theme::text_faint()))
@@ -117,6 +118,7 @@ impl RunsView {
             )
             .child(div().flex_1())
             .child(
+                // l10n: a product's name.
                 header_button("run-github", "link-square02", "GitHub", None)
                     .on_click(move |_, _, cx| cx.open_url(&url)),
             )
@@ -131,23 +133,28 @@ impl RunsView {
                     .text_color(theme::text_subtle())
                     .child(ui::spinner(13., theme::mix(0.5)))
                     .child(if state.done() {
-                        "Starting…"
+                        t!("runs-detail-starting")
                     } else {
-                        "Cancelling…"
+                        t!("runs-detail-cancelling")
                     })
                     .into_any_element()
             } else if !state.done() {
-                header_button("run-cancel", "cancel-circle", "Cancel", None)
-                    .on_click(cx.listener(|this, _, _, cx| this.act(true, cx)))
-                    .into_any_element()
+                header_button(
+                    "run-cancel",
+                    "cancel-circle",
+                    t!("runs-detail-cancel"),
+                    None,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.act(true, cx)))
+                .into_any_element()
             } else {
                 header_button(
                     "run-rerun",
                     "refresh01",
                     if state == State::Failed {
-                        "Re-run failed"
+                        t!("runs-detail-rerun-failed")
                     } else {
-                        "Re-run"
+                        t!("runs-detail-rerun")
                     },
                     Some("R"),
                 )
@@ -159,7 +166,7 @@ impl RunsView {
                     header_button(
                         "run-send-fix",
                         "message01",
-                        format!("Send to “{}”", s.title),
+                        t!("runs-detail-send-to", title = &*s.title),
                         None,
                     )
                     .on_click(cx.listener(move |_, _, _, cx| {
@@ -174,19 +181,21 @@ impl RunsView {
             })
             .when(state == State::Failed, |d| {
                 d.child(match fix {
-                    Some(s) => header_button("run-open-fix", "sparkles", "Open fix session", None)
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(RunsEvent::OpenSession {
-                                project: s.project,
-                                env: s.env,
-                                id: s.id.clone(),
-                            })
-                        }))
-                        .into_any_element(),
+                    Some(s) => {
+                        header_button("run-open-fix", "sparkles", t!("runs-detail-open-fix"), None)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(RunsEvent::OpenSession {
+                                    project: s.project,
+                                    env: s.env,
+                                    id: s.id.clone(),
+                                })
+                            }))
+                            .into_any_element()
+                    }
                     None => ui::button_with(
                         "run-fix",
                         Some("sparkles"),
-                        "Fix with Droid",
+                        t!("runs-fix-with-droid"),
                         ui::ButtonKind::Primary,
                         true,
                     )
@@ -238,14 +247,14 @@ impl RunsView {
             (State::Failed, Some(step), Some(job)) => {
                 summary = summary
                     .child(mono_chip(step.title().to_string()))
-                    .child(word(" failed in the ".into()))
+                    .child(word(format!(" {} ", t!("runs-detail-failed-in"))))
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text_muted())
                             .child(job.name.clone()),
                     )
-                    .child(word(" job.".into()));
+                    .child(word(format!(" {}", t!("runs-detail-job-end"))));
                 let code: Vec<&Annotation> = detail
                     .map(|d| {
                         d.annotations
@@ -258,31 +267,44 @@ impl RunsView {
                     let n = code.len();
                     summary = summary
                         .child(word(format!(
-                            " {n} error{} in ",
-                            if n == 1 { "" } else { "s" }
+                            " {} ",
+                            t!("runs-detail-errors-in", count = n)
                         )))
                         .child(mono_chip(first.path.clone()))
                         .when(code.iter().any(|a| a.path != first.path), |d| {
-                            d.child(word(" and more".into()))
+                            d.child(word(format!(" {}", t!("runs-detail-and-more"))))
                         });
                 }
             }
-            (State::Failed, ..) => summary = summary.child(word("This run failed.".into())),
-            (State::Passed, ..) => summary = summary.child(word("Every job passed.".into())),
-            (State::Running, ..) => summary = summary.child(word("Running now.".into())),
-            (State::Queued, ..) => summary = summary.child(word("Waiting for a runner.".into())),
-            (State::Cancelled, ..) => {
-                summary = summary.child(word("This run was cancelled.".into()))
+            (State::Failed, ..) => {
+                summary = summary.child(word(t!("runs-detail-run-failed").into()))
             }
-            (State::Skipped, ..) => summary = summary.child(word("Nothing ran.".into())),
+            (State::Passed, ..) => {
+                summary = summary.child(word(t!("runs-detail-run-passed").into()))
+            }
+            (State::Running, ..) => {
+                summary = summary.child(word(t!("runs-detail-run-running").into()))
+            }
+            (State::Queued, ..) => {
+                summary = summary.child(word(t!("runs-detail-run-queued").into()))
+            }
+            (State::Cancelled, ..) => {
+                summary = summary.child(word(t!("runs-detail-run-cancelled").into()))
+            }
+            (State::Skipped, ..) => {
+                summary = summary.child(word(t!("runs-detail-run-skipped").into()))
+            }
         }
         if let Some(p) = &prev {
             let text = match (state, p.state()) {
-                (State::Failed, State::Passed) => {
-                    format!(" The previous run on {} passed.", run.head_branch)
+                (State::Failed, State::Passed) => format!(
+                    " {}",
+                    t!("runs-detail-prev-passed", branch = &run.head_branch)
+                ),
+                (State::Failed, State::Failed) => format!(" {}", t!("runs-detail-prev-failed")),
+                (State::Passed, State::Failed) => {
+                    format!(" {}", t!("runs-detail-fixed-since", number = p.number))
                 }
-                (State::Failed, State::Failed) => " The previous run failed too.".to_string(),
-                (State::Passed, State::Failed) => format!(" Fixed since #{}.", p.number),
                 _ => String::new(),
             };
             if !text.is_empty() {
@@ -291,9 +313,10 @@ impl RunsView {
         }
 
         let regression = match (state, &prev) {
-            (State::Failed, Some(p)) if p.state() == State::Passed => {
-                Some((true, format!("Yes · after #{}", p.number)))
-            }
+            (State::Failed, Some(p)) if p.state() == State::Passed => Some((
+                true,
+                t!("runs-detail-regression-yes", number = p.number).to_string(),
+            )),
             (State::Failed, Some(_)) => {
                 let since = repo.map_or(run.number, |r| {
                     let mut first = run.number;
@@ -307,7 +330,10 @@ impl RunsView {
                     }
                     first
                 });
-                Some((false, format!("No · failing since #{since}")))
+                Some((
+                    false,
+                    t!("runs-detail-regression-no", number = since).to_string(),
+                ))
             }
             _ => None,
         };
@@ -316,7 +342,7 @@ impl RunsView {
             .map(|j| j.labels.join(", "));
         let commit = detail.and_then(|d| d.commit.clone());
 
-        let kv = |label: &str, value: AnyElement| {
+        let kv = |label: SharedString, value: AnyElement| {
             div()
                 .flex()
                 .items_center()
@@ -326,7 +352,7 @@ impl RunsView {
                         .w(px(84.))
                         .flex_none()
                         .text_color(theme::text_subtle())
-                        .child(label.to_string()),
+                        .child(label),
                 )
                 .child(
                     div()
@@ -357,7 +383,7 @@ impl RunsView {
             .border_b_1()
             .border_color(theme::stroke())
             .child(kv(
-                "Status",
+                t!("runs-detail-status"),
                 div()
                     .flex()
                     .items_center()
@@ -368,16 +394,20 @@ impl RunsView {
                         d.child(
                             div()
                                 .text_color(theme::text_subtle())
-                                .child(format!("· attempt {}", run.attempt)),
+                                .child(t!("runs-detail-attempt", attempt = run.attempt)),
                         )
                     })
                     .when(run.passed_on_retry(), |d| {
-                        d.child(div().text_color(hex(AMBER)).child("· flaky"))
+                        d.child(div().text_color(hex(AMBER)).child(t!("runs-detail-flaky")))
                     })
                     .into_any_element(),
             ))
             .child(kv(
-                if run.is_deploy() { "Tag" } else { "Branch" },
+                if run.is_deploy() {
+                    t!("runs-detail-tag")
+                } else {
+                    t!("runs-detail-branch")
+                },
                 with_icon(
                     if run.is_deploy() {
                         "tag01"
@@ -389,7 +419,7 @@ impl RunsView {
                 ),
             ))
             .child(kv(
-                "Commit",
+                t!("runs-detail-commit"),
                 div()
                     .flex()
                     .items_center()
@@ -420,7 +450,7 @@ impl RunsView {
                     .into_any_element(),
             ))
             .child(kv(
-                "Trigger",
+                t!("runs-detail-trigger"),
                 with_icon(
                     "flash",
                     hex(AMBER),
@@ -432,16 +462,19 @@ impl RunsView {
             ))
             .when_some(run.duration(), |d, s| {
                 d.child(kv(
-                    "Duration",
+                    t!("runs-detail-duration"),
                     with_icon("clock01", theme::mix(0.5), ci::duration_label(s)),
                 ))
             })
             .when_some(runner, |d, r| {
-                d.child(kv("Runner", with_icon("computer", theme::mix(0.5), r)))
+                d.child(kv(
+                    t!("runs-detail-runner"),
+                    with_icon("computer", theme::mix(0.5), r),
+                ))
             })
             .when_some(regression, |d, (yes, text)| {
                 d.child(kv(
-                    "Regression",
+                    t!("runs-detail-regression"),
                     with_icon(
                         "rotate-ccw",
                         if yes { hex(RED) } else { theme::mix(0.5) },
@@ -464,7 +497,7 @@ impl RunsView {
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
                 .child(div().size(px(6.)).rounded_full().bg(hex(GREEN)))
-                .child(format!("Since #{} passed", g.number))
+                .child(t!("runs-detail-since-green", number = g.number))
                 .on_click(cx.listener(move |this, _, _, cx| this.select(Some(gid), cx)));
             let body: AnyElement = if g.commits.is_empty() && !g.partial {
                 div()
@@ -472,10 +505,7 @@ impl RunsView {
                     .text_size(px(ui::TEXT_SM))
                     .line_height(px(19.))
                     .text_color(theme::text_muted())
-                    .child(format!(
-                        "The same commit passed in #{}. Nothing changed, so this failure is likely flaky; re-run it.",
-                        g.number
-                    ))
+                    .child(t!("runs-detail-same-commit", number = g.number))
                     .into_any_element()
             } else {
                 let n = g.commits.len();
@@ -498,7 +528,14 @@ impl RunsView {
                                     .text_color(theme::text_subtle())
                                     .child(sha.get(..7).unwrap_or(sha).to_string()),
                             )
-                            .child(div().flex_1().min_w_0().truncate().text_color(theme::text_muted()).child(title.clone()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(theme::text_muted())
+                                    .child(title.clone()),
+                            )
                     }))
                     .when(n > 8 || g.partial, |d| {
                         d.child(
@@ -508,9 +545,11 @@ impl RunsView {
                                 .text_size(px(ui::TEXT_XS))
                                 .text_color(theme::text_faint())
                                 .child(if g.partial && n == 0 {
-                                    "Those commits aren't in the local clone; fetch to see them.".to_string()
+                                    t!("runs-detail-not-fetched")
+                                } else if g.partial {
+                                    t!("runs-detail-more-plus", count = n.saturating_sub(8))
                                 } else {
-                                    format!("{}{} more", n.saturating_sub(8), if g.partial { "+" } else { "" })
+                                    t!("runs-detail-more", count = n.saturating_sub(8))
                                 }),
                         )
                     })
@@ -535,15 +574,18 @@ impl RunsView {
             let here = durations.iter().position(|(id, ..)| *id == run.id);
             let label = match (run.duration(), here) {
                 (Some(d), Some(_)) if avg > 0 && d > avg * 13 / 10 => (
-                    format!("{}% slower than usual", (d * 100 / avg).saturating_sub(100)),
+                    t!(
+                        "runs-detail-slower",
+                        percent = (d * 100 / avg).saturating_sub(100)
+                    ),
                     hex(AMBER),
                 ),
                 (Some(d), Some(_)) if avg > 0 && d * 10 < avg * 8 => (
-                    format!("{}% faster than usual", 100 - d * 100 / avg),
+                    t!("runs-detail-faster", percent = 100 - d * 100 / avg),
                     hex(GREEN),
                 ),
                 _ => (
-                    format!("usually {}", ci::duration_label(avg)),
+                    t!("runs-detail-usually", duration = ci::duration_label(avg)),
                     theme::mix(0.45),
                 ),
             };
@@ -564,7 +606,7 @@ impl RunsView {
                             div()
                                 .flex_1()
                                 .text_color(theme::text_subtle())
-                                .child(format!("Duration · last {} runs", durations.len())),
+                                .child(t!("runs-detail-duration-trend", count = durations.len())),
                         )
                         .child(div().text_color(label.1).child(label.0)),
                 )
@@ -596,9 +638,9 @@ impl RunsView {
                     .text_size(px(ui::TEXT_XS))
                     .text_color(theme::text_subtle())
                     .child(if run.is_deploy() {
-                        "Deploys"
+                        t!("runs-detail-deploys")
                     } else {
-                        "This branch"
+                        t!("runs-detail-this-branch")
                     }),
             )
             .children(history.into_iter().enumerate().map(|(i, r)| {
@@ -722,10 +764,18 @@ impl RunsView {
             )
         });
         let pages = [
-            (Page::Steps, "Steps", None),
-            (Page::Logs, "Logs", None),
-            (Page::Annotations, "Annotations", Some(annotations)),
-            (Page::Artifacts, "Artifacts", Some(artifacts)),
+            (Page::Steps, t!("runs-detail-page-steps"), None),
+            (Page::Logs, t!("runs-detail-page-logs"), None),
+            (
+                Page::Annotations,
+                t!("runs-detail-page-annotations"),
+                Some(annotations),
+            ),
+            (
+                Page::Artifacts,
+                t!("runs-detail-page-artifacts"),
+                Some(artifacts),
+            ),
         ];
         let failing = run.state() == State::Failed;
         div()
@@ -794,7 +844,7 @@ impl RunsView {
                     div()
                         .text_size(px(ui::TEXT_XS))
                         .text_color(theme::text_faint())
-                        .child(format!("{done} of {total} steps passed")),
+                        .child(t!("runs-detail-steps-passed", done = done, total = total)),
                 )
             })
     }
@@ -810,7 +860,7 @@ impl RunsView {
             let job_id = job.id;
             if !open {
                 let label = match (js, &dur) {
-                    (State::Passed, Some(t)) => format!("Job passed · {t}"),
+                    (State::Passed, Some(t)) => t!("runs-detail-job-passed", time = t).to_string(),
                     (s, Some(t)) => format!("{} · {t}", s.label()),
                     (s, None) => s.label().to_string(),
                 };
@@ -832,7 +882,10 @@ impl RunsView {
                                             div()
                                                 .text_size(px(ui::TEXT_XS))
                                                 .text_color(theme::text_faint())
-                                                .child(format!("{} steps", job.steps.len())),
+                                                .child(t!(
+                                                    "runs-detail-steps",
+                                                    count = job.steps.len()
+                                                )),
                                         )
                                     }),
                             )
@@ -855,11 +908,7 @@ impl RunsView {
                             hex(GREEN),
                             div()
                                 .child(item_label(
-                                    format!(
-                                        "{} · {n} step{} passed",
-                                        job.name,
-                                        if *n == 1 { "" } else { "s" }
-                                    ),
+                                    t!("runs-detail-job-steps-passed", job = &job.name, count = *n),
                                     theme::mix(0.45),
                                 ))
                                 .into_any_element(),
@@ -888,10 +937,7 @@ impl RunsView {
                             theme::mix(0.25),
                             div()
                                 .child(item_label(
-                                    format!(
-                                        "{rest} later step{} skipped",
-                                        if rest == 1 { "" } else { "s" }
-                                    ),
+                                    t!("runs-detail-steps-skipped", count = rest),
                                     theme::mix(0.35),
                                 ))
                                 .into_any_element(),
@@ -902,10 +948,15 @@ impl RunsView {
                 }
                 let time = step.duration().map(ci::clock);
                 let label = match ss {
-                    State::Failed => format!("Step {} failed", step.number),
-                    State::Running => format!("{} · Step {} · running", job.name, step.number),
-                    _ => format!("{} · Step {}", job.name, step.number),
-                };
+                    State::Failed => t!("runs-detail-step-failed", number = step.number),
+                    State::Running => t!(
+                        "runs-detail-step-running",
+                        job = &job.name,
+                        number = step.number
+                    ),
+                    _ => t!("runs-detail-step", job = &job.name, number = step.number),
+                }
+                .to_string();
                 let label = match &time {
                     Some(t) if ss != State::Running => format!("{label} · {t}"),
                     _ => label,
@@ -955,7 +1006,7 @@ impl RunsView {
                         .text_color(theme::text_faint())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
-                        .child(format!("Fold {}", job.name))
+                        .child(t!("runs-detail-fold", job = &job.name))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.expanded.remove(&job_id);
                             cx.notify();
@@ -972,7 +1023,7 @@ impl RunsView {
                         .text_color(theme::text_faint())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
-                        .child(format!("Show every step of {}", job.name))
+                        .child(t!("runs-detail-unfold", job = &job.name))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.expanded.insert(job_id);
                             cx.notify();
@@ -989,8 +1040,8 @@ impl RunsView {
         if items.is_empty() {
             return empty(
                 "activity01",
-                "No jobs yet",
-                "GitHub hasn't started this run's jobs.",
+                &t!("runs-detail-no-jobs"),
+                &t!("runs-detail-no-jobs-body"),
             );
         }
         div()
@@ -1016,30 +1067,30 @@ impl RunsView {
         let (color, label, line) = match s.status {
             Status::Working => (
                 hex(AMBER),
-                "Fix started",
-                format!("{} is fixing it", s.agent.label()),
+                t!("runs-fix-started"),
+                t!("runs-fix-started-body", agent = s.agent.label()),
             ),
             Status::NeedsInput => (
                 hex(AMBER),
-                "Fix waiting",
-                format!("{} needs your input", s.agent.label()),
+                t!("runs-fix-waiting"),
+                t!("runs-fix-waiting-body", agent = s.agent.label()),
             ),
             Status::Error => (
                 hex(RED),
-                "Fix stopped",
-                "The session stopped with an error".to_string(),
+                t!("runs-fix-stopped"),
+                t!("runs-fix-stopped-body"),
             ),
             Status::Idle => (
                 hex(GREEN),
-                "Fix ready",
-                format!("{} finished; review the changes", s.agent.label()),
+                t!("runs-fix-ready"),
+                t!("runs-fix-ready-body", agent = s.agent.label()),
             ),
         };
         let (project, env, id) = (s.project, s.env, s.id.clone());
         let ship = (s.status == Status::Idle && run.state() == State::Failed && !run.is_deploy())
             .then(|| {
                 let (id, branch) = (s.id.clone(), run.head_branch.clone());
-                header_button(("fix-ship", i), "cloud-upload", "Commit & push", None).on_click(
+                header_button(("fix-ship", i), "cloud-upload", t!("runs-fix-ship"), None).on_click(
                     cx.listener(move |_, _, _, cx| {
                         cx.emit(RunsEvent::Ship {
                             project,
@@ -1111,14 +1162,21 @@ impl RunsView {
                         )
                         .children(ship)
                         .child(
-                            header_button(("fix-open", i), "message01", "Open session", None)
-                                .on_click(cx.listener(move |_, _, _, cx| {
+                            header_button(
+                                ("fix-open", i),
+                                "message01",
+                                t!("runs-fix-open-session"),
+                                None,
+                            )
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| {
                                     cx.emit(RunsEvent::OpenSession {
                                         project,
                                         env,
                                         id: id.clone(),
                                     })
-                                })),
+                                },
+                            )),
                         ),
                 )
                 .into_any_element(),
@@ -1228,20 +1286,29 @@ impl RunsView {
                     )
                     .child(div().flex_1())
                     .child(
-                        ui::icon_button(("code-open", key), "link-square02", 13., "Open file")
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(RunsEvent::OpenFile {
-                                    branch: branch.clone(),
-                                    path: path.clone(),
-                                })
-                            })),
+                        ui::icon_button(
+                            ("code-open", key),
+                            "link-square02",
+                            13.,
+                            t!("runs-detail-open-file"),
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(RunsEvent::OpenFile {
+                                branch: branch.clone(),
+                                path: path.clone(),
+                            })
+                        })),
                     )
                     .child(
                         ui::icon_button(
                             ("code-copy", key),
                             if copied { "tick02" } else { "copy01" },
                             13.,
-                            if copied { "Copied" } else { "Copy" },
+                            if copied {
+                                t!("runs-detail-copied")
+                            } else {
+                                t!("runs-detail-copy")
+                            },
                         )
                         .on_click(move |_, window, cx| {
                             crate::agent::copy_with_feedback(&copy, window, cx)
@@ -1292,7 +1359,11 @@ impl RunsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if d.jobs.is_empty() {
-            return empty("file01", "No logs yet", "The jobs haven't started.");
+            return empty(
+                "file01",
+                &t!("runs-detail-no-logs"),
+                &t!("runs-detail-no-logs-body"),
+            );
         }
         let job = self
             .log_job
@@ -1357,15 +1428,20 @@ impl RunsView {
                 .child(ui::spinner(16., theme::mix(0.4)))
                 .into_any_element(),
             Some(Err(Some(e))) => {
-                let retry = ui::button("log-retry", "Try again", ui::ButtonKind::Outline, true)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(root) = this.root.clone() {
-                            this.ci.update(cx, |ci, cx| ci.retry_log(&root, job, cx));
-                        }
-                    }));
+                let retry = ui::button(
+                    "log-retry",
+                    t!("runs-detail-try-again"),
+                    ui::ButtonKind::Outline,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(root) = this.root.clone() {
+                        this.ci.update(cx, |ci, cx| ci.retry_log(&root, job, cx));
+                    }
+                }));
                 ui::empty_state(
                     "alert-circle",
-                    "Couldn't read the log",
+                    &t!("runs-detail-log-failed"),
                     e.as_ref(),
                     Some(retry.into_any_element()),
                 )
@@ -1424,8 +1500,8 @@ impl RunsView {
         if d.annotations.is_empty() {
             return empty(
                 "checkmark-circle01",
-                "No annotations",
-                "Nothing pointed at the code in this run.",
+                &t!("runs-detail-no-annotations"),
+                &t!("runs-detail-no-annotations-body"),
             );
         }
         let cards: Vec<AnyElement> = d
@@ -1508,8 +1584,8 @@ impl RunsView {
         if d.artifacts.is_empty() {
             return empty(
                 "archive02",
-                "No artifacts",
-                "This run didn't upload any files.",
+                &t!("runs-detail-no-artifacts"),
+                &t!("runs-detail-no-artifacts-body"),
             );
         }
         let url = format!("{}#artifacts", run.url);
@@ -1540,7 +1616,7 @@ impl RunsView {
                             .text_size(px(ui::TEXT_XS))
                             .text_color(theme::text_subtle())
                             .child(if a.expired {
-                                "Expired".to_string()
+                                t!("runs-detail-expired").to_string()
                             } else {
                                 ci::size_label(a.size_in_bytes)
                             }),
@@ -1552,12 +1628,12 @@ impl RunsView {
     }
 }
 
-fn status_label(s: Status) -> &'static str {
+fn status_label(s: Status) -> SharedString {
     match s {
-        Status::Working => "Working",
-        Status::NeedsInput => "Needs input",
-        Status::Error => "Error",
-        Status::Idle => "Done",
+        Status::Working => t!("runs-session-working"),
+        Status::NeedsInput => t!("runs-session-needs-input"),
+        Status::Error => t!("runs-session-error"),
+        Status::Idle => t!("runs-session-done"),
     }
 }
 
@@ -1586,11 +1662,11 @@ fn soft_state(s: State, alpha: f32) -> Hsla {
     }
 }
 
-fn level_label(l: Level) -> &'static str {
+fn level_label(l: Level) -> SharedString {
     match l {
-        Level::Failure => "Error",
-        Level::Warning => "Warning",
-        Level::Notice => "Notice",
+        Level::Failure => t!("runs-annotation-error"),
+        Level::Warning => t!("runs-annotation-warning"),
+        Level::Notice => t!("runs-annotation-notice"),
     }
 }
 
@@ -1683,7 +1759,9 @@ fn log_box(id: impl Into<gpui::ElementId>, lines: &[LogLine], copy: String) -> A
                     theme::mix(0.6),
                     format!("$ {}", l.text.strip_prefix("Run ").unwrap_or(&l.text)),
                 ),
+                // l10n: the log as GitHub prints it.
                 LineKind::Error => (hex(RED), format!("Error: {}", l.text)),
+
                 LineKind::Warning => (hex(AMBER), l.text.clone()),
                 _ if l.text.contains("error") => (hex(RED).opacity(0.75), l.text.clone()),
                 _ => (theme::mix(0.7), l.text.clone()),
@@ -1696,7 +1774,11 @@ fn log_box(id: impl Into<gpui::ElementId>, lines: &[LogLine], copy: String) -> A
                     id,
                     if copied { "tick02" } else { "copy01" },
                     13.,
-                    if copied { "Copied" } else { "Copy" },
+                    if copied {
+                        t!("runs-detail-copied")
+                    } else {
+                        t!("runs-detail-copy")
+                    },
                 )
                 .on_click(move |_, window, cx| crate::agent::copy_with_feedback(&copy, window, cx)),
             ),

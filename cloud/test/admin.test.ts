@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-import { env } from "cloudflare:test";
+import { createExecutionContext, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { admin } from "../src/admin";
 import { MIN_NEW_ACCOUNT_ID } from "../src/auth";
@@ -67,6 +67,17 @@ describe("flags", () => {
     expect(await (await call("GET", "/me", as(got.session))).json()).toEqual(me([]));
     // Revoking one the user does not have is fine too.
     expect((await call("DELETE", `/admin/users/${id}/flags/teams`, ADMIN)).status).toBe(200);
+  });
+
+  it("leave /me saying blocked: true while the account is blocked, and only then", async () => {
+    const got = await signIn(1001, "octocat");
+    const id = got.account_id;
+    const me = async () => (await (await call("GET", "/me", as(got.session))).json()) as { blocked?: boolean };
+    expect((await me()).blocked).toBeUndefined();
+    expect((await call("PUT", `/admin/users/${id}/block`, ADMIN)).status).toBe(204);
+    expect((await me()).blocked).toBe(true);
+    expect((await call("DELETE", `/admin/users/${id}/block`, ADMIN)).status).toBe(204);
+    expect((await me()).blocked).toBeUndefined();
   });
 
   it("are for accounts, not GitHub IDs: an ID no account has is not found", async () => {
@@ -184,7 +195,7 @@ describe("without ADMIN_SECRET", () => {
     const unset = { ...env, ADMIN_SECRET: undefined };
     for (const authorization of ["Bearer test-secret", "Bearer ", "Bearer undefined"]) {
       const req = new Request("https://teams.test/admin/users/1001/flags/teams", { method: "PUT", headers: { Authorization: authorization } });
-      expect((await admin(req, unset, new URL(req.url))).status, authorization).toBe(401);
+      expect((await admin(req, unset, new URL(req.url), createExecutionContext())).status, authorization).toBe(401);
     }
   });
 });

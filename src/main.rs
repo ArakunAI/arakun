@@ -1,14 +1,19 @@
 // The code shared with `arakun-server` and the examples (core/), named as if it were here.
 use arakun_core::{
     accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
-    explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input, island,
-    mascot, password_manager, paths, phone, platform, poll, private_socket, redact, schedule,
-    secret, secret_store, secrets, server, settings, signals, terminal, theme, ui, when, widget,
-    zoom,
+    env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input,
+    island, l10n, mascot, password_manager, paths, phone, platform, poll, private_socket, redact,
+    schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme, ui,
+    widget, zoom,
 };
+// Interface text in the reader's language (core/src/l10n.rs).
+use arakun_core::t;
+// Times as web services write them (Retry-After, ISO 8601); only the PostHog tab
+// reads any so far.
+#[cfg(feature = "posthog")]
+use arakun_core::when;
 #[cfg(test)]
 mod a11y_lint;
-mod account_view;
 mod app_menu;
 mod arakun_teams;
 mod artifacts;
@@ -19,13 +24,15 @@ mod background;
 mod branch_history;
 mod branches;
 mod branches_view;
-#[cfg(feature = "coderlabs")]
+#[cfg(feature = "canvas")]
 mod canvas;
-#[cfg(feature = "coderlabs")]
+#[cfg(feature = "canvas")]
 mod canvas_view;
 mod ci;
 mod cleanup;
+#[cfg(feature = "cloudflare")]
 mod cloudflare;
+#[cfg(feature = "cloudflare")]
 mod cloudflare_view;
 #[cfg(feature = "coderlabs")]
 mod coderspace;
@@ -43,8 +50,10 @@ mod draft;
 mod env_name;
 mod extensions_view;
 mod flags;
+#[cfg(feature = "gallery")]
 mod gallery_view;
 mod git_dialogs;
+mod git_watch;
 mod github;
 mod github_view;
 mod headless;
@@ -53,6 +62,8 @@ mod http;
 mod idle;
 mod island_host;
 mod keymap;
+#[cfg(test)]
+mod l10n_lint;
 #[cfg(feature = "coderlabs")]
 mod lab;
 mod linear;
@@ -72,7 +83,9 @@ mod palette;
 mod palettes;
 mod phone_view;
 mod picker;
+#[cfg(feature = "posthog")]
 mod posthog;
+#[cfg(feature = "posthog")]
 mod posthog_view;
 mod pr_writer;
 mod profile_dialog;
@@ -113,9 +126,11 @@ mod telemetry_dialog;
 mod ui_zoom;
 mod update;
 mod update_dialog;
+mod usage_card;
 mod usage_history;
 mod usage_view;
 mod usage_where;
+#[cfg(feature = "voice")]
 mod voice;
 mod widget_blocks;
 mod window_error;
@@ -263,6 +278,9 @@ fn main() {
                     window_background: WindowBackgroundAppearance::Opaque,
                     window_min_size: Some(size(px(800.), px(520.))),
                     app_id: Some("arakun".into()),
+                    // Opened active, the test arakun of `arakun dev` would take
+                    // the typing of the person at this desktop.
+                    focus: !(cfg!(windows) && dev::size().is_some()),
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| shell::Shell::new(window, cx)),
@@ -270,6 +288,10 @@ fn main() {
             // Fails without a usable GPU driver; say so instead of panicking.
             .unwrap_or_else(|e| window_error::exit(&format!("{e:#}")));
         let _ = shell.update(cx, |shell, window, cx| {
+            #[cfg(windows)]
+            if dev::size().is_some() {
+                dev::send_to_back(window);
+            }
             // The setup asks about reports itself; the dialog is for everyone else.
             shell.onboard_if_new(window, cx);
             shell.ask_telemetry(window, cx);
@@ -297,13 +319,13 @@ fn main() {
                 });
             });
         }
-        // The test arakun of `arakun dev` shares the user's desktop on macOS:
-        // taking the focus would send their typing into it. Its input comes
-        // through the control socket instead.
-        if !(cfg!(target_os = "macos") && dev::size().is_some()) {
+        // The test arakun of `arakun dev` shares the user's desktop on macOS and
+        // Windows: taking the focus would send their typing into it. Its input
+        // comes through the control socket instead.
+        if !(cfg!(any(target_os = "macos", windows)) && dev::size().is_some()) {
             cx.activate(true);
         }
-        if std::env::var_os("ARAKUN_TIMING").is_some() {
+        if env_flag::on("ARAKUN_TIMING") {
             eprintln!("arakun: window opened in {:?}", started.elapsed());
         }
     });

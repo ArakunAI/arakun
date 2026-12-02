@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::t;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -104,7 +106,7 @@ impl Delegation {
         serde_json::to_vec(self)
             .map_err(std::io::Error::other)
             .and_then(|bytes| crate::stored::write(file, &bytes))
-            .map_err(|e| format!("Couldn't save the Linear settings: {e}"))
+            .map_err(|e| t!("linear-settings-save-failed", error = e.to_string()).to_string())
     }
 
     /// Records that the person agreed to send `workspace`'s Linear key.

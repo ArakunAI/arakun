@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,11 +49,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arakun.android.R
 import com.arakun.kit.Align
-import com.arakun.kit.Block as MdBlock
 import com.arakun.kit.Item
 import com.arakun.kit.isFigure
 import com.arakun.kit.parseMarkdown
 import kotlinx.coroutines.delay
+import com.arakun.kit.Block as MdBlock
 
 /**
  * An agent's reply as blocks: paragraphs, headings, lists, quotes, rules,

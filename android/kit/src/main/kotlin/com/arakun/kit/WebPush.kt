@@ -244,6 +244,8 @@ object WebPush {
         val env: String = "",
         /** How long the turn took, sent with `done` only. */
         val secs: Long? = null,
+        /** What can be answered from the notice, `input` only; null when only the session can. */
+        val ask: Ask? = null,
     ) {
         val subtitle: String get() = subtitle(env, secs)
 
@@ -252,7 +254,54 @@ object WebPush {
                 val j = parseJson(plain)?.takeIf { it.isObject } ?: return null
                 val session = j["session"].string?.takeIf { it.isNotEmpty() } ?: return null
                 val secs = j["secs"].int?.takeIf { it >= 0 }?.toLong()
-                return Notice(j["kind"].str, session, j["title"].str, j["body"].str, j["env"].str, secs)
+                val kind = j["kind"].str
+                val ask = if (kind == "input") Ask.of(j["ask"]) else null
+                return Notice(kind, session, j["title"].str, j["body"].str, j["env"].str, secs, ask)
+            }
+        }
+    }
+
+    /**
+     * What a notice lets the phone answer without opening the session
+     * (core/src/phone/notify.rs, `ask`). The answer names [toolCallId], so a
+     * late one can't answer a newer request.
+     */
+    sealed interface Ask {
+        val toolCallId: String
+
+        /** A permission: one button per option, at most three. */
+        data class Permission(override val toolCallId: String, val options: List<Option>) : Ask
+
+        /** A question: a button per choice, or a typed reply when there are none. */
+        data class Question(override val toolCallId: String, val choices: List<String>) : Ask
+
+        data class Option(val id: String, val name: String, val kind: String) {
+            /** Allowing runs something on the computer, so the phone is unlocked first. */
+            val allows: Boolean get() = kind.startsWith("allow")
+        }
+
+        companion object {
+            /** Android shows no more than three buttons on a notification. */
+            const val MAX_BUTTONS = 3
+
+            /** The notice's `ask`, or null for none or one this app can't read. */
+            fun of(j: JsonElement): Ask? {
+                val id = j["tool_call_id"].string?.takeIf { it.isNotEmpty() } ?: return null
+                return when (j["type"].str) {
+                    "permission" -> {
+                        val options = j["options"].array.mapNotNull { o ->
+                            val oid = o["id"].string?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                            Option(oid, o["name"].str.ifEmpty { oid }, o["kind"].str)
+                        }
+                        if (options.isEmpty() || options.size > MAX_BUTTONS) null else Permission(id, options)
+                    }
+                    "question" -> {
+                        val choices = j["choices"].array.mapNotNull { it.string?.takeIf(String::isNotEmpty) }
+                        // More than fit are typed instead, as the computer would have sent.
+                        Question(id, if (choices.size > MAX_BUTTONS) emptyList() else choices)
+                    }
+                    else -> null
+                }
             }
         }
     }

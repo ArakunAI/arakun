@@ -12,6 +12,7 @@ use gpui::{
 
 use super::*;
 use crate::input::{Backspace, Copy as CopyText, Left, Right, SelectAll};
+use crate::t;
 use crate::theme;
 use crate::ui::icon;
 use crate::ui::{self as kit, Tint, Type, Typography as _};
@@ -106,7 +107,7 @@ impl Palette {
                 .children(self.tabs.iter().map(|(tab, n)| {
                     let tab = *tab;
                     kit::palette_tab(
-                        ElementId::Name(format!("palette-tab-{}", tab.label()).into()),
+                        ElementId::Name(format!("palette-tab-{tab:?}").into()),
                         tab.icon(),
                         tab.label(),
                         // The All tab counts only once something is typed.
@@ -213,25 +214,25 @@ impl Palette {
                         let known = self.seed.items.iter().find(|it| {
                             matches!(&it.target, Target::Pull(r) if r.number == *number && r.repo.eq_ignore_ascii_case(repo))
                         });
-                        let what = if matches!(link, clip::GitHubLink::Pull { .. }) {
-                            "PR"
+                        let title = if matches!(link, clip::GitHubLink::Pull { .. }) {
+                            t!("palette-clip-pull", number = *number)
                         } else {
-                            "issue"
+                            t!("palette-clip-issue", number = *number)
                         };
                         (
-                            format!("Open {what} #{number} from your clipboard"),
+                            title,
                             known
                                 .map(|k| k.title.to_string())
                                 .unwrap_or_else(|| short_url(url)),
                         )
                     }
                     clip::GitHubLink::Run { id, .. } => {
-                        (format!("Open run {id} from your clipboard"), short_url(url))
+                        (t!("palette-clip-run", id = *id), short_url(url))
                     }
                     clip::GitHubLink::Commit { sha, .. } => (
-                        format!(
-                            "Open commit {} from your clipboard",
-                            &sha[..7.min(sha.len())]
+                        t!(
+                            "palette-clip-commit",
+                            sha = sha[..7.min(sha.len())].to_string()
                         ),
                         short_url(url),
                     ),
@@ -261,7 +262,7 @@ impl Palette {
                     .w_full()
                     .child(kit::glow_tile("alert-circle", Tint::Red))
                     .child(kit::card_text(
-                        format!("From your clipboard: {}", e.language),
+                        e.title.get(),
                         Some(
                             kit::mono(
                                 match &e.location {
@@ -284,21 +285,30 @@ impl Palette {
                     .unwrap_or_else(|| self.seed.agent.clone());
                 let branch = self.branch_chip();
                 let title = match &branch {
-                    Some(b) => format!("Ask {model} in {b}: “{q}”"),
-                    None => format!("Ask {model} about “{q}”"),
+                    Some(b) => t!(
+                        "palette-ask-in-branch",
+                        model = model.clone(),
+                        branch = b.clone(),
+                        query = q.clone()
+                    ),
+                    None => t!(
+                        "palette-ask-about",
+                        model = model.clone(),
+                        query = q.clone()
+                    ),
                 };
                 let sub: AnyElement = match (self.failure(), &branch) {
                     (Some(f), Some(_)) => div()
                         .flex()
                         .gap(crate::ui::sp(4.))
-                        .child("With the last failed run as context ·")
+                        .child(t!("palette-ask-with-failure"))
                         .child(div().text_color(theme::error()).child(f.what.clone()))
                         .into_any_element(),
                     _ => div()
-                        .child(format!(
-                            "New session in {} · {}",
-                            self.seed.project,
-                            branch.clone().unwrap_or_else(|| self.seed.branch.clone())
+                        .child(t!(
+                            "palette-ask-new-session",
+                            project = self.seed.project.clone(),
+                            branch = branch.clone().unwrap_or_else(|| self.seed.branch.clone())
                         ))
                         .into_any_element(),
                 };
@@ -324,10 +334,10 @@ impl Palette {
                     .w_full()
                     .child(kit::glow_tile("sparkles", Tint::Amber))
                     .child(kit::card_text(
-                        format!("Quick answer from {}", answer::MODEL_LABEL),
+                        t!("palette-quick-offer", model = answer::MODEL_LABEL),
                         Some(
                             div()
-                                .child("Enter to ask Claude. Nothing is sent before.")
+                                .child(t!("palette-quick-offer-sub"))
                                 .into_any_element(),
                         ),
                     ))
@@ -346,16 +356,16 @@ impl Palette {
                         .child(kit::glow_tile("flash", Tint::Violet))
                         .child(kit::card_text(
                             if reading {
-                                "Reading it as an automation…"
+                                t!("palette-automation-reading")
                             } else {
-                                "Read as an automation"
+                                t!("palette-automation-offer")
                             },
                             Some(
                                 div()
                                     .child(if reading {
-                                        "Claude is reading the sentence. Typing or closing stops it."
+                                        t!("palette-automation-reading-sub")
                                     } else {
-                                        "Enter to have Claude read it. Nothing is sent before."
+                                        t!("palette-automation-offer-sub")
                                     })
                                     .into_any_element(),
                             ),
@@ -384,7 +394,7 @@ impl Palette {
                                     .flex()
                                     .items_center()
                                     .gap(crate::ui::sp(8.))
-                                    .child(kit::card_text("Arakun remembers", None).flex_none())
+                                    .child(kit::card_text(t!("palette-remember"), None).flex_none())
                                     .child(kit::palette_pill(
                                         format!("{} {}", m.memory.kind, m.id()),
                                         theme::text_subtle(),
@@ -404,7 +414,7 @@ impl Palette {
                 let done = a.is_some_and(|a| a.done);
                 let error = a.and_then(|a| a.error.clone());
                 let sources = a.map(|a| a.sources.clone()).unwrap_or_default();
-                let read = describe_sources(&sources);
+                let header = quick_header(&sources);
                 (
                     Tint::Neutral,
                     div()
@@ -414,7 +424,7 @@ impl Palette {
                         .child(
                             kit::answer_header()
                                 .child(icon("sparkles", 13.).text_color(theme::text_subtle()))
-                                .child(format!("Quick answer · {}{read}", answer::MODEL_LABEL)),
+                                .child(header),
                         )
                         .child(match error {
                             Some(e) => kit::answer_text()
@@ -425,7 +435,7 @@ impl Palette {
                             // spinner below would turn forever.
                             None if done && text.is_empty() => kit::answer_text()
                                 .text_color(theme::text_subtle())
-                                .child("Claude gave no answer.")
+                                .child(t!("palette-quick-no-answer"))
                                 .into_any_element(),
                             // Faint text alone read as an empty input box, so the
                             // wait gets the app's spinner and a label that breathes.
@@ -438,7 +448,7 @@ impl Palette {
                                     Duration::from_millis(1400),
                                     |t| {
                                         let breath = gpui::pulsating_between(0.45, 1.);
-                                        div().child("Asking Claude…").opacity(breath(t))
+                                        div().child(t!("palette-quick-asking")).opacity(breath(t))
                                     },
                                 ))
                                 .into_any_element(),
@@ -478,13 +488,17 @@ impl Palette {
             }
             Card::Rule(d) => {
                 let mut well = kit::rule_well().child(kit::rule_line(
-                    "WHEN",
+                    t!("palette-card-when"),
                     d.trigger.icon(),
                     d.trigger.describe(),
                 ));
                 for (n, s) in d.steps.iter().enumerate() {
                     well = well.child(kit::rule_line(
-                        if n == 0 { "DO" } else { "THEN" },
+                        if n == 0 {
+                            t!("palette-card-do")
+                        } else {
+                            t!("palette-card-then")
+                        },
                         s.icon(),
                         s.describe(),
                     ));
@@ -501,23 +515,27 @@ impl Palette {
                                 .items_center()
                                 .gap(crate::ui::sp(10.))
                                 .child(kit::glow_tile(
-                                    if matches!(d.trigger, rules::Trigger::At { .. }) { "alarm-clock" } else { "flash" },
+                                    if matches!(d.trigger, rules::Trigger::At { .. }) {
+                                        "alarm-clock"
+                                    } else {
+                                        "flash"
+                                    },
                                     Tint::Violet,
                                 ))
                                 .child(kit::card_text(
                                     if matches!(d.trigger, rules::Trigger::At { .. }) {
-                                        "Set a reminder"
+                                        t!("palette-automation-reminder")
                                     } else {
-                                        "Create an automation"
+                                        t!("palette-automation-create")
                                     },
                                     Some(
                                         div()
                                             .child(match &d.trigger {
-                                                rules::Trigger::At { at } => format!(
-                                                    "Rings at {} on the island. Nothing is set until you confirm.",
-                                                    rules::clock(*at)
+                                                rules::Trigger::At { at } => t!(
+                                                    "palette-automation-rings",
+                                                    time = rules::clock(*at)
                                                 ),
-                                                _ => "Understood as one rule. Nothing runs until you confirm.".into(),
+                                                _ => t!("palette-automation-understood"),
                                             })
                                             .into_any_element(),
                                     ),
@@ -537,13 +555,13 @@ impl Palette {
                     .w_full()
                     .child(kit::glow_tile("check-list", Tint::Green))
                     .child(kit::card_text(
-                        format!("Add to-do: {text}"),
+                        t!("palette-add-todo", text = text.clone()),
                         Some(
                             div()
                                 .child(if rules::timeless_reminder(&self.query(cx)).is_some() {
-                                    "No time given, so it's kept as a to-do. Add “in 30 min” or “at 5pm” to make it ring."
+                                    t!("palette-add-todo-no-time")
                                 } else {
-                                    "Shows under To-do here; Enter on it ticks it off."
+                                    t!("palette-add-todo-sub")
                                 })
                                 .into_any_element(),
                         ),
@@ -561,13 +579,17 @@ impl Palette {
                     .w_full()
                     .child(kit::glow_tile("git-merge", Tint::Amber))
                     .child(kit::card_text(
-                        format!("Merge #{}: {title}?", item.number),
+                        t!(
+                            "palette-merge-title",
+                            number = item.number,
+                            title = title.clone()
+                        ),
                         Some(
                             div()
-                                .child(format!(
-                                    "Squash and merge {} on GitHub ({}). Enter merges, Esc cancels.",
-                                    super::short_head(head),
-                                    item.repo
+                                .child(t!(
+                                    "palette-merge-sub",
+                                    commit = super::short_head(head).to_string(),
+                                    repo = item.repo.clone()
                                 ))
                                 .into_any_element(),
                         ),
@@ -605,27 +627,25 @@ impl Palette {
         let pilot = self.seed.pilot.clone().unwrap_or_default();
         let to_pull = self.cloud_to_pull && pilot.pull.is_some();
         let (title, sub) = if task.is_empty() {
-            (
-                "Send to the cloud agent".to_string(),
-                "Write the task after “cloud:”.".to_string(),
-            )
+            (t!("palette-cloud-title"), t!("palette-cloud-empty"))
         } else {
-            (
-                cloud::title(task),
-                "For the cloud agent (arakun-pilot)".to_string(),
-            )
+            (cloud::title(task).into(), t!("palette-cloud-for"))
         };
         let mut targets = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(crate::ui::sp(6.))
-            .child(caption("Goes to", theme::text_subtle()));
+            .child(caption(t!("palette-cloud-goes-to"), theme::text_subtle()));
         if let Some((n, t)) = &pilot.pull {
             targets = targets.child(
                 kit::chip(
                     "palette-cloud-pull",
-                    format!("PR #{n} · {}", cloud::short(t, 44)),
+                    t!(
+                        "palette-cloud-pull",
+                        number = *n,
+                        title = cloud::short(t, 44)
+                    ),
                     to_pull,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -635,12 +655,15 @@ impl Palette {
             );
         }
         targets = targets.child(
-            kit::chip("palette-cloud-branch", "New branch", !to_pull).on_click(cx.listener(
-                |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.set_cloud_target(false, cx);
-                },
-            )),
+            kit::chip(
+                "palette-cloud-branch",
+                t!("palette-cloud-new-branch"),
+                !to_pull,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.set_cloud_target(false, cx);
+            })),
         );
         let branch = (!to_pull).then(|| {
             div()
@@ -657,7 +680,7 @@ impl Palette {
                         .child(icon("git-branch", 13.).text_color(theme::text_subtle()))
                         .child(div().flex_1().min_w_0().child(self.cloud_branch.clone())),
                 )
-                .child(caption("from main", theme::text_subtle()))
+                .child(caption(t!("palette-cloud-from-main"), theme::text_subtle()))
         });
         div()
             .flex()
@@ -703,7 +726,7 @@ impl Palette {
             .flex_col()
             .child(
                 kit::palette_section(
-                    "Pinned",
+                    t!("palette-section-pinned"),
                     None,
                     self.rows.first().is_some_and(|r| matches!(r, Row::Pins)),
                 )
@@ -728,6 +751,10 @@ impl Palette {
                     .pb(crate::ui::sp(6.))
                     .children(self.pins.items.iter().enumerate().map(|(i, p)| {
                         let item = self.seed.items.iter().find(|it| it.key == p.key());
+                        // The row's own title, in the language in use; the
+                        // stored label for a pin that is not a row.
+                        let label =
+                            item.map_or_else(|| p.label.clone().into(), |it| it.title.clone());
                         let (ic, tint) = match item.map(|it| &it.lead) {
                             Some(Lead::Icon(ic, t)) => (*ic, *t),
                             Some(Lead::Working | Lead::Idle | Lead::Dot(..)) => {
@@ -735,13 +762,13 @@ impl Palette {
                             }
                             Some(Lead::Avatar(..)) => ("user", Tint::Neutral),
                             None if p.kind == "file" => ("folder01", Tint::Blue),
-                            None => ("pin", Tint::Neutral),
+                            None => (p.own_icon().unwrap_or("pin"), Tint::Neutral),
                         };
                         kit::pin_chip(
                             ElementId::NamedInteger("palette-pin".into(), i as u64),
                             ic,
                             tint,
-                            p.label.clone(),
+                            label,
                             i + 1,
                             false,
                         )
@@ -758,7 +785,11 @@ impl Palette {
         div()
             .flex()
             .flex_col()
-            .child(kit::palette_section("Type to", None, self.rows.len() == 1))
+            .child(kit::palette_section(
+                t!("palette-section-type-to"),
+                None,
+                self.rows.len() == 1,
+            ))
             .child(div().flex().flex_wrap().px(crate::ui::sp(4.)).children(
                 tips.into_iter().enumerate().map(|(i, t)| {
                     let line = div()
@@ -778,7 +809,7 @@ impl Palette {
                                 .flex_none()
                                 .ty(Type::Caption)
                                 .text_color(theme::text_muted())
-                                .child(t.label),
+                                .child(t.label.get()),
                         )
                         .child(
                             div()
@@ -791,7 +822,11 @@ impl Palette {
                     match t.fill {
                         Some(fill) => line
                             .role(gpui::Role::Button)
-                            .aria_label(format!("Type {}: {}", t.lead, t.label))
+                            .aria_label(t!(
+                                "palette-type-tip",
+                                lead = t.lead,
+                                label = t.label.to_string()
+                            ))
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::fill_hover()))
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -845,7 +880,7 @@ impl Palette {
         div()
             .id("palette-list")
             .role(gpui::Role::ListBox)
-            .aria_label("Results")
+            .aria_label(t!("palette-results"))
             .flex()
             .flex_col()
             .flex_1()
@@ -860,11 +895,9 @@ impl Palette {
             .when(empty, |d| {
                 d.child(kit::palette_note(
                     if self.files.is_none() && self.scope == Some(Scope::Files) {
-                        "Reading the project's files…".to_string()
+                        t!("palette-reading-files").to_string()
                     } else {
-                        crate::platform::shortcut_label(
-                            "Nothing matches. Ctrl+Enter asks an agent instead.",
-                        )
+                        crate::platform::shortcut_label(&t!("palette-nothing-matches"))
                     },
                 ))
             })
@@ -874,13 +907,13 @@ impl Palette {
     fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let f = kit::palette_footer();
         let lead = self.entries.first().and_then(|e| e.card.clone());
-        let right = |text: String| div().ml_auto().child(text);
+        let right = |text: SharedString| div().ml_auto().child(text);
         // What just happened (copied, pinned, refused) takes the footer's right side.
         if let Some((text, ok)) = &self.note {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], "move"))
-                .child(kit::footer_hint(&["↵"], "open"))
-                .child(kit::footer_hint(&["→"], "actions"))
+                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::footer_hint(&["↵"], t!("palette-hint-open")))
+                .child(kit::footer_hint(&["→"], t!("palette-hint-actions")))
                 .child(
                     div()
                         .ml_auto()
@@ -908,40 +941,45 @@ impl Palette {
         }
         if !self.marked.is_empty() {
             return f
-                .child(kit::footer_hint(&["Space"], "select"))
-                .child(kit::footer_hint(&["Ctrl", "A"], "all"))
-                .child(kit::footer_hint(&["Esc"], "clear"))
-                .child(right(format!(
-                    "{} of {} selected",
-                    self.marked.len(),
-                    self.entries.iter().filter(|e| e.card.is_none()).count()
+                .child(kit::footer_hint(&["Space"], t!("palette-hint-select")))
+                .child(kit::footer_hint(&["Ctrl", "A"], t!("palette-hint-all")))
+                .child(kit::footer_hint(&["Esc"], t!("palette-hint-clear")))
+                .child(right(t!(
+                    "palette-selected-of",
+                    marked = self.marked.len(),
+                    total = self.entries.iter().filter(|e| e.card.is_none()).count()
                 )))
                 .into_any_element();
         }
         if let Some(menu) = &self.menu {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], "move"))
-                .child(kit::footer_hint(&["↵"], "run"))
-                .child(kit::footer_hint(&["←"], "back"))
-                .child(right(plural(menu.actions.len(), "action")))
+                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::footer_hint(&["↵"], t!("palette-hint-run")))
+                .child(kit::footer_hint(&["←"], t!("palette-hint-back")))
+                .child(right(count_label(Count::Actions, menu.actions.len())))
                 .into_any_element();
         }
         match lead {
             Some(Card::Answer) => {
                 return f
-                    .child(kit::footer_hint(&["Tab"], "keep chatting"))
-                    .child(kit::footer_hint(&["↵"], "run"))
+                    .child(kit::footer_hint(&["Tab"], t!("palette-hint-keep-chatting")))
+                    .child(kit::footer_hint(&["↵"], t!("palette-hint-run")))
                     .when(
                         self.answer.as_ref().is_some_and(|a| !a.text.is_empty()),
-                        |d| d.child(kit::footer_hint(&["Ctrl", "C"], "copy answer")),
+                        |d| {
+                            d.child(kit::footer_hint(
+                                &["Ctrl", "C"],
+                                t!("palette-hint-copy-answer"),
+                            ))
+                        },
                     )
                     .when_some(
                         self.answer.as_ref().filter(|a| a.done && a.tokens.1 > 0),
                         |d, a| {
-                            d.child(right(format!(
-                                "{} · {} tokens",
-                                answer::MODEL_LABEL,
-                                a.tokens.0 + a.tokens.1
+                            d.child(right(t!(
+                                "palette-tokens",
+                                model = answer::MODEL_LABEL,
+                                tokens = a.tokens.0 + a.tokens.1
                             )))
                         },
                     )
@@ -949,9 +987,9 @@ impl Palette {
             }
             Some(Card::Rule(_) | Card::Todo(_)) => {
                 return f
-                    .child(kit::footer_hint(&["↵"], "confirm"))
-                    .child(kit::footer_hint(&["Esc"], "cancel"))
-                    .child(right("Nothing runs until you confirm".into()))
+                    .child(kit::footer_hint(&["↵"], t!("palette-hint-confirm")))
+                    .child(kit::footer_hint(&["Esc"], t!("palette-hint-cancel")))
+                    .child(right(t!("palette-footer-nothing-runs")))
                     .into_any_element();
             }
             Some(Card::OfferAnswer | Card::OfferRule)
@@ -961,48 +999,54 @@ impl Palette {
                     .child(kit::footer_hint(
                         &["↵"],
                         if lead == Some(Card::OfferAnswer) {
-                            "ask Claude"
+                            t!("palette-hint-ask-claude")
                         } else {
-                            "read as an automation"
+                            t!("palette-hint-read-automation")
                         },
                     ))
-                    .child(kit::footer_hint(&["↑", "↓"], "move"))
-                    .child(kit::footer_hint(&["Ctrl", "↵"], "ask an agent"))
-                    .child(right("Nothing is sent until you press Enter".into()))
+                    .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
+                    .child(kit::footer_hint(
+                        &["Ctrl", "↵"],
+                        t!("palette-hint-ask-agent"),
+                    ))
+                    .child(right(t!("palette-footer-nothing-sent")))
                     .into_any_element();
             }
             Some(Card::Cloud(_)) => {
                 return f
-                    .child(kit::footer_hint(&["↵"], "send"))
+                    .child(kit::footer_hint(&["↵"], t!("palette-hint-send")))
                     .when(self.cloud_pull().is_some(), |d| {
-                        d.child(kit::footer_hint(&["Tab"], "PR or new branch"))
+                        d.child(kit::footer_hint(
+                            &["Tab"],
+                            t!("palette-hint-pull-or-branch"),
+                        ))
                     })
-                    .child(kit::footer_hint(&["Esc"], "cancel"))
-                    .child(right("Nothing goes until you press Enter".into()))
+                    .child(kit::footer_hint(&["Esc"], t!("palette-hint-cancel")))
+                    .child(right(t!("palette-footer-nothing-goes")))
                     .into_any_element();
             }
             Some(Card::Confirm(..)) => {
                 return f
-                    .child(kit::footer_hint(&["↵"], "merge"))
-                    .child(kit::footer_hint(&["Esc"], "cancel"))
+                    .child(kit::footer_hint(&["↵"], t!("palette-hint-merge")))
+                    .child(kit::footer_hint(&["Esc"], t!("palette-hint-cancel")))
                     .into_any_element();
             }
             _ => {}
         }
         if !self.pages.is_empty() {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], "move"))
-                .child(kit::footer_hint(&["→"], "go in"))
-                .child(kit::footer_hint(&["←"], "back"))
-                .child(kit::footer_hint(&["⌫"], "up one level"))
-                .child(right(plural(self.entries.len(), "item")))
+                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::footer_hint(&["→"], t!("palette-hint-go-in")))
+                .child(kit::footer_hint(&["←"], t!("palette-hint-back")))
+                .child(kit::footer_hint(&["⌫"], t!("palette-hint-up-level")))
+                .child(right(count_label(Count::Items, self.entries.len())))
                 .into_any_element();
         }
         if self.scope == Some(Scope::Settings) {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], "move"))
-                .child(kit::footer_hint(&["↵"], "toggle"))
-                .child(right(plural(self.entries.len(), "setting")))
+                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::footer_hint(&["↵"], t!("palette-hint-toggle")))
+                .child(right(count_label(Count::Settings, self.entries.len())))
                 .into_any_element();
         }
         let q = self.query_text(cx);
@@ -1010,20 +1054,19 @@ impl Palette {
             .entries
             .get(self.selected)
             .is_some_and(|e| e.card.is_none());
-        f.child(kit::footer_hint(&["↑", "↓"], "move"))
-            .child(kit::footer_hint(&["↵"], "open"))
-            .child(kit::footer_hint(&["→"], "actions"))
+        f.child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
+            .child(kit::footer_hint(&["↵"], t!("palette-hint-open")))
+            .child(kit::footer_hint(&["→"], t!("palette-hint-actions")))
             .when(self.tabs.len() > 1, |d| {
-                d.child(kit::footer_hint(&["Tab"], "filter"))
+                d.child(kit::footer_hint(&["Tab"], t!("palette-hint-filter")))
             })
             .when(pinnable && q.is_empty(), |d| {
-                d.child(kit::footer_hint(&["Alt", "P"], "pin"))
+                d.child(kit::footer_hint(&["Alt", "P"], t!("palette-hint-pin")))
             })
-            .child(
-                div()
-                    .ml_auto()
-                    .child(kit::footer_hint(&["Ctrl", "↵"], "ask an agent")),
-            )
+            .child(div().ml_auto().child(kit::footer_hint(
+                &["Ctrl", "↵"],
+                t!("palette-hint-ask-agent"),
+            )))
             .into_any_element()
     }
 
@@ -1056,9 +1099,13 @@ impl Palette {
                 .border_color(theme::border())
                 .shadow_xl()
                 .child(
-                    kit::palette_section(format!("Actions · {}", menu.title), None, true)
-                        .px(crate::ui::sp(8.))
-                        .child(kit::keycap("→")),
+                    kit::palette_section(
+                        t!("palette-actions-title", title = menu.title.clone()),
+                        None,
+                        true,
+                    )
+                    .px(crate::ui::sp(8.))
+                    .child(kit::keycap("→")),
                 )
                 .children(menu.actions.iter().enumerate().map(|(n, a)| {
                     let on = n == menu.selected;
@@ -1066,7 +1113,7 @@ impl Palette {
                     let key = menu.key.clone();
                     kit::palette_row(
                         ElementId::NamedInteger("palette-act".into(), n as u64),
-                        a.label.clone(),
+                        a.label.get(),
                         on,
                     )
                     // 7 px (padding and border) inside the menu's 12 px corner.
@@ -1084,7 +1131,7 @@ impl Palette {
                             .bg(theme::fill_raised())
                             .child(icon(a.icon, 14.).text_color(theme::text_muted())),
                     )
-                    .child(kit::row_title(a.label.clone(), &[], on, false))
+                    .child(kit::row_title(a.label.get(), &[], on, false))
                     .child(kit::row_end(on).child(kit::keycap(if on {
                         "↵".to_string()
                     } else {
@@ -1111,15 +1158,25 @@ impl Palette {
                 .mr(crate::ui::sp(8.))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(theme::text())
-                .child(format!("{} selected", self.marked.len())),
+                .child(t!("palette-selected", count = self.marked.len())),
         );
-        let mut buttons: Vec<(&'static str, Option<&'static str>, &'static str, Bulk)> = Vec::new();
+        let mut buttons: Vec<(&'static str, Option<&'static str>, SharedString, Bulk)> = Vec::new();
         if sessions {
-            buttons.push(("bulk-sum", Some("note01"), "Summarize", Bulk::Summarize));
+            buttons.push((
+                "bulk-sum",
+                Some("note01"),
+                t!("palette-bulk-summarize"),
+                Bulk::Summarize,
+            ));
         }
-        buttons.push(("bulk-pin", Some("pin"), "Pin", Bulk::Pin));
-        buttons.push(("bulk-copy", Some("copy01"), "Copy", Bulk::Copy));
-        buttons.push(("bulk-open", None, "Open all", Bulk::Open));
+        buttons.push(("bulk-pin", Some("pin"), t!("palette-bulk-pin"), Bulk::Pin));
+        buttons.push((
+            "bulk-copy",
+            Some("copy01"),
+            t!("palette-bulk-copy"),
+            Bulk::Copy,
+        ));
+        buttons.push(("bulk-open", None, t!("palette-bulk-open-all"), Bulk::Open));
         let last = buttons.len() - 1;
         for (n, (id, ic, label, op)) in buttons.into_iter().enumerate() {
             bar = bar.child(
@@ -1161,24 +1218,42 @@ fn first_lines(body: &str, title: &str) -> String {
     format!("{}…", cut[..at].trim_end_matches([',', '.', ';', ':']))
 }
 
-/// `· read 2 runs and 1 memory`.
-fn describe_sources(sources: &[(&'static str, String)]) -> String {
+/// `Quick answer · Haiku · read 2 runs and 1 memory`.
+fn quick_header(sources: &[(&'static str, String)]) -> SharedString {
     let runs = sources.iter().filter(|(i, _)| *i == "activity01").count();
-    let mems = sources.iter().filter(|(i, _)| *i == "bot").count();
-    let mut parts = Vec::new();
-    if runs > 0 {
-        parts.push(format!("{runs} run{}", if runs == 1 { "" } else { "s" }));
+    let memories = sources.iter().filter(|(i, _)| *i == "bot").count();
+    let model = answer::MODEL_LABEL;
+    match (runs, memories) {
+        (0, 0) => t!("palette-quick-header", model = model),
+        (runs, 0) => t!("palette-quick-header-runs", model = model, runs = runs),
+        (0, memories) => t!(
+            "palette-quick-header-memories",
+            model = model,
+            memories = memories
+        ),
+        (runs, memories) => t!(
+            "palette-quick-header-both",
+            model = model,
+            runs = runs,
+            memories = memories
+        ),
     }
-    if mems > 0 {
-        parts.push(format!(
-            "{mems} memor{}",
-            if mems == 1 { "y" } else { "ies" }
-        ));
-    }
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!(" · read {}", parts.join(" and "))
+}
+
+/// What a footer counts.
+enum Count {
+    Actions,
+    Items,
+    Settings,
+}
+
+/// `1 action`, `1,204 items`.
+fn count_label(what: Count, n: usize) -> SharedString {
+    let shown = thousands(n);
+    match what {
+        Count::Actions => t!("palette-count-actions", count = n, shown = shown),
+        Count::Items => t!("palette-count-items", count = n, shown = shown),
+        Count::Settings => t!("palette-count-settings", count = n, shown = shown),
     }
 }
 

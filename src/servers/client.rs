@@ -848,7 +848,7 @@ impl Link {
                                 Ok(Some(msg)) => msg,
                                 // More pieces of it are on their way.
                                 Ok(None) => continue,
-                                Err(why) => return Ended::Retry(why.into()),
+                                Err(why) => return Ended::Retry(why),
                             };
                             if msg.get("res").is_none() {
                                 // `res` answers a `req`, and the app asks none.

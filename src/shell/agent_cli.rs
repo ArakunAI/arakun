@@ -74,6 +74,7 @@ impl Shell {
                     .unwrap_or_default();
                 out.push_str("\n\n");
                 out.push_str(if log.is_empty() {
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     "(nothing yet)"
                 } else {
                     &log
@@ -82,8 +83,10 @@ impl Shell {
             }
             "send" => {
                 if self.send_to_session(&env_path, &id, arg(2).to_string(), window, cx) {
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     Reply::ok(format!("sent to {id}"))
                 } else {
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     Reply::err(format!("could not start the agent of {id}"))
                 }
             }
@@ -96,10 +99,12 @@ impl Shell {
                         t.update(cx, |t, cx| t.cancel(cx));
                         Reply::ok(format!("stopping {id}"))
                     }
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     _ => Reply::ok(format!("{id} is not working")),
                 }
             }
             other => Reply::err(format!(
+                // l10n: a reply to `arakun agent`, printed in the terminal.
                 "unknown command `arakun agent {other}` (see arakun help)"
             )),
         }
@@ -122,6 +127,7 @@ impl Shell {
                 effort.as_str(),
                 mode.as_str(),
             ),
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             _ => return Reply::err("arakun agent new: bad request (see arakun help)"),
         };
         // `claude/<model>`: a Claude Code session, visible in the app, its permissions
@@ -134,6 +140,7 @@ impl Shell {
             // `claude/` alone (`agent start --agent claude`) keeps Claude Code's default.
             if !claude.is_empty() && !offered.is_empty() && !offered.iter().any(|m| m == claude) {
                 return Reply::err(format!(
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     "Claude doesn't offer {claude}; pick one of: {}",
                     offered.join(", ")
                 ));
@@ -182,6 +189,7 @@ impl Shell {
                 cx,
             ) else {
                 return Reply::err(format!(
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     "could not start a session in {}",
                     env_path.display()
                 ));
@@ -203,6 +211,7 @@ impl Shell {
             if !offered.contains(model) {
                 let all = [offered, workers_ai::cli_models()].concat();
                 return Reply::err(format!(
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
                     "arakun does not offer {model}; pick one of:\n  {}",
                     all.join("\n  ")
                 ));
@@ -282,6 +291,7 @@ impl Shell {
         );
         let Some(id) = started else {
             return Reply::err(format!(
+                // l10n: a reply to `arakun agent`, printed in the terminal.
                 "could not start a session in {}",
                 env_path.display()
             ));
@@ -311,6 +321,7 @@ impl Shell {
             return Ok(env);
         }
         if !dir.is_dir() {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             return Err(format!("not a directory: {}", dir.display()));
         }
         let root = crate::git::main_root(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -340,6 +351,7 @@ impl Shell {
         cx.notify();
         self.env_for(dir).ok_or_else(|| {
             format!(
+                // l10n: a reply to `arakun agent`, printed in the terminal.
                 "{} is in no environment of {}",
                 dir.display(),
                 root.display()
@@ -350,6 +362,7 @@ impl Shell {
     /// The session `id` names, by its id or the start of one, in any environment.
     fn find_session(&self, id: &str) -> Result<(PathBuf, SharedString), String> {
         if id.is_empty() {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             return Err("say which session (`arakun agent ls` lists them)".into());
         }
         let all: Vec<(&Path, &SharedString)> = self
@@ -364,7 +377,9 @@ impl Shell {
         };
         match hits[..] {
             [(path, sid)] => Ok((path.to_path_buf(), (*sid).clone())),
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             [] => Err(format!("no session {id} (`arakun agent ls` lists them)")),
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             _ => Err(format!("more than one session starts with {id}")),
         }
     }
@@ -458,6 +473,7 @@ impl Shell {
             }
         }
         if rows.is_empty() {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             return "no OpenCode or Workers AI sessions; `arakun agent new <prompt>` starts one"
                 .into();
         }
@@ -501,8 +517,10 @@ fn check_effort(
                 Some(o) => o.options.iter().map(|c| c.id.clone()).collect(),
                 None => {
                     return Err(format!(
+                        // l10n: a reply to `arakun agent`, printed in the terminal.
                         "{} takes no --effort",
                         if model.is_empty() {
+                            // l10n: a reply to `arakun agent`, printed in the terminal.
                             "this model"
                         } else {
                             model
@@ -516,11 +534,13 @@ fn check_effort(
         Ok(())
     } else {
         let name = if model.is_empty() {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             "the default model"
         } else {
             model
         };
         Err(format!(
+            // l10n: a reply to `arakun agent`, printed in the terminal.
             "{name} takes no --effort {effort}; pick one of: {}",
             offered.join(", ")
         ))

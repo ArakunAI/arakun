@@ -303,13 +303,13 @@ export async function listAllMachines(env: Env): Promise<Response> {
 /// POST /admin/cloud/machines/<label>/sleep: the operator stops one machine
 /// now, with a snapshot. To keep it down, take the account's `cloud` flag or
 /// block it: the next wake is refused then.
-export async function sleepMachine(env: Env, op: Operator, label: string): Promise<Response> {
+export async function sleepMachine(env: Env, ctx: ExecutionContext, op: Operator, label: string): Promise<Response> {
   const ns = env.CLOUD_MACHINE;
   if (!ns) return error(503, "cloud machines are not set up here");
   const owner = await env.DB.prepare("SELECT account_id FROM cloud_machines WHERE label = ?").bind(label).first<number>("account_id");
   if (owner === null) return error(404, "no such cloud machine");
   await ns.get(ns.idFromName(label)).sleep("stopped by the operator");
-  await record(env, op, "cloud.machine.sleep", owner, { label });
+  await record(env, ctx, op, "cloud.machine.sleep", owner, { label });
   return new Response(null, { status: 204 });
 }
 
@@ -342,7 +342,7 @@ async function stopAll(env: Env, labels: string[], limit: Limit): Promise<number
 /// PUT /admin/cloud/stop: the switch for everyone. Every cloud machine sleeps
 /// now and none wakes until DELETE. Answers `{ machines }`, how many stopped
 /// here; the rest stop at their next check, within CHECK_MS.
-export async function stopEveryone(request: Request, env: Env, op: Operator): Promise<Response> {
+export async function stopEveryone(request: Request, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
   const reason = await stopReason(request);
   if (reason instanceof Response) return reason;
   // KV first, so a machine that wakes while the others stop is refused.
@@ -353,21 +353,21 @@ export async function stopEveryone(request: Request, env: Env, op: Operator): Pr
     rows.results.map((r) => r.label),
     "stopped_all",
   );
-  await record(env, op, "cloud.stop_all", null, { reason, machines });
+  await record(env, ctx, op, "cloud.stop_all", null, { reason, machines });
   return Response.json({ machines });
 }
 
 /// DELETE /admin/cloud/stop: lifts the switch. Machines wake as before, at a
 /// device's knock or their owner's wake.
-export async function resumeEveryone(env: Env, op: Operator): Promise<Response> {
+export async function resumeEveryone(env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
   await env.CONFIG.delete(STOP_ALL_KEY);
-  await record(env, op, "cloud.resume_all", null);
+  await record(env, ctx, op, "cloud.resume_all", null);
   return new Response(null, { status: 204 });
 }
 
 /// PUT /admin/users/<account_id>/cloud/stop: the switch for one account. Its
 /// cloud machines sleep now and do not wake until DELETE; its flag stays.
-export async function holdAccount(request: Request, env: Env, op: Operator, accountId: number): Promise<Response> {
+export async function holdAccount(request: Request, env: Env, ctx: ExecutionContext, op: Operator, accountId: number): Promise<Response> {
   const reason = await stopReason(request);
   if (reason instanceof Response) return reason;
   if (!(await env.DB.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(accountId).first())) return error(404, "no such account");
@@ -383,14 +383,14 @@ export async function holdAccount(request: Request, env: Env, op: Operator, acco
     rows.results.map((r) => r.label),
     "held",
   );
-  await record(env, op, "cloud.hold", accountId, { reason, machines });
+  await record(env, ctx, op, "cloud.hold", accountId, { reason, machines });
   return Response.json({ machines });
 }
 
 /// DELETE /admin/users/<account_id>/cloud/stop: lifts it.
-export async function releaseAccount(env: Env, op: Operator, accountId: number): Promise<Response> {
+export async function releaseAccount(env: Env, ctx: ExecutionContext, op: Operator, accountId: number): Promise<Response> {
   const result = await env.DB.prepare("DELETE FROM cloud_holds WHERE account_id = ?").bind(accountId).run();
   if (result.meta.changes === 0) return error(404, "this account's cloud machines are not stopped");
-  await record(env, op, "cloud.release", accountId);
+  await record(env, ctx, op, "cloud.release", accountId);
   return new Response(null, { status: 204 });
 }

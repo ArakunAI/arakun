@@ -25,7 +25,7 @@ use crate::cloudflare::{
 };
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, icon, icon_button};
 
 /// Opening the tab reloads data older than this; the GraphQL API has a tight budget.
@@ -2825,7 +2825,7 @@ impl Render for CloudflareView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(header)
             .child(content)

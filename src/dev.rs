@@ -1,9 +1,10 @@
 //! `arakun dev`: a second arakun, started from this binary, for checking
 //! arakun's own UI. On Linux it runs inside a virtual X display (Xvfb) and
-//! screenshots read that display. On macOS it runs in a window of its own that
-//! never takes the focus, and screenshots capture that window alone. Input is
-//! dispatched inside the app, so the user's pointer and keyboard are never
-//! touched.
+//! screenshots read that display. On macOS and Windows it runs in a window of
+//! its own that never takes the focus (on Windows, behind the user's windows):
+//! on macOS the app renders its screenshots itself, on Windows `PrintWindow`
+//! copies the window even while it is covered. Input is dispatched inside the
+//! app, so the user's pointer and keyboard are never touched.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -20,7 +21,8 @@ use crate::control::{self, Reply, Request};
 pub const USAGE: &str = "\
 arakun dev start [dir] [--size WxH] [--seed DIR]
                                   start a fresh test arakun (Linux: on a virtual display;
-                                  macOS: in a window that never takes the focus), with
+                                  macOS, Windows: in a window that never takes the focus,
+                                  on Windows behind yours), with
                                   dir (default: here) as its project; restarts one.
                                   --seed starts it from DIR/state.json (if there is
                                   one) and DIR/data (its XDG data home) instead of
@@ -51,7 +53,7 @@ const ENV: &str = "ARAKUN_DEV";
 
 #[derive(Serialize, Deserialize, Debug)]
 struct Instance {
-    /// The Xvfb display and process; 0 on macOS, which has none.
+    /// The Xvfb display and process; 0 on macOS and Windows, which have none.
     display: u32,
     xvfb: u32,
     arakun: u32,
@@ -310,6 +312,8 @@ fn free_display() -> Option<u32> {
 /// shell that ran it.
 fn spawn_detached(cmd: &mut Command, log: &Path) -> std::io::Result<u32> {
     let out = std::fs::File::create(log)?;
+    #[cfg(windows)]
+    keep_own_std_handles();
     crate::platform::detach(cmd);
     Ok(cmd
         .stdin(Stdio::null())
@@ -319,9 +323,32 @@ fn spawn_detached(cmd: &mut Command, log: &Path) -> std::io::Result<u32> {
         .id())
 }
 
+/// Keeps this command's stdin, stdout and stderr out of the children it starts.
+/// Windows hands every inheritable handle to a child, and these are the
+/// caller's pipes: the test arakun would hold them open, and a shell or agent
+/// waiting for `arakun dev start` to end would wait for the test arakun instead.
+#[cfg(windows)]
+fn keep_own_std_handles() {
+    use windows_sys::Win32::Foundation::{
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+    };
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: only a flag of this process's own standard handles changes.
+        unsafe {
+            let handle = GetStdHandle(which);
+            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
 fn start(args: &[String]) -> Result<String, String> {
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
-        return Err("arakun dev runs on Linux (with Xvfb) and macOS only".into());
+    if !cfg!(any(target_os = "linux", target_os = "macos", windows)) {
+        return Err("arakun dev runs on Linux (with Xvfb), macOS and Windows only".into());
     }
     let StartArgs {
         dir,
@@ -329,9 +356,8 @@ fn start(args: &[String]) -> Result<String, String> {
         seed,
     } = start_args(args)?;
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let project = cwd
-        .join(dir.as_deref().unwrap_or("."))
-        .canonicalize()
+    // Without the `\\?\` prefix Windows adds, which the state and git can't use.
+    let project = crate::platform::canonicalize(cwd.join(dir.as_deref().unwrap_or(".")))
         .map_err(|e| format!("project: {e}"))?;
     if !project.is_dir() {
         return Err(format!("{} is not a directory", project.display()));
@@ -348,7 +374,7 @@ fn start(args: &[String]) -> Result<String, String> {
     let path = project.display().to_string();
     let state = serde_json::json!({
         "projects": [{
-            "path": path, "logo": 4906624, "art": 1, "setup": null, "notes": [], "monos": [],
+            "path": path, "logo": 4906624, "art": 1, "setup": null, "notes": [],
             "automations": [], "active_env": path,
             "envs": [{"path": path, "branch": "main", "is_main": true, "agent": "droid",
                       "settings": [], "sessions": []}],
@@ -379,6 +405,11 @@ fn start(args: &[String]) -> Result<String, String> {
         // their notifications but must not mark them read.
         .env("ARAKUN_GITHUB", "readonly")
         .env(ENV, format!("{width}x{height}"));
+    // Windows takes the data folder from LOCALAPPDATA, not XDG_DATA_HOME:
+    // without it the test arakun would use the person's own sessions and memory.
+    if cfg!(windows) {
+        cmd.env("LOCALAPPDATA", root.join("data"));
+    }
     if cfg!(target_os = "linux") {
         cmd.env_remove("WAYLAND_DISPLAY")
             .env_remove("WAYLAND_SOCKET")
@@ -431,6 +462,8 @@ fn start(args: &[String]) -> Result<String, String> {
     std::thread::sleep(Duration::from_millis(600));
     let place = if cfg!(target_os = "linux") {
         format!("on display :{display}")
+    } else if cfg!(windows) {
+        "in its own window, behind yours".into()
     } else {
         "in its own window".into()
     };
@@ -504,7 +537,13 @@ fn shot(file: Option<PathBuf>) -> Result<String, String> {
         input(&["capture".to_string(), raw.display().to_string()])?;
         image::open(&raw).map_err(|e| e.to_string())?.to_rgb8()
     };
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    let img = {
+        // A fresh frame first, so input since the last one shows.
+        input(&["draw".to_string()])?;
+        win::shot(inst.arakun)?
+    };
+    #[cfg(not(any(target_os = "macos", windows)))]
     let img = x_shot(&inst)?;
     let file = file.unwrap_or_else(|| {
         let secs = std::time::SystemTime::now()
@@ -517,7 +556,7 @@ fn shot(file: Option<PathBuf>) -> Result<String, String> {
 }
 
 /// The whole Xvfb screen, which the test arakun's window fills.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn x_shot(inst: &Instance) -> Result<image::RgbImage, String> {
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
@@ -801,7 +840,7 @@ fn wait(args: &[String]) -> Result<String, String> {
     }
 }
 
-/// A 24-bit X image comes as 4 bytes a pixel, blue first.
+/// A 24-bit X image or a 32-bit Windows bitmap: 4 bytes a pixel, blue first.
 #[cfg(any(test, not(target_os = "macos")))]
 fn bgrx_to_rgb(data: &[u8], pixels: usize) -> Option<Vec<u8>> {
     (data.len() >= pixels * 4).then(|| {
@@ -1124,6 +1163,131 @@ pub fn play(
     #[cfg(target_os = "macos")]
     mac::redraw(window);
     Ok(())
+}
+
+/// Screenshots of the test arakun's window on Windows.
+#[cfg(windows)]
+mod win {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
+    };
+    use windows_sys::Win32::Storage::Xps::PrintWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GW_OWNER, GetClientRect, GetWindow, GetWindowThreadProcessId, IsWindowVisible,
+    };
+
+    /// `PW_CLIENTONLY | PW_RENDERFULLCONTENT`: the client area (the whole window,
+    /// which draws its own title bar), as composed, so a covered window shows.
+    const CLIENT_AS_COMPOSED: u32 = 1 | 2;
+
+    /// The window of process `pid`: its largest visible top-level one. gpui
+    /// keeps a hidden window of its own besides.
+    fn window_of(pid: u32) -> Option<(HWND, i32, i32)> {
+        struct Search {
+            pid: u32,
+            best: Option<(HWND, i32, i32)>,
+        }
+        unsafe extern "system" fn each(hwnd: HWND, data: LPARAM) -> windows_sys::core::BOOL {
+            // SAFETY: `data` is the `Search` below, alive for the whole enumeration.
+            let search = unsafe { &mut *(data as *mut Search) };
+            let mut owner_pid = 0;
+            // SAFETY: plain queries on a window handle Windows gave us.
+            unsafe {
+                GetWindowThreadProcessId(hwnd, &mut owner_pid);
+                if owner_pid != search.pid
+                    || IsWindowVisible(hwnd) == 0
+                    || !GetWindow(hwnd, GW_OWNER).is_null()
+                {
+                    return 1;
+                }
+                let mut r: RECT = std::mem::zeroed();
+                if GetClientRect(hwnd, &mut r) != 0 {
+                    let (w, h) = (r.right - r.left, r.bottom - r.top);
+                    if search.best.is_none_or(|(_, bw, bh)| w * h > bw * bh) {
+                        search.best = Some((hwnd, w, h));
+                    }
+                }
+            }
+            1
+        }
+        let mut search = Search { pid, best: None };
+        // SAFETY: the callback only reads windows and writes `search`.
+        unsafe { EnumWindows(Some(each), &mut search as *mut Search as LPARAM) };
+        search.best.filter(|(_, w, h)| *w > 0 && *h > 0)
+    }
+
+    pub(super) fn shot(pid: u32) -> Result<image::RgbImage, String> {
+        let (hwnd, w, h) = window_of(pid).ok_or("the test arakun has no window yet")?;
+        // SAFETY: GDI objects made here are selected out and freed before returning.
+        let bgrx = unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            let dc = CreateCompatibleDC(screen);
+            let bitmap = CreateCompatibleBitmap(screen, w, h);
+            let old = SelectObject(dc, bitmap);
+            let printed = PrintWindow(hwnd, dc, CLIENT_AS_COMPOSED) != 0;
+            // GetDIBits wants the bitmap selected into no device context.
+            SelectObject(dc, old);
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader = BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                // Negative: rows top to bottom, as the image wants them.
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..std::mem::zeroed()
+            };
+            let mut data = vec![0u8; w as usize * h as usize * 4];
+            let rows = GetDIBits(
+                dc,
+                bitmap,
+                0,
+                h as u32,
+                data.as_mut_ptr().cast(),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(std::ptr::null_mut(), screen);
+            if !printed || rows != h {
+                return Err("could not copy the test arakun's window".into());
+            }
+            data
+        };
+        let rgb = super::bgrx_to_rgb(&bgrx, w as usize * h as usize).ok_or("unexpected image")?;
+        image::RgbImage::from_raw(w as u32, h as u32, rgb).ok_or_else(|| "bad image size".into())
+    }
+}
+
+/// Puts the test arakun's window behind the person's windows, where it stays
+/// out of their way and can still be looked at.
+#[cfg(windows)]
+pub fn send_to_back(window: &gpui::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    let Ok(RawWindowHandle::Win32(handle)) =
+        HasWindowHandle::window_handle(window).map(|h| h.as_raw())
+    else {
+        return;
+    };
+    // SAFETY: gpui's live window, on the UI thread; it moves in the z-order only.
+    unsafe {
+        SetWindowPos(
+            handle.hwnd.get() as _,
+            HWND_BOTTOM,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+        );
+    }
 }
 
 /// Answers a `dev` request: only a test arakun takes synthetic input.

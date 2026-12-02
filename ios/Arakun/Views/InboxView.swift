@@ -17,6 +17,7 @@ struct InboxView: View {
                     header
                     ConnectionBanner()
                     NoticeBanners()
+                    NotificationOffer()
                     let waiting = shown.filter { $0.status == .needsInput }
                     if !waiting.isEmpty {
                         group("Needs you", color: .amberInk, waiting, highlight: true)

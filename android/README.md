@@ -8,13 +8,16 @@ screen.
 ```
 android/
   kit/               the protocol, plain Kotlin, testable on any JVM
-    Account.kt       GitHub's device flow, /me, /machines, /sessions (core/src/cloud.rs)
+    Account.kt       GitHub's device flow, /me, /machines, /sessions (core/src/cloud.rs),
+                     /artifacts/shares (cloud/src/artifact_shares.ts)
     E2E.kt           P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
     RelayLink.kt     the WebSocket to the relay, pings, {req}/{res}, {part} (phone/relay.js)
     Pairing.kt       why a channel ended, and what an opened link gets told
-    Models.kt        inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs)
+    Models.kt        inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs),
+                     artifact pages (core/src/phone/mod.rs)
     Settings.kt      a session's model and reasoning, a new one's options, plan limits
     WebPush.kt       this phone's push keys, opening a sealed notice (core/src/phone/push.rs)
+    NoticeAnswer.kt  an answer given on a notice, sent to the computer with the session
   app/               the app: sign-in, computers, inbox, a live session and what it changed, new session
   tools/vectors.py   the brand's SVG icons and the raccoon as vector drawables
 ```
@@ -35,7 +38,8 @@ cd android
 Without an account or a computer, start a debug build with `demo`: it is signed in to a
 sample account with two computers, and sample sessions fill the inbox. `demoOpen s1`
 opens a session, `demoNew true` the New session sheet, `demoMachines true` the list of
-computers, `demoSignIn true` the sign-in screen and `demoMoods true` every mood of the
+computers, `demoSignIn true` the sign-in screen, `demoOffer true` the inbox's offer to
+turn notifications on and `demoMoods true` every mood of the
 raccoon side by side:
 
 ```sh
@@ -75,7 +79,8 @@ a debug build and a release bundle (`.aab`) signed with a throwaway key, when
 `.github/workflows/android-release.yml` delivers the app: after a release is published
 (release.yml calls it on the `v*` tag, not for a pre-release), or by hand on main, it
 builds the bundle with Arakun's version, signs it with the upload key and uploads it to
-a Google Play track (internal unless asked):
+a Google Play track: the alpha track (closed testing) for a release, so testers get it
+without anyone promoting it, and the internal track for a run by hand unless asked:
 
 ```sh
 gh workflow run android-release.yml --ref main                    # internal track
@@ -122,6 +127,20 @@ shows one notification per session. Tapping it opens the session on the computer
 or on the one opened last. A notice for the session on screen is not shown. Turning
 notifications off, or signing out, deletes the FCM token.
 
+When the agent asks for a permission or asks a short question, the notification can
+answer it (`NoticeAnswers.kt`): a button per permission option (Allow, Deny), a button
+per choice, or an Answer field. Android shows at most three buttons, so the computer
+sends no more than three options, and a question with more than three choices gets the
+Answer field instead; a permission ask with more than three options only opens the app.
+On Android 12 and later, allowing and answering ask to unlock the phone first; denying
+does not. Earlier versions have no unlock step. `AnswerWorker` then links to the
+account's computers in the background with the sign-in the Keystore seals, the one
+opened last first, and sends the answer to the computer whose inbox has the session. The
+answer names the request (`tool_call_id`), so a late tap never answers a newer one. The
+notification then says it was sent, that the request was already answered, or that the
+computer could not be reached. A secret file read, a password and a questionnaire with
+several questions still only open the app.
+
 Firebase is set up in code, not with `google-services.json`: a build gets the Firebase
 app's options from `-PfcmProjectId= -PfcmAppId= -PfcmApiKey= -PfcmSenderId=` or the
 `ARAKUN_FCM_PROJECT_ID`, `ARAKUN_FCM_APP_ID`, `ARAKUN_FCM_API_KEY` and
@@ -140,6 +159,11 @@ account made by email is not the same as one made with GitHub. The app then list
 only one it opens it straight away, and it opens the one you picked last on the next
 launch. "All computers" in the inbox's menu goes back to the list, which is also where
 a computer signed in since shows up.
+
+Under the computers, **Shared artifacts** lists the artifacts you shared by link from
+the Artifacts tab on a computer: **Open** shows one in the browser, **Send link**
+opens the share sheet, and **Stop sharing** ends the link for everyone after a
+confirm. The section shows only once you have shared one.
 
 The sign-in is a session on `app.arakun.dev`, named after this phone's model. The
 inbox's menu has Account: the GitHub login, the operator's notices, the account's
@@ -183,7 +207,14 @@ says "Relay links are no longer used. Sign in to reach your computers."
 - Send a prompt (queued while the agent works), Stop, allow or deny a permission (a
   one-time allow is held, an allow for the session asks twice), answer the agent's
   questions, give a secret the agent asks for (masked, and only over an encrypted
-  connection; otherwise only Decline), load older entries.
+  connection; otherwise only Decline), load older entries. With something written,
+  Stop becomes Stop and send. Queued prompts show over the box, each with Take back,
+  and Stop pauses them until Resume.
+- The photos in your prompts and the images in the agent's replies. Tap one to see
+  it full screen, pinch to zoom and share it. A picture from the web shows only once
+  you tap it.
+- Replies with their markdown: headings, lists, quotes, rules, code blocks (with a
+  copy button) and tables. A chart or diagram shows as its code.
 - The files a session changed, turn by turn, and each diff, read-only.
 - Start a session in any place the computer offers, with the agent, model and reasoning
   you pick there (the computer lists what each agent offers).
@@ -196,5 +227,8 @@ says "Relay links are no longer used. Sign in to reach your computers."
   permission) or the camera. They are scaled down and sent as JPEG; a send that does
   not go out keeps them in the composer.
 - Notifications when a turn finishes, the agent needs you, or something goes wrong.
+  Allow, deny or answer a short question from the notification itself.
 
-Not yet: pairing on Same Wi-Fi or Tailscale inside the app.
+Not yet: pairing on Same Wi-Fi or Tailscale inside the app, subagents, the images a
+tool returned, and completing `/` commands and `@` files in the box. The phone page
+has the last three.

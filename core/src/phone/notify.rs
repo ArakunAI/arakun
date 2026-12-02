@@ -298,6 +298,58 @@ pub fn input_body(
     }
 }
 
+/// The most choices a question may have to be answered from a notice.
+const REPLY_CHOICES: usize = 3;
+/// How much of a button's label a notice carries.
+const LABEL_CHARS: usize = 40;
+
+/// What a phone may answer from the notice itself, without opening the
+/// session: `{call, permission: [{option, name, allow}]}` with one way to
+/// allow and one to refuse, or `{call, choices}` for one short question with
+/// a few choices. `call` is the request's tool call id, so an answer to a
+/// request that went meanwhile is refused. `None` for a plan, a secret file,
+/// a permission with no "once" way to allow or refuse, a password, several
+/// questions or free text: those want the session open.
+pub fn reply(
+    permission: Option<&PermissionRequest>,
+    question: Option<&AskUserRequest>,
+) -> Option<serde_json::Value> {
+    let label = |s: &str| s.chars().take(LABEL_CHARS).collect::<String>();
+    if let Some(p) = permission {
+        if p.plan.is_some() || p.secret.is_some() || p.tool_call_id.is_empty() {
+            return None;
+        }
+        // Once only: "always" would change what is asked later, and that
+        // wants the session in view.
+        let pick = |allow: bool| {
+            p.options
+                .iter()
+                .find(|o| o.is_allow() == allow && o.kind.ends_with("_once"))
+        };
+        let (Some(yes), Some(no)) = (pick(true), pick(false)) else {
+            return None;
+        };
+        let button = |o: &crate::agent::PermissionOption| serde_json::json!({ "option": o.id, "name": label(&o.name), "allow": o.is_allow() });
+        return Some(serde_json::json!({
+            "call": p.tool_call_id, "permission": [button(yes), button(no)],
+        }));
+    }
+    let q = question?;
+    let [only] = q.questions.as_slice() else {
+        return None;
+    };
+    let few = (1..=REPLY_CHOICES).contains(&only.options.len());
+    // A choice is sent back as the answer, so a long one can't be cut to fit.
+    let short = only
+        .options
+        .iter()
+        .all(|o| o.chars().count() <= LABEL_CHARS);
+    if q.tool_call_id.is_empty() || only.multi || only.secret || !few || !short {
+        return None;
+    }
+    Some(serde_json::json!({ "call": q.tool_call_id, "choices": only.options }))
+}
+
 /// The first question, and how many more there are.
 pub fn question_body(q: &AskUserRequest) -> String {
     let Some(first) = q.questions.first() else {
@@ -308,6 +360,81 @@ pub fn question_body(q: &AskUserRequest) -> String {
         0 => text,
         more => format!("{text} (+{more} more)"),
     }
+}
+
+/// The most buttons a notice gets: Android shows no more than three.
+const MAX_CHOICES: usize = 3;
+/// How much of a button's label a notice carries.
+const CHOICE_CHARS: usize = 40;
+
+/// Whether a button can show `label` as it is: short enough, and nothing to scrub.
+fn label_fits(label: &str) -> bool {
+    label.chars().count() <= CHOICE_CHARS && crate::secrets::scrub(label) == label
+}
+
+/// What a phone may answer straight from an `input` notice, or `None` when
+/// only the session can answer it. A permission gives its options; a question
+/// gives its choices, or none when the phone should offer a typed reply.
+/// `tool_call_id` comes back with the answer, so a late one can't answer a
+/// newer request.
+///
+/// A secret file read, a password and a multi-part questionnaire stay in the
+/// app: the notice can't show enough to answer them well.
+pub fn ask(
+    permission: Option<&PermissionRequest>,
+    question: Option<&AskUserRequest>,
+) -> Option<serde_json::Value> {
+    use serde_json::json;
+    if let Some(p) = permission {
+        if p.secret.is_some() || p.tool_call_id.is_empty() {
+            return None;
+        }
+        // A button says what it does: an option whose label would be cut or
+        // scrubbed stays in the app.
+        let fits: Vec<_> = p.options.iter().filter(|o| label_fits(&o.name)).collect();
+        let mut options = fits.clone();
+        // Counted before the filter: an agent offering more than fits still
+        // gets its plain pair, not whichever options happened to fit.
+        if p.options.len() > MAX_CHOICES {
+            // Keep one way to allow and one to deny, the plain ones first.
+            let pick = |allow: bool| {
+                let once = if allow { "allow_once" } else { "reject_once" };
+                fits.iter()
+                    .find(|o| o.kind == once)
+                    .or_else(|| fits.iter().find(|o| o.is_allow() == allow))
+                    .copied()
+            };
+            options = [pick(true), pick(false)].into_iter().flatten().collect();
+        }
+        if options.is_empty() {
+            return None;
+        }
+        let options: Vec<_> = options
+            .iter()
+            .map(|o| json!({ "id": o.id, "name": o.name, "kind": o.kind }))
+            .collect();
+        return Some(
+            json!({ "type": "permission", "tool_call_id": p.tool_call_id, "options": options }),
+        );
+    }
+    let q = question?;
+    let [one] = q.questions.as_slice() else {
+        return None;
+    };
+    if one.secret || q.tool_call_id.is_empty() {
+        return None;
+    }
+    // A label that had to be cut or scrubbed would not match the option, so
+    // the phone asks for typed words instead.
+    let buttons = !one.multi
+        && (1..=MAX_CHOICES).contains(&one.options.len())
+        && one.options.iter().all(|o| label_fits(o));
+    let choices = if buttons {
+        one.options.clone()
+    } else {
+        Vec::new()
+    };
+    Some(json!({ "type": "question", "tool_call_id": q.tool_call_id, "choices": choices }))
 }
 
 /// How long the last turn took, in whole seconds, once it has settled.
@@ -480,7 +607,7 @@ mod tests {
             "Finished its turn."
         );
         let body = finished_body(&[agent(&"é".repeat(5000))]);
-        let out = push::notice("done", "s", "t", &body, "", None);
+        let out = push::notice("done", "s", "t", &body, "", None, None);
         assert!(out.len() <= push::MAX_NOTICE);
     }
 
@@ -523,6 +650,117 @@ mod tests {
         assert_eq!(question_body(&req), "Which database? (+1 more)");
     }
 
+    fn named_option(id: &str, kind: &str) -> crate::agent::PermissionOption {
+        crate::agent::PermissionOption {
+            id: id.into(),
+            name: format!("{id} name"),
+            kind: kind.into(),
+        }
+    }
+
+    #[test]
+    fn ask_gives_a_permissions_options() {
+        let mut p = permission("Bash", None);
+        p.tool_call_id = "t1".into();
+        p.options = vec![
+            named_option("yes", "allow_once"),
+            named_option("no", "reject_once"),
+        ];
+        let a = ask(Some(&p), None).unwrap();
+        assert_eq!(
+            a,
+            serde_json::json!({ "type": "permission", "tool_call_id": "t1", "options": [
+                { "id": "yes", "name": "yes name", "kind": "allow_once" },
+                { "id": "no", "name": "no name", "kind": "reject_once" },
+            ] })
+        );
+        // Too many: one plain way to allow and one to deny.
+        p.options = vec![
+            named_option("always", "allow_always"),
+            named_option("yes", "allow_once"),
+            named_option("never", "reject_always"),
+            named_option("no", "reject_once"),
+        ];
+        let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids, ["yes", "no"]);
+        // A label the notice would cut never makes a button.
+        p.options = vec![
+            crate::agent::PermissionOption {
+                name: "x".repeat(CHOICE_CHARS + 1),
+                ..named_option("long", "allow_always")
+            },
+            named_option("yes", "allow_once"),
+            named_option("no", "reject_once"),
+        ];
+        let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids, ["yes", "no"]);
+        // Too many, even when one would not fit: still the plain pair.
+        p.options.push(named_option("never", "reject_always"));
+        let ids: Vec<_> = ask(Some(&p), None).unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids, ["yes", "no"]);
+        // A secret file read stays in the app.
+        p.secret = Some(".env".into());
+        assert_eq!(ask(Some(&p), None), None);
+    }
+
+    #[test]
+    fn ask_gives_a_questions_choices_or_a_reply() {
+        let q = |options: &[&str], multi: bool, secret: bool| Question {
+            index: 1,
+            topic: String::new(),
+            question: "Which?".into(),
+            options: options.iter().map(|o| o.to_string()).collect(),
+            multi,
+            secret,
+        };
+        let req = |qs: Vec<Question>| {
+            let mut r = AskUserRequest::for_test(qs);
+            r.tool_call_id = "t2".into();
+            r
+        };
+        let choices = |r: &AskUserRequest| ask(None, Some(r)).map(|a| a["choices"].clone());
+        assert_eq!(
+            choices(&req(vec![q(&["A", "B"], false, false)])),
+            Some(serde_json::json!(["A", "B"]))
+        );
+        // Several picks, too many choices or a long label: typed words.
+        for one in [
+            q(&["A", "B"], true, false),
+            q(&["A", "B", "C", "D"], false, false),
+            q(&[&"x".repeat(41)], false, false),
+            q(&[], false, false),
+        ] {
+            assert_eq!(choices(&req(vec![one])), Some(serde_json::json!([])));
+        }
+        assert_eq!(ask(None, Some(&req(vec![q(&["A"], false, true)]))), None);
+        let two = req(vec![q(&["A"], false, false), q(&["B"], false, false)]);
+        assert_eq!(ask(None, Some(&two)), None);
+        assert_eq!(ask(None, None), None);
+    }
+
+    #[test]
+    fn a_notice_carries_its_ask() {
+        let a = serde_json::json!({ "type": "question", "tool_call_id": "t", "choices": [] });
+        let out = push::notice("input", "s", "t", "Which?", "", None, Some(&a));
+        let n: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(n["ask"], a);
+    }
+
     #[test]
     fn turn_secs_from_last_user() {
         let entries = [user(Some(1000)), agent("x"), user(Some(65_400))];
@@ -547,6 +785,99 @@ mod tests {
         assert_eq!(input_body(&[], None, None), "Needs your input.");
         let empty = AskUserRequest::for_test(Vec::new());
         assert_eq!(input_body(&[], None, Some(&empty)), "Needs your input.");
+    }
+
+    fn option(id: &str, kind: &str) -> crate::agent::PermissionOption {
+        crate::agent::PermissionOption {
+            id: id.into(),
+            name: id.into(),
+            kind: kind.into(),
+        }
+    }
+
+    #[test]
+    fn a_permission_is_answered_once_from_its_notice() {
+        let mut p = permission("Run command", None);
+        p.tool_call_id = "c1".into();
+        p.options = vec![
+            option("Always", "allow_always"),
+            option("Allow", "allow_once"),
+            option("Deny", "reject_once"),
+        ];
+        assert_eq!(
+            reply(Some(&p), None),
+            Some(serde_json::json!({ "call": "c1", "permission": [
+                { "option": "Allow", "name": "Allow", "allow": true },
+                { "option": "Deny", "name": "Deny", "allow": false },
+            ] }))
+        );
+    }
+
+    #[test]
+    fn some_permissions_want_the_session_open() {
+        let mut p = permission("Run command", None);
+        p.tool_call_id = "c1".into();
+        // No way to refuse.
+        p.options = vec![option("Allow", "allow_once")];
+        assert_eq!(reply(Some(&p), None), None);
+        // Only "always" to allow: that changes what is asked later.
+        let mut always = p.clone();
+        always.options = vec![
+            option("Always", "allow_always"),
+            option("Deny", "reject_once"),
+        ];
+        assert_eq!(reply(Some(&always), None), None);
+        p.options.push(option("Deny", "reject_once"));
+        let mut secret = p.clone();
+        secret.secret = Some(".env".into());
+        assert_eq!(reply(Some(&secret), None), None);
+        let mut plan = p.clone();
+        plan.plan = Some(SpecPlan {
+            title: "Plan".into(),
+            plan: "1. a".into(),
+        });
+        assert_eq!(reply(Some(&plan), None), None);
+        p.tool_call_id.clear();
+        assert_eq!(reply(Some(&p), None), None);
+    }
+
+    fn question(options: &[&str]) -> Question {
+        Question {
+            index: 1,
+            topic: String::new(),
+            question: "Ship it?".into(),
+            options: options.iter().map(|o| o.to_string()).collect(),
+            multi: false,
+            secret: false,
+        }
+    }
+
+    #[test]
+    fn a_short_question_is_answered_from_its_notice() {
+        let mut q = AskUserRequest::for_test(vec![question(&["Yes", "No"])]);
+        q.tool_call_id = "c2".into();
+        assert_eq!(
+            reply(None, Some(&q)),
+            Some(serde_json::json!({ "call": "c2", "choices": ["Yes", "No"] }))
+        );
+        let mut many = q.clone();
+        many.questions = vec![question(&["a", "b", "c", "d"])];
+        assert_eq!(reply(None, Some(&many)), None);
+        let mut free = q.clone();
+        free.questions = vec![question(&[])];
+        assert_eq!(reply(None, Some(&free)), None);
+        let mut long = q.clone();
+        long.questions = vec![question(&["Yes", &"x".repeat(41)])];
+        assert_eq!(reply(None, Some(&long)), None);
+        let mut two = q.clone();
+        two.questions.push(question(&["a"]));
+        assert_eq!(reply(None, Some(&two)), None);
+        let mut multi = q.clone();
+        multi.questions[0].multi = true;
+        assert_eq!(reply(None, Some(&multi)), None);
+        let mut secret = q;
+        secret.questions[0].secret = true;
+        assert_eq!(reply(None, Some(&secret)), None);
     }
 
     fn device(id: &str, notices: Notices) -> Device {

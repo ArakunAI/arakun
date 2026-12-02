@@ -15,6 +15,7 @@ use crate::agent::{self, Thread};
 use crate::headless::{self, Meta, Status};
 use crate::model::{self, Session};
 use crate::state;
+use crate::t;
 
 thread_local! {
     /// What each open viewer last showed: the transcript's time and the status.
@@ -223,7 +224,7 @@ impl Shell {
         let root = headless::root();
         if !self.projects.iter().any(|p| p.path == root) {
             let mut p = state::new_project(&root);
-            p.name = "Headless".into();
+            p.name = t!("headless-project");
             p.environments[0].set_branch(Some("agents".into()));
             self.projects.push(p);
             // The first project: the row gets the tab it must never be without.
@@ -256,6 +257,7 @@ impl Shell {
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         });
         SEEN.with(|seen| {
@@ -281,18 +283,15 @@ impl Shell {
         let notice = match headless::read_meta(id) {
             Some(m) => match headless::continue_with(&m, text) {
                 Ok(()) => (
-                    format!(
-                        "Sent to the headless agent, which goes on in its sandbox ({}). Its replies show here; approve its requests with `arakun agent pending`.",
-                        m.confinement()
-                    ),
+                    t!("headless-sent", sandbox = m.confinement()).to_string(),
                     false,
                 ),
                 Err(e) => (
-                    format!("Could not send it to the headless agent: {e}"),
+                    t!("headless-send-failed", error = e.to_string()).to_string(),
                     true,
                 ),
             },
-            None => ("This headless session is gone.".to_string(), true),
+            None => (t!("headless-gone").to_string(), true),
         };
         if let Some(t) = self
             .session_mut(env_path, id)

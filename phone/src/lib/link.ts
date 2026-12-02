@@ -18,6 +18,8 @@ import {
   type ServerMessage,
   tookMe,
   watchSubagent,
+  askArtifact,
+  refusedOpen,
 } from "./model";
 import { openSealed, type SealedLink } from "./sealed";
 import { forgetToken, keepPin, loadPin, loadToken } from "./token";
@@ -78,6 +80,8 @@ export function createLink(opts: LinkOptions): Link {
   // The session a notification tap opened, until the computer answers for it.
   let noticeOpen = "";
   let ended = false;
+  // The number of the last artifact page asked for.
+  let artifactAsks = 0;
 
   const set = (next: LinkState) => {
     if (next === state) return;
@@ -109,6 +113,8 @@ export function createLink(opts: LinkOptions): Link {
         }
       }
     }
+    // Refused before it came: the screen says so, no toast on top.
+    const refused = msg.type === "error" && refusedOpen(state, msg);
     set(reduce(state, msg));
     if (msg.type === "started") {
       noticeOpen = "";
@@ -117,7 +123,7 @@ export function createLink(opts: LinkOptions): Link {
     } else if (msg.type === "unsent") {
       // Said under the message itself, not as a toast.
       emit({ type: "unsent", session: msg.id, sent: msg.sent, message: msg.message });
-    } else if (msg.type === "error") {
+    } else if (msg.type === "error" && !refused) {
       emit({ type: "error", message: msg.message });
       emit({ type: "toast", text: msg.message });
     }
@@ -130,6 +136,11 @@ export function createLink(opts: LinkOptions): Link {
     if (state.session) raw({ type: "open", session: state.session.id });
     // A new connection watches no subagent: the open one is asked for again.
     if (state.session && state.subagent) raw({ type: "subagent", session: state.session.id, subagent: state.subagent.id });
+    // An artifact asked for and not come: its answer was lost with the connection.
+    const page = state.artifact;
+    if (page && page.html === undefined && page.error === undefined) {
+      raw({ type: "artifact_page", place: page.place, name: page.name, id: page.id });
+    }
     // The socket stays up in the background; the computer must know, or it
     // would skip the push for the session shown here.
     if (document.visibilityState !== "visible") raw({ type: "visible", visible: false });
@@ -303,6 +314,12 @@ export function createLink(opts: LinkOptions): Link {
         set(closeSession(state));
       } else if (msg.type === "subagent") {
         set(watchSubagent(state, typeof msg.subagent === "string" ? msg.subagent : null));
+      } else if (msg.type === "artifact_page" && typeof msg.place === "string" && typeof msg.name === "string") {
+        // Numbered, so a late answer to an earlier ask of the same page is not taken for this one.
+        const id = ++artifactAsks;
+        set(askArtifact(state, msg.place, msg.name, id));
+        raw({ ...msg, id });
+        return;
       }
       raw(msg);
     },

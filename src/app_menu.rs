@@ -6,7 +6,7 @@
 
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window};
 
-use crate::{input, shell};
+use crate::{input, shell, t};
 
 gpui::actions!(
     app_menu,
@@ -43,34 +43,34 @@ pub fn install(cx: &mut App) {
         Menu {
             name: "Arakun".into(),
             items: vec![
-                MenuItem::action("Settings…", shell::OpenSettings),
+                MenuItem::action(t!("app-menu-settings"), shell::OpenSettings),
                 MenuItem::separator(),
-                MenuItem::os_submenu("Services", SystemMenuType::Services),
+                MenuItem::os_submenu(t!("app-menu-services"), SystemMenuType::Services),
                 MenuItem::separator(),
-                MenuItem::action("Hide Arakun", Hide),
-                MenuItem::action("Hide Others", HideOthers),
-                MenuItem::action("Show All", ShowAll),
+                MenuItem::action(t!("app-menu-hide"), Hide),
+                MenuItem::action(t!("app-menu-hide-others"), HideOthers),
+                MenuItem::action(t!("app-menu-show-all"), ShowAll),
                 MenuItem::separator(),
-                MenuItem::action("Quit Arakun", Quit),
+                MenuItem::action(t!("app-menu-quit"), Quit),
             ],
             disabled: false,
         },
         Menu {
-            name: "File".into(),
+            name: t!("app-menu-file"),
             items: vec![
-                MenuItem::action("New Session", shell::NewSession),
-                MenuItem::action("New Terminal", shell::NewTerminal),
-                MenuItem::action("New Browser Tab", shell::NewBrowserTab),
+                MenuItem::action(t!("app-menu-new-session"), shell::NewSession),
+                MenuItem::action(t!("app-menu-new-terminal"), shell::NewTerminal),
+                MenuItem::action(t!("app-menu-new-browser-tab"), shell::NewBrowserTab),
                 MenuItem::separator(),
-                MenuItem::action("Add Project…", shell::AddProject),
-                MenuItem::action("New Environment", shell::NewEnvironment),
+                MenuItem::action(t!("app-menu-add-project"), shell::AddProject),
+                MenuItem::action(t!("app-menu-new-environment"), shell::NewEnvironment),
                 MenuItem::action(
-                    "New Environment with Options…",
+                    t!("app-menu-new-environment-with-options"),
                     shell::NewEnvironmentWithOptions,
                 ),
                 MenuItem::separator(),
-                MenuItem::action("Close Tab", shell::CloseTab),
-                MenuItem::action("Reopen Closed Tab", shell::ReopenClosedTab),
+                MenuItem::action(t!("app-menu-close-tab"), shell::CloseTab),
+                MenuItem::action(t!("app-menu-reopen-closed-tab"), shell::ReopenClosedTab),
             ],
             disabled: false,
         },
@@ -78,46 +78,56 @@ pub fn install(cx: &mut App) {
         // Dictation). The items act on text fields; elsewhere they are greyed out,
         // and the terminal and browser keep their own Cmd+C and Cmd+V.
         Menu {
+            // l10n: macOS finds its Edit menu by this English name.
             name: "Edit".into(),
             items: vec![
-                MenuItem::os_action("Cut", input::Cut, OsAction::Cut),
-                MenuItem::os_action("Copy", input::Copy, OsAction::Copy),
-                MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
-                MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
+                MenuItem::os_action(t!("app-menu-cut"), input::Cut, OsAction::Cut),
+                MenuItem::os_action(t!("app-menu-copy"), input::Copy, OsAction::Copy),
+                MenuItem::os_action(t!("app-menu-paste"), input::Paste, OsAction::Paste),
+                MenuItem::os_action(
+                    t!("app-menu-select-all"),
+                    input::SelectAll,
+                    OsAction::SelectAll,
+                ),
             ],
             disabled: false,
         },
         Menu {
-            name: "View".into(),
+            name: t!("app-menu-view"),
             items: vec![
-                MenuItem::action("Show Palette", shell::QuickSwitch),
+                MenuItem::action(t!("app-menu-show-palette"), shell::QuickSwitch),
                 MenuItem::separator(),
-                MenuItem::action("Toggle Sidebar", shell::ToggleSidebar),
-                MenuItem::action("Customize…", shell::OpenCustomize),
-                MenuItem::action("Customize Sidebar…", shell::CustomizeSidebar),
-                MenuItem::action("Toggle Workspace Panel", shell::TogglePanel),
-                MenuItem::action("Toggle Session Tab", shell::ToggleSubagents),
-                MenuItem::action("Toggle Terminal", shell::ToggleDock),
+                MenuItem::action(t!("app-menu-toggle-sidebar"), shell::ToggleSidebar),
+                MenuItem::action(t!("app-menu-customize"), shell::OpenCustomize),
+                MenuItem::action(t!("app-menu-customize-sidebar"), shell::CustomizeSidebar),
+                MenuItem::action(t!("app-menu-toggle-workspace-panel"), shell::TogglePanel),
+                MenuItem::action(t!("app-menu-toggle-session-tab"), shell::ToggleSubagents),
+                MenuItem::action(t!("app-menu-toggle-terminal"), shell::ToggleDock),
                 MenuItem::separator(),
-                MenuItem::action("Zoom In", shell::ZoomIn),
-                MenuItem::action("Zoom Out", shell::ZoomOut),
-                MenuItem::action("Actual Size", shell::ZoomReset),
+                MenuItem::action(t!("app-menu-zoom-in"), shell::ZoomIn),
+                MenuItem::action(t!("app-menu-zoom-out"), shell::ZoomOut),
+                MenuItem::action(t!("app-menu-actual-size"), shell::ZoomReset),
                 // macOS adds Enter Full Screen here itself, on Globe+F.
             ],
             disabled: false,
         },
         Menu {
+            // l10n: gpui makes the menu named "Window" the window list.
             name: "Window".into(),
             items: vec![
-                MenuItem::action("Minimize", Minimize),
-                MenuItem::action("Zoom", Zoom),
+                MenuItem::action(t!("app-menu-minimize"), Minimize),
+                MenuItem::action(t!("app-menu-zoom"), Zoom),
             ],
             disabled: false,
         },
         // Named "Help" so macOS adds its menu search to it.
         Menu {
+            // l10n: macOS finds its Help menu by this English name.
             name: "Help".into(),
-            items: vec![MenuItem::action("Send Feedback…", shell::SendFeedback)],
+            items: vec![MenuItem::action(
+                t!("app-menu-send-feedback"),
+                shell::SendFeedback,
+            )],
             disabled: false,
         },
     ]);

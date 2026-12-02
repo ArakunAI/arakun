@@ -1,0 +1,95 @@
+## overview
+arakun canvas: design frames are plain HTML/CSS files on canvas.arakun.dev, drawn by
+lienzo (pixel-matched to Chrome). Topics: guide html | edit | ops | comp | assets |
+scene.
+
+Workflow
+1. `ls`, then `show <canvas> --page P`: find frames (id x,y wxh kb name).
+2. `tokens <canvas> --css > t.css`: the canvas's CSS variables; use var(--…) in frames.
+3. Write the frame in a local file, `shot page.html --size 1440x900` to check it,
+   then `new <canvas> --name N --size 1440x900 --page P < page.html`.
+4. Change it with `edit` (many find/replace pairs in one call), not by re-sending it.
+   One element: `find <frame> <text>` prints its path, then `el` or `set` on it
+   (`set <frame> 1.0.5 --style color=#f00 --text 'Go'`): no find text to pick.
+5. `shot <frame> --scale 2` writes a PNG and prints its path. Open the PNG only when
+   you need to see it; the text output costs no image tokens.
+
+## html
+The dialect: static HTML + CSS, no JavaScript (scripts, event handlers and forms do
+nothing). The frame is a viewport of its w×h in CSS px; the body is the frame.
+- Layout: block, inline, flex, grid (template areas, minmax, repeat(N, …)), tables,
+  position absolute/relative/fixed/sticky, transforms, z-index, overflow.
+- Paint: linear/radial gradients (also repeating), borders and radii, box/text
+  shadows, opacity, filter, backdrop-filter, mask, clip-path, mix-blend-mode,
+  object-fit, inline SVG and SVG/PNG/JPEG/WebP/GIF images.
+- Text: web fonts by @font-face or Google Fonts <link>; bundled: Inter, Geist,
+  Geist Mono, IBM Plex Sans/Mono, Instrument Sans/Serif, Space Grotesk, JetBrains
+  Mono, Archivo, Bricolage Grotesque, Hanken Grotesk. text-overflow: ellipsis.
+- CSS: custom properties, calc(), clamp(), @media on the frame size, @keyframes
+  (shot shows t=0).
+- Not there: conic-gradient, repeat(auto-fit|auto-fill), multi-column, line-clamp,
+  transitions, :hover states. Draw each state as its own frame.
+- Images: upload with `up file.png` and use the URL it prints. Relative paths
+  resolve against https://canvas.arakun.dev/.
+Tips: set `html,body{margin:0;height:100%}`; give the root a background; keep one
+<style> in <head>; prefer classes over long inline styles (edits stay short).
+
+## edit
+`edit <frame> --find A --replace B [--find C --replace D …]` sends one patch_html
+with every pair, applied in order. Each find must occur exactly once in the frame
+(after the earlier pairs ran) or nothing changes and the error names the pair.
+- Pick finds that are short but unique: a class rule, a text node, an attribute.
+- `cat <frame> | grep -n 'text'` to see the exact text before editing.
+- An empty --replace deletes. Quote shell metacharacters ('…').
+- Whole rewrite: `put <frame> < file.html`. Geometry: `mv <frame> --at x,y --size WxH`.
+- A variant: `dup <frame>` prints the copy's id (right of the original), then edit it.
+- Many frames or op kinds at once: `apply ops.jsonl` (guide ops), one transaction.
+
+## ops
+`apply <file|->` reads one JSON op per line (or a JSON array); all apply or none.
+--canvas C, or it is taken from the first op's "frame". Output: index op id, seq.
+{"op":"create_frame","name":"N","w":1440,"h":900,"x":0,"y":0,"page":"P","html":"…"}
+{"op":"set_html","frame":"F","html":"…"}
+{"op":"patch_html","frame":"F","edits":[{"find":"a","replace":"b"}]}
+{"op":"move","frame":"F","x":0,"y":0}  {"op":"resize","frame":"F","w":390,"h":844}
+{"op":"set_page","frame":"F","page":"P"}  {"op":"set_name","frame":"F","name":"N"}
+{"op":"set_z","frame":"F","z":3}  {"op":"lock","frame":"F","locked":true}
+{"op":"delete","frame":"F"}
+{"op":"create_scene_frame","name":"N","w":800,"h":600,"x":0,"y":0,"scene":"…"}
+{"op":"set_scene","frame":"F","scene":"…"}
+{"op":"create_page","name":"N","index":0}  {"op":"rename_page","page":"P","name":"N"}
+{"op":"reorder_pages","order":["P1","P2"]}  {"op":"delete_page","page":"P"}
+{"op":"upsert_component","name":"Card","source":"<div>{{title}}</div>","signature":"Card(title)"}
+{"op":"insert_instance","component":"Card","frame":"F","props":{"title":"Hi"},"before":"</main>"}
+{"op":"set_tokens","tokens":[{"name":"--color-accent","type":"color","value":"#ffb547","themes":{"light":"#c77700"}}]}
+{"op":"set_guideline","name":"spacing","title":"Spacing","body":"…"}
+{"op":"save_decision","title":"…","body":"…","frame":"F"}
+create_frame without "id" gets one; the output prints it. `--base SEQ` refuses a
+patch_html on a frame someone else changed after SEQ (409 shows its rev).
+
+## comp
+Components are HTML snippets with {{prop}} placeholders, shown on a frame of their
+own. `comp ls <canvas>`, `comp get <canvas> <name> [--html]` (its frame's HTML).
+`comp new <canvas> --name Card --signature 'Card(title)' [--frame F] < card.html`
+`comp set <canvas> Card [--name …] [--signature …] [--frame F] [< card.html]`
+Place one: apply {"op":"insert_instance","component":"Card","frame":"F","props":{"title":"Hi"}}.
+
+## assets
+`up logo.png hero.jpg` uploads (25 MB max each) and prints one URL per file;
+the same bytes give the same URL. Use it as <img src> or url(…) in CSS. Fonts
+(woff2/ttf/otf) work in @font-face. Asset URLs need no session.
+
+## scene
+A scene frame is an animation: a Rhai script of isometric shapes (thin ink
+outlines, three flat tones, one accent). It runs every frame with `t` (0..1, the
+place in the loop) and returns shapes, back to front; the frame is its viewport.
+  scene(#{ name: "Box", seconds: 4.0, look: "paper" });   // or "arakun"
+  let n = [];
+  n.push(slab([0, 0, 0], [120, 80, 8], 10));               // corner, size, radius
+  let up = keyed(t, [[0.1, 0, "out"], [0.4, 16], [0.8, 16, "in_out"], [0.95, 0]]);
+  n.push(slab([40, 20, 8 + up], [40, 40, 24], 6).accent());
+  n
+x runs down-right, y down-left, z up; push far things first; end where it began.
+`scene shot s.rhai --t 1.2` draws a moment locally; `scene new` and `put` check the
+whole loop before sending; `scene shot <frame> --t 0` and `--t 1.5` check motion.
+Every function and the style: docs/canvas-scenes.md in Arakun's repository.

@@ -132,7 +132,7 @@ jobs:
               .claude/skills/arakun-artifacts/*) rust=true ;;
               # Nothing the Rust build or its tests read. Anything not listed
               # here, such as a new top-level folder, runs the Rust jobs.
-              docs/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | cubic.yaml) ;;
+              docs/* | tools/* | .claude/* | .github/* | LICENSE | NOTICE | .gitignore | deny.toml | .greptile/*) ;;
               */*) rust=true ;;
               *.md) ;;
               *) rust=true ;;
@@ -184,8 +184,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Without the `browser` feature the CEF SDK is not needed. Includes design_lint.
+      # `extras` is every other optional part (see [features] in Cargo.toml).
       - name: cargo clippy
+        run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
+
+      # A part behind a feature must also leave nothing unused when it is off.
+      # Only the app's own crates build again.
+      - name: cargo clippy (no optional parts)
+        if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets --no-default-features --config "$CI_CARGO_CONFIG" -- -D warnings
+
+      # The Canvas tab (the `canvas` feature, off by default) and lienzo
+      # (crates/lienzo), which only it takes and is not a default member.
+      - name: cargo clippy (canvas)
+        run: cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo --config "$CI_CARGO_CONFIG" -- -D warnings
 
   # The default `browser` feature needs CEF, so the other jobs leave it out. This one
   # prepares CEF as the README does on Linux, so core/src/browser/ and arakun-helper compile.
@@ -266,8 +278,9 @@ jobs:
           shared-key: clippy-browser
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The default features, and with `extras` the parts a release leaves out.
       - name: cargo clippy
-        run: cargo clippy --locked --all-targets --config "$CI_CARGO_CONFIG" -- -D warnings
+        run: cargo clippy --locked --all-targets --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
   test:
     name: Tests (Linux, no browser)
@@ -296,7 +309,14 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: cargo test
-        run: cargo test --locked --no-default-features --config "$CI_CARGO_CONFIG"
+        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      - name: cargo test (lienzo)
+        run: cargo test --locked -p lienzo --config "$CI_CARGO_CONFIG"
+
+      # The Canvas tab's modules, which only the `canvas` feature builds.
+      - name: cargo test (canvas)
+        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
 
   # arakun-server (server/) is the app's server for a machine with no display:
   # the same code (core/), against GPUI without Wayland and X11. It is a package
@@ -378,7 +398,7 @@ jobs:
       # bash (Git for Windows), so "$CI_CARGO_CONFIG" expands as on the other jobs.
       - name: cargo clippy
         shell: bash
-        run: cargo clippy --locked --all-targets --no-default-features --config "$CI_CARGO_CONFIG" -- -D warnings
+        run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
   # macOS builds other code (cfg(target_os = "macos"), no /proc, BSD tools), so
   # Linux passing says little about it. No runner-usage step: it supports only
@@ -421,12 +441,12 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: cargo clippy
-        run: cargo clippy --locked --all-targets --no-default-features --config "$CI_CARGO_CONFIG" -- -D warnings
+        run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
       # Also after a Clippy warning, so one push shows both results.
       - name: cargo test
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-default-features --config "$CI_CARGO_CONFIG"
+        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
 
   # The cloud Worker (the phone relay, and sign-in, feature flags and teams) is
   # TypeScript apart from the app; its tests run the real Worker, D1 and Durable
@@ -454,6 +474,8 @@ jobs:
           cache-dependency-path: |
             cloud/package-lock.json
             cloud/admin/package-lock.json
+            cloud/artifacts/package-lock.json
+            cloud/canvas/package-lock.json
             phone/package-lock.json
             artifacts-kit/package-lock.json
 
@@ -476,6 +498,33 @@ jobs:
       - name: admin build
         working-directory: cloud/admin
         run: npm run build
+
+      # The artifacts Worker (cloud/artifacts) is its own package too: it
+      # serves the artifacts people shared by link.
+      - name: artifacts npm ci
+        working-directory: cloud/artifacts
+        run: npm ci
+      - name: artifacts types
+        working-directory: cloud/artifacts
+        run: npm run check
+      - name: artifacts tests
+        working-directory: cloud/artifacts
+        run: npm test
+      - name: artifacts build
+        working-directory: cloud/artifacts
+        run: npm run build
+
+      # The canvas backend (cloud/canvas) is its own package too: the design
+      # canvases of the Canvas tab, one Durable Object per canvas.
+      - name: canvas npm ci
+        working-directory: cloud/canvas
+        run: npm ci
+      - name: canvas lint and types
+        working-directory: cloud/canvas
+        run: npm run check
+      - name: canvas tests
+        working-directory: cloud/canvas
+        run: npm test
 
       # The phone's encryption against the vectors the Rust side wrote, and
       # the committed phone/dist against a fresh build.

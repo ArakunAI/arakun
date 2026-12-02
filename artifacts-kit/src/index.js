@@ -11,7 +11,7 @@ import { dashboard, stat } from "./chart/tiles.js";
 import { diagram, theDiagram } from "./diagram/index.js";
 import { doc } from "./doc/index.js";
 import * as host from "./host.js";
-import { LOOKS, look, onLook, setLook } from "./looks.js";
+import { defineLook, LOOKS, look, onLook, setLook } from "./looks.js";
 import { along, centered, clamp, ease, keyed, lerp, progress } from "./motion.js";
 import { scene, theScene } from "./scene/index.js";
 import * as shapes from "./scene/shapes.js";
@@ -34,12 +34,17 @@ const arakun = {
   },
 
   // ---- looks ----
-  looks: Object.keys(LOOKS),
-  /** The look in use: `"arakun"` or `"paper"`. */
+  /** The names of the looks to choose from: the built-in ones, then the page's and the person's own. */
+  get looks() {
+    return Object.keys(LOOKS);
+  },
+  /** The name of the look in use. */
   get look() {
     return look();
   },
   setLook: (name) => setLook(name, { remember: true }),
+  /** `defineLook(name, { ink, ground, accent, dark?, series?, label? })`: a look of the artifact's own, in the Look menu. */
+  defineLook,
   onLook,
 
   // ---- scenes ----

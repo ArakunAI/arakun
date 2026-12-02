@@ -168,18 +168,18 @@ const CLOSE_PATH = /^\/admin\/widgets\/reports\/([1-9][0-9]{0,15})\/close$/;
 
 /// The answer for an /admin/widgets route, or null when the path is not one.
 /// The caller has checked the admin secret.
-export async function adminWidgets(request: Request, env: Env, url: URL, op: Operator): Promise<Response | null> {
+export async function adminWidgets(request: Request, env: Env, url: URL, ctx: ExecutionContext, op: Operator): Promise<Response | null> {
   const path = url.pathname;
   if (!path.startsWith("/admin/widgets/")) return null;
   if (path === "/admin/widgets/reports" && request.method === "GET") return listReports(env);
   const close = CLOSE_PATH.exec(path);
-  if (close && request.method === "PUT") return closeReport(env, op, Number(close[1]));
+  if (close && request.method === "PUT") return closeReport(env, ctx, op, Number(close[1]));
   const pull = PULL_PATH.exec(path);
   if (pull && (request.method === "PUT" || request.method === "DELETE")) {
-    return setPulled(request, env, op, pull[1]!, pull[2] ?? null);
+    return setPulled(request, env, ctx, op, pull[1]!, pull[2] ?? null);
   }
   const version = VERSION_PATH.exec(path);
-  if (version && request.method === "PUT") return listVersion(request, env, op, version[1]!, version[2]!);
+  if (version && request.method === "PUT") return listVersion(request, env, ctx, op, version[1]!, version[2]!);
   return error(404, "not found");
 }
 
@@ -191,7 +191,7 @@ function text(v: unknown, max: number): string | null {
 
 /// Adds a version, or replaces one, as when it is signed after review. The
 /// listing takes the newest name, about, license and repository.
-async function listVersion(request: Request, env: Env, op: Operator, id: string, version: string): Promise<Response> {
+async function listVersion(request: Request, env: Env, ctx: ExecutionContext, op: Operator, id: string, version: string): Promise<Response> {
   if (!WIDGET_ID.test(id)) return error(400, "the id must be <author>/<name>");
   if (!VERSION.test(version)) return error(400, "the version must be semver, such as 0.4.1");
   const body = await jsonBody(request, MAX_LISTING);
@@ -237,11 +237,11 @@ async function listVersion(request: Request, env: Env, op: Operator, id: string,
       )
       .bind(id, version, commit, t, hash, JSON.stringify(kept), signature),
   ]);
-  await record(env, op, "widget.list", null, { id, version, signed: signature === null ? 0 : 1 });
+  await record(env, ctx, op, "widget.list", null, { id, version, signed: signature === null ? 0 : 1 });
   return Response.json({ id, version, verified: signature !== null });
 }
 
-async function setPulled(request: Request, env: Env, op: Operator, id: string, version: string | null): Promise<Response> {
+async function setPulled(request: Request, env: Env, ctx: ExecutionContext, op: Operator, id: string, version: string | null): Promise<Response> {
   if (!WIDGET_ID.test(id)) return error(400, "the id must be <author>/<name>");
   let reason: string | null = null;
   if (request.method === "PUT") {
@@ -253,7 +253,7 @@ async function setPulled(request: Request, env: Env, op: Operator, id: string, v
     ? await env.DB.prepare("UPDATE widget_versions SET pulled_reason = ? WHERE widget_id = ? AND version = ?").bind(reason, id, version).run()
     : await env.DB.prepare("UPDATE widgets SET pulled_reason = ? WHERE id = ?").bind(reason, id).run();
   if (result.meta.changes === 0) return error(404, "no such widget");
-  await record(env, op, reason ? "widget.pull" : "widget.unpull", null, { id, version, reason });
+  await record(env, ctx, op, reason ? "widget.pull" : "widget.unpull", null, { id, version, reason });
   return new Response(null, { status: 204 });
 }
 
@@ -264,11 +264,11 @@ async function listReports(env: Env): Promise<Response> {
   return Response.json({ reports: results });
 }
 
-async function closeReport(env: Env, op: Operator, id: number): Promise<Response> {
+async function closeReport(env: Env, ctx: ExecutionContext, op: Operator, id: number): Promise<Response> {
   const result = await env.DB.prepare("UPDATE widget_reports SET closed_at = ?, closed_by = ? WHERE id = ? AND closed_at IS NULL")
     .bind(now(), op.login, id)
     .run();
   if (result.meta.changes === 0) return error(404, "no such open report");
-  await record(env, op, "widget.report.close", null, { report: id });
+  await record(env, ctx, op, "widget.report.close", null, { report: id });
   return new Response(null, { status: 204 });
 }

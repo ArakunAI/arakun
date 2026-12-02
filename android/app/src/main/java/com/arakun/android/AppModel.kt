@@ -13,6 +13,7 @@ import com.arakun.kit.AccountClient
 import com.arakun.kit.AccountError
 import com.arakun.kit.AccountKeeper
 import com.arakun.kit.AccountSession
+import com.arakun.kit.ArtifactPage
 import com.arakun.kit.ChangedTurn
 import com.arakun.kit.DeviceCode
 import com.arakun.kit.DiffRef
@@ -27,13 +28,14 @@ import com.arakun.kit.Machine
 import com.arakun.kit.Me
 import com.arakun.kit.Notice
 import com.arakun.kit.PermissionAsk
-import com.arakun.kit.PlanLimits
 import com.arakun.kit.Photos
 import com.arakun.kit.Place
+import com.arakun.kit.PlanLimits
 import com.arakun.kit.Poll
 import com.arakun.kit.RelayLink
 import com.arakun.kit.SessionCheck
 import com.arakun.kit.SettingSet
+import com.arakun.kit.SharedArtifact
 import com.arakun.kit.SignedIn
 import com.arakun.kit.SignedInDevice
 import com.arakun.kit.StartOptions
@@ -144,6 +146,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var devicesSaid by mutableStateOf<String?>(null)
         private set
 
+    /** The artifacts the account shared by link, under the computers. */
+    var shares by mutableStateOf<List<SharedArtifact>>(emptyList())
+        private set
+
+    /** Counts share list loads, so an older answer that comes in late does not overwrite a newer one. */
+    private var sharesLoad = 0
+
     /** The computer picked; null shows the list. */
     var machine by mutableStateOf<Machine?>(null)
         private set
@@ -180,6 +189,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var diffs by mutableStateOf<Map<DiffRef, FileDiff>>(emptyMap())
         private set
 
+    /** The artifact page open over the session on screen; its page is null until it comes. */
+    var artifact by mutableStateOf<OpenArtifact?>(null)
+        private set
+
+    /** The number of the last artifact page asked for. */
+    private var artifactAsks = 0
+
     /** The model and reasoning of the session on screen, once asked for; empty when its agent offers none yet. */
     var settings by mutableStateOf<List<SettingSet>?>(null)
         private set
@@ -205,6 +221,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Sample data instead of a computer (debug builds, launched with `demo`). */
     var demo: Demo? = null
+        private set
+
+    /** The demo's offer to turn notifications on, until a button takes it away. Never stored. */
+    var demoOffer by mutableStateOf(false)
         private set
 
     /** The demo asked for the New session sheet, not yet shown. */
@@ -287,6 +307,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (!demo.signIn) fillDemo(openFirst = !demo.machines)
             demo.open?.let(::open)
             demoNew = demo.new
+            demoOffer = demo.offer
             return
         }
         keeper.forgetOldPairing()
@@ -617,6 +638,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         blocked = null
         devices = null
         devicesSaid = null
+        shares = emptyList()
+        sharesLoad++
         accountSaid = said
         listFailed = false
     }
@@ -675,6 +698,48 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (account != s) return@launch
                 if (e is AccountError.SignedOut) signedOut(SIGNED_OUT) else devicesSaid = sentence(e)
             }
+        }
+    }
+
+    /**
+     * The artifacts the account shared by link. A list that does not load
+     * leaves the one on screen: the group is an extra, not what the screen is for.
+     */
+    fun loadShares() {
+        val s = account ?: return
+        if (demo != null) return
+        val load = ++sharesLoad
+        viewModelScope.launch {
+            try {
+                val list = io { AccountClient(s.host).sharedArtifacts(s.token) }
+                if (account == s && sharesLoad == load) shares = list
+            } catch (e: AccountError) {
+                if (account == s && e is AccountError.SignedOut) signedOut(SIGNED_OUT)
+            }
+        }
+    }
+
+    /** Stops sharing an artifact: its link stops working for everyone. */
+    fun stopSharing(share: SharedArtifact) {
+        val s = account ?: return
+        val index = shares.indexOfFirst { it.id == share.id }
+        shares = shares.filter { it.id != share.id }
+        if (demo != null) return
+        // A list that was loading still has the row; it must not bring it back.
+        sharesLoad++
+        viewModelScope.launch {
+            try {
+                io { AccountClient(s.host).stopSharing(s.token, share.id) }
+            } catch (e: AccountError) {
+                if (account != s) return@launch
+                if (e is AccountError.SignedOut) return@launch signedOut(SIGNED_OUT)
+                // The link still works, so the row comes back even when the list below does not load.
+                if (shares.none { it.id == share.id }) {
+                    shares = shares.toMutableList().apply { add(index.coerceIn(0, size), share) }
+                }
+                notice = "Could not stop sharing ${share.title}. Try again."
+            }
+            loadShares()
         }
     }
 
@@ -912,6 +977,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "changes" -> if (session?.id == id) changes = ChangedTurn.list(msg)
             "diff" -> if (session?.id == id) FileDiff.of(msg)?.let { diffs = diffs + (it.ref to it) }
+            "artifact_page" -> ArtifactPage.of(msg)?.let { page ->
+                val open = artifact
+                // Only the answer to the last ask: a late one, also for the
+                // same page, is for an ask given up since.
+                if (open != null && open.page == null && open.ask == page.id &&
+                    open.place == page.place && open.name == page.name
+                ) {
+                    artifact = open.copy(page = page)
+                }
+            }
             "settings" -> if (session?.id == id) settings = SettingSet.list(msg["settings"])
             "options" -> startOptions = StartOptions.of(msg)
             "usage" -> planLimits = PlanLimits.of(msg)
@@ -924,9 +999,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     notice = "The new session started. It is in the inbox."
                 }
             }
-            "error" -> {
+            // Refused before it came: the session screen says so, no notice on top.
+            "error" -> if (session?.refuses(msg) == true) {
+                session = session?.copy(gone = true)
+            } else {
                 starting = false
-                notice = msg["message"].string
+                val said = msg["message"].string
+                val open = artifact
+                if (open != null && open.page == null && ArtifactPage.isOldComputer(said)) {
+                    // Said on the page that waits for it, not as a notice.
+                    artifact = open.copy(page = ArtifactPage(open.place, open.name, open.name, null, ArtifactPage.OLD_COMPUTER))
+                } else {
+                    notice = said
+                }
             }
         }
     }
@@ -966,6 +1051,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         changes = null
         diffs = emptyMap()
         settings = null
+        artifact = null
         subagents = emptyList()
         subagent = null
         loadingOlderSubagent = false
@@ -1012,6 +1098,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
         missing.forEach { send("type" to "diff", "session" to s.id, "entry" to it.entry, "index" to it.index) }
+    }
+
+    /**
+     * Opens artifact page `name` of the session on screen, by the place the
+     * session gives, or the inbox before it did. [loadArtifact] asks for it.
+     */
+    fun openArtifact(name: String) {
+        val s = session ?: return
+        val place = s.place.takeIf { it.isNotEmpty() }
+            ?: inbox.firstOrNull { it.id == s.id }?.place?.takeIf { it.isNotEmpty() }
+        artifactAsks += 1
+        artifact = if (place == null) {
+            // Without its place the computer cannot find the page.
+            OpenArtifact("", name, ArtifactPage("", name, name, null, "This session's folder is not known yet. Try again in a moment."), artifactAsks)
+        } else {
+            OpenArtifact(place, name, ask = artifactAsks)
+        }
+    }
+
+    /** Asks for the open artifact page, while it has not come; the answer fills [artifact]. */
+    fun loadArtifact() {
+        val a = artifact ?: return
+        if (a.page != null || demo != null) return
+        send("type" to "artifact_page", "place" to a.place, "name" to a.name, "id" to a.ask)
+    }
+
+    fun closeArtifact() {
+        artifact = null
     }
 
     /** Asks for the model and reasoning of the session on screen; the answer fills [settings]. */
@@ -1252,6 +1366,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 muted = WebPush.mutedOf(me)
                 knowsMuting = WebPush.knowsMuting(me)
             } catch (_: RelayLink.ClosedException) {
+                // The link closed; the next one loads the list again.
             }
         }
     }
@@ -1295,7 +1410,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Notifications on or off, from the account sheet; Android's permission is already asked for. */
     fun notifications(on: Boolean) {
-        if (demo != null || !Push.available) return
+        if (demo != null) {
+            if (on) demoOffer = false
+            return
+        }
+        if (!Push.available) return
         val l = link
         if (!on) {
             Push.turnOff()
@@ -1313,6 +1432,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             link?.let { tellPush(it, token) }
         }
+    }
+
+    /** "Not now" on the inbox's offer. The demo's goes without touching the stored choice. */
+    fun hideNotificationOffer() {
+        if (demo != null) demoOffer = false else Push.hideOffer()
     }
 
     /** Which notices to be told about; the computer open hears now, the others when they link. */
@@ -1337,6 +1461,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         machines = Demo.machines(now)
         machinesLoaded = true
         devices = Demo.devices(now)
+        shares = Demo.shares(now)
         knowsMuting = true
         if (openFirst) pick(machines.first())
     }
@@ -1395,3 +1520,9 @@ internal fun message(vararg fields: Pair<String, Any?>): JsonObject = buildJsonO
         )
     }
 }
+
+/**
+ * An artifact page asked for: where and which, and the [page] once the
+ * computer answered. [ask] is the number its answer carries back.
+ */
+data class OpenArtifact(val place: String, val name: String, val page: ArtifactPage? = null, val ask: Int = 0)

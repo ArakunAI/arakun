@@ -18,7 +18,7 @@ import { BackgroundLine, SubagentContext, type SubagentHandlers } from "../compo
 import { SubagentView } from "../components/session/SubagentView";
 import { usageSummary } from "../components/session/StopRow";
 import { Transcript, type TranscriptHandle } from "../components/session/Transcript";
-import { drawDiagram, NodeView, Pic, PicView, usePics } from "../components/session/Views";
+import { ArtifactView, drawDiagram, NodeView, Pic, PicView, usePics } from "../components/session/Views";
 import { StatusBar } from "../components/StatusBar";
 import { readCommands } from "../lib/complete";
 import { keepDraft, loadDraft } from "../lib/drafts";
@@ -84,24 +84,81 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
   return { commands, files: mine?.files ?? null, filesCut: mine?.more ?? false, onNeedFiles };
 }
 
-type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | null;
+type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | { kind: "artifact"; name: string } | null;
+
+// How long a connected computer may take to send a session before the
+// screen takes it as gone. One that does not know it says so at once; this
+// is for one too old to answer at all.
+export const GONE_AFTER_MS = 15_000;
 
 function Opened({ link, id }: { link: Link; id: string }) {
   useOpen(link, id);
   const s = useLink((st) => (st.session?.id === id ? st.session : null));
-  if (!s) {
-    return (
-      <div className="screen">
-        <StatusBar />
-      </div>
-    );
-  }
-  return <SessionView link={link} s={s} />;
+  const connected = useLink((st) => st.connected);
+  const late = useLate(connected && !s?.loaded && !s?.gone);
+  if (s?.loaded) return <SessionView link={link} s={s} />;
+  return <Waiting link={link} gone={!!s?.gone || late} />;
+}
+
+/** True once `waiting` has held for GONE_AFTER_MS; false again when it stops, so a reconnect waits anew. */
+function useLate(waiting: boolean) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), GONE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return late;
+}
+
+/** Before the session came: a loader, or why it will not come and the way back. */
+function Waiting({ link, gone }: { link: Link; gone: boolean }) {
+  const back = useBack();
+  const alone = useWidth() === "phone";
+  return (
+    <div className="screen">
+      <StatusBar />
+      {alone ? (
+        <div className="hdr">
+          <button type="button" className="iconbtn" aria-label="Back" onClick={back}>
+            <Icon name="back" />
+          </button>
+        </div>
+      ) : null}
+      <OfflineCard link={link} />
+      {gone ? (
+        <div className="empty">
+          <img className="mascot" src="mascot.svg" alt="" />
+          <div>This session is gone</div>
+          <div className="hint">It was deleted, or it is on another computer.</div>
+          <button type="button" className="btn" onClick={back}>
+            Back to inbox
+          </button>
+        </div>
+      ) : (
+        <div className="empty" role="status">
+          <span className="spin" />
+          <div>Loading…</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Back where the phone came from, or the inbox when it came straight here. */
+function useBack() {
+  const router = useRouter();
+  const navigate = useNavigate();
+  return useCallback(() => {
+    if (router.history.canGoBack()) router.history.back();
+    else void navigate({ to: "/inbox" });
+  }, [router, navigate]);
 }
 
 function SessionView({ link, s }: { link: Link; s: Session }) {
-  const router = useRouter();
-  const navigate = useNavigate();
   // Next to the sidebar or the rail, they are the way out: no Back.
   const alone = useWidth() === "phone";
   const row = useLink((st) => st.inbox.find((r) => r.id === s.id));
@@ -219,10 +276,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     send({ type: "resume_queue", session: s.id });
   };
 
-  const back = () => {
-    if (router.history.canGoBack()) router.history.back();
-    else void navigate({ to: "/inbox" });
-  };
+  const back = useBack();
 
   const loadOlder = useCallback(() => {
     if (s.from === 0) return;
@@ -241,6 +295,21 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     [pics],
   );
   const openNode = useCallback((title: string, node: Node) => setView({ kind: "node", title, node }), []);
+  // The computer sends the page as one file; the view shows it once it came.
+  // Offline nothing would come: it says so instead of opening. One asked for
+  // when the connection drops is asked for again once it is back.
+  const openArtifact = useCallback(
+    (name: string) => {
+      if (!connected) {
+        toast("Not connected. Try again once it reconnects.");
+        return;
+      }
+      setView({ kind: "artifact", name });
+      send({ type: "artifact_page", place: s.place, name });
+    },
+    [send, s.place, connected],
+  );
+  const artifact = useLink((st) => st.artifact);
   const handlers: EntryHandlers = useMemo(
     () => ({
       renderPic: (url, alt) => <Pic store={pics} url={url} alt={alt} onTap={showPic} />,
@@ -248,8 +317,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
       onTable: (table) => openNode("Table", table.cloneNode(true)),
       onDiagram: (lang, code) => drawDiagram(lang, code, openNode),
       openChanges: () => openSheet({ kind: "changes" }),
+      openArtifact,
     }),
-    [pics, showPic, openNode, openSheet],
+    [pics, showPic, openNode, openSheet, openArtifact],
   );
 
   // Retry and Take back read the state of the moment they are tapped.
@@ -275,6 +345,10 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   let viewNode: ReactNode = null;
   if (view?.kind === "pic") viewNode = <PicView src={view.src} alt={view.alt} onClose={() => setView(null)} />;
   else if (view?.kind === "node") viewNode = <NodeView title={view.title} node={view.node} onClose={() => setView(null)} />;
+  else if (view?.kind === "artifact") {
+    const page = artifact?.place === s.place && artifact.name === view.name ? artifact : null;
+    viewNode = <ArtifactView name={view.name} page={page} onClose={() => setView(null)} />;
+  }
 
   return (
     <div className="screen" data-session={s.id}>

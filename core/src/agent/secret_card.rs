@@ -432,6 +432,7 @@ mod tests {
             resume: false,
             queue,
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         })
         .unwrap()

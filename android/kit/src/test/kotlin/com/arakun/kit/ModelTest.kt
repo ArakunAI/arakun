@@ -2,6 +2,7 @@ package com.arakun.kit
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -60,7 +61,8 @@ class ModelTest {
     @Test
     fun mergesTheTailAfterAReconnect() {
         var s = LiveSession("s1", "", "")
-        s = s.applySession(json("""{"from":2,"count":4,"entries":[{"type":"agent","text":"c"},{"type":"agent","text":"d"}],"status":"working"}"""))
+        s = s.applySession(json("""{"from":2,"count":4,"entries":[{"type":"agent","text":"c"},{"type":"agent","text":"d"}],"status":"working","place":"/w/app"}"""))
+        assertEquals("/w/app", s.place)
         assertEquals(2, s.from)
         assertEquals(2, s.entries.size)
         s = s.applyEntries(json("""{"from":0,"count":4,"older":true,"entries":[{"type":"agent","text":"a"},{"type":"agent","text":"b"}]}"""))
@@ -105,6 +107,56 @@ class ModelTest {
     }
 
     @Test
+    fun aToolNamesTheArtifactPageItWrote() {
+        val page = Entry.of(json("""{"type":"tool","id":"t","title":"Write artifacts/flow.html","kind":"edit","status":"completed","artifact":"flow.html"}"""))
+        assertEquals("flow.html", (page as Entry.Tool).artifact)
+        // An older computer sends none.
+        val plain = Entry.of(json("""{"type":"tool","id":"t","title":"x","kind":"edit","status":"completed"}"""))
+        assertNull((plain as Entry.Tool).artifact)
+        val empty = Entry.of(json("""{"type":"tool","id":"t","title":"x","kind":"edit","status":"completed","artifact":""}"""))
+        assertNull((empty as Entry.Tool).artifact)
+    }
+
+    @Test
+    fun readsAnArtifactPage() {
+        val page = assertNotNull(
+            ArtifactPage.of(
+                json("""{"type":"artifact_page","place":"/w/app","name":"flow.html","id":4,"title":"Flow","html":"<!doctype html><p>hi</p>"}"""),
+            ),
+        )
+        assertEquals(4, page.id)
+        assertEquals("/w/app", page.place)
+        assertEquals("flow.html", page.name)
+        assertEquals("Flow", page.title)
+        assertEquals("<!doctype html><p>hi</p>", page.html)
+        assertNull(page.error)
+
+        val failed = assertNotNull(
+            ArtifactPage.of(json("""{"type":"artifact_page","place":"/w/app","name":"gone.html","error":"no such page"}""")),
+        )
+        assertEquals("no such page", failed.error)
+        assertNull(failed.html)
+        assertNull(failed.id)
+        // The file name stands in for a title it did not send.
+        assertEquals("gone", failed.title)
+
+        // Neither a page nor why: said as an error, not shown blank.
+        assertNotNull(ArtifactPage.of(json("""{"type":"artifact_page","place":"/w/app","name":"a.html"}"""))?.error)
+        assertNull(ArtifactPage.of(json("""{"type":"artifact_page","place":"/w/app","html":"x"}""")))
+    }
+
+    @Test
+    fun anOlderComputerDoesNotKnowArtifactPages() {
+        assertTrue(
+            ArtifactPage.isOldComputer(
+                "bad message: unknown variant `artifact_page`, expected one of `open`, `close` at line 1 column 22",
+            ),
+        )
+        assertFalse(ArtifactPage.isOldComputer("bad message: missing field `name`"))
+        assertFalse(ArtifactPage.isOldComputer(null))
+    }
+
+    @Test
     fun aSubagentsTranscriptPagesAsASessionDoes() {
         var t = SubagentTranscript("s1", "a")
         t = t.apply(json("""{"type":"subagent_entries","id":"s1","subagent":"a","from":2,"count":4,"entries":[{"type":"agent","text":"c"},{"type":"agent","text":"d"}]}"""))
@@ -118,6 +170,27 @@ class ModelTest {
         // Another subagent's, or another session's, leaves it alone.
         assertEquals(t, t.apply(json("""{"type":"subagent_entries","id":"s1","subagent":"b","from":0,"count":1,"entries":[{"type":"agent","text":"x"}]}""")))
         assertEquals(t, t.apply(json("""{"type":"subagent_entries","id":"s2","subagent":"a","from":0,"count":1,"entries":[{"type":"agent","text":"x"}]}""")))
+    }
+
+    @Test
+    fun isLoadedOnceTheComputerSendsIt() {
+        val s = LiveSession("s1", "", "")
+        assertFalse(s.loaded)
+        assertTrue(s.applySession(json("""{"from":0,"count":0,"entries":[]}""")).loaded)
+        assertTrue(s.applyEntries(json("""{"from":0,"count":0,"entries":[]}""")).loaded)
+    }
+
+    @Test
+    fun tellsARefusedOpenFromOtherErrors() {
+        val s = LiveSession("s1", "", "")
+        // The app says it with no id, a server with the session's.
+        assertTrue(s.refuses(json("""{"type":"error","message":"that session is gone"}""")))
+        assertTrue(s.refuses(json("""{"type":"error","id":"s1","message":"that session is gone"}""")))
+        assertFalse(s.refuses(json("""{"type":"error","id":"s2","message":"that session is gone"}""")))
+        assertFalse(s.refuses(json("""{"type":"error","message":"something else"}""")))
+        // Once it came, a later refusal is about something else.
+        val loaded = s.applySession(json("""{"from":0,"count":0,"entries":[]}"""))
+        assertFalse(loaded.refuses(json("""{"type":"error","message":"that session is gone"}""")))
     }
 
     @Test

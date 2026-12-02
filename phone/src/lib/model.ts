@@ -20,8 +20,8 @@ export interface InboxSession {
   updated?: number;
   added?: number;
   removed?: number;
-  /** What a waiting session asks, so the inbox alone says it. */
-  asks?: { kind: string; text: string };
+  /** What a waiting session asks, so the inbox alone says it. `call` is the request's tool call id (missing from an older computer). */
+  asks?: { kind: string; text: string; call?: string };
   [k: string]: unknown;
 }
 
@@ -57,6 +57,10 @@ export interface Session {
   /** Prompts the computer holds until the turn ends, and whether a Stop paused them. */
   queue?: string[];
   queue_paused?: boolean;
+  /** The computer has sent the session since it was opened here. */
+  loaded?: boolean;
+  /** The computer does not know the session, such as one deleted since a notice came. */
+  gone?: boolean;
   [k: string]: unknown;
 }
 
@@ -124,7 +128,24 @@ export type ServerMessage =
   | { type: "started"; id: string }
   /** The prompt this phone sent as `sent` did not reach session `id`. */
   | { type: "unsent"; id: string; sent: string; message: string }
-  | { type: "error"; message: string };
+  /** Page `name` of folder `place`'s artifacts/ as one file, or why not. */
+  | { type: "artifact_page"; place: string; name: string; id?: number; title?: string; html?: string; error?: string }
+  /** `id` is the session it is about, when the computer says. */
+  | { type: "error"; message: string; id?: string };
+
+/** An artifact page asked for: loading until `html` or `error` comes. */
+export interface ArtifactPage {
+  place: string;
+  name: string;
+  /** The ask's number, which its answer carries back. */
+  id: number;
+  title?: string;
+  html?: string;
+  error?: string;
+}
+
+/** Said when the computer does not know `artifact_page` yet. */
+export const ARTIFACT_TOO_OLD = "Update Arakun on the computer to open artifacts here.";
 
 export type UsageMessage = Extract<ServerMessage, { type: "usage" }>;
 export type DiffMessage = Extract<ServerMessage, { type: "diff" }>;
@@ -150,6 +171,8 @@ export interface LinkState {
   commands: unknown[];
   /** The files `@` completes in the open session's folder, once asked for. */
   files: { place: string; files: string[]; more: boolean } | null;
+  /** The artifact page open over the session, once asked for. */
+  artifact: ArtifactPage | null;
   subagents: Subagent[];
   /** The subagent whose transcript is open, kept live by the computer. */
   subagent: SubagentTranscript | null;
@@ -203,7 +226,12 @@ export function emptyLink(): LinkState {
 }
 
 function sessionParts() {
-  return { commands: [], files: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, settings: null };
+  return { commands: [], files: null, artifact: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, settings: null };
+}
+
+/** Page `name` of folder `place`'s artifacts/ asked for as ask `id`: loading until the computer sends it. */
+export function askArtifact(s: LinkState, place: string, name: string, id: number): LinkState {
+  return { ...s, artifact: { place, name, id } };
 }
 
 /** Subagent `id`'s transcript opened (null: closed), empty until the computer sends it. */
@@ -260,6 +288,16 @@ export function tookMe(s: LinkState, me: Me): LinkState {
   return { ...s, host: me.host || s.host, pushKey: me.push_key || "", me };
 }
 
+// What a computer says to an open of a session it does not have. The app
+// says it with no id, so the words are all there is to go by.
+export const SESSION_GONE = "that session is gone";
+
+/** Whether `msg` refuses the session open here, before it came. */
+export function refusedOpen(s: LinkState, msg: { message: string; id?: string }): s is LinkState & { session: Session } {
+  if (!s.session || s.session.loaded) return false;
+  return msg.id ? msg.id === s.session.id : msg.message === SESSION_GONE;
+}
+
 /** Whether `msg` is about the session open here. */
 function forOpen(s: LinkState, msg: { id: string }): s is LinkState & { session: Session } {
   return !!s.session && s.session.id === msg.id;
@@ -280,7 +318,7 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       // Opened again after a reconnect: the computer sends its last entries,
       // which overlap what is loaded here (older ones included).
       const overlaps = before.length > 0 && msg.from >= from && msg.from <= from + before.length;
-      const session: Session = { ...s.session, ...fields, elapsedAt: now };
+      const session: Session = { ...s.session, ...fields, elapsedAt: now, loaded: true };
       if (overlaps) {
         session.from = from;
         session.entries = before.slice(0, msg.from - from).concat(msg.entries);
@@ -302,7 +340,7 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       } else {
         entries = old.entries.slice(0, msg.from - old.from).concat(msg.entries);
       }
-      return { ...s, session: { ...old, count: msg.count, from, entries } };
+      return { ...s, session: { ...old, count: msg.count, from, entries, loaded: true } };
     }
     case "append": {
       if (!forOpen(s, msg)) return s;
@@ -320,6 +358,14 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
     case "files":
       if (!s.session || !Array.isArray(msg.files)) return s;
       return { ...s, files: { place: msg.place, files: msg.files.filter((f) => typeof f === "string"), more: msg.more === true } };
+    case "artifact_page": {
+      // Only the one asked for last: an older answer, also for the same
+      // page, is for an ask given up since.
+      const want = s.artifact;
+      if (!want || want.id !== msg.id || want.place !== msg.place || want.name !== msg.name) return s;
+      if (typeof msg.html === "string") return { ...s, artifact: { ...want, title: msg.title || msg.name, html: msg.html } };
+      return { ...s, artifact: { ...want, error: msg.error || "The computer did not send the artifact." } };
+    }
     case "subagents":
       return forOpen(s, msg) && Array.isArray(msg.subagents) ? { ...s, subagents: msg.subagents } : s;
     case "subagent_entries": {
@@ -343,6 +389,12 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
     case "started":
       return openSession(s, msg.id);
     case "error":
+      if (refusedOpen(s, msg)) return { ...s, session: { ...s.session, gone: true } };
+      // An older computer refuses the ask for an artifact by name.
+      if (s.artifact && !s.artifact.html && msg.message.startsWith("bad message: unknown variant `artifact_page`")) {
+        return { ...s, artifact: { ...s.artifact, error: ARTIFACT_TOO_OLD } };
+      }
+      return s;
     case "pong":
       return s;
   }

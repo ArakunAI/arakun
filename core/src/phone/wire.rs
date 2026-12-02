@@ -162,9 +162,10 @@ fn image_file(path: &str, scope: &Scope) -> Option<String> {
         scope.cwd.join(path)
     };
     attach::mime_type(&file)?;
-    let len = std::fs::metadata(&file).ok().filter(|m| m.is_file())?.len();
+    std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
     let key = scope.key.as_deref()?;
-    (len <= attach::MAX_IMAGE_BYTES).then(|| super::image_link(key, &file))
+    // A large one is sent as a smaller copy when the phone asks for it.
+    Some(super::image_link(key, &file))
 }
 
 /// The images a tool call returned that a phone may be shown, as
@@ -176,9 +177,8 @@ fn tool_images(t: &ToolCall, scope: &Scope) -> Vec<Value> {
     };
     t.images
         .iter()
-        .filter(|p| {
-            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= attach::MAX_IMAGE_BYTES)
-        })
+        // A large one goes as a smaller copy when the phone asks for it.
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()))
         .map(|p| json!({ "name": file_name(p), "url": super::image_link(key, p) }))
         .collect()
 }
@@ -219,12 +219,8 @@ pub fn named_image(all: &[Arc<Entry>], cwd: &Path, link: &str) -> Option<PathBuf
 /// none to send. `at` is told back, so the app knows which question it answers.
 /// It reads the file: call it off the thread that answers everyone else.
 pub fn image_message(session: &str, link: &str, at: usize, file: Option<&Path>) -> Value {
-    let image = file.and_then(|f| {
-        let mime = attach::mime_type(f)?;
-        let len = std::fs::metadata(f).ok().filter(|m| m.is_file())?.len();
-        (len <= attach::MAX_IMAGE_BYTES).then_some(())?;
-        Some((mime, std::fs::read(f).ok()?))
-    });
+    // A large one goes as a smaller copy.
+    let image = file.and_then(|f| attach::image_bytes(f).ok());
     let mut msg = json!({ "type": "image", "id": session, "path": link, "at": at });
     match image {
         Some((mime, bytes)) => {
@@ -369,6 +365,25 @@ pub fn entry(e: &Entry, scope: &Scope) -> Value {
             // The subagent it ran under, so a phone can group it there.
             if let Some(parent) = &t.parent {
                 v["parent"] = json!(parent);
+            }
+            // A page it wrote for the Artifacts tab, by its name there, so a
+            // phone offers to open it. Only once written: before, it may be
+            // half done. Not for a call marked secret, whose output the phone
+            // does not get either.
+            let written =
+                t.kind == "edit" && t.status == ToolStatus::Completed && t.secret.is_none();
+            let page = || {
+                let diffs = t.content.iter().filter_map(|c| match c {
+                    ToolContent::Diff { path, .. } => Some(path),
+                    _ => None,
+                });
+                t.locations
+                    .iter()
+                    .chain(diffs)
+                    .find_map(|p| crate::artifact::name_of(&scope.cwd, p))
+            };
+            if let Some(name) = written.then(page).flatten() {
+                v["artifact"] = json!(name);
             }
             // What the tool returned as pictures, linked as a prompt's are.
             // Only when there are some: an older phone reads no such field.
@@ -1296,11 +1311,13 @@ pub fn session_saved(
 
 /// What a waiting session asks, for its line in the inbox.
 pub fn asks(t: &Thread) -> Option<Value> {
+    // `call` lets a phone answering from a notice tell that request from a later one.
     t.pending_permission()
-        .map(|p| json!({ "kind": "permission", "text": p.title }))
+        .map(|p| json!({ "kind": "permission", "text": p.title, "call": p.tool_call_id }))
         .or_else(|| {
             let q = t.pending_question()?;
-            Some(json!({ "kind": "question", "text": q.questions.first()?.question }))
+            let text = &q.questions.first()?.question;
+            Some(json!({ "kind": "question", "text": text, "call": q.tool_call_id }))
         })
         .or_else(|| {
             let r = t.pending_secret()?;
@@ -1956,6 +1973,68 @@ mod tests {
         assert!(v.get("parent").is_none());
         // No images: no field, as older phones knew it.
         assert!(v.get("images").is_none());
+    }
+
+    #[test]
+    fn a_written_page_is_named_for_the_phone_to_open() {
+        let write = |kind: &str, status: ToolStatus, path: &str| ToolCall {
+            id: "t1".into(),
+            title: "Write".into(),
+            kind: kind.into(),
+            status,
+            content: vec![],
+            locations: vec![path.into()],
+            raw_input: None,
+            raw_output: None,
+            added: 0,
+            removed: 0,
+            terminal_output: String::new(),
+            terminal_dropped_lines: 0,
+            exit_code: None,
+            parent: None,
+            tool_name: None,
+            secret: None,
+            images: Vec::new(),
+        };
+        let scope = scope(std::path::Path::new("/srv/notes"));
+        let page = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        assert_eq!(entry(&Entry::Tool(page), &scope)["artifact"], "flow.html");
+        // The page need not be the first file it names.
+        let mut both = write("edit", ToolStatus::Completed, "/srv/notes/src/app.rs");
+        both.locations.push("/srv/notes/artifacts/flow.html".into());
+        assert_eq!(entry(&Entry::Tool(both), &scope)["artifact"], "flow.html");
+        // A call marked secret offers nothing to open.
+        let mut secret = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        secret.secret = Some(".env".into());
+        assert!(
+            entry(&Entry::Tool(secret), &scope)
+                .get("artifact")
+                .is_none()
+        );
+        // Half written, read, or not a page of the folder: nothing to open.
+        for tool in [
+            write(
+                "edit",
+                ToolStatus::InProgress,
+                "/srv/notes/artifacts/flow.html",
+            ),
+            write(
+                "read",
+                ToolStatus::Completed,
+                "/srv/notes/artifacts/flow.html",
+            ),
+            write("edit", ToolStatus::Completed, "/srv/notes/src/flow.html"),
+        ] {
+            assert!(entry(&Entry::Tool(tool), &scope).get("artifact").is_none());
+        }
     }
 
     #[test]

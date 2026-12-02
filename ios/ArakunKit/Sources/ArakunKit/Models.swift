@@ -95,10 +95,14 @@ public enum Entry: Equatable, Sendable {
         public let diffs: [(path: String, added: Int, removed: Int)]
         /// The subagent it ran under (OpenCode's and Droid's Task call), if any.
         public var parent: String? = nil
+        /// The page it wrote in the session folder's `artifacts/`, by its file
+        /// name there (`flow.html`), once the edit is done. An older computer
+        /// never says.
+        public var artifact: String? = nil
 
         public static func == (a: Tool, b: Tool) -> Bool {
             a.id == b.id && a.title == b.title && a.kind == b.kind && a.status == b.status
-                && a.parent == b.parent
+                && a.parent == b.parent && a.artifact == b.artifact
                 && a.output == b.output && a.command == b.command && a.exitCode == b.exitCode
                 && a.added == b.added && a.removed == b.removed
                 && a.diffs.count == b.diffs.count
@@ -126,7 +130,8 @@ public enum Entry: Equatable, Sendable {
                 command: j["command"].string, output: j["output"].string, exitCode: j["exit_code"].int,
                 added: j["added"].int ?? 0, removed: j["removed"].int ?? 0,
                 diffs: j["diffs"].array.map { ($0["path"].str, $0["added"].int ?? 0, $0["removed"].int ?? 0) },
-                parent: j["parent"].string))
+                parent: j["parent"].string,
+                artifact: j["artifact"].string.flatMap { $0.isEmpty ? nil : $0 }))
         case "plan":
             self = .plan(j["entries"].array.map { PlanItem(content: $0["content"].str, status: $0["status"].str) })
         case "notice": self = .notice(text: j["text"].str, error: j["error"].bool)
@@ -219,6 +224,9 @@ public struct LiveSession: Sendable {
     public var count: Int
     public var from: Int
     public var entries: [Entry]
+    /// The session's folder, as the inbox's `place`: what files and artifacts
+    /// are asked by. Empty until a `session` message says.
+    public var place = ""
     public var permission: PermissionAsk?
     public var question: QuestionAsk?
     public var secret: SecretAsk?
@@ -234,6 +242,14 @@ public struct LiveSession: Sendable {
     public var queuePaused = false
     public var turnStarted: Date?
     public var changes: (files: Int, added: Int, removed: Int)
+    /// The computer has sent the session since it was opened here.
+    public var loaded = false
+    /// The computer does not know the session, such as one deleted since a notice came.
+    public var gone = false
+
+    /// What a computer says to an open of a session it does not have. The
+    /// app says it with no id, so the words are all there is to go by.
+    public static let goneMessage = "that session is gone"
 
     public init(id: String, title: String, agent: String) {
         self.id = id
@@ -261,13 +277,24 @@ public struct LiveSession: Sendable {
         count = j["count"].int ?? from + entries.count
         if let t = j["title"].string, !t.isEmpty { title = t }
         if let a = j["agent"].string { agent = a }
+        if let p = j["place"].string, !p.isEmpty { place = p }
         apply(state: j)
+        loaded = true
     }
 
     /// An `entries` message: from `from` on changed, or older ones (`older`).
     public mutating func apply(entries j: JSON) {
         count = j["count"].int ?? count
         (from, entries) = page(from: from, entries: entries, j)
+        loaded = true
+    }
+
+    /// Whether `error` refuses this session before it came. Once it has come,
+    /// a refusal is about something else, such as a prompt.
+    public func refuses(_ error: JSON) -> Bool {
+        guard !loaded, error["type"].str == "error" else { return false }
+        if let about = error["id"].string { return about == id }
+        return error["message"].str == Self.goneMessage
     }
 
     /// A `state` message (and the same fields of a `session` one).
@@ -465,5 +492,72 @@ public struct FileDiff: Equatable, Sendable {
         deleted = j["deleted"].bool
         lines = j["lines"].array.compactMap(DiffLine.init)
         cut = j["cut"].int ?? 0
+    }
+}
+
+/// An `artifact_page` message: page `name` of folder `place`'s `artifacts/`
+/// as one self-contained HTML file, or why the computer could not send it.
+public struct ArtifactPage: Equatable, Sendable {
+    public enum Content: Equatable, Sendable {
+        case page(title: String, html: String)
+        case failed(String)
+    }
+
+    public let place: String
+    public let name: String
+    /// The number of the ask it answers: an app that asked for the page
+    /// again takes only the answer to its last ask.
+    public let id: Int?
+    public let content: Content
+
+    /// Nil without the place and name it was asked by: nobody waits for it.
+    public init?(_ j: JSON) {
+        guard let place = j["place"].string, let name = j["name"].string else { return nil }
+        self.place = place
+        self.name = name
+        id = j["id"].int
+        if let error = j["error"].string {
+            content = .failed(error)
+        } else if let html = j["html"].string {
+            let title = j["title"].str
+            content = .page(title: title.isEmpty ? name : title, html: html)
+        } else {
+            content = .failed("The computer did not send the artifact.")
+        }
+    }
+
+    /// Whether an `error` message is an older computer's answer to the ask:
+    /// it does not know `artifact_page` yet.
+    public static func unknown(_ error: JSON) -> Bool {
+        error["message"].str.hasPrefix("bad message: unknown variant `artifact_page`")
+    }
+
+    /// Said when the computer does not know `artifact_page` yet.
+    public static let tooOld = "Update Arakun on the computer to open artifacts here."
+
+    /// What a page shown in the app does with a navigation it starts.
+    public enum Navigation: Equatable, Sendable {
+        case allow
+        case block
+        /// A link the person tapped: it opens in the browser, never in the app.
+        case openOutside(URL)
+    }
+
+    /// The page stays the one page the computer sent. It loads as
+    /// `about:blank` and may jump to its own anchors and fill its own frames;
+    /// a link tapped to the web opens in the browser, and anything else that
+    /// would leave the page is blocked.
+    public static func navigation(to url: URL?, clicked: Bool, mainFrame: Bool) -> Navigation {
+        guard let url, let scheme = url.scheme?.lowercased() else { return .block }
+        switch scheme {
+        case "about":
+            return .allow
+        case "data", "blob":
+            return mainFrame ? .block : .allow
+        case "http", "https":
+            return clicked && mainFrame ? .openOutside(url) : .block
+        default:
+            return .block
+        }
     }
 }

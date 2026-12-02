@@ -24,7 +24,7 @@
 //! which leaves the window out and so needs no display libraries.
 
 pub mod daemon;
-mod files;
+pub mod files;
 mod local;
 mod login;
 mod pty;
@@ -107,8 +107,9 @@ Usage:
                              relay it needs a sign-in: in a terminal it says so
                              and stops; with --service, or with no terminal, it
                              stays up signed out until `login`
-  {name} status              how it is reached, who it is signed in as, and
-                             what it holds
+  {name} status [--json]     how it is reached, who it is signed in as, and
+                             what it holds. --json: devices connected and, for
+                             each open turn, times and CPU use only, no content
   {name} quit                stop the running server
   {name} pair                through the relay: say where a device signs in.
                              On tailscale and lan: print a link (and its QR
@@ -250,6 +251,7 @@ fn parse(args: &[String], cwd: &Path) -> Result<Command, String> {
             Ok(Command::Serve(opts))
         }
         "status" | "devices" | "ls" | "quit" if rest.is_empty() => ask(sub, Vec::new()),
+        "status" if rest == [JSON_FLAG] => ask(sub, vec![JSON_FLAG.to_string()]),
         "pair" if rest.is_empty() => Ok(Command::Pair),
         "logout" if rest.is_empty() => Ok(Command::Logout),
         "machines" if rest.is_empty() => Ok(Command::Machines),
@@ -391,6 +393,9 @@ fn parse(args: &[String], cwd: &Path) -> Result<Command, String> {
 
 /// What `service install` adds to `serve`: see `Options::service`.
 const SERVICE_FLAG: &str = "--service";
+
+/// `status` for a program to read, such as a cloud machine deciding to sleep.
+pub const JSON_FLAG: &str = "--json";
 
 /// `s` with its control characters dropped. Names and error texts come from
 /// the account's service, and an escape sequence in one must not drive the
@@ -747,6 +752,11 @@ mod tests {
         assert_eq!(parse(&args(&["pair"]), cwd), Ok(Command::Pair));
         assert_eq!(parse(&args(&["ls"]), cwd), sent("ls", &[]));
         assert!(parse(&args(&["ls", "all"]), cwd).is_err());
+        assert_eq!(
+            parse(&args(&["status", "--json"]), cwd),
+            sent("status", &["--json"])
+        );
+        assert!(parse(&args(&["status", "--xml"]), cwd).is_err());
         assert_eq!(
             parse(&args(&["service", "status"]), cwd),
             Ok(Command::Service(service::Action::Status))

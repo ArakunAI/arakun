@@ -37,6 +37,7 @@ const ACCENTS: [u32; 8] = [
 /// glass are the window's settings, so the window applies and saves them.
 pub enum CustomizeEvent {
     Close,
+    #[cfg(feature = "gallery")]
     OpenGallery,
     Grays(Grays),
     TypeScale(TypeScale),
@@ -1571,7 +1572,9 @@ impl CustomizeView {
     }
 
     /// The card at the foot of Colors and Shape: the colors in use, live, and
-    /// the way into the Design system tab, which shows every component.
+    /// the way into the Design system tab, which shows every component. Only a
+    /// build with that tab has the card.
+    #[cfg(feature = "gallery")]
     fn render_preview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let strip = [
             theme::text(),
@@ -1707,10 +1710,7 @@ impl Render for CustomizeView {
             .chain(self.render_sheet(cx))
             .chain(parts)
             .collect();
-        // The sidebar is beside the panel already; the card shows colors.
-        // Export and Import need the room more than it does.
-        let preview = self.tab != CustomizeTab::Sidebar && self.sheet.is_none();
-        div()
+        let page = div()
             .flex()
             .flex_col()
             .size_full()
@@ -1740,12 +1740,18 @@ impl Render for CustomizeView {
                                     .child(part)
                             })),
                     ),
-            )
-            .when(preview, |d| {
+            );
+        // The sidebar is beside the panel already; the card shows colors.
+        // Export and Import need the room more than it does.
+        #[cfg(feature = "gallery")]
+        let page = page.when(
+            self.tab != CustomizeTab::Sidebar && self.sheet.is_none(),
+            |d| {
                 d.child(self.render_preview(cx))
                     .child(div().h(px(8.)).flex_none())
-            })
-            .child(self.render_footer(cx))
+            },
+        );
+        page.child(self.render_footer(cx))
     }
 }
 
@@ -2056,7 +2062,7 @@ mod tests {
     #[test]
     fn the_summary_names_presets_and_falls_back_to_numbers() {
         let mut saved = crate::palettes::Saved::default();
-        let mut sidebar = crate::sidebar::Preset::Focused.layout();
+        let mut sidebar = crate::sidebar::Preset::NeedsYou.layout();
         let s = Summary::of(&saved, &sidebar);
         assert!(s.colors.starts_with("Dark · "), "{}", s.colors);
         assert_eq!(s.shape, "Default corners · Default spacing · 8 px gap");
@@ -2069,11 +2075,7 @@ mod tests {
         sidebar.style.side = Side::Right;
         sidebar.sections = vec![crate::sidebar::Section::new(
             "A",
-            crate::sidebar::Mode::Fixed,
-            vec![
-                crate::sidebar::Piece::Search,
-                crate::sidebar::Piece::Separator,
-            ],
+            vec![crate::sidebar::Piece::Search, crate::sidebar::Piece::Mascot],
         )];
         let s = Summary::of(&saved, &sidebar);
         assert_eq!(s.sidebar, "Card, right · 1 piece");

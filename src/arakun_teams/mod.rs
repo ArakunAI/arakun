@@ -1107,6 +1107,34 @@ fn session_ok(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// The server and the session the app signed in with, for commands that run
+/// without the window, such as `arakun artifact share`.
+pub fn stored_session() -> Result<(String, String), String> {
+    if fixture().is_some() {
+        return Err("the Teams fixture has no real session".into());
+    }
+    let base = api::base_url()?;
+    // Read, not looked up: a locked or missing keyring is not "signed out",
+    // and signing in again would not help.
+    let stored = keyring::read(&session_account())
+        .map_err(|e| format!("the keyring that keeps the sign-in could not be read: {e}"))?;
+    let session = stored.filter(|s| session_ok(s)).ok_or(
+        "not signed in; sign in to your Arakun account in Settings › Account. \
+         Without a keyring, Arakun keeps the sign-in only while it runs",
+    )?;
+    Ok((base, session))
+}
+
+/// The stored session, for commands that run without the window (`arakun canvas`).
+/// Err when the keyring could not say, so a locked keyring is not "signed out".
+#[cfg(feature = "canvas")]
+pub fn canvas_session() -> Result<Option<String>, String> {
+    let found = keyring::read(&session_account()).map_err(String::from)?;
+    Ok(found
+        .map(|s| s.trim().to_string())
+        .filter(|s| session_ok(s)))
+}
+
 fn load_session() -> Option<String> {
     if fixture().is_some() {
         // A sign-in to play starts signed out.

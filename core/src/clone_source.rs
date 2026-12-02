@@ -203,14 +203,22 @@ fn is_github_name(s: &str) -> bool {
 }
 
 /// Where new clones go: the folder that already holds most of `repos`
-/// (`~/code`, `~/Developer`, …), else `~/code`.
+/// (`~/code`, `~/Developer`, …), else `~/code`. A folder right under the
+/// root, such as a cloud machine's `/work`, holds the clones itself: few may
+/// write to the root, and its users may not reach the home folder.
 pub fn clone_parent<'a>(repos: impl IntoIterator<Item = &'a Path>, home: &Path) -> PathBuf {
     let mut counts: std::collections::HashMap<&Path, usize> = std::collections::HashMap::new();
     for repo in repos {
-        if let Some(parent) = repo.parent()
-            && parent != home
-        {
-            *counts.entry(parent).or_default() += 1;
+        let Some(parent) = repo.parent() else {
+            continue;
+        };
+        let holder = if parent.parent().is_none() {
+            repo
+        } else {
+            parent
+        };
+        if holder != home {
+            *counts.entry(holder).or_default() += 1;
         }
     }
     counts
@@ -335,6 +343,18 @@ mod tests {
         let gitlab = source("https://gitlab.com/g/app.git");
         assert!(gitlab.same_repo(&source("https://gitlab.com/g/app")));
         assert!(!gitlab.same_repo(&source("https://gitlab.com/h/app")));
+    }
+
+    #[test]
+    fn a_folder_under_the_root_holds_the_clones() {
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        let home = Path::new(root).join("home").join("me");
+        let work = Path::new(root).join("work");
+        let code = home.join("code");
+        assert_eq!(clone_parent([work.as_path()], &home), work);
+        assert_eq!(clone_parent([Path::new(root)], &home), home.join("code"));
+        let repos = [work.clone(), code.join("a"), code.join("b")];
+        assert_eq!(clone_parent(repos.iter().map(|p| p.as_path()), &home), code);
     }
 
     #[test]

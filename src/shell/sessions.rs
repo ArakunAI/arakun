@@ -19,6 +19,7 @@ use crate::agent::{
 use crate::model::{self, LiveSession, Session, Status, Tab, TabKind};
 use crate::phone::notify::{self, Kind};
 use crate::state;
+use crate::t;
 
 /// Sends an agent's error to crash reports with where it failed. The folder
 /// check tells a deleted project apart from a broken agent.
@@ -121,6 +122,9 @@ pub(super) struct QueuedPrompt {
     text: String,
     /// Where it was written: what it mentions is found there.
     from: PathBuf,
+    /// The blank New session tab it was written in: the session's own tab
+    /// takes its place once the worktree is made.
+    tab: Option<u64>,
     agent: AgentKind,
     draft_settings: Vec<(Setting, String)>,
     claude_settings: Vec<(Setting, String)>,
@@ -551,10 +555,11 @@ impl Shell {
             }
         };
         let id = strip.tabs[index].id;
-        let root = env_path.to_path_buf();
+        let (root, on_server) = self.artifacts_root(env_path);
+        let file = self.artifact_in_tab(env_path, file);
         self.views.artifacts.update(cx, |v, cx| {
-            v.set_root(root, cx);
-            v.show_file(file, cx);
+            v.set_root(root, on_server, cx);
+            v.show_file(&file, cx);
         });
         self.show_beside(env_path, id, window, cx);
         cx.notify();
@@ -586,6 +591,7 @@ impl Shell {
             return;
         }
         // A turn whose check is about to run is announced once the check is done.
+        #[cfg(feature = "voice")]
         self.speak_question(env_path, id, thread, cx);
         let checking = matches!(ev, ThreadEvent::Finished { stop_reason }
             if self.check_for_turn(env_path, thread, stop_reason, cx).is_some());
@@ -621,6 +627,11 @@ impl Shell {
                     None => saved.iter().for_each(crate::agent::saved_secret::remove),
                 }
                 cx.notify();
+            }
+            ThreadEvent::WatchOffer { url, watch } => {
+                if *watch {
+                    self.set_watch(env_path, id, Some(url.clone()), cx);
+                }
             }
             ThreadEvent::CheckOffer { command, answer } => {
                 self.check_offer_answered(
@@ -768,6 +779,7 @@ impl Shell {
                 }
                 if linked {
                     self.session_connected(id, cx);
+                    self.offer_watch(env_path, id, thread, cx);
                 }
                 let path = state::transcript_path(id);
                 let key = id.to_string();
@@ -861,7 +873,13 @@ impl Shell {
     /// A first prompt that waits for its worktree, with the agent and settings
     /// picked where it was written.
     pub(super) fn queue_prompt(&self, text: String) -> QueuedPrompt {
-        queued_from(self.env(), text)
+        let mut prompt = queued_from(self.env(), text);
+        prompt.tab = self
+            .strip
+            .active()
+            .filter(|t| matches!(t.kind, TabKind::NewSession) && t.is_in(&prompt.from))
+            .map(|t| t.id);
+        prompt
     }
 
     /// Starts the session a queued prompt waited for, in the new worktree.
@@ -872,14 +890,44 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let agent = p.agent;
+        let (agent, tab) = (p.agent, p.tab);
         let Some(env) = self.find_env_mut(env_path) else {
             return;
         };
         let (text, from) = p.settle_in(env);
         let text = crate::agent::attach::move_mentions(&text, &from, env_path);
         let title = summary(&text);
-        self.start_session_in(env_path, agent, title, text, true, window, cx);
+        if self
+            .start_session_in(env_path, agent, title, text, true, window, cx)
+            .is_some()
+        {
+            self.close_written_tab(tab, &from, window, cx);
+        }
+    }
+
+    /// Closes the blank New session tab a queued prompt was written in, now
+    /// that its session shows in a tab of its own. It stays when something
+    /// was typed there since, or when it is a pane of a split.
+    fn close_written_tab(
+        &mut self,
+        tab: Option<u64>,
+        from: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = tab.and_then(|id| self.strip.position(id)) else {
+            return;
+        };
+        let t = &self.strip.tabs[index];
+        let blank = matches!(t.kind, TabKind::NewSession) && !self.strip.in_split(t.id);
+        let typed = self
+            .composer
+            .read(cx)
+            .draft(from)
+            .is_some_and(|d| !d.text.trim().is_empty());
+        if blank && !typed {
+            self.discard_tab(index, window, cx);
+        }
     }
 
     /// The worktree a queued prompt waited for could not be made: the text
@@ -960,11 +1008,7 @@ impl Shell {
                             } else if reachable {
                                 t.send(prompt, cx);
                             } else {
-                                t.post_notice(
-                                    "The server is not connected, so this did not reach it.",
-                                    true,
-                                    cx,
-                                );
+                                t.post_notice(t!("session-server-not-connected"), true, cx);
                             }
                         });
                     }
@@ -1044,6 +1088,7 @@ impl Shell {
             }
             self.ensure_live(&path, &id, window, cx);
             self.user_took_over(&id);
+            self.watch_took_over(&path, &id);
             if let Some(thread) = self.active_thread(cx) {
                 thread.update(cx, |t, cx| {
                     if let Some(note) = note {
@@ -1104,7 +1149,7 @@ impl Shell {
         if let Some(notice) = self.servers_too_large() {
             self.notify(
                 crate::island::AlertKind::Warning,
-                "A file did not go with the prompt",
+                &t!("session-server-file-left-out"),
                 &notice,
                 None,
                 cx,
@@ -1118,10 +1163,10 @@ impl Shell {
         }
         let why = self
             .servers_refusal()
-            .unwrap_or_else(|| "The server cannot be reached.".into());
+            .unwrap_or_else(|| t!("session-server-unreachable").into());
         self.notify(
             crate::island::AlertKind::Warning,
-            "The prompt did not go",
+            &t!("session-server-prompt-failed"),
             &why,
             None,
             cx,
@@ -1511,6 +1556,7 @@ impl Shell {
         let mut session = Session::new(id.clone(), old.title.clone(), agent);
         (session.added, session.removed) = (old.added, old.removed);
         session.ci_run = old.ci_run;
+        session.watch = old.watch.clone();
         session.linear = old.linear.clone();
         #[cfg(feature = "coderlabs")]
         {
@@ -1877,7 +1923,7 @@ impl Shell {
             AgentKind::Droid => {
                 let settings = self.draft_settings()?;
                 if settings.get(s).is_empty() {
-                    "Default".to_string()
+                    t!("session-setting-default").to_string()
                 } else {
                     crate::agent::setting_label(&settings, &catalog::current().models, s)
                 }
@@ -2007,14 +2053,14 @@ impl Shell {
             && let Some(settings) = self.draft_settings()
         {
             return Some(if settings.get(s).is_empty() {
-                "Default".into()
+                t!("session-setting-default").into()
             } else {
                 crate::agent::setting_label(&settings, &catalog::current().models, s)
             });
         }
         let label = crate::agent::acp_label(s, &current, &options);
         Some(if label.is_empty() {
-            "Default".into()
+            t!("session-setting-default").into()
         } else {
             label
         })
@@ -2201,6 +2247,7 @@ impl Shell {
 
     /// Reads a session's new AskUser question aloud once, even while the session is on
     /// screen, and stops reading a question that was answered or dismissed.
+    #[cfg(feature = "voice")]
     fn speak_question(
         &mut self,
         env_path: &Path,
@@ -2253,7 +2300,7 @@ impl Shell {
             ThreadEvent::Finished { stop_reason } => match stop_reason.as_str() {
                 "cancelled" => return,
                 "error" => (Kind::Error, error_text(t)),
-                _ => (Kind::Done, "Finished its turn.".into()),
+                _ => (Kind::Done, t!("session-notify-finished").into()),
             },
             ThreadEvent::NeedsPermission => (Kind::Input, desktop_input_text(t)),
             ThreadEvent::StatusChanged if t.needs_install().is_some() => {
@@ -2296,6 +2343,14 @@ impl Shell {
             t.pending_permission(),
             t.pending_question(),
         );
+        // What the phone may answer from the notice, without opening the
+        // session: `ask` for the iOS and Android apps, `reply` for the phone page.
+        let ask = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::ask(t.pending_permission(), t.pending_question()))
+            .flatten();
+        let reply = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::reply(t.pending_permission(), t.pending_question()))
+            .flatten();
         self.notify_phones(
             &pid,
             kind,
@@ -2303,6 +2358,8 @@ impl Shell {
             &phone_body,
             &env.unwrap_or_default(),
             secs,
+            ask,
+            reply,
             window,
             cx,
         );
@@ -2608,6 +2665,7 @@ thread_local! {
     /// The last desktop notice per session, so one event is announced once.
     static NOTIFIED: RefCell<HashMap<String, Kind>> = RefCell::new(HashMap::new());
     /// The AskUser question last read aloud per session, by tool call id.
+    #[cfg(feature = "voice")]
     static SPOKEN: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
 }
 
@@ -2632,16 +2690,16 @@ fn phone_text(
 fn desktop_input_text(t: &Thread) -> String {
     if let Some(p) = t.pending_permission() {
         if p.plan.is_some() {
-            "Has a plan ready for your approval.".to_string()
+            t!("session-notify-plan").to_string()
         } else {
-            format!("Needs permission: {}", p.title)
+            t!("session-notify-permission", tool = &p.title).to_string()
         }
     } else if t.pending_question().is_some() {
-        "Has a question for you.".into()
+        t!("session-notify-question").to_string()
     } else if let Some(r) = t.pending_secret() {
-        format!("Asks for a secret: {}", r.label)
+        t!("session-notify-secret", secret = &r.label).to_string()
     } else {
-        "Needs your input.".into()
+        t!("session-notify-input").to_string()
     }
 }
 
@@ -2651,11 +2709,11 @@ fn error_text(t: &Thread) -> String {
             let line = msg.lines().next().unwrap_or("").trim();
             match line.char_indices().nth(160) {
                 Some((i, _)) => format!("{}…", &line[..i]),
-                None if line.is_empty() => "Stopped with an error.".into(),
+                None if line.is_empty() => t!("session-notify-error").into(),
                 None => line.to_string(),
             }
         }
-        _ => "Stopped with an error.".into(),
+        _ => t!("session-notify-error").into(),
     }
 }
 
@@ -2742,6 +2800,7 @@ fn notification_tag(key: &str) -> SharedString {
 /// Drops what was remembered about a session's alerts, and any it is still speaking.
 fn forget_alerts(id: &str) {
     NOTIFIED.with(|n| n.borrow_mut().remove(id));
+    #[cfg(feature = "voice")]
     if let Some(key) = SPOKEN.with(|s| s.borrow_mut().remove(id)) {
         crate::voice::cancel(&key);
     }
@@ -2948,6 +3007,7 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
     QueuedPrompt {
         text,
         from: env.path.clone(),
+        tab: None,
         agent: env.agent,
         draft_settings: env.draft_settings.clone(),
         claude_settings: env.claude_settings.clone(),
@@ -3164,6 +3224,7 @@ mod tests {
             resume: false,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         }
     }

@@ -97,13 +97,14 @@ files! {
     own file PALETTES = "palettes.json", "Saved palettes";
     own folder WIDGETS = "widgets", "Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring)";
     own file RULES = "rules.json", "`Ctrl+K` rules";
-    own file PINS = "pins.json", "What you pinned from the palette (`Alt+P`)";
+    own file PINS = "pins.json", "Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar";
     own file TODOS = "todos.json", "Your to-dos, added from the palette";
     own file FRECENCY = "palette-frecency.json", "What the palette ranks first";
     own file VOICE = "voice.json", "Voice settings";
     own file PHONE = "phone.json", "The Phone tab's settings and pairings (the private keys are in the keyring)";
     own file SERVERS = "servers.json", "Servers the app is paired with or reaches through your account (Computers tab)";
     own file SERVERS_INBOX = "servers-inbox.json", "What each paired server listed last";
+    own folder SERVER_ARTIFACTS = "server-artifacts", "Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab";
     own file GITHUB = "github.json", "GitHub tab settings";
     own folder GITHUB_DRAFTS = "github/drafts", "Review drafts (GitHub tab)";
     own file PILOT = "pilot.json", "The PR agent's cards you saw and dealt with (arakun-pilot)";
@@ -140,7 +141,7 @@ files! {
     shared file LINEAR_RUNS = "linear/runs.json", "Linear: the sessions started from Linear (deliveries handled, runs, reports not yet sent)";
     shared folder DOOP = "doop", "Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`)";
     shared folder POSTHOG = "posthog", "PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`)";
-    shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, favicons, marketplaces, Marketplace items";
+    shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items";
     shared folder SERVER = "server", "`arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names)";
     shared file UPDATE = "update.json", "Updates: the version waiting";
     shared file UPDATE_LOCK = "update.lock", "Held while an update downloads";
@@ -292,7 +293,7 @@ mod tests {
         if text[start..end] == want {
             return;
         }
-        if std::env::var_os("ARAKUN_BLESS").is_some() {
+        if crate::env_flag::on("ARAKUN_BLESS") {
             std::fs::write(&path, format!("{}{want}{}", &text[..start], &text[end..])).unwrap();
             return;
         }

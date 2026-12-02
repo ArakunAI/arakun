@@ -10,6 +10,7 @@ use std::ops::Range;
 
 use super::*;
 use crate::agent::secret as handles;
+use crate::t;
 
 /// The notice on show for one environment's draft.
 #[derive(Default)]
@@ -282,22 +283,14 @@ impl Composer {
         if count == 0 {
             return None;
         }
-        let what = if count == 1 {
-            "This message holds what looks like a secret.".to_string()
-        } else {
-            format!("This message holds what looks like {count} secrets.")
-        };
+        let what = t!("composer-secret-found", count = count);
         // A server's session runs elsewhere: a handle or a file kept on this
         // computer would mean nothing to its agent.
         let can_save = !self.frame.remote;
         let then = match (can_save, self.saves_as_handle()) {
-            (false, _) => "Sent as it is, it goes to the model provider and stays in the session.",
-            (true, true) => {
-                "Sent as it is, it goes to the model provider and stays in the session. Saved, the agent gets a one-use handle in its place."
-            }
-            (true, false) => {
-                "Sent as it is, it goes to the model provider and stays in the session. Saved, the agent gets the path of a private file in its place."
-            }
+            (false, _) => t!("composer-secret-sent-as-is"),
+            (true, true) => t!("composer-secret-save-handle"),
+            (true, false) => t!("composer-secret-save-file"),
         };
         let error = notice
             .error
@@ -343,7 +336,7 @@ impl Composer {
                         .child(
                             ui::button(
                                 "composer-secret-cancel",
-                                "Cancel",
+                                t!("composer-secret-cancel"),
                                 ui::ButtonKind::Ghost,
                                 true,
                             )
@@ -352,7 +345,7 @@ impl Composer {
                         .child(
                             ui::button(
                                 "composer-secret-send",
-                                "Send anyway",
+                                t!("composer-secret-send-anyway"),
                                 ui::ButtonKind::Outline,
                                 true,
                             )
@@ -362,7 +355,7 @@ impl Composer {
                             d.child(
                                 ui::button(
                                     "composer-secret-save",
-                                    "Save as a secret",
+                                    t!("composer-secret-save"),
                                     ui::ButtonKind::Primary,
                                     true,
                                 )

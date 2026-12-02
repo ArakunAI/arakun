@@ -420,7 +420,6 @@ def paint(path, out, mapping, turn, height, px, flip_up, above=(), inward=(), ss
     L2 = np.array([0.9, -0.35, 0.45])
     L2 /= np.linalg.norm(L2)  # soft fill from the right
     Hh = (LIGHT + CAM) / np.linalg.norm(LIGHT + CAM)
-    ndl = np.clip(Ns @ LIGHT, 0, 1)
     wrap = (Ns @ LIGHT + 0.35) / 1.35  # wrapped diffuse keeps the dark side readable
     fill = np.clip(Ns @ L2, 0, 1) * 0.25
     spec = np.clip(Ns @ Hh, 0, 1) ** np.maximum(sh_, 1) * ks
@@ -445,7 +444,7 @@ def paint(path, out, mapping, turn, height, px, flip_up, above=(), inward=(), ss
     if out.endswith(".svg"):
         light = (0.36 + 0.66 * np.clip(wrap, 0, 1) * kd + fill) * ao  # no grain in vector
         col = np.clip(alb * light[..., None] + (spec + graze)[..., None] * 0.55, 0, 1)
-        vectorize(out, col, pid, Z, Ns, cover, np.array(sh, np.float32) > 0, 0.012 * S, W, H)
+        vectorize(out, col, pid, Z, np.array(sh, np.float32) > 0, 0.012 * S, W, H)
         return
     rgb = np.where(cover[..., None], col, 0.0)
     # premultiplied downsample = antialiased edges
@@ -471,7 +470,7 @@ def _kmeans(x, k, iters=20, seed=0):
     return lab
 
 
-def vectorize(out, col, pid, Z, Ns, cover, shadow_mask, shadow_blur, W, H, levels=6):
+def vectorize(out, col, pid, Z, shadow_mask, shadow_blur, W, H, levels=6):
     """Vector the way illustrators shade in Illustrator: every part is one crisp
     silhouette used as a clip, filled with its darkest tone, and the lighter tones
     are stacked inside as feathered (Gaussian-blurred) shapes. The blur turns the

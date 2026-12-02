@@ -38,11 +38,12 @@ use super::{AgentKind, launch};
 use crate::highlight::LineSpans;
 use crate::input::{InputEvent, TextInput};
 use crate::mascot::{Mascot, Mood};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
 mod anim;
 mod arakun_cmd;
+mod artifact_cards;
 mod cards;
 mod diffs;
 mod find_bar;
@@ -55,6 +56,7 @@ mod tool_rows;
 
 // Free helpers the split-out parts of the transcript share.
 use anim::*;
+use artifact_cards::*;
 use cards::*;
 use diffs::*;
 use tool_rows::*;
@@ -401,6 +403,8 @@ pub struct ThreadView {
     secret: Option<SecretState>,
     /// The parsed spec-mode plan on screen, keyed by its text.
     plan_md: RefCell<Option<(String, Rc<Vec<Block>>)>>,
+    /// The title and description of each artifact page a card shows.
+    artifact_meta: RefCell<HashMap<PathBuf, PageMeta>>,
     list: ListState,
     turns: Vec<Range<usize>>,
     rows: Vec<ListRow>,
@@ -550,6 +554,7 @@ impl ThreadView {
             ask: None,
             secret: None,
             plan_md: RefCell::new(None),
+            artifact_meta: RefCell::default(),
             list,
             turns,
             rows,
@@ -1747,8 +1752,9 @@ impl ThreadView {
         if !self.thread.read(cx).is_remote() {
             self.ask = None;
         }
-        self.thread
-            .update(cx, |t, cx| t.answer_question(answers, cx));
+        self.thread.update(cx, |t, cx| {
+            t.answer_question(answers, cx);
+        });
         self.remeasure_last();
         cx.notify();
     }
@@ -1900,7 +1906,7 @@ impl ThreadView {
         if permission.is_none() && question.is_none() && secret.is_none() {
             return None;
         }
-        let cwd = t.cwd().to_path_buf();
+        let cwd = t.shown_cwd().to_path_buf();
         Some(
             div()
                 .flex()
@@ -1947,7 +1953,7 @@ impl ThreadView {
         };
         let thread = self.thread.clone();
         let t = thread.read(cx);
-        let cwd = t.cwd().to_path_buf();
+        let cwd = t.shown_cwd().to_path_buf();
         let permission = t.pending_permission().cloned();
         let base = range.start + body_start;
         let Some(content) = t.entries().get(base..base + content_len) else {
@@ -1987,7 +1993,7 @@ impl ThreadView {
         let thread = self.thread.clone();
         let t = thread.read(cx);
         let kind = t.kind();
-        let cwd = t.cwd().to_path_buf();
+        let cwd = t.shown_cwd().to_path_buf();
         let entries = &t.entries()[range.clone()];
         let live = self.is_live(ix, t);
         let permission = t.pending_permission().cloned();
@@ -2251,6 +2257,17 @@ impl ThreadView {
                     .into_any_element();
                 col = col.child(self.arrive(entry_ix, reply, cx));
             }
+        }
+
+        // The pages this turn made or changed, under its reply. A command's
+        // writes are known once the turn ends.
+        let shell = match entries.first().map(Arc::as_ref) {
+            Some(Entry::User { shell_changes, .. }) => shell_changes.as_slice(),
+            _ => &[],
+        };
+        let pages = turn_artifacts(shell, content, &cwd);
+        if let Some(cards) = self.artifact_cards(range.start, pages, cx) {
+            col = col.child(cards);
         }
 
         if !live && let Some(Entry::User { at, tokens, .. }) = entries.first().map(Arc::as_ref) {
@@ -3280,7 +3297,7 @@ impl Render for ThreadView {
             .flex_col()
             .size_full()
             .min_h_0()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .children(ssh_bar)
             .child(ssh_body.unwrap_or_else(|| {

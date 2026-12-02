@@ -12,10 +12,12 @@ use crate::github::pilot;
 use crate::github::pr::{self, ItemRef};
 use crate::github::queue::{Group, Lane};
 use crate::island::AlertKind;
+use crate::l10n::Text;
 use crate::model::Status;
 use crate::palette::item::{Item, Kind, Lead, Preview, Setting, Target};
 use crate::palette::{self, Failure, Palette, PaletteEvent, Seed};
 use crate::sidebar::View;
+use crate::t;
 use crate::ui::Tint;
 
 fn head(s: &str, n: usize) -> String {
@@ -232,10 +234,11 @@ impl Shell {
                             .collect();
                         if self.has_projects() {
                             let prompt = format!(
+                                // l10n: a prompt for the agent
                                 "Summarize what these Arakun sessions did and what is left, one short paragraph each. Read them with `arakun sessions show <id>`.\n{}",
                                 titles.join("\n")
                             );
-                            self.ask_agent("Summary of sessions".into(), prompt, window, cx);
+                            self.ask_agent(t!("palette-cmd-summary-title"), prompt, window, cx);
                         }
                     }
                     _ => {
@@ -250,6 +253,7 @@ impl Shell {
                 self.modal = None;
                 if self.has_projects() {
                     let prompt = format!(
+                        // l10n: a prompt for the agent
                         "{question}\n\nA quick answer said:\n> {}\n\nGo deeper: check it against the code and the logs.",
                         answer.replace('\n', "\n> ")
                     );
@@ -282,16 +286,22 @@ impl Shell {
                 self.modal = None;
                 self.notify_from(
                     AlertKind::Info,
-                    if matches!(draft.trigger, palette::rules::Trigger::At { .. }) {
-                        "Reminder set"
+                    &if matches!(draft.trigger, palette::rules::Trigger::At { .. }) {
+                        t!("palette-cmd-reminder-set")
                     } else {
-                        "Automation on"
+                        t!("palette-cmd-automation-on")
                     },
                     &match draft.trigger {
-                        palette::rules::Trigger::At { at } => {
-                            format!("{} · at {}", draft.title, palette::rules::clock(at))
-                        }
-                        _ => format!("{} · expires in {} h", draft.title, draft.hours),
+                        palette::rules::Trigger::At { at } => t!(
+                            "palette-cmd-rule-at",
+                            title = draft.title.clone(),
+                            time = palette::rules::clock(at)
+                        ),
+                        _ => t!(
+                            "palette-cmd-rule-expires",
+                            title = draft.title.clone(),
+                            hours = draft.hours
+                        ),
                     },
                     None,
                     None,
@@ -312,7 +322,7 @@ impl Shell {
                     let it = item.clone();
                     let result = if head.is_empty() {
                         Err(crate::github::Problem::Other(
-                            "its latest commit isn't loaded yet; open it in the GitHub tab".into(),
+                            t!("palette-cmd-merge-not-loaded").to_string(),
                         ))
                     } else {
                         cx.background_spawn(crate::guard::task(async move {
@@ -321,12 +331,17 @@ impl Shell {
                         .await
                     };
                     let (text, ok) = match result {
-                        Ok(()) => (format!("Merged #{}", item.number), true),
-                        Err(p) if pr::refused_read_only(&p) => (
-                            "Read-only in this Arakun: nothing was sent to GitHub.".to_string(),
+                        Ok(()) => (
+                            t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
+                            true,
+                        ),
+                        Err(p) if pr::refused_read_only(&p) => {
+                            (t!("palette-cmd-merge-read-only").to_string(), false)
+                        }
+                        Err(p) => (
+                            t!("palette-cmd-merge-failed", reason = p.text()).to_string(),
                             false,
                         ),
-                        Err(p) => (format!("Could not merge: {}", p.text()), false),
                     };
                     let _ = weak.update(cx, |p, cx| p.show_note(text.clone(), ok, cx));
                     let _ = this.update(cx, |this, cx| {
@@ -346,7 +361,7 @@ impl Shell {
                     let result = cx
                         .background_spawn(crate::guard::task(async move {
                             let cfg = pilot::load_config()
-                                .ok_or("arakun-pilot isn't connected: connect it with \u{201c}Connect arakun-pilot\u{2026}\u{201d}")?;
+                                .ok_or_else(|| t!("palette-cmd-pilot-not-connected").to_string())?;
                             pilot::send_task(&cfg, &req)
                         }))
                         .await;
@@ -357,9 +372,21 @@ impl Shell {
                         let _ = this.update(cx, |this, cx| {
                             let (kind, text) = match &result {
                                 Ok(id) => (AlertKind::Info, palette::cloud::sent_note(id)),
-                                Err(e) => (AlertKind::Warning, format!("Not sent: {e}")),
+                                Err(e) => (
+                                    AlertKind::Warning,
+                                    t!("palette-cmd-cloud-not-sent", reason = e.clone())
+                                        .to_string(),
+                                ),
                             };
-                            this.notify_from(kind, "Cloud agent", &text, None, None, "github", cx);
+                            this.notify_from(
+                                kind,
+                                &t!("palette-cmd-cloud-agent"),
+                                &text,
+                                None,
+                                None,
+                                "github",
+                                cx,
+                            );
                         });
                     }
                 })
@@ -381,21 +408,25 @@ impl Shell {
         let Some(pin) = self.pins.items.get(n).cloned() else {
             return;
         };
-        if pin.kind == "file" {
-            self.run_palette_target(
-                Target::File {
-                    path: PathBuf::from(&pin.id),
-                    line: None,
-                },
-                window,
-                cx,
-            );
+        if let Some(target) = pin.target() {
+            self.run_palette_target(target, window, cx);
             return;
         }
         let key = pin.key();
         if let Some(item) = self.palette_items(cx).into_iter().find(|i| i.key == key) {
             self.run_palette_target(item.target, window, cx);
         }
+    }
+
+    /// A change to the pins from outside the palette: saved, and drawn.
+    pub(super) fn edit_pins(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut palette::pins::Pins),
+    ) {
+        f(&mut self.pins);
+        self.pins.save();
+        cx.notify();
     }
 
     pub(super) fn palette_seed(&self, cx: &App) -> Seed {
@@ -459,7 +490,7 @@ impl Shell {
             agent: if has {
                 self.env().agent.label().to_string()
             } else {
-                "an agent".into()
+                t!("palette-cmd-an-agent").to_string()
             },
             failures: self.palette_failures(cx),
             clipboard: cx.read_from_clipboard().and_then(|c| c.text()),
@@ -508,14 +539,15 @@ impl Shell {
             };
             out.push(Failure {
                 branch: run.head_branch.clone(),
-                what: format!(
-                    "{} #{} failed {}",
-                    run.workflow_name,
-                    run.number,
-                    crate::ci::parse_time(&run.updated_at)
-                        .map(|t| crate::memory::ago(t, crate::memory::now()))
+                what: t!(
+                    "palette-cmd-failure-what",
+                    workflow = run.workflow_name.clone(),
+                    number = run.number.to_string(),
+                    ago = crate::ci::parse_time(&run.updated_at)
+                        .map(|t| crate::memory::ago(t, crate::memory::now()).to_string())
                         .unwrap_or_default()
-                ),
+                )
+                .to_string(),
                 log,
                 root: root.clone(),
                 id: run.id,
@@ -579,7 +611,9 @@ impl Shell {
                     });
                     let (lead, section, boost) = match s.status {
                         Status::Working => (Lead::Working, "Running", 40),
+                        // l10n: a section id
                         Status::NeedsInput => (Lead::Dot(Tint::Amber, true), "Needs you", 80),
+                        // l10n: a section id
                         Status::Error => (Lead::Dot(Tint::Red, false), "Needs you", 60),
                         Status::Idle => (Lead::Idle, "Sessions", 0),
                     };
@@ -590,7 +624,9 @@ impl Shell {
                     };
                     let sub = match (s.status, &doing) {
                         (Status::Working, Some(d)) => d.clone(),
-                        (Status::NeedsInput, _) => "needs your decision".into(),
+                        (Status::NeedsInput, _) => {
+                            t!("palette-cmd-session-needs-decision").to_string()
+                        }
                         _ if many || !visible => place.clone(),
                         _ => p.name.to_string(),
                     };
@@ -681,9 +717,11 @@ impl Shell {
                 }
             }
             let (pill, tint) = match (placed.group, placed.checks) {
-                (Group::NeedsReview, _) => (Some("review"), Tint::Amber),
-                (_, Some(pr::CheckState::Failed)) => (Some("checks failed"), Tint::Red),
-                (Group::Ready, _) => (Some("ready"), Tint::Green),
+                (Group::NeedsReview, _) => (Some(t!("palette-cmd-pull-pill-review")), Tint::Amber),
+                (_, Some(pr::CheckState::Failed)) => {
+                    (Some(t!("palette-cmd-pull-pill-checks-failed")), Tint::Red)
+                }
+                (Group::Ready, _) => (Some(t!("palette-cmd-pull-pill-ready")), Tint::Green),
                 _ => (None, Tint::Neutral),
             };
             let preview = match &pull {
@@ -691,7 +729,9 @@ impl Shell {
                     let sum = pr::checks_summary(p);
                     let waiting = pr::waiting_on(p, &me);
                     let waiting_text = match &waiting {
-                        pr::WaitingOn::You(_) => Some(("Waiting on you".to_string(), true)),
+                        pr::WaitingOn::You(_) => {
+                            Some((t!("palette-cmd-pull-waiting-on-you").to_string(), true))
+                        }
                         pr::WaitingOn::Nobody => None,
                         w => Some((crate::github::queue::waiting_text(w), false)),
                     };
@@ -715,14 +755,22 @@ impl Shell {
                             )
                         }),
                         merge: Some(match p.mergeable.as_str() {
-                            "CONFLICTING" => {
-                                (format!("Conflicts with {}", p.base_ref_name), Tint::Red)
+                            "CONFLICTING" => (
+                                t!(
+                                    "palette-cmd-pull-conflicts",
+                                    branch = p.base_ref_name.clone()
+                                )
+                                .to_string(),
+                                Tint::Red,
+                            ),
+                            "MERGEABLE" if p.review_decision == "REVIEW_REQUIRED" => (
+                                t!("palette-cmd-pull-needs-approval").to_string(),
+                                Tint::Amber,
+                            ),
+                            "MERGEABLE" => {
+                                (t!("palette-cmd-pull-can-merge").to_string(), Tint::Green)
                             }
-                            "MERGEABLE" if p.review_decision == "REVIEW_REQUIRED" => {
-                                ("Needs an approval".into(), Tint::Amber)
-                            }
-                            "MERGEABLE" => ("Can be merged".into(), Tint::Green),
-                            _ => ("Checking…".into(), Tint::Neutral),
+                            _ => (t!("palette-cmd-pull-checking").to_string(), Tint::Neutral),
                         }),
                         changes: Some((p.additions, p.deletions, p.changed_files)),
                         opened: crate::ci::parse_time(&p.created_at)
@@ -736,7 +784,8 @@ impl Shell {
                     number: r.number,
                     author: author.clone(),
                     avatar: gh.avatar(&author).map(Path::to_path_buf),
-                    waiting: on_you.then(|| ("Waiting on you".to_string(), true)),
+                    waiting: on_you
+                        .then(|| (t!("palette-cmd-pull-waiting-on-you").to_string(), true)),
                     checks: None,
                     merge: None,
                     changes: placed.changes.map(|(a, d)| (a, d, 0)),
@@ -758,6 +807,7 @@ impl Shell {
             } else {
                 Lead::Avatar(author.clone(), gh.avatar(&author).map(Path::to_path_buf))
             })
+            // l10n: section ids
             .section(if on_you { "Needs you" } else { "Pull requests" })
             .extra(format!(
                 "{} #{} {} {}",
@@ -826,6 +876,7 @@ impl Shell {
             } else {
                 Lead::Avatar(author.clone(), gh.avatar(&author).map(Path::to_path_buf))
             })
+            // l10n: a section id
             .section("Pull requests")
             .extra(format!("{} #{} {} {}", r.repo, r.number, author, short))
             .preview(Preview::Pull {
@@ -842,14 +893,11 @@ impl Shell {
             });
             item.dim = state != "open";
             if draft {
-                item = item.pill("draft", Tint::Neutral);
+                item = item.pill(t!("palette-cmd-pull-pill-draft"), Tint::Neutral);
+            } else if state == "merged" {
+                item = item.pill(t!("palette-cmd-pull-pill-merged"), Tint::Violet);
             } else if state != "open" {
-                let tint = if state == "merged" {
-                    Tint::Violet
-                } else {
-                    Tint::Neutral
-                };
-                item = item.pill(state, tint);
+                item = item.pill(t!("palette-cmd-pull-pill-closed"), Tint::Neutral);
             }
             items.push(item);
         }
@@ -863,7 +911,7 @@ impl Shell {
             )
             .lead(Lead::Avatar(login.clone(), avatar.clone()))
             .section("People")
-            .meta(format!("{theirs} open"))
+            .meta(t!("palette-cmd-person-open", count = theirs))
             .preview(Preview::Person {
                 login: login.clone(),
                 avatar,
@@ -872,7 +920,10 @@ impl Shell {
                 theirs,
             });
             if for_you > 0 {
-                item = item.pill(format!("{for_you} for you"), Tint::Amber);
+                item = item.pill(
+                    t!("palette-cmd-person-for-you", count = for_you),
+                    Tint::Amber,
+                );
             }
             items.push(item);
         }
@@ -888,6 +939,7 @@ impl Shell {
         let now = crate::memory::now();
         for run in repo.runs.iter().take(20) {
             let state = run.state();
+            // `word` is for search, in English; `shown` is the preview's.
             let (tint, word) = match state {
                 crate::ci::State::Failed => (Tint::Red, "failed"),
                 crate::ci::State::Passed => (Tint::Green, "passed"),
@@ -913,6 +965,14 @@ impl Shell {
             let ago = crate::ci::parse_time(&run.updated_at)
                 .map(|t| crate::memory::ago(t, now))
                 .unwrap_or_default();
+            let shown = match state {
+                crate::ci::State::Failed => t!("palette-cmd-run-state-failed").to_string(),
+                crate::ci::State::Passed => t!("palette-cmd-run-state-passed").to_string(),
+                crate::ci::State::Running | crate::ci::State::Queued => {
+                    t!("palette-cmd-run-state-running").to_string()
+                }
+                _ => state.label().to_string(),
+            };
             let failed = state == crate::ci::State::Failed;
             let mut item = Item::new(
                 format!("run:{}", run.id),
@@ -934,17 +994,14 @@ impl Shell {
             .boost(if failed { 5 } else { -20 })
             .preview(Preview::Run {
                 title: run.display_title.clone(),
-                place: format!(
-                    "{} · run #{} · {}",
-                    run.workflow_name, run.number, run.head_branch
-                ),
-                state: {
-                    let mut w = word.to_string();
-                    if let Some(c) = w.get_mut(0..1) {
-                        c.make_ascii_uppercase();
-                    }
-                    w
-                },
+                place: t!(
+                    "palette-cmd-run-place",
+                    workflow = run.workflow_name.clone(),
+                    number = run.number.to_string(),
+                    branch = run.head_branch.clone()
+                )
+                .to_string(),
+                state: shown,
                 tint,
                 ago,
                 duration: run.duration().map(crate::ci::duration_label),
@@ -952,7 +1009,7 @@ impl Shell {
                 log,
             });
             if failed {
-                item = item.pill("failed", Tint::Red);
+                item = item.pill(t!("palette-cmd-run-pill-failed"), Tint::Red);
             }
             items.push(item);
         }
@@ -1005,12 +1062,14 @@ impl Shell {
                     .preview(Preview::Branch {
                         name: format!("{} / {}", p.name, e.name),
                         detail: match e.branch.as_ref() {
-                            "" => format!("Environment with {} sessions.", e.sessions.len()),
-                            branch => format!(
-                                "Environment on {branch} with {} sessions.",
-                                e.sessions.len()
+                            "" => t!("palette-cmd-env-detail", count = e.sessions.len()),
+                            branch => t!(
+                                "palette-cmd-env-detail-branch",
+                                branch = branch.to_string(),
+                                count = e.sessions.len()
                             ),
-                        },
+                        }
+                        .to_string(),
                     }),
                 );
             }
@@ -1053,21 +1112,28 @@ impl Shell {
             .preview(Preview::Branch {
                 name: name.clone(),
                 detail: match &pr {
-                    Some((n, t)) => format!("Pull request #{n}: {t}"),
-                    None => "No pull request yet.".into(),
+                    Some((n, t)) => t!(
+                        "palette-cmd-branch-pull",
+                        number = n.to_string(),
+                        title = t.clone()
+                    )
+                    .to_string(),
+                    None => t!("palette-cmd-branch-no-pull").to_string(),
                 },
             });
             let mut facts: Vec<String> = Vec::new();
             if is_current {
-                facts.push("current".into());
+                facts.push(t!("palette-cmd-branch-current").to_string());
             }
             match (&pr, ahead.get(&name)) {
                 (Some((n, t)), _) => facts.push(format!("#{n} {}", head(t, 36))),
-                (None, Some((a, _))) if *a > 0 => facts.push(format!("{a} ahead")),
+                (None, Some((a, _))) if *a > 0 => {
+                    facts.push(t!("palette-cmd-branch-ahead", count = *a).to_string())
+                }
                 _ => {}
             }
             if failed {
-                facts.push("failed run".into());
+                facts.push(t!("palette-cmd-branch-failed-run").to_string());
             }
             item.sub = facts.join(" · ").into();
             if is_current {
@@ -1095,7 +1161,7 @@ impl Shell {
                 View::GitHub => Target::GitHub,
                 #[cfg(feature = "coderlabs")]
                 View::Tasks => Target::Tasks,
-                #[cfg(feature = "coderlabs")]
+                #[cfg(feature = "canvas")]
                 View::Canvas => Target::Canvas,
                 v => Target::View(v),
             };
@@ -1113,6 +1179,7 @@ impl Shell {
                 View::Runs => Tint::Green,
                 View::Branches => Tint::Violet,
                 View::Memory => Tint::Amber,
+                #[cfg(feature = "cloudflare")]
                 View::Cloudflare => Tint::Amber,
                 View::Phone => Tint::Teal,
                 View::Servers => Tint::Teal,
@@ -1120,12 +1187,13 @@ impl Shell {
             };
             items.push(
                 Item::new(
-                    format!("view:{}", v.label().to_lowercase()),
+                    format!("view:{}", v.id().to_lowercase()),
                     Kind::View,
                     v.label(),
                     target,
                 )
                 .sub(v.blurb())
+                .extra(v.id())
                 .icon(v.icon(), tint)
                 .section("Views")
                 .boost(-5)
@@ -1140,305 +1208,305 @@ impl Shell {
     fn palette_commands(&self, items: &mut Vec<Item>, cx: &App) {
         let mut add = |key: &str,
                        icon: &'static str,
-                       label: &str,
+                       label: Text,
                        keys: &[&'static str],
-                       blurb: &str,
+                       blurb: Text,
                        target: Target| {
             items.push(
-                Item::new(
-                    format!("command:{key}"),
-                    Kind::Command,
-                    label.to_string(),
-                    target,
-                )
-                .icon(icon, Tint::Amber)
-                .keys(keys)
-                .section("Commands")
-                .boost(-5)
-                .preview(Preview::Command {
-                    blurb: blurb.to_string(),
-                    keys: keys.to_vec(),
-                    cli: None,
-                }),
+                Item::new(format!("command:{key}"), Kind::Command, label.get(), target)
+                    .icon(icon, Tint::Amber)
+                    .keys(keys)
+                    .section("Commands")
+                    .boost(-5)
+                    // Typing the English title finds it in every language.
+                    .extra(label.english().to_string())
+                    .preview(Preview::Command {
+                        blurb: blurb.get().to_string(),
+                        keys: keys.to_vec(),
+                        cli: None,
+                    }),
             );
         };
         if self.has_projects() {
             add(
                 "new-session",
                 "comment-add01",
-                "New session",
+                Text::Key("palette-cmd-new-session"),
                 &["Ctrl", "T"],
-                "A new agent session in the visible environment.",
+                Text::Key("palette-cmd-new-session-blurb"),
                 Target::NewSession,
             );
             add(
                 "new-env",
                 "git-branch",
-                "New environment",
+                Text::Key("palette-cmd-new-env"),
                 &["Ctrl", "⇧", "N"],
-                "Its own branch and folder, with its own sessions and terminals.",
+                Text::Key("palette-cmd-new-env-blurb"),
                 Target::NewEnvironment,
             );
             add(
                 "new-env-options",
                 "git-branch",
-                "New environment with options…",
+                Text::Key("palette-cmd-new-env-options"),
                 &["Ctrl", "Alt", "N"],
-                "Asks for the branch, the base and the agent first.",
+                Text::Key("palette-cmd-new-env-options-blurb"),
                 Target::NewEnvironmentWithOptions,
             );
             add(
                 "new-terminal",
                 "computer-terminal01",
-                "New terminal",
+                Text::Key("palette-cmd-new-terminal"),
                 &["Ctrl", "⇧", "T"],
-                "A terminal in the visible environment.",
+                Text::Key("palette-cmd-new-terminal-blurb"),
                 Target::NewTerminal,
             );
             add(
                 "new-browser",
                 "globe",
-                "New browser tab",
+                Text::Key("palette-cmd-new-browser"),
                 &["Ctrl", "⇧", "B"],
-                "A browser tab beside your work.",
+                Text::Key("palette-cmd-new-browser-blurb"),
                 Target::NewBrowserTab,
             );
             add(
                 "toggle-dock",
                 "layout-bottom",
-                "Toggle terminal dock",
+                Text::Key("palette-cmd-toggle-dock"),
                 &["Ctrl", "J"],
-                "Shows or hides the terminals under the main area.",
+                Text::Key("palette-cmd-toggle-dock-blurb"),
                 Target::ToggleDock,
             );
             add(
                 "toggle-sidebar",
                 "sidebar-left",
-                "Toggle sidebar",
+                Text::Key("palette-cmd-toggle-sidebar"),
                 &["Ctrl", "B"],
-                "Shows or hides the sidebar. The workspace panel has its own toggle.",
+                Text::Key("palette-cmd-toggle-sidebar-blurb"),
                 Target::ToggleSidebar,
             );
             add(
                 "toggle-panel",
                 "layout-align-right",
-                "Toggle workspace panel",
+                Text::Key("palette-cmd-toggle-panel"),
                 &["Ctrl", "Alt", "B"],
-                "Sessions, files and changes of the environment.",
+                Text::Key("palette-cmd-toggle-panel-blurb"),
                 Target::TogglePanel,
             );
             add(
                 "toggle-subagents",
                 "bot",
-                "Toggle session tab",
+                Text::Key("palette-cmd-toggle-subagents"),
                 &["Ctrl", "Alt", "S"],
-                "The session's pull request and subagents, in the Workspace panel.",
+                Text::Key("palette-cmd-toggle-subagents-blurb"),
                 Target::ToggleSubagents,
             );
             add(
                 "close-tab",
                 "cancel01",
-                "Close tab",
+                Text::Key("palette-cmd-close-tab"),
                 &["Ctrl", "W"],
-                "Closes the tab in front.",
+                Text::Key("palette-cmd-close-tab-blurb"),
                 Target::CloseTab,
             );
             add(
                 "reopen-tab",
                 "arrow-turn-backward",
-                "Reopen closed tab",
+                Text::Key("palette-cmd-reopen-tab"),
                 &["Ctrl", "Alt", "T"],
-                "Opens the last closed tab again, where it was.",
+                Text::Key("palette-cmd-reopen-tab-blurb"),
                 Target::ReopenClosedTab,
             );
         }
         add(
             "add-project",
             "folder-add",
-            "Add project",
+            Text::Key("palette-cmd-add-project"),
             &["Ctrl", "O"],
-            "Open a folder as a project.",
+            Text::Key("palette-cmd-add-project-blurb"),
             Target::AddProject,
         );
         add(
             "onboarding",
             "sparkles",
-            "Show onboarding",
+            Text::Key("palette-cmd-onboarding"),
             &[],
-            "The setup from first launch: agents, look, connections and a project.",
+            Text::Key("palette-cmd-onboarding-blurb"),
             Target::Onboarding,
+        );
+        #[cfg(feature = "canvas")]
+        add(
+            "canvas-open",
+            "artboard",
+            Text::Key("palette-cmd-canvas-open"),
+            &[],
+            Text::Key("palette-cmd-canvas-open-blurb"),
+            Target::CanvasOpen,
         );
         #[cfg(feature = "coderlabs")]
         add(
             "tasks",
             "checkmark-circle02",
-            "CoderSpace tasks",
+            // l10n: the private coderlabs feature stays English (ADR 0003)
+            Text::Plain("CoderSpace tasks"),
             &[],
-            "The tasks assigned to you.",
+            // l10n: the private coderlabs feature stays English (ADR 0003)
+            Text::Plain("The tasks assigned to you."),
             Target::Tasks,
-        );
-        add(
-            "account",
-            "gauge",
-            "Factory account and usage",
-            &[],
-            "Plan, usage and limits of the signed-in agents.",
-            Target::Account,
         );
         add(
             "customize",
             "paint-board",
-            "Customize",
+            Text::Key("palette-cmd-customize"),
             &[],
-            "Colors, color schemes, corners, spacing and text size, beside the app.",
+            Text::Key("palette-cmd-customize-blurb"),
             Target::Customize,
         );
         add(
             "customize-sidebar",
             "sidebar-left",
-            "Customize sidebar…",
+            Text::Key("palette-cmd-customize-sidebar"),
             &[],
-            "Which views and blocks the sidebar shows, and in what order.",
+            Text::Key("palette-cmd-customize-sidebar-blurb"),
             Target::CustomizeSidebar,
         );
         add(
             "zoom-in",
             "add-square",
-            "Zoom in",
+            Text::Key("palette-cmd-zoom-in"),
             &["Ctrl", "="],
-            "Makes the whole interface larger.",
+            Text::Key("palette-cmd-zoom-in-blurb"),
             Target::ZoomIn,
         );
         add(
             "zoom-out",
             "minus-sign",
-            "Zoom out",
+            Text::Key("palette-cmd-zoom-out"),
             &["Ctrl", "-"],
-            "Makes the whole interface smaller.",
+            Text::Key("palette-cmd-zoom-out-blurb"),
             Target::ZoomOut,
         );
         add(
             "zoom-reset",
             "square",
-            "Actual size",
+            Text::Key("palette-cmd-zoom-reset"),
             &["Ctrl", "0"],
-            "The interface back at 100%.",
+            Text::Key("palette-cmd-zoom-reset-blurb"),
             Target::ZoomReset,
         );
         add(
             "minimize-window",
             "app-window",
-            "Minimize window",
+            Text::Key("palette-cmd-minimize-window"),
             if cfg!(target_os = "macos") {
                 &["Ctrl", "M"]
             } else {
                 &[]
             },
-            "Hides the window to the dock or taskbar.",
+            Text::Key("palette-cmd-minimize-window-blurb"),
             Target::MinimizeWindow,
         );
         add(
             "maximize-window",
             "app-window",
             if cfg!(target_os = "macos") {
-                "Zoom window"
+                Text::Key("palette-cmd-zoom-window")
             } else {
-                "Maximize window"
+                Text::Key("palette-cmd-maximize-window")
             },
             &[],
-            "Fills the screen with the window, or puts it back.",
+            Text::Key("palette-cmd-maximize-window-blurb"),
             Target::MaximizeWindow,
         );
         add(
             "full-screen",
             "arrow-expand01",
-            "Toggle full screen",
+            Text::Key("palette-cmd-full-screen"),
             &[],
-            "The window alone on the screen, without its title bar.",
+            Text::Key("palette-cmd-full-screen-blurb"),
             Target::ToggleFullScreen,
         );
         add(
             "settings",
             "settings01",
-            "Settings",
+            Text::Key("palette-cmd-settings"),
             &["Ctrl", ","],
-            "Agents, the island, shortcuts and more.",
+            Text::Key("palette-cmd-settings-blurb"),
             Target::Settings,
         );
         add(
             "send-feedback",
             "message01",
-            "Send Feedback…",
+            Text::Key("palette-cmd-send-feedback"),
             &[],
-            "A bug, an idea or anything else, sent to the Arakun team.",
+            Text::Key("palette-cmd-send-feedback-blurb"),
             Target::SendFeedback,
         );
         add(
             "signin-claude",
             "square-lock02",
-            "Sign in to Claude Code",
+            Text::Key("palette-cmd-signin-claude"),
             &[],
-            "Opens a terminal with Claude Code's login.",
+            Text::Key("palette-cmd-signin-claude-blurb"),
             Target::SignIn(AgentKind::Claude),
         );
         add(
             "signin-droid",
             "square-lock02",
-            "Sign in to Droid",
+            Text::Key("palette-cmd-signin-droid"),
             &[],
-            "Opens a terminal with Droid's login.",
+            Text::Key("palette-cmd-signin-droid-blurb"),
             Target::SignIn(AgentKind::Droid),
         );
         add(
             "signin-opencode",
             "square-lock02",
-            "Sign in to OpenCode",
+            Text::Key("palette-cmd-signin-opencode"),
             &[],
-            "Opens a terminal with OpenCode's login.",
+            Text::Key("palette-cmd-signin-opencode-blurb"),
             Target::SignIn(AgentKind::OpenCode),
         );
         add(
             "signin-codex",
             "square-lock02",
-            "Sign in to Codex",
+            Text::Key("palette-cmd-signin-codex"),
             &[],
-            "Opens a terminal with Codex's ChatGPT login.",
+            Text::Key("palette-cmd-signin-codex-blurb"),
             Target::SignIn(AgentKind::Codex),
         );
         add(
             "signin-devin",
             "square-lock02",
-            "Sign in to Devin",
+            Text::Key("palette-cmd-signin-devin"),
             &[],
-            "Opens a terminal with Devin's login.",
+            Text::Key("palette-cmd-signin-devin-blurb"),
             Target::SignIn(AgentKind::Devin),
         );
         add(
             "signin-cursor",
             "square-lock02",
-            "Sign in to Cursor",
+            Text::Key("palette-cmd-signin-cursor"),
             &[],
-            "Opens a terminal with Cursor's login.",
+            Text::Key("palette-cmd-signin-cursor-blurb"),
             Target::SignIn(AgentKind::Cursor),
         );
         add(
             "signin-antigravity",
             "square-lock02",
-            "Sign in to Antigravity",
+            Text::Key("palette-cmd-signin-antigravity"),
             &[],
-            "Opens a terminal with agy's Google sign-in.",
+            Text::Key("palette-cmd-signin-antigravity-blurb"),
             Target::SignIn(AgentKind::Antigravity),
         );
         add(
             "quit",
             "cancel-circle",
-            "Quit Arakun",
+            Text::Key("palette-cmd-quit"),
             if cfg!(target_os = "macos") {
                 &["Ctrl", "Q"]
             } else {
                 &[]
             },
-            "Closes every window and stops the agents Arakun runs.",
+            Text::Key("palette-cmd-quit-blurb"),
             Target::Quit,
         );
         // The settings pilot read last (every minute, off this thread's
@@ -1470,7 +1538,7 @@ impl Shell {
                 .icon(e.section.icon(), Tint::Neutral)
                 .section("Settings")
                 .boost(-30)
-                .extra(format!("{path} {}", e.keywords))
+                .extra(e.palette_words())
                 .preview(Preview::Setting {
                     path,
                     blurb: e.hint.to_string(),
@@ -1480,21 +1548,28 @@ impl Shell {
             items.push(item);
         }
         // Glass is Customize's, not a row of Settings.
-        let path = "Customize › Shape";
+        let path = Text::Key("palette-cmd-glass-path");
+        let title = Text::Key("palette-cmd-glass");
         let on = theme::glass_chosen();
         let mut item = Item::new(
             "setting:glass",
             Kind::Setting,
-            "Glass",
+            title.get(),
             Target::Setting(Setting::Glass),
         )
         .icon("paint-board", Tint::Neutral)
         .section("Settings")
         .boost(-30)
-        .extra(path)
+        // Its place in both languages, and its English title: typed in English, it is found.
+        .extra(format!(
+            "{} {} {}",
+            path.get(),
+            path.english(),
+            title.english()
+        ))
         .preview(Preview::Setting {
-            path: path.to_string(),
-            blurb: "Lets the desktop show through the window's background.".to_string(),
+            path: path.get().to_string(),
+            blurb: t!("palette-cmd-glass-blurb").to_string(),
             on: Some(on),
         });
         item.toggle = Some(on);
@@ -1546,7 +1621,6 @@ impl Shell {
             Target::ToggleFullScreen => window.toggle_fullscreen(),
             Target::Quit => cx.quit(),
             Target::ToggleSubagents => self.toggle_subagents(cx),
-            Target::Account => self.open_account(window, cx),
             Target::Settings => self.open_settings(window, cx),
             Target::SendFeedback => self.send_feedback(window, cx),
             #[cfg(feature = "coderlabs")]
@@ -1554,8 +1628,13 @@ impl Shell {
             Target::Runs => self.open_runs_tab(None, window, cx),
             Target::Branches => self.open_branches_tab(window, cx),
             Target::GitHub => self.open_github_tab(window, cx),
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             Target::Canvas => self.open_canvas_tab(None, window, cx),
+            #[cfg(feature = "canvas")]
+            Target::CanvasOpen => {
+                self.open_canvas_tab(None, window, cx);
+                self.canvas_view.update(cx, |v, cx| v.open_dialog(cx));
+            }
             Target::Branch(name) => self.reveal_branch(name, window, cx),
             #[cfg(feature = "coderlabs")]
             Target::Task(id) => {
@@ -1587,6 +1666,14 @@ impl Shell {
                 self.save(cx);
             }
             Target::Url(url) => self.open_url(url, window, cx),
+            // A terminal needs an environment to run in.
+            Target::Shell(_) if !self.has_projects() => self.open_picker(window, cx),
+            Target::Shell(command) => self.spawn_terminal_command(
+                Some(crate::platform::run_then_shell(&command)),
+                true,
+                window,
+                cx,
+            ),
             Target::Setting(s) => self.flip_setting(s, window, cx),
             Target::OpenSetting(id) => {
                 crate::settings_view::start_on_setting(id);
@@ -1601,11 +1688,13 @@ impl Shell {
             } => self.palette_ask(prompt, model, branch, window, cx),
             Target::FixError(e) => {
                 let mut prompt = format!(
+                    // l10n: a prompt for the agent
                     "Fix this {}:\n\n```\n{}\n```",
                     e.language.trim_start_matches("a "),
                     e.text
                 );
                 if let Some((p, l)) = &e.location {
+                    // l10n: a prompt for the agent
                     prompt.push_str(&format!("\n\nIt points at {p}:{l}."));
                 }
                 self.palette_ask(prompt, None, None, window, cx);
@@ -1828,7 +1917,7 @@ impl Shell {
             self.notify_from(
                 AlertKind::Failure,
                 &rule.title,
-                &format!("Did not run: {}", rule.note),
+                &t!("palette-cmd-rule-did-not-run", reason = rule.note.clone()),
                 None,
                 None,
                 "arakun",
@@ -1856,8 +1945,8 @@ impl Shell {
     fn rules_not_saved(&self, why: &str, cx: &mut Context<Self>) {
         self.notify_from(
             AlertKind::Failure,
-            "Automations not saved",
-            &format!("No automation runs until they are saved; Arakun keeps trying. {why}"),
+            &t!("palette-cmd-rules-not-saved"),
+            &t!("palette-cmd-rules-not-saved-body", reason = why.to_string()),
             None,
             None,
             "arakun",
@@ -1906,9 +1995,9 @@ impl Shell {
                 let done = match step {
                     palette::rules::Step::Merge { method } => {
                         match (pull.clone(), head.clone()) {
-                            (None, _) => Err(("there is no pull request to merge".into(), false)),
+                            (None, _) => Err((t!("palette-cmd-rule-no-pull").to_string(), false)),
                             (Some(_), None) => {
-                                Err(("not merged: its latest commit isn't loaded".into(), false))
+                                Err((t!("palette-cmd-rule-not-loaded").to_string(), false))
                             }
                             (Some(item), Some(head)) => {
                                 let method = match method.as_str() {
@@ -1926,7 +2015,9 @@ impl Shell {
                                 this.update(cx, |this, cx| {
                                     this.merged_by_rule(&rule, &item, sent, cx)
                                 })
-                                .unwrap_or_else(|_| Err("Arakun closed".into()))
+                                .unwrap_or_else(|_| {
+                                    Err(t!("palette-cmd-rule-app-closed").to_string())
+                                })
                                 .map_err(|why| (why, true))
                             }
                         }
@@ -1942,7 +2033,7 @@ impl Shell {
                                 cx,
                             )
                         })
-                        .unwrap_or_else(|_| Err("Arakun closed".into()))
+                        .unwrap_or_else(|_| Err(t!("palette-cmd-rule-app-closed").to_string()))
                         .map_err(|why| (why, false)),
                 };
                 if let Err(stop) = done {
@@ -1955,7 +2046,7 @@ impl Shell {
                     this.notify_from(
                         AlertKind::Failure,
                         &rule.title,
-                        &format!("Stopped: {why}"),
+                        &t!("palette-cmd-rule-stopped", reason = why.clone()),
                         pull.as_ref().map(|_| Open::GitHub(None)),
                         None,
                         "arakun",
@@ -1989,16 +2080,21 @@ impl Shell {
         let (kind, text, done) = match sent {
             Ok(()) => (
                 AlertKind::Success,
-                format!("Merged #{}", item.number),
+                t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
                 Ok(()),
             ),
             Err(p) if pr::refused_read_only(&p) => (
                 AlertKind::Warning,
-                "Read-only here: did not merge".to_string(),
-                Err("read-only here: did not merge".to_string()),
+                t!("palette-cmd-rule-read-only").to_string(),
+                Err(t!("palette-cmd-rule-read-only-why").to_string()),
             ),
             Err(p) => {
-                let text = format!("Could not merge #{}: {}", item.number, p.text());
+                let text = t!(
+                    "palette-cmd-rule-merge-failed",
+                    number = item.number.to_string(),
+                    reason = p.text()
+                )
+                .to_string();
                 (AlertKind::Failure, text.clone(), Err(text))
             }
         };
@@ -2058,13 +2154,15 @@ impl Shell {
                 Ok(())
             }
             palette::rules::Step::Run { command } => {
-                let d = dir.ok_or("no folder to run in")?;
+                let d = dir.ok_or_else(|| t!("palette-cmd-rule-no-folder-run").to_string())?;
                 self.run_in_terminal(d, command, false, window, cx)
                     .map(|_| ())
-                    .ok_or_else(|| format!("could not open a terminal for `{command}`"))
+                    .ok_or_else(|| {
+                        t!("palette-cmd-rule-no-terminal", command = command.clone()).to_string()
+                    })
             }
             palette::rules::Step::Agent { prompt } => {
-                let d = dir.ok_or("no folder to start an agent in")?;
+                let d = dir.ok_or_else(|| t!("palette-cmd-rule-no-folder-agent").to_string())?;
                 let agent = self
                     .find_env(d)
                     .map(|e| e.agent)
@@ -2079,7 +2177,7 @@ impl Shell {
                     cx,
                 )
                 .map(|_| ())
-                .ok_or_else(|| "could not start the agent".to_string())
+                .ok_or_else(|| t!("palette-cmd-rule-agent-failed").to_string())
             }
         }
     }
@@ -2131,7 +2229,7 @@ impl Shell {
             .filter(|(_, pin)| {
                 pin.kind != "view"
                     || View::ALL.iter().any(|v| {
-                        v.label().eq_ignore_ascii_case(&pin.id)
+                        v.id().eq_ignore_ascii_case(&pin.id)
                             && self.rail_shows(&crate::sidebar::Piece::view(*v), cx)
                     })
             })
@@ -2154,17 +2252,17 @@ impl Shell {
                         .pb(crate::ui::sp(3.))
                         .ty(crate::ui::Type::Caption)
                         .text_color(theme::text_faint())
-                        .child("Pinned"),
+                        .child(t!("palette-cmd-pinned")),
                 )
                 .children(pins.into_iter().map(|(n, p)| {
                     let view = View::ALL
                         .iter()
-                        .find(|v| v.label().eq_ignore_ascii_case(&p.id));
+                        .find(|v| v.id().eq_ignore_ascii_case(&p.id));
                     let icon = match p.kind.as_str() {
+                        _ if p.own_icon().is_some() => p.own_icon().unwrap_or("pin"),
                         "view" if view.is_some() => view.map_or("pin", |v| v.icon()),
                         "session" => "message01",
                         "pull" => "git-pull-request",
-                        "file" => "folder01",
                         "view" => "dashboard-square01",
                         "branch" => "git-branch",
                         "project" => "folder01",
@@ -2174,7 +2272,7 @@ impl Shell {
                         "person" => "user",
                         _ => "pin",
                     };
-                    div()
+                    let row = div()
                         .id(("rail-pin", n))
                         .flex()
                         .items_center()
@@ -2200,6 +2298,17 @@ impl Shell {
                         })
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.open_pinned(n, window, cx)),
+                        );
+                    crate::ui::labelled(row, gpui::Role::Button, p.label.clone())
+                        .on_mouse_down(
+                            gpui::MouseButton::Right,
+                            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                this.menu = Some(ContextMenu {
+                                    target: MenuTarget::Pin(n),
+                                    at: ev.position,
+                                });
+                                cx.notify();
+                            }),
                         )
                         .into_any_element()
                 }))
@@ -2212,27 +2321,29 @@ impl Shell {
 fn pilot_command(connected: bool) -> Item {
     let (label, blurb) = if connected {
         (
-            "arakun-pilot settings…",
-            "Change the address or tokens of arakun-pilot, your pull request agent, or disconnect it.",
+            Text::Key("palette-cmd-pilot-settings"),
+            Text::Key("palette-cmd-pilot-settings-blurb"),
         )
     } else {
         (
-            "Connect arakun-pilot…",
-            "Type the address and token of arakun-pilot, your pull request agent on Cloudflare. Arakun checks them, then the GitHub tab shows its board.",
+            Text::Key("palette-cmd-pilot-connect"),
+            Text::Key("palette-cmd-pilot-connect-blurb"),
         )
     };
     Item::new(
         "command:pilot-connect",
         Kind::Command,
-        label,
+        label.get(),
         Target::PilotConnect,
     )
     .icon("link01", Tint::Violet)
     .section("Commands")
     .boost(-5)
+    .extra(label.english().to_string())
     .preview(Preview::Command {
-        blurb: blurb.to_string(),
+        blurb: blurb.get().to_string(),
         keys: Vec::new(),
+        // l10n: a CLI command
         cli: Some("arakun github pilot connect <url> --token -".into()),
     })
 }
@@ -2241,20 +2352,22 @@ fn pilot_command(connected: bool) -> Item {
 fn cloud_command(config: Option<&pilot::Config>) -> Option<Item> {
     let config = config?;
     let blurb = if config.admin_token.is_some() {
-        "Hands a task to arakun-pilot: it works on your open pull request or on a new branch, and the result comes back as a card. Also: “cloud: <task>”."
+        t!("palette-cmd-cloud-task-blurb")
     } else {
-        "Hands a task to arakun-pilot. It needs the admin token: add it with “arakun-pilot settings…”."
+        t!("palette-cmd-cloud-task-needs-admin")
     };
+    let label = Text::Key("palette-cmd-cloud-task");
     Some(
         Item::new(
             "command:cloud-task",
             Kind::Command,
-            "Send to the cloud agent…",
+            label.get(),
             Target::CloudTask,
         )
         .icon("cloud-upload", Tint::Violet)
         .section("Commands")
         .boost(-5)
+        .extra(label.english().to_string())
         .preview(Preview::Command {
             blurb: blurb.to_string(),
             keys: Vec::new(),

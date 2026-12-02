@@ -15,6 +15,7 @@ use crate::servers::client::{
 };
 use crate::servers::{Way, account_label, adopt};
 use crate::servers_view::{MachineRow, YourServers};
+use crate::t;
 use std::time::Duration;
 
 /// The account's machines, as last asked.
@@ -234,6 +235,7 @@ pub(in crate::shell) fn fixture_machines() -> Vec<cloud::Machine> {
     }
     list.push(machine(
         "abcdefghijklmnop".into(),
+        // l10n: a made-up computer name for screenshots
         "Studio Mac",
         "app",
         false,
@@ -490,7 +492,9 @@ impl Shell {
                     }
                     Err(e) => {
                         if let Some(link) = &mut this.servers {
-                            link.error = Some(format!("Could not remove the server: {e}"));
+                            link.error = Some(
+                                t!("servers-remove-failed", error = e.to_string()).to_string(),
+                            );
                         }
                     }
                 }

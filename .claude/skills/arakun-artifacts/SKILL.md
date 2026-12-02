@@ -1,6 +1,6 @@
 ---
 name: arakun-artifacts
-description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab - including scenes, animated isometric illustrations in Arakun's line-iso style drawn in real 3D with the artifact kit. Use when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), an isometric illustration, an animated product diagram, a hero or feature illustration "like illos", or to fix or polish a page in artifacts/*.html.
+description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab - including scenes, animated isometric illustrations in Arakun's line-iso style drawn in real 3D with the artifact kit. Use without being asked whenever an answer is clearer as a picture or a page than as text - any illustration, diagram, chart, dashboard, comparison, report or slide deck - and when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), an isometric illustration, an animated product diagram, a hero or feature illustration "like illos", or to fix or polish a page in artifacts/*.html.
 ---
 
 # Artifacts in Arakun
@@ -10,6 +10,18 @@ An artifact is one HTML page in the project's `artifacts/` folder:
 folder's pages and reloads one the moment it or a file beside it is saved.
 The same file, exported, opens in any browser with nothing beside it. Write
 it for that: a page that runs on its own.
+
+## When to make one
+
+Make an artifact without being asked whenever a picture, a page or a small
+tool explains better than prose. In a chat, every illustration, diagram,
+chart, dashboard, comparison, report, slide deck and interactive explainer is
+an artifact, not a drawing in the reply: the row of the file you wrote has an
+**Open artifact** button, and the person can turn it, step through it, keep
+it, export it and share it by link. Pick a short file name that says what it
+is, and say in one sentence what it shows. A plain answer stays text. Only a
+session that may not write files (plan or read-only mode) draws in the reply
+instead, with a `mermaid` or `chart` fenced block.
 
 New artifact and Change in the tab start a session whose first prompt names
 the one file to write. Write exactly that file and keep its name: the tab
@@ -38,8 +50,9 @@ scene({ seconds: 4 }, ({ t, tau }) => [
 </script>
 ```
 
-The kit gives the page Arakun's two looks (CSS variables `--ink`, `--ground`,
-`--accent`, `--mute` and the Geist fonts), `arakun.diagram` (below), and
+The kit gives the page Arakun's looks (CSS variables `--ink`, `--ground`,
+`--accent`, `--mute` and the Geist fonts; the reader picks one from the Look
+menu, or makes their own), `arakun.diagram` (below), and
 `arakun.scene`: an animated
 scene in real 3D that the reader can turn, in the line-iso style or lit, with
 its own play, timeline, Guide steps and export controls. Use a scene when the
@@ -160,9 +173,12 @@ scene still opens anywhere as one file.
 - **One file.** Put the CSS in a `<style>` and the script in a `<script>`.
   Split a file out (`artifacts/<name>.css`, a JSON of data, a picture) only
   when it is large; load it with a relative URL. Export writes scripts, style
-  sheets and `src` pictures, sound and video back into the page. It does not
-  follow `url(...)` in CSS, `fetch` or `import`: what the page loads that way
-  must stay beside it, so prefer writing it into the page.
+  sheets and `src` pictures, sound and video back into the page, and the
+  modules its scripts import with a relative path (`import … from "./x.js"`,
+  `import("./x.js")` with a plain string, JSON modules too). It does not
+  follow `url(...)` in CSS, `fetch`, or an `import` built from a variable:
+  what the page loads that way must stay beside it, so prefer writing it into
+  the page.
 - **Nothing from the network.** The kit at `/_kit/kit.js` is the one
   exception to "relative URLs only". No CDN scripts, web fonts or remote images:
   the page must work offline and when shared. `arakun artifact check` names
@@ -204,6 +220,10 @@ project, hidden files, or a path with `..` in it.
    if the tab is open on this project), and that Export HTML there saves the
    one file to share.
 
+Share a page by link only when the user asks: anyone with the link can open
+it. `arakun artifact share` prints the link; give it to the user, with the
+`unshare` command it printed.
+
 `arakun artifact url` needs Arakun running with this project open. In a
 sandboxed session it is not available; check the page with `arakun artifact
 check` and say that you could not look at it.
@@ -215,6 +235,9 @@ arakun artifact list                     the artifacts of this project
 arakun artifact check <file>             what is wrong with a page as an artifact
 arakun artifact url <file>               its address in the running Arakun
 arakun artifact export <file> [--out F]  the page as one self-contained file
+arakun artifact share <file>             a public link to the page (only when asked)
+arakun artifact shares                   the links you shared
+arakun artifact unshare <id|link>        takes a link down
 arakun artifact docs                     this guide, scenes.md, reference.md and the kit's README
 arakun artifact example [name]           a page that ships with Arakun
 ```

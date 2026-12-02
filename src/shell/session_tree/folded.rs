@@ -14,6 +14,7 @@ use std::time::Duration;
 use gpui::Bounds;
 
 use super::*;
+use crate::t;
 
 /// How wide the flyout is.
 const FLYOUT_W: f32 = 280.;
@@ -197,13 +198,14 @@ impl Shell {
                     ))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.select_project(pi, window, cx)),
-                    ),
+                    )
+                    .map(|d| self.project_drag(d, pi, cx)),
             );
         }
         list.child(
             div()
                 .id("rail-project-add")
-                .map(|d| ui::labelled(d, gpui::Role::Button, "Add project"))
+                .map(|d| ui::labelled(d, gpui::Role::Button, t!("session-add-project")))
                 .group("rail-project-add")
                 .flex()
                 .items_center()
@@ -211,7 +213,7 @@ impl Shell {
                 .h(px(TILE_H))
                 .rounded(crate::ui::rad(8.))
                 .cursor_pointer()
-                .tooltip(ui::tip_text("Add project"))
+                .tooltip(ui::tip_text(t!("session-add-project")))
                 .hover(|s| s.bg(theme::hover()))
                 .child(hover_icon(
                     "add01",
@@ -306,7 +308,7 @@ impl Shell {
         let mut list = div()
             .id("project-flyout-sessions")
             .role(gpui::Role::Tree)
-            .aria_label(format!("Sessions in {name}"))
+            .aria_label(t!("session-flyout-label", project = &*name))
             .flex()
             .flex_col()
             .gap(crate::ui::sp(1.))
@@ -319,7 +321,7 @@ impl Shell {
                     .py(crate::ui::sp(6.))
                     .text_size(px(ui::TEXT_SM))
                     .text_color(theme::text_faint())
-                    .child("No sessions yet"),
+                    .child(t!("session-flyout-empty")),
             );
         }
         for row in rows {
@@ -339,11 +341,11 @@ impl Shell {
         let new = ui::menu_item(
             ("project-flyout-new", pi),
             "add01",
-            "New session",
+            t!("session-flyout-new"),
             false,
             true,
         )
-        .aria_label(format!("New session in {name}"))
+        .aria_label(t!("session-new-in", project = &*name))
         .aria_selected(new_keyed)
         .relative()
         .children(shortcut)

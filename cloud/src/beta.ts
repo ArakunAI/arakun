@@ -277,6 +277,7 @@ export async function listSignups(env: Env, url: URL): Promise<Response> {
 export async function decideSignup(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   idText: string,
   platform: string,
   decision: "admit" | "decline",
@@ -300,7 +301,7 @@ export async function decideSignup(
     .bind(id, platform, to, now(), by ?? null)
     .run();
   if (updated.meta.changes > 0) {
-    await record(env, op, decision === "admit" ? "beta.admit" : "beta.decline", id, { platform });
+    await record(env, ctx, op, decision === "admit" ? "beta.admit" : "beta.decline", id, { platform });
   }
   const row = await db.prepare(`SELECT ${SIGNUP_COLUMNS} WHERE b.account_id = ?1 AND b.platform = ?2`).bind(id, platform).first<SignupRow>();
   if (!row) return error(404, "no sign-up from this account for this platform");

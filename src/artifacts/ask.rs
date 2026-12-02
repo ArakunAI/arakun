@@ -56,17 +56,35 @@ fn checks(path: &str) -> String {
     )
 }
 
+/// How the agent makes the page and checks it. A server has neither the
+/// skill nor the `arakun artifact` commands: the app shows the page from a
+/// copy, so the page must need nothing but its own folder.
+fn how(path: &str, on_server: bool) -> (&'static str, String) {
+    if on_server {
+        (
+            "This machine has no `arakun` command. Make it one self-contained HTML page: its \
+             styles, scripts and data in the page or in files beside it in artifacts/, and \
+             nothing else from this machine.",
+            "Open it in no browser; the person looks at it in Arakun's Artifacts tab.".into(),
+        )
+    } else {
+        (
+            "Use the arakun-artifacts skill, or read `arakun artifact docs` if you don't have it.",
+            checks(path),
+        )
+    }
+}
+
 /// The first prompt of the session. The arakun-artifacts skill carries the
-/// how; this only says which file and what to check.
-pub fn prompt(ask: &Ask) -> String {
-    const HOW: &str = "Use the arakun-artifacts skill, or read `arakun artifact docs` if you \
-                       don't have it.";
+/// how; this only says which file and what to check. `on_server`: the
+/// session runs on a server, which has no `arakun` commands.
+pub fn prompt(ask: &Ask, on_server: bool) -> String {
     match ask {
         Ask::New { path, words } => {
             let path = path.display().to_string();
+            let (how, checks) = how(&path, on_server);
             format!(
-                "{words}\n\n{HOW} Write this as a new artifact, one HTML page, in {path}. {}",
-                checks(&path)
+                "{words}\n\n{how} Write this as a new artifact, one HTML page, in {path}. {checks}"
             )
         }
         Ask::Change {
@@ -75,10 +93,10 @@ pub fn prompt(ask: &Ask) -> String {
             copied_from,
         } => {
             let path = path.display().to_string();
+            let (how, checks) = how(&path, on_server);
             let mut p = format!(
-                "{words}\n\n{HOW} Change the artifact in {path} in place and keep its file \
-                 name. {}",
-                checks(&path)
+                "{words}\n\n{how} Change the artifact in {path} in place and keep its file \
+                 name. {checks}"
             );
             if let Some(name) = copied_from {
                 p.push_str(&format!(
@@ -131,7 +149,7 @@ mod tests {
             path: "artifacts/flow.html".into(),
             words: "Show the deploy flow".into(),
         };
-        let p = prompt(&new);
+        let p = prompt(&new, false);
         assert!(p.starts_with("Show the deploy flow\n\n"));
         assert!(p.contains("new artifact, one HTML page, in artifacts/flow.html"));
         assert!(p.contains("arakun artifact check artifacts/flow.html"));
@@ -143,8 +161,21 @@ mod tests {
             words: "Make it blue".into(),
             copied_from: Some("Hello, artifact".into()),
         };
-        let p = prompt(&change);
+        let p = prompt(&change, false);
         assert!(p.contains("in place and keep its file name"));
         assert!(p.contains("a copy of \"Hello, artifact\""));
+    }
+
+    #[test]
+    fn a_server_is_asked_for_no_arakun_command() {
+        let new = Ask::New {
+            path: "artifacts/flow.html".into(),
+            words: "Show the deploy flow".into(),
+        };
+        let p = prompt(&new, true);
+        assert!(p.contains("new artifact, one HTML page, in artifacts/flow.html"));
+        assert!(p.contains("self-contained"));
+        assert!(!p.contains("arakun artifact"));
+        assert!(!p.contains("arakun page"));
     }
 }

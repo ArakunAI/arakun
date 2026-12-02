@@ -347,15 +347,41 @@ rotations and approvals from then on.
 
 ## Membership log
 
-Not served yet. This is the format the Worker and the clients adopt next
-([#373](https://github.com/ArakunHQ/arakun/issues/373)); until they do, the rules
-above hold and the server's rows are all there is.
+The Worker stores, checks and serves the log (below). Arakun clients start every
+new team on the log, and sign every membership change on a team that has one; a
+team made before the log has none, and its changes go without an entry. Before
+each change a client reads the log on from its pinned head and signs the next
+entry, and on a `409` it reads it again and signs again if another change came
+in between.
+
+A client reads the log, or reuses its replay while `log_head` has not moved (see
+below), each time it reads the team, and for a team with a log trusts only what
+the log supports:
+
+- Its members and their roles are the log's, not the rows of
+  `GET /teams/<team_id>`. A person the server lists but the log does not have
+  shows as not trusted: no key is sealed to them and none is taken from them. A
+  member the log has but the server leaves out is not shown either.
+- A member's devices count only when they chain to the first device the log
+  pinned for them, with its `enc_pub`.
+- A message from someone who has left counts only when its device chains to a
+  first device the log pinned for them while they were a member. Someone the
+  log never had is no former member.
+- It takes an envelope only from a device of an owner or admin in the log, or of
+  any member in the log for the key that device made in a rotation.
+- It seals a rotation's key, a new device's keys and an approval's keys only to
+  devices of members in the log (for an approval, the member its `add` makes),
+  each chained to the first device the log pinned.
+- A client the log does not have as a member does nothing an admin does.
+
+A team without a log works as in v1: the rules above hold and the server's rows
+are all there is.
 
 Each team keeps a log of who is in it and with which role. Every change to that is
 an entry signed by a device, and every entry chains to the one before it. A
-client replays the log from the team's start and trusts a member, a role or a
-member's first device only when the log supports it, so a server cannot add one
-on its own.
+client that checks the log replays it from the team's start and trusts a member,
+a role or a member's first device only when the log supports it, so a server
+cannot add one on its own.
 
 An entry:
 
@@ -409,10 +435,13 @@ The 25-member cap does not bound the log: every role change, and every member wh
 leaves and comes back, adds an entry. So a team's log holds at most 10,000
 entries, and a change that would add one more is refused (`409`) until a later
 version adds checkpoints signed by an owner. An entry is about 400 bytes, so a
-full log is about 4 MB. A client reads it in pages of entries after a `seq`, keeps
-the state it replayed with the pinned head, and reads only what came after that
-head. Only a client that joins, or one that lost its local state, replays the
-whole log.
+full log is about 4 MB. A client reads it in pages of entries after a `seq`. A
+client keeps the state it replayed with the pinned head while it runs, and reads
+on from that head: it asks for the entries after the one before the head, so the
+server sends the head again and a log rolled back or forked before it shows. It
+does not read the log at all while `log_head` in `GET /teams/<team_id>` is the
+head it has. Only a client that joins, or one that starts again, replays the
+whole log, and checks it against the head it kept.
 
 Devices stay outside the log. A member's later devices chain to the first device
 the log pinned, as before; revoking a device
@@ -422,6 +451,41 @@ A team made before the log has none. An owner moves it onto the log by signing t
 roster as it is: a `create` for themselves, an `add` for each other member with
 the first device they review, and a `role` for each member who is not a `member`.
 Until then, its members are what the server says, as in v1.
+
+### On the server
+
+- `GET /teams/<team_id>/log` (member) → `{ entries: [Entry, ...], devices: {
+  "<github_id>": [device row, ...] }, more }`: the entries oldest first, at most
+  1,000, and `more` true when there are more. `?after=<seq>` starts after that
+  entry, so a client reads only what came after the head it pinned. `devices`
+  holds every device of each user an entry in the page names, as `by` or
+  `subject`, as `GET /users/<id>/devices` lists them. That list leaves out
+  people who left the team, and a client that joins later must still check the
+  entries they signed. A client checks these rows against the first device the
+  log pinned, so it need not trust them. `GET /teams/<team_id>` carries
+  `log_head`: `{ seq, hash }` of the newest entry, or `null` for a team with no log.
+- A membership change takes its entry as `"entry"` in the body: `POST /teams`
+  (`create`), approve (`add`), `PUT .../members/<github_id>` (`role`), and
+  `DELETE .../members/<github_id>` (`remove`, or `leave` for the caller's own
+  row; a DELETE with a JSON body). For `POST /teams` the entry's `team_id`, a
+  ULID the client picks, becomes the team's ID (`409` if a team has it). The
+  Worker checks the entry is the change the request makes and is signed by the
+  caller (`400` otherwise), its `seq` and `prev` follow the newest entry
+  (`409`: fetch the log and sign again), the signer may make the change by the
+  table above (`403`), its signature checks out against a device of the signer,
+  and a `create` or `add` names the first device of its subject with that
+  device's `enc_pub` (`400`). It appends the entry in the same batch as the
+  change, only while the log still ends where it checked it, so the two land
+  together or not at all.
+- A team with a log answers a change without an entry `409`. A team with no log
+  takes changes without one, as in v1, and answers one with an entry `409`.
+- An owner moves a team onto the log with `POST /teams/<team_id>/log
+  { "entries": [Entry, ...] }` → `200 { seq, hash }` of the newest entry. The
+  entries start with the owner's `create` and must leave the team with the
+  members and roles it has now (`409` otherwise: fetch the team and sign again),
+  checked again as they are written. `409` if the team has a log already, `403`
+  for anyone but an owner.
+- A change that would add entry 10,000 is refused with `409`.
 
 ## Channels and messages
 
@@ -593,6 +657,50 @@ cannot read, but it does check `sig` is a valid signature by that device, so a
 client cannot post as another device. Membership and epoch are read again on
 every `send`, so a removal or rotation applies to the next message.
 
+## Live events
+
+A client learns what changed from two kinds of event socket instead of reading
+everything again on a timer. Both upgrade to a WebSocket with the session in
+`Authorization`; neither needs a device. They carry metadata only: no body, no
+name and not who made the change. The client reads those through the endpoints
+above, with their checks. Clients ignore a frame `type` and a `what` they don't
+know. Nothing is replayed: after opening a socket, the client reads what it
+follows once, then reads again only what a frame names.
+
+- `GET /events` is the caller's own stream. It sends
+  `{ "type": "changed", "what": [...] }` with any of:
+  - `teams`: `GET /teams` changed (the user started, joined or left a team, or
+    was removed);
+  - `invites`: `GET /invites` or `GET /invites/muted` changed;
+  - `pending`: `GET /pending` changed (a request was made, reminded,
+    approved or rejected);
+  - `devices`: the user's devices changed.
+- `GET /teams/<team_id>/events` (any member; `404` otherwise) is a team's
+  stream. It sends:
+  - `{ "type": "head", "channel_id": "<ulid>", "seq": 42, "at": 1795000000 }`
+    when a message is stored: the channel's newest `seq` and when it was
+    stored. Heads only go up; a client keeps the highest it has seen;
+  - `{ "type": "changed", "what": [...] }` with any of `team` (its epoch or
+    `keyed_epoch`), `members` (who is in it and their roles), `channels`
+    (added or sealed again), `invites` and `pending` (the admins' lists),
+    `envelopes` (keys were uploaded: read `GET .../envelopes` and
+    `.../envelopes/stale`), and `devices` (a member added a device that needs
+    the team's keys).
+- `GET /teams/<team_id>/unread` (any member) →
+  `[{ "channel_id": "<ulid>", "seq": 42, "at": 1795000000 }]`: the newest `seq`
+  of every channel of the team in one call, `seq` 0 and `at` null for a
+  channel without messages. A client opens the team's stream first, then reads
+  this, and from then on takes heads from the stream. Its unread count for a
+  channel is the head minus the highest `seq` it has read.
+
+A client may send the text `ping`; the server answers `pong`. It sends nothing
+else. The server closes an event socket with `4403` when its user is removed
+from the team, and when it finds the session ended, the user blocked, or (on a
+team's stream) no longer a member. It checks that before it sends, at most a
+minute after the last check, and every few minutes while the socket is idle. `4503` means the check could not run: the client
+opens a new socket and reads again. An event can be lost when the server fails
+to send it, so a client still reads everything now and then, every few minutes.
+
 ## What the server sees
 
 GitHub IDs and logins of users; team names; who is in which team and with which
@@ -604,28 +712,39 @@ decisions or their reversals: these are messages like any other to it.
 
 ## What a hostile server can do
 
-v1 does not protect a team against an actively malicious server: the operator of
-the Worker or of its D1 database, or anyone who takes control of them. Members,
-roles and the list of a user's devices are plain rows that clients take as the
-server reports them.
+The protocol does not fully protect a team against an actively malicious server:
+the operator of the Worker or of its D1 database, or anyone who takes control of
+them. In a team with a membership log, clients take members, roles and each
+member's first device from the log, which only devices of owners and admins sign
+(see Membership log). The list of a user's later devices is still the server's,
+checked by the endorsement chain. In a team without a log, members and roles are
+plain rows that clients take as the server reports them.
 
 Such a server can:
 
-- Add any GitHub ID to a team as a `member`, `admin` or `owner`, without an
-  invite or an approval. For a user no client has seen yet, it can also register
-  a first device it made in that user's name, which clients trust on first use.
-- Read everything the team sends from then on. Rotation must cover every device
-  of every member the server lists, so honest admins seal the next key to its
-  device, and that device, as an "admin", may make the key of a new epoch itself
-  (the server can bump the epoch at any time). Recipients accept envelopes from
-  any device of an owner or admin the server lists. A role change through
-  `PUT .../members/<github_id>` is such a row too: no owner's device signs it, so
-  clients take the server's word that an owner made it.
-- Drop, delay or hold back messages, envelopes, invites and members, and show
-  different clients different lists.
+- In a team without a log: add any GitHub ID as a `member`, `admin` or `owner`,
+  without an invite or an approval. For a user no client has seen yet, it can
+  also register a first device it made in that user's name, which clients trust
+  on first use. It then reads everything the team sends: rotation must cover
+  every device of every member the server lists, so honest admins seal the next
+  key to its device, and that device, as an "admin", may make the key of a new
+  epoch itself (the server can bump the epoch at any time). Recipients accept
+  envelopes from any device of an owner or admin the server lists, and take a
+  role change on the server's word.
+- In a team with a log, list a person the log does not have. Clients show them
+  as not trusted and seal them nothing. It can still add a row of its own, but
+  rotation must cover every device of every member it lists, so such a row stalls
+  rotations (below) instead of reading the team.
+- Tell a client that joins a team that the team has no log, or show it a log of
+  its own making, before that client has pinned a head. A client that has pinned
+  one shows a log that no longer holds it as an error on the team.
+- Drop, delay or hold back messages, envelopes, invites, members and log
+  entries, and show different clients different lists or logs that each end
+  early.
 - Stall a rotation: a client does not seal a key to a user whose pinned first
-  device changed, and the server refuses a rotation that leaves out a device. The
-  team then can't send: nothing is accepted while a rotation is pending.
+  device changed, nor to a person the log does not have, and the server refuses
+  a rotation that leaves out a device. The team then can't send: nothing is
+  accepted while a rotation is pending.
 - Read the metadata above, as any server here can.
 
 It cannot:
@@ -638,6 +757,9 @@ It cannot:
   recipient) and its ciphertext.
 - Add a later device to a user whose first device a client has pinned, or swap
   that first device, without the client warning (the endorsement chain).
+- In a team with a log: add a member, change a role, or name a member's first
+  device, without an entry a device of an owner or admin signed. Nor roll back or
+  fork the log under a client that pinned a head without that client showing it.
 - Make a removed member's device read what is sealed after a rotation that
   honest admins made without it.
 
@@ -647,12 +769,9 @@ rotation is pending (`rotation_pending`).
 
 Not in v1 either, and tracked as follow-ups:
 
-- a membership log signed by admin devices, which clients check before they
-  trust a member, a role or an envelope's sender
-  ([#373](https://github.com/ArakunHQ/arakun/issues/373)). With it a role change
-  would carry an entry signed by an owner's device in the same `PUT`, and a
-  recipient could accept an envelope whose sender was an admin when it was made,
-  instead of refusing it and waiting for an admin to seal it again;
+- moving a team made before the log onto it, and accepting an envelope whose
+  sender was an admin when it was made, by the log, instead of refusing it and
+  waiting for an admin to seal it again;
 - removing a device: a revocation signed by another of the user's devices, which
   bumps the epoch in each of their teams; a cap that counts only active devices;
   and a way to leave a device or user out of a rotation on purpose

@@ -30,6 +30,7 @@ use crate::linear::task::{self, Prepared, Target, Task, no_pr_line};
 use crate::linear::uploads::{self, Fetched};
 use crate::linear::{ApiError, Session, prompt};
 use crate::phone::linear::{Delivery, DeliveryKind, GuidanceRule};
+use crate::t;
 
 // The rules are in core, which the server shares; the shell's other Linear
 // files reach them through here.
@@ -363,6 +364,7 @@ impl Shell {
                 guidance: start.guidance.clone(),
                 picked: start.repository.clone(),
                 remember: None,
+                reviewed_head: None,
             },
             slots,
         );
@@ -569,6 +571,7 @@ impl Shell {
             if may_retry && own != branch {
                 return this.linear_env(start, detail, project, own, false, window, cx);
             }
+            // l10n: goes to Linear, which the whole team reads
             let line = no_env_line("its branch is the one the project's main folder is on");
             this.linear_fail(&start, line, window, cx);
         });
@@ -689,8 +692,12 @@ impl Shell {
         {
             settings.settle_in(env);
         }
-        let title = prompt::title(&detail).into();
         let asked = prepared.as_ref().map_or(Task::Issue, |p| p.task);
+        let title = match asked {
+            Task::Review => t!("linear-run-review-title", title = prompt::title(&detail)),
+            _ => prompt::title(&detail).into(),
+        };
+        let head = prepared.as_ref().and_then(|p| p.head.clone());
         let text = match prepared {
             Some(p) => p.prompt,
             None => prompt::delegated(&detail, &start.guidance, &files, start.pr.as_ref()),
@@ -698,6 +705,7 @@ impl Shell {
         let started =
             self.start_session_with(&env_path, agent, title, text, false, Vec::new(), window, cx);
         let Some(session) = started else {
+            // l10n: goes to Linear, which the whole team reads
             let line = failed_line("Arakun could not start it.");
             return self.linear_fail(&start, line, window, cx);
         };
@@ -709,6 +717,7 @@ impl Shell {
             run.state = RunState::Running;
             // In the first prompt now: no need to hold Linear's text longer.
             run.guidance = Vec::new();
+            run.reviewed_head = head;
         }
         self.linear_save();
         self.linear_watch(cx);

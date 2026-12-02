@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { MIN_NEW_ACCOUNT_ID, session, signIn as signInHandler } from "../src/auth";
+import { MIN_NEW_ACCOUNT_ID, newAccountId, session, signIn as signInHandler } from "../src/auth";
 import { ADMIN, as, call, freshIp, github, nowSeconds, roomInWindow, signIn, signInRequest } from "./helpers";
 
 const DAY = 24 * 60 * 60;
@@ -661,5 +661,15 @@ describe("email and config", () => {
     const res = await call("GET", "/auth/config");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ github_client_id: "Iv-test" });
+  });
+});
+
+describe("newAccountId", () => {
+  it("is a whole number from MIN_NEW_ACCOUNT_ID up to 2^53", () => {
+    for (let i = 0; i < 1000; i++) {
+      const id = newAccountId();
+      expect(Number.isSafeInteger(id)).toBe(true);
+      expect(id).toBeGreaterThanOrEqual(MIN_NEW_ACCOUNT_ID);
+    }
   });
 });

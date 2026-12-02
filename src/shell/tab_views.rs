@@ -9,9 +9,11 @@ use crate::agent::AgentKind;
 use crate::artifacts_view::{ArtifactsEvent, ArtifactsView};
 use crate::branches_view::BranchesView;
 use crate::ci::Ci;
+#[cfg(feature = "cloudflare")]
 use crate::cloudflare_view::CloudflareView;
 use crate::doop_view::DoopView;
 use crate::extensions_view::ExtensionsView;
+#[cfg(feature = "gallery")]
 use crate::gallery_view::GalleryView;
 use crate::github::GitHub;
 use crate::github::pilot::Pilot;
@@ -20,6 +22,7 @@ use crate::linear_view::LinearView;
 use crate::memory_view::{MemoryEvent, MemoryView};
 use crate::model::{self, TabKind};
 use crate::phone_view::PhoneView;
+#[cfg(feature = "posthog")]
 use crate::posthog_view::PostHogView;
 use crate::runs_view::RunsView;
 use crate::servers_view::ServersView;
@@ -29,7 +32,9 @@ use crate::usage_view::{UsageEvent, UsageView};
 pub(super) struct TabViews {
     pub runs: Entity<RunsView>,
     pub memory: Entity<MemoryView>,
+    #[cfg(feature = "cloudflare")]
     pub cloudflare: Entity<CloudflareView>,
+    #[cfg(feature = "posthog")]
     pub posthog: Entity<PostHogView>,
     pub linear: Entity<LinearView>,
     pub doop: Entity<DoopView>,
@@ -39,6 +44,7 @@ pub(super) struct TabViews {
     pub phone: Entity<PhoneView>,
     pub servers: Entity<ServersView>,
     pub usage: Entity<UsageView>,
+    #[cfg(feature = "gallery")]
     pub gallery: Entity<GalleryView>,
     pub artifacts: Entity<ArtifactsView>,
     _subs: Vec<Subscription>,
@@ -50,12 +56,15 @@ impl TabViews {
         github: &Entity<GitHub>,
         pilot: &Entity<Pilot>,
         extensions: OptionalTabs,
+        teams: &Entity<crate::arakun_teams::Teams>,
         window: &mut Window,
         cx: &mut Context<Shell>,
     ) -> Self {
         let runs = cx.new(|cx| RunsView::new(ci.clone(), cx));
         let memory = cx.new(MemoryView::new);
+        #[cfg(feature = "cloudflare")]
         let cloudflare = cx.new(CloudflareView::new);
+        #[cfg(feature = "posthog")]
         let posthog = cx.new(PostHogView::new);
         let linear = cx.new(|cx| LinearView::new(window, cx));
         let doop = cx.new(DoopView::new);
@@ -65,8 +74,9 @@ impl TabViews {
         let phone = cx.new(PhoneView::new);
         let servers = cx.new(ServersView::new);
         let usage = cx.new(UsageView::new);
+        #[cfg(feature = "gallery")]
         let gallery = cx.new(GalleryView::new);
-        let artifacts = cx.new(ArtifactsView::new);
+        let artifacts = cx.new(|cx| ArtifactsView::new(teams.clone(), cx));
         let subs = vec![
             cx.subscribe_in(&runs, window, |this, _, ev, window, cx| {
                 this.on_runs_event(ev, window, cx)
@@ -74,15 +84,18 @@ impl TabViews {
             cx.subscribe_in(&memory, window, |this, _, ev, window, cx| match ev {
                 MemoryEvent::Edit(path) => this.edit_in_terminal(path, None, window, cx),
             }),
+            #[cfg(feature = "cloudflare")]
             cx.subscribe_in(&cloudflare, window, |this, _, ev, window, cx| {
                 this.on_cloudflare_event(ev, window, cx)
             }),
             // Open, its pages are tabs the shell draws: their counts follow the view.
+            #[cfg(feature = "cloudflare")]
             cx.observe(&cloudflare, |this, _, cx| {
                 if this.shows_subnav_view(View::Cloudflare) {
                     cx.notify();
                 }
             }),
+            #[cfg(feature = "posthog")]
             cx.subscribe_in(&posthog, window, |this, _, ev, window, cx| {
                 this.on_posthog_event(ev, window, cx)
             }),
@@ -113,7 +126,7 @@ impl TabViews {
                 this.on_servers_event(ev, window, cx)
             }),
             cx.subscribe_in(&usage, window, |this, _, ev, window, cx| match ev {
-                UsageEvent::OpenAccount => this.open_account(window, cx),
+                UsageEvent::OpenUrl(url) => this.open_url(url.clone(), window, cx),
                 UsageEvent::ClaudeSignIn => {
                     if let Some(cmd) = crate::agent::login_command(AgentKind::Claude) {
                         this.spawn_terminal_command(Some(cmd), true, window, cx);
@@ -130,6 +143,23 @@ impl TabViews {
             cx.subscribe_in(&artifacts, window, |this, _, ev, window, cx| {
                 let env = this.env().path.clone();
                 match ev {
+                    // A server's environment: the session starts there, in
+                    // this folder, where the tab's copy comes from.
+                    ArtifactsEvent::Ask { prompt, .. } if this.env().remote.is_some() => {
+                        let agent = this.env().agent;
+                        let picks = super::sessions::server_picks(this.env(), agent);
+                        let first = super::servers::FirstPrompt {
+                            env,
+                            text: prompt.clone(),
+                            agent,
+                            note: None,
+                            mentions_from: None,
+                            desktop: true,
+                        };
+                        this.servers_start_first(first, agent, &picks, cx);
+                        cx.notify();
+                    }
+                    ArtifactsEvent::Sync => this.server_artifacts_sync(cx),
                     ArtifactsEvent::Ask { title, prompt } => {
                         this.start_session_in(
                             &env,
@@ -150,7 +180,9 @@ impl TabViews {
         Self {
             runs,
             memory,
+            #[cfg(feature = "cloudflare")]
             cloudflare,
+            #[cfg(feature = "posthog")]
             posthog,
             linear,
             doop,
@@ -160,6 +192,7 @@ impl TabViews {
             phone,
             servers,
             usage,
+            #[cfg(feature = "gallery")]
             gallery,
             artifacts,
             _subs: subs,
@@ -171,7 +204,9 @@ impl TabViews {
         match kind {
             TabKind::Runs => self.runs.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Memory => self.memory.update(cx, |v, cx| v.focus(window, cx)),
+            #[cfg(feature = "cloudflare")]
             TabKind::Cloudflare => self.cloudflare.update(cx, |v, cx| v.focus(window, cx)),
+            #[cfg(feature = "posthog")]
             TabKind::PostHog => self.posthog.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Linear => self.linear.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Doop => self.doop.update(cx, |v, cx| v.focus(window, cx)),
@@ -181,6 +216,7 @@ impl TabViews {
             TabKind::Phone => self.phone.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Servers => self.servers.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Usage => self.usage.update(cx, |v, cx| v.focus(window, cx)),
+            #[cfg(feature = "gallery")]
             TabKind::Gallery => self.gallery.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Artifacts => self.artifacts.update(cx, |v, cx| v.focus(window, cx)),
             _ => {}

@@ -178,8 +178,13 @@ function hours(ms: number): string {
 /// writes their own notice when they stop someone.
 export async function noticeStop(env: Env, accountId: number, limit: Limit, b: Budget): Promise<void> {
   if (limit !== "task_cap" && limit !== "allowance_used") return;
+  await addNotice(env, accountId, limitText(limit, b));
+}
+
+/// A notice for one account that goes after a week.
+export async function addNotice(env: Env, accountId: number, text: string): Promise<void> {
   const t = nowSeconds();
   await env.DB.prepare("INSERT INTO notices (id, account_id, text, url, created_at, expires_at) VALUES (?, ?, ?, NULL, ?, ?)")
-    .bind(hex(crypto.getRandomValues(new Uint8Array(16))), accountId, limitText(limit, b), t, t + NOTICE_DAYS * 86_400)
+    .bind(hex(crypto.getRandomValues(new Uint8Array(16))), accountId, text, t, t + NOTICE_DAYS * 86_400)
     .run();
 }

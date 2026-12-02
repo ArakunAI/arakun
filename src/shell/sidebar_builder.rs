@@ -1,5 +1,5 @@
 //! Editing the sidebar: the selection, undo, the pieces that can be added,
-//! dragging, and the options of a piece or a segment. Customize's Sidebar
+//! dragging, and the options of a piece. Segments come from the preset. Customize's Sidebar
 //! tab and the rail use these while the sidebar is being arranged
 //! (`shell::arrange`). Every change applies to the rail at once and saves
 //! (`crate::sidebar`).
@@ -11,33 +11,18 @@ use gpui::Point;
 use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
-use crate::sidebar::{
-    BadgeMode, Item, Mode, Path as ItemPath, Piece, Pin, Preset, Sidebar, TitleAction,
-};
+use crate::palette::pins::Pin;
+use crate::sidebar::{Item, Path as ItemPath, Piece, Preset, Sidebar};
+use crate::t;
 
-/// What the right column is about.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum BuilderSel {
-    Item(ItemPath),
-    Section(usize),
-}
-
-/// The text fields of the right column, made for the current selection.
-pub(super) struct BuilderInputs {
-    pub(super) sel: BuilderSel,
-    name: Entity<TextInput>,
-    emoji: Entity<TextInput>,
-    /// A pin's URL, command or path.
-    target: Option<Entity<TextInput>>,
-    _subs: Vec<Subscription>,
-}
+/// What the right column is about: the piece at this place.
+pub(super) type BuilderSel = ItemPath;
 
 /// What the palette's one-line field is asking for.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum PinAsk {
     Url,
     Command,
-    Title,
 }
 
 pub(super) struct BuilderPrompt {
@@ -49,11 +34,10 @@ pub(super) struct BuilderPrompt {
 #[derive(Default)]
 pub(super) struct Builder {
     pub sel: Option<BuilderSel>,
-    pub inputs: Option<BuilderInputs>,
     pub prompt: Option<BuilderPrompt>,
     pub history: History,
     pub flash: Option<SharedString>,
-    /// The item or segment being dragged, to dim where it was.
+    /// The item being dragged, to dim where it was.
     pub lifted: Option<BuilderSel>,
     /// What a right-click on the rail just took out, for the rail to say
     /// so and offer the way back, and the undo step that took it out, which
@@ -89,14 +73,6 @@ pub(super) struct DraggedPiece {
     pub(super) offset: Point<Pixels>,
 }
 
-/// A segment lifted by its handle.
-#[derive(Clone)]
-pub(super) struct DraggedSection {
-    pub(super) from: usize,
-    pub(super) title: SharedString,
-    pub(super) offset: Point<Pixels>,
-}
-
 fn drag_pill(title: SharedString, offset: Point<Pixels>, icon_name: &str) -> gpui::Div {
     div()
         .relative()
@@ -113,7 +89,7 @@ fn drag_pill(title: SharedString, offset: Point<Pixels>, icon_name: &str) -> gpu
         .border_color(theme::active().opacity(0.6))
         .bg(theme::dialog())
         .shadow_lg()
-        .font_family(theme::FONT_SANS)
+        .font_sans()
         .text_size(px(ui::TEXT_MD))
         .text_color(theme::content())
         .child(icon(icon_name, 14.).text_color(theme::text_subtle()))
@@ -126,32 +102,13 @@ impl Render for DraggedPiece {
     }
 }
 
-impl Render for DraggedSection {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        drag_pill(self.title.clone(), self.offset, "drag-drop-vertical")
-    }
-}
-
 const UNDO_KEEP: usize = 100;
-
-/// A text field of the options, to tell typing in one from typing in the
-/// next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Field {
-    Name,
-    Emoji,
-    /// A pin's URL, command or path, or a title's text.
-    Target,
-}
 
 /// The layouts to go back and forward to.
 #[derive(Default)]
 pub(super) struct History {
     undo: Vec<Sidebar>,
     redo: Vec<Sidebar>,
-    /// Text is being typed into a field: its first key made the undo step,
-    /// the keys after it join that step.
-    typing: Option<Field>,
     recorded: u64,
 }
 
@@ -177,23 +134,7 @@ impl History {
             self.undo.remove(0);
         }
         self.redo.clear();
-        self.typing = None;
         self.recorded += 1;
-    }
-
-    /// A key was typed into `field` of `before`. A whole burst of typing
-    /// in one field is one step, not one per key; the next field starts
-    /// another.
-    fn record_typed(&mut self, before: Sidebar, field: Field) {
-        if self.typing != Some(field) {
-            self.record(before);
-            self.typing = Some(field);
-        }
-    }
-
-    /// The fields were left: what is typed next is a step of its own.
-    fn settle(&mut self) {
-        self.typing = None;
     }
 
     /// The layout one step back (or forward again), `current` kept for the
@@ -206,7 +147,6 @@ impl History {
         };
         let next = from.pop()?;
         to.push(current.clone());
-        self.typing = None;
         Some(next)
     }
 }
@@ -223,15 +163,6 @@ fn panel_title(text: &str) -> gpui::Div {
         .child(text.to_uppercase())
 }
 
-fn field_label(text: &str) -> gpui::Div {
-    div()
-        .pt(crate::ui::sp(10.))
-        .pb(crate::ui::sp(4.))
-        .text_size(px(ui::TEXT_SM))
-        .text_color(theme::text_subtle())
-        .child(text.to_string())
-}
-
 impl Shell {
     /// Applies a change with undo, saves, and redraws the rail and the builder.
     pub(super) fn change_sidebar(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
@@ -244,14 +175,12 @@ impl Shell {
             self.sidebar.save();
         }
         // A selection can point past what is left.
-        let valid = match self.builder.sel {
-            Some(BuilderSel::Item(p)) => self.sidebar.get(p).is_some(),
-            Some(BuilderSel::Section(s)) => s < self.sidebar.sections.len(),
-            None => true,
-        };
+        let valid = self
+            .builder
+            .sel
+            .is_none_or(|p| self.sidebar.get(p).is_some());
         if !valid {
             self.builder.sel = None;
-            self.builder.inputs = None;
         }
         cx.notify();
     }
@@ -274,7 +203,6 @@ impl Shell {
             self.builder.removed = None;
             self.sidebar.save();
             self.builder.sel = None;
-            self.builder.inputs = None;
             cx.notify();
         }
     }
@@ -345,137 +273,10 @@ impl Shell {
         self.select(sel, cx)
     }
 
-    /// Selects a piece or a segment and makes the fields for it.
+    /// Selects a piece and makes the fields for it.
     fn select(&mut self, sel: BuilderSel, cx: &mut Context<Self>) {
         self.builder.sel = Some(sel);
         self.builder.prompt = None;
-        self.builder.history.settle();
-        let (name, emoji, target) = match sel {
-            BuilderSel::Item(p) => {
-                let Some(item) = self.sidebar.get(p) else {
-                    return;
-                };
-                let target = match &item.piece {
-                    Piece::Pin {
-                        pin: Pin::Url { url, .. },
-                    } => Some(url.clone()),
-                    Piece::Pin {
-                        pin: Pin::Command { command, .. },
-                    } => Some(command.clone()),
-                    Piece::Pin {
-                        pin: Pin::File { path, .. },
-                    } => Some(path.display().to_string()),
-                    Piece::Title { text } => Some(text.clone()),
-                    _ => None,
-                };
-                (
-                    item.label.clone().unwrap_or_default(),
-                    item.emoji.clone().unwrap_or_default(),
-                    target,
-                )
-            }
-            BuilderSel::Section(s) => {
-                let Some(sec) = self.sidebar.sections.get(s) else {
-                    return;
-                };
-                (sec.title.clone(), String::new(), None)
-            }
-        };
-        let name_input = cx.new(|cx| {
-            let mut t = TextInput::new("Its own name", cx);
-            t.set_text(name, cx);
-            t
-        });
-        let emoji_input = cx.new(|cx| {
-            let mut t = TextInput::new("An emoji, like 📌", cx);
-            t.set_text(emoji, cx);
-            t
-        });
-        let target_input = target.map(|t| {
-            cx.new(|cx| {
-                let mut i = TextInput::new("", cx);
-                i.set_text(t, cx);
-                i
-            })
-        });
-        let mut subs = vec![
-            cx.subscribe(&name_input, move |this, input, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Changed) {
-                    let text = input.read(cx).text().to_string();
-                    this.typed_edit(Field::Name, cx, |s| match sel {
-                        BuilderSel::Item(p) => {
-                            if let Some(i) = s.get_mut(p) {
-                                i.label = Some(text).filter(|t| !t.trim().is_empty());
-                            }
-                        }
-                        BuilderSel::Section(si) => {
-                            if let Some(sec) = s.sections.get_mut(si) {
-                                sec.title = text;
-                            }
-                        }
-                    });
-                }
-            }),
-            cx.subscribe(&emoji_input, move |this, input, ev: &InputEvent, cx| {
-                if let (InputEvent::Changed, BuilderSel::Item(p)) = (ev, sel) {
-                    let text = input.read(cx).text().trim().to_string();
-                    this.typed_edit(Field::Emoji, cx, |s| {
-                        if let Some(i) = s.get_mut(p) {
-                            i.emoji = Some(text).filter(|t| !t.is_empty());
-                        }
-                    });
-                }
-            }),
-        ];
-        if let (Some(t), BuilderSel::Item(p)) = (&target_input, sel) {
-            subs.push(cx.subscribe(t, move |this, input, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Changed) {
-                    let text = input.read(cx).text().to_string();
-                    this.typed_edit(Field::Target, cx, |s| {
-                        if let Some(i) = s.get_mut(p) {
-                            match &mut i.piece {
-                                Piece::Pin {
-                                    pin: Pin::Url { url, title },
-                                } => {
-                                    *url = text.clone();
-                                    *title = url_title(&text);
-                                }
-                                Piece::Pin {
-                                    pin: Pin::Command { command, title },
-                                } => {
-                                    *command = text.clone();
-                                    *title = text.clone();
-                                }
-                                Piece::Pin {
-                                    pin: Pin::File { path, .. },
-                                } => *path = text.clone().into(),
-                                Piece::Title { text: t } => *t = text.clone(),
-                                _ => {}
-                            }
-                        }
-                    });
-                }
-            }));
-        }
-        self.builder.inputs = Some(BuilderInputs {
-            sel,
-            name: name_input,
-            emoji: emoji_input,
-            target: target_input,
-            _subs: subs,
-        });
-        cx.notify();
-    }
-
-    /// A change typed in a field: saved at every key, and one undo step for
-    /// the whole burst of typing.
-    fn typed_edit(&mut self, field: Field, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
-        let before = self.sidebar.clone();
-        f(&mut self.sidebar);
-        if self.sidebar != before {
-            self.builder.history.record_typed(before, field);
-            self.sidebar.save();
-        }
         cx.notify();
     }
 
@@ -489,9 +290,8 @@ impl Shell {
 
     pub(super) fn ask_pin(&mut self, ask: PinAsk, window: &mut Window, cx: &mut Context<Self>) {
         let placeholder = match ask {
-            PinAsk::Url => "https://… then Enter",
-            PinAsk::Command => "npm run dev… then Enter",
-            PinAsk::Title => "A heading, then Enter",
+            PinAsk::Url => t!("sidebar-pin-url-placeholder"),
+            PinAsk::Command => t!("sidebar-pin-command-placeholder"),
         };
         let input = cx.new(|cx| TextInput::new(placeholder, cx));
         let sub = cx.subscribe(&input, move |this, input, ev: &InputEvent, cx| match ev {
@@ -499,29 +299,17 @@ impl Shell {
                 let text = input.read(cx).text().trim().to_string();
                 this.builder.prompt = None;
                 if !text.is_empty() {
-                    let piece = match ask {
+                    match ask {
                         PinAsk::Url => {
                             let url = if text.contains("://") {
                                 text
                             } else {
                                 format!("https://{text}")
                             };
-                            Piece::Pin {
-                                pin: Pin::Url {
-                                    title: url_title(&url),
-                                    url,
-                                },
-                            }
+                            this.add_pin(Pin::url(url_title(&url), url), cx);
                         }
-                        PinAsk::Command => Piece::Pin {
-                            pin: Pin::Command {
-                                title: text.clone(),
-                                command: text,
-                            },
-                        },
-                        PinAsk::Title => Piece::Title { text },
-                    };
-                    this.add_piece(piece, cx);
+                        PinAsk::Command => this.add_pin(Pin::shell(text.clone(), text), cx),
+                    }
                 }
                 cx.notify();
             }
@@ -536,12 +324,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The segment a click on a palette piece adds to: the selected one, or
-    /// the one that holds the selected piece, else the sidebar's own choice
-    /// (`Sidebar::home`). `None` when the sidebar has no segment.
+    /// The segment a click on a palette piece adds to: the one that holds
+    /// the selected piece, else the sidebar's own choice (`Sidebar::home`).
+    /// `None` when the sidebar has no segment.
     pub(super) fn add_target(&self) -> Option<usize> {
         match self.builder.sel {
-            Some(BuilderSel::Section(s)) | Some(BuilderSel::Item((s, _))) => Some(s),
+            Some((s, _)) => Some(s),
             None => self.sidebar.home(),
         }
         .filter(|s| *s < self.sidebar.sections.len())
@@ -552,10 +340,10 @@ impl Shell {
     pub(super) fn add_piece(&mut self, piece: Piece, cx: &mut Context<Self>) {
         let Some(s) = self.add_target() else {
             self.change_sidebar(cx, |sb| {
-                let at = sb.add_section(0);
-                sb.insert(Item::new(piece), (at, 0));
+                sb.sections
+                    .push(crate::sidebar::Section::new("", vec![piece]));
             });
-            self.select(BuilderSel::Item((0, 0)), cx);
+            self.select((0, 0), cx);
             return;
         };
         let end = self.sidebar.sections[s].items.len();
@@ -564,7 +352,25 @@ impl Shell {
         });
         // Last in its segment, also when it moved there from the same one.
         let last = self.sidebar.sections[s].items.len().saturating_sub(1);
-        self.select(BuilderSel::Item((s, last)), cx);
+        self.select((s, last), cx);
+    }
+
+    /// Pins a link, command or tab from the builder: to `pins.json` with
+    /// the palette's pins, drawn in the sidebar's Pinned block.
+    pub(super) fn add_pin(&mut self, pin: Pin, cx: &mut Context<Self>) {
+        let label = pin.label.clone();
+        let note = if self.pins.has(&pin.key()) {
+            t!("sidebar-pin-already", label = label.clone())
+        } else if self.pins.items.len() >= crate::palette::pins::MAX {
+            t!("sidebar-pin-full")
+        } else {
+            self.edit_pins(cx, |p| {
+                p.add(pin);
+            });
+            t!("sidebar-pin-added", label = label)
+        };
+        self.builder.flash = Some(note);
+        cx.notify();
     }
 
     /// The tab on screen as a pin, when it is a page or a file.
@@ -572,17 +378,16 @@ impl Shell {
         let env = self.env();
         let tab = self.strip.active().filter(|t| t.is_in(&env.path))?;
         match &tab.kind {
-            TabKind::Browser { url } if !url.is_empty() => Some(Pin::Url {
-                title: url_title(url),
-                url: url.to_string(),
-            }),
-            TabKind::File { path } => Some(Pin::File {
-                title: path.file_name().map_or_else(
+            TabKind::Browser { url } if !url.is_empty() => {
+                Some(Pin::url(url_title(url), url.to_string()))
+            }
+            TabKind::File { path } => Some(Pin::file(
+                path.file_name().map_or_else(
                     || path.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
                 ),
-                path: path.clone(),
-            }),
+                path,
+            )),
             _ => None,
         }
     }
@@ -593,9 +398,7 @@ impl Shell {
     /// a piece: after a move or an import, another piece sits there.
     pub(super) fn clear_builder_selection(&mut self) {
         self.builder.sel = None;
-        self.builder.inputs = None;
         self.builder.prompt = None;
-        self.builder.history.settle();
     }
 
     pub(super) fn drop_piece(&mut self, d: &DraggedPiece, to: ItemPath, cx: &mut Context<Self>) {
@@ -613,7 +416,6 @@ impl Shell {
     pub(super) fn render_item_options(
         &self,
         p: ItemPath,
-        inputs: &BuilderInputs,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let Some(item) = self.sidebar.get(p).cloned() else {
@@ -622,62 +424,7 @@ impl Shell {
         let mut out = div()
             .flex()
             .flex_col()
-            .child(panel_title(&item.piece.label()))
-            .child(field_label("Name"))
-            .child(ui::field().child(inputs.name.clone()))
-            .child(field_label("Emoji instead of the icon"))
-            .child(ui::field().child(inputs.emoji.clone()));
-        if let Some(target) = &inputs.target {
-            let label = match item.piece {
-                Piece::Pin {
-                    pin: Pin::Url { .. },
-                } => "Opens",
-                Piece::Pin {
-                    pin: Pin::Command { .. },
-                } => "Runs",
-                Piece::Pin {
-                    pin: Pin::File { .. },
-                } => "File",
-                _ => "Text",
-            };
-            out = out
-                .child(field_label(label))
-                .child(ui::field().child(target.clone()));
-        }
-        if let Piece::View { .. } = item.piece {
-            let mut seg = ui::segmented();
-            for (i, (mode, label)) in [
-                (BadgeMode::Count, "Count"),
-                (BadgeMode::Dot, "Dot"),
-                (BadgeMode::Urgent, "Urgent"),
-                (BadgeMode::Off, "Off"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                seg = seg.child(
-                    ui::segment(("sb-badge", i), None, label, item.badge == mode).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                if let Some(i) = s.get_mut(p) {
-                                    i.badge = mode;
-                                }
-                            })
-                        }),
-                    ),
-                );
-            }
-            out = out.child(field_label("Counter")).child(seg).child(
-                ui::switch_row("sb-busy", "Only when it has something", item.only_when_busy)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(i) = s.get_mut(p) {
-                                i.only_when_busy = !i.only_when_busy;
-                            }
-                        })
-                    })),
-            );
-        }
+            .child(panel_title(&item.piece.label()));
         if let Piece::Projects {
             envs,
             changes,
@@ -686,8 +433,8 @@ impl Shell {
         {
             out = out
                 .child(
-                    ui::switch_row("sb-envs", "Show environments", envs).on_click(cx.listener(
-                        move |this, _, _, cx| {
+                    ui::switch_row("sb-envs", &t!("sidebar-option-envs"), envs).on_click(
+                        cx.listener(move |this, _, _, cx| {
                             this.change_sidebar(cx, |s| {
                                 if let Some(Item {
                                     piece: Piece::Projects { envs, .. },
@@ -697,11 +444,11 @@ impl Shell {
                                     *envs = !*envs;
                                 }
                             })
-                        },
-                    )),
+                        }),
+                    ),
                 )
                 .child(
-                    ui::switch_row("sb-changes", "Show changes (+/−)", changes).on_click(
+                    ui::switch_row("sb-changes", &t!("sidebar-option-changes"), changes).on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.change_sidebar(cx, |s| {
                                 if let Some(Item {
@@ -716,42 +463,35 @@ impl Shell {
                     ),
                 )
                 .child(
-                    ui::switch_row(
-                        "sb-only-open",
-                        "Only the open project (others in a dropdown)",
-                        only_open,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(Item {
-                                piece: Piece::Projects { only_open, .. },
-                                ..
-                            }) = s.get_mut(p)
-                            {
-                                *only_open = !*only_open;
-                            }
-                        })
-                    })),
+                    ui::switch_row("sb-only-open", &t!("sidebar-option-only-open"), only_open)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.change_sidebar(cx, |s| {
+                                if let Some(Item {
+                                    piece: Piece::Projects { only_open, .. },
+                                    ..
+                                }) = s.get_mut(p)
+                                {
+                                    *only_open = !*only_open;
+                                }
+                            })
+                        })),
                 );
         }
         if let Piece::Usage { line } = item.piece {
             out = out.child(
-                ui::switch_row(
-                    "sb-usage-line",
-                    "One line (5h, a bar, the percentage)",
-                    line,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.change_sidebar(cx, |s| {
-                        if let Some(Item {
-                            piece: Piece::Usage { line },
-                            ..
-                        }) = s.get_mut(p)
-                        {
-                            *line = !*line;
-                        }
-                    })
-                })),
+                ui::switch_row("sb-usage-line", &t!("sidebar-option-usage-line"), line).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.change_sidebar(cx, |s| {
+                            if let Some(Item {
+                                piece: Piece::Usage { line },
+                                ..
+                            }) = s.get_mut(p)
+                            {
+                                *line = !*line;
+                            }
+                        })
+                    }),
+                ),
             );
         }
         out.child(
@@ -759,7 +499,7 @@ impl Shell {
                 ui::button_with(
                     "sb-item-remove",
                     Some("view-off"),
-                    "Remove from the sidebar",
+                    t!("sidebar-option-remove"),
                     ui::ButtonKind::Danger,
                     true,
                 )
@@ -774,156 +514,6 @@ impl Shell {
             ),
         )
     }
-
-    pub(super) fn render_section_options(
-        &self,
-        si: usize,
-        inputs: &BuilderInputs,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let Some(sec) = self.sidebar.sections.get(si).cloned() else {
-            return div();
-        };
-        let toggle = |id: &'static str,
-                      label: &'static str,
-                      on: bool,
-                      f: fn(&mut crate::sidebar::Section)| {
-            ui::switch_row(id, label, on).on_click(cx.listener(move |this, _, _, cx| {
-                this.change_sidebar(cx, |s| {
-                    if let Some(sec) = s.sections.get_mut(si) {
-                        f(sec)
-                    }
-                })
-            }))
-        };
-        let mut mode = ui::segmented();
-        for (i, (m, label)) in [
-            (Mode::Fixed, "Fixed"),
-            (Mode::Scroll, "Scroll"),
-            (Mode::Strip, "Strip"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            mode = mode.child(
-                ui::segment(("sb-sec-mode-opt", i), None, label, sec.mode == m).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(sec) = s.sections.get_mut(si) {
-                                sec.mode = m;
-                            }
-                        })
-                    }),
-                ),
-            );
-        }
-        let mut action = ui::segmented();
-        let actions: Vec<Option<TitleAction>> = std::iter::once(None)
-            .chain(TitleAction::ALL.map(Some))
-            .collect();
-        for (i, a) in actions.into_iter().enumerate() {
-            let label = match a {
-                None => "None",
-                Some(TitleAction::New) => "New",
-                Some(TitleAction::NewSession) => "Session",
-                Some(TitleAction::NewTerminal) => "Terminal",
-            };
-            action = action.child(
-                ui::segment(("sb-sec-action", i), None, label, sec.action == a).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(sec) = s.sections.get_mut(si) {
-                                sec.action = a;
-                            }
-                        })
-                    }),
-                ),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .child(panel_title("Segment"))
-            .child(field_label("Name"))
-            .child(ui::field().child(inputs.name.clone()))
-            .child(field_label("Behaviour"))
-            .child(mode)
-            .child(toggle(
-                "sb-sec-title",
-                "Show its title",
-                sec.show_title,
-                |s| s.show_title = !s.show_title,
-            ))
-            .child(toggle("sb-sec-fold", "Collapsible", sec.collapsible, |s| {
-                s.collapsible = !s.collapsible;
-                s.show_title |= s.collapsible;
-            }))
-            .when(sec.collapsible, |d| {
-                d.child(toggle(
-                    "sb-sec-folded",
-                    "Starts folded",
-                    sec.collapsed,
-                    |s| s.collapsed = !s.collapsed,
-                ))
-                .child(toggle(
-                    "sb-sec-peek",
-                    "Show what is inside when folded",
-                    sec.peek,
-                    |s| s.peek = !s.peek,
-                ))
-            })
-            .child(toggle("sb-sec-row", "Icons in a row", sec.row, |s| {
-                s.row = !s.row
-            }))
-            .child(toggle("sb-sec-line", "Line above", sec.line_above, |s| {
-                s.line_above = !s.line_above
-            }))
-            .child(toggle(
-                "sb-sec-icons",
-                "Hide when narrowed to icons",
-                sec.hide_in_icons,
-                |s| s.hide_in_icons = !s.hide_in_icons,
-            ))
-            .child(field_label("Button on its title"))
-            .child(action)
-            .when(self.sidebar.sections.len() > 1, |d| {
-                d.child(
-                    div().pt(crate::ui::sp(12.)).child(
-                        ui::button_with(
-                            "sb-sec-ungroup",
-                            Some("ungroup-items"),
-                            "Ungroup",
-                            ui::ButtonKind::Ghost,
-                            true,
-                        )
-                        .tooltip(ui::tip("Remove the segment and keep its pieces"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                s.ungroup_section(si);
-                            });
-                            this.clear_builder_selection();
-                        })),
-                    ),
-                )
-            })
-            .child(
-                div().pt(crate::ui::sp(12.)).child(
-                    ui::button_with(
-                        "sb-sec-remove",
-                        Some("cancel01"),
-                        "Remove segment",
-                        ui::ButtonKind::Danger,
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            s.remove_section(si);
-                        });
-                        this.clear_builder_selection();
-                    })),
-                ),
-            )
-    }
 }
 
 #[cfg(test)]
@@ -934,50 +524,6 @@ mod tests {
         let mut s = Sidebar::default();
         s.sections[0].title = title.into();
         s
-    }
-
-    #[test]
-    fn a_burst_of_typing_is_one_step_to_undo() {
-        let mut h = History::default();
-        assert!(!h.can_undo() && !h.can_redo());
-        // "Top" is renamed one key at a time.
-        h.record_typed(titled("Top"), Field::Name);
-        h.record_typed(titled("T"), Field::Name);
-        h.record_typed(titled("To"), Field::Name);
-        let back = h.step(false, &titled("Tools")).expect("one step");
-        assert_eq!(back.sections[0].title, "Top");
-        assert!(!h.can_undo(), "the keys in between are not steps");
-        let again = h.step(true, &back).expect("redo");
-        assert_eq!(again.sections[0].title, "Tools");
-    }
-
-    #[test]
-    fn typing_after_leaving_the_field_is_its_own_step() {
-        let mut h = History::default();
-        h.record_typed(titled("A"), Field::Name);
-        h.settle();
-        h.record_typed(titled("B"), Field::Name);
-        // A change that is not typed ends the burst too.
-        h.record(titled("C"));
-        h.record_typed(titled("D"), Field::Name);
-        let titles: Vec<_> = std::iter::from_fn(|| h.step(false, &titled("now")))
-            .map(|s| s.sections[0].title.clone())
-            .collect();
-        assert_eq!(titles, ["D", "C", "B", "A"]);
-    }
-
-    #[test]
-    fn typing_in_another_field_is_its_own_step() {
-        let mut h = History::default();
-        h.record_typed(titled("A"), Field::Name);
-        h.record_typed(titled("B"), Field::Emoji);
-        h.record_typed(titled("C"), Field::Emoji);
-        // Back in the first field, a step again.
-        h.record_typed(titled("D"), Field::Name);
-        let titles: Vec<_> = std::iter::from_fn(|| h.step(false, &titled("now")))
-            .map(|s| s.sections[0].title.clone())
-            .collect();
-        assert_eq!(titles, ["D", "B", "A"]);
     }
 
     #[test]

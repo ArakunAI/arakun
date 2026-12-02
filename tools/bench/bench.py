@@ -729,7 +729,9 @@ def check_task(task_dir, spec, work):
     shutil.rmtree(hidden, ignore_errors=True)
     shutil.copytree(task_dir / "check", hidden)
     try:
-        p = subprocess.run(spec["check"], shell=True, cwd=work, capture_output=True, text=True, timeout=300)
+        # The check is a shell line from the task's own task.json in this repository.
+        p = subprocess.run(spec["check"], shell=True,  # nosec B602
+                           cwd=work, capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         return False, "the check ran past 300 s", ""
     diff = subprocess.run(["git", "diff", "--stat", "HEAD"], cwd=work, capture_output=True, text=True).stdout
@@ -758,7 +760,7 @@ def run_in_arakun(binary, model, prompt, work, timeout, out_dir):
         dev.run("shot", out_dir / "end.png", check=False)
     finally:
         dev.stop()
-    turns = [json.loads(l) for l in usage.read_text().splitlines() if l.strip()] if usage.exists() else []
+    turns = [json.loads(line) for line in usage.read_text().splitlines() if line.strip()] if usage.exists() else []
     return {
         "status": status,
         "detail": detail,
@@ -908,7 +910,9 @@ def cmd_compare(args):
                 flag = "better"
             rows.append((group, metric, old, new, change, flag))
     # A label names the build that ran; the commit is only the checkout bench.py ran from.
-    name = lambda r: r.get("label") or r.get("commit", "?")
+    def name(r):
+        return r.get("label") or r.get("commit", "?")
+
     # As a list in Markdown, where two plain lines would run into one.
     dash = "- " if args.markdown else ""
     print(f"{dash}before: {name(a)} ({a.get('time')})\n{dash}after:  {name(b)} ({b.get('time')})\n")
@@ -943,7 +947,7 @@ def resolve_bin(path):
     else:
         b = next((p for p in [ROOT / "target/release/arakun", ROOT / "target/debug/arakun"] if p.exists()), None)
     if not b or not b.exists():
-        sys.exit("no arakun build; run `cargo build --release --locked --no-default-features` or pass --bin")
+        sys.exit("no arakun build; run `cargo build --release --locked --no-default-features --features shipped` or pass --bin")
     if "debug" in b.parts:
         log("note: a debug build; perf numbers from it don't say much about a release")
     return b
@@ -954,7 +958,9 @@ def now():
 
 
 def meta(kind, binary):
-    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    def git(*a):
+        return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
     return {
         "kind": kind,
         "time": datetime.datetime.now().isoformat(timespec="seconds"),
