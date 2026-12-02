@@ -53,6 +53,28 @@ struct ModelTests {
         #expect(s.status == .idle)
     }
 
+    @Test func isLoadedOnceTheComputerSendsIt() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        #expect(!s.loaded)
+        s.apply(session: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(s.loaded)
+        var t = LiveSession(id: "s1", title: "", agent: "")
+        t.apply(entries: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(t.loaded)
+    }
+
+    @Test func tellsARefusedOpenFromOtherErrors() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        // The app says it with no id, a server with the session's.
+        #expect(s.refuses(json(#"{"type":"error","message":"that session is gone"}"#)))
+        #expect(s.refuses(json(#"{"type":"error","id":"s1","message":"that session is gone"}"#)))
+        #expect(!s.refuses(json(#"{"type":"error","id":"s2","message":"that session is gone"}"#)))
+        #expect(!s.refuses(json(#"{"type":"error","message":"something else"}"#)))
+        // Once it came, a later refusal is about something else.
+        s.apply(session: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(!s.refuses(json(#"{"type":"error","message":"that session is gone"}"#)))
+    }
+
     @Test func readsAPermissionAndAQuestion() {
         var s = LiveSession(id: "s1", title: "", agent: "")
         s.apply(state: json(#"""
