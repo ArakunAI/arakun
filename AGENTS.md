@@ -81,6 +81,10 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 # ios/ or android/ changed: see that folder's AGENTS.md
 ```
 
+- **Qlty**: run `qlty check` (installed at `~/.qlty/bin/qlty`) to lint the scripts,
+  workflows, Dockerfiles, Kotlin and Python you changed. Fix its findings in the lines
+  you touched; leave older ones alone. It is not a CI check and does not replace the
+  commands above. See [Checks](CONTRIBUTING.md#checks).
 - A new or updated dependency: commit `Cargo.lock` with it.
 - The Rust version in `rust-toolchain.toml` changes only in its own pull request that
   also fixes the new lints.
