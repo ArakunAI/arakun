@@ -999,7 +999,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     notice = "The new session started. It is in the inbox."
                 }
             }
-            "error" -> {
+            // Refused before it came: the session screen says so, no notice on top.
+            "error" -> if (session?.refuses(msg) == true) {
+                session = session?.copy(gone = true)
+            } else {
                 starting = false
                 val said = msg["message"].string
                 val open = artifact
