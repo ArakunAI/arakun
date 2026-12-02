@@ -385,8 +385,10 @@ fn opencode_line_status(list: &str, name: &str) -> Mcp {
 pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
     match agent {
         AgentKind::Droid => {
+            // l10n: a shell command.
             let auth = "droid mcp auth";
             match state {
+                // l10n: a shell command.
                 Mcp::Missing => format!("droid mcp add cloudflare {MCP_URL} --type http; {auth}"),
                 _ => auth.to_string(),
             }
@@ -394,15 +396,17 @@ pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
         // Claude Code signs in to HTTP servers from its /mcp menu.
         AgentKind::Claude => match state {
             Mcp::Missing => format!(
+                // l10n: a shell command.
                 "claude mcp add --scope user --transport http cloudflare {MCP_URL} && claude /mcp"
             ),
             _ => "claude /mcp".into(),
         },
         AgentKind::OpenCode => match state {
             Mcp::Missing => format!(
+                // l10n: a shell command.
                 "opencode mcp add cloudflare --url {MCP_URL} && opencode mcp auth cloudflare"
             ),
-            _ => "opencode mcp auth cloudflare".into(),
+            _ => "opencode mcp auth cloudflare".into(), // l10n: a shell command.
         },
         // `codex mcp add` signs in to an OAuth server right away. The server
         // can have another name than `cloudflare`; sign in to the one found.
@@ -419,7 +423,9 @@ pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
 
 fn codex_connect_command(codex: &str, state: &Mcp, name: Option<&str>) -> String {
     match (state, name) {
+        // l10n: a shell command.
         (Mcp::Missing, _) | (_, None) => format!("{codex} mcp add cloudflare --url {MCP_URL}"),
+        // l10n: a shell command.
         (_, Some(name)) => format!("{codex} mcp login {}", shell_word(name)),
     }
 }
@@ -563,6 +569,7 @@ pub fn share_emails(s: &str) -> Vec<String> {
 pub fn share_command(port: u16, emails: &[String]) -> String {
     // Quoted so a `*@domain` wildcard isn't expanded by the shell.
     format!(
+        // l10n: a shell command.
         "cloudflared tunnel --url http://localhost:{port} --allowed-mail '{}'",
         emails.join(",")
     )

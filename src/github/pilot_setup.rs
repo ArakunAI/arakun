@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use super::board::BoardProblem;
 use super::pilot::{self, Config};
 use crate::secret::Secret;
+use crate::t;
 
 /// What the user typed, before it is checked. An empty token keeps the one
 /// already saved for the same address, so the admin token can be added
@@ -26,10 +27,10 @@ pub struct Draft {
 pub fn settings(draft: &Draft, saved: Option<&Config>) -> Result<Config, String> {
     let url = draft.url.trim().trim_end_matches('/').to_string();
     if url.is_empty() {
-        return Err("Type the Worker's address.".into());
+        return Err(t!("github-pilot-type-address").to_string());
     }
     if let Some(problem) = url_problem(&url) {
-        return Err(problem.into());
+        return Err(problem);
     }
     let same = saved.filter(|s| s.url == url);
     let token = match draft.token.expose().trim() {
@@ -37,7 +38,7 @@ pub fn settings(draft: &Draft, saved: Option<&Config>) -> Result<Config, String>
         t => Secret::from(t),
     };
     if token.is_empty() {
-        return Err("Type the token: the Worker refuses reads without it.".into());
+        return Err(t!("github-pilot-type-token").to_string());
     }
     let admin_token = match draft.admin_token.as_ref().map(|t| t.expose().trim()) {
         None => same.and_then(|s| s.admin_token.clone()),
@@ -47,21 +48,18 @@ pub fn settings(draft: &Draft, saved: Option<&Config>) -> Result<Config, String>
     let json = serde_json::json!({ "url": url, "token": token, "admin_token": admin_token });
     // The same rules as reading the file, so what is saved is always read back.
     pilot::parse_config(json.to_string().as_bytes())
-        .ok_or_else(|| "These settings can't be read back.".into())
+        .ok_or_else(|| t!("github-pilot-unreadable-settings").to_string())
 }
 
 /// Why `url` can't hold the tokens, or None when it can.
-pub fn url_problem(url: &str) -> Option<&'static str> {
+pub fn url_problem(url: &str) -> Option<String> {
     if url.starts_with("https://") {
-        return (url.len() == "https://".len())
-            .then_some("The address has no host after https://.");
+        return (url.len() == "https://".len()).then(|| t!("github-pilot-url-no-host").to_string());
     }
     if url.starts_with("http://") {
-        return (!pilot::local_http(url)).then_some(
-            "Use https://: plain http:// would send the tokens unencrypted. It works only for localhost.",
-        );
+        return (!pilot::local_http(url)).then(|| t!("github-pilot-url-http").to_string());
     }
-    Some("The address starts with https:// (for example https://pilot.example.workers.dev).")
+    Some(t!("github-pilot-url-https").to_string())
 }
 
 /// What reading the Worker with `cfg` found.
@@ -80,10 +78,12 @@ pub fn check(cfg: &Config) -> Result<Checked, String> {
     let cards = match pilot::get(cfg, "/items", 8 * 1024 * 1024)? {
         (200, bytes) => pilot::parse_items(&bytes)
             .map_err(|e| {
-                format!(
-                    "{} answered, but not with cards ({e}). Is it arakun-pilot?",
-                    cfg.url
+                t!(
+                    "github-pilot-not-cards",
+                    url = cfg.url.as_str(),
+                    error = e.to_string()
                 )
+                .to_string()
             })?
             .len(),
         (status, _) => return Err(refused(status)),
@@ -97,10 +97,10 @@ pub fn check(cfg: &Config) -> Result<Checked, String> {
 /// A refused read in words for someone typing the settings.
 pub fn refused(status: u16) -> String {
     match status {
-        401 | 403 => "The Worker refused the token. Copy it again from the Worker's secrets.".into(),
-        404 => "Nothing answers at /items there. Check the address: it is the Worker's, without a path.".into(),
-        s if s >= 500 => format!("The Worker failed ({s}). Try again in a moment."),
-        s => format!("The Worker answered {s}."),
+        401 | 403 => t!("github-pilot-token-refused").to_string(),
+        404 => t!("github-pilot-no-items").to_string(),
+        s if s >= 500 => t!("github-pilot-worker-failed", status = s).to_string(),
+        s => t!("github-pilot-worker-answered", status = s).to_string(),
     }
 }
 
@@ -121,7 +121,7 @@ fn save_at(
 ) -> io::Result<()> {
     let _held = pilot::CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let refused =
-        |e: String| io::Error::other(format!("the keyring could not keep the token: {e}"));
+        |e: String| io::Error::other(t!("github-pilot-keyring-keep", error = e).to_string());
     // The keyring first: a file with the address and no token is broken,
     // and a file left as it was still works.
     vault
@@ -166,6 +166,7 @@ fn remove_at(
 // ---------------------------------------------------------------------------
 // The command line
 
+// l10n: the command line stays English.
 pub const USAGE: &str = "arakun github pilot connect <url> [--token -] [--admin-token -] [--no-admin-token] [--no-check]
     check the Worker's address and token, then save them so the GitHub tab shows
     pilot's board. A token never goes in the command line, where ps and shell
@@ -245,6 +246,7 @@ fn parse_connect(args: &[String]) -> Result<ConnectArgs, String> {
             None => it
                 .next()
                 .cloned()
+                // l10n: the command line stays English.
                 .ok_or_else(|| format!("{name} needs a value")),
         };
         match flag {
@@ -253,23 +255,29 @@ fn parse_connect(args: &[String]) -> Result<ConnectArgs, String> {
                 out.admin_token = Some(stdin_only("--admin-token", value("--admin-token")?)?)
             }
             "--no-admin-token" | "--no-check" if inline.is_some() => {
+                // l10n: the command line stays English.
                 return Err(format!("{flag} takes no value"));
             }
             "--no-admin-token" => out.no_admin = true,
             "--no-check" => out.no_check = true,
+            // l10n: the command line stays English.
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
             url if out.url.is_empty() => out.url = url.to_string(),
             // Not echoed: a token typed without --token lands here.
+            // l10n: the command line stays English.
             _ => return Err("one address only; a token goes after --token".into()),
         }
     }
     if out.url.is_empty() {
+        // l10n: the command line stays English.
         return Err(format!("the Worker's address is missing\n{USAGE}"));
     }
     if out.token.as_deref() == Some("-") && out.admin_token.as_deref() == Some("-") {
+        // l10n: the command line stays English.
         return Err("only one token can come from stdin".into());
     }
     if out.no_admin && out.admin_token.is_some() {
+        // l10n: the command line stays English.
         return Err("--admin-token and --no-admin-token together".into());
     }
     Ok(out)
@@ -286,6 +294,7 @@ fn stdin_only(flag: &str, value: String) -> Result<String, String> {
         _ => "ARAKUN_PILOT_TOKEN",
     };
     Err(format!(
+        // l10n: the command line stays English.
         "{flag} takes only `-` (the token on stdin), or set {env}: a token in the command line shows in ps and shell history"
     ))
 }
@@ -297,10 +306,12 @@ fn stdin_token(flag: &str, input: impl io::BufRead) -> Result<String, String> {
     let mut line = String::new();
     input
         .read_line(&mut line)
+        // l10n: the command line stays English.
         .map_err(|e| format!("could not read stdin: {e}"))?;
     let token = line.trim();
     if token.is_empty() {
         return Err(format!(
+            // l10n: the command line stays English.
             "{flag} -: stdin was empty, so there is no token to save"
         ));
     }
@@ -336,32 +347,41 @@ fn connect_cli(a: ConnectArgs) -> Result<String, String> {
     let checked = if a.no_check {
         None
     } else {
+        // l10n: the command line stays English.
         Some(check(&cfg).map_err(|e| format!("{e}\nNothing was saved; --no-check saves anyway."))?)
     };
+    // l10n: the command line stays English.
     let path = save(&cfg).map_err(|e| format!("could not save the settings: {e}"))?;
     let mut msg = format!("Saved {}.", path.display());
     if let Some(c) = checked {
         msg.push_str(&format!(" {}", found(&c)));
     }
     if cfg.admin_token.is_none() {
+        // l10n: the command line stays English.
         msg.push_str(" Without an admin token Arakun can't send pilot tasks.");
     }
+    // l10n: the command line stays English.
     msg.push_str(" A running Arakun picks it up within a minute.");
     Ok(msg)
 }
 
-/// What a check found, in one sentence.
+/// What a check found, in one sentence, for the command line.
 pub fn found(c: &Checked) -> String {
     let cards = match c.cards {
+        // l10n: the command line stays English.
         1 => "1 open card".to_string(),
+        // l10n: the command line stays English.
         n => format!("{n} open cards"),
     };
     match &c.board {
+        // l10n: the command line stays English.
         Ok(()) => format!("The Worker answered: {cards} and a board."),
         Err(BoardProblem::Missing) => {
+            // l10n: the command line stays English.
             format!("The Worker answered: {cards}, no board (its cards show under \"Your agent\").")
         }
         Err(BoardProblem::Failed(e)) => {
+            // l10n: the command line stays English.
             format!("The Worker answered: {cards}, but its board failed: {e}")
         }
     }
@@ -375,12 +395,14 @@ fn status_cli() -> Result<String, String> {
         Ok(Some(cfg)) => cfg,
         Ok(None) => {
             return Err(format!(
+                // l10n: the command line stays English.
                 "not connected ({} doesn't exist). Connect with: arakun github pilot connect <url> --token -",
                 path.display()
             ));
         }
         Err(e) => {
             return Err(format!(
+                // l10n: the command line stays English.
                 "pilot is off: {e} (or arakun github pilot connect <url> --token -)\nSettings: {}",
                 path.display()
             ));
@@ -392,6 +414,7 @@ fn status_cli() -> Result<String, String> {
         "no"
     };
     let head = format!(
+        // l10n: the command line stays English.
         "Settings: {}\nWorker: {}\nAdmin token (send tasks): {admin}",
         path.display(),
         cfg.url
@@ -411,7 +434,9 @@ fn status_cli() -> Result<String, String> {
 fn disconnect_cli() -> Result<String, String> {
     match remove() {
         Ok(true) => Ok(format!("Removed {}.", pilot::config_file().display())),
+        // l10n: the command line stays English.
         Ok(false) => Ok("Not connected: there was nothing to remove.".into()),
+        // l10n: the command line stays English.
         Err(e) => Err(format!("could not remove the settings: {e}")),
     }
 }

@@ -41,6 +41,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::secret::Secret;
+use crate::t;
 
 /// Where an account lives: PostHog Cloud US or EU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +106,7 @@ fn secret_account(id: &str) -> String {
     format!("posthog:{id}")
 }
 
+// l10n: the name of the keyring entry, which stays the same in every language
 const SECRET_LABEL: &str = "arakun: PostHog personal API key";
 
 /// The keys read from the keyring this run, by session. The tab makes many
@@ -140,11 +142,11 @@ fn key_for(s: &Session) -> Result<String, ApiError> {
             Ok(key)
         }
         Ok(None) => Err(ApiError::SignedOut(
-            "The keyring has no key for this sign-in. Sign in again.".into(),
+            t!("posthog-error-keyring-empty").to_string(),
         )),
-        Err(e) => Err(ApiError::Failed(format!(
-            "The keyring could not give the PostHog key: {e}"
-        ))),
+        Err(e) => Err(ApiError::Failed(
+            t!("posthog-error-keyring-read", error = e.to_string()).to_string(),
+        )),
     }
 }
 
@@ -218,7 +220,7 @@ impl Store {
     pub fn write_to(&self, file: &Path) -> Result<(), String> {
         let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         crate::durable::write_private(file, &json)
-            .map_err(|e| format!("Couldn't save the PostHog sign-in: {e}"))
+            .map_err(|e| t!("posthog-error-save-sign-in", error = e.to_string()).to_string())
     }
 
     /// Adds `s`, or replaces the session of the same user and region.
@@ -282,7 +284,7 @@ pub fn save_session(mut s: Session) -> Result<(), String> {
             });
     if !key.is_empty() {
         crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, &key)
-            .map_err(|e| format!("The keyring could not keep the PostHog key: {e}"))?;
+            .map_err(|e| t!("posthog-error-keyring-write", error = e.to_string()).to_string())?;
         s.credential = Credential::ApiKey {
             key: Secret::default(),
         };
@@ -338,9 +340,7 @@ fn clear_answers(id: &str) -> Result<(), String> {
     match std::fs::remove_dir_all(answers_dir(id)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!(
-            "Could not clear this account's cached answers: {e}"
-        )),
+        Err(e) => Err(t!("posthog-error-clear-cache", error = e.to_string()).to_string()),
     }
 }
 
@@ -350,6 +350,7 @@ fn clear_answers(id: &str) -> Result<(), String> {
 fn cache_answer(s: &Session, file: &Path, value: &impl Serialize) -> std::io::Result<()> {
     let _guard = store_lock();
     if !sessions().iter().any(|o| o.same_sign_in(s)) {
+        // l10n: the caller drops this error; nobody reads it
         return Err(std::io::Error::other("The sign-in changed."));
     }
     crate::durable::write_private(file, &serde_json::to_vec(value)?)
@@ -390,9 +391,11 @@ impl ApiError {
         match self {
             ApiError::SignedOut(m) | ApiError::Failed(m) => m.clone(),
             ApiError::RateLimited(until) => {
-                format!("PostHog asked to wait until {}.", clock(*until))
+                t!("posthog-error-rate-limited", time = clock(*until)).to_string()
             }
-            ApiError::MissingScope(scope) => format!("The key lacks the {scope} scope."),
+            ApiError::MissingScope(scope) => {
+                t!("posthog-error-missing-scope", scope = scope.clone()).to_string()
+            }
         }
     }
 }
@@ -461,7 +464,9 @@ fn fetch(
         body.map(Value::to_string),
         16 * 1024 * 1024,
     )
-    .map_err(|e| ApiError::Failed(format!("Couldn't reach PostHog: {e}")))?;
+    .map_err(|e| {
+        ApiError::Failed(t!("posthog-error-unreachable", error = e.to_string()).to_string())
+    })?;
     let number = |names: &[&str]| {
         names
             .iter()
@@ -509,14 +514,16 @@ fn answer(status: u16, retry: Option<&str>, text: &str, now: u64) -> Result<Valu
         200..=299 => Ok(v),
         429 => Err(ApiError::RateLimited(retry_after(retry, now))),
         401 => Err(ApiError::SignedOut(
-            detail.unwrap_or_else(|| "PostHog refused the sign-in.".into()),
+            detail.unwrap_or_else(|| t!("posthog-error-refused").to_string()),
         )),
-        403 => Err(ApiError::SignedOut(detail.unwrap_or_else(|| {
-            "This sign-in can't read that (a missing scope?).".into()
+        403 => {
+            Err(ApiError::SignedOut(detail.unwrap_or_else(|| {
+                t!("posthog-error-forbidden").to_string()
+            })))
+        }
+        _ => Err(ApiError::Failed(detail.unwrap_or_else(|| {
+            t!("posthog-error-status", status = status).to_string()
         }))),
-        _ => Err(ApiError::Failed(
-            detail.unwrap_or_else(|| format!("PostHog answered {status}.")),
-        )),
     }
 }
 
@@ -538,9 +545,9 @@ pub(crate) fn call(
         query::reserve(&s.id, now)?;
     }
     let reply = match fetch(&s.host, &key, method, path, body) {
-        Err(ApiError::Failed(e)) if writes(method, path) => Err(ApiError::Failed(format!(
-            "{e} The change may still have been saved. Reload before trying again."
-        ))),
+        Err(ApiError::Failed(e)) if writes(method, path) => Err(ApiError::Failed(
+            t!("posthog-error-write-unsure", error = e).to_string(),
+        )),
         other => other,
     };
     if bucket(path) == "query" {
@@ -559,11 +566,14 @@ pub(crate) fn call(
         // A refused change is not a missing read scope: the tab keeps
         // working, and the person needs PostHog's reason.
         Err(ApiError::SignedOut(detail)) if reply.status == 403 && writes(method, path) => {
-            Err(ApiError::Failed(format!(
-                "PostHog refused this change. The key needs {}, and the project may \
-                 require approval for it. PostHog said: {detail}",
-                write_scope(path)
-            )))
+            Err(ApiError::Failed(
+                t!(
+                    "posthog-error-write-refused",
+                    scope = write_scope(path),
+                    detail = detail
+                )
+                .to_string(),
+            ))
         }
         Err(ApiError::SignedOut(detail)) if reply.status == 403 => {
             Err(scope::forbidden(path, &detail)
@@ -613,9 +623,7 @@ pub fn identify(host: &str, credential: Credential) -> Result<Session, ApiError>
         .unwrap_or_default();
     let email = me["email"].as_str().unwrap_or_default().to_string();
     if uuid.is_empty() && email.is_empty() {
-        return Err(ApiError::Failed(
-            "PostHog didn't say who this sign-in belongs to.".into(),
-        ));
+        return Err(ApiError::Failed(t!("posthog-error-no-user").to_string()));
     }
     let name = [me["first_name"].as_str(), me["last_name"].as_str()]
         .into_iter()
@@ -645,14 +653,16 @@ pub fn identify(host: &str, credential: Credential) -> Result<Session, ApiError>
 pub fn sign_in_with_key(key: &str, region: Option<Region>) -> Result<Session, ApiError> {
     let key = key.trim();
     if key.starts_with("phc_") {
-        return Err(ApiError::Failed("That's a project key (phc_), which only sends events. Paste a personal API key (phx_).".into()));
+        return Err(ApiError::Failed(
+            t!("posthog-error-project-key").to_string(),
+        ));
     }
     let credential = Credential::ApiKey { key: key.into() };
     let tries: Vec<Region> = match region {
         Some(r) => vec![r],
         None => Region::ALL.to_vec(),
     };
-    let mut last = ApiError::Failed("No region to try.".into());
+    let mut last = ApiError::Failed(t!("posthog-error-no-region").to_string());
     for r in tries {
         match identify(r.host(), credential.clone()) {
             Ok(s) => return Ok(s),
@@ -708,7 +718,7 @@ fn invalidate_directory() -> Result<(), String> {
     match std::fs::remove_file(directory_file()) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Could not clear the saved project directory: {e}")),
+        Err(e) => Err(t!("posthog-error-clear-directory", error = e.to_string()).to_string()),
     }
 }
 
@@ -1024,10 +1034,13 @@ pub struct Overview {
 
 pub const HOURS: usize = 24;
 
+// l10n: HogQL queries for PostHog
 const TOTALS: &str = "SELECT count(), countIf(event = '$pageview'), uniq(person_id) FROM events \
     WHERE timestamp > now() - INTERVAL 24 HOUR";
+// l10n: a HogQL query
 const HOURLY: &str = "SELECT intDiv(dateDiff('second', timestamp, now()), 3600) AS ago, count(), uniq(person_id) FROM events \
     WHERE timestamp > now() - INTERVAL 24 HOUR GROUP BY ago ORDER BY ago";
+// l10n: a HogQL query
 const ISSUES: &str = "SELECT properties.$exception_issue_id AS issue, any(properties.$exception_types), \
     any(properties.$exception_values), count(), uniq(person_id), max(timestamp) AS last FROM events \
     WHERE event = '$exception' AND timestamp > now() - INTERVAL 7 DAY AND issue IS NOT NULL \
@@ -1121,20 +1134,24 @@ fn parse_flags(v: &Value) -> Vec<Flag> {
                 .cloned()
                 .unwrap_or_default();
             let rollout = if f["filters"]["multivariate"].is_object() {
-                "multivariate".to_string()
+                t!("posthog-flag-rollout-multivariate").to_string()
             } else if groups.len() == 1 {
                 let g = &groups[0];
                 let pct = g["rollout_percentage"].as_f64().unwrap_or(100.);
                 let props = g["properties"].as_array().is_some_and(|p| !p.is_empty());
                 if props {
-                    format!("{pct:.0}% of a condition")
+                    t!(
+                        "posthog-flag-rollout-condition",
+                        percent = format!("{pct:.0}")
+                    )
+                    .to_string()
                 } else {
                     format!("{pct:.0}%")
                 }
             } else if groups.is_empty() {
                 "0%".to_string()
             } else {
-                format!("{} conditions", groups.len())
+                t!("posthog-flag-rollout-conditions", count = groups.len()).to_string()
             };
             Some(Flag {
                 id: f["id"].as_u64()?,
@@ -1156,8 +1173,11 @@ fn parse_flags(v: &Value) -> Vec<Flag> {
 pub(crate) fn joined<T>(
     h: std::thread::ScopedJoinHandle<'_, Result<T, ApiError>>,
 ) -> Result<T, ApiError> {
-    h.join()
-        .unwrap_or_else(|_| Err(ApiError::Failed("The read crashed.".into())))
+    h.join().unwrap_or_else(|_| {
+        Err(ApiError::Failed(
+            t!("posthog-error-read-crashed").to_string(),
+        ))
+    })
 }
 
 /// Reads the overview of `p` as `s`: three HogQL queries and the flags list,
@@ -1189,7 +1209,7 @@ pub fn load_overview(
                 None,
             )?;
             let items: Vec<Experiment> = serde_json::from_value(value["results"].clone())
-                .map_err(|_| ApiError::Failed("Could not read the experiments list.".into()))?;
+                .map_err(|_| ApiError::Failed(t!("posthog-error-experiments-list").to_string()))?;
             Ok((items, value["next"].is_string()))
         });
         (joined(t), joined(h), joined(i), joined(f), joined(e))
@@ -1246,19 +1266,19 @@ pub fn load_overview(
             o.pageviews = num(&r[1]);
             o.visitors = num(&r[2]);
         }
-        Err(e) => problem("Events", e),
+        Err(e) => problem(&t!("posthog-overview-part-events"), e),
     }
     match &hourly {
         Ok(rows) => o.hourly = parse_hourly(rows),
-        Err(e) => problem("Hourly events", e),
+        Err(e) => problem(&t!("posthog-overview-part-hourly"), e),
     }
     match &issues {
         Ok(rows) => o.issues = parse_issues(rows),
-        Err(e) => problem("Error tracking", e),
+        Err(e) => problem(&t!("posthog-overview-part-errors"), e),
     }
     match &flags {
         Ok(v) => o.flags = parse_flags(v),
-        Err(e) => problem("Feature flags", e),
+        Err(e) => problem(&t!("posthog-overview-part-flags"), e),
     }
     o.experiment_error = None;
     match experiments {

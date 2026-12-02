@@ -3301,7 +3301,7 @@ impl Shell {
                     LinkStatus::Refused(why) => {
                         // Kept in the file: after a restart nothing else
                         // would remember that the server removed this app.
-                        if why == servers::client::UNPAIRED_BY_SERVER
+                        if why == servers::client::unpaired_by_server()
                             && servers::mark_removed(&mut link.saved, id)
                         {
                             servers::save(&link.saved);

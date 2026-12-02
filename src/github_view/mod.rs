@@ -90,19 +90,19 @@ pub enum GitHubViewEvent {
 gpui::actions!(arakun, [SignInToGitHub]);
 
 /// The button that fixes what `text` says, when it is one of the texts for a
-/// missing or signed-out `gh` (`github::NO_GH`, `github::SIGNED_OUT`). The
+/// missing or signed-out `gh` (`github::no_gh`, `github::signed_out`). The
 /// GitHub tab, Runs and Branches carry the error as text; matching it here
 /// gives all of them the same fix.
 pub fn gh_fix(id: impl Into<gpui::ElementId>, text: &str) -> Option<AnyElement> {
     use gpui::StatefulInteractiveElement as _;
-    let (icon_name, label) = if text == crate::github::NO_GH {
+    let (icon_name, label) = if text == crate::github::no_gh() {
         ("link-square02", "Get the GitHub CLI")
-    } else if text == crate::github::SIGNED_OUT {
+    } else if text == crate::github::signed_out() {
         ("github", "Sign in to GitHub")
     } else {
         return None;
     };
-    let get = text == crate::github::NO_GH;
+    let get = text == crate::github::no_gh();
     let button = ui::button_with(id, Some(icon_name), label, ui::ButtonKind::Outline, true)
         .flex_none()
         .on_click(move |_, window, cx| {

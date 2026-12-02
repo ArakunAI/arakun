@@ -32,6 +32,7 @@ use crate::phone::identity::label_of;
 use crate::phone::lan;
 use crate::phone::relay::{CONTROL, DATA, HELLO, Joiner};
 use crate::phone::wire;
+use crate::t;
 
 /// The first wait after a drop; each failure doubles it up to `RETRY_MAX`.
 const RETRY_MIN: Duration = Duration::from_secs(1);
@@ -39,22 +40,31 @@ const RETRY_MAX: Duration = Duration::from_secs(60);
 /// How long dialing and the handshakes may take together.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// A server's status when its sign-in through the relay ended.
-pub const SIGNED_OUT: &str = "Your sign-in is no longer valid. Sign in again to reach this server.";
+pub fn signed_out() -> String {
+    t!("servers-status-signed-out").to_string()
+}
 /// A server's status while nobody is signed in here.
-pub const SIGN_IN_TO_RECONNECT: &str = "Sign in to reconnect.";
-/// A server's status while it was paired through the relay by link, before
-/// accounts: it comes back once the account lists it.
+pub fn sign_in_to_reconnect() -> String {
+    t!("servers-status-sign-in-to-reconnect").to_string()
+}
 /// What a server paired by link says when its token is in neither the file
 /// nor the keyring.
-pub const NO_TOKEN: &str =
-    "This app's token for the server is gone. Remove the server here, then pair it again.";
-
-pub const PAIRED_BY_LINK: &str = "Paired by link before 0.19, which the relay no longer takes. Sign in here and run `arakun-server login` on the server with the same GitHub account, or pair it again over Tailscale.";
+pub fn no_token() -> String {
+    t!("servers-status-no-token").to_string()
+}
+/// A server's status while it was paired through the relay by link, before
+/// accounts: it comes back once the account lists it.
+pub fn paired_by_link() -> String {
+    t!("servers-status-paired-by-link").to_string()
+}
 /// A server's status while the account could not be asked for its machines.
-pub const ACCOUNT_UNREACHABLE: &str = "Could not reach your account. Trying again.";
+pub fn account_unreachable() -> String {
+    t!("servers-status-account-unreachable").to_string()
+}
 /// A server's status once the account answered without it.
-pub const NOT_LISTED: &str =
-    "Your account no longer lists this server. Sign in on the server again, or remove it here.";
+pub fn not_listed() -> String {
+    t!("servers-status-not-listed").to_string()
+}
 /// The longest operator's text a refusal passes on.
 const MAX_MESSAGE: usize = 300;
 
@@ -432,18 +442,18 @@ impl Link {
     /// and then held. Not there at all, nothing will let the app in again.
     fn token(&mut self) -> Result<String, Ended> {
         let Who::Saved(saved) = &mut self.who else {
-            return Err(Ended::Refused("Pairing did not finish.".into()));
+            return Err(Ended::Refused(t!("servers-pairing-unfinished").to_string()));
         };
         match super::token(&*self.vault, saved) {
             Ok(Some(token)) => {
                 saved.token = token.as_str().into();
                 Ok(token)
             }
-            Ok(None) => Err(Ended::Refused(NO_TOKEN.into())),
+            Ok(None) => Err(Ended::Refused(no_token())),
             // A keyring that stayed locked may be unlocked by the next try.
-            Err(e) => Err(Ended::Retry(format!(
-                "The keyring could not give the server's token: {e}"
-            ))),
+            Err(e) => Err(Ended::Retry(
+                t!("servers-keyring-token-failed", error = e).to_string(),
+            )),
         }
     }
 
@@ -571,7 +581,7 @@ impl Link {
                 let key = (!key.is_empty()).then_some(key);
                 (origin, key, json!({ "auth": { "token": token } }))
             }
-            _ => return Ended::Refused("Pairing did not finish.".into()),
+            _ => return Ended::Refused(t!("servers-pairing-unfinished").to_string()),
         };
         let url = format!("{}{}", socket_origin(&origin), lan::PATH);
         let (mut ws, _) = match connect(&url, None) {
@@ -581,12 +591,12 @@ impl Link {
         let greeted = match lan::greet(&mut ws, label.as_deref(), &greeting, CONNECT_TIMEOUT) {
             Ok(greeted) => greeted,
             Err(lan::GreetError::Untrusted(why)) => {
-                return Ended::Refused(format!(
-                    "The machine at this address is not the server that was paired ({why})."
-                ));
+                return Ended::Refused(
+                    t!("servers-not-the-paired-server-why", why = why).to_string(),
+                );
             }
             Err(lan::GreetError::Dropped(why)) => {
-                return Ended::Retry(format!("Could not reach the server: {why}"));
+                return Ended::Retry(t!("servers-unreachable-why", why = why).to_string());
             }
         };
         let answer = &greeted.answer;
@@ -613,15 +623,12 @@ impl Link {
                 }
             }
             (Some("refused"), Who::Invite(_)) => {
-                return Ended::Refused(
-                    "The link has run out or was used already; ask the server for a new one."
-                        .into(),
-                );
+                return Ended::Refused(t!("servers-link-used").to_string());
             }
             (Some("refused"), _) => {
-                return Ended::Refused("This app is no longer paired with the server.".into());
+                return Ended::Refused(t!("servers-no-longer-paired").to_string());
             }
-            _ => return Ended::Retry("The server answered something unexpected.".into()),
+            _ => return Ended::Retry(t!("servers-unexpected-answer").to_string()),
         }
         let mut session = greeted.session;
         // The server acknowledges what it reads on the sealed socket.
@@ -650,7 +657,7 @@ impl Link {
                         _ => None,
                     };
                     let Some(msg) = msg else {
-                        return Ended::Retry("A message from the server did not open.".into());
+                        return Ended::Retry(t!("servers-message-unopened").to_string());
                     };
                     if msg.get("res").is_none() {
                         // `res` answers a `req`, and only the unpairing is one.
@@ -659,11 +666,15 @@ impl Link {
                 }
                 Ok(Message::Close(_)) => {
                     let _ = ws.flush();
-                    return Ended::Retry("The server closed the connection.".into());
+                    return Ended::Retry(t!("servers-closed-connection").to_string());
                 }
                 Ok(_) => pulse.heard(),
                 Err(e) if would_block(&e) => {}
-                Err(e) => return Ended::Retry(format!("The connection dropped: {e}")),
+                Err(e) => {
+                    return Ended::Retry(
+                        t!("servers-connection-dropped", error = e.to_string()).to_string(),
+                    );
+                }
             }
             while let Ok(out) = self.queued.try_recv() {
                 match out {
@@ -700,10 +711,10 @@ impl Link {
     fn relay(&mut self, wait: &mut Duration) -> Ended {
         let Who::Account(saved, account) = &self.who else {
             // Paired through the old relay: its ticket is never sent again.
-            return Ended::Refused(PAIRED_BY_LINK.into());
+            return Ended::Refused(paired_by_link());
         };
         let Way::Account { label } = &saved.way else {
-            return Ended::Refused(SIGN_IN_TO_RECONNECT.into());
+            return Ended::Refused(sign_in_to_reconnect());
         };
         // The label is the key's own name: a key that does not give it is not
         // this server's, whoever lists it.
@@ -712,9 +723,7 @@ impl Link {
             .ok()
             .filter(|p| label_of(p) == *label)
         else {
-            return Ended::Refused(
-                "The key your account lists for this server does not match its address.".into(),
-            );
+            return Ended::Refused(t!("servers-account-key-mismatch").to_string());
         };
         let label = label.clone();
         let url = account_url(&account.base, &label, &self.page);
@@ -818,13 +827,17 @@ impl Link {
                                 // Whoever answered does not hold the key the account lists.
                                 Ok(_) => {
                                     return Ended::Refused(
-                                        "The machine at this address is not the server your account lists.".into(),
+                                        t!("servers-not-the-listed-server").to_string(),
                                     );
                                 }
                                 Err(e) => {
-                                    return Ended::Refused(format!(
-                                        "The machine at this address is not the server your account lists ({e})."
-                                    ));
+                                    return Ended::Refused(
+                                        t!(
+                                            "servers-not-the-listed-server-why",
+                                            why = e.to_string()
+                                        )
+                                        .to_string(),
+                                    );
                                 }
                             }
                         }
@@ -840,7 +853,7 @@ impl Link {
                                 Some(msg) => msg,
                                 None => {
                                     return Ended::Retry(
-                                        "A message from the server did not open.".into(),
+                                        t!("servers-message-unopened").to_string(),
                                     );
                                 }
                             };
@@ -868,7 +881,11 @@ impl Link {
                 }
                 Ok(_) => pulse.heard(),
                 Err(e) if would_block(&e) => {}
-                Err(e) => return Ended::Retry(format!("The connection dropped: {e}")),
+                Err(e) => {
+                    return Ended::Retry(
+                        t!("servers-connection-dropped", error = e.to_string()).to_string(),
+                    );
+                }
             }
             while let Ok(out) = self.queued.try_recv() {
                 // Inside the channel, what would be an HTTP request is a `req`.
@@ -944,7 +961,7 @@ impl Pulse {
 
     fn beat(&mut self, ws: &mut Socket) -> Result<(), Ended> {
         if self.last_heard.elapsed() >= self.timing.silence {
-            return Err(Ended::Retry("The server went quiet.".into()));
+            return Err(Ended::Retry(t!("servers-went-quiet").to_string()));
         }
         if self.last_ping.elapsed() >= self.timing.ping {
             self.last_ping = Instant::now();
@@ -953,8 +970,9 @@ impl Pulse {
             } else {
                 Message::Ping(Vec::new().into())
             };
-            ws.send(ping)
-                .map_err(|e| Ended::Retry(format!("Could not write to the server: {e}")))?;
+            ws.send(ping).map_err(|e| {
+                Ended::Retry(t!("servers-write-failed", error = e.to_string()).to_string())
+            })?;
         }
         Ok(())
     }
@@ -971,7 +989,7 @@ fn would_block(e: &tungstenite::Error) -> bool {
 /// the channel on the server's side.
 fn send_frame(ws: &mut Socket, kind: u8, payload: &[u8]) -> Result<(), Ended> {
     write_alone(ws, Message::Binary(lan::frame(kind, payload).into()))
-        .map_err(|e| Ended::Retry(format!("Could not write to the server: {e}")))
+        .map_err(|e| Ended::Retry(t!("servers-write-failed", error = e.to_string()).to_string()))
 }
 
 /// Writes `msg` with nothing else behind it. A read can queue a pong; it
@@ -988,28 +1006,28 @@ fn write_alone<S: std::io::Read + std::io::Write>(
 
 /// What a server reached through the account says when its user removed
 /// this app there.
-pub const UNPAIRED_BY_SERVER: &str = "The server removed this app from its devices. It does not connect again by itself: remove it here, then run `arakun-server login` on the server again.";
+pub fn unpaired_by_server() -> String {
+    t!("servers-status-unpaired-by-server").to_string()
+}
 
 /// What the relay or the server said as it hung up, in the app's terms.
 fn hung_up(reason: &str, code: Option<u16>) -> Ended {
     match reason {
         "unauthorized" | "revoked" | "unpaired" => {
-            Ended::Refused("This app is no longer paired with the server.".into())
+            Ended::Refused(t!("servers-no-longer-paired").to_string())
         }
-        "no_pairing" | "bad_code" | "no_credentials" => Ended::Refused(
-            "The link has run out or was used already; ask the server for a new one.".into(),
-        ),
+        "no_pairing" | "bad_code" | "no_credentials" => {
+            Ended::Refused(t!("servers-link-used").to_string())
+        }
         "untrusted" | "bad_hello" => {
-            Ended::Refused("The machine at this address is not the server that was paired.".into())
+            Ended::Refused(t!("servers-not-the-paired-server").to_string())
         }
-        _ if code == Some(4401) => {
-            Ended::Refused("This app is no longer paired with the server.".into())
-        }
+        _ if code == Some(4401) => Ended::Refused(t!("servers-no-longer-paired").to_string()),
         _ if code == Some(4429) || reason.starts_with("limit:") => {
             held_back(reason.strip_prefix("limit:").unwrap_or(""))
         }
-        "" => Ended::Retry("The relay closed the connection.".into()),
-        other => Ended::Retry(format!("The relay hung up: {other}")),
+        "" => Ended::Retry(t!("servers-relay-closed-connection").to_string()),
+        other => Ended::Retry(t!("servers-relay-hung-up", reason = other).to_string()),
     }
 }
 
@@ -1020,22 +1038,28 @@ fn relay_hung_up(reason: &str, message: Option<&str>, code: Option<u16>) -> Ende
     let message = message
         .map(|m| m.trim().chars().take(MAX_MESSAGE).collect::<String>())
         .filter(|m| !m.is_empty());
-    let with = |text: &str| match &message {
-        Some(m) => format!("{text}: {m}"),
-        None => format!("{text}."),
-    };
     match reason {
-        "signed_out" => Ended::Refused(SIGNED_OUT.into()),
-        "blocked" => Ended::Refused(with("The relay operator blocked this account")),
-        "not_yours" => Ended::Refused("This server belongs to another account.".into()),
-        "no_machine" => Ended::Refused(
-            "This server was removed from your account. Sign in on it again with `arakun-server login`.".into(),
+        "signed_out" => Ended::Refused(signed_out()),
+        "blocked" => Ended::Refused(
+            match &message {
+                Some(m) => t!("servers-relay-blocked-why", message = m),
+                None => t!("servers-relay-blocked"),
+            }
+            .to_string(),
         ),
-        "update" => Ended::Refused("This relay needs a newer Arakun. Update Arakun.".into()),
+        "not_yours" => Ended::Refused(t!("servers-relay-not-yours").to_string()),
+        "no_machine" => Ended::Refused(t!("servers-relay-no-machine").to_string()),
+        "update" => Ended::Refused(t!("servers-relay-update").to_string()),
         // Through the account, the server's own user removed this app there:
         // dialing again would undo that.
-        "unpaired" => Ended::Refused(UNPAIRED_BY_SERVER.into()),
-        "disabled" => Ended::Retry(with("The relay is closed for now")),
+        "unpaired" => Ended::Refused(unpaired_by_server()),
+        "disabled" => Ended::Retry(
+            match &message {
+                Some(m) => t!("servers-relay-disabled-why", message = m),
+                None => t!("servers-relay-disabled"),
+            }
+            .to_string(),
+        ),
         _ => hung_up(reason, code),
     }
 }
@@ -1059,18 +1083,15 @@ fn account_url(origin: &str, label: &str, page: &str) -> String {
 /// The request that opens `url`, with the sign-in as the bearer when there
 /// is one. A bearer goes in the clear only to this computer.
 fn request(url: &str, bearer: Option<&str>) -> Result<Request, Ended> {
-    let bad = || Ended::Refused(format!("Bad address: {url}"));
+    let bad = || Ended::Refused(t!("servers-bad-address", url = url).to_string());
     let mut req = url.into_client_request().map_err(|_| bad())?;
     if let Some(bearer) = bearer {
         let http = format!("http{}", url.strip_prefix("ws").unwrap_or(url));
         if url.starts_with("ws://") && !crate::cloud::local_http(&http) {
-            return Err(Ended::Refused(
-                "The relay address must start with https:// (http:// only for this computer)."
-                    .into(),
-            ));
+            return Err(Ended::Refused(t!("servers-relay-needs-https").to_string()));
         }
         let mut value = HeaderValue::from_str(&format!("Bearer {bearer}"))
-            .map_err(|_| Ended::Refused(SIGNED_OUT.into()))?;
+            .map_err(|_| Ended::Refused(signed_out()))?;
         value.set_sensitive(true);
         req.headers_mut().insert("authorization", value);
     }
@@ -1081,13 +1102,13 @@ fn request(url: &str, bearer: Option<&str>) -> Result<Request, Ended> {
 fn held_back(which: &str) -> Ended {
     Ended::Retry(
         match which {
-            "phones" => "The relay has as many devices connected to this server as it allows.",
-            "burst" => "The relay slowed this connection down: too many messages at once.",
-            "daily" => "The relay has passed this server's messages for today.",
-            "frame" => "The relay turned down a message that was too big.",
-            _ => "The relay is holding this connection back for now.",
+            "phones" => t!("servers-relay-limit-devices"),
+            "burst" => t!("servers-relay-limit-burst"),
+            "daily" => t!("servers-relay-limit-daily"),
+            "frame" => t!("servers-relay-limit-frame"),
+            _ => t!("servers-relay-limit-other"),
         }
-        .into(),
+        .to_string(),
     )
 }
 
@@ -1096,11 +1117,18 @@ fn held_back(which: &str) -> Ended {
 /// server acknowledges what it reads.
 fn connect(url: &str, bearer: Option<&str>) -> Result<(Socket, bool), Ended> {
     let req = request(url, bearer)?;
-    let (host, port) =
-        host_port(url).ok_or_else(|| Ended::Refused(format!("Bad address: {url}")))?;
-    let addrs = (host.as_str(), port)
-        .to_socket_addrs()
-        .map_err(|e| Ended::Retry(format!("Could not resolve {host}: {e}")))?;
+    let (host, port) = host_port(url)
+        .ok_or_else(|| Ended::Refused(t!("servers-bad-address", url = url).to_string()))?;
+    let addrs = (host.as_str(), port).to_socket_addrs().map_err(|e| {
+        Ended::Retry(
+            t!(
+                "servers-resolve-failed",
+                host = &host,
+                error = e.to_string()
+            )
+            .to_string(),
+        )
+    })?;
     let mut stream = None;
     for addr in addrs {
         if let Ok(s) = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
@@ -1108,7 +1136,16 @@ fn connect(url: &str, bearer: Option<&str>) -> Result<(Socket, bool), Ended> {
             break;
         }
     }
-    let stream = stream.ok_or_else(|| Ended::Retry(format!("Could not reach {host}:{port}.")))?;
+    let stream = stream.ok_or_else(|| {
+        Ended::Retry(
+            t!(
+                "servers-host-unreachable",
+                host = &host,
+                port = port.to_string()
+            )
+            .to_string(),
+        )
+    })?;
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(CONNECT_TIMEOUT));
     let _ = stream.set_write_timeout(Some(CONNECT_TIMEOUT));
@@ -1119,20 +1156,27 @@ fn connect(url: &str, bearer: Option<&str>) -> Result<(Socket, bool), Ended> {
                 // No such door, or a page where it would be: a relay from
                 // before accounts.
                 (200..=399 | 404, true) => {
-                    Ended::Refused("This relay does not support account sign-in.".into())
+                    Ended::Refused(t!("servers-relay-no-account-sign-in").to_string())
                 }
-                (401, true) => Ended::Refused(SIGNED_OUT.into()),
+                (401, true) => Ended::Refused(signed_out()),
                 // The door itself said no: the token is no longer good.
-                (401 | 403, false) => {
-                    Ended::Refused("This app is no longer paired with the server.".into())
-                }
-                (status, _) => Ended::Retry(format!("{host} answered {status}.")),
+                (401 | 403, false) => Ended::Refused(t!("servers-no-longer-paired").to_string()),
+                (status, _) => Ended::Retry(
+                    t!(
+                        "servers-host-answered",
+                        host = &host,
+                        status = status.to_string()
+                    )
+                    .to_string(),
+                ),
             }
         }
-        tungstenite::HandshakeError::Failure(e) => Ended::Retry(format!("Could not connect: {e}")),
+        tungstenite::HandshakeError::Failure(e) => {
+            Ended::Retry(t!("servers-connect-failed", error = e.to_string()).to_string())
+        }
         // The stream blocks, so the handshake runs to its end.
         tungstenite::HandshakeError::Interrupted(_) => {
-            Ended::Retry("The handshake was cut short.".into())
+            Ended::Retry(t!("servers-handshake-cut").to_string())
         }
     })?;
     if let MaybeTlsStream::Plain(s) = ws.get_ref() {
@@ -1992,7 +2036,7 @@ mod tests {
         loop {
             match status(&mut rx) {
                 Status::Refused(why) => {
-                    assert_eq!(why, SIGNED_OUT);
+                    assert_eq!(why, signed_out());
                     break;
                 }
                 Status::Connected | Status::Connecting | Status::Waiting { .. } => {}
@@ -2058,7 +2102,7 @@ mod tests {
         let (saved, _) = through_account(&listener, &Identity::generate());
         let (tx, mut rx) = mpsc::unbounded();
         let waiting = Status::Waiting {
-            why: ACCOUNT_UNREACHABLE.into(),
+            why: account_unreachable(),
             retry_in: Duration::ZERO,
         };
         let client = Client::held(&saved, waiting.clone(), tx);
@@ -2108,7 +2152,7 @@ mod tests {
         // Only a 401 says the sign-in is dead.
         assert!(matches!(
             answers("401 Unauthorized"),
-            Ended::Refused(why) if why == SIGNED_OUT
+            Ended::Refused(why) if why == signed_out()
         ));
     }
 
@@ -2134,7 +2178,7 @@ mod tests {
         let (tx, mut rx) = mpsc::unbounded();
         let _client = Client::connect(saved, tx);
         assert_eq!(status(&mut rx), Status::Connecting);
-        assert_eq!(status(&mut rx), Status::Refused(PAIRED_BY_LINK.into()));
+        assert_eq!(status(&mut rx), Status::Refused(paired_by_link()));
         // Its ticket and token go nowhere.
         listener.set_nonblocking(true).unwrap();
         assert!(listener.accept().is_err());
@@ -2147,7 +2191,7 @@ mod tests {
                 Ended::Refused(why) => why,
                 other => panic!("{reason}: {other:?}"),
             };
-        assert_eq!(refused("signed_out", None), SIGNED_OUT);
+        assert_eq!(refused("signed_out", None), signed_out());
         assert_eq!(
             refused("blocked", Some(" Too many frames. ")),
             "The relay operator blocked this account: Too many frames."
@@ -2169,7 +2213,7 @@ mod tests {
             "This relay needs a newer Arakun. Update Arakun."
         );
         // The server's user removed this app: no "paired" words, no retry.
-        assert_eq!(refused("unpaired", None), UNPAIRED_BY_SERVER);
+        assert_eq!(refused("unpaired", None), unpaired_by_server());
         // A server reached directly still says the pairing is gone.
         assert!(matches!(
             hung_up("unpaired", None),
@@ -2292,7 +2336,7 @@ mod tests {
             fake(),
         );
         assert_eq!(status(&mut rx), Status::Connecting);
-        assert_eq!(status(&mut rx), Status::Refused(NO_TOKEN.into()));
+        assert_eq!(status(&mut rx), Status::Refused(no_token()));
         // A locked keyring is tried again: the next try may find it open.
         let (tx, mut rx) = mpsc::unbounded();
         let locked = Arc::new(Fake {
