@@ -1506,7 +1506,7 @@ impl Shell {
                 };
                 let _ = this.update(cx, |this, cx| {
                     let title = t!("shell-secret-file-title");
-                    this.notify(crate::island::AlertKind::Warning, &title, body, None, cx);
+                    this.notify(crate::island::AlertKind::Warning, &title, &body, None, cx);
                 });
                 break;
             }

@@ -36,6 +36,7 @@ pub fn end_if_stuck() {
                 // eprintln! would panic on a write error such as a closed pipe.
                 let _ = writeln!(
                     std::io::stderr(),
+                    // l10n: the log, on stderr.
                     "arakun: quitting took more than {}s; stopping without finishing",
                     QUIT_DEADLINE.as_secs()
                 );

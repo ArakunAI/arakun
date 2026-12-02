@@ -2915,6 +2915,7 @@ impl Island {
             .max()
             .unwrap_or_default();
         format!(
+            // l10n: a reply to `arakun` on the command line.
             "{} frames in 2 s, longest gap {} ms",
             recent.len(),
             gap.as_millis()

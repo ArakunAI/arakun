@@ -5,6 +5,7 @@
 use std::time::{Duration, Instant};
 
 use crate::agent::claude_ext::{self, Health, Server};
+use crate::t;
 
 /// Where a sign-in stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,7 +65,7 @@ impl SignIn {
             return false;
         }
         self.state = State::Failed(match found {
-            None => "It is no longer installed here.".into(),
+            None => t!("extensions-signin-gone").to_string(),
             Some(s) => why_failed(s),
         });
         true
@@ -91,9 +92,12 @@ impl SignIn {
             State::Failed(_) => (Mark::Failed, Mark::Waiting),
         };
         [
-            (format!("Opened {} in your browser", self.site), Mark::Done),
-            ("Waiting for you in the browser".into(), browser),
-            ("Claude Code gets the sign-in".into(), claude),
+            (
+                t!("extensions-signin-opened", site = &self.site).to_string(),
+                Mark::Done,
+            ),
+            (t!("extensions-signin-waiting").to_string(), browser),
+            (t!("extensions-signin-claude").to_string(), claude),
         ]
     }
 }
@@ -102,17 +106,15 @@ impl SignIn {
 fn why_failed(s: &Server) -> String {
     match (&s.health, &s.diagnosis) {
         (Health::Failed(_), Some(d)) if matches!(d.status, 401 | 403) => {
-            "The server refused the sign-in. Sign in again with the right account.".into()
+            t!("extensions-signin-refused").to_string()
         }
         (Health::Failed(_), Some(d)) if d.status == 0 => {
-            "The server can't be reached. Check your connection, then try again.".into()
+            t!("extensions-signin-unreachable").to_string()
         }
-        (Health::Failed(state), _) => format!("Claude still can't connect: {state}."),
+        (Health::Failed(state), _) => t!("extensions-signin-failed", state = state).to_string(),
         _ => {
             let mins = super::WATCH_FOR.as_secs() / 60;
-            format!(
-                "No sign-in came back in {mins} minutes. Was the browser page closed? Try again."
-            )
+            t!("extensions-signin-timeout", count = mins).to_string()
         }
     }
 }
@@ -121,7 +123,7 @@ fn why_failed(s: &Server) -> String {
 fn site(server: &str, target: &str) -> String {
     match claude_ext::host(target) {
         host if target.contains("://") && !host.is_empty() => host.to_string(),
-        _ => format!("{server}'s sign-in page"),
+        _ => t!("extensions-signin-page", server = server).to_string(),
     }
 }
 
