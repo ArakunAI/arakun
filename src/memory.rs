@@ -30,8 +30,10 @@ pub const KINDS: &[&str] = &[
 /// what the agent does without it having to look them up first.
 const INLINE: &[&str] = &["preference", "convention", "gotcha"];
 const INLINE_MAX: usize = 280;
-/// Roughly 2k tokens: room for the work itself.
-const INDEX_BUDGET: usize = 8000;
+/// Roughly 800 tokens: keeps the index lean while full notes stay in `arakun mem get/search`.
+const INDEX_BUDGET: usize = 3200;
+/// Cap the last session's inline handoff body so startup prompts stay compact.
+const LAST_SESSION_MAX: usize = 600;
 const SESSIONS_KEPT: usize = 30;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -581,7 +583,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
             // Scrubbed before it is cut, so no part of a secret is left.
             let body: String = crate::secrets::scrub(s.body.trim())
                 .chars()
-                .take(2400)
+                .take(LAST_SESSION_MAX)
                 .collect();
             for l in body.lines() {
                 out.push_str(&format!("  {l}\n"));
@@ -646,20 +648,10 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
 
 /// How agents are told to use memory; the index follows it.
 pub const PROTOCOL: &str = "\
-Memory (`arakun mem --help`): cross-session notes for you and later agents (sessions, commits and changed files are recorded automatically, so never write session summaries).
-- Read `arakun mem get <id>` before working in an area the index mentions; run `arakun mem search <words>` when the user mentions earlier work, a task resembles something solved before, or you hit an error that may be known.
-- Save sparingly, right when you learn it: only what a later session would otherwise get wrong or spend time rediscovering, with a short searchable title and What/Why/Where text: `arakun mem save \"<title>\" --kind <kind> [--files a,b] [--topic area/name] --body \"<text>\"`.
-- Kinds:
-  - `gotcha`: non-obvious trap (env vars, ordering, commands that must run a certain way)
-  - `bugfix`: root cause and fix
-  - `decision`: what was chosen and why
-  - `convention`: how this project wants things done
-  - `config`: project or environment configuration
-  - `pattern`: recurring architecture or code pattern
-  - `discovery`: non-obvious finding about the codebase
-- When the user corrects you or states how they want things, save it with `--kind preference`, and add `--global` when it is about them rather than this project.
-- Do not save what the code, the git log or the session record already says, raw output, or temporary state.
-- If an entry is wrong or outdated, update it with the same `--topic` or remove it with `arakun mem forget <id>`.";
+Memory (`arakun mem --help`): cross-session notes (sessions, commits and changed files are recorded automatically; never save session summaries).
+- Look up details with `arakun mem get <id>` or `arakun mem search <words>`.
+- Save sparingly when you learn a non-obvious trap or decision: `arakun mem save \"<title>\" --kind <gotcha|bugfix|decision|convention|config|pattern|discovery> [--files a,b] [--topic area/name] --body \"<text>\"`.
+- Save user preferences with `--kind preference` (add `--global` if cross-project). Update via `--topic` or remove with `arakun mem forget <id>`. Do not save what code, git log, or raw output already shows.";
 
 /// The memory part of a session's system prompt for work in `dir`.
 pub fn prompt_for(dir: &Path) -> String {
@@ -687,7 +679,7 @@ const ASKED_MAX: usize = 220;
 const REPLY_MAX: usize = 200;
 const COMMITS_KEPT: usize = 8;
 const FILES_KEPT: usize = 12;
-const EARLIER_SHOWN: usize = 4;
+const EARLIER_SHOWN: usize = 3;
 
 /// One request of a session and the last thing the agent said in that turn.
 #[derive(Clone, Debug, Default)]

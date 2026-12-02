@@ -1,6 +1,6 @@
 ---
 name: ui-copy
-description: Write and review the words in Arakun's interface - button and menu labels, tooltips, placeholders, empty states, errors, notices, confirm dialogs, settings, progress and status text - in the brand book's voice (plain words, short sentences, facts first, real names) with one word per thing from the glossary. Use when adding or changing any string a person reads in src/, core/src, phone/, ios/ or android/, when the user asks for copy, microcopy, wording, a label, an error message or an empty state, or asks to make text clearer or "on brand".
+description: Write or review user-facing strings (labels, tooltips, errors, notices, settings, empty states) in Arakun's plain voice using glossary terms and `t!`.
 ---
 
 # Write the words in the interface

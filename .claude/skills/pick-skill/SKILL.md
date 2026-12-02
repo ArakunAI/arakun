@@ -1,6 +1,6 @@
 ---
 name: pick-skill
-description: Pick the SuperMatt skill or flow that fits the work in front of you, through SuperMatt's ask-supermatt router, and run it or hand the user its command. Use at the start of every task that changes or plans code, at each phase boundary (idea, plan, build, QA, review, ship), when the user asks which skill fits, or when a task looks like a bug hunt, a design question, a review, research, a spec or tickets.
+description: Route a task to the matching SuperMatt skill or flow via ask-supermatt at task start or phase boundaries (idea, plan, build, QA, review, ship).
 ---
 
 # Pick a skill

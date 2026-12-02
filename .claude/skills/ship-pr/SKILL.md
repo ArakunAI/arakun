@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Take a finished change in Arakun to a pull request the way CONTRIBUTING.md wants it - run the quick checks the diff needs and leave the rest to CI, write a Conventional Commits title, fill in the pull request template, open a draft, wait for CI, then mark it ready. Use when the user asks to commit, push, open or ship a pull request, or "get this ready for review".
+description: Ship a finished Arakun change to a PR: run quick checks, Conventional Commit title, template, draft PR, wait for CI, then mark ready.
 ---
 
 # Ship a pull request
