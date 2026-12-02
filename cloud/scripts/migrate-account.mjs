@@ -449,22 +449,40 @@ function wrangler(acct, dir, args, opts = {}) {
 /// first fixes that: SQLite accepts a foreign key to a table that doesn't exist
 /// yet, and the export defers the key checks to the end.
 export function tablesFirst(sql) {
-  const lines = sql.split("\n");
   const creates = [];
   const rest = [];
+  // Where the first table was: the tables go back there, after the opening
+  // PRAGMA lines and inside a transaction if the export has one.
+  let at = -1;
   let inCreate = false;
-  let prevEnded = true;
-  for (const line of lines) {
+  let atStart = true;
+  let quote = null;
+  for (const line of sql.split("\n")) {
     // Only at a statement's start: a row's text may hold "CREATE TABLE" too.
-    if (!inCreate && prevEnded && /^CREATE TABLE /.test(line)) inCreate = true;
+    if (atStart && /^CREATE TABLE /.test(line)) {
+      inCreate = true;
+      if (at < 0) at = rest.length;
+    }
     (inCreate ? creates : rest).push(line);
-    if (inCreate && /^\);?\s*$|;\s*$/.test(line)) inCreate = false;
-    prevEnded = /;\s*$/.test(line);
+    // A statement ends at a ";" outside quotes; a quoted value may span lines.
+    let ended = false;
+    for (const ch of line) {
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+        ended = false;
+      } else if (ch === ";") {
+        ended = true;
+      } else if (!/\s/.test(ch)) {
+        ended = false;
+      }
+    }
+    atStart = !quote && ended;
+    if (atStart) inCreate = false;
   }
-  // Keep the PRAGMA lines that open the export above the tables.
-  let head = 0;
-  while (head < rest.length && /^PRAGMA /.test(rest[head])) head++;
-  return [...rest.slice(0, head), ...creates, ...rest.slice(head)].join("\n");
+  if (at < 0) return sql;
+  return [...rest.slice(0, at), ...creates, ...rest.slice(at)].join("\n");
 }
 
 async function copyD1() {
@@ -482,7 +500,8 @@ async function copyD1() {
     const file = join(STATE_DIR, `${db.name}.sql`);
     console.log(`${db.name}:`);
     wrangler(from, db.dir, ["d1", "export", db.name, "--remote", "--env", "production", "--output", file]);
-    await writeFile(file, tablesFirst(await readFile(file, "utf8")));
+    // A dry run exports nothing, so there is no file to reorder.
+    if (!dryRun) await writeFile(file, tablesFirst(await readFile(file, "utf8")));
     // wrangler.migrate.toml has the new database under the same name.
     wrangler(to, db.dir, ["d1", "execute", db.name, "--remote", "--env", "production", "--config", MIGRATE_CONFIG, "--file", file, "--yes"]);
   }
