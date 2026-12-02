@@ -122,6 +122,8 @@ enum Undo {
     SettingsEnv {
         file: PathBuf,
         key: String,
+        /// What the fix wrote: undo leaves the entry alone when it has changed since.
+        written: String,
         previous: Option<String>,
         created_env: bool,
         created_file: bool,
@@ -427,6 +429,7 @@ impl Env {
         Ok(Undo::SettingsEnv {
             file,
             key: SUBAGENT_MODEL_VAR.to_string(),
+            written: model.to_string(),
             previous,
             created_env,
             created_file,
@@ -584,6 +587,7 @@ impl Env {
             Undo::SettingsEnv {
                 file,
                 key,
+                written,
                 previous,
                 created_env,
                 created_file,
@@ -596,6 +600,9 @@ impl Env {
                         return Ok(false);
                     };
                     if let Some(env) = root.get_mut("env").and_then(Value::as_object_mut) {
+                        if env.get(key).and_then(Value::as_str) != Some(written.as_str()) {
+                            bail!("{key} has changed since: edit {} by hand", file.display());
+                        }
                         match previous {
                             Some(val) => {
                                 env.insert(key.clone(), Value::String(val.clone()));
@@ -1512,5 +1519,29 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
         assert_eq!(doc["model"], "opus");
         assert_eq!(doc["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], "opus");
+    }
+
+    #[test]
+    fn subagent_model_undo_leaves_a_changed_value_alone() {
+        let f = Fixture::new("subagent-model-conflict");
+        let env = f.env();
+        let settings = f.home.join(".claude/settings.json");
+        let fix = Fix::SubagentModel {
+            model: "sonnet".into(),
+        };
+        let rec = env.apply(&fix, &f.repo, Reach::Everywhere, &[]).unwrap();
+        let edited = "{\"env\": {\"CLAUDE_CODE_SUBAGENT_MODEL\": \"haiku\"}}\n";
+        std::fs::write(&settings, edited).unwrap();
+        let err = env.undo(&rec.id).unwrap_err().to_string();
+        assert!(err.contains("has changed"), "{err}");
+        assert_eq!(std::fs::read_to_string(&settings).unwrap(), edited);
+
+        // The record stays, so a later undo can still run once the value matches.
+        std::fs::write(
+            &settings,
+            "{\"env\": {\"CLAUDE_CODE_SUBAGENT_MODEL\": \"sonnet\"}}\n",
+        )
+        .unwrap();
+        env.undo(&rec.id).unwrap();
     }
 }
