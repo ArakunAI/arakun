@@ -7892,6 +7892,1150 @@
   "@cloudflare-share-no-terminal": {
     "description": "Cloudflare tab › share note: the terminal for sharing a port did not open."
   },
+  "cloudflare-view-page-overview": "Overview",
+  "@cloudflare-view-page-overview": {
+    "description": "Cloudflare tab › side menu: the page with the account's summary and its problems."
+  },
+  "cloudflare-view-page-logs": "Live logs",
+  "@cloudflare-view-page-logs": {
+    "description": "Cloudflare tab › side menu: the page that streams a Worker's logs; also the button on a Worker's row that opens it."
+  },
+  "cloudflare-view-page-containers": "Containers",
+  "@cloudflare-view-page-containers": {
+    "description": "Cloudflare tab › side menu: the page of Cloudflare Containers. Cloudflare's product name."
+  },
+  "cloudflare-view-page-security": "Security",
+  "@cloudflare-view-page-security": {
+    "description": "Cloudflare tab › side menu: the page of security insights and certificates."
+  },
+  "cloudflare-view-page-email": "Email",
+  "@cloudflare-view-page-email": {
+    "description": "Cloudflare tab › side menu: the page of Email Routing."
+  },
+  "cloudflare-view-page-domains": "Domains",
+  "@cloudflare-view-page-domains": {
+    "description": "Cloudflare tab › side menu: the page of the account's domains (zones); also that page's heading."
+  },
+  "cloudflare-view-page-tunnels": "Tunnels",
+  "@cloudflare-view-page-tunnels": {
+    "description": "Cloudflare tab › side menu: the page of Cloudflare Tunnels; also that page's heading. Tunnel is Cloudflare's product name."
+  },
+  "cloudflare-view-page-workers": "Workers & Pages",
+  "@cloudflare-view-page-workers": {
+    "description": "Cloudflare tab › side menu: the page of Workers and Pages projects. Workers and Pages are Cloudflare's product names."
+  },
+  "cloudflare-view-page-storage": "Storage & AI",
+  "@cloudflare-view-page-storage": {
+    "description": "Cloudflare tab › side menu: the page of R2, D1, KV, Queues, Workflows and AI Gateway."
+  },
+  "cloudflare-view-page-activity": "Activity",
+  "@cloudflare-view-page-activity": {
+    "description": "Cloudflare tab › side menu: the page of alerts sent and the audit log."
+  },
+  "cloudflare-view-page-tools": "Tools",
+  "@cloudflare-view-page-tools": {
+    "description": "Cloudflare tab › side menu: the page with read access, the MCP server and sharing a local server."
+  },
+  "cloudflare-view-new-problems": "{count, plural, one {Cloudflare: # new problem} other {Cloudflare: # new problems}}",
+  "@cloudflare-view-new-problems": {
+    "description": "Cloudflare tab › notification title when several problems show at once; the body lists the first three. {count} is how many."
+  },
+  "cloudflare-view-share-no-port": "Type the local port the server listens on, like 3000.",
+  "@cloudflare-view-share-no-port": {
+    "description": "Cloudflare tab › Tools › Share a local server: shown when the port field is empty or not a number."
+  },
+  "cloudflare-view-share-no-email": "Add at least one email (or *@domain) allowed to open it.",
+  "@cloudflare-view-share-no-email": {
+    "description": "Cloudflare tab › Tools › Share a local server: shown when no email was typed. Keep *@domain: it is what you type for a whole domain."
+  },
+  "cloudflare-view-ask-tip": "{article, select, an {Starts an {agent} session with what Arakun sees} other {Starts a {agent} session with what Arakun sees}}",
+  "@cloudflare-view-ask-tip": {
+    "description": "Cloudflare tab: the tooltip of the Investigate, Update and Health check buttons, which hand what the tab shows to a new agent session. {agent} is the agent's product name, such as Claude Code or OpenCode; {article} is \"an\" or \"a\", the English article before it. Other languages can ignore it."
+  },
+  "cloudflare-view-open": "Open in Cloudflare",
+  "@cloudflare-view-open": {
+    "description": "Cloudflare tab: the tooltip of the link icon on a row, which opens it in Cloudflare's dashboard."
+  },
+  "cloudflare-view-open-named": "Open {what} in Cloudflare",
+  "@cloudflare-view-open-named": {
+    "description": "Cloudflare tab: the screen reader name of the link icon on a row. {what} is the row's name, such as a domain or a Worker."
+  },
+  "cloudflare-view-investigate": "Investigate",
+  "@cloudflare-view-investigate": {
+    "description": "Cloudflare tab: a button on a problem, Tunnel, Pages project, Worker, Workflow or AI Gateway that starts an agent session to look into it."
+  },
+  "cloudflare-view-mcp-connected-body": "{name} sessions can search Cloudflare's docs and query this account (logs, DNS, Tunnels, Workers, analytics) through Cloudflare's MCP server. Writes ask for permission first: Cloudflare grants extra scopes only when a session needs them.",
+  "@cloudflare-view-mcp-connected-body": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card, once connected. {name} is the agent, such as Claude or Codex."
+  },
+  "cloudflare-view-mcp-body": "Lets {name} sessions search Cloudflare's docs and query this account through Cloudflare's MCP server. It starts read-only; when a session needs to change something, Cloudflare asks you to approve that one permission. Sessions can already read the account with the cf CLI without it.",
+  "@cloudflare-view-mcp-body": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card, before it is connected. {name} is the agent, such as Claude or Codex; cf is Cloudflare's command line tool."
+  },
+  "cloudflare-view-mcp-title": "Cloudflare MCP",
+  "@cloudflare-view-mcp-title": {
+    "description": "Cloudflare tab › Tools: the title of the card about Cloudflare's MCP server, for an agent without its own name in the title."
+  },
+  "cloudflare-view-mcp-title-for": "Cloudflare MCP for {agent}",
+  "@cloudflare-view-mcp-title-for": {
+    "description": "Cloudflare tab › Tools: the title of the card about Cloudflare's MCP server. {agent} is the agent's product name, such as Claude Code."
+  },
+  "cloudflare-view-mcp-connected": "Connected: Investigate uses it in {name}",
+  "@cloudflare-view-mcp-connected": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: shown when the MCP server is connected. Investigate is the button's name; {name} is the agent."
+  },
+  "cloudflare-view-mcp-how-claude": "Opens Claude Code: pick cloudflare in /mcp and approve in the browser.",
+  "@cloudflare-view-mcp-how-claude": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: what the connect button does for Claude Code. Keep cloudflare and /mcp: they are what you pick and type."
+  },
+  "cloudflare-view-mcp-how-terminal": "Opens a terminal; approve access when the browser asks.",
+  "@cloudflare-view-mcp-how-terminal": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: what the connect button does for other agents."
+  },
+  "cloudflare-view-mcp-connect": "Connect to {name}",
+  "@cloudflare-view-mcp-connect": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: the button that adds Cloudflare's MCP server to the agent. {name} is the agent."
+  },
+  "cloudflare-view-mcp-sign-in": "Sign in",
+  "@cloudflare-view-mcp-sign-in": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: the button that approves the MCP server's access in the browser."
+  },
+  "cloudflare-view-mcp-needs-approval": "Added to {name}; it still needs your approval. {how}",
+  "@cloudflare-view-mcp-needs-approval": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: the server is added but not approved. {name} is the agent; {how} is a sentence on what the button does."
+  },
+  "cloudflare-view-mcp-sign-in-again": "Sign in again",
+  "@cloudflare-view-mcp-sign-in-again": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: the button when the agent can't reach the MCP server."
+  },
+  "cloudflare-view-mcp-failing": "{name} can't reach it ({why}).",
+  "@cloudflare-view-mcp-failing": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: the agent can't reach the MCP server. {name} is the agent; {why} is what the agent reported, in its words."
+  },
+  "cloudflare-view-mcp-no-cli": "{name} isn't installed yet. Sign in to {name} in Settings to install it.",
+  "@cloudflare-view-mcp-no-cli": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: the agent's command line tool is missing. {name} is the agent."
+  },
+  "cloudflare-view-mcp-checking": "Checking with {name}…",
+  "@cloudflare-view-mcp-checking": {
+    "description": "Cloudflare tab › Tools › Cloudflare MCP card: shown while Arakun asks the agent whether the MCP server is connected. {name} is the agent."
+  },
+  "cloudflare-view-share-title": "Share a local server",
+  "@cloudflare-view-share-title": {
+    "description": "Cloudflare tab › Tools: the title of the card that shares a port on this machine through a Cloudflare Tunnel."
+  },
+  "cloudflare-view-share-body": "A temporary public link to a port on this machine. Only these emails can open it: they get a one-time code by email.",
+  "@cloudflare-view-share-body": {
+    "description": "Cloudflare tab › Tools › Share a local server: what the card does."
+  },
+  "cloudflare-view-share-port": "Port",
+  "@cloudflare-view-share-port": {
+    "description": "Cloudflare tab › Tools › Share a local server: the label of the port field."
+  },
+  "cloudflare-view-share-who": "Who can open it",
+  "@cloudflare-view-share-who": {
+    "description": "Cloudflare tab › Tools › Share a local server: the label of the field for the emails allowed to open the link."
+  },
+  "cloudflare-view-share": "Share",
+  "@cloudflare-view-share": {
+    "description": "Cloudflare tab › Tools › Share a local server: the button that starts sharing."
+  },
+  "cloudflare-view-share-no-cloudflared": "Install cloudflared to share (your package manager has it).",
+  "@cloudflare-view-share-no-cloudflared": {
+    "description": "Cloudflare tab › Tools › Share a local server: shown when cloudflared, Cloudflare's tunnel program, is missing. Keep the name cloudflared."
+  },
+  "cloudflare-view-no-domains": "No domains in this account.",
+  "@cloudflare-view-no-domains": {
+    "description": "Cloudflare tab › Domains: shown when the account has no domains."
+  },
+  "cloudflare-view-zone-ssl": "SSL {mode}",
+  "@cloudflare-view-zone-ssl": {
+    "description": "Cloudflare tab › Domains › a domain: a tag with its SSL mode. {mode} is Cloudflare's name for it, such as Full (strict)."
+  },
+  "cloudflare-view-zone-dev-mode": "dev mode",
+  "@cloudflare-view-zone-dev-mode": {
+    "description": "Cloudflare tab › Domains › a domain: a tag when Cloudflare's Development Mode is on, which turns caching off."
+  },
+  "cloudflare-view-zone-cert": "cert {days}d",
+  "@cloudflare-view-zone-cert": {
+    "description": "Cloudflare tab › Domains › a domain: a short tag with the days until its certificate expires. {days} is the number; d is short for days."
+  },
+  "cloudflare-view-zone-email": "{count, plural, one {email · # rule} other {email · # rules}}",
+  "@cloudflare-view-zone-email": {
+    "description": "Cloudflare tab › Domains › a domain: a tag when Email Routing is on. {count} is how many routing rules."
+  },
+  "cloudflare-view-investigate-5xx": "Investigate 5xx",
+  "@cloudflare-view-investigate-5xx": {
+    "description": "Cloudflare tab › Domains › a domain: the button that starts an agent session about its server errors. 5xx is the class of HTTP status codes; keep it."
+  },
+  "cloudflare-view-hide-traffic": "Hide traffic",
+  "@cloudflare-view-hide-traffic": {
+    "description": "Cloudflare tab › Domains › a domain: the button that hides its traffic chart."
+  },
+  "cloudflare-view-traffic": "Traffic",
+  "@cloudflare-view-traffic": {
+    "description": "Cloudflare tab › Domains › a domain: the button that shows its traffic chart."
+  },
+  "cloudflare-view-security-events": "Security events",
+  "@cloudflare-view-security-events": {
+    "description": "Cloudflare tab › Domains › a domain: the button that opens its security events in Cloudflare's dashboard."
+  },
+  "cloudflare-view-requests-7d": "Requests · 7d",
+  "@cloudflare-view-requests-7d": {
+    "description": "Cloudflare tab › Domains › a domain: the label under the requests of the last 7 days. 7d is short for 7 days."
+  },
+  "cloudflare-view-visitors": "Visitors / day",
+  "@cloudflare-view-visitors": {
+    "description": "Cloudflare tab › Domains › a domain: the label under the unique visitors per day."
+  },
+  "cloudflare-view-from-cache": "From cache",
+  "@cloudflare-view-from-cache": {
+    "description": "Cloudflare tab › Domains › a domain: the label under the share of requests Cloudflare served from its cache."
+  },
+  "cloudflare-view-threats": "Threats",
+  "@cloudflare-view-threats": {
+    "description": "Cloudflare tab › Domains › a domain: the label under the number of threats Cloudflare blocked."
+  },
+  "cloudflare-view-data": "Data",
+  "@cloudflare-view-data": {
+    "description": "Cloudflare tab › Domains › a domain: the label under the data served, such as 1.2 GB."
+  },
+  "cloudflare-view-responses-24h": "{count} responses · 24h",
+  "@cloudflare-view-responses-24h": {
+    "description": "Cloudflare tab › Domains › a domain: above the bar of responses by status class. {count} is a short number such as 1.2k; 24h is short for 24 hours."
+  },
+  "cloudflare-view-most-5xx": "Most 5xx · 24h",
+  "@cloudflare-view-most-5xx": {
+    "description": "Cloudflare tab › Domains › a domain: the heading of the paths with the most server errors in the last 24 hours."
+  },
+  "cloudflare-view-zone-mostly": "Mostly {code}: {meaning}",
+  "@cloudflare-view-zone-mostly": {
+    "description": "Cloudflare tab › Domains › a domain: the most common server error. {code} is the HTTP status code; {meaning} says what it means."
+  },
+  "cloudflare-view-zone-workers": "Workers: {workers}",
+  "@cloudflare-view-zone-workers": {
+    "description": "Cloudflare tab › Domains › a domain: the Workers that run on it. {workers} is a list of their names."
+  },
+  "cloudflare-view-always-https-on": "Always HTTPS on",
+  "@cloudflare-view-always-https-on": {
+    "description": "Cloudflare tab › Domains › a domain's settings line: Cloudflare's Always Use HTTPS setting is on."
+  },
+  "cloudflare-view-always-https-off": "Always HTTPS off",
+  "@cloudflare-view-always-https-off": {
+    "description": "Cloudflare tab › Domains › a domain's settings line: Cloudflare's Always Use HTTPS setting is off."
+  },
+  "cloudflare-view-min-tls": "min TLS {version}",
+  "@cloudflare-view-min-tls": {
+    "description": "Cloudflare tab › Domains › a domain's settings line: the oldest TLS version it accepts. {version} is a number such as 1.2."
+  },
+  "cloudflare-view-renews": "renews {date}",
+  "@cloudflare-view-renews": {
+    "description": "Cloudflare tab › Domains › a domain's settings line: when its registration renews. {date} is a date."
+  },
+  "cloudflare-view-expires-no-renew": "expires {date} (no auto-renew)",
+  "@cloudflare-view-expires-no-renew": {
+    "description": "Cloudflare tab › Domains › a domain's settings line: when its registration ends, with auto-renew off. {date} is a date."
+  },
+  "cloudflare-view-hide-records": "Hide records",
+  "@cloudflare-view-hide-records": {
+    "description": "Cloudflare tab › Domains › a domain: the button that hides its DNS records."
+  },
+  "cloudflare-view-dns-records": "DNS records · {count}",
+  "@cloudflare-view-dns-records": {
+    "description": "Cloudflare tab › Domains › a domain: the button that shows its DNS records. {count} is how many."
+  },
+  "cloudflare-view-settings-unavailable": "DNS and SSL settings unavailable",
+  "@cloudflare-view-settings-unavailable": {
+    "description": "Cloudflare tab › Domains › a domain's settings line: the settings could not be read."
+  },
+  "cloudflare-view-check-dns": "Check DNS",
+  "@cloudflare-view-check-dns": {
+    "description": "Cloudflare tab › Domains › a domain: the button that starts an agent session to check its DNS records."
+  },
+  "cloudflare-view-cloudflared-missing": "cloudflared isn't installed on this machine",
+  "@cloudflare-view-cloudflared-missing": {
+    "description": "Cloudflare tab › Tunnels: the first row, when cloudflared, Cloudflare's tunnel program, is missing. Keep the name cloudflared."
+  },
+  "cloudflare-view-cloudflared-here": "cloudflared {version} on this machine",
+  "@cloudflare-view-cloudflared-here": {
+    "description": "Cloudflare tab › Tunnels: the first row, with the version of cloudflared installed here. Keep the name cloudflared."
+  },
+  "cloudflare-view-latest-unknown": "Couldn't read the latest release",
+  "@cloudflare-view-latest-unknown": {
+    "description": "Cloudflare tab › Tunnels: under the cloudflared row, when its latest version could not be read."
+  },
+  "cloudflare-view-latest": "Latest release: {version}",
+  "@cloudflare-view-latest": {
+    "description": "Cloudflare tab › Tunnels: under the cloudflared row. {version} is the newest cloudflared version."
+  },
+  "cloudflare-view-outdated": "outdated",
+  "@cloudflare-view-outdated": {
+    "description": "Cloudflare tab › Tunnels: a tag when cloudflared on this machine is older than the latest release."
+  },
+  "cloudflare-view-update": "Update",
+  "@cloudflare-view-update": {
+    "description": "Cloudflare tab › Tunnels: the button that starts an agent session to update cloudflared."
+  },
+  "cloudflare-view-up-to-date": "up to date",
+  "@cloudflare-view-up-to-date": {
+    "description": "Cloudflare tab › Tunnels: a tag when cloudflared on this machine is the latest release."
+  },
+  "cloudflare-view-tunnels-denied": "This sign-in can't read Tunnels yet. Grant read access in Tools.",
+  "@cloudflare-view-tunnels-denied": {
+    "description": "Cloudflare tab › Tunnels: the sign-in has no permission to list Tunnels. Tools is the page's name."
+  },
+  "cloudflare-view-open-dashboard": "Open in dashboard",
+  "@cloudflare-view-open-dashboard": {
+    "description": "Cloudflare tab › Tunnels and Activity › Audit log: the button that opens the page in Cloudflare's dashboard."
+  },
+  "cloudflare-view-tunnels-count": "{count} · {up} up",
+  "@cloudflare-view-tunnels-count": {
+    "description": "Cloudflare tab › Tunnels: beside the heading. {count} is how many Tunnels; {up} how many are connected."
+  },
+  "cloudflare-view-no-tunnels": "No Tunnel is running or routed to.",
+  "@cloudflare-view-no-tunnels": {
+    "description": "Cloudflare tab › Tunnels: shown when no Tunnel is connected or has a DNS record."
+  },
+  "cloudflare-view-unused": "Unused",
+  "@cloudflare-view-unused": {
+    "description": "Cloudflare tab › Tunnels: the heading of the Tunnels that are down with no DNS record pointing at them."
+  },
+  "cloudflare-view-last-connected": "last connected {ago}",
+  "@cloudflare-view-last-connected": {
+    "description": "Cloudflare tab › Tunnels › Unused: when the Tunnel last had a connector. {ago} is a time such as 3d ago."
+  },
+  "cloudflare-view-never-connected": "never connected",
+  "@cloudflare-view-never-connected": {
+    "description": "Cloudflare tab › Tunnels › Unused: the Tunnel never had a connector."
+  },
+  "cloudflare-view-tunnel-unrouted": "{status} · no DNS record routes to it",
+  "@cloudflare-view-tunnel-unrouted": {
+    "description": "Cloudflare tab › Tunnels › Unused: under the Tunnel's name. {status} is its status as Cloudflare names it, such as down."
+  },
+  "cloudflare-view-unused-note": "Down and nothing routes to them: safe to delete from the dashboard when you no longer need them.",
+  "@cloudflare-view-unused-note": {
+    "description": "Cloudflare tab › Tunnels › Unused: under the list."
+  },
+  "cloudflare-view-tunnel-remote-config": "dashboard config",
+  "@cloudflare-view-tunnel-remote-config": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel: a tag when its settings live in Cloudflare's dashboard."
+  },
+  "cloudflare-view-tunnel-local-config": "local config",
+  "@cloudflare-view-tunnel-local-config": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel: a tag when its settings live in a file on the machine that runs it."
+  },
+  "cloudflare-view-tunnel-no-record": "No DNS record routes to it",
+  "@cloudflare-view-tunnel-no-record": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel: in place of its hostnames when it has none."
+  },
+  "cloudflare-view-tunnel-connector-left": "No connector: the last one left {ago}",
+  "@cloudflare-view-tunnel-connector-left": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel: nothing runs it now. {ago} is a time such as 3d ago."
+  },
+  "cloudflare-view-tunnel-never-run": "No connector has ever run it",
+  "@cloudflare-view-tunnel-never-run": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel: nothing has ever run it."
+  },
+  "cloudflare-view-update-to": "update to {version}",
+  "@cloudflare-view-update-to": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel's connector: it runs an old cloudflared. {version} is the latest one."
+  },
+  "cloudflare-view-connector-up": "up {time}",
+  "@cloudflare-view-connector-up": {
+    "description": "Cloudflare tab › Tunnels › a Tunnel's connector: how long it has been connected. {time} is a span such as 3d."
+  },
+  "cloudflare-view-workers": "Workers",
+  "@cloudflare-view-workers": {
+    "description": "Cloudflare tab › Workers & Pages: the heading of the Workers. Workers is Cloudflare's product name."
+  },
+  "cloudflare-view-workers-count": "{count} · {active} active · {requests} requests in 24h",
+  "@cloudflare-view-workers-count": {
+    "description": "Cloudflare tab › Workers & Pages: beside the Workers heading. {count} is how many Workers, {active} how many had requests, {requests} a short number such as 1.2k."
+  },
+  "cloudflare-view-no-workers": "No Workers in this account.",
+  "@cloudflare-view-no-workers": {
+    "description": "Cloudflare tab › Workers & Pages: shown when the account has no Workers."
+  },
+  "cloudflare-view-pages": "Pages",
+  "@cloudflare-view-pages": {
+    "description": "Cloudflare tab › Workers & Pages: the heading of the Pages projects. Pages is Cloudflare's product name."
+  },
+  "cloudflare-view-no-pages": "No Pages projects.",
+  "@cloudflare-view-no-pages": {
+    "description": "Cloudflare tab › Workers & Pages: shown when the account has no Pages projects."
+  },
+  "cloudflare-view-never-deployed": "never deployed",
+  "@cloudflare-view-never-deployed": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: it has no deployment."
+  },
+  "cloudflare-view-worker-by": "by {who}",
+  "@cloudflare-view-worker-by": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: who deployed it last. {who} is a name, partly hidden."
+  },
+  "cloudflare-view-worker-cron": "cron {crons}",
+  "@cloudflare-view-worker-cron": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: its schedules. {crons} is a list of cron expressions; cron is the scheduler's name."
+  },
+  "cloudflare-view-worker-errors": "{n, plural, one {{count} error} other {{count} errors}}",
+  "@cloudflare-view-worker-errors": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: a tag with its errors in 24 hours. {count} is a short number such as 1.2k; {n} picks the plural."
+  },
+  "cloudflare-view-from-bots": "from bots",
+  "@cloudflare-view-from-bots": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: a tag when its errors come from bots probing for files."
+  },
+  "cloudflare-view-idle": "idle",
+  "@cloudflare-view-idle": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: a tag when it had no requests in 24 hours."
+  },
+  "cloudflare-view-health-check": "Health check",
+  "@cloudflare-view-health-check": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker without errors: the button that starts an agent session to check it."
+  },
+  "cloudflare-view-worker-project": "Its project on this machine: open it",
+  "@cloudflare-view-worker-project": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: the tooltip of the button with the name of its project folder."
+  },
+  "cloudflare-view-requests-24h": "Requests · 24h",
+  "@cloudflare-view-requests-24h": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: the label under its requests of the last 24 hours."
+  },
+  "cloudflare-view-error-rate": "Error rate",
+  "@cloudflare-view-error-rate": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: the label under its share of failed requests."
+  },
+  "cloudflare-view-cpu-median": "CPU median",
+  "@cloudflare-view-cpu-median": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: the label under its median CPU time per request."
+  },
+  "cloudflare-view-cpu-p99": "CPU p99",
+  "@cloudflare-view-cpu-p99": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: the label under its 99th percentile CPU time per request."
+  },
+  "cloudflare-view-subrequests": "Subrequests",
+  "@cloudflare-view-subrequests": {
+    "description": "Cloudflare tab › Workers & Pages › a Worker: the label under the requests it made to other services."
+  },
+  "cloudflare-view-r2-stored": "R2 stored",
+  "@cloudflare-view-r2-stored": {
+    "description": "Cloudflare tab › Storage & AI: the label of the data stored in R2, Cloudflare's object storage."
+  },
+  "cloudflare-view-analytics-unavailable": "analytics unavailable right now",
+  "@cloudflare-view-analytics-unavailable": {
+    "description": "Cloudflare tab › Storage & AI: under a number Cloudflare's analytics could not give this time."
+  },
+  "cloudflare-view-r2-monthly": "≈ ${cost}/month at Standard rates",
+  "@cloudflare-view-r2-monthly": {
+    "description": "Cloudflare tab › Storage & AI › R2 stored: what the storage costs a month. {cost} is a whole number of US dollars; Standard is R2's storage class."
+  },
+  "cloudflare-view-r2-free": "within the free 10 GB",
+  "@cloudflare-view-r2-free": {
+    "description": "Cloudflare tab › Storage & AI › R2 stored: the storage costs nothing."
+  },
+  "cloudflare-view-r2-objects": "R2 objects",
+  "@cloudflare-view-r2-objects": {
+    "description": "Cloudflare tab › Storage & AI: the label of the number of files stored in R2."
+  },
+  "cloudflare-view-in-buckets": "{count, plural, one {in # bucket} other {in # buckets}}",
+  "@cloudflare-view-in-buckets": {
+    "description": "Cloudflare tab › Storage & AI › R2 objects: how many buckets hold them. A bucket is R2's folder."
+  },
+  "cloudflare-view-d1-queries": "D1 queries · 7d",
+  "@cloudflare-view-d1-queries": {
+    "description": "Cloudflare tab › Storage & AI: the label of the D1 queries of the last 7 days. D1 is Cloudflare's database."
+  },
+  "cloudflare-view-databases": "{count, plural, one {# database} other {# databases}}",
+  "@cloudflare-view-databases": {
+    "description": "Cloudflare tab › Storage & AI › D1 queries: how many databases."
+  },
+  "cloudflare-view-gateway-requests": "AI Gateway requests",
+  "@cloudflare-view-gateway-requests": {
+    "description": "Cloudflare tab › Storage & AI: the label of the requests AI Gateway logged. AI Gateway is Cloudflare's product name."
+  },
+  "cloudflare-view-logged-by-gateways": "{count, plural, one {logged by # gateway} other {logged by # gateways}}",
+  "@cloudflare-view-logged-by-gateways": {
+    "description": "Cloudflare tab › Storage & AI › AI Gateway requests: how many gateways logged them."
+  },
+  "cloudflare-view-r2-buckets": "R2 buckets",
+  "@cloudflare-view-r2-buckets": {
+    "description": "Cloudflare tab › Storage & AI: the heading of the R2 buckets."
+  },
+  "cloudflare-view-no-r2": "No R2 buckets.",
+  "@cloudflare-view-no-r2": {
+    "description": "Cloudflare tab › Storage & AI: shown when the account has no R2 buckets."
+  },
+  "cloudflare-view-objects": "{n, plural, one {{count} object} other {{count} objects}}",
+  "@cloudflare-view-objects": {
+    "description": "Cloudflare tab › Storage & AI › an R2 bucket: how many files it holds. {count} is a short number such as 1.2k; {n} picks the plural."
+  },
+  "cloudflare-view-reads-writes": "{reads} reads, {writes} writes in 24h",
+  "@cloudflare-view-reads-writes": {
+    "description": "Cloudflare tab › Storage & AI › an R2 bucket: its reads and writes in 24 hours, as short numbers such as 1.2k."
+  },
+  "cloudflare-view-created": "created {ago}",
+  "@cloudflare-view-created": {
+    "description": "Cloudflare tab › Storage & AI › an R2 bucket or a Queue: when it was made. {ago} is a time such as 3d ago."
+  },
+  "cloudflare-view-used-by": "used by {names}",
+  "@cloudflare-view-used-by": {
+    "description": "Cloudflare tab › Storage & AI › an R2 bucket or a D1 database: the Workers that use it. {names} is a list."
+  },
+  "cloudflare-view-d1-databases": "D1 databases",
+  "@cloudflare-view-d1-databases": {
+    "description": "Cloudflare tab › Storage & AI: the heading of the D1 databases."
+  },
+  "cloudflare-view-no-d1": "No D1 databases.",
+  "@cloudflare-view-no-d1": {
+    "description": "Cloudflare tab › Storage & AI: shown when the account has no D1 databases."
+  },
+  "cloudflare-view-reads-7d": "Reads · 7d",
+  "@cloudflare-view-reads-7d": {
+    "description": "Cloudflare tab › Storage & AI › a D1 database: the label under its reads of the last 7 days."
+  },
+  "cloudflare-view-writes-7d": "Writes · 7d",
+  "@cloudflare-view-writes-7d": {
+    "description": "Cloudflare tab › Storage & AI › a D1 database: the label under its writes of the last 7 days."
+  },
+  "cloudflare-view-rows-read": "Rows read",
+  "@cloudflare-view-rows-read": {
+    "description": "Cloudflare tab › Storage & AI › a D1 database: the label under the rows its queries read."
+  },
+  "cloudflare-view-rows-written": "Rows written",
+  "@cloudflare-view-rows-written": {
+    "description": "Cloudflare tab › Storage & AI › a D1 database: the label under the rows its queries wrote."
+  },
+  "cloudflare-view-size": "Size",
+  "@cloudflare-view-size": {
+    "description": "Cloudflare tab › Storage & AI › a D1 database: the label under its size."
+  },
+  "cloudflare-view-tables": "Tables",
+  "@cloudflare-view-tables": {
+    "description": "Cloudflare tab › Storage & AI › a D1 database: the label under its number of tables."
+  },
+  "cloudflare-view-queues": "Queues",
+  "@cloudflare-view-queues": {
+    "description": "Cloudflare tab › Storage & AI: the heading of the Queues. Queues is Cloudflare's product name."
+  },
+  "cloudflare-view-no-queues": "No Queues.",
+  "@cloudflare-view-no-queues": {
+    "description": "Cloudflare tab › Storage & AI: shown when the account has no Queues."
+  },
+  "cloudflare-view-no-producer": "no producer",
+  "@cloudflare-view-no-producer": {
+    "description": "Cloudflare tab › Storage & AI › a Queue: in \"producers → consumers\" when no Worker sends to it."
+  },
+  "cloudflare-view-no-consumer": "no consumer",
+  "@cloudflare-view-no-consumer": {
+    "description": "Cloudflare tab › Storage & AI › a Queue: in \"producers → consumers\" when no Worker reads it."
+  },
+  "cloudflare-view-paused": "paused",
+  "@cloudflare-view-paused": {
+    "description": "Cloudflare tab › Storage & AI › a Queue: its delivery is paused."
+  },
+  "cloudflare-view-workflows": "Workflows",
+  "@cloudflare-view-workflows": {
+    "description": "Cloudflare tab › Storage & AI: the heading of the Workflows. Workflows is Cloudflare's product name."
+  },
+  "cloudflare-view-no-workflows": "No Workflows.",
+  "@cloudflare-view-no-workflows": {
+    "description": "Cloudflare tab › Storage & AI: shown when the account has no Workflows."
+  },
+  "cloudflare-view-workflow-last-run": "Worker {worker} · last run {ago}",
+  "@cloudflare-view-workflow-last-run": {
+    "description": "Cloudflare tab › Storage & AI › a Workflow: the Worker it runs in and when it last ran. {ago} is a time such as 3d ago."
+  },
+  "cloudflare-view-workflow-worker": "Worker {worker}",
+  "@cloudflare-view-workflow-worker": {
+    "description": "Cloudflare tab › Storage & AI › a Workflow: the Worker it runs in."
+  },
+  "cloudflare-view-runs-running": "{n, plural, one {{count} running} other {{count} running}}",
+  "@cloudflare-view-runs-running": {
+    "description": "Cloudflare tab › Storage & AI › a Workflow: a tag with its runs under way. {count} is a short number; {n} picks the plural."
+  },
+  "cloudflare-view-runs-queued": "{n, plural, one {{count} queued} other {{count} queued}}",
+  "@cloudflare-view-runs-queued": {
+    "description": "Cloudflare tab › Storage & AI › a Workflow: a tag with its runs waiting to start. {count} is a short number; {n} picks the plural."
+  },
+  "cloudflare-view-runs-errored": "{n, plural, one {{count} errored} other {{count} errored}}",
+  "@cloudflare-view-runs-errored": {
+    "description": "Cloudflare tab › Storage & AI › a Workflow: a tag with its runs that failed. {count} is a short number; {n} picks the plural."
+  },
+  "cloudflare-view-runs-complete": "{n, plural, one {{count} complete} other {{count} complete}}",
+  "@cloudflare-view-runs-complete": {
+    "description": "Cloudflare tab › Storage & AI › a Workflow: a tag with its runs that finished. {count} is a short number; {n} picks the plural."
+  },
+  "cloudflare-view-ai-gateway": "AI Gateway",
+  "@cloudflare-view-ai-gateway": {
+    "description": "Cloudflare tab › Storage & AI: the heading of the AI Gateways. Cloudflare's product name."
+  },
+  "cloudflare-view-no-gateways": "No AI Gateways.",
+  "@cloudflare-view-no-gateways": {
+    "description": "Cloudflare tab › Storage & AI: shown when the account has no AI Gateways."
+  },
+  "cloudflare-view-logged": "{count} logged",
+  "@cloudflare-view-logged": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway: a tag with the requests it logged. {count} is a short number such as 1.2k."
+  },
+  "cloudflare-view-gateway-failed": "{total, plural, one {{failed} of last # failed} other {{failed} of last # failed}}",
+  "@cloudflare-view-gateway-failed": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway: a tag with the recent requests that failed. {failed} is how many failed, {total} how many were read."
+  },
+  "cloudflare-view-no-requests": "No requests yet.",
+  "@cloudflare-view-no-requests": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway: it has logged no requests."
+  },
+  "cloudflare-view-last-requests-cost": "{count, plural, one {Last request cost {cost}} other {Last # requests cost {cost}}}",
+  "@cloudflare-view-last-requests-cost": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway: above its recent requests, with what they cost. {cost} is an amount in US dollars such as $0.42."
+  },
+  "cloudflare-view-last-requests": "{count, plural, one {Last request} other {Last # requests}}",
+  "@cloudflare-view-last-requests": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway: above its recent requests."
+  },
+  "cloudflare-view-tokens": "{input} → {output} tokens",
+  "@cloudflare-view-tokens": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway request: the tokens in and out, as short numbers."
+  },
+  "cloudflare-view-gateway-call-cached": "{provider} · {model} · cached",
+  "@cloudflare-view-gateway-call-cached": {
+    "description": "Cloudflare tab › Storage & AI › an AI Gateway request: the provider and model as Cloudflare names them, answered from AI Gateway's cache."
+  },
+  "cloudflare-view-kv": "KV namespaces",
+  "@cloudflare-view-kv": {
+    "description": "Cloudflare tab › Storage & AI: the heading of the KV namespaces. KV is Cloudflare's key-value store."
+  },
+  "cloudflare-view-no-kv": "No KV namespaces.",
+  "@cloudflare-view-no-kv": {
+    "description": "Cloudflare tab › Storage & AI: shown when the account has no KV namespaces."
+  },
+  "cloudflare-view-bound-by": "bound by {names}",
+  "@cloudflare-view-bound-by": {
+    "description": "Cloudflare tab › Storage & AI › a KV namespace: the Workers bound to it. {names} is a list."
+  },
+  "cloudflare-view-alerts": "Alerts · 30 days",
+  "@cloudflare-view-alerts": {
+    "description": "Cloudflare tab › Activity: the heading of the notifications Cloudflare sent in the last 30 days."
+  },
+  "cloudflare-view-no-alerts": "No alerts sent.",
+  "@cloudflare-view-no-alerts": {
+    "description": "Cloudflare tab › Activity: shown when Cloudflare sent no alerts (its notifications)."
+  },
+  "cloudflare-view-audit-log": "Audit log",
+  "@cloudflare-view-audit-log": {
+    "description": "Cloudflare tab › Activity: the heading of the account's recent changes."
+  },
+  "cloudflare-view-no-audit": "Nothing changed recently.",
+  "@cloudflare-view-no-audit": {
+    "description": "Cloudflare tab › Activity › Audit log: shown when it is empty."
+  },
+  "cloudflare-view-grant": "Grant read access",
+  "@cloudflare-view-grant": {
+    "description": "Cloudflare tab: the button that asks Cloudflare for every read permission the tab uses; opens a terminal."
+  },
+  "cloudflare-view-access-title": "What this tab and agent sessions can read",
+  "@cloudflare-view-access-title": {
+    "description": "Cloudflare tab › Tools: the title of the card about read access."
+  },
+  "cloudflare-view-access-body-default": "Arakun reads the account with the cf CLI's sign-in (default profile). Agent sessions use the same sign-in from any project: they can run cf to read DNS, Tunnels, Workers, logs and settings. Granting read access asks Cloudflare once for every read permission this tab uses; writes stay limited to what you approved before.",
+  "@cloudflare-view-access-body-default": {
+    "description": "Cloudflare tab › Tools › read access card, with cf's default profile. cf is Cloudflare's command line tool; keep the name."
+  },
+  "cloudflare-view-access-body": "Arakun reads the account with the cf CLI's sign-in (profile {profile}). Agent sessions use the same sign-in from any project: they can run cf to read DNS, Tunnels, Workers, logs and settings. Granting read access asks Cloudflare once for every read permission this tab uses; writes stay limited to what you approved before.",
+  "@cloudflare-view-access-body": {
+    "description": "Cloudflare tab › Tools › read access card, with a named cf profile. {profile} is its name, partly hidden; cf is Cloudflare's command line tool."
+  },
+  "cloudflare-view-grant-hint": "Opens a terminal; approve in the browser, then refresh.",
+  "@cloudflare-view-grant-hint": {
+    "description": "Cloudflare tab › Tools › read access card: what Grant read access does."
+  },
+  "cloudflare-view-no-cli": "Cloudflare's cf CLI isn't installed.",
+  "@cloudflare-view-no-cli": {
+    "description": "Cloudflare tab: shown in place of the account when cf, Cloudflare's command line tool, is missing."
+  },
+  "cloudflare-view-no-cli-body": "Arakun reads your account through its sign-in (read-only).",
+  "@cloudflare-view-no-cli-body": {
+    "description": "Cloudflare tab: under \"Cloudflare's cf CLI isn't installed.\""
+  },
+  "cloudflare-view-install-cf": "Install cf and sign in",
+  "@cloudflare-view-install-cf": {
+    "description": "Cloudflare tab: the button that installs cf and signs in; opens a terminal."
+  },
+  "cloudflare-view-signed-out": "Sign in to Cloudflare to see your account here.",
+  "@cloudflare-view-signed-out": {
+    "description": "Cloudflare tab: shown in place of the account when cf is not signed in."
+  },
+  "cloudflare-view-cf-says": "cf says: {why}",
+  "@cloudflare-view-cf-says": {
+    "description": "Cloudflare tab: under \"Sign in to Cloudflare…\". {why} is cf's message, in English."
+  },
+  "cloudflare-view-sign-in-cf": "Sign in with cf",
+  "@cloudflare-view-sign-in-cf": {
+    "description": "Cloudflare tab: the button that signs in with cf; opens a terminal."
+  },
+  "cloudflare-view-failed": "Couldn't read your Cloudflare account.",
+  "@cloudflare-view-failed": {
+    "description": "Cloudflare tab: shown in place of the account when reading it failed; the error follows."
+  },
+  "cloudflare-view-try-again": "Try again",
+  "@cloudflare-view-try-again": {
+    "description": "Cloudflare tab: the button that reads the account again after it failed."
+  },
+  "cloudflare-view-loading": "Reading your Cloudflare account…",
+  "@cloudflare-view-loading": {
+    "description": "Cloudflare tab: shown while the account loads the first time."
+  },
+  "cloudflare-view-alert-title": "Cloudflare: {title}",
+  "@cloudflare-view-alert-title": {
+    "description": "Cloudflare tab › notification title for a new problem. {title} is the problem."
+  },
+  "cloudflare-view-cert-expiring": "{days, plural, one {Cloudflare: the certificate for {host} expires in # day} other {Cloudflare: the certificate for {host} expires in # days}}",
+  "@cloudflare-view-cert-expiring": {
+    "description": "Cloudflare tab › notification title when a certificate expires within two weeks. {host} is the hostname."
+  },
+  "cloudflare-view-cert-expiring-body": "Cloudflare renews it by itself unless validation fails; check the domain's SSL page.",
+  "@cloudflare-view-cert-expiring-body": {
+    "description": "Cloudflare tab › notification body under the expiring certificate's title."
+  },
+  "cloudflare-view-insight-title": "Cloudflare Security: {title}",
+  "@cloudflare-view-insight-title": {
+    "description": "Cloudflare tab › notification title for a new security insight. {title} is the insight, in Cloudflare's words."
+  },
+  "cloudflare-view-insight-body": "{subject} · {severity} severity",
+  "@cloudflare-view-insight-body": {
+    "description": "Cloudflare tab › notification body for a security insight. {subject} is what it is about; {severity} is Cloudflare's level, such as critical."
+  },
+  "cloudflare-view-record-tunnel": "Tunnel {name} · {status}",
+  "@cloudflare-view-record-tunnel": {
+    "description": "Cloudflare tab › Domains › a DNS record that routes to a Tunnel. {name} is the Tunnel; {status} its status as Cloudflare names it."
+  },
+  "cloudflare-view-record-deleted-tunnel": "deleted Tunnel",
+  "@cloudflare-view-record-deleted-tunnel": {
+    "description": "Cloudflare tab › Domains › a DNS record: a tag when it routes to a Tunnel that no longer exists."
+  },
+  "cloudflare-view-record-tunnel-unknown": "Tunnel",
+  "@cloudflare-view-record-tunnel-unknown": {
+    "description": "Cloudflare tab › Domains › a DNS record: a tag when it routes to a Tunnel the sign-in can't read."
+  },
+  "cloudflare-view-record-origin-visible": "origin IP visible (not proxied)",
+  "@cloudflare-view-record-origin-visible": {
+    "description": "Cloudflare tab › Domains › a DNS record: a tag when it shows the server's address because Cloudflare's proxy is off."
+  },
+  "cloudflare-view-record-proxied": "proxied",
+  "@cloudflare-view-record-proxied": {
+    "description": "Cloudflare tab › Domains › a DNS record: a tag when it goes through Cloudflare's proxy."
+  },
+  "cloudflare-view-deployed": "deployed {ago}",
+  "@cloudflare-view-deployed": {
+    "description": "Cloudflare tab › Workers & Pages: when a Worker or Pages project was last deployed. {ago} is a time such as 3d ago."
+  },
+  "cloudflare-view-deployed-from": "deployed {ago} from {from}",
+  "@cloudflare-view-deployed-from": {
+    "description": "Cloudflare tab › Workers & Pages: when a Worker or Pages project was last deployed, and from where. {ago} is a time such as 3d ago; {from} is a branch or a tool such as wrangler."
+  },
+  "cloudflare-view-rate-limited": "{parts} paused by Cloudflare's rate limit; reloading in about 5 minutes.",
+  "@cloudflare-view-rate-limited": {
+    "description": "Cloudflare tab: a quiet line at the top when Cloudflare's analytics limit was hit. {parts} is a list of what could not be read, such as Traffic."
+  },
+  "cloudflare-view-access-denied": "The sign-in can't read {parts} yet.",
+  "@cloudflare-view-access-denied": {
+    "description": "Cloudflare tab: a banner at the top beside Grant read access. {parts} is a list of what the sign-in has no permission for."
+  },
+  "cloudflare-view-load-failed": "Couldn't read {problem}",
+  "@cloudflare-view-load-failed": {
+    "description": "Cloudflare tab: a red line at the top for a part that failed to load. {problem} names the part and the error."
+  },
+  "cloudflare-overview-kind-workers": "Workers logging errors",
+  "@cloudflare-overview-kind-workers": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups several Workers with errors."
+  },
+  "cloudflare-overview-kind-zones": "Domains answering 5xx",
+  "@cloudflare-overview-kind-zones": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups domains answering server errors. 5xx is the HTTP status class; keep it."
+  },
+  "cloudflare-overview-kind-tunnels": "Tunnels down with live hostnames",
+  "@cloudflare-overview-kind-tunnels": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups Tunnels that are down while hostnames still route to them."
+  },
+  "cloudflare-overview-kind-dns": "DNS records that route nowhere",
+  "@cloudflare-overview-kind-dns": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups DNS records pointing at deleted Tunnels."
+  },
+  "cloudflare-overview-kind-ssl": "Weak SSL settings",
+  "@cloudflare-overview-kind-ssl": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups domains with weak SSL settings."
+  },
+  "cloudflare-overview-kind-registrations": "Domain registrations",
+  "@cloudflare-overview-kind-registrations": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups domain registrations about to expire."
+  },
+  "cloudflare-overview-kind-pages": "Pages deployments failing",
+  "@cloudflare-overview-kind-pages": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups Cloudflare Pages projects whose deploys fail. Pages is the product's name."
+  },
+  "cloudflare-overview-kind-gateways": "AI Gateway failures",
+  "@cloudflare-overview-kind-gateways": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups failing AI Gateways. AI Gateway is the product's name."
+  },
+  "cloudflare-overview-kind-workflows": "Workflows failing",
+  "@cloudflare-overview-kind-workflows": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups Workflows with errored runs. Workflows is the product's name."
+  },
+  "cloudflare-overview-kind-queues": "Queues",
+  "@cloudflare-overview-kind-queues": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card that groups paused Queues. Queues is the product's name."
+  },
+  "cloudflare-overview-kind-cloudflared": "cloudflared on this machine",
+  "@cloudflare-overview-kind-cloudflared": {
+    "description": "Cloudflare tab › Overview › Needs attention: the title of a card about the cloudflared program on this computer. cloudflared is a program's name; keep it lower case."
+  },
+  "cloudflare-overview-fixed": "Fixed ✓",
+  "@cloudflare-overview-fixed": {
+    "description": "Cloudflare tab › a fix's row: shown in place of the button once the fix was applied."
+  },
+  "cloudflare-overview-applying": "Applying…",
+  "@cloudflare-overview-applying": {
+    "description": "Cloudflare tab › a fix's row: shown while a fix is being applied."
+  },
+  "cloudflare-overview-fix-failed": "Cloudflare said: {error}",
+  "@cloudflare-overview-fix-failed": {
+    "description": "Cloudflare tab › a fix's confirmation: the fix failed. {error} is Cloudflare's own message, in English."
+  },
+  "cloudflare-overview-cancel": "Cancel",
+  "@cloudflare-overview-cancel": {
+    "description": "Cloudflare tab › a fix's confirmation: the button that closes it without a change."
+  },
+  "cloudflare-overview-apply": "Apply",
+  "@cloudflare-overview-apply": {
+    "description": "Cloudflare tab › a fix's confirmation: the button that makes the change."
+  },
+  "cloudflare-overview-updating": "Updating analytics",
+  "@cloudflare-overview-updating": {
+    "description": "Cloudflare tab › header: a small label with a spinner while traffic numbers are read again."
+  },
+  "cloudflare-overview-dashboard": "Dashboard",
+  "@cloudflare-overview-dashboard": {
+    "description": "Cloudflare tab › header: the button that opens Cloudflare's dashboard in the browser."
+  },
+  "cloudflare-overview-kpi-requests": "Requests · 24h",
+  "@cloudflare-overview-kpi-requests": {
+    "description": "Cloudflare tab › Overview: the label of the number card with all requests to the domains in the last 24 hours."
+  },
+  "cloudflare-overview-kpi-server-errors": "{share} server errors",
+  "@cloudflare-overview-kpi-server-errors": {
+    "description": "Cloudflare tab › Overview › Requests card: the line under the number. {share} is a percentage such as 0.3%."
+  },
+  "cloudflare-overview-kpi-domains": "{count, plural, one {# domain} other {# domains}}",
+  "@cloudflare-overview-kpi-domains": {
+    "description": "Cloudflare tab › Overview › Requests card: the line under the number when there were no requests. {count} is how many domains the account has."
+  },
+  "cloudflare-overview-kpi-visitors": "Visitors · today",
+  "@cloudflare-overview-kpi-visitors": {
+    "description": "Cloudflare tab › Overview: the label of the number card with today's unique visitors."
+  },
+  "cloudflare-overview-kpi-visitors-sub": "unique, all domains",
+  "@cloudflare-overview-kpi-visitors-sub": {
+    "description": "Cloudflare tab › Overview › Visitors card: the line under the number."
+  },
+  "cloudflare-overview-kpi-worker-requests": "Worker requests · 24h",
+  "@cloudflare-overview-kpi-worker-requests": {
+    "description": "Cloudflare tab › Overview: the label of the number card with the requests Workers handled in 24 hours."
+  },
+  "cloudflare-overview-kpi-worker-errors": "{n, plural, one {{errors} error} other {{errors} errors}} in {failing} of {count}",
+  "@cloudflare-overview-kpi-worker-errors": {
+    "description": "Cloudflare tab › Overview › Worker requests card: the line under the number. {errors} is the number of errors, shortened like 1.2k; {failing} is how many Workers had errors, of {count} Workers."
+  },
+  "cloudflare-overview-kpi-tunnels": "Tunnels up",
+  "@cloudflare-overview-kpi-tunnels": {
+    "description": "Cloudflare tab › Overview: the label of the number card with running Tunnels, shown as up/all."
+  },
+  "cloudflare-overview-kpi-tunnels-none": "none",
+  "@cloudflare-overview-kpi-tunnels-none": {
+    "description": "Cloudflare tab › Overview › Tunnels card: the line under the number when the account has no Tunnels."
+  },
+  "cloudflare-overview-kpi-tunnels-down": "{count} down",
+  "@cloudflare-overview-kpi-tunnels-down": {
+    "description": "Cloudflare tab › Overview › Tunnels card: the line under the number. {count} is how many Tunnels are down."
+  },
+  "cloudflare-overview-kpi-security": "Security findings",
+  "@cloudflare-overview-kpi-security": {
+    "description": "Cloudflare tab › Overview: the label of the number card with Security Center findings."
+  },
+  "cloudflare-overview-kpi-critical": "{count} critical or high",
+  "@cloudflare-overview-kpi-critical": {
+    "description": "Cloudflare tab › Overview › Security findings card: the line under the number. {count} is how many findings are critical or high."
+  },
+  "cloudflare-overview-kpi-none-critical": "none critical",
+  "@cloudflare-overview-kpi-none-critical": {
+    "description": "Cloudflare tab › Overview › Security findings card: the line under the number when no finding is critical or high."
+  },
+  "cloudflare-overview-today": "Today",
+  "@cloudflare-overview-today": {
+    "description": "Cloudflare tab › Overview › traffic chart: the last label on the time axis."
+  },
+  "cloudflare-overview-requests": "Requests",
+  "@cloudflare-overview-requests": {
+    "description": "Cloudflare tab › Overview › traffic chart: the legend and series name of all requests."
+  },
+  "cloudflare-overview-from-cache": "From cache",
+  "@cloudflare-overview-from-cache": {
+    "description": "Cloudflare tab › Overview › traffic chart: the legend and series name of requests served from Cloudflare's cache."
+  },
+  "cloudflare-overview-threats": "Threats",
+  "@cloudflare-overview-threats": {
+    "description": "Cloudflare tab › Overview › traffic chart: the legend and series name of requests Cloudflare blocked as threats."
+  },
+  "cloudflare-overview-traffic": "Traffic · 7 days",
+  "@cloudflare-overview-traffic": {
+    "description": "Cloudflare tab › Overview: the title of the chart of a week of traffic over all domains."
+  },
+  "cloudflare-overview-traffic-missing": "Traffic analytics didn't come back this time.",
+  "@cloudflare-overview-traffic-missing": {
+    "description": "Cloudflare tab › Overview › traffic chart: shown in place of the chart when the numbers could not be read."
+  },
+  "cloudflare-overview-review": "Review with {agent}",
+  "@cloudflare-overview-review": {
+    "description": "Cloudflare tab › Overview › Needs attention: the button that asks an agent to look at the problems. {agent} is the agent's name, such as Claude Code."
+  },
+  "cloudflare-overview-attention": "Needs attention",
+  "@cloudflare-overview-attention": {
+    "description": "Cloudflare tab › Overview: the heading over the list of problems found in the account."
+  },
+  "cloudflare-overview-all-clear": "No Worker errors, failing domains, broken Tunnels or DNS, or stuck jobs right now.",
+  "@cloudflare-overview-all-clear": {
+    "description": "Cloudflare tab › Overview › Needs attention: shown when nothing needs a look."
+  },
+  "cloudflare-overview-security-center": "Security Center",
+  "@cloudflare-overview-security-center": {
+    "description": "Cloudflare tab › the title of the Security Center card on the Overview and of its page. Security Center is Cloudflare's product name."
+  },
+  "cloudflare-overview-see-findings": "See all findings",
+  "@cloudflare-overview-see-findings": {
+    "description": "Cloudflare tab › Overview › Security Center card: the button that opens the Security page."
+  },
+  "cloudflare-overview-spend": "Spend",
+  "@cloudflare-overview-spend": {
+    "description": "Cloudflare tab › Overview: the title of the card with what the account spends."
+  },
+  "cloudflare-overview-spend-period": "this period · budget alert {ago}",
+  "@cloudflare-overview-spend-period": {
+    "description": "Cloudflare tab › Overview › Spend card: beside the amount spent. {ago} is when the budget alert reported it, such as 3h ago."
+  },
+  "cloudflare-overview-spend-none": "No budget alert has reported a figure yet.",
+  "@cloudflare-overview-spend-none": {
+    "description": "Cloudflare tab › Overview › Spend card: shown when no budget alert has sent an amount."
+  },
+  "cloudflare-overview-invoices-none": "No invoices yet.",
+  "@cloudflare-overview-invoices-none": {
+    "description": "Cloudflare tab › Overview › Spend card: the account has no invoices."
+  },
+  "cloudflare-overview-invoices-denied": "The cf sign-in can't read invoices.",
+  "@cloudflare-overview-invoices-denied": {
+    "description": "Cloudflare tab › Overview › Spend card: the sign-in has no permission to read invoices. cf is the Cloudflare CLI's name; keep it."
+  },
+  "cloudflare-overview-billing": "Billing",
+  "@cloudflare-overview-billing": {
+    "description": "Cloudflare tab › Overview › Spend card: the button that opens the billing page of Cloudflare's dashboard."
+  },
+  "cloudflare-overview-certificates": "Certificates",
+  "@cloudflare-overview-certificates": {
+    "description": "Cloudflare tab › Overview: the title of the card with the edge certificates that expire first."
+  },
+  "cloudflare-overview-certificates-none": "No edge certificates read.",
+  "@cloudflare-overview-certificates-none": {
+    "description": "Cloudflare tab › Overview › Certificates card: shown when no certificate could be read."
+  },
+  "cloudflare-overview-cert-expired": "expired",
+  "@cloudflare-overview-cert-expired": {
+    "description": "Cloudflare tab › Overview › Certificates card: a certificate's state when it has expired."
+  },
+  "cloudflare-overview-cert-days": "{count, plural, one {# day} other {# days}}",
+  "@cloudflare-overview-cert-days": {
+    "description": "Cloudflare tab › Overview › Certificates card: how long until a certificate expires. {count} is the number of days."
+  },
+  "cloudflare-overview-zone-line": "{plan} · {requests} req/24h",
+  "@cloudflare-overview-zone-line": {
+    "description": "Cloudflare tab › Overview › Domains: the line under a domain's name. {plan} is Cloudflare's plan name, as Cloudflare gives it; {requests} is the requests in 24 hours, shortened like 1.2k."
+  },
+  "cloudflare-overview-zone-cert": "SSL {count}d",
+  "@cloudflare-overview-zone-cert": {
+    "description": "Cloudflare tab › Overview › Domains: a short badge with the days until the domain's certificate expires. {count} is the number of days; d is short for days."
+  },
+  "cloudflare-overview-email-badge": "Email",
+  "@cloudflare-overview-email-badge": {
+    "description": "Cloudflare tab › Overview › Domains: a badge on a domain with Email Routing on."
+  },
+  "cloudflare-overview-domains": "Domains",
+  "@cloudflare-overview-domains": {
+    "description": "Cloudflare tab › Overview: the heading over the cards of the account's domains."
+  },
+  "cloudflare-overview-security-sub": "{count, plural, one {# finding Cloudflare's Security Center has for this account} other {# findings Cloudflare's Security Center has for this account}} · {fixes, plural, one {# change here fixes {fixed} of them} other {# changes here fix {fixed} of them}}; it rescans within a day",
+  "@cloudflare-overview-security-sub": {
+    "description": "Cloudflare tab › Security page: the line under the title. {count} is how many findings the account has; {fixes} is how many changes Arakun can make, which fix {fixed} findings."
+  },
+  "cloudflare-overview-security-empty": "No findings",
+  "@cloudflare-overview-security-empty": {
+    "description": "Cloudflare tab › Security page: the title when Security Center has no findings."
+  },
+  "cloudflare-overview-security-empty-body": "Security Center has nothing open for this account.",
+  "@cloudflare-overview-security-empty-body": {
+    "description": "Cloudflare tab › Security page: the text under \"No findings\"."
+  },
+  "cloudflare-overview-security-settled": "Done · waiting for rescan",
+  "@cloudflare-overview-security-settled": {
+    "description": "Cloudflare tab › Security page: a badge on a finding that was fixed here and that Cloudflare has not checked again yet."
+  },
+  "cloudflare-overview-security-since": "{subject} · since {ago}",
+  "@cloudflare-overview-security-since": {
+    "description": "Cloudflare tab › Security page: the line under a finding. {subject} is what it is about, as Cloudflare names it; {ago} is how long ago it was found, such as 3d ago."
+  },
+  "cloudflare-overview-fix-in-dashboard": "Fix in dashboard",
+  "@cloudflare-overview-fix-in-dashboard": {
+    "description": "Cloudflare tab › Security page: the button that opens a finding in Cloudflare's dashboard."
+  },
+  "cloudflare-overview-containers": "Containers",
+  "@cloudflare-overview-containers": {
+    "description": "Cloudflare tab › Containers page: the title. Containers is Cloudflare's product name."
+  },
+  "cloudflare-overview-containers-sub": "Applications on Cloudflare Containers and the health of their instances",
+  "@cloudflare-overview-containers-sub": {
+    "description": "Cloudflare tab › Containers page: the line under the title."
+  },
+  "cloudflare-overview-containers-empty": "No containers",
+  "@cloudflare-overview-containers-empty": {
+    "description": "Cloudflare tab › Containers page: the title when the account has no Containers applications."
+  },
+  "cloudflare-overview-containers-empty-body": "This account has no Containers applications.",
+  "@cloudflare-overview-containers-empty-body": {
+    "description": "Cloudflare tab › Containers page: the text under \"No containers\"."
+  },
+  "cloudflare-overview-container-failed": "{count} failed",
+  "@cloudflare-overview-container-failed": {
+    "description": "Cloudflare tab › Containers page: an application's state. {count} is how many of its instances failed."
+  },
+  "cloudflare-overview-container-healthy": "{count} healthy",
+  "@cloudflare-overview-container-healthy": {
+    "description": "Cloudflare tab › Containers page: an application's state. {count} is how many of its instances are healthy."
+  },
+  "cloudflare-overview-container-instances": "{running} of {count, plural, one {# instance} other {# instances}}",
+  "@cloudflare-overview-container-instances": {
+    "description": "Cloudflare tab › Containers page: over an application's meter. {running} instances run, of at most {count}."
+  },
+  "cloudflare-overview-container-meter": "{name} instances",
+  "@cloudflare-overview-container-meter": {
+    "description": "Cloudflare tab › Containers page: the screen reader name of an application's instances meter. {name} is the application's name."
+  },
+  "cloudflare-overview-open-dashboard": "Open in dashboard",
+  "@cloudflare-overview-open-dashboard": {
+    "description": "Cloudflare tab › Containers page: the button that opens Containers in Cloudflare's dashboard."
+  },
+  "cloudflare-overview-email": "Email Routing",
+  "@cloudflare-overview-email": {
+    "description": "Cloudflare tab › Email page: the title. Email Routing is Cloudflare's product name."
+  },
+  "cloudflare-overview-email-sub": "Where mail to each domain goes",
+  "@cloudflare-overview-email-sub": {
+    "description": "Cloudflare tab › Email page: the line under the title."
+  },
+  "cloudflare-overview-email-on": "On",
+  "@cloudflare-overview-email-on": {
+    "description": "Cloudflare tab › Email page: a domain's badge when Email Routing is on."
+  },
+  "cloudflare-overview-email-off": "Off",
+  "@cloudflare-overview-email-off": {
+    "description": "Cloudflare tab › Email page: a domain's badge when Email Routing is off."
+  },
+  "cloudflare-overview-email-unreadable": "Not readable",
+  "@cloudflare-overview-email-unreadable": {
+    "description": "Cloudflare tab › Email page: a domain's badge when the sign-in cannot read its Email Routing."
+  },
+  "cloudflare-overview-email-dropped": "Dropped",
+  "@cloudflare-overview-email-dropped": {
+    "description": "Cloudflare tab › Email page: where a rule sends mail when it drops it."
+  },
+  "cloudflare-overview-email-open": "email routing for {name}",
+  "@cloudflare-overview-email-open": {
+    "description": "Cloudflare tab › Email page: names what the open button opens, for screen readers, after \"Open\". {name} is the domain."
+  },
+  "cloudflare-overview-email-no-rules": "No rules.",
+  "@cloudflare-overview-email-no-rules": {
+    "description": "Cloudflare tab › Email page: a domain has no Email Routing rules."
+  },
+  "cloudflare-overview-tail-listening": "Listening to {worker}",
+  "@cloudflare-overview-tail-listening": {
+    "description": "Cloudflare tab › Live logs page: the bar's text while a Worker's logs stream. {worker} is the Worker's name."
+  },
+  "cloudflare-overview-tail-events": "{count, plural, one {# event} other {# events}} · {failed} failed",
+  "@cloudflare-overview-tail-events": {
+    "description": "Cloudflare tab › Live logs page: beside \"Listening to\". {count} is how many events arrived; {failed} how many of them failed."
+  },
+  "cloudflare-overview-tail-pick": "Pick a Worker to see its requests as they happen.",
+  "@cloudflare-overview-tail-pick": {
+    "description": "Cloudflare tab › Live logs page: the bar's text before a Worker is picked."
+  },
+  "cloudflare-overview-tail-errors-only": "Errors only",
+  "@cloudflare-overview-tail-errors-only": {
+    "description": "Cloudflare tab › Live logs page: the label of the switch that hides requests that worked."
+  },
+  "cloudflare-overview-tail-clear": "Clear",
+  "@cloudflare-overview-tail-clear": {
+    "description": "Cloudflare tab › Live logs page: the button that empties the list."
+  },
+  "cloudflare-overview-tail-stop": "Stop",
+  "@cloudflare-overview-tail-stop": {
+    "description": "Cloudflare tab › Live logs page: the button that stops streaming the logs."
+  },
+  "cloudflare-overview-tail-nothing": "Nothing yet.",
+  "@cloudflare-overview-tail-nothing": {
+    "description": "Cloudflare tab › Live logs page: the empty list before a Worker is picked."
+  },
+  "cloudflare-overview-tail-no-failed": "No failed requests since listening started.",
+  "@cloudflare-overview-tail-no-failed": {
+    "description": "Cloudflare tab › Live logs page: the empty list with Errors only on."
+  },
+  "cloudflare-overview-tail-waiting": "Waiting for the Worker's next request… (connecting takes a few seconds)",
+  "@cloudflare-overview-tail-waiting": {
+    "description": "Cloudflare tab › Live logs page: the empty list while waiting for the first request."
+  },
+  "cloudflare-overview-tail-cpu": "{ms} ms CPU",
+  "@cloudflare-overview-tail-cpu": {
+    "description": "Cloudflare tab › Live logs page: a request's CPU time. {ms} is milliseconds."
+  },
+  "cloudflare-overview-logs": "Live logs",
+  "@cloudflare-overview-logs": {
+    "description": "Cloudflare tab › Live logs page: the title."
+  },
+  "cloudflare-overview-logs-sub": "Each request, cron and queue batch of a Worker as it runs, with its logs and exceptions (wrangler tail)",
+  "@cloudflare-overview-logs-sub": {
+    "description": "Cloudflare tab › Live logs page: the line under the title. wrangler tail is a command; keep it."
+  },
+  "cloudflare-overview-traffic-reading": "Reading the last 24 hours…",
+  "@cloudflare-overview-traffic-reading": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: shown while its traffic is read."
+  },
+  "cloudflare-overview-traffic-failed": "Couldn't read the traffic: {error}",
+  "@cloudflare-overview-traffic-failed": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: reading it failed. {error} is why, from Cloudflare."
+  },
+  "cloudflare-overview-traffic-hours": "Requests by hour · 24h",
+  "@cloudflare-overview-traffic-hours": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: the heading over the bars of requests per hour."
+  },
+  "cloudflare-overview-traffic-paths": "Top paths",
+  "@cloudflare-overview-traffic-paths": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: the heading of the most requested paths."
+  },
+  "cloudflare-overview-traffic-hosts": "Hostnames",
+  "@cloudflare-overview-traffic-hosts": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: the heading of the most requested hostnames."
+  },
+  "cloudflare-overview-traffic-countries": "Countries",
+  "@cloudflare-overview-traffic-countries": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: the heading of the countries most requests come from."
+  },
+  "cloudflare-overview-traffic-browsers": "Browsers",
+  "@cloudflare-overview-traffic-browsers": {
+    "description": "Cloudflare tab › Domains › a domain's traffic: the heading of the browsers most requests come from."
+  },
   "phone-old-key-listed": "The new key is in place, but this computer's old entry is still listed in your account ({error}). Remove it under Your computers.",
   "@phone-old-key-listed": {
     "description": "Phone tab › notice after a new relay key: the old one could not be removed from the account. {error} is why."
@@ -9979,6 +11123,1478 @@
   "extensions-pick-project": "The Marketplace tab",
   "@extensions-pick-project": {
     "description": "Project picker: names what needs a project, in \"… works in a project. Pick a git repository to open it in.\""
+  },
+  "extensions-fix-sign-in": "Sign in",
+  "@extensions-fix-sign-in": {
+    "description": "Marketplace › Installed › MCP server: the button that starts the server's sign-in."
+  },
+  "extensions-fix-connect": "Connect",
+  "@extensions-fix-connect": {
+    "description": "Marketplace › Installed › MCP server: the button that connects a claude.ai connector that is not connected yet."
+  },
+  "extensions-fix-use-sign-in": "Sign in with your account",
+  "@extensions-fix-use-sign-in": {
+    "description": "Marketplace › Installed › MCP server: the button that drops a refused token and signs in with the account instead."
+  },
+  "extensions-fix-replace-token": "Replace token",
+  "@extensions-fix-replace-token": {
+    "description": "Marketplace › Installed › MCP server: the button that opens a field for a new access token."
+  },
+  "extensions-fix-turn-on": "Turn back on",
+  "@extensions-fix-turn-on": {
+    "description": "Marketplace › Installed › MCP server: the button that turns a server back on that was turned off in this folder."
+  },
+  "extensions-fix-approve": "Approve in Claude",
+  "@extensions-fix-approve": {
+    "description": "Marketplace › Installed › MCP server: the button for a project server that waits for approval in Claude Code."
+  },
+  "extensions-fix-run-command": "Run in terminal",
+  "@extensions-fix-run-command": {
+    "description": "Marketplace › Installed › MCP server: the button that runs the server's command in a terminal to see its error."
+  },
+  "extensions-fix-retry": "Check again",
+  "@extensions-fix-retry": {
+    "description": "Marketplace › Installed › MCP server: the button that checks the server's connection again."
+  },
+  "extensions-fix-remove": "Remove",
+  "@extensions-fix-remove": {
+    "description": "Marketplace › Installed › MCP server: the button that removes the server."
+  },
+  "extensions-why-oauth-too": "It also supports signing in with your account, which renews itself.",
+  "@extensions-why-oauth-too": {
+    "description": "Marketplace › Installed › MCP server whose token was refused: added after the reason when the server also offers signing in."
+  },
+  "extensions-why-command-exits": "{state}: its command exits before Claude can talk to it. Run it in a terminal to see its error.",
+  "@extensions-why-command-exits": {
+    "description": "Marketplace › Installed › MCP server: why a local server fails. {state} is the state Claude Code gives, in English, such as \"Failed to connect\"."
+  },
+  "extensions-why-failed": "{state}. Check the URL, or sign in again.",
+  "@extensions-why-failed": {
+    "description": "Marketplace › Installed › MCP server: why a remote server fails. {state} is the state Claude Code gives, in English, such as \"Failed to connect\"."
+  },
+  "extensions-why-connector": "A connector of your claude.ai account. Connect it to give Claude its tools in every project.",
+  "@extensions-why-connector": {
+    "description": "Marketplace › Installed › MCP server: a claude.ai connector that is not connected yet."
+  },
+  "extensions-why-needs-auth": "Its sign-in is missing or expired. Sign in once and Claude keeps it fresh.",
+  "@extensions-why-needs-auth": {
+    "description": "Marketplace › Installed › MCP server: the server needs a sign-in."
+  },
+  "extensions-why-pending": "The repo's .mcp.json shares it and nobody approved it yet. Claude asks when it starts in this folder.",
+  "@extensions-why-pending": {
+    "description": "Marketplace › Installed › MCP server: a project server waiting for approval. .mcp.json is a file name; keep it."
+  },
+  "extensions-why-off": "Turned off in this folder, so Claude doesn't load it here.",
+  "@extensions-why-off": {
+    "description": "Marketplace › Installed › MCP server: the server is turned off in this folder."
+  },
+  "extensions-why-unknown": "claude mcp list did not answer in time, so its state is unknown.",
+  "@extensions-why-unknown": {
+    "description": "Marketplace › Installed › MCP server: the state could not be read. \"claude mcp list\" is a command; keep it."
+  },
+  "extensions-search-all": "Search plugins, MCP servers and skills…",
+  "@extensions-search-all": {
+    "description": "Marketplace: the placeholder of the search field when every kind shows."
+  },
+  "extensions-token-placeholder": "Paste the new token…",
+  "@extensions-token-placeholder": {
+    "description": "Marketplace › Installed › MCP server › Replace token: the placeholder of the token field."
+  },
+  "extensions-seo-windows": "Arakun installs Claude SEO with a POSIX shell script; on Windows follow the plugin's README (github.com/AgriciDaniel/claude-seo).",
+  "@extensions-seo-windows": {
+    "description": "Marketplace › Installed › Claude SEO: an error on Windows, where Arakun cannot install it. Claude SEO is a plugin's name; keep it and the address."
+  },
+  "extensions-seo-script-failed": "Could not write the install script: {error}",
+  "@extensions-seo-script-failed": {
+    "description": "Marketplace › Installed › Claude SEO: an error when its install script could not be saved. {error} is the system's reason, in English."
+  },
+  "extensions-no-claude-cli": "The claude command is not on your PATH, so this shows the config files only: no health, no plugins.",
+  "@extensions-no-claude-cli": {
+    "description": "Marketplace › Installed: a warning when Claude Code's command is missing. \"claude\" and PATH stay as they are."
+  },
+  "extensions-no-droid-cli": "Droid's CLI is not installed, so nothing here is in Droid yet.",
+  "@extensions-no-droid-cli": {
+    "description": "Marketplace › Installed with Show for Droid: Droid is not installed. Droid is an agent's name."
+  },
+  "extensions-asking-droid": "Asking Droid…",
+  "@extensions-asking-droid": {
+    "description": "Marketplace › Installed: beside a section title while Droid's list is read."
+  },
+  "extensions-connectors-offered": "{count, plural, one {claude.ai connectors you haven't connected · #} other {claude.ai connectors you haven't connected · #}}",
+  "@extensions-connectors-offered": {
+    "description": "Marketplace › Installed › MCP servers: the heading of a folded group of claude.ai connectors. {count} is how many. claude.ai stays as it is."
+  },
+  "extensions-servers-empty": "No MCP servers. Add one with `claude mcp add` or `droid mcp add`.",
+  "@extensions-servers-empty": {
+    "description": "Marketplace › Installed › MCP servers: the only row when there are none. The commands in backticks stay as they are."
+  },
+  "extensions-servers-checking": "Checking connections…",
+  "@extensions-servers-checking": {
+    "description": "Marketplace › Installed › MCP servers: beside the title while each server's connection is checked."
+  },
+  "extensions-servers-on-for-droid": "{count, plural, one {{on} of # on for Droid} other {{on} of # on for Droid}}",
+  "@extensions-servers-on-for-droid": {
+    "description": "Marketplace › Installed › MCP servers with Show for Droid: how many are turned on. {on} is how many are on, {count} how many there are."
+  },
+  "extensions-servers-need-you": "{count, plural, one {# needs you} other {# need you}}",
+  "@extensions-servers-need-you": {
+    "description": "Marketplace › Installed › MCP servers: beside the title when servers need a fix. {count} is how many."
+  },
+  "extensions-servers-connected": "{count, plural, one {{healthy} of # connected} other {{healthy} of # connected}}",
+  "@extensions-servers-connected": {
+    "description": "Marketplace › Installed › MCP servers: beside the title when all is well. {healthy} is how many connect, {count} how many there are."
+  },
+  "extensions-servers-title": "MCP servers",
+  "@extensions-servers-title": {
+    "description": "Marketplace › Installed: the title of the MCP servers section."
+  },
+  "extensions-servers-about": "Tools your agents can call, and whether they reach them",
+  "@extensions-servers-about": {
+    "description": "Marketplace › Installed: the line under the MCP servers title."
+  },
+  "extensions-plugins-empty": "No plugins installed. Find them under Browse.",
+  "@extensions-plugins-empty": {
+    "description": "Marketplace › Installed › Plugins: the only row when none is installed. Browse is the name of the Marketplace's other tab."
+  },
+  "extensions-plugins-on": "{count, plural, one {{on} of # on} other {{on} of # on}}",
+  "@extensions-plugins-on": {
+    "description": "Marketplace › Installed › Plugins: beside the title, how many are turned on. {on} is how many are on, {count} how many there are."
+  },
+  "extensions-plugins-on-for": "{count, plural, one {{on} of # on for {agent}} other {{on} of # on for {agent}}}",
+  "@extensions-plugins-on-for": {
+    "description": "Marketplace › Installed › Plugins with Show for one agent: how many are turned on. {agent} is the agent's name, such as Claude Code."
+  },
+  "extensions-plugins-title": "Plugins",
+  "@extensions-plugins-title": {
+    "description": "Marketplace › Installed: the title of the Plugins section."
+  },
+  "extensions-plugins-about": "Bundles of skills, agents, commands and servers",
+  "@extensions-plugins-about": {
+    "description": "Marketplace › Installed: the line under the Plugins title."
+  },
+  "extensions-skills-empty": "No skills. Personal ones live in ~/.claude/skills, project ones in .claude/skills.",
+  "@extensions-skills-empty": {
+    "description": "Marketplace › Installed › Skills: the only row when there are none. The folders stay as they are."
+  },
+  "extensions-skills-on-for-droid": "{count, plural, one {{on} of # on for Droid} other {{on} of # on for Droid}}",
+  "@extensions-skills-on-for-droid": {
+    "description": "Marketplace › Installed › Skills with Show for Droid: how many are turned on. {on} is how many are on, {count} how many there are."
+  },
+  "extensions-skills-count": "{personal} personal · {plugins} from plugins",
+  "@extensions-skills-count": {
+    "description": "Marketplace › Installed › Skills: beside the title. {personal} is how many the user made, {plugins} how many came with plugins."
+  },
+  "extensions-skills-title": "Skills",
+  "@extensions-skills-title": {
+    "description": "Marketplace › Installed: the title of the Skills section."
+  },
+  "extensions-skills-about": "Know-how your agents load when a task calls for it",
+  "@extensions-skills-about": {
+    "description": "Marketplace › Installed: the line under the Skills title."
+  },
+  "extensions-for-droid": "{name} for Droid",
+  "@extensions-for-droid": {
+    "description": "Marketplace › Installed: the screen reader name of the switch that turns an item on or off for Droid. {name} is the item's name."
+  },
+  "extensions-fact-transport": "Transport",
+  "@extensions-fact-transport": {
+    "description": "Marketplace › Installed › an MCP server's details: the label over how Arakun talks to it, such as stdio or http."
+  },
+  "extensions-fact-status": "Status",
+  "@extensions-fact-status": {
+    "description": "Marketplace › Installed › a Droid MCP server's details: the label over its state as Droid gives it."
+  },
+  "extensions-fact-tools": "Tools",
+  "@extensions-fact-tools": {
+    "description": "Marketplace › Installed › a Droid MCP server's details: the label over how many tools it has."
+  },
+  "extensions-fact-where": "Where",
+  "@extensions-fact-where": {
+    "description": "Marketplace › Installed › an MCP server's details: the label over where it is set up."
+  },
+  "extensions-fact-command": "Command",
+  "@extensions-fact-command": {
+    "description": "Marketplace › Installed › a local MCP server's details: the label over the command that starts it."
+  },
+  "extensions-fact-url": "URL",
+  "@extensions-fact-url": {
+    "description": "Marketplace › Installed › a remote MCP server's details: the label over its address."
+  },
+  "extensions-fact-headers": "Headers",
+  "@extensions-fact-headers": {
+    "description": "Marketplace › Installed › an MCP server's details: the label over the HTTP headers it sends."
+  },
+  "extensions-fact-environment": "Environment",
+  "@extensions-fact-environment": {
+    "description": "Marketplace › Installed › an MCP server's details: the label over the environment variables it gets."
+  },
+  "extensions-fact-values-hidden": "{names} · values hidden",
+  "@extensions-fact-values-hidden": {
+    "description": "Marketplace › Installed › an MCP server's details: header or variable names, whose values are not shown. {names} is a list of names."
+  },
+  "extensions-fact-tool-names": "Tools are named",
+  "@extensions-fact-tool-names": {
+    "description": "Marketplace › Installed › an MCP server's details: the label over the prefix of its tools' names, such as mcp__github__<tool>."
+  },
+  "extensions-server-no-rules": "No rules name its tools: Claude asks before each call unless the permission mode says otherwise.",
+  "@extensions-server-no-rules": {
+    "description": "Marketplace › Installed › an MCP server's details: under Permissions when no rule names its tools."
+  },
+  "extensions-server-permissions": "Permissions",
+  "@extensions-server-permissions": {
+    "description": "Marketplace › Installed › an MCP server's details: the small heading over the permission rules that name its tools."
+  },
+  "extensions-sign-in-waiting": "Signing in to {name}…",
+  "@extensions-sign-in-waiting": {
+    "description": "Marketplace › Installed › sign-in card: the title while a sign-in runs. {name} is the MCP server's name."
+  },
+  "extensions-sign-in-done": "Signed in to {name}. It's ready.",
+  "@extensions-sign-in-done": {
+    "description": "Marketplace › Installed › sign-in card: the title once the sign-in worked. {name} is the MCP server's name."
+  },
+  "extensions-sign-in-failed": "The sign-in to {name} didn't finish",
+  "@extensions-sign-in-failed": {
+    "description": "Marketplace › Installed › sign-in card: the title when the sign-in failed. {name} is the MCP server's name."
+  },
+  "extensions-sign-in-step-done": "done",
+  "@extensions-sign-in-step-done": {
+    "description": "Marketplace › Installed › sign-in card: read by a screen reader after a step that is done."
+  },
+  "extensions-sign-in-step-running": "running",
+  "@extensions-sign-in-step-running": {
+    "description": "Marketplace › Installed › sign-in card: read by a screen reader after the step that runs now."
+  },
+  "extensions-sign-in-step-failed": "failed",
+  "@extensions-sign-in-step-failed": {
+    "description": "Marketplace › Installed › sign-in card: read by a screen reader after a step that failed."
+  },
+  "extensions-sign-in-step-waiting": "waiting",
+  "@extensions-sign-in-step-waiting": {
+    "description": "Marketplace › Installed › sign-in card: read by a screen reader after a step that has not started."
+  },
+  "extensions-sign-in-open-again": "Open the page again",
+  "@extensions-sign-in-open-again": {
+    "description": "Marketplace › Installed › sign-in card: the button that opens the sign-in page in the browser again."
+  },
+  "extensions-sign-in-retry": "Try again",
+  "@extensions-sign-in-retry": {
+    "description": "Marketplace › Installed › sign-in card: the button that starts a failed sign-in again."
+  },
+  "extensions-sign-in-cancel": "Cancel",
+  "@extensions-sign-in-cancel": {
+    "description": "Marketplace › Installed › sign-in card: the button that stops following a running sign-in."
+  },
+  "extensions-sign-in-close": "Close",
+  "@extensions-sign-in-close": {
+    "description": "Marketplace › Installed › sign-in card: the button that closes the card once the sign-in ended."
+  },
+  "extensions-sign-in-cancel-tip": "Stops following it here. Close its terminal to stop the sign-in itself.",
+  "@extensions-sign-in-cancel-tip": {
+    "description": "Marketplace › Installed › sign-in card: the tooltip of Cancel."
+  },
+  "extensions-fix-remove-confirm": "Click again to remove",
+  "@extensions-fix-remove-confirm": {
+    "description": "Marketplace › Installed › MCP server: the Remove button after one click, asking for a second."
+  },
+  "extensions-token-save-shared": "Save in .mcp.json",
+  "@extensions-token-save-shared": {
+    "description": "Marketplace › Installed › MCP server › Replace token: the save button when the token goes in the project's shared file. .mcp.json is a file name; keep it."
+  },
+  "extensions-token-save": "Save",
+  "@extensions-token-save": {
+    "description": "Marketplace › Installed › MCP server › Replace token: the save button."
+  },
+  "extensions-token-shared-note": "This server is in the project's .mcp.json, so the token is saved in the repo and a commit can share it. To keep it out, type {example} to read it from an environment variable instead.",
+  "@extensions-token-shared-note": {
+    "description": "Marketplace › Installed › MCP server › Replace token: a warning for a project server. {example} is what to type, ${NAME}."
+  },
+  "extensions-token-private-note": "Stays in Claude's config (~/.claude.json) like the old one; Arakun never shows it.",
+  "@extensions-token-private-note": {
+    "description": "Marketplace › Installed › MCP server › Replace token: under the field for a server of the user's own. The path stays as it is."
+  },
+  "extensions-plugin-change-failed": "Could not change the plugin: {error}",
+  "@extensions-plugin-change-failed": {
+    "description": "Marketplace › Installed › Plugins: an error when turning a plugin on or off failed. {error} is Claude Code's reason, in English."
+  },
+  "extensions-done-use-sign-in": "{name} now signs in with your account.",
+  "@extensions-done-use-sign-in": {
+    "description": "Marketplace › Installed › MCP server: a notice after its token was dropped for a sign-in. {name} is the server's name."
+  },
+  "extensions-done-turned-on": "{name} is on again.",
+  "@extensions-done-turned-on": {
+    "description": "Marketplace › Installed › MCP server: a notice after Turn back on. {name} is the server's name."
+  },
+  "extensions-done-removed": "{name} was removed.",
+  "@extensions-done-removed": {
+    "description": "Marketplace › Installed › MCP server: a notice after Remove. {name} is the server's name."
+  },
+  "extensions-done-token": "{name} has its new token.",
+  "@extensions-done-token": {
+    "description": "Marketplace › Installed › MCP server: a notice after Replace token. {name} is the server's name."
+  },
+  "extensions-state-signing-in": "Signing in…",
+  "@extensions-state-signing-in": {
+    "description": "Marketplace › an MCP server's state: a sign-in started here is running."
+  },
+  "extensions-state-token-rejected": "Token rejected",
+  "@extensions-state-token-rejected": {
+    "description": "Marketplace › an MCP server's state: the server refused its token."
+  },
+  "extensions-state-sign-in-expired": "Sign-in expired",
+  "@extensions-state-sign-in-expired": {
+    "description": "Marketplace › an MCP server's state: its sign-in ran out."
+  },
+  "extensions-state-checking": "Checking…",
+  "@extensions-state-checking": {
+    "description": "Marketplace › an MCP server's state: its connection is being checked."
+  },
+  "extensions-state-on": "On",
+  "@extensions-state-on": {
+    "description": "Marketplace › Installed: the state of an item that is turned on."
+  },
+  "extensions-state-off": "Off",
+  "@extensions-state-off": {
+    "description": "Marketplace › Installed: the state of an item that is turned off."
+  },
+  "extensions-state-connected": "Connected",
+  "@extensions-state-connected": {
+    "description": "Marketplace › an MCP server's state: it answers."
+  },
+  "extensions-state-failing": "Failing",
+  "@extensions-state-failing": {
+    "description": "Marketplace › an MCP server's state: it does not answer or start."
+  },
+  "extensions-state-needs-auth": "Needs sign-in",
+  "@extensions-state-needs-auth": {
+    "description": "Marketplace › an MCP server's state: it needs a sign-in."
+  },
+  "extensions-state-pending": "Waiting for your OK",
+  "@extensions-state-pending": {
+    "description": "Marketplace › an MCP server's state: a project server waits for approval in Claude Code."
+  },
+  "extensions-state-turned-off": "Turned off",
+  "@extensions-state-turned-off": {
+    "description": "Marketplace › an MCP server's state: it is turned off in this folder."
+  },
+  "extensions-state-no-answer": "No answer",
+  "@extensions-state-no-answer": {
+    "description": "Marketplace › an MCP server's state: Claude Code did not say in time."
+  },
+  "extensions-health-connected": "connected",
+  "@extensions-health-connected": {
+    "description": "Marketplace: an MCP server's state in a line of text, as in \"github: connected\"."
+  },
+  "extensions-health-needs-auth": "needs sign-in",
+  "@extensions-health-needs-auth": {
+    "description": "Marketplace: an MCP server's state in a line of text, as in \"github: needs sign-in\"."
+  },
+  "extensions-health-pending": "waiting for your OK",
+  "@extensions-health-pending": {
+    "description": "Marketplace: an MCP server's state in a line of text, as in \"github: waiting for your OK\"."
+  },
+  "extensions-health-failing": "failing",
+  "@extensions-health-failing": {
+    "description": "Marketplace: an MCP server's state in a line of text, as in \"github: failing\"."
+  },
+  "extensions-health-off": "off",
+  "@extensions-health-off": {
+    "description": "Marketplace: an MCP server's state in a line of text, as in \"github: off\"."
+  },
+  "extensions-health-unknown": "unknown",
+  "@extensions-health-unknown": {
+    "description": "Marketplace: an MCP server's state in a line of text, as in \"github: unknown\"."
+  },
+  "extensions-attention-title": "Needs your attention",
+  "@extensions-attention-title": {
+    "description": "Marketplace › Installed › MCP servers: the title of the cards of servers that need a fix."
+  },
+  "extensions-attention-about": "Servers Claude can't use right now, and how to fix them",
+  "@extensions-attention-about": {
+    "description": "Marketplace › Installed › MCP servers: the line under \"Needs your attention\"."
+  },
+  "extensions-tag-skills": "{count, plural, one {# skill} other {# skills}}",
+  "@extensions-tag-skills": {
+    "description": "Marketplace › Installed › a plugin's row: a tag with how many skills it has."
+  },
+  "extensions-tag-agents": "{count, plural, one {# agent} other {# agents}}",
+  "@extensions-tag-agents": {
+    "description": "Marketplace › Installed › a plugin's row: a tag with how many subagents it has."
+  },
+  "extensions-tag-commands": "{count, plural, one {# command} other {# commands}}",
+  "@extensions-tag-commands": {
+    "description": "Marketplace › Installed › a plugin's row: a tag with how many slash commands it has."
+  },
+  "extensions-tag-hooks": "hooks",
+  "@extensions-tag-hooks": {
+    "description": "Marketplace › Installed › a plugin's row: a tag when it has hooks."
+  },
+  "extensions-tag-language-server": "language server",
+  "@extensions-tag-language-server": {
+    "description": "Marketplace › Installed › a plugin's row: a tag when it is a language server."
+  },
+  "extensions-seo-about": "Site audits, schema, Core Web Vitals, AI search and local SEO",
+  "@extensions-seo-about": {
+    "description": "Marketplace › Installed › Plugins: the line under Claude SEO, a plugin that Arakun offers before it is installed."
+  },
+  "extensions-seo-not-installed": "Not installed",
+  "@extensions-seo-not-installed": {
+    "description": "Marketplace › Installed › Claude SEO: its state when it is not installed."
+  },
+  "extensions-seo-agents": "Claude Code and Droid",
+  "@extensions-seo-agents": {
+    "description": "Marketplace › Installed › Claude SEO: a tag naming the agents it installs for."
+  },
+  "extensions-seo-tip": "Claude SEO for Droid and Claude Code · {status}",
+  "@extensions-seo-tip": {
+    "description": "Marketplace › Installed › Claude SEO: the tooltip of its Install, Set up or Update button. {status} is its state, such as \"Ready · Droid 2.4.2\"."
+  },
+  "extensions-seo-install": "Install",
+  "@extensions-seo-install": {
+    "description": "Marketplace › Installed › Claude SEO: the button that installs it."
+  },
+  "extensions-seo-set-up": "Set up",
+  "@extensions-seo-set-up": {
+    "description": "Marketplace › Installed › Claude SEO: the button that finishes setting up what it needs to run."
+  },
+  "extensions-seo-update": "Update",
+  "@extensions-seo-update": {
+    "description": "Marketplace › Installed › Claude SEO: the button that updates it."
+  },
+  "extensions-seo-needs-python": "Needs Python 3.10 or newer",
+  "@extensions-seo-needs-python": {
+    "description": "Marketplace › Installed › Claude SEO: its state when Python is too old or missing."
+  },
+  "extensions-seo-needs-setup": "Installed · runtime needs setup",
+  "@extensions-seo-needs-setup": {
+    "description": "Marketplace › Installed › Claude SEO: its state when it is installed but what it runs with is not set up."
+  },
+  "extensions-seo-ready": "Ready · Droid {droid}",
+  "@extensions-seo-ready": {
+    "description": "Marketplace › Installed › Claude SEO: its state when installed for Droid. {droid} is the version."
+  },
+  "extensions-seo-ready-both": "Ready · Droid {droid} · Claude Code {claude}",
+  "@extensions-seo-ready-both": {
+    "description": "Marketplace › Installed › Claude SEO: its state when installed for both agents. {droid} and {claude} are the versions."
+  },
+  "extensions-seo-ready-not-claude": "Ready · Droid {droid} · not in Claude Code",
+  "@extensions-seo-ready-not-claude": {
+    "description": "Marketplace › Installed › Claude SEO: its state when installed for Droid only. {droid} is the version."
+  },
+  "extensions-skill-open-file": "Open SKILL.md",
+  "@extensions-skill-open-file": {
+    "description": "Marketplace › Installed › a skill's row: the tooltip of the button that opens its file. SKILL.md is a file name; keep it."
+  },
+  "extensions-skill-open-file-of": "Open SKILL.md of {name}",
+  "@extensions-skill-open-file-of": {
+    "description": "Marketplace › Installed › a skill's row: the screen reader name of the button that opens its file. {name} is the skill's name."
+  },
+  "extensions-skill-open": "Open {name}",
+  "@extensions-skill-open": {
+    "description": "Marketplace › Installed › a skill's row: the screen reader name of the row, which opens the skill. {name} is the skill's name."
+  },
+  "extensions-permissions-mode-set": "Set in your {source} settings.",
+  "@extensions-permissions-mode-set": {
+    "description": "Marketplace › Installed › Permissions: under the mode, where it is set. {source} is user, project or local."
+  },
+  "extensions-permissions-mode-default": "Claude asks before edits, commands and tools the rules don't already allow.",
+  "@extensions-permissions-mode-default": {
+    "description": "Marketplace › Installed › Permissions: under the mode when none is set."
+  },
+  "extensions-permissions-mode": "Mode",
+  "@extensions-permissions-mode": {
+    "description": "Marketplace › Installed › Permissions: the label before Claude Code's permission mode, such as default or acceptEdits."
+  },
+  "extensions-rule-allow": "Allow",
+  "@extensions-rule-allow": {
+    "description": "Marketplace › Installed › Permissions: the state of a rule that allows a tool."
+  },
+  "extensions-rule-ask": "Ask",
+  "@extensions-rule-ask": {
+    "description": "Marketplace › Installed › Permissions: the state of a rule that asks before a tool."
+  },
+  "extensions-rule-deny": "Deny",
+  "@extensions-rule-deny": {
+    "description": "Marketplace › Installed › Permissions: the state of a rule that blocks a tool."
+  },
+  "extensions-permissions-empty": "No allow, ask or deny rules: Claude asks every time.",
+  "@extensions-permissions-empty": {
+    "description": "Marketplace › Installed › Permissions: the only row when there are no rules."
+  },
+  "extensions-permissions-count": "{allow} allow · {ask} ask · {deny} deny",
+  "@extensions-permissions-count": {
+    "description": "Marketplace › Installed › Permissions: beside the title, how many rules of each kind."
+  },
+  "extensions-permissions-title": "Permissions",
+  "@extensions-permissions-title": {
+    "description": "Marketplace › Installed: the title of the Permissions section."
+  },
+  "extensions-permissions-about": "What Claude may do without asking, and what it never may",
+  "@extensions-permissions-about": {
+    "description": "Marketplace › Installed: the line under the Permissions title."
+  },
+  "extensions-show-all": "Show all {count}",
+  "@extensions-show-all": {
+    "description": "Marketplace › Installed: the button under a folded group that shows every row. {count} is how many rows there are."
+  },
+  "extensions-cannot-connector": "A claude.ai connector: only Claude Code signs in to it",
+  "@extensions-cannot-connector": {
+    "description": "Marketplace › Installed › MCP server: why Droid cannot use a claude.ai connector."
+  },
+  "extensions-cannot-rules": "Droid keeps its own allow and deny lists",
+  "@extensions-cannot-rules": {
+    "description": "Marketplace › Installed › Permissions: why a rule does not apply to Droid."
+  },
+  "extensions-file-plugin": "the {plugin} plugin",
+  "@extensions-file-plugin": {
+    "description": "Marketplace › Installed › an MCP server's Agents card: where Claude Code reads it from, when a plugin brings it. {plugin} is the plugin's name."
+  },
+  "extensions-file-claude-ai": "your claude.ai account",
+  "@extensions-file-claude-ai": {
+    "description": "Marketplace › Installed › an MCP server's Agents card: where Claude Code reads a claude.ai connector from."
+  },
+  "extensions-show-for": "Show for",
+  "@extensions-show-for": {
+    "description": "Marketplace: the label before the agents whose state the rows show."
+  },
+  "extensions-filter-servers": "Filter MCP servers…",
+  "@extensions-filter-servers": {
+    "description": "Marketplace › Installed › MCP servers: the placeholder of the search field."
+  },
+  "extensions-filter-plugins": "Filter plugins…",
+  "@extensions-filter-plugins": {
+    "description": "Marketplace › Installed › Plugins: the placeholder of the search field."
+  },
+  "extensions-filter-skills": "Filter skills…",
+  "@extensions-filter-skills": {
+    "description": "Marketplace › Installed › Skills: the placeholder of the search field."
+  },
+  "extensions-filter-rules": "Filter permission rules…",
+  "@extensions-filter-rules": {
+    "description": "Marketplace › Installed › Permissions: the placeholder of the search field."
+  },
+  "extensions-nav-browse": "Browse",
+  "@extensions-nav-browse": {
+    "description": "Marketplace: the heading over the pages of things to add."
+  },
+  "extensions-nav-plugins": "Plugins",
+  "@extensions-nav-plugins": {
+    "description": "Marketplace: the page of plugins, under Browse and under Installed."
+  },
+  "extensions-nav-servers": "MCP servers",
+  "@extensions-nav-servers": {
+    "description": "Marketplace: the page of MCP servers, under Browse and under Installed."
+  },
+  "extensions-nav-skills": "Skills",
+  "@extensions-nav-skills": {
+    "description": "Marketplace: the page of skills, under Browse and under Installed."
+  },
+  "extensions-nav-widgets": "Widgets",
+  "@extensions-nav-widgets": {
+    "description": "Marketplace › Browse: the page of community widgets."
+  },
+  "extensions-nav-installed": "Installed",
+  "@extensions-nav-installed": {
+    "description": "Marketplace: the heading over the pages of what the agents have."
+  },
+  "extensions-nav-permissions": "Permissions",
+  "@extensions-nav-permissions": {
+    "description": "Marketplace › Installed: the page of permission rules."
+  },
+  "extensions-loading": "Reading Claude Code and Droid, and checking their MCP servers…",
+  "@extensions-loading": {
+    "description": "Marketplace › Installed: shown while the lists are read."
+  },
+  "extensions-header-about": "Plugins, MCP servers and skills for your agents in {place}",
+  "@extensions-header-about": {
+    "description": "Marketplace: the line under the title. {place} is the project folder's name."
+  },
+  "extensions-ago-now": "just now",
+  "@extensions-ago-now": {
+    "description": "Marketplace: when the lists were last read, under a minute ago."
+  },
+  "extensions-ago-minutes": "{count, plural, one {#m ago} other {#m ago}}",
+  "@extensions-ago-minutes": {
+    "description": "Marketplace: when the lists were last read, in minutes. Keep it short."
+  },
+  "extensions-ago-hours": "{count, plural, one {#h ago} other {#h ago}}",
+  "@extensions-ago-hours": {
+    "description": "Marketplace: when the lists were last read, in hours. Keep it short."
+  },
+  "extensions-cannot-discover": "Arakun installs it for Claude Code; Droid doesn't read it",
+  "@extensions-cannot-discover": {
+    "description": "Marketplace › Browse: why Droid cannot use what Browse installs; the tooltip of \"Not for Droid\"."
+  },
+  "extensions-market-done-installed": "{name} is installed {place}.",
+  "@extensions-market-done-installed": {
+    "description": "Marketplace › Browse › a skill: a notice once it is installed. {name} is its name; {place} says where, such as \"in ~/.claude/skills, for you in every project\"."
+  },
+  "extensions-market-done-package": "The skills of {source} are installed {place}.",
+  "@extensions-market-done-package": {
+    "description": "Marketplace › Browse › a skill's package: a notice once every skill of a repository is installed. {source} is the repository, such as anthropics/skills; {place} says where."
+  },
+  "extensions-market-done-plugin-remote": "{name} is installed on {server} and on in every project there.",
+  "@extensions-market-done-plugin-remote": {
+    "description": "Marketplace › Browse › a plugin: a notice once it is installed on a paired Computer. {name} is the plugin, {server} the Computer's name."
+  },
+  "extensions-market-done-plugin": "{name} is installed and on {place}.",
+  "@extensions-market-done-plugin": {
+    "description": "Marketplace › Browse › a plugin: a notice once it is installed. {place} says where, such as \"in .claude/settings.json in arakun, for everyone who clones it\"."
+  },
+  "extensions-market-field-secret": "Paste it here",
+  "@extensions-market-field-secret": {
+    "description": "Marketplace › Browse › an MCP server's install form: the placeholder of a field that takes a secret."
+  },
+  "extensions-market-in-the-clear": "{server} is reached over plain http, so what you filled in could be read on the way. Reach it over https or the relay to add this there.",
+  "@extensions-market-in-the-clear": {
+    "description": "Marketplace › Browse › an MCP server's install form: an error when the paired Computer is reached without encryption. {server} is its name."
+  },
+  "extensions-market-shared-key": "“{shared}” would commit {keys} to the repo in .mcp.json. Pick “{mine}” or “{user}” for a server that needs a key.",
+  "@extensions-market-shared-key": {
+    "description": "Marketplace › Browse › an MCP server's install form: an error before a key goes into a shared file. {shared}, {mine} and {user} are the names of the Where choices; {keys} lists the fields."
+  },
+  "extensions-market-done-server-remote": "{name} was added on {server} for every project there.",
+  "@extensions-market-done-server-remote": {
+    "description": "Marketplace › Browse › an MCP server: a notice once it is added on a paired Computer. {server} is the Computer's name."
+  },
+  "extensions-market-done-server-remote-sign-in": "{name} was added on {server} for every project there. Sign in to it there: {login}",
+  "@extensions-market-done-server-remote-sign-in": {
+    "description": "Marketplace › Browse › an MCP server: a notice once a server that needs a sign-in is added on a paired Computer. {login} is a command to run there; keep it as it is."
+  },
+  "extensions-market-done-server": "{name} was added {place}.",
+  "@extensions-market-done-server": {
+    "description": "Marketplace › Browse › an MCP server: a notice once it is added. {place} says where, such as \"in ~/.claude.json, for you in every project\"."
+  },
+  "extensions-market-loading-registry": "Asking the MCP Registry…",
+  "@extensions-market-loading-registry": {
+    "description": "Marketplace › Browse › MCP servers › All: shown while the registry is searched. MCP Registry is a name."
+  },
+  "extensions-market-loading-companies": "Gathering what each company publishes…",
+  "@extensions-market-loading-companies": {
+    "description": "Marketplace › Browse › MCP servers › Official: shown while the companies' official servers are read."
+  },
+  "extensions-market-loading-skills": "Asking skills.sh…",
+  "@extensions-market-loading-skills": {
+    "description": "Marketplace › Browse › Skills: shown while skills.sh is searched. skills.sh is a site's name."
+  },
+  "extensions-market-loading-widgets": "Reading Arakun's widget index…",
+  "@extensions-market-loading-widgets": {
+    "description": "Marketplace › Browse › Widgets: shown while the list of community widgets is read."
+  },
+  "extensions-market-skills-start": "Search skills.sh",
+  "@extensions-market-skills-start": {
+    "description": "Marketplace › Browse › Skills: the title before anything is searched. skills.sh is a site's name."
+  },
+  "extensions-market-skills-start-body": "Type what you need in the search box, like react, pdf or testing, or a GitHub repository like anthropics/skills for all of its skills. A skill installs into ~/.claude/skills, where Claude Code and Workers AI find it.",
+  "@extensions-market-skills-start-body": {
+    "description": "Marketplace › Browse › Skills: under \"Search skills.sh\". The search words, the repository and the folder stay as they are."
+  },
+  "extensions-market-no-match": "Nothing matches",
+  "@extensions-market-no-match": {
+    "description": "Marketplace › Browse: the title when a search finds nothing."
+  },
+  "extensions-market-no-match-registry": "It searches server names: try a product name like github or postgres.",
+  "@extensions-market-no-match-registry": {
+    "description": "Marketplace › Browse › MCP servers › All: under \"Nothing matches\"."
+  },
+  "extensions-market-no-match-skills": "skills.sh found no skill for that. Try other words.",
+  "@extensions-market-no-match-skills": {
+    "description": "Marketplace › Browse › Skills: under \"Nothing matches\"."
+  },
+  "extensions-market-no-match-other": "Try other words, another category, or All instead of Official.",
+  "@extensions-market-no-match-other": {
+    "description": "Marketplace › Browse: under \"Nothing matches\". All and Official are the names of the two choices above the list."
+  },
+  "extensions-market-featured": "Featured",
+  "@extensions-market-featured": {
+    "description": "Marketplace › Browse: the heading of the row of picked items at the top."
+  },
+  "extensions-market-most-installed": "Most installed",
+  "@extensions-market-most-installed": {
+    "description": "Marketplace › Browse: beside \"Featured\", how they are picked."
+  },
+  "extensions-market-load-more": "Load more",
+  "@extensions-market-load-more": {
+    "description": "Marketplace › Browse › MCP servers › All: the button under the list that reads the next page."
+  },
+  "extensions-market-needy-sign-in": "{others, plural, =0 {{name} needs you to sign in} one {{name} needs you to sign in, and # more server} other {{name} needs you to sign in, and # more servers}}",
+  "@extensions-market-needy-sign-in": {
+    "description": "Marketplace › Browse: a warning bar over the store. {name} is an MCP server; {others} how many more servers need a fix."
+  },
+  "extensions-market-needy-failing": "{others, plural, =0 {{name} is failing} one {{name} is failing, and # more server} other {{name} is failing, and # more servers}}",
+  "@extensions-market-needy-failing": {
+    "description": "Marketplace › Browse: a warning bar over the store. {name} is an MCP server; {others} how many more servers need a fix."
+  },
+  "extensions-market-needy-other": "{others, plural, =0 {{name}: {state}} one {{name}: {state}, and # more server} other {{name}: {state}, and # more servers}}",
+  "@extensions-market-needy-other": {
+    "description": "Marketplace › Browse: a warning bar over the store. {name} is an MCP server, {state} its state such as \"waiting for your OK\"; {others} how many more servers need a fix."
+  },
+  "extensions-market-needy-sign-in-button": "Sign in",
+  "@extensions-market-needy-sign-in-button": {
+    "description": "Marketplace › Browse: the button in the warning bar that signs in to the MCP server."
+  },
+  "extensions-market-title-all-plugins": "All plugins",
+  "@extensions-market-title-all-plugins": {
+    "description": "Marketplace › Browse › Plugins › All: the title over the list."
+  },
+  "extensions-market-title-official-plugins": "Official plugins",
+  "@extensions-market-title-official-plugins": {
+    "description": "Marketplace › Browse › Plugins › Official: the title over the list."
+  },
+  "extensions-market-title-official-servers": "Official MCP servers",
+  "@extensions-market-title-official-servers": {
+    "description": "Marketplace › Browse › MCP servers › Official: the title over the list."
+  },
+  "extensions-market-title-widgets": "Community widgets",
+  "@extensions-market-title-widgets": {
+    "description": "Marketplace › Browse › Widgets: the title over the list."
+  },
+  "extensions-market-scope-official": "Official",
+  "@extensions-market-scope-official": {
+    "description": "Marketplace › Browse: the choice that lists only what the makers publish themselves."
+  },
+  "extensions-market-scope-all": "All",
+  "@extensions-market-scope-all": {
+    "description": "Marketplace › Browse: the choice that lists everything."
+  },
+  "extensions-market-sort-company": "By company",
+  "@extensions-market-sort-company": {
+    "description": "Marketplace › Browse › MCP servers: the sort order that groups servers by the company behind them."
+  },
+  "extensions-market-sort-popular": "Popular",
+  "@extensions-market-sort-popular": {
+    "description": "Marketplace › Browse: the sort order by how often an item is installed."
+  },
+  "extensions-market-sort-name": "A–Z",
+  "@extensions-market-sort-name": {
+    "description": "Marketplace › Browse: the sort order by name."
+  },
+  "extensions-market-not-for-droid": "Not for Droid",
+  "@extensions-market-not-for-droid": {
+    "description": "Marketplace › Browse with Show for Droid: on a card instead of Install."
+  },
+  "extensions-market-this-computer": "This computer",
+  "@extensions-market-this-computer": {
+    "description": "Marketplace › Browse › an MCP server's details › Where your agents run: the row of this computer."
+  },
+  "extensions-market-computer-online": "Computer · online",
+  "@extensions-market-computer-online": {
+    "description": "Marketplace › Browse › an MCP server's details › Where your agents run: under a paired Computer that is connected."
+  },
+  "extensions-market-computer-offline": "Computer · not connected",
+  "@extensions-market-computer-offline": {
+    "description": "Marketplace › Browse › an MCP server's details › Where your agents run: under a paired Computer that is not connected."
+  },
+  "extensions-market-places": "Where your agents run",
+  "@extensions-market-places": {
+    "description": "Marketplace › Browse › an MCP server's details: the small heading over this computer and each paired Computer, with its state there."
+  },
+  "extensions-market-fact-marketplace": "Marketplace",
+  "@extensions-market-fact-marketplace": {
+    "description": "Marketplace › Browse › a plugin's details: the label over the plugin marketplace it comes from."
+  },
+  "extensions-market-fact-id": "Id",
+  "@extensions-market-fact-id": {
+    "description": "Marketplace › Browse › a plugin's details: the label over its id."
+  },
+  "extensions-market-fact-category": "Category",
+  "@extensions-market-fact-category": {
+    "description": "Marketplace › Browse › a plugin's details: the label over its category."
+  },
+  "extensions-market-fact-repository": "Repository",
+  "@extensions-market-fact-repository": {
+    "description": "Marketplace › Browse › a skill's details: the label over the GitHub repository it is in."
+  },
+  "extensions-market-fact-skill": "Skill",
+  "@extensions-market-fact-skill": {
+    "description": "Marketplace › Browse › a skill's details: the label over its id."
+  },
+  "extensions-market-fact-folder": "Folder",
+  "@extensions-market-fact-folder": {
+    "description": "Marketplace › Browse › a skill's details: the label over its folder in the repository."
+  },
+  "extensions-market-fact-folder-root": "(the repository)",
+  "@extensions-market-fact-folder-root": {
+    "description": "Marketplace › Browse › a skill's details: under Folder, when the skill is at the top of the repository."
+  },
+  "extensions-market-fact-files": "Files",
+  "@extensions-market-fact-files": {
+    "description": "Marketplace › Browse › a skill's details: the label over how many files it has and their size."
+  },
+  "extensions-market-skill-reading": "Reading it on GitHub…",
+  "@extensions-market-skill-reading": {
+    "description": "Marketplace › Browse › a skill's details: shown while its files are read."
+  },
+  "extensions-market-skill-installed": "Installed {place}. It shows under Skills.",
+  "@extensions-market-skill-installed": {
+    "description": "Marketplace › Browse › a skill's details: instead of Install, once it is installed. {place} says where; Skills is the name of the Installed page."
+  },
+  "extensions-market-installing": "Installing…",
+  "@extensions-market-installing": {
+    "description": "Marketplace › Browse › a skill's details: shown while it installs."
+  },
+  "extensions-market-skill-warning": "A skill is instructions and sometimes scripts an agent follows. Read it on GitHub before you install one from someone you don't know.",
+  "@extensions-market-skill-warning": {
+    "description": "Marketplace › Browse › a skill's details: a warning over Install."
+  },
+  "extensions-market-package-all": "{count, plural, one {{source} has # skill. It is installed.} other {{source} has # skills. All of them are installed.}}",
+  "@extensions-market-package-all": {
+    "description": "Marketplace › Browse › a skill's details › Package: when every skill of the repository is installed. {source} is the repository; {count} how many skills it has."
+  },
+  "extensions-market-package-none": "{count, plural, one {{source} has # skill.} other {{source} has # skills.}}",
+  "@extensions-market-package-none": {
+    "description": "Marketplace › Browse › a skill's details › Package: when none of them is installed. {source} is the repository; {count} how many skills it has."
+  },
+  "extensions-market-package-some": "{count, plural, one {{source} has # skill. {installed} of them are installed.} other {{source} has # skills. {installed} of them are installed.}}",
+  "@extensions-market-package-some": {
+    "description": "Marketplace › Browse › a skill's details › Package: when some are installed. {source} is the repository; {count} how many skills it has; {installed} how many are installed."
+  },
+  "extensions-market-package-installing": "{count, plural, one {Installing # skill…} other {Installing # skills…}}",
+  "@extensions-market-package-installing": {
+    "description": "Marketplace › Browse › a skill's details › Package: shown while the skills install. {count} is how many."
+  },
+  "extensions-market-package-install-all": "Install all {count}",
+  "@extensions-market-package-install-all": {
+    "description": "Marketplace › Browse › a skill's details › Package: the button that installs every skill of the repository. {count} is how many."
+  },
+  "extensions-market-package-install-more": "Install {count} more",
+  "@extensions-market-package-install-more": {
+    "description": "Marketplace › Browse › a skill's details › Package: the button that installs the skills not installed yet. {count} is how many."
+  },
+  "extensions-market-package-install-tip": "Install every skill in {source} {place}",
+  "@extensions-market-package-install-tip": {
+    "description": "Marketplace › Browse › a skill's details › Package: the tooltip of the install button. {source} is the repository; {place} says where, such as \"in ~/.claude/skills, for you in every project\"."
+  },
+  "extensions-market-package-list-more": "{count, plural, one {{names} and # more} other {{names} and # more}}",
+  "@extensions-market-package-list-more": {
+    "description": "Marketplace › Browse › a skill's details › Package: the list of its skills, cut short. {names} is a list of names; {count} how many more there are."
+  },
+  "extensions-market-package": "Package",
+  "@extensions-market-package": {
+    "description": "Marketplace › Browse › a skill's details: the small heading over the other skills in its repository."
+  },
+  "extensions-market-this-project": "this project",
+  "@extensions-market-this-project": {
+    "description": "Marketplace › Browse: the project's name when its folder is not known, as in \"Install for me in this project\"."
+  },
+  "extensions-market-done-where-server": "on {server}, for every project there",
+  "@extensions-market-done-where-server": {
+    "description": "Marketplace › Browse: where an install goes on a paired Computer, put into a notice such as \"github was added …\". {server} is the Computer's name."
+  },
+  "extensions-market-skills-here-only": "Skills install on this computer only, not on {server} yet. Pick This computer under Install on.",
+  "@extensions-market-skills-here-only": {
+    "description": "Marketplace › Browse › a skill: why it cannot be installed on a paired Computer. {server} is its name; This computer and Install on are names in the view."
+  },
+  "extensions-market-install-on": "Install on {server}",
+  "@extensions-market-install-on": {
+    "description": "Marketplace › Browse: the Install button when a paired Computer is picked. {server} is its name."
+  },
+  "extensions-market-install-shared": "Install for everyone in {project}",
+  "@extensions-market-install-shared": {
+    "description": "Marketplace › Browse: the Install button when it goes into the repository for everyone. {project} is the repository."
+  },
+  "extensions-market-install-mine": "Install for me in {project}",
+  "@extensions-market-install-mine": {
+    "description": "Marketplace › Browse: the Install button when it goes into the repository for the user only. {project} is the repository."
+  },
+  "extensions-market-install-user": "Install for me in every project",
+  "@extensions-market-install-user": {
+    "description": "Marketplace › Browse: the Install button when it goes into the user's own settings."
+  },
+  "extensions-market-install-tip-server": "Install on {server}, for every project there",
+  "@extensions-market-install-tip-server": {
+    "description": "Marketplace › Browse: the tooltip of Install when a paired Computer is picked. {server} is its name."
+  },
+  "extensions-market-install-tip": "Install {place}",
+  "@extensions-market-install-tip": {
+    "description": "Marketplace › Browse: the tooltip of Install, saying which file it writes. {place} is such as \"in ~/.claude.json, for you in every project\"."
+  },
+  "extensions-market-where-summary": "{place} · This computer",
+  "@extensions-market-where-summary": {
+    "description": "Marketplace › Browse: the answer of the Where step in one line. {place} is the choice, such as \"Everyone in arakun\"."
+  },
+  "extensions-market-server-on-remote": "Claude Code on {server} has a server of this name.",
+  "@extensions-market-server-on-remote": {
+    "description": "Marketplace › Browse › an MCP server's details: instead of Install, when the paired Computer has it. {server} is the Computer's name."
+  },
+  "extensions-market-server-added": "Added {place}. Turn it off or remove it under MCP servers.",
+  "@extensions-market-server-added": {
+    "description": "Marketplace › Browse › an MCP server's details: instead of Install, once it is added. {place} says where; MCP servers is the name of the Installed page."
+  },
+  "extensions-market-server-added-as": "In Claude Code as “{name}”. Turn it off or remove it under MCP servers.",
+  "@extensions-market-server-added-as": {
+    "description": "Marketplace › Browse › an MCP server's details: instead of Install, when Claude Code has it under a name. {name} is that name."
+  },
+  "extensions-market-server-added-many": "Set more than once in Claude Code; “{name}” is one. See them under MCP servers.",
+  "@extensions-market-server-added-many": {
+    "description": "Marketplace › Browse › an MCP server's details: instead of Install, when Claude Code has it under more than one name. {name} is one of them."
+  },
+  "extensions-market-install-heading": "Install",
+  "@extensions-market-install-heading": {
+    "description": "Marketplace › Browse › an MCP server's details: the small heading over the install form."
+  },
+  "extensions-market-method-remote": "Remote · {transport}",
+  "@extensions-market-method-remote": {
+    "description": "Marketplace › Browse › an MCP server's install form: a way to install it that connects over the network. {transport} is such as HTTP or SSE."
+  },
+  "extensions-market-method-local": "Local · {kind}",
+  "@extensions-market-method-local": {
+    "description": "Marketplace › Browse › an MCP server's install form: a way to install it that runs a package here. {kind} is such as npm or docker."
+  },
+  "extensions-market-no-fields-remote-sign-in": "Nothing to fill in: you sign in on that machine once it's added.",
+  "@extensions-market-no-fields-remote-sign-in": {
+    "description": "Marketplace › Browse › an MCP server's install form: when it needs no fields and signs in on a paired Computer."
+  },
+  "extensions-market-no-fields-sign-in": "Nothing to fill in: you sign in with your account once it's added.",
+  "@extensions-market-no-fields-sign-in": {
+    "description": "Marketplace › Browse › an MCP server's install form: when it needs no fields and signs in after."
+  },
+  "extensions-market-no-fields": "Nothing to fill in.",
+  "@extensions-market-no-fields": {
+    "description": "Marketplace › Browse › an MCP server's install form: when it needs no fields."
+  },
+  "extensions-market-field-required": "required",
+  "@extensions-market-field-required": {
+    "description": "Marketplace › Browse › an MCP server's install form: a badge on a field that must be filled in."
+  },
+  "extensions-market-field-secret-badge": "secret",
+  "@extensions-market-field-secret-badge": {
+    "description": "Marketplace › Browse › an MCP server's install form: a badge on a field whose value is hidden."
+  },
+  "extensions-market-preview": "Added as “{name}” {place}. It runs:",
+  "@extensions-market-preview": {
+    "description": "Marketplace › Browse › an MCP server's install form: over the command or address it will run. {name} is the name it gets; {place} says where."
+  },
+  "extensions-market-preview-remote": "Added as “{name}” {place}. It runs there:",
+  "@extensions-market-preview-remote": {
+    "description": "Marketplace › Browse › an MCP server's install form on a paired Computer: over the command or address it will run there. {name} is the name it gets; {place} says where."
+  },
+  "extensions-market-install-and-sign-in": "{install} and sign in",
+  "@extensions-market-install-and-sign-in": {
+    "description": "Marketplace › Browse › an MCP server's install form: the button when a sign-in follows. {install} is the Install button's words, such as \"Install for me in every project\"."
+  },
+  "extensions-market-fault-token": "token refused",
+  "@extensions-market-fault-token": {
+    "description": "Marketplace › Browse: why an installed MCP server is broken, after \"Broken:\"."
+  },
+  "extensions-market-fault-unreachable": "can't be reached",
+  "@extensions-market-fault-unreachable": {
+    "description": "Marketplace › Browse: why an installed MCP server is broken, after \"Broken:\"."
+  },
+  "extensions-market-fault-server-error": "server error",
+  "@extensions-market-fault-server-error": {
+    "description": "Marketplace › Browse: why an installed MCP server is broken, after \"Broken:\"."
+  },
+  "extensions-market-fault-wont-start": "won't start",
+  "@extensions-market-fault-wont-start": {
+    "description": "Marketplace › Browse: why an installed MCP server is broken, after \"Broken:\"."
+  },
+  "extensions-market-fault-not-answering": "not answering",
+  "@extensions-market-fault-not-answering": {
+    "description": "Marketplace › Browse: why an installed MCP server is broken, after \"Broken:\"."
+  },
+  "extensions-market-status-not-installed": "Not installed",
+  "@extensions-market-status-not-installed": {
+    "description": "Marketplace › Browse: an item's state when it is not installed."
+  },
+  "extensions-market-status-ready": "Ready",
+  "@extensions-market-status-ready": {
+    "description": "Marketplace › Browse: an item's state when it is installed and works."
+  },
+  "extensions-market-status-broken": "Broken: {why}",
+  "@extensions-market-status-broken": {
+    "description": "Marketplace › Browse: an item's state when an MCP server of it fails. {why} is such as \"can't be reached\"."
+  },
+  "extensions-market-place-installed": "Installed",
+  "@extensions-market-place-installed": {
+    "description": "Marketplace › Browse › Where your agents run: a paired Computer has it, too old to say how it does."
+  },
+  "extensions-market-place-looking": "Looking…",
+  "@extensions-market-place-looking": {
+    "description": "Marketplace › Browse › Where your agents run: waiting for a paired Computer's answer."
+  },
+  "extensions-market-place-not-connected": "Not connected",
+  "@extensions-market-place-not-connected": {
+    "description": "Marketplace › Browse › Where your agents run: the paired Computer is not connected."
+  },
+  "extensions-market-place-too-old": "Older arakun server",
+  "@extensions-market-place-too-old": {
+    "description": "Marketplace › Browse › Where your agents run: the paired Computer runs an arakun server too old to tell. arakun is the command's name."
+  },
+  "extensions-market-package-op": "The skills of {source}",
+  "@extensions-market-package-op": {
+    "description": "Marketplace › Browse › a skill's package: names the install of every skill in a repository, before an error, as in \"The skills of anthropics/skills: …\". {source} is the repository."
+  },
+  "extensions-market-kind-plugin": "Plugin",
+  "@extensions-market-kind-plugin": {
+    "description": "Marketplace › Browse › an item's details: what kind of item it is."
+  },
+  "extensions-market-kind-server": "MCP server",
+  "@extensions-market-kind-server": {
+    "description": "Marketplace › Browse › an item's details: what kind of item it is."
+  },
+  "extensions-market-kind-skill": "Skill",
+  "@extensions-market-kind-skill": {
+    "description": "Marketplace › Browse › an item's details: what kind of item it is."
+  },
+  "extensions-market-skill-from": "A skill from {source}.",
+  "@extensions-market-skill-from": {
+    "description": "Marketplace › Browse › a skill's card: the line under it when skills.sh gives no description. {source} is the repository."
+  },
+  "extensions-market-tag-needs-key": "Needs a key",
+  "@extensions-market-tag-needs-key": {
+    "description": "Marketplace › Browse › an MCP server's card: a tag when installing it asks for a key."
+  },
+  "extensions-fact-id": "Id",
+  "@extensions-fact-id": {
+    "description": "Marketplace › Installed › a plugin's details: the label over its id."
+  },
+  "extensions-fact-servers": "MCP servers",
+  "@extensions-fact-servers": {
+    "description": "Marketplace › Installed › a plugin's details: the label over the MCP servers it brings."
+  },
+  "extensions-fact-installed-in": "Installed in",
+  "@extensions-fact-installed-in": {
+    "description": "Marketplace › Installed › a plugin's details: the label over the folder it is installed in."
+  },
+  "extensions-market-needy-open": "Open in Installed",
+  "@extensions-market-needy-open": {
+    "description": "Marketplace › Browse: the end of the warning bar about an MCP server; clicking it opens the Installed page."
+  },
+  "extensions-market-plugin-installed-on": "Installed on {server} for its user.",
+  "@extensions-market-plugin-installed-on": {
+    "description": "Marketplace › Browse › a plugin's details: instead of Install, once the paired Computer has it. {server} is the Computer's name."
+  },
+  "extensions-market-plugin-installed": "Installed {place}. Turn it on or off under Plugins.",
+  "@extensions-market-plugin-installed": {
+    "description": "Marketplace › Browse › a plugin's details: instead of Install, once it is installed. {place} says where; Plugins is the name of the Installed page."
+  },
+  "extensions-agents-all": "All agents",
+  "@extensions-agents-all": {
+    "description": "Marketplace › Show for: the choice that shows every agent's state."
+  },
+  "extensions-agents-on": "On",
+  "@extensions-agents-on": {
+    "description": "Marketplace › an item's state for one agent: it is turned on."
+  },
+  "extensions-agents-off-for": "Off for {agents}",
+  "@extensions-agents-off-for": {
+    "description": "Marketplace › an item's Agents column or state: it is turned off for these agents. {agents} is one agent's name or several, joined with commas."
+  },
+  "extensions-agents-not-in": "Not in {agents}",
+  "@extensions-agents-not-in": {
+    "description": "Marketplace › an item's Agents column or state: these agents do not have it. {agents} is one agent's name or several, joined with commas."
+  },
+  "extensions-agents-not-installed": "Not installed",
+  "@extensions-agents-not-installed": {
+    "description": "Marketplace › an item's Agents column: no agent has it."
+  },
+  "extensions-agents-only": "{agent} only",
+  "@extensions-agents-only": {
+    "description": "Marketplace › an item's Agents column: only this agent can use it. {agent} is the agent's name."
+  },
+  "extensions-agents-only-off": "{agent} only · off",
+  "@extensions-agents-only-off": {
+    "description": "Marketplace › an item's Agents column: only this agent can use it, and it is off. {agent} is the agent's name."
+  },
+  "extensions-agents-off": "Off",
+  "@extensions-agents-off": {
+    "description": "Marketplace › an item's Agents column: it is off for every agent that has it."
+  },
+  "extensions-agents-not-for": "Not for {agent}",
+  "@extensions-agents-not-for": {
+    "description": "Marketplace › an item's state or the Agents card: this agent cannot use it. {agent} is the agent's name."
+  },
+  "extensions-agents-not-set-up": "Not set up",
+  "@extensions-agents-not-set-up": {
+    "description": "Marketplace › an item's details › Agents card: the agent could use it, and it is not set up for it."
+  },
+  "extensions-agents-off-here": "Off for this agent",
+  "@extensions-agents-off-here": {
+    "description": "Marketplace › an item's details › Agents card: the item is installed and off for this agent."
+  },
+  "extensions-agents-title": "Agents",
+  "@extensions-agents-title": {
+    "description": "Marketplace › an item's details: the heading of the card with one line per agent."
+  },
+  "extensions-remote-unreadable": "Could not read its answer: {error}",
+  "@extensions-remote-unreadable": {
+    "description": "Marketplace › Browse on a server: the server's list of plugins could not be read. {error} is why, in English."
+  },
+  "extensions-remote-the-server": "the server",
+  "@extensions-remote-the-server": {
+    "description": "Marketplace › Browse: stands for a server whose name is no longer known, in messages such as \"Lost the server while installing…\"."
+  },
+  "extensions-remote-removed": "{server} was removed while installing {name}. Whether it was installed there is not known.",
+  "@extensions-remote-removed": {
+    "description": "Marketplace › Browse: a paired server was forgotten during an install. {server} is the server's name; {name} the plugin's."
+  },
+  "extensions-remote-lost": "Lost {server} while installing {name}. Look again once it is back.",
+  "@extensions-remote-lost": {
+    "description": "Marketplace › Browse: the connection to a server dropped during an install. {server} is the server's name; {name} the plugin's."
+  },
+  "extensions-remote-unreachable": "{server} cannot be reached: {why}",
+  "@extensions-remote-unreachable": {
+    "description": "Marketplace › Browse: the picked server is out of reach. {server} is its name; {why} is the reason, in English."
+  },
+  "extensions-remote-reading": "Reading the plugin marketplaces…",
+  "@extensions-remote-reading": {
+    "description": "Marketplace › Browse: shown while this computer's plugin marketplaces are read."
+  },
+  "extensions-remote-reading-on": "Reading the plugin marketplaces on {server}…",
+  "@extensions-remote-reading-on": {
+    "description": "Marketplace › Browse: shown while a server's plugin marketplaces are read. {server} is its name."
+  },
+  "extensions-remote-connecting": "Connecting to {server}…",
+  "@extensions-remote-connecting": {
+    "description": "Marketplace › Browse: shown while Arakun connects to the picked server. {server} is its name."
+  },
+  "extensions-remote-not-connected": "{server} is not connected right now.",
+  "@extensions-remote-not-connected": {
+    "description": "Marketplace › Browse: an install on a server that is not connected. {server} is its name."
+  },
+  "extensions-remote-old-server": "{server} runs an older arakun server, which cannot install from here. Update it there.",
+  "@extensions-remote-old-server": {
+    "description": "Marketplace › Browse: the server is too old to install from the Marketplace. {server} is its name; arakun server is a command, keep it."
+  },
+  "extensions-remote-install-on": "Install on",
+  "@extensions-remote-install-on": {
+    "description": "Marketplace › sidebar: the heading over the computers Browse can install on."
+  },
+  "extensions-remote-this-computer": "This computer",
+  "@extensions-remote-this-computer": {
+    "description": "Marketplace › sidebar › Install on: the entry for the computer Arakun runs on."
+  },
+  "extensions-signin-gone": "It is no longer installed here.",
+  "@extensions-signin-gone": {
+    "description": "Marketplace › an MCP server's sign-in card: the sign-in ended because the server was removed."
+  },
+  "extensions-signin-opened": "Opened {site} in your browser",
+  "@extensions-signin-opened": {
+    "description": "Marketplace › an MCP server's sign-in card: the first step. {site} is the sign-in page's host, such as mcp.sentry.dev."
+  },
+  "extensions-signin-waiting": "Waiting for you in the browser",
+  "@extensions-signin-waiting": {
+    "description": "Marketplace › an MCP server's sign-in card: the second step."
+  },
+  "extensions-signin-claude": "Claude Code gets the sign-in",
+  "@extensions-signin-claude": {
+    "description": "Marketplace › an MCP server's sign-in card: the third step. Claude Code is a product name."
+  },
+  "extensions-signin-refused": "The server refused the sign-in. Sign in again with the right account.",
+  "@extensions-signin-refused": {
+    "description": "Marketplace › an MCP server's sign-in card: why the sign-in failed."
+  },
+  "extensions-signin-unreachable": "The server can't be reached. Check your connection, then try again.",
+  "@extensions-signin-unreachable": {
+    "description": "Marketplace › an MCP server's sign-in card: why the sign-in failed."
+  },
+  "extensions-signin-failed": "Claude still can't connect: {state}.",
+  "@extensions-signin-failed": {
+    "description": "Marketplace › an MCP server's sign-in card: why the sign-in failed. {state} is Claude Code's own words, in English."
+  },
+  "extensions-signin-timeout": "No sign-in came back in {count, plural, one {# minute} other {# minutes}}. Was the browser page closed? Try again.",
+  "@extensions-signin-timeout": {
+    "description": "Marketplace › an MCP server's sign-in card: the wait ran out. {count} is the minutes waited."
+  },
+  "extensions-signin-page": "{server}'s sign-in page",
+  "@extensions-signin-page": {
+    "description": "Marketplace › an MCP server's sign-in card: stands for the page opened when the server has no web address. {server} is the server's name."
+  },
+  "extensions-index-reason-misleading": "It does something it doesn't say",
+  "@extensions-index-reason-misleading": {
+    "description": "Marketplace › Widgets › Report: a reason to report a widget."
+  },
+  "extensions-index-reason-harmful": "It is harmful or steals data",
+  "@extensions-index-reason-harmful": {
+    "description": "Marketplace › Widgets › Report: a reason to report a widget."
+  },
+  "extensions-index-reason-broken": "It doesn't work",
+  "@extensions-index-reason-broken": {
+    "description": "Marketplace › Widgets › Report: a reason to report a widget."
+  },
+  "extensions-index-reason-copied": "It copies someone else's work",
+  "@extensions-index-reason-copied": {
+    "description": "Marketplace › Widgets › Report: a reason to report a widget."
+  },
+  "extensions-index-reason-other": "Something else",
+  "@extensions-index-reason-other": {
+    "description": "Marketplace › Widgets › Report: a reason to report a widget."
+  },
+  "extensions-index-answered": "Arakun's widget index answered {status}",
+  "@extensions-index-answered": {
+    "description": "Marketplace › Widgets › the widget list could not be read. {status} is an HTTP status code such as 503."
+  },
+  "extensions-index-unreadable": "The widget index can't be read: {error}",
+  "@extensions-index-unreadable": {
+    "description": "Marketplace › Widgets › the widget list was not in the format Arakun reads. {error} is why, in English."
+  },
+  "extensions-index-report-too-many": "Too many reports from here. Try again in a minute.",
+  "@extensions-index-report-too-many": {
+    "description": "Marketplace › Widgets › Report: the report was refused because too many were sent."
+  },
+  "extensions-index-report-failed": "Arakun answered {status}: try again later",
+  "@extensions-index-report-failed": {
+    "description": "Marketplace › Widgets › Report: the report failed. {status} is an HTTP status code."
+  },
+  "extensions-index-fits": "{file} in this project",
+  "@extensions-index-fits": {
+    "description": "Marketplace › Widgets › why a widget suits the open project: it reads this file. {file} is a path such as Cargo.toml."
+  },
+  "extensions-widgets-this-project": "this project",
+  "@extensions-widgets-this-project": {
+    "description": "Marketplace › Widgets › stands for the project's name when no project is open, in \"Suggested for…\"."
+  },
+  "extensions-widgets-no-project": "Open a project first.",
+  "@extensions-widgets-no-project": {
+    "description": "Marketplace › Widgets › a widget's details: Allow and add was pressed with no project open."
+  },
+  "extensions-widgets-installed": "Installed",
+  "@extensions-widgets-installed": {
+    "description": "Marketplace › Widgets › a widget's state: this version is installed."
+  },
+  "extensions-widgets-update": "Update available",
+  "@extensions-widgets-update": {
+    "description": "Marketplace › Widgets › a widget's card: a newer version than the installed one is listed."
+  },
+  "extensions-widgets-adding": "Adding…",
+  "@extensions-widgets-adding": {
+    "description": "Marketplace › Widgets › a widget's card: shown while it is installed."
+  },
+  "extensions-widgets-add": "Add",
+  "@extensions-widgets-add": {
+    "description": "Marketplace › Widgets › a widget's card: the button that opens its details to add it."
+  },
+  "extensions-widgets-add-tip": "See what it can use, then add it",
+  "@extensions-widgets-add-tip": {
+    "description": "Marketplace › Widgets › a widget's card: the tooltip of Add."
+  },
+  "extensions-widgets-card-name": "{name}, widget",
+  "@extensions-widgets-card-name": {
+    "description": "Marketplace › Widgets › a widget's card: its screen reader name. {name} is the widget's name."
+  },
+  "extensions-widgets-title": "Community widgets",
+  "@extensions-widgets-title": {
+    "description": "Marketplace › Widgets › the title of the widgets page and of the shelf on the plugins page."
+  },
+  "extensions-widgets-shelf-about": "Small live views anyone can make. Arakun draws them, and they only reach what you approve.",
+  "@extensions-widgets-shelf-about": {
+    "description": "Marketplace › plugins page › Community widgets shelf: the line beside the title."
+  },
+  "extensions-widgets-shelf-all": "All {count}",
+  "@extensions-widgets-shelf-all": {
+    "description": "Marketplace › plugins page › Community widgets shelf: the button that opens every widget. {count} is how many there are."
+  },
+  "extensions-widgets-loading": "Reading Arakun's widget index…",
+  "@extensions-widgets-loading": {
+    "description": "Marketplace › Widgets › shown while the widget list is read."
+  },
+  "extensions-widgets-empty": "No widgets yet",
+  "@extensions-widgets-empty": {
+    "description": "Marketplace › Widgets › the title when nobody has published a widget."
+  },
+  "extensions-widgets-empty-body": "Nobody has published a widget yet. A widget is a Git repository with widget.toml, main.rhai and sample.json.",
+  "@extensions-widgets-empty-body": {
+    "description": "Marketplace › Widgets › the text under \"No widgets yet\". Keep the file names."
+  },
+  "extensions-widgets-no-match": "Nothing matches",
+  "@extensions-widgets-no-match": {
+    "description": "Marketplace › Widgets › the title when the search finds no widget."
+  },
+  "extensions-widgets-no-match-body": "Try other words: a widget's name, what it shows or who made it.",
+  "@extensions-widgets-no-match-body": {
+    "description": "Marketplace › Widgets › the text under \"Nothing matches\"."
+  },
+  "extensions-widgets-suggested": "Suggested for {project}",
+  "@extensions-widgets-suggested": {
+    "description": "Marketplace › Widgets › the heading over the widgets that suit the open project. {project} is the project's name."
+  },
+  "extensions-widgets-suggested-about": "It reads a file this project has.",
+  "@extensions-widgets-suggested-about": {
+    "description": "Marketplace › Widgets › the line beside \"Suggested for …\"."
+  },
+  "extensions-widgets-more": "More widgets",
+  "@extensions-widgets-more": {
+    "description": "Marketplace › Widgets › the heading over the rest of the widgets, after the suggested ones."
+  },
+  "extensions-widgets-page-about": "Small live views anyone can make, the ones that fit {project} first. Arakun draws them, and they only reach what you approve.",
+  "@extensions-widgets-page-about": {
+    "description": "Marketplace › Widgets › the line under the page's title. {project} is the open project's name."
+  },
+  "extensions-widgets-kind": "Widget",
+  "@extensions-widgets-kind": {
+    "description": "Marketplace › Widgets › a widget's details: the first fact under its name, what kind of item it is."
+  },
+  "extensions-widgets-by": "by {author}",
+  "@extensions-widgets-by": {
+    "description": "Marketplace › Widgets › a widget's details: who published it. {author} is the publisher's name, as they give it."
+  },
+  "extensions-widgets-version-when": "{version}, {when}",
+  "@extensions-widgets-version-when": {
+    "description": "Marketplace › Widgets › a widget's details: its version and when it was published. {version} is a number such as 0.4.2; {when} is such as 6 days ago."
+  },
+  "extensions-widgets-installs": "{count, plural, one {{shown} install} other {{shown} installs}}",
+  "@extensions-widgets-installs": {
+    "description": "Marketplace › Widgets › a widget's card and details: how many times it was installed. {shown} is the number, shortened like 2.1k."
+  },
+  "extensions-widgets-verified": "Verified",
+  "@extensions-widgets-verified": {
+    "description": "Marketplace › Widgets › a widget's badge: Arakun checked this exact version and its author."
+  },
+  "extensions-widgets-not-verified": "Not verified",
+  "@extensions-widgets-not-verified": {
+    "description": "Marketplace › Widgets › a widget's badge: nobody at Arakun has reviewed this version."
+  },
+  "extensions-widgets-not-installed": "Not installed",
+  "@extensions-widgets-not-installed": {
+    "description": "Marketplace › Widgets › a widget's details: its state when it is not installed."
+  },
+  "extensions-widgets-close": "Close",
+  "@extensions-widgets-close": {
+    "description": "Marketplace › Widgets › a widget's details: the screen reader name of the cross that closes them."
+  },
+  "extensions-widgets-source": "Read the source",
+  "@extensions-widgets-source": {
+    "description": "Marketplace › Widgets › a widget's details: the button that opens its files on GitHub."
+  },
+  "extensions-widgets-source-tip": "The files at the commit this version is pinned to",
+  "@extensions-widgets-source-tip": {
+    "description": "Marketplace › Widgets › a widget's details: the tooltip of Read the source."
+  },
+  "extensions-widgets-report": "Report",
+  "@extensions-widgets-report": {
+    "description": "Marketplace › Widgets › a widget's details: the button that opens the reasons to report it."
+  },
+  "extensions-widgets-report-tip": "Tell Arakun something is wrong with this widget",
+  "@extensions-widgets-report-tip": {
+    "description": "Marketplace › Widgets › a widget's details: the tooltip of Report."
+  },
+  "extensions-widgets-needs-nothing": "Nothing beyond drawing",
+  "@extensions-widgets-needs-nothing": {
+    "description": "Marketplace › Widgets › a widget's details › Needs: the widget uses nothing."
+  },
+  "extensions-widgets-needs-things": "{count, plural, one {# thing} other {# things}}",
+  "@extensions-widgets-needs-things": {
+    "description": "Marketplace › Widgets › a widget's details › Needs: how many things it can use. {count} is the number."
+  },
+  "extensions-widgets-needs-things-tokens": "{count, plural, one {# thing} other {# things}} · {tokens, plural, one {# token} other {# tokens}}",
+  "@extensions-widgets-needs-things-tokens": {
+    "description": "Marketplace › Widgets › a widget's details › Needs: how many things it can use and how many tokens it needs."
+  },
+  "extensions-widgets-can": "It can",
+  "@extensions-widgets-can": {
+    "description": "Marketplace › Widgets › a widget's details: the heading over what it can use."
+  },
+  "extensions-widgets-can-nothing": "Only draw its sample and what it is given",
+  "@extensions-widgets-can-nothing": {
+    "description": "Marketplace › Widgets › a widget's details › It can: the line when it asks for nothing."
+  },
+  "extensions-widgets-can-nothing-why": "It asks for nothing else.",
+  "@extensions-widgets-can-nothing-why": {
+    "description": "Marketplace › Widgets › a widget's details › It can: under \"Only draw its sample and what it is given\"."
+  },
+  "extensions-widgets-cant": "It can't",
+  "@extensions-widgets-cant": {
+    "description": "Marketplace › Widgets › a widget's details: the heading over what no widget can do."
+  },
+  "extensions-widgets-cant-why": "No widget can, verified or not.",
+  "@extensions-widgets-cant-why": {
+    "description": "Marketplace › Widgets › a widget's details › It can't: under each thing a widget cannot do."
+  },
+  "extensions-widgets-suggested-why": "Suggested for {project}: {why}.",
+  "@extensions-widgets-suggested-why": {
+    "description": "Marketplace › Widgets › a widget's details: why it suits the open project. {project} is the project's name; {why} is such as \"Cargo.toml in this project\"."
+  },
+  "extensions-widgets-preview": "Preview · sample data",
+  "@extensions-widgets-preview": {
+    "description": "Marketplace › Widgets › a widget's details: the heading over its preview, drawn with its sample data."
+  },
+  "extensions-widgets-unreviewed": "Arakun has not reviewed this version",
+  "@extensions-widgets-unreviewed": {
+    "description": "Marketplace › Widgets › a widget's details: the title of the warning on a widget that is not verified."
+  },
+  "extensions-widgets-unreviewed-body": "It still can only do what is listed below: Arakun draws the widget and lends it each thing it uses. Verified means Arakun checked this exact version and its author.",
+  "@extensions-widgets-unreviewed-body": {
+    "description": "Marketplace › Widgets › a widget's details: the warning's text on a widget that is not verified."
+  },
+  "extensions-widgets-where": "Where",
+  "@extensions-widgets-where": {
+    "description": "Marketplace › Widgets › a widget's details: the step that says where the widget shows."
+  },
+  "extensions-widgets-where-place": "Just me · {place} · this computer",
+  "@extensions-widgets-where-place": {
+    "description": "Marketplace › Widgets › a widget's details › Where: who sees it, where it draws, and on which computer. {place} is a place such as Workspace panel."
+  },
+  "extensions-widgets-where-none": "It draws in no place this Arakun has",
+  "@extensions-widgets-where-none": {
+    "description": "Marketplace › Widgets › a widget's details › Where: the widget fits none of this Arakun's places."
+  },
+  "extensions-widgets-needs": "Needs",
+  "@extensions-widgets-needs": {
+    "description": "Marketplace › Widgets › a widget's details: the step that counts what it can use."
+  },
+  "extensions-widgets-secret": "It needs a {name}",
+  "@extensions-widgets-secret": {
+    "description": "Marketplace › Widgets › a widget's details: a token the widget needs. {name} is what its author calls it, such as GitHub token."
+  },
+  "extensions-widgets-secret-about": "Kept in your keychain. Sent only to {host}. You add it once the widget is placed.",
+  "@extensions-widgets-secret-about": {
+    "description": "Marketplace › Widgets › a widget's details: under \"It needs a …\". {host} is the only host the token goes to."
+  },
+  "extensions-widgets-installed-in": "Installed for you in {project}.",
+  "@extensions-widgets-installed-in": {
+    "description": "Marketplace › Widgets › a widget's details: the footer when this version is installed. {project} is the project's name."
+  },
+  "extensions-widgets-installed-version": "Version {version} is installed. An update that asks for more asks you again.",
+  "@extensions-widgets-installed-version": {
+    "description": "Marketplace › Widgets › a widget's details: the footer when another version is installed. {version} is a number such as 0.4.2."
+  },
+  "extensions-widgets-downloading": "Downloading and checking the files…",
+  "@extensions-widgets-downloading": {
+    "description": "Marketplace › Widgets › a widget's details: the footer while it is installed."
+  },
+  "extensions-widgets-update-asks": "An update that asks for more asks you again.",
+  "@extensions-widgets-update-asks": {
+    "description": "Marketplace › Widgets › a widget's details: beside Allow and add."
+  },
+  "extensions-widgets-allow-add": "Allow and add",
+  "@extensions-widgets-allow-add": {
+    "description": "Marketplace › Widgets › a widget's details: the button that installs it with what it asks for."
+  },
+  "extensions-widgets-reported": "Thanks. A person at Arakun reads each report and can pull a widget from every computer.",
+  "@extensions-widgets-reported": {
+    "description": "Marketplace › Widgets › a widget's details: shown after a report was sent."
+  },
+  "extensions-widgets-report-what": "What is wrong with {name} {version}?",
+  "@extensions-widgets-report-what": {
+    "description": "Marketplace › Widgets › a widget's details › Report: the question over the reasons. {name} is the widget's name; {version} its version."
+  },
+  "extensions-widgets-no-place": "{name} draws in no place this Arakun has",
+  "@extensions-widgets-no-place": {
+    "description": "Marketplace › Widgets › a widget's details: adding failed because the widget fits none of this Arakun's places. {name} is the widget's name."
+  },
+  "extensions-widgets-mismatch": "{name}'s files don't match what the Marketplace showed. Nothing was installed; you can report it.",
+  "@extensions-widgets-mismatch": {
+    "description": "Marketplace › Widgets › a widget's details: adding failed because the downloaded files differ from the listing. {name} is the widget's name."
+  },
+  "extensions-widgets-preview-failed": "The preview can't draw: {error}",
+  "@extensions-widgets-preview-failed": {
+    "description": "Marketplace › Widgets › a widget's card and details: shown in place of the preview when its script fails. {error} is why, in English."
+  },
+  "extensions-widgets-today": "today",
+  "@extensions-widgets-today": {
+    "description": "Marketplace › Widgets › a widget's details: when its version was published, after the version number."
+  },
+  "extensions-widgets-yesterday": "yesterday",
+  "@extensions-widgets-yesterday": {
+    "description": "Marketplace › Widgets › a widget's details: when its version was published, after the version number."
+  },
+  "extensions-widgets-days-ago": "{count, plural, one {# day ago} other {# days ago}}",
+  "@extensions-widgets-days-ago": {
+    "description": "Marketplace › Widgets › a widget's details: when its version was published, after the version number. {count} is the days."
+  },
+  "extensions-widgets-months-ago": "{count, plural, one {# month ago} other {# months ago}}",
+  "@extensions-widgets-months-ago": {
+    "description": "Marketplace › Widgets › a widget's details: when its version was published, after the version number. {count} is the months."
   },
   "posthog-pick-project": "The PostHog tab",
   "@posthog-pick-project": {

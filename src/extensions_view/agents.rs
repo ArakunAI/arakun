@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::logos;
+use crate::t;
 use crate::theme;
 use crate::ui::Typography as _;
 use crate::ui::{self, Tone, Type};
@@ -26,6 +27,7 @@ impl Agent {
 
     pub(super) fn name(self) -> &'static str {
         match self {
+            // l10n: the agent's product name.
             Agent::Claude => "Claude Code",
             Agent::Droid => "Droid",
         }
@@ -58,10 +60,10 @@ pub(super) enum Show {
 }
 
 impl Show {
-    pub(super) fn label(self) -> &'static str {
+    pub(super) fn label(self) -> SharedString {
         match self {
-            Show::All => "All agents",
-            Show::Only(a) => a.name(),
+            Show::All => t!("extensions-agents-all"),
+            Show::Only(a) => a.name().into(),
         }
     }
 
@@ -79,7 +81,7 @@ pub(super) enum Use {
     /// The agent could use it, and it isn't set up for it.
     Missing,
     /// The agent can't use it, and why.
-    Cannot(&'static str),
+    Cannot(crate::l10n::Text),
 }
 
 impl Use {
@@ -100,10 +102,10 @@ pub(super) type Uses = [Use; 2];
 pub(super) fn words(show: Show, uses: &Uses) -> Option<String> {
     match show {
         Show::Only(a) => Some(match &uses[a.index()] {
-            Use::On => "On".to_string(),
-            Use::Off => format!("Off for {}", a.name()),
-            Use::Missing => format!("Not in {}", a.name()),
-            Use::Cannot(why) => why.to_string(),
+            Use::On => t!("extensions-agents-on").to_string(),
+            Use::Off => t!("extensions-agents-off-for", agents = a.name()).to_string(),
+            Use::Missing => t!("extensions-agents-not-in", agents = a.name()).to_string(),
+            Use::Cannot(why) => why.get().to_string(),
         }),
         Show::All => {
             let named = |pick: fn(&Use) -> bool| -> Vec<&'static str> {
@@ -117,23 +119,24 @@ pub(super) fn words(show: Show, uses: &Uses) -> Option<String> {
             let off = named(|u| *u == Use::Off);
             let cannot = named(|u| matches!(u, Use::Cannot(_)));
             if has.is_empty() {
-                return Some("Not installed".into());
+                return Some(t!("extensions-agents-not-installed").to_string());
             }
             if has.len() == 1 && cannot.len() + 1 == Agent::ALL.len() {
                 return Some(if off.is_empty() {
-                    format!("{} only", has[0])
+                    t!("extensions-agents-only", agent = has[0]).to_string()
                 } else {
-                    format!("{} only · off", has[0])
+                    t!("extensions-agents-only-off", agent = has[0]).to_string()
                 });
             }
             if !off.is_empty() && off.len() == has.len() {
-                return Some("Off".into());
+                return Some(t!("extensions-agents-off").to_string());
             }
             if !off.is_empty() {
-                return Some(format!("Off for {}", off.join(", ")));
+                return Some(t!("extensions-agents-off-for", agents = off.join(", ")).to_string());
             }
             let missing = named(|u| *u == Use::Missing);
-            (!missing.is_empty()).then(|| format!("Not in {}", missing.join(", ")))
+            (!missing.is_empty())
+                .then(|| t!("extensions-agents-not-in", agents = missing.join(", ")).to_string())
         }
     }
 }
@@ -144,9 +147,9 @@ pub(super) fn state_for(show: Show, uses: &Uses) -> Option<String> {
     let Show::Only(a) = show else { return None };
     match &uses[a.index()] {
         Use::On => None,
-        Use::Off => Some(format!("Off for {}", a.name())),
-        Use::Missing => Some(format!("Not in {}", a.name())),
-        Use::Cannot(_) => Some(format!("Not for {}", a.name())),
+        Use::Off => Some(t!("extensions-agents-off-for", agents = a.name()).to_string()),
+        Use::Missing => Some(t!("extensions-agents-not-in", agents = a.name()).to_string()),
+        Use::Cannot(_) => Some(t!("extensions-agents-not-for", agent = a.name()).to_string()),
     }
 }
 
@@ -271,13 +274,18 @@ pub(super) fn card(id: &str, lines: Vec<Line>) -> Div {
             } = line;
             let (detail, state): (String, AnyElement) = match &uses {
                 Use::Cannot(why) => (
-                    why.to_string(),
-                    pill(format!("Not for {}", agent.name()), Tone::Neutral, true)
-                        .into_any_element(),
+                    why.get().to_string(),
+                    pill(
+                        t!("extensions-agents-not-for", agent = agent.name()),
+                        Tone::Neutral,
+                        true,
+                    )
+                    .into_any_element(),
                 ),
                 Use::Missing => (
                     file,
-                    pill("Not set up", Tone::Neutral, true).into_any_element(),
+                    pill(t!("extensions-agents-not-set-up"), Tone::Neutral, true)
+                        .into_any_element(),
                 ),
                 Use::On | Use::Off => {
                     let on = uses == Use::On;
@@ -295,9 +303,10 @@ pub(super) fn card(id: &str, lines: Vec<Line>) -> Div {
                             })
                             .into_any_element()
                     } else if on {
-                        pill("On", Tone::Success, false).into_any_element()
+                        pill(t!("extensions-agents-on"), Tone::Success, false).into_any_element()
                     } else {
-                        pill("Off for this agent", Tone::Neutral, true).into_any_element()
+                        pill(t!("extensions-agents-off-here"), Tone::Neutral, true)
+                            .into_any_element()
                     };
                     (file, state)
                 }
@@ -343,7 +352,7 @@ pub(super) fn card(id: &str, lines: Vec<Line>) -> Div {
         .flex()
         .flex_col()
         .gap(ui::sp(8.))
-        .child(ui::overline("Agents"))
+        .child(ui::overline(&t!("extensions-agents-title")))
         .child(
             div()
                 .flex()
@@ -361,6 +370,7 @@ pub(super) fn card(id: &str, lines: Vec<Line>) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::l10n::Text;
 
     #[test]
     fn all_agents_says_what_the_marks_do_not() {
@@ -371,7 +381,10 @@ mod tests {
             Some("Off for Droid".into())
         );
         assert_eq!(
-            words(all, &[Use::On, Use::Cannot("no")]),
+            words(
+                all,
+                &[Use::On, Use::Cannot(Text::Key("extensions-cannot-rules"))]
+            ),
             Some("Claude Code only".into())
         );
         assert_eq!(
@@ -390,8 +403,14 @@ mod tests {
         let droid = Show::Only(Agent::Droid);
         assert_eq!(words(droid, &[Use::On, Use::On]), Some("On".into()));
         assert_eq!(
-            words(droid, &[Use::On, Use::Cannot("A claude.ai connector")]),
-            Some("A claude.ai connector".into())
+            words(
+                droid,
+                &[
+                    Use::On,
+                    Use::Cannot(Text::Key("extensions-cannot-connector"))
+                ]
+            ),
+            Some("A claude.ai connector: only Claude Code signs in to it".into())
         );
         assert_eq!(state_for(droid, &[Use::On, Use::On]), None);
         assert_eq!(
@@ -399,7 +418,10 @@ mod tests {
             Some("Off for Droid".into())
         );
         assert_eq!(
-            state_for(droid, &[Use::On, Use::Cannot("x")]),
+            state_for(
+                droid,
+                &[Use::On, Use::Cannot(Text::Key("extensions-cannot-rules"))]
+            ),
             Some("Not for Droid".into())
         );
         assert_eq!(
@@ -428,7 +450,7 @@ mod tests {
 
     #[test]
     fn show_for_lists_every_agent() {
-        let labels: Vec<&str> = Show::every().map(Show::label).collect();
+        let labels: Vec<String> = Show::every().map(|s| s.label().to_string()).collect();
         assert_eq!(labels, ["All agents", "Claude Code", "Droid"]);
     }
 }
