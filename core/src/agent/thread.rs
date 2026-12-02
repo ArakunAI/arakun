@@ -1144,11 +1144,19 @@ fn parse_tool_content_keeping(
                 let text = content_text(block);
                 Some(ToolContent::Text { text })
             }
-            "diff" => Some(ToolContent::Diff {
-                path: PathBuf::from(str_of(c, "path")?),
-                old_text: str_of(c, "oldText"),
-                new_text: str_of(c, "newText").unwrap_or_default(),
-            }),
+            "diff" => {
+                let path = PathBuf::from(str_of(c, "path")?);
+                let mut old_text = str_of(c, "oldText");
+                let mut new_text = str_of(c, "newText").unwrap_or_default();
+                if let Some(old) = old_text.as_mut() {
+                    trim_diff_pair(old, &mut new_text);
+                }
+                Some(ToolContent::Diff {
+                    path,
+                    old_text,
+                    new_text,
+                })
+            }
             "terminal" => Some(ToolContent::Terminal {
                 id: str_of(c, "terminalId").unwrap_or_default(),
             }),
@@ -4659,11 +4667,13 @@ impl Thread {
             if let ToolContent::Diff {
                 path,
                 old_text: old @ None,
-                ..
+                new_text,
             } = c
                 && let Some(Some(before)) = self.replaced.get(&(t.id.clone(), abs(path)))
             {
-                *old = Some(before.clone());
+                let mut trimmed_old = before.clone();
+                trim_diff_pair(&mut trimmed_old, new_text);
+                *old = Some(trimmed_old);
                 filled = true;
             }
         }
@@ -4931,11 +4941,12 @@ fn fill_replaced_history(entries: &mut [Arc<Entry>], cwd: &Path) {
                             .clone()?;
                         git(top, &["show", &format!("{rev}:{rel}")])
                     });
-                    if before.is_some() {
-                        *old_text = before;
+                    known.insert(abs, new_text.clone());
+                    if let Some(mut before) = before {
+                        trim_diff_pair(&mut before, new_text);
+                        *old_text = Some(before);
                         filled = true;
                     }
-                    known.insert(abs, new_text.clone());
                 }
             }
         }
@@ -4944,6 +4955,42 @@ fn fill_replaced_history(entries: &mut [Arc<Entry>], cwd: &Path) {
         }
     }
 }
+/// Strips unchanged leading and trailing lines from a large diff pair while
+/// keeping a few lines of context around the changes. Keeps diff stats,
+/// rendered hunks and substring line lookups intact at a fraction of the size.
+fn trim_diff_pair(old: &mut String, new: &mut String) {
+    const MIN_BYTES: usize = 16_384;
+    const CONTEXT_LINES: usize = 5;
+    if old.len() + new.len() <= MIN_BYTES {
+        return;
+    }
+    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
+    let prefix = old_lines
+        .iter()
+        .zip(new_lines.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let rem_old = old_lines.len() - prefix;
+    let rem_new = new_lines.len() - prefix;
+    let suffix = old_lines[prefix..]
+        .iter()
+        .rev()
+        .zip(new_lines[prefix..].iter().rev())
+        .take(rem_old.min(rem_new))
+        .take_while(|(a, b)| a == b)
+        .count();
+    let start = prefix.saturating_sub(CONTEXT_LINES);
+    let drop_tail = suffix.saturating_sub(CONTEXT_LINES);
+    if start == 0 && drop_tail == 0 {
+        return;
+    }
+    let old_end = old_lines.len() - drop_tail;
+    let new_end = new_lines.len() - drop_tail;
+    *old = old_lines[start..old_end].concat();
+    *new = new_lines[start..new_end].concat();
+}
+
 /// A text file's contents, unless it is missing, binary or too big to diff.
 fn read_small_text(path: &Path) -> Option<String> {
     const MAX: u64 = 4 << 20;
@@ -5829,6 +5876,32 @@ mod tests {
             serde_json::from_str(r#"{"version":1,"meta":{"agent":"claude","title":"","cwd":"/p","created":1,"updated":1},"entries":[]}"#).unwrap();
         assert!(old.subagents.is_empty());
         assert!(!serde_json::to_string(&old).unwrap().contains("subagents"));
+    }
+
+    #[test]
+    fn trim_diff_pair_strips_unchanged_prefix_and_suffix_keeping_context() {
+        let prefix: String = (0..400)
+            .map(|i| format!("line {i:04} unchanged content here\n"))
+            .collect();
+        let suffix: String = (401..800)
+            .map(|i| format!("line {i:04} unchanged content here\n"))
+            .collect();
+        let mut old = format!("{prefix}old middle line\n{suffix}");
+        let mut new = format!("{prefix}new middle line\n{suffix}");
+        let orig_len = old.len() + new.len();
+        assert!(orig_len > 40_000);
+        trim_diff_pair(&mut old, &mut new);
+        assert!(
+            old.len() + new.len() < 1_000,
+            "trimmed={}",
+            old.len() + new.len()
+        );
+        assert!(old.contains("old middle line\n"));
+        assert!(new.contains("new middle line\n"));
+        assert!(old.contains("line 0395 unchanged"));
+        assert!(old.contains("line 0405 unchanged"));
+        let (a, r) = diff::stats(&diff::line_diff(&old, &new));
+        assert_eq!((a, r), (1, 1));
     }
 
     #[test]

@@ -143,6 +143,48 @@ fn listed_skills(listing: &str) -> Vec<(String, u64)> {
     out
 }
 
+/// Replaces multi-kilobyte base64 `"data":"..."` payloads inside image tool
+/// results with `""` before JSON parsing: `result_bytes` scores every image as
+/// a fixed 6,000 bytes, so decoding megabytes of base64 wastes CPU and RAM.
+fn strip_base64_data(line: &str) -> std::borrow::Cow<'_, str> {
+    if line.len() <= 32_768 || !line.contains("\"type\":\"image\"") {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let needle = "\"data\":\"";
+    let mut out = String::with_capacity(4096);
+    let mut rest = line;
+    while let Some(at) = rest.find(needle) {
+        let value_start = at + needle.len();
+        out.push_str(&rest[..value_start]);
+        let after = &rest[value_start..];
+        let mut end = None;
+        let bytes = after.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' {
+                i += 2;
+                continue;
+            }
+            if bytes[i] == b'"' {
+                end = Some(i);
+                break;
+            }
+            i += 1;
+        }
+        let Some(end) = end else {
+            out.push_str(after);
+            return std::borrow::Cow::Owned(out);
+        };
+        if end < 1024 {
+            out.push_str(&after[..end]);
+        }
+        out.push('"');
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
+}
+
 /// The bytes a tool result puts in the context. An image costs about what
 /// 1500 tokens of text do.
 fn result_bytes(content: &Value) -> u64 {
@@ -200,7 +242,8 @@ fn read_session(path: &Path) -> Option<Session> {
         if !wanted {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
+        let cleaned = strip_base64_data(line);
+        let Ok(v) = serde_json::from_str::<Value>(&cleaned) else {
             continue;
         };
         if s.id.is_empty()
@@ -687,44 +730,39 @@ fn read_subagent(path: &Path) -> Option<Subagents> {
     Some(sub)
 }
 
-/// Aggregates subagent transcripts under `<session_stem>/subagents/*.jsonl`,
-/// using `sub_cache` so unchanged files are not re-read.
-fn read_subagents(
-    session_path: &Path,
-    sub_cache: &mut HashMap<PathBuf, CachedSubagent>,
-    present: &mut HashSet<PathBuf>,
-) -> Subagents {
-    let dir = session_path.with_extension("").join("subagents");
-    let mut total = Subagents::default();
-    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-        let p = entry.path();
-        if !p.extension().is_some_and(|x| x == "jsonl") {
-            continue;
-        }
-        present.insert(p.clone());
-        let Ok(meta) = std::fs::metadata(&p) else {
-            continue;
-        };
-        let modified = meta.modified().ok();
-        let cached = sub_cache
-            .get(&p)
-            .is_some_and(|c| c.modified == modified && c.len == meta.len());
-        if !cached {
-            let usage = read_subagent(&p);
-            sub_cache.insert(
-                p.clone(),
-                CachedSubagent {
-                    modified,
-                    len: meta.len(),
-                    usage,
-                },
-            );
-        }
-        if let Some(u) = sub_cache.get(&p).and_then(|c| c.usage.as_ref()) {
-            total.add(u);
-        }
+/// Runs `f` over `items` across worker threads (capped by available cores).
+fn par_map<T: Send + Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    if items.len() <= 2 {
+        return items.iter().map(&f).collect();
     }
-    total
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(4)
+        .min(items.len());
+    let chunk = items.len().div_ceil(workers);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = items
+            .chunks(chunk)
+            .map(|part| s.spawn(|| part.iter().map(&f).collect::<Vec<R>>()))
+            .collect();
+        let mut out = Vec::with_capacity(items.len());
+        for h in handles {
+            out.extend(h.join().unwrap_or_default());
+        }
+        out
+    })
+}
+
+/// Lists subagent `.jsonl` files under `<session_stem>/subagents/`.
+fn subagent_files(session_path: &Path) -> Vec<PathBuf> {
+    let dir = session_path.with_extension("").join("subagents");
+    std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        .collect()
 }
 
 /// The sessions of Claude Code's transcripts. Subagents' transcripts are
@@ -737,7 +775,7 @@ fn sessions(root: &Path) -> Vec<Session> {
 }
 
 /// Brings the cache up to date with the transcripts in `root`, and hands it
-/// to `f`: only the transcripts that changed are read again.
+/// to `f`: only the transcripts that changed are read again, in parallel.
 fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
     let mut files: Vec<PathBuf> = Vec::new();
     for dir in std::fs::read_dir(root).into_iter().flatten().flatten() {
@@ -758,7 +796,12 @@ fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
     let sub_cache = sub_slot.get_or_insert_with(HashMap::new);
     let present: HashSet<&PathBuf> = files.iter().collect();
     cache.retain(|p, _| present.contains(p));
+
+    let mut dirty_parents: Vec<(PathBuf, Option<SystemTime>, u64)> = Vec::new();
+    let mut subs_by_parent: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
     let mut present_subs: HashSet<PathBuf> = HashSet::new();
+    let mut dirty_subs: Vec<(PathBuf, Option<SystemTime>, u64)> = Vec::new();
+
     for file in &files {
         let Ok(meta) = std::fs::metadata(file) else {
             continue;
@@ -768,24 +811,78 @@ fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
             .get(file)
             .is_some_and(|c| c.modified == modified && c.len == meta.len());
         if !unchanged {
-            let session = read_session(file).map(|mut s| {
-                fold_servers(&mut s);
-                s
-            });
-            cache.insert(
-                file.clone(),
-                Cached {
-                    modified,
-                    len: meta.len(),
-                    session,
-                },
-            );
+            dirty_parents.push((file.clone(), modified, meta.len()));
         }
-        if let Some(Some(s)) = cache.get_mut(file).map(|c| &mut c.session) {
-            s.subagents = read_subagents(file, sub_cache, &mut present_subs);
+        let sfiles = subagent_files(file);
+        for sf in &sfiles {
+            if !present_subs.insert(sf.clone()) {
+                continue;
+            }
+            let Ok(smeta) = std::fs::metadata(sf) else {
+                continue;
+            };
+            let smod = smeta.modified().ok();
+            let s_unchanged = sub_cache
+                .get(sf)
+                .is_some_and(|c| c.modified == smod && c.len == smeta.len());
+            if !s_unchanged {
+                dirty_subs.push((sf.clone(), smod, smeta.len()));
+            }
+        }
+        if !sfiles.is_empty() {
+            subs_by_parent.push((file.clone(), sfiles));
         }
     }
+
+    let parsed_parents = par_map(&dirty_parents, |(file, modified, len)| {
+        let session = read_session(file).map(|mut s| {
+            fold_servers(&mut s);
+            s
+        });
+        (
+            file.clone(),
+            Cached {
+                modified: *modified,
+                len: *len,
+                session,
+            },
+        )
+    });
+    for (file, entry) in parsed_parents {
+        cache.insert(file, entry);
+    }
+
+    let parsed_subs = par_map(&dirty_subs, |(sf, modified, len)| {
+        (
+            sf.clone(),
+            CachedSubagent {
+                modified: *modified,
+                len: *len,
+                usage: read_subagent(sf),
+            },
+        )
+    });
+    for (sf, entry) in parsed_subs {
+        sub_cache.insert(sf, entry);
+    }
     sub_cache.retain(|p, _| present_subs.contains(p));
+
+    for entry in cache.values_mut() {
+        if let Some(s) = &mut entry.session {
+            s.subagents = Subagents::default();
+        }
+    }
+    for (parent, sfiles) in subs_by_parent {
+        if let Some(Some(s)) = cache.get_mut(&parent).map(|c| &mut c.session) {
+            let mut total = Subagents::default();
+            for sf in sfiles {
+                if let Some(u) = sub_cache.get(&sf).and_then(|c| c.usage.as_ref()) {
+                    total.add(u);
+                }
+            }
+            s.subagents = total;
+        }
+    }
     f(cache)
 }
 
@@ -2094,6 +2191,18 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn strip_base64_data_shrinks_huge_image_lines_without_losing_structure() {
+        let b64 = "A".repeat(80_000);
+        let line = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"t1","content":[{{"type":"text","text":"ok"}},{{"type":"image","source":{{"type":"base64","data":"{b64}"}}}}]}}]}}}}"#
+        );
+        let cleaned = strip_base64_data(&line);
+        assert!(cleaned.len() < 512, "len={}", cleaned.len());
+        let v: Value = serde_json::from_str(&cleaned).unwrap();
+        assert_eq!(result_bytes(&v["message"]["content"][0]["content"]), 6002);
     }
 
     #[test]
