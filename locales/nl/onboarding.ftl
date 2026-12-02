@@ -138,88 +138,88 @@ onboarding-agents-found =
 # Onboarding › Agents and Connect: the button that looks again.
 onboarding-check-again = Controleer opnieuw
 # Onboarding › Agents: under an agent's name, when it can start a session now.
-onboarding-agent-ready = Ready to start a session
+onboarding-agent-ready = Klaar om een sessie te starten
 # Onboarding › Agents: under an agent's name, when Arakun installs it with npm. npm is a tool's name.
-onboarding-agent-first-use = Installed with npm at the first session, after asking
+onboarding-agent-first-use = Geïnstalleerd met npm tijdens de eerste sessie, na vragen
 # Onboarding › Agents: under an agent's name, when it is not on this computer.
-onboarding-agent-missing = Not found on this machine
+onboarding-agent-missing = Niet gevonden op deze machine
 # Onboarding › Agents: the tag on an agent that Arakun installs at its first session.
-onboarding-agent-first-use-badge = Set up at first session
+onboarding-agent-first-use-badge = Instellen bij eerste sessie
 # Onboarding › Agents: the caption above what else was found.
-onboarding-agents-also-found = Also found
+onboarding-agents-also-found = Ook gevonden
 # Onboarding › Agents › Also found: GitHub is signed in. "Connect" is the name of the last step.
-onboarding-agents-also-github = GitHub, signed in through the GitHub CLI. Connect has it already.
+onboarding-agents-also-github = GitHub, aangemeld via de GitHub CLI. Connect heeft het al.
 # Onboarding › Agents: the note under the list.
-onboarding-agents-sign-in-note = An agent that is not signed in says how when you start a session with it.
+onboarding-agents-sign-in-note = Een agent die niet is aangemeld zegt hoe je een sessie ermee begint.
 # Onboarding › Agents: the link for Claude Code and Codex when npm is missing. Node.js and npm are names.
-onboarding-install-node = Needs Node.js for npm
+onboarding-install-node = Node.js nodig voor npm
 # Onboarding › Agents: the link to get OpenCode, an agent.
-onboarding-install-opencode = Get OpenCode
+onboarding-install-opencode = OpenCode verkrijgen
 # Onboarding › Agents: the link to get Droid, an agent.
 onboarding-install-droid = Get Droid
 # Onboarding › Agents: the link to get the Devin CLI, an agent.
-onboarding-install-devin = Get the Devin CLI
+onboarding-install-devin = Krijg de Devin CLI
 # Onboarding › Agents: the link to get the Cursor CLI, an agent.
-onboarding-install-cursor = Get the Cursor CLI
+onboarding-install-cursor = Verkrijg de Cursor CLI
 # Onboarding › Agents: the link to get the Antigravity CLI, an agent.
-onboarding-install-antigravity = Get the Antigravity CLI
+onboarding-install-antigravity = Krijg de Anti-gravity CLI
 
 ## Look
 
 # Onboarding › Look: the switch choice for dark colors.
-onboarding-look-dark = Dark
+onboarding-look-dark = Donker
 # Onboarding › Look: the switch choice for light colors.
-onboarding-look-light = Light
+onboarding-look-light = Licht
 # Onboarding › Look: the caption above the palettes.
-onboarding-look-color-scheme = Color scheme
+onboarding-look-color-scheme = Kleuren schema
 # Onboarding › Look: the caption above the sidebar layouts.
 onboarding-look-sidebar = Sidebar
 # Onboarding › Look: the hint beside the Sidebar caption.
-onboarding-look-sidebar-hint = Arrange it piece by piece in Settings
+onboarding-look-sidebar-hint = Rangschik het stuk per stuk in Instellingen
 # Onboarding › Look: the line under the "Needs you" sidebar layout.
-onboarding-preset-needs-you = What needs you on top
+onboarding-preset-needs-you = Wat heeft je bovenaan nodig
 # Onboarding › Look: the line under the "Switcher" sidebar layout.
-onboarding-preset-switcher = One project at a time
+onboarding-preset-switcher = Een project per keer
 # Onboarding › Look: the line under the "View strip" sidebar layout.
-onboarding-preset-view-strip = Views in a strip
+onboarding-preset-view-strip = Weergaven in een strip
 
 ## Connect
 
 # Onboarding › Connect › GitHub: the tag when the GitHub CLI is signed in.
-onboarding-github-connected = Connected
+onboarding-github-connected = Verbonden
 # Onboarding › Connect › GitHub: the tooltip of the button that copies the sign-in command.
-onboarding-github-copy-command = Copy the command
+onboarding-github-copy-command = Kopieer het commando
 # Onboarding › Connect › GitHub: the button that opens the GitHub CLI's page.
 onboarding-github-get-gh = Get the GitHub CLI
 # Onboarding › Connect › GitHub: under the name when not signed in; the command follows on a button.
-onboarding-github-signed-out = Signed out. Run this in a terminal:
+onboarding-github-signed-out = Uitgelogd. Voer dit uit in een terminal:
 # Onboarding › Welcome and Connect › GitHub: the GitHub CLI is not on this computer.
-onboarding-github-no-gh = The GitHub CLI is not installed
+onboarding-github-no-gh = De GitHub CLI is niet geïnstalleerd
 # Onboarding › Connect › GitHub: under the name, what it gives.
-onboarding-github-about = Reviews and checks in the sidebar, through the GitHub CLI's sign-in
+onboarding-github-about = Beoordelingen en checken in de zijbalk, via de aanmelding van de GitHub CLI's
 # Onboarding › Connect › Phone remote: the name of the row.
-onboarding-phone-title = Phone remote
+onboarding-phone-title = Telefoon afstandsbediening
 # Onboarding › Connect › Phone remote: the switch that opens the Phone tab after the setup.
-onboarding-phone-pair-later = Pair after setup
+onboarding-phone-pair-later = Koppelen na installatie
 # Onboarding › Connect › Phone remote: the button in a setup opened again.
-onboarding-phone-open-tab = Open the Phone tab
+onboarding-phone-open-tab = Tabblad Telefoon openen
 # Onboarding › Connect › Phone remote: under the name for someone with no project yet.
-onboarding-phone-about-later = Follow sessions and answer agents from your phone. The Phone tab opens once you have a project.
+onboarding-phone-about-later = Volg sessies en beantwoord agents vanaf uw telefoon. Het tabblad Telefoon opent zodra u een project hebt.
 # Onboarding › Connect › Phone remote: under the name.
-onboarding-phone-about = Follow sessions and answer agents from your phone
+onboarding-phone-about = Volg sessies en antwoord agenten van uw telefoon
 # Onboarding › Connect: the name of the crash reports row, and what a screen reader says for its switch.
-onboarding-reports-title = Crash reports and usage counts
+onboarding-reports-title = Crashrapporten en gebruiksaantallen
 # Onboarding › Connect › Crash reports: an environment variable turned them on. $variable is its name; keep it as it is.
-onboarding-reports-forced-on = On while { $variable } is set.
+onboarding-reports-forced-on = Aan terwijl { $variable } is ingesteld.
 # Onboarding › Connect › Crash reports: an environment variable turned them off. $variable is its name; keep it as it is.
-onboarding-reports-forced-off = Off while { $variable } is set.
+onboarding-reports-forced-off = Uit terwijl { $variable } is ingesteld.
 # Onboarding › Connect › Crash reports: crash reports and usage counts were set apart in Settings.
-onboarding-reports-split = Partly on, as chosen in Settings › Privacy.
+onboarding-reports-split = Gedeeltelijk aan, zoals gekozen in Instellingen number@@4Privacy.
 # Onboarding › Connect › Crash reports: the switch is on.
-onboarding-reports-on = On. They tell us what breaks and what gets used.
+onboarding-reports-on = Aan. Ze vertellen ons welke pauzes er breken en wat er wordt gebruikt.
 # Onboarding › Connect › Crash reports: the switch is off.
-onboarding-reports-off = Off until you turn them on. They tell us what breaks and what gets used.
+onboarding-reports-off = Tot je ze inschakelt, vertellen ze ons welke pauzes breken en wat er wordt gebruikt.
 # Onboarding › Connect: the caption above what a crash report holds.
-onboarding-reports-holds = What a crash report holds
+onboarding-reports-holds = Wat een crashrapport bevat
 # Onboarding › Connect: the link to the page that lists what is sent.
-onboarding-reports-details = What is sent
+onboarding-reports-details = Wat wordt verzonden
