@@ -57,8 +57,24 @@ const fn side(key: &'static str, label: &'static str, of: &'static str, i: usize
     }
 }
 
-/// The fields, by section.
+/// The fields, by group: layout, type, fill, border, effects.
 static SECTIONS: &[(&str, &[Prop])] = &[
+    (
+        "LAYOUT",
+        &[
+            prop("width", "W", Kind::Px),
+            prop("height", "H", Kind::Px),
+            prop("gap", "Gap", Kind::Px),
+            side("padding-top", "Pad top", "padding", 0),
+            side("padding-right", "Pad right", "padding", 1),
+            side("padding-bottom", "Pad bottom", "padding", 2),
+            side("padding-left", "Pad left", "padding", 3),
+            side("margin-top", "Margin top", "margin", 0),
+            side("margin-right", "Margin right", "margin", 1),
+            side("margin-bottom", "Margin bottom", "margin", 2),
+            side("margin-left", "Margin left", "margin", 3),
+        ],
+    ),
     (
         "TYPE",
         &[
@@ -70,39 +86,7 @@ static SECTIONS: &[(&str, &[Prop])] = &[
             prop("letter-spacing", "Spacing", Kind::Px),
         ],
     ),
-    (
-        "FILL",
-        &[
-            prop("background-color", "Fill", Kind::Color),
-            prop("opacity", "Opacity", Kind::Number),
-        ],
-    ),
-    (
-        "LAYOUT",
-        &[
-            prop("width", "W", Kind::Px),
-            prop("height", "H", Kind::Px),
-            prop("gap", "Gap", Kind::Px),
-        ],
-    ),
-    (
-        "PADDING",
-        &[
-            side("padding-top", "Top", "padding", 0),
-            side("padding-right", "Right", "padding", 1),
-            side("padding-bottom", "Bottom", "padding", 2),
-            side("padding-left", "Left", "padding", 3),
-        ],
-    ),
-    (
-        "MARGIN",
-        &[
-            side("margin-top", "Top", "margin", 0),
-            side("margin-right", "Right", "margin", 1),
-            side("margin-bottom", "Bottom", "margin", 2),
-            side("margin-left", "Left", "margin", 3),
-        ],
-    ),
+    ("FILL", &[prop("background-color", "Fill", Kind::Color)]),
     (
         "BORDER",
         &[
@@ -116,7 +100,27 @@ static SECTIONS: &[(&str, &[Prop])] = &[
             },
         ],
     ),
+    (
+        "EFFECTS",
+        &[
+            prop("opacity", "Opacity", Kind::Number),
+            prop("z-index", "Z index", Kind::Number),
+            prop("overflow", "Overflow", Kind::Plain),
+            prop("box-shadow", "Shadow", Kind::Plain),
+            prop("transform", "Transform", Kind::Plain),
+        ],
+    ),
 ];
+
+/// What the panel says when several elements are selected: edits go to the primary one.
+fn multi_note(extra: usize) -> Option<String> {
+    (extra > 0).then(|| {
+        format!(
+            "{} elements selected. Changes apply to the first one only.",
+            extra + 1
+        )
+    })
+}
 
 /// Properties picked from a few values, shown as segmented controls.
 type Choice = (
@@ -423,6 +427,9 @@ impl CanvasView {
                 t!("canvas-view-read-only"),
             ));
         }
+        if let Some(note) = multi_note(self.elements.also.len()) {
+            body = body.child(ui::text(Type::Caption, theme::text_subtle(), note));
+        }
         if let Some((input, _)) = self.elements.fields.ask.as_ref().filter(|_| editable) {
             body = body
                 .child(ui::overline(&t!("canvas-view-ask-heading")))
@@ -628,5 +635,62 @@ mod tests {
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), n);
+    }
+
+    #[test]
+    fn fields_come_in_five_groups_in_order() {
+        let titles: Vec<&str> = SECTIONS.iter().map(|(t, _)| *t).collect();
+        assert_eq!(titles, ["LAYOUT", "TYPE", "FILL", "BORDER", "EFFECTS"]);
+        let group = |k: &str| {
+            SECTIONS
+                .iter()
+                .find(|(_, l)| l.iter().any(|p| p.key == k))
+                .map(|(t, _)| *t)
+        };
+        assert_eq!(group("padding-left"), Some("LAYOUT"));
+        assert_eq!(group("margin-top"), Some("LAYOUT"));
+        assert_eq!(group("font-size"), Some("TYPE"));
+        assert_eq!(group("background-color"), Some("FILL"));
+        assert_eq!(group("border-radius"), Some("BORDER"));
+        assert_eq!(group("box-shadow"), Some("EFFECTS"));
+        assert_eq!(group("opacity"), Some("EFFECTS"));
+    }
+
+    #[test]
+    fn more_than_one_selected_says_the_first_is_edited() {
+        assert_eq!(multi_note(0), None);
+        let n = multi_note(2).unwrap();
+        assert!(n.starts_with("3 elements") && n.contains("first"), "{n}");
+    }
+
+    #[test]
+    fn a_typed_value_edits_the_page_and_undo_restores_it() {
+        use crate::canvas::element::{Session, patch};
+        use crate::canvas::model::apply_edits;
+        use std::sync::Arc;
+        let html = "<body style='margin:0'><p id=a style='opacity:1;color:red'>hi</p></body>";
+        let mut s = Session::open("f".into(), Arc::from(html), 200, 100, None, 1., 0.);
+        let p = s.page();
+        let n = p.children(p.body().unwrap())[0];
+        let shown = |p: &Page, n, key: &str| {
+            let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
+            value(all.iter().find(|q| q.key == key).unwrap(), &computed(p, n))
+        };
+        assert_eq!(shown(p, n, "opacity"), "1");
+        let typed = props::css(Kind::Number, "0.5").unwrap();
+        let edits: Vec<_> = p
+            .set_inline_style(n, "opacity", &typed)
+            .into_iter()
+            .collect();
+        let patch = patch(s.html(), &edits).unwrap();
+        // the other declarations stay
+        assert!(patch.html.contains("opacity:0.5") && patch.html.contains("color:red"));
+        s.apply(Arc::from(patch.html.as_str()), 200, 100, None, 0.);
+        assert_eq!(shown(s.page(), n, "opacity"), "0.5");
+        // the inverse patch is the undo
+        let back = apply_edits(&patch.html, &patch.inverse).unwrap();
+        assert_eq!(back, html);
+        s.apply(Arc::from(back.as_str()), 200, 100, None, 0.);
+        assert_eq!(shown(s.page(), n, "opacity"), "1");
     }
 }
