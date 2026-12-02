@@ -308,6 +308,626 @@
   "@composer-placeholder": {
     "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. \"/\" and \"@\" are what you type; keep them."
   },
+  "computers-title": "Computers",
+  "@computers-title": {
+    "description": "Computers tab: the tab's name in its header."
+  },
+  "computers-count": "{count, plural, one {{count} computer} other {{count} computers}} · {online} online",
+  "@computers-count": {
+    "description": "Computers tab: beside the tab's name in the header. $count is how many computers there are, this one included; $online how many of them are online."
+  },
+  "computers-add-computer": "Add a computer",
+  "@computers-add-computer": {
+    "description": "Computers tab: the header button, and the title of the sheet it opens, that adds a server to the list."
+  },
+  "computers-add-computer-note": "Agents run there. You follow them from here and from your phone.",
+  "@computers-add-computer-note": {
+    "description": "Computers tab › Add a computer: the line under the sheet's title."
+  },
+  "computers-this-computer": "This computer",
+  "@computers-this-computer": {
+    "description": "Computers tab: the section over the row of the computer this app runs on, and the line under its name when nothing is going on."
+  },
+  "computers-this-activity": "This computer · {activity}",
+  "@computers-this-activity": {
+    "description": "Computers tab: the line under this computer's name in the list. $activity says how many sessions are working and how many need you, as in \"2 working · 1 needs you\"."
+  },
+  "computers-this-line": "This computer · where this app runs",
+  "@computers-this-line": {
+    "description": "Computers tab › This computer: the line under its name at the top of the detail."
+  },
+  "computers-section-servers": "Your servers",
+  "@computers-section-servers": {
+    "description": "Computers tab: the section over the list of servers."
+  },
+  "computers-section-cloud": "Cloud",
+  "@computers-section-cloud": {
+    "description": "Computers tab: the section over the account's cloud environment."
+  },
+  "computers-servers-empty-signed-in": "None yet. A server signed in to your account shows up here by itself.",
+  "@computers-servers-empty-signed-in": {
+    "description": "Computers tab: under Your servers when there are none and the app is signed in."
+  },
+  "computers-servers-empty-signed-out": "None yet. Add one with its pairing link, or sign in.",
+  "@computers-servers-empty-signed-out": {
+    "description": "Computers tab: under Your servers when there are none and the app is signed out."
+  },
+  "computers-signed-out-note": "The servers on your account show up here once you sign in.",
+  "@computers-signed-out-note": {
+    "description": "Computers tab: the note under the servers while signed out, over the Sign in button."
+  },
+  "computers-sign-in": "Sign in",
+  "@computers-sign-in": {
+    "description": "Computers tab: the button that signs in to the Arakun account, so its servers show up."
+  },
+  "computers-servers-failed": "Could not ask your account for its servers: {why}",
+  "@computers-servers-failed": {
+    "description": "Computers tab: under the servers when the account could not list them. $why is the error, as the service gave it."
+  },
+  "computers-spread": "Spread new environments",
+  "@computers-spread": {
+    "description": "Computers tab: the switch at the bottom of the list that makes new environments go to the least busy computer."
+  },
+  "computers-spread-note": "The least busy computer that has the project",
+  "@computers-spread-note": {
+    "description": "Computers tab: the line under the \"Spread new environments\" switch."
+  },
+  "computers-online": "Online",
+  "@computers-online": {
+    "description": "Computers tab: the state of a computer that is connected."
+  },
+  "computers-connecting": "Connecting",
+  "@computers-connecting": {
+    "description": "Computers tab: the state of a server being connected to."
+  },
+  "computers-offline": "Offline",
+  "@computers-offline": {
+    "description": "Computers tab: the state of a server that does not answer for now."
+  },
+  "computers-not-connected": "Not connected",
+  "@computers-not-connected": {
+    "description": "Computers tab: the state of a server that refused this app; pairing again brings it back."
+  },
+  "computers-activity-working": "{working, plural, one {{working} working} other {{working} working}}",
+  "@computers-activity-working": {
+    "description": "Computers tab: how many sessions on a computer are working. $working is the number."
+  },
+  "computers-activity-needs": "{needs, plural, one {{needs} needs you} other {{needs} needs you}}",
+  "@computers-activity-needs": {
+    "description": "Computers tab: how many sessions on a computer wait on you. $needs is the number."
+  },
+  "computers-activity-both": "{working} working · {needs} needs you",
+  "@computers-activity-both": {
+    "description": "Computers tab: how many sessions on a computer are working and how many wait on you. $working and $needs are the numbers."
+  },
+  "computers-just-now": "just now",
+  "@computers-just-now": {
+    "description": "Computers tab: when a server was last seen, under a minute ago."
+  },
+  "computers-ago": "{age} ago",
+  "@computers-ago": {
+    "description": "Computers tab: when a server was last seen. $age is a short length of time such as \"2h\" or \"3d\"."
+  },
+  "computers-row-seen": "{state} · seen {ago}",
+  "@computers-row-seen": {
+    "description": "Computers tab: the line under a server that is not connected. $state is Offline or Not connected; $ago when it was last seen, as in \"2h ago\" or \"just now\"."
+  },
+  "computers-reached-account": "Your server · through your account, end-to-end encrypted",
+  "@computers-reached-account": {
+    "description": "Computers tab › a server: the line under its name, for one reached through the Arakun account."
+  },
+  "computers-reached-direct": "Your server · direct, encrypted",
+  "@computers-reached-direct": {
+    "description": "Computers tab › a server: the line under its name, for one reached directly over an encrypted connection."
+  },
+  "computers-reached-direct-unchecked": "Your server · direct, key not checked yet",
+  "@computers-reached-direct-unchecked": {
+    "description": "Computers tab › a server: the line under its name, for one reached directly over plain http, whose key is not checked yet."
+  },
+  "computers-reached-old-relay": "Your server · paired by link before accounts",
+  "@computers-reached-old-relay": {
+    "description": "Computers tab › a server: the line under its name, for one paired through the relay by link, before Arakun accounts."
+  },
+  "computers-reached-just-connected": "{way} · just connected",
+  "@computers-reached-just-connected": {
+    "description": "Computers tab › a server: the line under its name, for one that connected under a minute ago. $way is how it is reached, as in \"Your server · direct, encrypted\"."
+  },
+  "computers-reached-connected-for": "{way} · connected for {age}",
+  "@computers-reached-connected-for": {
+    "description": "Computers tab › a server: the line under its name, while it is connected. $way is how it is reached, as in \"Your server · direct, encrypted\"; $age how long it has been connected, as in \"3h\"."
+  },
+  "computers-session-working": "Working",
+  "@computers-session-working": {
+    "description": "Computers tab › Environments: the state of a session that is working."
+  },
+  "computers-session-needs-you": "Needs you",
+  "@computers-session-needs-you": {
+    "description": "Computers tab › Environments: the state of a session waiting on you."
+  },
+  "computers-session-failed": "Failed",
+  "@computers-session-failed": {
+    "description": "Computers tab › Environments: the state of a session that stopped with an error."
+  },
+  "computers-session-idle": "Idle",
+  "@computers-session-idle": {
+    "description": "Computers tab › Environments: the state of a session that is not doing anything."
+  },
+  "computers-open-session": "Open {title}",
+  "@computers-open-session": {
+    "description": "Computers tab › Environments: what a screen reader says for a session's row. $title is the session's title."
+  },
+  "computers-env-no-sessions": "No sessions. Start one here from the project.",
+  "@computers-env-no-sessions": {
+    "description": "Computers tab › Environments: under an environment with no sessions."
+  },
+  "computers-env-more": "{count} more in the project",
+  "@computers-env-more": {
+    "description": "Computers tab › Environments: under an environment's latest sessions. $count is how many more there are."
+  },
+  "computers-envs-empty-server": "No folders yet. Add a folder to start sessions there.",
+  "@computers-envs-empty-server": {
+    "description": "Computers tab › a server: the Environments card when the server has no folders yet."
+  },
+  "computers-envs-empty": "No environments yet.",
+  "@computers-envs-empty": {
+    "description": "Computers tab › This computer: the Environments card when there are none."
+  },
+  "computers-environments": "Environments",
+  "@computers-environments": {
+    "description": "Computers tab: the heading over a computer's environments, and the name of the stat that counts them."
+  },
+  "computers-envs-note-live": "a session opens in its project",
+  "@computers-envs-note-live": {
+    "description": "Computers tab: beside the Environments heading, after how many there are: picking a session opens it in its project."
+  },
+  "computers-envs-note-last": "as it last listed them",
+  "@computers-envs-note-last": {
+    "description": "Computers tab › a server that is not connected: beside the Environments heading, after how many there are."
+  },
+  "computers-stat-working": "Working now",
+  "@computers-stat-working": {
+    "description": "Computers tab: the name of the stat that counts the computer's sessions at work."
+  },
+  "computers-stat-nothing-waits": "nothing waits on you",
+  "@computers-stat-nothing-waits": {
+    "description": "Computers tab: under the Working now stat when no session waits on you."
+  },
+  "computers-stat-projects": "{count, plural, one {in {count} project} other {in {count} projects}}",
+  "@computers-stat-projects": {
+    "description": "Computers tab: under the Environments stat. $count is how many projects the environments are in."
+  },
+  "computers-stat-agents": "Agents",
+  "@computers-stat-agents": {
+    "description": "Computers tab: the name of the stat that counts the agents signed in on the computer."
+  },
+  "computers-stat-no-agents": "none signed in",
+  "@computers-stat-no-agents": {
+    "description": "Computers tab: under the Agents stat when no agent is signed in on the computer."
+  },
+  "computers-card-computer": "Computer",
+  "@computers-card-computer": {
+    "description": "Computers tab: the heading of the card with what is known of the picked computer."
+  },
+  "computers-card-settings": "Settings",
+  "@computers-card-settings": {
+    "description": "Computers tab: the heading of the card with the picked computer's settings."
+  },
+  "computers-card-reached": "Reached",
+  "@computers-card-reached": {
+    "description": "Computers tab › Computer card: the label of the row that says how the app gets to the computer."
+  },
+  "computers-card-reached-here": "This app runs here",
+  "@computers-card-reached-here": {
+    "description": "Computers tab › Computer card: how this computer is reached."
+  },
+  "computers-card-reached-account": "Relay · your account",
+  "@computers-card-reached-account": {
+    "description": "Computers tab › Computer card: how a server is reached, through the relay with your account."
+  },
+  "computers-card-reached-direct": "Direct · {origin}",
+  "@computers-card-reached-direct": {
+    "description": "Computers tab › Computer card: how a server is reached, directly. $origin is the address it is reached at."
+  },
+  "computers-card-reached-link": "Relay · pairing link",
+  "@computers-card-reached-link": {
+    "description": "Computers tab › Computer card: how a server is reached, through the relay, paired by link."
+  },
+  "computers-card-label": "Label",
+  "@computers-card-label": {
+    "description": "Computers tab › Computer card: the label of the row with the server's label on the relay."
+  },
+  "computers-card-last-seen": "Last seen",
+  "@computers-card-last-seen": {
+    "description": "Computers tab › Computer card: the label of the row that says when the server was last heard from."
+  },
+  "computers-card-sign-ins": "MCP sign-ins",
+  "@computers-card-sign-ins": {
+    "description": "Computers tab › Computer card: the label of the row that says the server holds a copy of your MCP sign-ins."
+  },
+  "computers-card-sign-ins-copy": "A copy from here",
+  "@computers-card-sign-ins-copy": {
+    "description": "Computers tab › Computer card: the value of the MCP sign-ins row."
+  },
+  "computers-agent-signed-in": "Signed in",
+  "@computers-agent-signed-in": {
+    "description": "Computers tab › Computer card: beside an agent's name when its plan is not known."
+  },
+  "computers-new-environments": "New environments",
+  "@computers-new-environments": {
+    "description": "Computers tab › Settings: the label of the choice of how much this computer is wanted for new environments."
+  },
+  "computers-new-environments-note": "When they spread, how much this one is wanted.",
+  "@computers-new-environments-note": {
+    "description": "Computers tab › Settings: under New environments, while spreading is on."
+  },
+  "computers-new-environments-note-off": "When they spread, how much this one is wanted. Spreading is off: a new environment is made on the open environment's computer.",
+  "@computers-new-environments-note-off": {
+    "description": "Computers tab › Settings: under New environments, while spreading is off."
+  },
+  "computers-prefer-preferred": "Prefer",
+  "@computers-prefer-preferred": {
+    "description": "Computers tab › Settings › New environments: the choice that wants this computer first."
+  },
+  "computers-prefer-normal": "Normal",
+  "@computers-prefer-normal": {
+    "description": "Computers tab › Settings › New environments: the choice that wants this computer as much as the others."
+  },
+  "computers-prefer-avoided": "Avoid",
+  "@computers-prefer-avoided": {
+    "description": "Computers tab › Settings › New environments: the choice that wants this computer last."
+  },
+  "computers-prefer-off": "Off",
+  "@computers-prefer-off": {
+    "description": "Computers tab › Settings › New environments: the choice that never puts a new environment on this computer."
+  },
+  "computers-sign-ins": "Copy MCP sign-ins",
+  "@computers-sign-ins": {
+    "description": "Computers tab › Settings: the switch that copies your MCP sign-ins to the server."
+  },
+  "computers-sign-ins-held-on": "It holds a copy. Turn this off to remove it.",
+  "@computers-sign-ins-held-on": {
+    "description": "Computers tab › Settings: under Copy MCP sign-ins, on, when the server holds a copy."
+  },
+  "computers-sign-ins-on": "A copy goes there when it connects.",
+  "@computers-sign-ins-on": {
+    "description": "Computers tab › Settings: under Copy MCP sign-ins, on, before the server holds a copy."
+  },
+  "computers-sign-ins-held-off": "It holds a copy, which goes when it next connects.",
+  "@computers-sign-ins-held-off": {
+    "description": "Computers tab › Settings: under Copy MCP sign-ins, off, while the server still holds a copy."
+  },
+  "computers-sign-ins-plain-http": "Not over plain http: they only go to a server whose key is checked.",
+  "@computers-sign-ins-plain-http": {
+    "description": "Computers tab › Settings: under Copy MCP sign-ins for a server reached over plain http, where the switch does nothing."
+  },
+  "computers-sign-ins-off": "Agents there sign in to your MCP servers themselves.",
+  "@computers-sign-ins-off": {
+    "description": "Computers tab › Settings: under Copy MCP sign-ins, off."
+  },
+  "computers-remove": "Remove",
+  "@computers-remove": {
+    "description": "Computers tab: the button that removes a server or the cloud environment, and the one that confirms it."
+  },
+  "computers-keep": "Keep",
+  "@computers-keep": {
+    "description": "Computers tab: the button that takes back a Remove and keeps the server or cloud environment."
+  },
+  "computers-remove-title": "Remove {name}",
+  "@computers-remove-title": {
+    "description": "Computers tab › Settings: the label of the row that removes the server. $name is the server's name."
+  },
+  "computers-remove-ask": "Remove {name}?",
+  "@computers-remove-ask": {
+    "description": "Computers tab › Settings: the same label once Remove was pressed, asking to confirm. $name is the server's name."
+  },
+  "computers-remove-cloud-note": "The cloud environment is deleted, with its files and sessions.",
+  "@computers-remove-cloud-note": {
+    "description": "Computers tab › Settings: under Remove, for the account's cloud environment."
+  },
+  "computers-remove-account-note": "It leaves this app and your account. Its sessions stay on it.",
+  "@computers-remove-account-note": {
+    "description": "Computers tab › Settings: under Remove, for a server on your account."
+  },
+  "computers-remove-note": "It leaves this app. Its sessions stay on it.",
+  "@computers-remove-note": {
+    "description": "Computers tab › Settings: under Remove, for a server paired by link."
+  },
+  "computers-away-title": "{name} is not answering",
+  "@computers-away-title": {
+    "description": "Computers tab › a server: the title of the notice when the server cannot be reached for now. $name is the server's name."
+  },
+  "computers-refused-title": "{name} is not connected",
+  "@computers-refused-title": {
+    "description": "Computers tab › a server: the title of the notice when the server refused this app. $name is the server's name."
+  },
+  "computers-away-seen": "Last seen {ago}.",
+  "@computers-away-seen": {
+    "description": "Computers tab › a server: after why it is not connected. $ago is when it was last seen, as in \"2h ago\" or \"just now\"."
+  },
+  "computers-away-start": "Arakun tries again by itself. If it was turned off, start it on that machine:",
+  "@computers-away-start": {
+    "description": "Computers tab › a server: in the notice when it cannot be reached, over the command that starts it."
+  },
+  "computers-copy": "Copy",
+  "@computers-copy": {
+    "description": "Computers tab: the button beside a command that copies it."
+  },
+  "computers-add-folder": "Add a folder",
+  "@computers-add-folder": {
+    "description": "Computers tab › a server: the header button that opens the form to add a folder or clone a repository there."
+  },
+  "computers-adding": "Adding…",
+  "@computers-adding": {
+    "description": "Computers tab › a server: the Add a folder button while a folder is being added."
+  },
+  "computers-more": "More",
+  "@computers-more": {
+    "description": "Computers tab › a server: the ⋯ button that opens the server's menu."
+  },
+  "computers-copy-label": "Copy label",
+  "@computers-copy-label": {
+    "description": "Computers tab › a server's ⋯ menu: copies the server's label on the relay."
+  },
+  "computers-copy-address": "Copy address",
+  "@computers-copy-address": {
+    "description": "Computers tab › a server's ⋯ menu: copies the address the server is reached at."
+  },
+  "computers-menu-remove": "Remove {name}…",
+  "@computers-menu-remove": {
+    "description": "Computers tab › a server's ⋯ menu: asks to remove the server. $name is the server's name."
+  },
+  "computers-add-place-title": "A folder on {name}",
+  "@computers-add-place-title": {
+    "description": "Computers tab › add a folder: the form's title. $name is the server's name."
+  },
+  "computers-add-place-note": "Sessions start in the folders a server offers. Clone a repository there, or add one it already has.",
+  "@computers-add-place-note": {
+    "description": "Computers tab › add a folder: the line under the form's title."
+  },
+  "computers-cancel": "Cancel",
+  "@computers-cancel": {
+    "description": "Computers tab: the button that closes the add-folder form, or stops a pairing under way."
+  },
+  "computers-add-place-clone": "Clone a repository, with that machine's git and its logins:",
+  "@computers-add-place-clone": {
+    "description": "Computers tab › add a folder: over the field for the repository to clone."
+  },
+  "computers-clone-placeholder": "https://github.com/owner/repo or owner/repo",
+  "@computers-clone-placeholder": {
+    "description": "Computers tab › add a folder: the placeholder of the field for the repository to clone. Keep the address and \"owner/repo\"."
+  },
+  "computers-clone": "Clone",
+  "@computers-clone": {
+    "description": "Computers tab › add a folder: the button that clones the repository on the server."
+  },
+  "computers-cloning": "Working…",
+  "@computers-cloning": {
+    "description": "Computers tab › add a folder: the Clone button while the server works on it."
+  },
+  "computers-add-place-folder": "Or add a folder already on it, as a whole path or from ~/:",
+  "@computers-add-place-folder": {
+    "description": "Computers tab › add a folder: over the field for a folder already on the server. \"~/\" is the home folder; keep it."
+  },
+  "computers-add": "Add",
+  "@computers-add": {
+    "description": "Computers tab › add a folder: the button that adds the folder."
+  },
+  "computers-add-place-offline": "The server is not connected right now.",
+  "@computers-add-place-offline": {
+    "description": "Computers tab › add a folder: under the form while the server is not connected."
+  },
+  "computers-way-account": "Your own server",
+  "@computers-way-account": {
+    "description": "Computers tab › Add a computer: the card for a server signed in to your account."
+  },
+  "computers-way-account-note": "Sign it in with your GitHub account.",
+  "@computers-way-account-note": {
+    "description": "Computers tab › Add a computer: under Your own server."
+  },
+  "computers-way-link": "By link",
+  "@computers-way-link": {
+    "description": "Computers tab › Add a computer: the card for a server paired with the link it prints."
+  },
+  "computers-way-link-note": "For one on Tailscale or your network.",
+  "@computers-way-link-note": {
+    "description": "Computers tab › Add a computer: under By link."
+  },
+  "computers-own-step-install": "Install Arakun on the server",
+  "@computers-own-step-install": {
+    "description": "Computers tab › Add a computer › Your own server: step 1, over the install command."
+  },
+  "computers-own-step-login": "Sign it in with the same GitHub account",
+  "@computers-own-step-login": {
+    "description": "Computers tab › Add a computer › Your own server: step 2, over the command that signs the server in."
+  },
+  "computers-own-step-wait": "It shows up here by itself",
+  "@computers-own-step-wait": {
+    "description": "Computers tab › Add a computer › Your own server: step 3."
+  },
+  "computers-own-sign-in-first": "Sign in here with the same GitHub account first.",
+  "@computers-own-sign-in-first": {
+    "description": "Computers tab › Add a computer › Your own server: step 3 while this app is signed out, over Sign in."
+  },
+  "computers-own-failed": "Could not ask your account: {why}",
+  "@computers-own-failed": {
+    "description": "Computers tab › Add a computer › Your own server: step 3 when the account could not be asked. $why is the error, as the service gave it."
+  },
+  "computers-own-waiting": "Waiting for a new server on your account…",
+  "@computers-own-waiting": {
+    "description": "Computers tab › Add a computer › Your own server: step 3 while waiting for the server to show up."
+  },
+  "computers-own-sign-ins": "Your MCP sign-ins are not copied to it. Turn that on in its settings.",
+  "@computers-own-sign-ins": {
+    "description": "Computers tab › Add a computer › Your own server: the note under the steps."
+  },
+  "computers-link-step-start": "Start the server on that machine, and ask it for a link",
+  "@computers-link-step-start": {
+    "description": "Computers tab › Add a computer › By link: step 1, over the commands that start the server and print a link."
+  },
+  "computers-link-step-paste": "Paste the link here. It is good for two minutes, and for one device",
+  "@computers-link-step-paste": {
+    "description": "Computers tab › Add a computer › By link: step 2, over the field for the link."
+  },
+  "computers-pair": "Pair",
+  "@computers-pair": {
+    "description": "Computers tab › Add a computer › By link: the button that pairs with the server the link is for."
+  },
+  "computers-pairing": "Pairing…",
+  "@computers-pairing": {
+    "description": "Computers tab › Add a computer › By link: the Pair button while pairing."
+  },
+  "computers-pair-sign-ins": "Copy my MCP sign-ins there",
+  "@computers-pair-sign-ins": {
+    "description": "Computers tab › Add a computer › By link: the switch that copies your MCP sign-ins to the server once paired."
+  },
+  "computers-pair-sign-ins-note": "Agents there then use the MCP servers you signed in to here, with your tokens. You can change this in its settings.",
+  "@computers-pair-sign-ins-note": {
+    "description": "Computers tab › Add a computer › By link: under the switch that copies the MCP sign-ins."
+  },
+  "computers-link-warning": "A link that starts with http:// is not encrypted: use one only on a network you trust. Agents there use that machine's logins and run in its folders.",
+  "@computers-link-warning": {
+    "description": "Computers tab › Add a computer › By link: the note at the bottom. Keep \"http://\"."
+  },
+  "computers-done": "Done",
+  "@computers-done": {
+    "description": "Computers tab › Add a computer: the button that closes the sheet."
+  },
+  "computers-cloud-github-needed": "Cloud environments need a GitHub account linked to your Arakun account. We look at its age and activity when we decide a request.",
+  "@computers-cloud-github-needed": {
+    "description": "Computers tab › Cloud: why an account without GitHub can't ask for access or start a cloud environment, over Link GitHub."
+  },
+  "computers-cloud-link-github": "Link GitHub",
+  "@computers-cloud-link-github": {
+    "description": "Computers tab › Cloud: the button that links a GitHub account to the Arakun account."
+  },
+  "computers-cloud-reason-placeholder": "What would you use it for? (optional)",
+  "@computers-cloud-reason-placeholder": {
+    "description": "Computers tab › Cloud: the placeholder of the field that says what you would use a cloud environment for, sent with the request for access."
+  },
+  "computers-cloud-ask": "Ask for access",
+  "@computers-cloud-ask": {
+    "description": "Computers tab › Cloud: the button that asks for access to cloud environments."
+  },
+  "computers-cloud-asking": "Asking…",
+  "@computers-cloud-asking": {
+    "description": "Computers tab › Cloud: the Ask for access button while the request is sent."
+  },
+  "computers-cloud-access-pending": "You asked for access. We look at each request by hand and send a notice when it is decided.",
+  "@computers-cloud-access-pending": {
+    "description": "Computers tab › Cloud: where the request for access stands, while it waits."
+  },
+  "computers-cloud-access-granted": "You have access.",
+  "@computers-cloud-access-granted": {
+    "description": "Computers tab › Cloud: where the request for access stands, once granted."
+  },
+  "computers-cloud-access-declined-wait": "Not this time. You can ask again in {days, plural, one {{days} day} other {{days} days}}.",
+  "@computers-cloud-access-declined-wait": {
+    "description": "Computers tab › Cloud: where the request for access stands, once declined. $days is how many days until you can ask again."
+  },
+  "computers-cloud-access-declined": "Not last time, but you can ask again.",
+  "@computers-cloud-access-declined": {
+    "description": "Computers tab › Cloud: where the request for access stands, declined but open to a new one."
+  },
+  "computers-cloud-access-none": "A cloud environment keeps your sessions working with your computer off. We give access by hand.",
+  "@computers-cloud-access-none": {
+    "description": "Computers tab › Cloud: over Ask for access, before you asked."
+  },
+  "computers-cloud-intro": "Runs Arakun in the cloud, so sessions keep working with your computer off.",
+  "@computers-cloud-intro": {
+    "description": "Computers tab › Cloud: over New cloud environment, with access and no environment yet."
+  },
+  "computers-cloud-new": "New cloud environment",
+  "@computers-cloud-new": {
+    "description": "Computers tab › Cloud: the button that makes the account's cloud environment."
+  },
+  "computers-cloud-making": "Making…",
+  "@computers-cloud-making": {
+    "description": "Computers tab › Cloud: the New cloud environment button while it is made."
+  },
+  "computers-cloud-remove-note": "Its files and sessions go with it.",
+  "@computers-cloud-remove-note": {
+    "description": "Computers tab › Cloud: under the cloud environment once Remove was pressed, asking to confirm."
+  },
+  "computers-cloud-stop": "Stop",
+  "@computers-cloud-stop": {
+    "description": "Computers tab › Cloud: the button that puts the running cloud environment to sleep."
+  },
+  "computers-cloud-wake": "Wake",
+  "@computers-cloud-wake": {
+    "description": "Computers tab › Cloud: the button that wakes the cloud environment."
+  },
+  "computers-cloud-hours-left": "{left} of {allowance} left this month",
+  "@computers-cloud-hours-left": {
+    "description": "Computers tab › Cloud: what is left of this month's hours. $left and $allowance are lengths of time, as in \"14.5 hours\"."
+  },
+  "computers-minutes": "{count, plural, one {{count} minute} other {{count} minutes}}",
+  "@computers-minutes": {
+    "description": "Computers tab › Cloud: a length of time under an hour. $count is whole minutes."
+  },
+  "computers-hours": "{count, plural, one {{count} hour} other {{count} hours}}",
+  "@computers-hours": {
+    "description": "Computers tab › Cloud: a length of time of an hour or more. $count is hours to a tenth, as in 14.5."
+  },
+  "computers-cloud-awake": "Awake",
+  "@computers-cloud-awake": {
+    "description": "Computers tab › Cloud: the state of the cloud environment while it runs."
+  },
+  "computers-cloud-asleep": "Asleep. Opening it wakes it.",
+  "@computers-cloud-asleep": {
+    "description": "Computers tab › Cloud: the state of the cloud environment while it sleeps."
+  },
+  "computers-cloud-starting": "Starting. The first start takes a few minutes.",
+  "@computers-cloud-starting": {
+    "description": "Computers tab › Cloud: the state of the cloud environment while it starts for the first time."
+  },
+  "computers-cloud-stopped-at-cap": "Stopped after {time}, the most one task may run. Wake it to go on.",
+  "@computers-cloud-stopped-at-cap": {
+    "description": "Computers tab › Cloud: the cloud environment stopped at the plan's run limit. $time is a length of time, as in \"2 hours\"."
+  },
+  "computers-cloud-stopped-run-limit": "Stopped after {time}, its run limit. Wake it to go on.",
+  "@computers-cloud-stopped-run-limit": {
+    "description": "Computers tab › Cloud: the cloud environment stopped at the run limit chosen for it. $time is a length of time, as in \"4 hours\"."
+  },
+  "computers-cloud-stopped-chosen-limit": "Stopped at its run limit. Wake it to go on.",
+  "@computers-cloud-stopped-chosen-limit": {
+    "description": "Computers tab › Cloud: the cloud environment stopped at a run limit chosen before, now off."
+  },
+  "computers-cloud-stopped-cap": "Stopped at the most one task may run. Wake it to go on.",
+  "@computers-cloud-stopped-cap": {
+    "description": "Computers tab › Cloud: the cloud environment stopped at the plan's run limit, when the service does not say how long that is."
+  },
+  "computers-cloud-stopped-hours-used": "Stopped: this month's hours are used.",
+  "@computers-cloud-stopped-hours-used": {
+    "description": "Computers tab › Cloud: the cloud environment stopped because this month's hours are used."
+  },
+  "computers-cloud-stopped-by-arakun": "Stopped by Arakun for now.",
+  "@computers-cloud-stopped-by-arakun": {
+    "description": "Computers tab › Cloud: the cloud environment stopped by Arakun for another reason."
+  },
+  "computers-cloud-sleep-after": "Sleep after",
+  "@computers-cloud-sleep-after": {
+    "description": "Computers tab › Cloud: the label of the choice of how long one task may run before the cloud environment sleeps."
+  },
+  "computers-cloud-run-limit-hours": "{hours} h",
+  "@computers-cloud-run-limit-hours": {
+    "description": "Computers tab › Cloud › Sleep after: a choice. $hours is a whole number of hours; \"h\" is short for hours."
+  },
+  "computers-cloud-run-limit-none": "No limit",
+  "@computers-cloud-run-limit-none": {
+    "description": "Computers tab › Cloud › Sleep after: the choice with no run limit."
+  },
+  "computers-cloud-run-limit-note": "How long one task may run.",
+  "@computers-cloud-run-limit-note": {
+    "description": "Computers tab › Cloud: under Sleep after."
+  },
+  "computers-cloud-run-limit-note-plan": "How long one task may run. Your plan's default is {time}.",
+  "@computers-cloud-run-limit-note-plan": {
+    "description": "Computers tab › Cloud: under Sleep after. $time is the plan's run limit, as in \"2 hours\"."
+  },
+  "computers-cloud-no-limit-warning": "An agent that gets stuck can use all of this month's hours.",
+  "@computers-cloud-no-limit-warning": {
+    "description": "Computers tab › Cloud: under Sleep after, with No limit picked."
+  },
   "onboarding-step-welcome": "Welcome",
   "@onboarding-step-welcome": {
     "description": "Onboarding › step bar: the name of the welcome step."

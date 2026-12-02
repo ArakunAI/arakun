@@ -254,7 +254,6 @@ src/servers.rs 10
 src/servers/client.rs 51
 src/servers/git.rs 6
 src/servers/upload.rs 3
-src/servers_view.rs 120
 src/settings_registry.rs 191
 src/settings_view.rs 140
 src/sheet.rs 2
