@@ -84,7 +84,7 @@ bucket_name = "arakun-canvas-assets"
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "arakun-canvas-db"
-database_id = "b4cf988d-f631-46a0-b40e-6f4a6d4d09a9"
+database_id = "3e93f7c0-219b-412b-85c5-e9c4f53f5bd5"
 migrations_dir = "migrations"
 
 [[env.production.durable_objects.bindings]]
