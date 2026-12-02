@@ -93,6 +93,7 @@ pub fn run(
         .with_config()
         .limit(limit)
         .read_to_vec()
+        // l10n: an error for the log and the callers' own messages
         .map_err(|e| format!("the answer was cut short: {e}"))?;
     Ok(Reply {
         status: parts.status.as_u16(),

@@ -86,6 +86,7 @@ impl Shell {
         if !self.teams.read(cx).enabled() {
             self.phone_send(
                 client,
+                // l10n: a reply to the phone web app, which stays English
                 wire::error("Teams is not on for this computer's account"),
             );
             return;
@@ -99,6 +100,7 @@ impl Shell {
         if !sent {
             self.phone_send(
                 client,
+                // l10n: a reply to the phone web app, which stays English
                 wire::error("That message could not be sent. Open the channel again and retry."),
             );
         }
@@ -195,6 +197,7 @@ fn state(enabled: bool, device: &DeviceState, load: &Load) -> (&'static str, Opt
         DeviceState::Unendorsed { .. } => (
             "unendorsed",
             Some(
+                // l10n: a reply to the phone web app, which stays English
                 "Approve this computer from another of your devices in Arakun's Teams tab.".into(),
             ),
         ),
@@ -254,6 +257,7 @@ fn list_frame(enabled: bool, hub: &Hub) -> Value {
 fn channel_frame(enabled: bool, hub: &Hub, team_id: &str, channel_id: &str) -> Value {
     let mut frame = json!({ "type": "team_channel", "team": team_id, "channel": channel_id });
     if !enabled {
+        // l10n: a reply to the phone web app, which stays English
         frame["error"] = "Teams is not on for this computer's account".into();
         return frame;
     }
@@ -282,6 +286,7 @@ fn channel_frame(enabled: bool, hub: &Hub, team_id: &str, channel_id: &str) -> V
             frame["loading"] = true.into();
             frame["messages"] = json!([]);
         }
+        // l10n: a reply to the phone web app, which stays English
         None => frame["error"] = "That channel is not in your teams".into(),
     }
     frame

@@ -84,10 +84,7 @@ pub fn session_agent(
 /// What a dialog says when [`writer`] found none, so nobody wonders why
 /// another agent isn't asked instead.
 pub fn no_writer(session: AgentKind) -> String {
-    format!(
-        "{}, the agent of this environment's session, isn't set up here, and the diff goes to no other agent.",
-        session.label()
-    )
+    crate::t!("pr-writer-no-writer", agent = session.label()).to_string()
 }
 
 /// A model that writes well and still answers in seconds. Other CLIs' model ids
@@ -122,6 +119,7 @@ pub fn read(
 
 pub fn prompt(input: &Input) -> String {
     let mut p = String::from(
+        // l10n: the prompt for the agent that writes it
         "Write the title and the description of a pull request for the branch below. \
 Reply in exactly this form and with nothing else:\n\n\
 TITLE: <one line, under 70 characters>\n\n<the description, in Markdown>\n\n\
@@ -138,12 +136,14 @@ keep its placeholder as it is.\n\
     );
     match &input.template {
         Some(t) => p.push_str(&format!(
+            // l10n: the prompt for the agent that writes it
             "- Fill in the repository's template: keep its headings and their order, replace its HTML comments \
 with the text they ask for, and write \"- None.\" under a heading you have nothing for.\n\n\
 <template>\n{}\n</template>\n",
             t.trim()
         )),
         None => p.push_str(
+            // l10n: the prompt for the agent that writes it
             "- No template: write a short summary, then a list of the changes a person will notice.\n",
         ),
     }
@@ -164,6 +164,7 @@ with the text they ask for, and write \"- None.\" under a heading you have nothi
     ));
     if input.cut {
         p.push_str(
+            // l10n: the prompt for the agent that writes it
             "\nThe diff was too long and is cut: go by the list of files for the rest, and don't guess what they hold.\n",
         );
     }
@@ -232,6 +233,7 @@ pub mod commit {
 
     pub fn prompt(source: &CommitSource) -> String {
         let mut p = String::from(
+            // l10n: the prompt for the agent that writes it
             "Write the message of a commit of the changes below. Reply with one line and nothing else: \
 the commit's subject, under 70 characters.\n\n\
 Rules:\n\
@@ -254,6 +256,7 @@ pick the type and scope the same way; match their case and punctuation.\n\
         ));
         if source.cut {
             p.push_str(
+                // l10n: the prompt for the agent that writes it
                 "\nThe diff was too long and is cut: go by the list of files for the rest.\n",
             );
         }

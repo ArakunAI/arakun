@@ -9,6 +9,7 @@
 
 use gpui::{App, KeyBinding};
 
+use crate::l10n::Text;
 use crate::{palette, platform, shell};
 
 /// Makes the binding for one key of a row.
@@ -17,9 +18,9 @@ type Make = fn(&'static str, Option<&str>) -> KeyBinding;
 /// One line of the cheat sheet, and the bindings behind it.
 pub struct Shortcut {
     /// The cheat sheet's heading, and docs/shortcuts.md's.
-    pub group: &'static str,
+    pub group: Text,
     /// What the keys do. Rows of a group with the same label show as one line.
-    pub label: &'static str,
+    pub label: Text,
     /// Where the keys work, as a gpui key context. Empty when a view reads the
     /// keys itself (the composer, the GitHub tab, the terminal): then the row
     /// only shows them.
@@ -40,8 +41,8 @@ const ARROWS: [&str; 4] = ["left", "right", "up", "down"];
 
 /// A row the window binds.
 const fn bound(
-    group: &'static str,
-    label: &'static str,
+    group: Text,
+    label: Text,
     context: &'static str,
     keys: &'static [&'static str],
     actions: &'static [Make],
@@ -56,11 +57,7 @@ const fn bound(
 }
 
 /// A row a view handles itself: the table only lists it.
-const fn shown(
-    group: &'static str,
-    label: &'static str,
-    keys: &'static [&'static str],
-) -> Shortcut {
+const fn shown(group: Text, label: Text, keys: &'static [&'static str]) -> Shortcut {
     Shortcut {
         group,
         label,
@@ -70,15 +67,15 @@ const fn shown(
     }
 }
 
-const NAVIGATE: &str = "Navigate";
-const PROJECTS: &str = "Projects and sessions";
-const TABS: &str = "Tabs and panes";
-const TERMINAL: &str = "Terminal and browser";
-const SCREEN: &str = "Zoom and screen";
-const PALETTE: &str = "In the palette";
-const COMPOSER: &str = "In the composer";
-const GITHUB: &str = "In the GitHub tab";
-const CHANGES: &str = "In the Changes tab";
+const NAVIGATE: Text = Text::Key("keymap-group-navigate");
+const PROJECTS: Text = Text::Key("keymap-group-projects");
+const TABS: Text = Text::Key("keymap-group-tabs");
+const TERMINAL: Text = Text::Key("keymap-group-terminal");
+const SCREEN: Text = Text::Key("keymap-group-screen");
+const PALETTE: Text = Text::Key("keymap-group-palette");
+const COMPOSER: Text = Text::Key("keymap-group-composer");
+const GITHUB: Text = Text::Key("keymap-group-github");
+const CHANGES: Text = Text::Key("keymap-group-changes");
 
 /// Keys a shell needs (ctrl-w, ctrl-t, alt-arrows...) stay with the terminal
 /// (`!Terminal`); on macOS `bind` makes most of them Cmd chords, which a shell
@@ -86,56 +83,56 @@ const CHANGES: &str = "In the Changes tab";
 pub const SHORTCUTS: &[Shortcut] = &[
     bound(
         NAVIGATE,
-        "Open the palette: jump to a session, environment or command",
+        Text::Key("keymap-open-palette"),
         NOT_TERMINAL,
         &["ctrl-k", "ctrl-p"],
         &[act!(shell::QuickSwitch)],
     ),
     bound(
         NAVIGATE,
-        "Previous / next environment",
+        Text::Key("keymap-environment-prev-next"),
         NOT_TERMINAL,
         &["alt-up", "alt-down"],
         &[act!(shell::PrevEnvironment), act!(shell::NextEnvironment)],
     ),
     bound(
         NAVIGATE,
-        "Back / forward through tabs",
+        Text::Key("keymap-tab-back-forward"),
         NOT_TERMINAL,
         &["alt-left", "alt-right"],
         &[act!(shell::GoBackTab), act!(shell::GoForwardTab)],
     ),
     bound(
         NAVIGATE,
-        "Hide or show the sidebar",
+        Text::Key("keymap-toggle-sidebar"),
         NOT_TERMINAL,
         &["ctrl-b"],
         &[act!(shell::ToggleSidebar)],
     ),
     bound(
         NAVIGATE,
-        "Hide or show the Workspace panel",
+        Text::Key("keymap-toggle-workspace"),
         NOT_TERMINAL,
         &["ctrl-alt-b"],
         &[act!(shell::TogglePanel)],
     ),
     bound(
         NAVIGATE,
-        "Switch the Workspace panel to its Session tab and back",
+        Text::Key("keymap-workspace-session-tab"),
         NOT_TERMINAL,
         &["ctrl-alt-s"],
         &[act!(shell::ToggleSubagents)],
     ),
     bound(
         NAVIGATE,
-        "Search the session",
+        Text::Key("keymap-search-session"),
         "Shell && !Terminal && !Browser",
         &["ctrl-f"],
         &[act!(shell::FindInChat)],
     ),
     bound(
         NAVIGATE,
-        "Open pin 1–9, from anywhere",
+        Text::Key("keymap-open-pin"),
         "Shell",
         &[
             "ctrl-alt-1",
@@ -162,35 +159,35 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         NAVIGATE,
-        "Settings",
+        Text::Key("keymap-settings"),
         "Shell",
         &["ctrl-,"],
         &[act!(shell::OpenSettings)],
     ),
     bound(
         PROJECTS,
-        "New session",
+        Text::Key("keymap-new-session"),
         NOT_TERMINAL,
         &["ctrl-t"],
         &[act!(shell::NewSession)],
     ),
     bound(
         PROJECTS,
-        "New environment, at once on a random branch",
+        Text::Key("keymap-new-environment-now"),
         "Shell",
         &["ctrl-shift-n"],
         &[act!(shell::NewEnvironment)],
     ),
     bound(
         PROJECTS,
-        "New environment, asking for the branch and options first",
+        Text::Key("keymap-new-environment-ask"),
         NOT_TERMINAL,
         &["ctrl-alt-n"],
         &[act!(shell::NewEnvironmentWithOptions)],
     ),
     bound(
         PROJECTS,
-        "Go to the sessions of project 1–9, then ↑ ↓ and Enter",
+        Text::Key("keymap-project-sessions"),
         NOT_TERMINAL,
         &[
             "alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9",
@@ -209,28 +206,28 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         PROJECTS,
-        "Add project",
+        Text::Key("keymap-add-project"),
         NOT_TERMINAL,
         &["ctrl-o"],
         &[act!(shell::AddProject)],
     ),
     bound(
         TABS,
-        "Close the tab",
+        Text::Key("keymap-close-tab"),
         NOT_TERMINAL,
         &["ctrl-w"],
         &[act!(shell::CloseTab)],
     ),
     bound(
         TABS,
-        "Reopen the last closed tab where it was",
+        Text::Key("keymap-reopen-tab"),
         NOT_TERMINAL,
         &["ctrl-alt-t"],
         &[act!(shell::ReopenClosedTab)],
     ),
     bound(
         TABS,
-        "Next / previous tab, across environments",
+        Text::Key("keymap-tab-next-prev"),
         "Shell",
         &["ctrl-tab", "ctrl-shift-tab", "ctrl-pagedown", "ctrl-pageup"],
         &[
@@ -242,7 +239,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         TABS,
-        "Go to tab 1–8, or the last tab",
+        Text::Key("keymap-go-to-tab"),
         "Shell",
         &[
             "ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8",
@@ -262,21 +259,21 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         TABS,
-        "Move the tab left / right",
+        Text::Key("keymap-move-tab"),
         "Shell",
         &["ctrl-shift-pageup", "ctrl-shift-pagedown"],
         &[act!(shell::MoveTabLeft), act!(shell::MoveTabRight)],
     ),
     bound(
         TABS,
-        "Pin or unpin the session's tab in the title bar",
+        Text::Key("keymap-pin-tab"),
         "Shell && !Terminal && !TextInput",
         &["alt-p"],
         &[act!(shell::TogglePin)],
     ),
     bound(
         TABS,
-        "Split right / down (again for a third pane, then to unsplit)",
+        Text::Key("keymap-split"),
         // the Canvas tab duplicates frames with Ctrl+D, as design tools do
         "Shell && !Terminal && !Canvas",
         &["ctrl-d", "ctrl-shift-d"],
@@ -284,7 +281,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         TABS,
-        "Move the focus to the previous / next pane",
+        Text::Key("keymap-focus-pane"),
         NOT_TERMINAL,
         &[
             "ctrl-alt-left",
@@ -301,7 +298,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         TABS,
-        "Swap the focused pane with the next one",
+        Text::Key("keymap-swap-pane"),
         NOT_TERMINAL,
         &[
             "ctrl-alt-shift-left",
@@ -313,33 +310,33 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         TERMINAL,
-        "Show or hide the terminal dock",
+        Text::Key("keymap-toggle-dock"),
         NOT_TERMINAL,
         &["ctrl-j"],
         &[act!(shell::ToggleDock)],
     ),
     bound(
         TERMINAL,
-        "Show or hide the terminal dock",
+        Text::Key("keymap-toggle-dock"),
         "Shell",
         &["ctrl-`"],
         &[act!(shell::ToggleDock)],
     ),
     bound(
         TERMINAL,
-        "New terminal",
+        Text::Key("keymap-new-terminal"),
         "Shell",
         &["ctrl-shift-t", "ctrl-shift-`"],
         &[act!(shell::NewTerminal)],
     ),
     shown(
         TERMINAL,
-        "Find in the terminal (Enter older, ↓ newer)",
+        Text::Key("keymap-terminal-find"),
         &["ctrl-shift-f"],
     ),
     bound(
         TERMINAL,
-        "New browser tab",
+        Text::Key("keymap-new-browser-tab"),
         "Shell",
         &["ctrl-shift-b"],
         &[act!(shell::NewBrowserTab)],
@@ -347,7 +344,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     // A browser tab keeps these for the page's own zoom.
     bound(
         SCREEN,
-        "Zoom the interface in / out / back to 100%",
+        Text::Key("keymap-zoom"),
         "Shell && !Terminal && !Browser",
         &["ctrl-=", "ctrl-+", "ctrl--", "ctrl-0"],
         &[
@@ -360,77 +357,89 @@ pub const SHORTCUTS: &[Shortcut] = &[
     // Works from a terminal too: hiding the screen can't wait for a click elsewhere.
     bound(
         SCREEN,
-        "Redacted mode: hide emails, keys and codes on screen",
+        Text::Key("keymap-redacted"),
         "Shell",
         &["ctrl-shift-h"],
         &[act!(shell::ToggleRedacted)],
     ),
-    shown(PALETTE, "Open a row's actions, or go into it", &["right"]),
-    shown(PALETTE, "Go back", &["left"]),
+    shown(PALETTE, Text::Key("keymap-palette-row-actions"), &["right"]),
+    shown(PALETTE, Text::Key("keymap-palette-back"), &["left"]),
     bound(
         PALETTE,
-        "Mark rows, after the arrows, for the bar at the bottom",
+        Text::Key("keymap-palette-mark"),
         "Palette",
         &["space"],
         &[act!(palette::MarkRow)],
     ),
     bound(
         PALETTE,
-        "Pin or unpin the selected row",
+        Text::Key("keymap-palette-pin"),
         "Palette",
         &["alt-p"],
         &[act!(palette::TogglePin)],
     ),
     bound(
         PALETTE,
-        "Move the selected pin up / down",
+        Text::Key("keymap-palette-move-pin"),
         "Palette",
         &["alt-shift-up", "alt-shift-down"],
         &[act!(palette::PinUp), act!(palette::PinDown)],
     ),
-    shown(PALETTE, "Switch the filter", &["tab"]),
-    shown(PALETTE, "Ask an agent", &["ctrl-enter"]),
-    shown(COMPOSER, "Send, or queue while the agent works", &["enter"]),
-    shown(COMPOSER, "New line", &["shift-enter"]),
-    shown(COMPOSER, "Stop the turn and send now", &["ctrl-enter"]),
-    shown(COMPOSER, "Stop the running agent turn", &["escape"]),
-    shown(COMPOSER, "Earlier prompts, on an empty composer", &["up"]),
-    shown(COMPOSER, "Save the draft as a ! prompt", &["ctrl-s"]),
+    shown(PALETTE, Text::Key("keymap-palette-filter"), &["tab"]),
+    shown(PALETTE, Text::Key("keymap-palette-ask"), &["ctrl-enter"]),
+    shown(COMPOSER, Text::Key("keymap-composer-send"), &["enter"]),
+    shown(
+        COMPOSER,
+        Text::Key("keymap-composer-new-line"),
+        &["shift-enter"],
+    ),
+    shown(
+        COMPOSER,
+        Text::Key("keymap-composer-interrupt"),
+        &["ctrl-enter"],
+    ),
+    shown(COMPOSER, Text::Key("keymap-composer-stop"), &["escape"]),
+    shown(COMPOSER, Text::Key("keymap-composer-history"), &["up"]),
+    shown(
+        COMPOSER,
+        Text::Key("keymap-composer-save-prompt"),
+        &["ctrl-s"],
+    ),
     shown(
         CHANGES,
-        "Open the diff of the next / previous file",
+        Text::Key("keymap-changes-next-prev"),
         &["down", "up"],
     ),
     shown(
         CHANGES,
-        "Open the diff of the first / last file",
+        Text::Key("keymap-changes-first-last"),
         &["home", "end"],
     ),
-    shown(
-        CHANGES,
-        "Keep the diff open when the next file's opens",
-        &["enter"],
-    ),
-    shown(GITHUB, "Next / previous item", &["j", "k", "down", "up"]),
+    shown(CHANGES, Text::Key("keymap-changes-keep"), &["enter"]),
     shown(
         GITHUB,
-        "Open the item's sheet / close it",
+        Text::Key("keymap-github-next-prev"),
+        &["j", "k", "down", "up"],
+    ),
+    shown(
+        GITHUB,
+        Text::Key("keymap-github-sheet"),
         &["enter", "escape"],
     ),
-    shown(GITHUB, "Approve", &["a"]),
-    shown(GITHUB, "Comment", &["c"]),
-    shown(GITHUB, "Review with an agent", &["r"]),
-    shown(GITHUB, "Catch me up", &["u"]),
-    shown(GITHUB, "Summarize", &["s"]),
-    shown(GITHUB, "All or fewer details", &["d"]),
-    shown(GITHUB, "Open on GitHub", &["o"]),
+    shown(GITHUB, Text::Key("keymap-github-approve"), &["a"]),
+    shown(GITHUB, Text::Key("keymap-github-comment"), &["c"]),
+    shown(GITHUB, Text::Key("keymap-github-review"), &["r"]),
+    shown(GITHUB, Text::Key("keymap-github-catch-up"), &["u"]),
+    shown(GITHUB, Text::Key("keymap-github-summarize"), &["s"]),
+    shown(GITHUB, Text::Key("keymap-github-details"), &["d"]),
+    shown(GITHUB, Text::Key("keymap-github-open"), &["o"]),
     shown(
         GITHUB,
-        "On a pilot card: send ready answer 1–4",
+        Text::Key("keymap-github-pilot-answer"),
         &["1", "2", "3", "4"],
     ),
-    shown(GITHUB, "On a pilot card: Other answer…", &["e"]),
-    shown(GITHUB, "On a pilot card: mark it dealt with", &["y"]),
+    shown(GITHUB, Text::Key("keymap-github-pilot-other"), &["e"]),
+    shown(GITHUB, Text::Key("keymap-github-pilot-done"), &["y"]),
 ];
 
 /// Binds every row with a context.
@@ -465,8 +474,8 @@ fn bind(keys: &str, make: Make, context: &str) -> KeyBinding {
 
 /// A line of the cheat sheet: rows of a group with the same label, merged.
 pub struct Line {
-    pub group: &'static str,
-    pub label: &'static str,
+    pub group: Text,
+    pub label: Text,
     pub keys: Vec<&'static str>,
 }
 
@@ -570,10 +579,12 @@ mod tests {
     fn doc_section() -> String {
         let mut out = String::from(DOC_BEGIN);
         out.push('\n');
-        let mut group = "";
+        let mut group = None;
         for line in sheet() {
-            if line.group != group {
-                group = line.group;
+            // The docs stay English, whatever language the tests run in.
+            if group != Some(line.group) {
+                group = Some(line.group);
+                let group = line.group.english();
                 out.push_str(&format!(
                     "\n**{group}**\n\n| Keys | What they do |\n| -- | -- |\n"
                 ));
@@ -588,7 +599,11 @@ mod tests {
                         .join(" … ")
                 })
                 .collect();
-            out.push_str(&format!("| {} | {} |\n", keys.join(" / "), line.label));
+            out.push_str(&format!(
+                "| {} | {} |\n",
+                keys.join(" / "),
+                line.label.english()
+            ));
         }
         out.push('\n');
         out.push_str(DOC_END);
@@ -649,15 +664,15 @@ mod tests {
     /// too must not do something else there.
     #[test]
     fn the_palette_gives_no_window_key_another_meaning() {
-        let window: HashMap<&str, &str> = SHORTCUTS
+        let window: HashMap<&str, Text> = SHORTCUTS
             .iter()
             .filter(|sc| sc.context.starts_with("Shell"))
             .flat_map(|sc| sc.keys.iter().map(move |k| (*k, sc.label)))
             .collect();
         for sc in SHORTCUTS.iter().filter(|sc| sc.context == "Palette") {
             for k in sc.keys {
-                let pins =
-                    sc.label.contains("Pin") && window.get(k).is_some_and(|l| l.contains("Pin"));
+                let pins = sc.label.english().contains("Pin")
+                    && window.get(k).is_some_and(|l| l.english().contains("Pin"));
                 assert!(
                     !window.contains_key(k) || pins,
                     "{k} is “{}” in the palette but “{}” in the window",
@@ -681,7 +696,7 @@ mod tests {
         assert_eq!(key_labels(&["escape", "j"], false), ["Esc", "J"]);
         let tabs = &SHORTCUTS
             .iter()
-            .find(|s| s.label.starts_with("Go to tab"))
+            .find(|s| s.label == Text::Key("keymap-go-to-tab"))
             .unwrap()
             .keys;
         assert_eq!(key_labels(tabs, true), ["Ctrl+1 … Ctrl+9"]);
@@ -703,7 +718,7 @@ mod tests {
     fn the_dock_merges_into_one_line() {
         let dock = sheet()
             .into_iter()
-            .find(|l| l.label == "Show or hide the terminal dock")
+            .find(|l| l.label == Text::Key("keymap-toggle-dock"))
             .unwrap();
         assert_eq!(dock.keys, ["ctrl-j", "ctrl-`"]);
     }

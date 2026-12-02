@@ -453,6 +453,7 @@ pub fn search_in<'a>(
 pub fn ago(then: u64, now: u64) -> String {
     let s = now.saturating_sub(then);
     match s {
+        // l10n: also writes the agents' memory brief and `arakun mem`; views that want it translated format their own
         0..60 => "just now".into(),
         60..3600 => format!("{}m ago", s / 60),
         3600..86400 => format!("{}h ago", s / 3600),
@@ -573,6 +574,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
     sessions.sort_by_key(|m| std::cmp::Reverse(m.updated));
     if let Some(s) = sessions.first() {
         out.push_str(&format!(
+            // l10n: the memory brief a new agent session starts with
             "Last session here ({}): {}\n",
             ago(s.updated, now),
             s.title
@@ -592,6 +594,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
         }
     }
     if sessions.len() > 1 {
+        // l10n: the memory brief a new agent session starts with
         out.push_str("Earlier sessions here (`arakun mem get <id>` for what each was asked):\n");
         for s in sessions.iter().skip(1).take(EARLIER_SHOWN) {
             out.push_str(&format!(
@@ -621,6 +624,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
         }
         if shown < total {
             text.push_str(&format!(
+                // l10n: the memory brief a new agent session starts with
                 "  …and {} more: `arakun mem search <words>` finds them\n",
                 total - shown
             ));
@@ -628,16 +632,19 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
         out.push_str(&text);
     };
     section(
+        // l10n: the memory brief a new agent session starts with
         &format!("Known about {name} (`arakun mem get <id>` for the full text):"),
         index_lines(Scope::Project, &project.items, now),
         &mut out,
     );
     section(
+        // l10n: the memory brief a new agent session starts with
         "About the user, in every project:",
         index_lines(Scope::Global, &global.items, now),
         &mut out,
     );
     if out.is_empty() {
+        // l10n: the memory brief a new agent session starts with
         out.push_str(&format!("Nothing saved yet for {name}.\n"));
     }
     // Entries saved before `mem save` refused secrets, or edited by hand.
@@ -645,6 +652,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
 }
 
 /// How agents are told to use memory; the index follows it.
+// l10n: the memory brief a new agent session starts with
 pub const PROTOCOL: &str = "\
 Memory (`arakun mem --help`): cross-session notes for you and later agents (sessions, commits and changed files are recorded automatically, so never write session summaries).
 - Read `arakun mem get <id>` before working in an area the index mentions; run `arakun mem search <words>` when the user mentions earlier work, a task resembles something solved before, or you hit an error that may be known.
@@ -722,6 +730,7 @@ pub fn session_draft(
         .collect();
     let first = turns.first()?;
     let title = match title.trim() {
+        // l10n: the default session title, as the tab stores it
         "" | "New session" => first_line(&first.asked, 80),
         t => t.to_string(),
     };
@@ -918,6 +927,7 @@ pub fn record_session(
 
 /// Why `mem save` turned an entry down. Memory goes into the system prompt of
 /// every new session, so a secret saved there would spread to all of them.
+// l10n: `arakun mem` output, for agents and the CLI
 const SECRET_REFUSED: &str = "not saved: it holds what looks like a secret (a key, token or password). \
 Memory goes into every new session's prompt, so it never keeps one. Save where the secret lives \
 instead, such as the name of its environment variable or file, and leave the value out.";
@@ -933,6 +943,7 @@ fn holds_secret(d: &Draft) -> bool {
     .any(crate::secrets::holds)
 }
 
+// l10n: `arakun mem` output, for agents and the CLI
 pub const USAGE: &str = "\
 arakun mem save <title> [--kind K] [--body text | --body -] [--files a,b] [--topic key] [--global]
                                   remember something (--body - reads stdin; words after
@@ -1000,6 +1011,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                 let mut val = || {
                     it.next()
                         .cloned()
+                        // l10n: `arakun mem` output, for agents and the CLI
                         .ok_or_else(|| format!("usage: {a} needs a value"))
                 };
                 match a.as_str() {
@@ -1021,8 +1033,10 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let title = title
                 .map(|t| t.trim().to_string())
                 .filter(|t| !t.is_empty())
+                // l10n: `arakun mem` output, for agents and the CLI
                 .ok_or("usage: save <title> …")?;
             if !KINDS.contains(&kind.as_str()) {
+                // l10n: `arakun mem` output, for agents and the CLI
                 return Err(format!("unknown kind {kind}; one of: {}", KINDS.join(" ")));
             }
             let body = match body.as_deref() {
@@ -1050,6 +1064,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             )
             .map_err(|e| e.to_string())?;
             let whose = if scope == Scope::Global {
+                // l10n: `arakun mem` output, for agents and the CLI
                 "about the user".to_string()
             } else {
                 format!("in {name}")
@@ -1057,6 +1072,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             Ok(match saved {
                 Saved::New(id) => format!("saved #{}{id} {whose}", scope.prefix()),
                 Saved::Updated(id) => format!("updated #{}{id} {whose}", scope.prefix()),
+                // l10n: `arakun mem` output, for agents and the CLI
                 Saved::Same(id) => format!("already saved as #{}{id}", scope.prefix()),
             })
         }
@@ -1069,12 +1085,14 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                         .next()
                         .and_then(|n| n.parse().ok())
                         .filter(|n| *n > 0)
+                        // l10n: `arakun mem` output, for agents and the CLI
                         .ok_or("usage: -n N")?;
                 } else {
                     words.push(a.as_str());
                 }
             }
             if words.is_empty() {
+                // l10n: `arakun mem` output, for agents and the CLI
                 return Err("usage: search <words…>".into());
             }
             let query = words.join(" ");
@@ -1091,6 +1109,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             hits.sort_by(|a, b| b.0.total_cmp(&a.0));
             if hits.is_empty() {
                 return Ok(format!(
+                    // l10n: `arakun mem` output, for agents and the CLI
                     "nothing about \"{query}\" in {name} or about the user"
                 ));
             }
@@ -1103,6 +1122,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             if total > limit {
                 out.push(format!("…{} more (-n {total})", total - limit));
             }
+            // l10n: `arakun mem` output, for agents and the CLI
             out.push("`arakun mem get <id>` shows one in full".into());
             Ok(out.join("\n"))
         }
@@ -1110,6 +1130,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let mut out = Vec::new();
             for raw in rest {
                 let (scope, id) =
+                    // l10n: `arakun mem` output, for agents and the CLI
                     parse_id(raw).ok_or_else(|| format!("usage: {raw} is not an id (12 or g3)"))?;
                 let found = update(
                     &file(scope),
@@ -1124,6 +1145,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                 )
                 .map_err(|e| e.to_string())?;
                 out.push(
+                    // l10n: `arakun mem` output, for agents and the CLI
                     found.unwrap_or_else(|| format!("#{}{id}: no such memory", scope.prefix())),
                 );
             }
@@ -1133,6 +1155,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let mut out = Vec::new();
             for raw in rest {
                 let (scope, id) =
+                    // l10n: `arakun mem` output, for agents and the CLI
                     parse_id(raw).ok_or_else(|| format!("usage: {raw} is not an id (12 or g3)"))?;
                 let gone = update(
                     &file(scope),
@@ -1147,6 +1170,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                 out.push(if gone {
                     format!("forgot #{}{id}", scope.prefix())
                 } else {
+                    // l10n: `arakun mem` output, for agents and the CLI
                     format!("#{}{id}: no such memory", scope.prefix())
                 });
             }
@@ -1161,6 +1185,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let mut s = load(&file(scope));
             s.items.sort_by_key(|m| std::cmp::Reverse(m.updated));
             if s.items.is_empty() {
+                // l10n: `arakun mem` output, for agents and the CLI
                 return Ok("nothing saved yet".into());
             }
             Ok(s.items
@@ -1187,6 +1212,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             &name,
             at,
         )),
+        // l10n: `arakun mem` output, for agents and the CLI
         Some(other) => Err(format!("usage: unknown `{other}`\n{USAGE}")),
     }
 }

@@ -38,6 +38,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::t;
+
 /// The project token: write-only, so it is safe in the binary. A build can
 /// point at another project with `ARAKUN_POSTHOG_KEY` (empty turns it off).
 pub(crate) const KEY: &str = match option_env!("ARAKUN_POSTHOG_KEY") {
@@ -203,7 +205,7 @@ pub fn set_consent(choice: Consent) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(&choice).unwrap_or_default();
     crate::durable::write(&path, &bytes).map_err(|e| {
         let _ = std::fs::remove_file(&path);
-        format!("Could not save your choice ({e}); Arakun will ask again next time.")
+        t!("telemetry-save-failed", error = e.to_string()).to_string()
     })
 }
 
@@ -263,11 +265,27 @@ pub enum Refused {
     DevBuild,
 }
 
+impl Refused {
+    /// Why, for the person in the feedback dialog.
+    pub fn text(&self) -> String {
+        match self {
+            Refused::Blocked => t!("telemetry-refused-blocked"),
+            Refused::NoUsage => t!("telemetry-refused-no-usage"),
+            Refused::DevBuild => t!("telemetry-refused-dev-build"),
+        }
+        .to_string()
+    }
+}
+
+/// Why, for an agent that sent feedback (`arakun feedback`) and for the log.
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            // l10n: a reply to an agent, which stays English; `text` is the dialog's
             Refused::Blocked => "Telemetry is turned off by DO_NOT_TRACK or ARAKUN_TELEMETRY=0.",
+            // l10n: a reply to an agent
             Refused::NoUsage => "Usage telemetry is off, so this was not sent.",
+            // l10n: a reply to an agent
             Refused::DevBuild => "Debug builds and arakun dev send nothing.",
         })
     }
@@ -492,14 +510,18 @@ pub(crate) fn category(message: &str) -> &'static str {
     let m = message.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
     if has(&[
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "is not signed in",
         "unauthorized",
         "401",
         "403",
         "forbidden",
     ]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "not signed in"
+    // l10n: a label sent to PostHog, or an agent's English error it matches
     } else if has(&["rate limit", "429", "too many requests", "quota"]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "rate limited"
     } else if has(&[
         "overloaded",
@@ -507,37 +529,56 @@ pub(crate) fn category(message: &str) -> &'static str {
         "503",
         "502",
         "500 ",
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "internal server error",
     ]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "provider error"
+    // l10n: a label sent to PostHog, or an agent's English error it matches
     } else if has(&["timed out", "timeout"]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "timed out"
     } else if has(&[
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "connection refused",
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "connection reset",
         "dns",
         "network",
         "unreachable",
     ]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "network error"
     // Only Arakun's own wording for a missing CLI. A bare "not found" is also in
     // a provider's 404, a missing model, an adapter's stderr and a deleted folder.
+    // l10n: a label sent to PostHog, or an agent's English error it matches
     } else if has(&["was not found on path", "own binary is missing"]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "agent not found"
+    // l10n: a label sent to PostHog, or an agent's English error it matches
     } else if has(&["npm was not found"]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "npm not found"
+    // l10n: a label sent to PostHog, or an agent's English error it matches
     } else if has(&["stopped responding"]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "stopped responding"
     } else if has(&[" exited ("]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "process exited"
     } else if m.starts_with("initialize failed") {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "initialize failed"
+    // l10n: a label sent to PostHog, or an agent's English error it matches
     } else if has(&["starting the session failed", "returned no sessionid"]) {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "session start failed"
     // The CLI was found but did not run: often the session's folder is gone.
     } else if m.starts_with("starting ") {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "failed to start"
     } else if m.starts_with("the turn failed") {
+        // l10n: a label sent to PostHog, or an agent's English error it matches
         "turn failed"
     } else {
         "other"
@@ -546,16 +587,27 @@ pub(crate) fn category(message: &str) -> &'static str {
 
 /// The event names Arakun sends, in one place so a rename shows in review.
 pub mod events {
+    // l10n: a PostHog event name
     pub const APP_LAUNCHED: &str = "app launched";
+    // l10n: a PostHog event name
     pub const SESSION_STARTED: &str = "session started";
+    // l10n: a PostHog event name
     pub const TURN_FINISHED: &str = "agent turn finished";
+    // l10n: a PostHog event name
     pub const PROJECT_ADDED: &str = "project added";
+    // l10n: a PostHog event name
     pub const ENVIRONMENT_CREATED: &str = "environment created";
+    // l10n: a PostHog event name
     pub const VIEW_OPENED: &str = "view opened";
+    // l10n: a PostHog event name
     pub const BROWSER_TAB_OPENED: &str = "browser tab opened";
+    // l10n: a PostHog event name
     pub const ONBOARDING_FINISHED: &str = "onboarding finished";
+    // l10n: a PostHog event name
     pub const APP_QUIT: &str = "app quit";
+    // l10n: a PostHog event name
     pub const UPDATE_ASKED: &str = "update asked";
+    // l10n: a PostHog event name
     pub const SURVEY_SENT: &str = "survey sent";
 }
 
@@ -564,6 +616,7 @@ pub mod events {
 fn event_json(name: &str, mut props: Map<String, Value>) -> Value {
     let os = match std::env::consts::OS {
         "linux" => "Linux",
+        // l10n: a PostHog property
         "macos" => "Mac OS X",
         "windows" => "Windows",
         other => other,
@@ -795,6 +848,7 @@ pub fn panic_props(info: &std::panic::PanicHookInfo<'_>, fatal: bool) -> Map<Str
         .downcast_ref::<&str>()
         .map(|s| s.to_string())
         .or_else(|| info.payload().downcast_ref::<String>().cloned())
+        // l10n: a PostHog property
         .unwrap_or_else(|| "panic occurred".into());
     let home = home();
     let mut props = Map::new();

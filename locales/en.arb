@@ -5336,6 +5336,42 @@
   "@settings-voice-id-invalid": {
     "description": "Settings › Droid › Voice › voice ID: the error when what was typed is not a voice ID."
   },
+  "voice-error-voice-id": "Set the voice ID in Settings › Droid (the letters and digits ElevenLabs shows for a voice).",
+  "@voice-error-voice-id": {
+    "description": "Settings › Droid › Read aloud: an error when a question can't be read aloud because the voice ID is missing or wrong. ElevenLabs is the text to speech service."
+  },
+  "voice-error-unreachable": "Could not reach ElevenLabs ({error}).",
+  "@voice-error-unreachable": {
+    "description": "Settings › Droid › Read aloud: an error when the text to speech service did not answer. {error} is the network error, in English."
+  },
+  "voice-error-no-audio": "ElevenLabs sent no audio.",
+  "@voice-error-no-audio": {
+    "description": "Settings › Droid › Read aloud: an error when the text to speech service answered without sound."
+  },
+  "voice-error-key-refused": "ElevenLabs did not accept the API key.",
+  "@voice-error-key-refused": {
+    "description": "Settings › Droid › Read aloud: an error when the saved ElevenLabs API key is wrong or expired."
+  },
+  "voice-error-key-refused-why": "ElevenLabs did not accept the API key ({reason}).",
+  "@voice-error-key-refused-why": {
+    "description": "Settings › Droid › Read aloud: an error when the saved ElevenLabs API key is refused. {reason} is ElevenLabs' own message, in English."
+  },
+  "voice-error-status-why": "ElevenLabs answered {code}: {reason}.",
+  "@voice-error-status-why": {
+    "description": "Settings › Droid › Read aloud: an error from the text to speech service. {code} is the HTTP status, such as 429; {reason} is ElevenLabs' own message, in English."
+  },
+  "voice-error-status": "ElevenLabs answered {code}.",
+  "@voice-error-status": {
+    "description": "Settings › Droid › Read aloud: an error from the text to speech service. {code} is the HTTP status, such as 500."
+  },
+  "voice-error-no-key": "Add your ElevenLabs API key in Settings › Droid.",
+  "@voice-error-no-key": {
+    "description": "Settings › Droid › Read aloud: an error when a question should be read aloud but no API key is saved."
+  },
+  "voice-error-play": "Could not play the audio: {error}",
+  "@voice-error-play": {
+    "description": "Settings › Droid › Read aloud: an error when the system could not play the spoken question. {error} is the system's reason, in English."
+  },
   "settings-voice-test": "Test voice",
   "@settings-voice-test": {
     "description": "Settings › Droid › Voice: the button that plays a sample in the chosen voice."
@@ -5347,6 +5383,270 @@
   "settings-shortcuts-none": "No shortcut matches",
   "@settings-shortcuts-none": {
     "description": "Settings › Shortcuts: the empty list when the search matches no shortcut."
+  },
+  "keymap-group-navigate": "Navigate",
+  "@keymap-group-navigate": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-projects": "Projects and sessions",
+  "@keymap-group-projects": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-tabs": "Tabs and panes",
+  "@keymap-group-tabs": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-terminal": "Terminal and browser",
+  "@keymap-group-terminal": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-screen": "Zoom and screen",
+  "@keymap-group-screen": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-palette": "In the palette",
+  "@keymap-group-palette": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-composer": "In the composer",
+  "@keymap-group-composer": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-github": "In the GitHub tab",
+  "@keymap-group-github": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-group-changes": "In the Changes tab",
+  "@keymap-group-changes": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-open-palette": "Open the palette: jump to a session, environment or command",
+  "@keymap-open-palette": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-environment-prev-next": "Previous / next environment",
+  "@keymap-environment-prev-next": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-tab-back-forward": "Back / forward through tabs",
+  "@keymap-tab-back-forward": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-toggle-sidebar": "Hide or show the sidebar",
+  "@keymap-toggle-sidebar": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-toggle-workspace": "Hide or show the Workspace panel",
+  "@keymap-toggle-workspace": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Workspace is the name of the panel on the right."
+  },
+  "keymap-workspace-session-tab": "Switch the Workspace panel to its Session tab and back",
+  "@keymap-workspace-session-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-search-session": "Search the session",
+  "@keymap-search-session": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-open-pin": "Open pin 1–9, from anywhere",
+  "@keymap-open-pin": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–9 are the number keys."
+  },
+  "keymap-settings": "Settings",
+  "@keymap-settings": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-session": "New session",
+  "@keymap-new-session": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-environment-now": "New environment, at once on a random branch",
+  "@keymap-new-environment-now": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-environment-ask": "New environment, asking for the branch and options first",
+  "@keymap-new-environment-ask": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-project-sessions": "Go to the sessions of project 1–9, then ↑ ↓ and Enter",
+  "@keymap-project-sessions": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–9 are the number keys; ↑ ↓ and Enter are keys to press."
+  },
+  "keymap-add-project": "Add project",
+  "@keymap-add-project": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-close-tab": "Close the tab",
+  "@keymap-close-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-reopen-tab": "Reopen the last closed tab where it was",
+  "@keymap-reopen-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-tab-next-prev": "Next / previous tab, across environments",
+  "@keymap-tab-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-go-to-tab": "Go to tab 1–8, or the last tab",
+  "@keymap-go-to-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–8 are the number keys."
+  },
+  "keymap-move-tab": "Move the tab left / right",
+  "@keymap-move-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-pin-tab": "Pin or unpin the session's tab in the title bar",
+  "@keymap-pin-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-split": "Split right / down (again for a third pane, then to unsplit)",
+  "@keymap-split": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-focus-pane": "Move the focus to the previous / next pane",
+  "@keymap-focus-pane": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-swap-pane": "Swap the focused pane with the next one",
+  "@keymap-swap-pane": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-toggle-dock": "Show or hide the terminal dock",
+  "@keymap-toggle-dock": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-terminal": "New terminal",
+  "@keymap-new-terminal": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-terminal-find": "Find in the terminal (Enter older, ↓ newer)",
+  "@keymap-terminal-find": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Enter and ↓ are keys to press."
+  },
+  "keymap-new-browser-tab": "New browser tab",
+  "@keymap-new-browser-tab": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-zoom": "Zoom the interface in / out / back to 100%",
+  "@keymap-zoom": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-redacted": "Redacted mode: hide emails, keys and codes on screen",
+  "@keymap-redacted": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Redacted mode is the setting that hides private text for screenshots."
+  },
+  "keymap-palette-row-actions": "Open a row's actions, or go into it",
+  "@keymap-palette-row-actions": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-back": "Go back",
+  "@keymap-palette-back": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-mark": "Mark rows, after the arrows, for the bar at the bottom",
+  "@keymap-palette-mark": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-pin": "Pin or unpin the selected row",
+  "@keymap-palette-pin": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-move-pin": "Move the selected pin up / down",
+  "@keymap-palette-move-pin": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-filter": "Switch the filter",
+  "@keymap-palette-filter": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-palette-ask": "Ask an agent",
+  "@keymap-palette-ask": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-send": "Send, or queue while the agent works",
+  "@keymap-composer-send": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-new-line": "New line",
+  "@keymap-composer-new-line": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-interrupt": "Stop the turn and send now",
+  "@keymap-composer-interrupt": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-stop": "Stop the running agent turn",
+  "@keymap-composer-stop": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-history": "Earlier prompts, on an empty composer",
+  "@keymap-composer-history": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-save-prompt": "Save the draft as a ! prompt",
+  "@keymap-composer-save-prompt": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Keep the !: it is what you type to use a saved prompt."
+  },
+  "keymap-changes-next-prev": "Open the diff of the next / previous file",
+  "@keymap-changes-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-changes-first-last": "Open the diff of the first / last file",
+  "@keymap-changes-first-last": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-changes-keep": "Keep the diff open when the next file's opens",
+  "@keymap-changes-keep": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-next-prev": "Next / previous item",
+  "@keymap-github-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-sheet": "Open the item's sheet / close it",
+  "@keymap-github-sheet": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-approve": "Approve",
+  "@keymap-github-approve": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-comment": "Comment",
+  "@keymap-github-comment": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-review": "Review with an agent",
+  "@keymap-github-review": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-catch-up": "Catch me up",
+  "@keymap-github-catch-up": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-summarize": "Summarize",
+  "@keymap-github-summarize": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-details": "All or fewer details",
+  "@keymap-github-details": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-open": "Open on GitHub",
+  "@keymap-github-open": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-github-pilot-answer": "On a pilot card: send ready answer 1–4",
+  "@keymap-github-pilot-answer": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–4 are the number keys. A pilot card is a card in the GitHub tab with answers an agent got ready."
+  },
+  "keymap-github-pilot-other": "On a pilot card: Other answer…",
+  "@keymap-github-pilot-other": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. \"Other answer…\" is the name of the card's button."
+  },
+  "keymap-github-pilot-done": "On a pilot card: mark it dealt with",
+  "@keymap-github-pilot-done": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. A pilot card is a card in the GitHub tab with answers an agent got ready."
   },
   "settings-language-title": "Language",
   "@settings-language-title": {
@@ -5747,6 +6047,54 @@
   "settings-row-sort-sessions-keywords": "sorting order latest newest recent alphabetical a-z",
   "@settings-row-sort-sessions-keywords": {
     "description": "Settings search: more words that find Sort sessions, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "tab-layout-sort-recent": "Recent",
+  "@tab-layout-sort-recent": {
+    "description": "The order of the sessions in the sidebar: the most recent first. Shown in Settings › Appearance › Tabs and sessions and in the sidebar tree's menu."
+  },
+  "tab-layout-sort-name": "Name",
+  "@tab-layout-sort-name": {
+    "description": "The order of the sessions in the sidebar: by name. Shown in Settings › Appearance › Tabs and sessions and in the sidebar tree's menu."
+  },
+  "tab-layout-sort-manual": "Manual",
+  "@tab-layout-sort-manual": {
+    "description": "The order of the sessions in the sidebar: where the user dragged them. Shown in Settings › Appearance › Tabs and sessions and in the sidebar tree's menu."
+  },
+  "tab-layout-sort-recent-hint": "Latest first",
+  "@tab-layout-sort-recent-hint": {
+    "description": "Sidebar tree's menu › Order sessions by: what Recent does, beside its name."
+  },
+  "tab-layout-sort-name-hint": "A to Z",
+  "@tab-layout-sort-name-hint": {
+    "description": "Sidebar tree's menu › Order sessions by: what Name does, beside its name."
+  },
+  "tab-layout-sort-manual-hint": "Drag to order",
+  "@tab-layout-sort-manual-hint": {
+    "description": "Sidebar tree's menu › Order sessions by: what Manual does, beside its name."
+  },
+  "tab-layout-preset-focused": "Focused",
+  "@tab-layout-preset-focused": {
+    "description": "Settings › Appearance › Tabs and sessions: a preset that shows sessions in the sidebar and pinned tabs in the title bar."
+  },
+  "tab-layout-preset-classic": "Classic",
+  "@tab-layout-preset-classic": {
+    "description": "Settings › Appearance › Tabs and sessions: a preset that shows every open tab in one row, as Arakun did before the sidebar tree."
+  },
+  "tab-layout-preset-everything": "Everything",
+  "@tab-layout-preset-everything": {
+    "description": "Settings › Appearance › Tabs and sessions: a preset that opens every project and shows every tab in the title bar."
+  },
+  "tab-layout-preset-focused-blurb": "Sessions in the sidebar, pinned tabs in the bar",
+  "@tab-layout-preset-focused-blurb": {
+    "description": "Settings › Appearance › Tabs and sessions: the line under the Focused preset. The bar is the title bar."
+  },
+  "tab-layout-preset-classic-blurb": "Every open tab in one row, as before",
+  "@tab-layout-preset-classic-blurb": {
+    "description": "Settings › Appearance › Tabs and sessions: the line under the Classic preset. \"As before\" means as Arakun did before the sidebar tree."
+  },
+  "tab-layout-preset-everything-blurb": "Every project open, every tab in the bar",
+  "@tab-layout-preset-everything-blurb": {
+    "description": "Settings › Appearance › Tabs and sessions: the line under the Everything preset. The bar is the title bar."
   },
   "settings-row-quiet-projects-title": "Projects with nothing running",
   "@settings-row-quiet-projects-title": {
@@ -6732,6 +7080,22 @@
   "@telemetry-yes": {
     "description": "Crash reports dialog: the answer that turns on crash reports and usage counts. It has the same width as Don't send."
   },
+  "telemetry-save-failed": "Could not save your choice ({error}); Arakun will ask again next time.",
+  "@telemetry-save-failed": {
+    "description": "Crash reports and usage counts: a notice when the yes or no could not be written to disk. {error} is the system's reason, in English."
+  },
+  "telemetry-refused-blocked": "Telemetry is turned off by DO_NOT_TRACK or ARAKUN_TELEMETRY=0.",
+  "@telemetry-refused-blocked": {
+    "description": "Feedback dialog: why the feedback was not sent. DO_NOT_TRACK and ARAKUN_TELEMETRY=0 are environment variables; keep them as they are."
+  },
+  "telemetry-refused-no-usage": "Usage telemetry is off, so this was not sent.",
+  "@telemetry-refused-no-usage": {
+    "description": "Feedback dialog: why the feedback was not sent, when usage counts are turned off in Settings › Privacy."
+  },
+  "telemetry-refused-dev-build": "Debug builds and arakun dev send nothing.",
+  "@telemetry-refused-dev-build": {
+    "description": "Feedback dialog: why the feedback was not sent from a build for developers. `arakun dev` is a command; keep it."
+  },
   "control-feedback-sent": "{agent} sent feedback",
   "@control-feedback-sent": {
     "description": "Island › notice: the title when an agent sends feedback to the Arakun team with arakun feedback. {agent} is the agent's name, such as Claude Code, or \"An agent\"."
@@ -7271,6 +7635,26 @@
   "notes-review-add": "Add comment",
   "@notes-review-add": {
     "description": "File or diff tab › comment box: the button that adds the comment to the review."
+  },
+  "notes-placeholder": "Add a note and press Enter...",
+  "@notes-placeholder": {
+    "description": "Notes tab: the placeholder of the field for a new note."
+  },
+  "notes-remote-title": "No notes here",
+  "@notes-remote-title": {
+    "description": "Notes tab: the title of the empty list in a project that is only on servers."
+  },
+  "notes-remote-body": "This project is only on your servers, and Arakun does not save it. Add notes in a project on this machine.",
+  "@notes-remote-body": {
+    "description": "Notes tab: the line under \"No notes here\"."
+  },
+  "notes-empty-title": "No notes yet",
+  "@notes-empty-title": {
+    "description": "Notes tab: the title of the empty list."
+  },
+  "notes-empty-body": "Ideas, links, things to check later. Type one above and press Enter.",
+  "@notes-empty-body": {
+    "description": "Notes tab: the line under \"No notes yet\"."
   },
   "documents-diff-too-large": "This diff is too large to show ({size} MB)",
   "@documents-diff-too-large": {
@@ -9744,6 +10128,10 @@
   "@git-write-with-ai": {
     "description": "Commit and Create pull request dialogs: the same button, disabled, when no agent can write here."
   },
+  "pr-writer-no-writer": "{agent}, the agent of this environment's session, isn't set up here, and the diff goes to no other agent.",
+  "@pr-writer-no-writer": {
+    "description": "Commit and pull request dialogs: the tooltip of the Write with AI button when it is off. {agent} is the agent's name, such as Claude Code."
+  },
   "git-write-again": "Write again",
   "@git-write-again": {
     "description": "Create pull request dialog: the Write with button once the agent wrote the description."
@@ -10139,6 +10527,106 @@
   "panel-search": "Search sessions (Ctrl+K)",
   "@panel-search": {
     "description": "Workspace panel › header: the button that searches the sessions. Keep Ctrl+K as written."
+  },
+  "shell-search-sessions": "Search sessions...",
+  "@shell-search-sessions": {
+    "description": "Sidebar: the placeholder of the field that filters the sessions list."
+  },
+  "shell-unreadable-title": "Could not read {name}",
+  "@shell-unreadable-title": {
+    "description": "Notice: the title when a file Arakun keeps its state in could not be read. {name} is the file's name, such as state.json."
+  },
+  "shell-unreadable-kept": "Kept as {copy}, in {folder}. Arakun went on without it.",
+  "@shell-unreadable-kept": {
+    "description": "Notice: the body when a file Arakun could not read was moved aside. {copy} is the copy's file name, {folder} the folder it is in."
+  },
+  "shell-unreadable-not-moved": "It could not be moved aside either, so Arakun won't save over {path}.",
+  "@shell-unreadable-not-moved": {
+    "description": "Notice: the body when a file Arakun could not read could not be moved aside, so Arakun leaves it alone. {path} is the file."
+  },
+  "shell-secret-file-title": "Keys are kept in a private file",
+  "@shell-secret-file-title": {
+    "description": "Notice: the title, shown once, when the system has no keyring and secrets go to a file only this user can read."
+  },
+  "shell-git-status-paused": "{error}. Arakun looks again in {minutes, plural, one {# minute} other {# minutes}}.",
+  "@shell-git-status-paused": {
+    "description": "Workspace panel › Changes: the line when git status took too long. {error} is what went wrong, in English; {minutes} is when Arakun checks again."
+  },
+  "shell-pick-project-for": "{what} works in a project. Pick a git repository to open it in.",
+  "@shell-pick-project-for": {
+    "description": "Folder picker: the line on top when a tab needs a project and none is open. {what} is the tab, such as \"The Notes tab\"."
+  },
+  "shell-pick-notes": "The Notes tab",
+  "@shell-pick-notes": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Notes tab is opened with no project."
+  },
+  "shell-pick-memory": "The Memory tab",
+  "@shell-pick-memory": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Memory tab is opened with no project."
+  },
+  "shell-pick-gallery": "The Design system tab",
+  "@shell-pick-gallery": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Design system tab is opened with no project."
+  },
+  "shell-pick-artifacts": "The Artifacts tab",
+  "@shell-pick-artifacts": {
+    "description": "Folder picker: {what} in \"{what} works in a project\", when the Artifacts tab is opened with no project."
+  },
+  "shell-no-server-title": "No server is connected",
+  "@shell-no-server-title": {
+    "description": "Notice: the title when a new environment is asked for in a project that only servers have, and none is connected."
+  },
+  "shell-no-server-body": "This project is only on servers, and none of them is connected right now.",
+  "@shell-no-server-body": {
+    "description": "Notice: the body under \"No server is connected\"."
+  },
+  "shell-env-folder-gone-title": "Could not make the environment",
+  "@shell-env-folder-gone-title": {
+    "description": "Notice: the title when a new environment on a server can't be made."
+  },
+  "shell-env-folder-gone-body": "The server no longer offers this folder, nor another of this project.",
+  "@shell-env-folder-gone-body": {
+    "description": "Notice: the body when the server no longer has the project's folder."
+  },
+  "shell-env-create-failed": "Could not create the environment",
+  "@shell-env-create-failed": {
+    "description": "Notice: the title when making a new environment failed; the error follows in English."
+  },
+  "shell-crashed-title": "Arakun quit unexpectedly. Tell us what happened?",
+  "@shell-crashed-title": {
+    "description": "Notice: shown at start after Arakun crashed the last time; clicking it opens the feedback form."
+  },
+  "shell-signin-opencode-go": "Sign in to OpenCode Go",
+  "@shell-signin-opencode-go": {
+    "description": "Terminal: the title of the terminal that runs the sign-in for OpenCode Go, a paid plan of the OpenCode agent. Keep the product name."
+  },
+  "shell-sidebar-imported": "Sidebar layout imported",
+  "@shell-sidebar-imported": {
+    "description": "Customize sidebar: a short note after a sidebar layout was imported."
+  },
+  "shell-sidebar-imported-without-pins": "{count, plural, one {Sidebar layout imported without its # pin} other {Sidebar layout imported without its # pins}}",
+  "@shell-sidebar-imported-without-pins": {
+    "description": "Customize sidebar: a short note after a sidebar layout was imported, but its pins in the old format were left out."
+  },
+  "shell-sidebar-import-unreadable": "That sidebar layout could not be read",
+  "@shell-sidebar-import-unreadable": {
+    "description": "Customize sidebar: a short note when the imported file is not a sidebar layout."
+  },
+  "shell-sidebar-always-shows": "The sidebar always shows: Customize sidebar → When hidden.",
+  "@shell-sidebar-always-shows": {
+    "description": "A short note when the key to hide the sidebar is pressed but the sidebar is set to always show. \"Customize sidebar → When hidden\" is where to change it."
+  },
+  "shell-opening-page": "Opening page…",
+  "@shell-opening-page": {
+    "description": "Browser tab: the placeholder while the page's view is made."
+  },
+  "shell-pane-new-session": "New session",
+  "@shell-pane-new-session": {
+    "description": "Pane: the title in an empty pane where a new session starts."
+  },
+  "shell-pane-new-session-hint": "Click to write the first prompt here",
+  "@shell-pane-new-session-hint": {
+    "description": "Pane: the line under \"New session\" in an empty pane."
   },
   "panel-new-session": "New session (Ctrl+T)",
   "@panel-new-session": {
@@ -10883,6 +11371,78 @@
   "updates-ready-body": "It is installed when you quit Arakun.",
   "@updates-ready-body": {
     "description": "Notice body under \"Arakun … is ready\"."
+  },
+  "update-status-idle": "Not checked since Arakun started.",
+  "@update-status-idle": {
+    "description": "Settings › Updates: the status line under the version before any check has run."
+  },
+  "update-status-checking": "Looking for a new release…",
+  "@update-status-checking": {
+    "description": "Settings › Updates: the status line while Arakun looks for a newer version."
+  },
+  "update-status-latest-release": "This is the latest release.",
+  "@update-status-latest-release": {
+    "description": "Settings › Updates: the status line when no newer release exists."
+  },
+  "update-status-latest-nightly": "This is the latest nightly build.",
+  "@update-status-latest-nightly": {
+    "description": "Settings › Updates: the status line on the nightly channel when no newer nightly build exists."
+  },
+  "update-status-downloading": "Downloading Arakun {tag}…",
+  "@update-status-downloading": {
+    "description": "Settings › Updates: the status line while a new version downloads. {tag} is its version, such as v0.42.0."
+  },
+  "update-status-not-installed": "Arakun {tag} was downloaded for nightly builds, so it is not installed.",
+  "@update-status-not-installed": {
+    "description": "Settings › Updates: a nightly build was downloaded, but the user has gone back to releases since. {tag} is its version."
+  },
+  "update-status-ready": "Arakun {tag} is downloaded. It is installed when Arakun quits.",
+  "@update-status-ready": {
+    "description": "Settings › Updates: the status line when a new version is ready. {tag} is its version."
+  },
+  "update-status-failed": "Could not update: {error}.",
+  "@update-status-failed": {
+    "description": "Settings › Updates: the status line when an update failed. {error} is the reason, in English."
+  },
+  "update-dialog-forced-title": "Update Arakun to keep using it",
+  "@update-dialog-forced-title": {
+    "description": "Update dialog: the title when this version must not be used any more and the update is required."
+  },
+  "update-dialog-title": "A new version of Arakun is ready",
+  "@update-dialog-title": {
+    "description": "Update dialog: the title when the team asks everyone on this version to update."
+  },
+  "update-dialog-forced-why": "This version has a problem serious enough that it should not be used.",
+  "@update-dialog-forced-why": {
+    "description": "Update dialog: the line under the title when the update is required."
+  },
+  "update-dialog-why": "We ask everyone on this version to update.",
+  "@update-dialog-why": {
+    "description": "Update dialog: the line under the title when the update is asked for but not required."
+  },
+  "update-dialog-retry": "Try again",
+  "@update-dialog-retry": {
+    "description": "Update dialog: the main button after the download failed."
+  },
+  "update-dialog-restart": "Restart now",
+  "@update-dialog-restart": {
+    "description": "Update dialog: the main button on Linux and macOS when the new version is downloaded; Arakun restarts into it."
+  },
+  "update-dialog-quit-update": "Quit and update",
+  "@update-dialog-quit-update": {
+    "description": "Update dialog: the main button on Windows when the new version is downloaded; it is installed when Arakun quits."
+  },
+  "update-dialog-downloading": "Downloading…",
+  "@update-dialog-downloading": {
+    "description": "Update dialog: the main button, turned off, while the new version downloads."
+  },
+  "update-dialog-quit": "Quit Arakun",
+  "@update-dialog-quit": {
+    "description": "Update dialog: the second button when the update is required."
+  },
+  "update-dialog-later": "Later",
+  "@update-dialog-later": {
+    "description": "Update dialog: the second button, which closes the dialog for now."
   },
   "terminal-label": "Terminal",
   "@terminal-label": {

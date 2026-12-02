@@ -129,6 +129,7 @@ use crate::settings_view::{SettingsDialog, SettingsEvent};
 #[cfg(feature = "coderlabs")]
 use crate::site_view::SiteView;
 use crate::state;
+use crate::t;
 #[cfg(feature = "coderlabs")]
 use crate::tasks_view::TasksView;
 #[cfg(feature = "team")]
@@ -896,7 +897,7 @@ impl Shell {
                 },
             ),
         ];
-        let session_query = cx.new(|cx| TextInput::new("Search sessions...", cx));
+        let session_query = cx.new(|cx| TextInput::new(t!("shell-search-sessions"), cx));
         let session_query_sub =
             cx.subscribe(&session_query, |_, input, ev: &InputEvent, cx| match ev {
                 InputEvent::Changed => cx.notify(),
@@ -905,7 +906,7 @@ impl Shell {
             });
         let rail = rail::Rail::new(&layout, cx);
         let panel = panel::Panel::new(&layout, cx.focus_handle());
-        let notes_input = cx.new(|cx| TextInput::new("Add a note and press Enter...", cx));
+        let notes_input = cx.new(|cx| TextInput::new(t!("notes-placeholder"), cx));
         let notes_input_sub = cx.subscribe(&notes_input, |this, input, ev: &InputEvent, cx| {
             if let InputEvent::Submit = ev {
                 let text = input.read(cx).text().trim().to_string();
@@ -1466,19 +1467,24 @@ impl Shell {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| r.path.display().to_string());
-            let title = format!("Could not read {name}");
+            let title = t!("shell-unreadable-title", name = name.as_str());
             let body = match &r.kept {
                 // The copy's name first: a long body is cut short on the island.
-                Some(kept) => format!(
-                    "Kept as {}, in {}. Arakun went on without it.",
-                    kept.file_name()
+                Some(kept) => t!(
+                    "shell-unreadable-kept",
+                    copy = kept
+                        .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default(),
-                    kept.parent().unwrap_or(std::path::Path::new("")).display()
+                    folder = kept
+                        .parent()
+                        .unwrap_or(std::path::Path::new(""))
+                        .display()
+                        .to_string()
                 ),
-                None => format!(
-                    "It could not be moved aside either, so Arakun won't save over {}.",
-                    r.path.display()
+                None => t!(
+                    "shell-unreadable-not-moved",
+                    path = r.path.display().to_string()
                 ),
             };
             self.notify(crate::island::AlertKind::Warning, &title, &body, None, cx);
@@ -1499,8 +1505,8 @@ impl Shell {
                     continue;
                 };
                 let _ = this.update(cx, |this, cx| {
-                    let title = "Keys are kept in a private file";
-                    this.notify(crate::island::AlertKind::Warning, title, body, None, cx);
+                    let title = t!("shell-secret-file-title");
+                    this.notify(crate::island::AlertKind::Warning, &title, body, None, cx);
                 });
                 break;
             }
@@ -1631,13 +1637,11 @@ impl Shell {
                         }
                     }
                     if let Some(e) = timed_out {
-                        env.git_error = Some(
-                            format!(
-                                "{e}. Arakun looks again in {} minutes.",
-                                git_actions::STATUS_PAUSE.as_secs() / 60
-                            )
-                            .into(),
-                        );
+                        env.git_error = Some(t!(
+                            "shell-git-status-paused",
+                            error = e.to_string(),
+                            minutes = git_actions::STATUS_PAUSE.as_secs() / 60
+                        ));
                         cx.notify();
                     } else if recovered && env.git_error.is_some() {
                         env.git_error = None;
@@ -1909,7 +1913,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let why = format!("{what} works in a project. Pick a git repository to open it in.");
+        let why = t!("shell-pick-project-for", what = what).to_string();
         self.open_picker_then(Some((why, then)), window, cx);
     }
 
@@ -2058,7 +2062,7 @@ impl Shell {
         if !project.is_remote() {
             machines.push(crate::dialogs::Machine {
                 server: None,
-                label: "This computer".into(),
+                label: t!("dialog-env-this-computer"),
                 folder: None,
             });
         }
@@ -2086,8 +2090,8 @@ impl Shell {
         if machines.is_empty() {
             self.notify(
                 crate::island::AlertKind::Warning,
-                "No server is connected",
-                "This project is only on servers, and none of them is connected right now.",
+                &t!("shell-no-server-title"),
+                &t!("shell-no-server-body"),
                 None,
                 cx,
             );
@@ -2253,8 +2257,8 @@ impl Shell {
                 }
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "Could not make the environment",
-                    "The server no longer offers this folder, nor another of this project.",
+                    &t!("shell-env-folder-gone-title"),
+                    &t!("shell-env-folder-gone-body"),
                     None,
                     cx,
                 );
@@ -2335,7 +2339,7 @@ impl Shell {
                         }
                         this.notify(
                             crate::island::AlertKind::Failure,
-                            "Could not create the environment",
+                            &t!("shell-env-create-failed"),
                             &e.to_string(),
                             None,
                             cx,
@@ -2511,7 +2515,7 @@ impl Shell {
     /// Opens (or focuses) the Notes tab of the visible environment.
     fn open_notes_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Notes tab", Self::open_notes_tab, window, cx);
+            self.pick_project_for(&t!("shell-pick-notes"), Self::open_notes_tab, window, cx);
             return;
         }
         self.show_view_tab("Notes", TabKind::Notes, |k| matches!(k, TabKind::Notes));
@@ -2524,7 +2528,7 @@ impl Shell {
     /// Opens (or focuses) the Memory tab of the visible environment.
     fn open_memory_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Memory tab", Self::open_memory_tab, window, cx);
+            self.pick_project_for(&t!("shell-pick-memory"), Self::open_memory_tab, window, cx);
             return;
         }
         self.show_view_tab("Memory", TabKind::Memory, |k| matches!(k, TabKind::Memory));
@@ -2737,9 +2741,11 @@ impl Shell {
     #[cfg(feature = "gallery")]
     fn open_gallery_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Design system tab", Self::open_gallery_tab, window, cx);
+            let what = t!("shell-pick-gallery");
+            self.pick_project_for(&what, Self::open_gallery_tab, window, cx);
             return;
         }
+        // l10n: the tab's stored title, like the other views' names
         self.show_view_tab("Design system", TabKind::Gallery, |k| {
             matches!(k, TabKind::Gallery)
         });
@@ -2751,7 +2757,12 @@ impl Shell {
     /// Opens (or focuses) the Artifacts tab of the visible environment.
     fn open_artifacts_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Artifacts tab", Self::open_artifacts_tab, window, cx);
+            self.pick_project_for(
+                &t!("shell-pick-artifacts"),
+                Self::open_artifacts_tab,
+                window,
+                cx,
+            );
             return;
         }
         self.show_view_tab("Artifacts", TabKind::Artifacts, |k| {
@@ -3009,7 +3020,7 @@ impl Shell {
         };
         self.notify(
             crate::island::AlertKind::Warning,
-            "Arakun quit unexpectedly. Tell us what happened?",
+            &t!("shell-crashed-title"),
             "",
             Some(open),
             cx,
@@ -3388,7 +3399,8 @@ impl Shell {
                     this.close_modal(window, cx);
                     let cmd = crate::agent::opencode_go_login_command();
                     let kind = AgentKind::OpenCode;
-                    this.run_account_command("Sign in to OpenCode Go", kind, cmd, window, cx);
+                    let title = t!("shell-signin-opencode-go");
+                    this.run_account_command(&title, kind, cmd, window, cx);
                 }
                 SettingsEvent::OpenCodeSignOut => {
                     this.close_modal(window, cx);
@@ -3520,18 +3532,13 @@ impl Shell {
                                     this.change_sidebar(cx, |cur| *cur = s);
                                     this.clear_builder_selection();
                                     this.builder.flash = Some(if dropped == 0 {
-                                        "Sidebar layout imported".into()
+                                        t!("shell-sidebar-imported")
                                     } else {
-                                        format!(
-                                            "Sidebar layout imported without its {dropped} pin{}",
-                                            if dropped == 1 { "" } else { "s" }
-                                        )
-                                        .into()
+                                        t!("shell-sidebar-imported-without-pins", count = dropped)
                                     });
                                 }
                                 None => {
-                                    this.builder.flash =
-                                        Some("That sidebar layout could not be read".into())
+                                    this.builder.flash = Some(t!("shell-sidebar-import-unreadable"))
                                 }
                             }
                             cx.notify();
@@ -3577,10 +3584,7 @@ impl Shell {
     fn toggle_rail(&mut self, cx: &mut Context<Self>) {
         if self.sidebar.style.collapse == crate::sidebar::Collapse::Never {
             // Otherwise the key looks broken.
-            self.flash(
-                "The sidebar always shows: Customize sidebar → When hidden.",
-                cx,
-            );
+            self.flash(t!("shell-sidebar-always-shows"), cx);
             return;
         }
         self.rail.open = !self.rail.open;
@@ -4410,7 +4414,7 @@ impl Shell {
             }
             Some(TabKind::Browser { .. }) => match tab.and_then(|t| t.browser.as_ref()) {
                 Some(b) => b.view.clone().into_any_element(),
-                None => panel_empty("Opening page…").into_any_element(),
+                None => panel_empty(&t!("shell-opening-page")).into_any_element(),
             },
             Some(TabKind::File { .. }) | Some(TabKind::Diff { .. }) => {
                 self.render_document(&self.strip.tabs[index], window, cx)
@@ -4515,12 +4519,12 @@ impl Shell {
                 .text_size(px(ui::TEXT_MD))
                 .text_color(theme::text_subtle())
                 .child(env.agent.icon(22.))
-                .child("New session")
+                .child(t!("shell-pane-new-session"))
                 .child(
                     div()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_faint())
-                        .child("Click to write the first prompt here"),
+                        .child(t!("shell-pane-new-session-hint")),
                 )
                 .into_any_element(),
         }
@@ -5314,15 +5318,15 @@ impl Shell {
         if remote {
             list = list.child(ui::empty_state(
                 "note01",
-                "No notes here",
-                "This project is only on your servers, and Arakun does not save it. Add notes in a project on this machine.",
+                &t!("notes-remote-title"),
+                &t!("notes-remote-body"),
                 None,
             ));
         } else if notes.is_empty() {
             list = list.child(ui::empty_state(
                 "note01",
-                "No notes yet",
-                "Ideas, links, things to check later. Type one above and press Enter.",
+                &t!("notes-empty-title"),
+                &t!("notes-empty-body"),
                 None,
             ));
         }
