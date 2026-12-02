@@ -2247,8 +2247,8 @@ impl Thread {
                 Ok(v) => v,
                 Err(e) => {
                     let _ = this.update(cx, |t, cx| {
-                        // l10n: names the ACP call that failed, for a bug report.
-                        let msg = format!("initialize failed: {e}");
+                        let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string())
+                            .to_string();
                         t.fail(FailedAt::Initialize(e.code), msg, cx)
                     });
                     return;
@@ -2335,8 +2335,7 @@ impl Thread {
                         Some(id) => session = Some((id, v)),
                         None => {
                             let _ = this.update(cx, |t, cx| {
-                                // l10n: names the ACP call and field, for a bug report.
-                                let msg = "session/new returned no sessionId".into();
+                                let msg = crate::t!("agent-thread-no-session-id").to_string();
                                 t.fail(FailedAt::Session(None), msg, cx)
                             });
                             return;

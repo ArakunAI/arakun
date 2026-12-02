@@ -280,6 +280,14 @@
   "@agent-session-ssh-wait-failed": {
     "description": "Chat › SSH panel: an error when Arakun could not wait for ssh to end. {error} is the system's reason."
   },
+  "agent-thread-initialize-failed": "initialize failed: {error}",
+  "@agent-thread-initialize-failed": {
+    "description": "Chat › footer: the error when the agent did not answer the protocol's first call. Keep initialize: it is the call's name. {error} is the agent's own error, in its words."
+  },
+  "agent-thread-no-session-id": "session/new returned no sessionId",
+  "@agent-thread-no-session-id": {
+    "description": "Chat › footer: the error when the agent started a session but gave no id for it. Keep session/new and sessionId: they are the protocol's names."
+  },
   "agent-thread-limit-five-hour": "5h limit",
   "@agent-thread-limit-five-hour": {
     "description": "Chat footer › plan limit: the name of Claude's five-hour usage limit. Shown as {name} in the agent-thread-limit messages."
