@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use super::catalog::claude_project_dir;
 use crate::account::parse_rfc3339;
+use crate::t;
 
 /// How much of the file's end is read. A record can be larger (a long tool
 /// result); the file's time still says when it last wrote.
@@ -34,13 +35,13 @@ impl Activity {
     /// "Bash · 20s ago", "Thinking · just now".
     pub fn label(&self, now: u64) -> String {
         let ago = match now.saturating_sub(self.at) {
-            0..5 => "just now".to_string(),
-            d @ 5..60 => format!("{d}s ago"),
+            0..5 => t!("agent-subagent-trail-just-now").to_string(),
+            d @ 5..60 => t!("agent-subagent-trail-seconds-ago", seconds = d).to_string(),
             _ => crate::account::ago(self.at, now),
         };
         match &self.step {
             Some(step) => format!("{step} · {ago}"),
-            None => format!("Active {ago}"),
+            None => t!("agent-subagent-trail-active", ago = ago.as_str()).to_string(),
         }
     }
 }

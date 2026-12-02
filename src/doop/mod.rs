@@ -31,6 +31,7 @@ use sha2::Digest as _;
 
 use crate::agent::AgentKind;
 use crate::secret::Secret;
+use crate::t;
 
 /// The regular hosted Doop. Any other origin is a self-hosted instance.
 pub const DEFAULT_HOST: &str = "https://doop.design";
@@ -72,14 +73,14 @@ impl Error {
 pub fn normalize_host(input: &str) -> Result<String, String> {
     let s = input.trim();
     if s.is_empty() {
-        return Err("Type the address of the instance (doop.example.com).".into());
+        return Err(t!("doop-host-empty").to_string());
     }
     let (scheme, rest) = match s.split_once("://") {
         Some((scheme, rest)) => (scheme.to_ascii_lowercase(), rest),
         None => ("https".to_string(), s),
     };
     if scheme != "https" && scheme != "http" {
-        return Err("An instance address starts with https://.".into());
+        return Err(t!("doop-host-scheme").to_string());
     }
     let authority = rest
         .split(['/', '?', '#'])
@@ -88,13 +89,10 @@ pub fn normalize_host(input: &str) -> Result<String, String> {
         .to_ascii_lowercase();
     let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']');
     if authority.is_empty() || !authority.chars().all(safe) {
-        return Err("That doesn't look like an instance address (doop.example.com).".into());
+        return Err(t!("doop-host-invalid").to_string());
     }
     if scheme == "http" && !is_local(&authority) {
-        return Err(
-            "Use https:// for this instance. Plain http only works on this machine or network."
-                .into(),
-        );
+        return Err(t!("doop-host-needs-https").to_string());
     }
     Ok(format!("{scheme}://{authority}"))
 }
@@ -209,10 +207,10 @@ impl Credential {
         }
     }
 
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> gpui::SharedString {
         match self {
-            Credential::AgentKey { .. } => "agent key",
-            Credential::OAuth { .. } => "signed in",
+            Credential::AgentKey { .. } => t!("doop-credential-agent-key"),
+            Credential::OAuth { .. } => t!("doop-credential-signed-in"),
         }
     }
 
@@ -248,6 +246,7 @@ fn secret_account(id: &str) -> String {
     format!("doop:{id}")
 }
 
+// l10n: the keyring entry's label, which names it in the system's keyring
 const SECRET_LABEL: &str = "arakun: Doop sign-in";
 
 type Seen = std::collections::HashMap<String, (Session, Credential)>;
@@ -285,18 +284,15 @@ fn full_credential(saved: &Session) -> Result<Credential, Error> {
     }
     let c = match crate::secret_store::get(&secret_account(&saved.id)) {
         // The parse error is left out: it may quote the secret.
-        Ok(Some(json)) => serde_json::from_str::<Credential>(&json).map_err(|_| {
-            Error::Failed("The keyring's Doop sign-in could not be read. Sign in again.".into())
-        })?,
+        Ok(Some(json)) => serde_json::from_str::<Credential>(&json)
+            .map_err(|_| Error::Failed(t!("doop-keyring-unreadable").to_string()))?,
         Ok(None) => {
-            return Err(Error::SignedOut(
-                "The keyring has no key for this Doop sign-in. Sign in again.".into(),
-            ));
+            return Err(Error::SignedOut(t!("doop-keyring-missing").to_string()));
         }
         Err(e) => {
-            return Err(Error::Failed(format!(
-                "The keyring could not give the Doop sign-in: {e}"
-            )));
+            return Err(Error::Failed(
+                t!("doop-keyring-get-failed", error = e).to_string(),
+            ));
         }
     };
     seen.insert(saved.id.clone(), (saved.clone(), c.clone()));
@@ -358,8 +354,8 @@ impl Session {
             self.name.clone()
         } else {
             match self.credential {
-                Credential::AgentKey { .. } => "Agent key".into(),
-                Credential::OAuth { .. } => "Signed in".into(),
+                Credential::AgentKey { .. } => t!("doop-account-agent-key").to_string(),
+                Credential::OAuth { .. } => t!("doop-account-signed-in").to_string(),
             }
         }
     }
@@ -393,7 +389,7 @@ impl Store {
     pub fn write_to(&self, file: &Path) -> Result<(), String> {
         let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         crate::durable::write_private(file, &json)
-            .map_err(|e| format!("Couldn't save the Doop sign-in: {e}"))
+            .map_err(|e| t!("doop-save-sign-in-failed", error = e.to_string()).to_string())
     }
 
     /// Adds `s`, or replaces the session of the same user and instance.
@@ -439,7 +435,7 @@ pub fn save_session(s: Session) -> Result<(), String> {
     if s.credential.has_secret() {
         let json = serde_json::to_string(&s.credential).map_err(|e| e.to_string())?;
         crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, &json)
-            .map_err(|e| format!("The keyring could not keep the Doop sign-in: {e}"))?;
+            .map_err(|e| t!("doop-keyring-set-failed", error = e).to_string())?;
     }
     let mut store = Store::read_from(&store_file());
     store.upsert(s.without_secrets());
@@ -510,19 +506,21 @@ pub fn sign_in_with_key(host: &str, key: &str) -> Result<Session, Error> {
 fn check_key(host: &str, status: u16, text: &str) -> Result<(), Error> {
     match answer(host, status, text) {
         Ok(r) if r["tools"].is_array() => Ok(()),
-        Ok(_) => Err(Error::Failed(format!(
-            "{} didn't list its tools. Is this a Doop instance?",
-            host_label(host)
-        ))),
-        Err(Error::SignedOut(_)) => Err(Error::SignedOut(format!(
-            "{} refused this key.",
-            host_label(host)
-        ))),
+        Ok(_) => Err(Error::Failed(
+            t!("doop-key-no-tools", host = host_label(host)).to_string(),
+        )),
+        Err(Error::SignedOut(_)) => Err(Error::SignedOut(
+            t!("doop-key-refused", host = host_label(host)).to_string(),
+        )),
         // The server's own words may echo the key back, so they stay out.
-        Err(Error::Failed(_)) => Err(Error::Failed(format!(
-            "{} didn't take this key (it answered {status}).",
-            host_label(host)
-        ))),
+        Err(Error::Failed(_)) => Err(Error::Failed(
+            t!(
+                "doop-key-not-taken",
+                host = host_label(host),
+                status = status
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -580,7 +578,7 @@ impl Attempt {
     /// Saves `s` unless the sign-in was canceled first.
     pub fn save(&self, s: Session) -> Result<Session, String> {
         if !self.claim(Self::SAVING) {
-            return Err("The sign-in was canceled.".into());
+            return Err(t!("doop-sign-in-canceled").to_string());
         }
         save_session(s.clone())?;
         Ok(s)
@@ -612,7 +610,7 @@ pub(crate) fn run(
     limit: u64,
 ) -> Result<(u16, Vec<u8>), Error> {
     let reply = crate::http::run(agent(), request, body, limit)
-        .map_err(|e| Error::Failed(format!("Couldn't reach Doop: {e}")))?;
+        .map_err(|e| Error::Failed(t!("doop-unreachable", error = e.to_string()).to_string()))?;
     Ok((reply.status, reply.bytes))
 }
 
@@ -623,7 +621,7 @@ fn request(method: &str, params: Value) -> Value {
 /// One JSON-RPC message to `<host>/mcp`. The token goes in the header only.
 fn post(host: &str, token: &str, message: &Value) -> Result<(u16, String), Error> {
     let builder = crate::http::request("POST", &mcp_url(host), Some(token))
-        .header("Accept", "application/json, text/event-stream");
+        .header("Accept", "application/json, text/event-stream"); // l10n: an HTTP header
     let (status, bytes) = run(builder, Some(message.to_string()), 32 * 1024 * 1024)?;
     Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
 }
@@ -665,21 +663,23 @@ fn answer(host: &str, status: u16, text: &str) -> Result<Value, Error> {
         200..=299 => match said {
             Some(e) => Err(Error::Failed(e)),
             None if v.get("result").is_some() => Ok(v["result"].clone()),
-            None => Err(Error::Failed(format!(
-                "{} didn't answer as an MCP server.",
-                host_label(host)
-            ))),
+            None => Err(Error::Failed(
+                t!("doop-not-mcp", host = host_label(host)).to_string(),
+            )),
         },
-        401 | 403 => Err(Error::SignedOut(format!(
-            "{} no longer takes this sign-in.",
-            host_label(host)
-        ))),
-        404 | 405 => Err(Error::Failed(format!(
-            "{} has no MCP endpoint. Is this a Doop instance?",
-            host_label(host)
-        ))),
+        401 | 403 => Err(Error::SignedOut(
+            t!("doop-sign-in-refused", host = host_label(host)).to_string(),
+        )),
+        404 | 405 => Err(Error::Failed(
+            t!("doop-no-mcp-endpoint", host = host_label(host)).to_string(),
+        )),
         _ => Err(Error::Failed(said.unwrap_or_else(|| {
-            format!("{} answered {status}.", host_label(host))
+            t!(
+                "doop-host-answered",
+                host = host_label(host),
+                status = status
+            )
+            .to_string()
         }))),
     }
 }
@@ -738,7 +738,7 @@ fn renew_lock(id: &str) -> std::sync::Arc<Mutex<()>> {
 /// The token to send as `s`: the saved one, traded for a new one first when
 /// it ran out or when the instance just refused `refused`.
 fn token(s: &Session, refused: Option<&str>) -> Result<String, Error> {
-    let gone = || Error::SignedOut("This Doop sign-in was removed.".to_string());
+    let gone = || Error::SignedOut(t!("doop-sign-in-removed").to_string());
     let lock = renew_lock(&s.id);
     let _renewing = lock.lock().unwrap_or_else(|e| e.into_inner());
     // Another call may have traded the token since `s` was read.
@@ -896,7 +896,7 @@ fn tool_answer(r: &Value) -> Result<Answer, Error> {
     let text = texts.join("\n");
     if r["isError"].as_bool() == Some(true) {
         return Err(Error::Failed(if text.is_empty() {
-            "Doop couldn't do that.".into()
+            t!("doop-tool-failed").to_string()
         } else {
             text
         }));
@@ -1177,10 +1177,7 @@ pub fn canvases(s: &Session, tools: &[Tool]) -> Result<Option<Vec<CanvasRef>>, E
 
 pub fn canvas(s: &Session, tools: &[Tool], id: &str) -> Result<Canvas, Error> {
     let tool = find(tools, &["get_canvas", "read_canvas"]).ok_or_else(|| {
-        Error::Failed(format!(
-            "The MCP server of {} has no get_canvas tool.",
-            host_label(&s.host)
-        ))
+        Error::Failed(t!("doop-no-canvas-tool", host = host_label(&s.host)).to_string())
     })?;
     let arg = tool.arg(&["canvas_id", "canvas", "id"]);
     let got = call_tool(s, &tool.name, json!({ arg: id }))?;
@@ -1223,7 +1220,7 @@ pub fn set_pin(host: &str, id: &str, pin: Option<CanvasRef>) -> Result<(), Strin
     }
     let json = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
     crate::durable::write(&pins_file(), &json)
-        .map_err(|e| format!("Couldn't save the canvas list: {e}"))
+        .map_err(|e| t!("doop-save-canvases-failed", error = e.to_string()).to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -1331,6 +1328,7 @@ pub fn download_thumb(s: &Session, tools: &[Tool], frame: &Frame) -> Result<Path
                 .filter(|b| is_image(b))
         })
     };
+    // l10n: the caller drops the error; a missing thumbnail shows nothing
     let bytes = get_image(&url, None).or_else(signed).ok_or("no render")?;
     let path = thumb_path(s, frame);
     crate::durable::write(&path, &shrink(bytes)).map_err(|e| e.to_string())?;
@@ -1408,10 +1406,12 @@ pub fn connect_command(agent: AgentKind, host: &str, added: bool) -> Option<Stri
         // Claude Code signs in to HTTP servers from its /mcp menu.
         AgentKind::Claude if added => Some("claude /mcp".into()),
         AgentKind::Claude => Some(format!(
+            // l10n: a shell command
             "claude mcp add --scope user --transport http {name} {url} && claude /mcp"
         )),
-        AgentKind::Droid if added => Some("droid mcp auth".into()),
+        AgentKind::Droid if added => Some("droid mcp auth".into()), // l10n: a shell command
         AgentKind::Droid => Some(format!(
+            // l10n: a shell command
             "droid mcp add {name} {url} --type http; droid mcp auth"
         )),
         _ => None,

@@ -22,6 +22,7 @@ use super::{
     str_of, unix_now,
 };
 use crate::agent::subagent_trail::{self, Activity};
+use crate::t;
 
 /// Where AIR's left-out Agent call is stood in for in the transcript that started the subagent.
 const MARKER: &str = "subagent:";
@@ -321,8 +322,12 @@ impl Thread {
             self.entries_changed(ix, cx);
         }
         match state {
-            SubagentState::Failed => self.notice("The subagent failed.", true, cx),
-            SubagentState::Cancelled => self.notice("Stopped", false, cx),
+            SubagentState::Failed => {
+                self.notice(t!("agent-subagents-failed").to_string(), true, cx)
+            }
+            SubagentState::Cancelled => {
+                self.notice(t!("agent-subagents-stopped").to_string(), false, cx)
+            }
             _ => {}
         }
         self.permissions.clear();

@@ -148,8 +148,8 @@ fn parse(json: &Value) -> Option<PlanUsage> {
             .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
     };
     let windows = [
-        ("daily", "Daily limit", "hideDailyQuota"),
-        ("weekly", "Weekly limit", "hideWeeklyQuota"),
+        ("daily", "Daily limit", "hideDailyQuota"), // l10n: a window name, data
+        ("weekly", "Weekly limit", "hideWeeklyQuota"), // l10n: a window name, data
     ]
     .into_iter()
     .filter(|(_, _, hide)| !info[*hide].as_bool().unwrap_or(false))

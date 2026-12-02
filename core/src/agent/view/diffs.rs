@@ -516,7 +516,10 @@ pub(super) fn diff_card(
                             .py(crate::ui::sp(4.))
                             .text_size(px(crate::ui::TEXT_XS))
                             .text_color(theme::text_faint())
-                            .child(format!("… {} more lines", total - PREVIEW_LINES)),
+                            .child(t!(
+                                "agent-view-diffs-more-lines",
+                                count = total - PREVIEW_LINES
+                            )),
                     )
                 })
         })

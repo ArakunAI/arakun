@@ -2,6 +2,7 @@
 //! settings and DNS): what each Security Center finding or broken Tunnel route
 //! needs, said in plain words before it's applied.
 
+use gpui::SharedString;
 use serde_json::{Value, json};
 
 use super::*;
@@ -15,7 +16,7 @@ pub enum Fix {
         zone: String,
         setting: &'static str,
         value: Value,
-        what: &'static str,
+        what: SharedString,
     },
     /// Put a record behind Cloudflare's proxy.
     Proxy {
@@ -54,55 +55,55 @@ impl Fix {
     }
 
     /// The button.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> SharedString {
         match self {
-            Fix::Setting { .. } => "Turn on",
-            Fix::Proxy { .. } => "Proxy it",
-            Fix::Delete { .. } => "Delete records",
-            Fix::Dmarc { .. } => "Add DMARC",
+            Fix::Setting { .. } => t!("cloudflare-fix-turn-on"),
+            Fix::Proxy { .. } => t!("cloudflare-fix-proxy"),
+            Fix::Delete { .. } => t!("cloudflare-fix-delete"),
+            Fix::Dmarc { .. } => t!("cloudflare-fix-dmarc"),
         }
     }
 
     /// What will change, said before it does.
     pub fn describe(&self) -> String {
         match self {
-            Fix::Setting { zone, what, .. } => format!("{what} for every hostname of {zone}."),
+            Fix::Setting { zone, what, .. } => t!(
+                "cloudflare-fix-setting-describe",
+                what = what.to_string(),
+                zone = zone.as_str()
+            )
+            .to_string(),
             Fix::Proxy { name, .. } => {
-                format!("Route {name} through Cloudflare's proxy, hiding the server's address.")
+                t!("cloudflare-fix-proxy-describe", name = name.as_str()).to_string()
             }
             Fix::Delete { records, .. } => {
                 let names: Vec<&str> = records.iter().map(|(_, n)| n.as_str()).collect();
-                format!(
-                    "Delete the DNS record{} {}.",
-                    if names.len() == 1 { "" } else { "s" },
-                    names.join(", ")
+                t!(
+                    "cloudflare-fix-delete-describe",
+                    count = names.len(),
+                    names = names.join(", ")
                 )
+                .to_string()
             }
-            Fix::Dmarc { domain, .. } => format!(
-                "Add _dmarc.{domain} = \"v=DMARC1; p=none\": mail receivers start reporting, nothing is rejected."
-            ),
+            Fix::Dmarc { domain, .. } => {
+                t!("cloudflare-fix-dmarc-describe", domain = domain.as_str()).to_string()
+            }
         }
     }
 
     /// What could go wrong, when something could.
-    pub fn warning(&self) -> Option<&'static str> {
+    pub fn warning(&self) -> Option<SharedString> {
         match self {
             Fix::Setting {
                 setting: "security_header",
                 ..
-            } => Some(
-                "Browsers then refuse plain HTTP to these hostnames for 6 months: every one must serve HTTPS.",
-            ),
+            } => Some(t!("cloudflare-fix-hsts-warning")),
             Fix::Setting {
                 setting: "min_tls_version",
                 ..
-            } => Some("Very old browsers and devices (TLS 1.0/1.1 only) can no longer connect."),
-            Fix::Proxy { .. } => Some(
-                "Only for websites: mail, SSH or a service that manages its own certificates (Vercel) needs the direct connection.",
-            ),
-            Fix::Delete { .. } => {
-                Some("The hostnames stop resolving. Recreate the records to bring them back.")
-            }
+            } => Some(t!("cloudflare-fix-tls-warning")),
+            Fix::Proxy { .. } => Some(t!("cloudflare-fix-proxy-warning")),
+            Fix::Delete { .. } => Some(t!("cloudflare-fix-delete-warning")),
             _ => None,
         }
     }
@@ -116,7 +117,7 @@ pub fn for_insight(i: &Insight, snap: &Snapshot) -> Option<Fix> {
     if zone_id.is_empty() {
         return None;
     }
-    let setting = |setting: &'static str, value: Value, what: &'static str| {
+    let setting = |setting: &'static str, value: Value, what: SharedString| {
         Some(Fix::Setting {
             zone_id: zone_id.clone(),
             zone: zone_name.clone(),
@@ -138,13 +139,17 @@ pub fn for_insight(i: &Insight, snap: &Snapshot) -> Option<Fix> {
         "always_https_not_enabled" => setting(
             "always_use_https",
             json!("on"),
-            "Redirect http:// to https://",
+            t!("cloudflare-fix-always-https"),
         ),
-        "tls_version_old" => setting("min_tls_version", json!("1.2"), "Require TLS 1.2 or newer"),
+        "tls_version_old" => setting(
+            "min_tls_version",
+            json!("1.2"),
+            t!("cloudflare-fix-min-tls"),
+        ),
         "hsts_not_enabled" => setting(
             "security_header",
             json!({"strict_transport_security": {"enabled": true, "max_age": 15_552_000, "include_subdomains": false, "preload": false, "nosniff": true}}),
-            "Send HSTS (6 months, no subdomains, no preload)",
+            t!("cloudflare-fix-hsts"),
         ),
         "a_record_not_proxied" | "cname_record_not_proxied" => {
             let r = record()?;
@@ -260,7 +265,7 @@ pub fn apply(fix: &Fix) -> Result<(), String> {
         .map(Ok)
         .unwrap_or_else(whoami)
         .map_err(|e| match e {
-            LoadError::NoCli => "The cf CLI isn't installed".to_string(),
+            LoadError::NoCli => t!("cloudflare-no-cli").to_string(),
             LoadError::SignedOut(m) | LoadError::Failed(m) => m,
         })?;
     let t = s.token.as_str();
@@ -279,6 +284,7 @@ pub fn apply(fix: &Fix) -> Result<(), String> {
             t,
             "POST",
             &format!("{API}/zones/{zone_id}/dns_records"),
+            // l10n: the DNS record's content, which mail servers read.
             Some(&json!({ "type": "TXT", "name": format!("_dmarc.{domain}"), "content": "\"v=DMARC1; p=none\"", "ttl": 1 })),
         )
         .map(|_| ()),

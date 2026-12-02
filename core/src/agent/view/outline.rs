@@ -978,7 +978,7 @@ impl ThreadView {
         let lane = crate::ui::labelled(
             div().id("session-outline"),
             gpui::Role::Button,
-            "Session outline",
+            t!("agent-view-outline-name"),
         )
         .absolute()
         .top(px(LANE_INSET))

@@ -12,6 +12,7 @@ pub mod fix;
 mod local;
 mod network;
 mod parse;
+mod prompts;
 pub mod tail;
 
 use std::path::PathBuf;
@@ -20,11 +21,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::t;
+
 pub use advice::*;
 pub use extra::*;
 pub use local::*;
 pub use network::*;
 use parse::*;
+pub use prompts::*;
 
 const API: &str = "https://api.cloudflare.com/client/v4";
 pub const DASH: &str = "https://dash.cloudflare.com";
@@ -32,6 +36,7 @@ pub const MCP_URL: &str = "https://mcp.cloudflare.com/mcp";
 /// Every read permission the tab uses, plus the writes granted before (WAF
 /// rules, DNS, redirects, zone settings, email routing) so asking again doesn't take them away. `cf` takes
 /// them as separate arguments and refuses names outside its own list.
+// l10n: Cloudflare's permission names.
 pub const SCOPES: &str = "user:read account:read zone:read dns_records:read dns_settings:read dns_analytics:read \
 workers:read workers_builds:read workers_deployments:read workers_observability:read workers_tail:read logpush:read \
 pages:read auditlogs:read notification:read ai:read aig:read ai-search:read argotunnel.read teams-connector-cloudflared.read \
@@ -48,9 +53,9 @@ email-routing-rule.read email-routing-rule.write email-routing-address.read emai
 /// (`cf auth login` would write a new default profile instead).
 pub fn access_command(profile: &str) -> String {
     if profile.is_empty() {
-        format!("cf auth login --scopes {SCOPES}")
+        format!("cf auth login --scopes {SCOPES}") // l10n: a shell command.
     } else {
-        format!("cf auth create {profile} --scopes {SCOPES}")
+        format!("cf auth create {profile} --scopes {SCOPES}") // l10n: a shell command.
     }
 }
 
@@ -580,9 +585,10 @@ fn whoami() -> Result<Session, LoadError> {
             LoadError::Failed(first_line(&String::from_utf8_lossy(&out.stderr)).to_string())
         })?;
     if v["authenticated"].as_bool() != Some(true) {
-        return Err(LoadError::SignedOut(
-            v["error"].as_str().unwrap_or("Not logged in").to_string(),
-        ));
+        return Err(LoadError::SignedOut(v["error"].as_str().map_or_else(
+            || t!("cloudflare-not-signed-in").to_string(),
+            str::to_string,
+        )));
     }
     let source = v["authSource"].as_str().unwrap_or_default();
     let file = token_file(source);
@@ -599,8 +605,9 @@ fn whoami() -> Result<Session, LoadError> {
         account_id: account["id"].as_str().unwrap_or_default().to_string(),
         account_name: account["name"].as_str().unwrap_or_default().to_string(),
     };
-    s.token = read_token(&s, true)
-        .ok_or_else(|| LoadError::SignedOut(format!("Couldn't read the token ({source})")))?;
+    s.token = read_token(&s, true).ok_or_else(|| {
+        LoadError::SignedOut(t!("cloudflare-token-unreadable", source = source).to_string())
+    })?;
     crate::durable::cache_json(&cache_dir().join("cloudflare-session.json"), &s);
     Ok(s)
 }
@@ -647,7 +654,9 @@ fn first_line(s: &str) -> &str {
 }
 
 /// What Cloudflare answers 401/403 with when the token is no good.
-const REFUSED: &str = "Cloudflare refused the sign-in";
+fn refused_sign_in() -> String {
+    t!("cloudflare-refused-sign-in").to_string()
+}
 
 fn call(token: &str, method: &str, url: &str, body: Option<&Value>) -> Result<Value, String> {
     let reply = crate::http::json_call(
@@ -662,24 +671,25 @@ fn call(token: &str, method: &str, url: &str, body: Option<&Value>) -> Result<Va
     let text = reply.text();
     let v: Value = serde_json::from_str(&text).map_err(|_| {
         if status == 401 {
-            REFUSED.to_string()
+            refused_sign_in()
         } else {
-            format!("Cloudflare answered {status} with something unexpected")
+            t!("cloudflare-unexpected-answer", status = status.to_string()).to_string()
         }
     })?;
     // REST and GraphQL both put failures in `errors`.
     if let Some(e) = v["errors"].as_array().and_then(|e| e.first()) {
-        let message = e["message"]
-            .as_str()
-            .unwrap_or("Cloudflare refused the request");
+        let message = e["message"].as_str().map_or_else(
+            || t!("cloudflare-refused-request").to_string(),
+            str::to_string,
+        );
         return Err(if status == 401 {
-            format!("{REFUSED}: {message}")
+            format!("{}: {message}", refused_sign_in())
         } else {
-            message.to_string()
+            message
         });
     }
     if v["success"].as_bool() == Some(false) {
-        return Err("Cloudflare refused the request".into());
+        return Err(t!("cloudflare-refused-request").to_string());
     }
     Ok(v)
 }
@@ -709,7 +719,7 @@ pub fn load(
     };
     let snap = match load_with(&s, roots, partial) {
         // The token was revoked or replaced since: ask `cf` once.
-        Err(LoadError::SignedOut(e)) if !fresh && e.starts_with(REFUSED) => {
+        Err(LoadError::SignedOut(e)) if !fresh && e.starts_with(&refused_sign_in()) => {
             load_with(&whoami()?, roots, partial)?
         }
         other => other?,
@@ -769,7 +779,7 @@ fn load_with(
         // The zones first: their ids go to the traffic query.
         let zone_list = get("/zones?per_page=50".into());
         if let Err(e) = &zone_list
-            && e.starts_with(REFUSED)
+            && e.starts_with(&refused_sign_in())
         {
             refused = Some(e.clone());
             return;
@@ -911,7 +921,7 @@ fn load_with(
         // The quick REST answers first, shown as soon as they're in.
         match joined(zones) {
             Ok(z) => snap.zones = z,
-            Err(e) => problem(&mut problems, "Domains", e),
+            Err(e) => problem(&mut problems, &t!("cloudflare-part-domains"), e),
         }
         match joined(buckets) {
             Ok(v) => snap.buckets = parse_buckets(&v),
@@ -920,7 +930,7 @@ fn load_with(
         match joined(scripts) {
             Ok((v, details)) => {
                 let domains = joined(domains).unwrap_or_else(|e| {
-                    problem(&mut problems, "Worker domains", e);
+                    problem(&mut problems, &t!("cloudflare-part-worker-domains"), e);
                     Value::Null
                 });
                 snap.workers = parse_workers(&v, &domains);
@@ -936,11 +946,11 @@ fn load_with(
         }
         match joined(alerts) {
             Ok(v) => snap.alerts = parse_alerts(&v),
-            Err(e) => problem(&mut problems, "Alerts", e),
+            Err(e) => problem(&mut problems, &t!("cloudflare-part-alerts"), e),
         }
         match joined(audit) {
             Ok(v) => snap.audit = parse_audit(&v),
-            Err(e) => problem(&mut problems, "Audit log", e),
+            Err(e) => problem(&mut problems, &t!("cloudflare-part-audit-log"), e),
         }
         match joined(queues) {
             Ok(v) => snap.queues = parse_queues(&v),
@@ -952,6 +962,7 @@ fn load_with(
         }
         match joined(gateways) {
             Ok(g) => snap.gateways = g,
+            // l10n: Cloudflare's product name.
             Err(e) => problem(&mut problems, "AI Gateway", e),
         }
         match joined(tunnels) {
@@ -976,6 +987,7 @@ fn load_with(
         }
         match joined(insights) {
             Ok(v) => (snap.insights, snap.insights_total) = parse_insights(&v),
+            // l10n: Cloudflare's product name.
             Err(e) => problem(&mut problems, "Security Center", e),
         }
         match joined(containers) {
@@ -1008,11 +1020,11 @@ fn load_with(
                 snap.traffic = true;
             }
             Ok(_) => {}
-            Err(e) => problem(&mut problems, "Traffic", e),
+            Err(e) => problem(&mut problems, &t!("cloudflare-part-traffic"), e),
         }
         match joined(counts) {
             Ok(v) => apply_error_counts(&v, &mut snap.workers),
-            Err(e) => problem(&mut problems, "Worker errors", e),
+            Err(e) => problem(&mut problems, &t!("cloudflare-part-worker-errors"), e),
         }
         if let Ok(v) = joined(events) {
             apply_error_samples(&v, &mut snap.workers);
@@ -1058,7 +1070,7 @@ pub fn zone_traffic(zone_id: &str) -> Result<ZoneTraffic, String> {
         .map(Ok)
         .unwrap_or_else(whoami)
         .map_err(|e| match e {
-            LoadError::NoCli => "The cf CLI isn't installed".to_string(),
+            LoadError::NoCli => t!("cloudflare-no-cli").to_string(),
             LoadError::SignedOut(m) | LoadError::Failed(m) => m,
         })?;
     let now = crate::model::unix_now();
@@ -1101,6 +1113,7 @@ pub fn zone_traffic(zone_id: &str) -> Result<ZoneTraffic, String> {
 /// Notes a part that couldn't be read, saying what Cloudflare's rate limit means.
 fn problem(problems: &mut Vec<String>, what: &str, e: String) {
     let e = if e.contains("budget depleted") {
+        // l10n: the Cloudflare tab finds this problem by "rate limit" (`rate_limited`).
         "Cloudflare's analytics rate limit was hit; it resets in about 5 minutes".into()
     } else {
         e
@@ -1131,6 +1144,7 @@ fn finish(
                     .any(|r| r.tunnel().is_some()) =>
         {
             snap.problems
+                // l10n: the Cloudflare tab finds this problem by "can't list" (`access_denied`).
                 .push("Tunnels: this sign-in can't list them; grant read access in Tools".into());
         }
         Some(t) => {
@@ -1156,10 +1170,13 @@ fn finish(
         .map(|z| z.name.clone())
         .collect();
     if !zones_without_dns.is_empty() {
-        snap.problems.push(format!(
-            "DNS and SSL settings: not readable for {}",
-            zones_without_dns.join(", ")
-        ));
+        snap.problems.push(
+            t!(
+                "cloudflare-dns-ssl-unreadable",
+                zones = zones_without_dns.join(", ")
+            )
+            .to_string(),
+        );
     }
     snap.workers.sort_by(|x, y| {
         y.errors
