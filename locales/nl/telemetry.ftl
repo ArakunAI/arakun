@@ -2,10 +2,10 @@
 # Every key starts with its area and has a comment that says where it shows.
 
 # Crash reports dialog and the setup's Connect step: what is sent when Arakun crashes.
-telemetry-point-crashes = Crashes with their stack trace, and the kind of error when an agent stops. A crash's message loses paths, links and keys; its other words are sent.
+telemetry-point-crashes = Crashes met hun stapelspoor en het soort fout wanneer een agent stopt. Het bericht van een crash verliest paden, links en sleutels; de andere woorden worden verzonden.
 # Crash reports dialog and the setup's Connect step: the usage counts that are sent.
-telemetry-point-counts = Counts such as sessions started, with the agent's name.
+telemetry-point-counts = Tel zoals sessies gestart, met de naam van de agent.
 # Crash reports dialog and the setup's Connect step: feedback, which is sent even when reports are off.
-telemetry-point-feedback = Feedback you choose to send, even with these off. Apart from support questions, it may become a public GitHub issue, without paths, links or keys.
+telemetry-point-feedback = Feedback die je kiest om te verzenden, zelfs met deze uitgeschakeld. Los van ondersteuningsvragen, kan het een publieke GitHub probleem worden, zonder paden, links of sleutels.
 # Crash reports dialog and the setup's Connect step: what is never sent.
-telemetry-point-never = Never prompts, replies or files. A random id, not your account.
+telemetry-point-never = vraagt nooit om daden, antwoorden of bestanden. Een willekeurige id, niet jouw account.
