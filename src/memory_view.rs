@@ -14,6 +14,7 @@ use gpui::{
 
 use crate::input::{InputEvent, TextInput};
 use crate::memory::{self, Memory, Scope};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon, icon_button};
 
@@ -82,7 +83,7 @@ impl EventEmitter<MemoryEvent> for MemoryView {}
 
 impl MemoryView {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| TextInput::new("Search memory...", cx));
+        let query = cx.new(|cx| TextInput::new(t!("memory-search-placeholder"), cx));
         let sub = cx.subscribe(&query, |_, input, ev: &InputEvent, cx| match ev {
             InputEvent::Changed => cx.notify(),
             InputEvent::Cancel => input.update(cx, |i, cx| i.set_text("", cx)),
@@ -179,7 +180,9 @@ impl MemoryView {
                 store.items.retain(|m| m.id != id);
                 (store.items.len() != before, ())
             });
-            self.error = done.err().map(|e| format!("Could not delete: {e}").into());
+            self.error = done
+                .err()
+                .map(|e| t!("memory-delete-failed", error = e.to_string()));
             s.loaded = false;
             s.reload();
         }
@@ -202,7 +205,7 @@ impl MemoryView {
         let confirming = self.confirm == Some(key);
         let mut meta = vec![
             format!("#{}{}", if scope == Scope::Global { "g" } else { "" }, m.id),
-            memory::ago(m.updated, memory::now()),
+            ago(m.updated, memory::now()),
         ];
         if let Some(t) = &m.topic {
             meta.push(t.clone());
@@ -211,7 +214,7 @@ impl MemoryView {
             meta.push(m.files.join(", "));
         }
         if m.hits > 0 {
-            meta.push(format!("read {}×", m.hits));
+            meta.push(t!("memory-read-count", count = m.hits).to_string());
         }
         div()
             .group(group.clone())
@@ -266,7 +269,7 @@ impl MemoryView {
                                 if confirming {
                                     d.text_size(px(ui::TEXT_XS))
                                         .text_color(theme::error())
-                                        .child("Delete?")
+                                        .child(t!("memory-delete-confirm"))
                                 } else {
                                     d.child(icon("delete02", 13.).text_color(theme::text_subtle()))
                                 }
@@ -325,10 +328,15 @@ impl MemoryView {
         let mut list = div().flex().flex_col().gap(crate::ui::sp(6.));
         if items.is_empty() {
             list = list.child(
-                div().px(crate::ui::sp(2.)).py(crate::ui::sp(4.)).text_size(px(ui::TEXT_SM)).text_color(theme::text_faint()).child(match scope {
-                    Scope::Project => "Nothing yet. Agents save what they learn here with `arakun mem save`.",
-                    Scope::Global => "Nothing yet. Preferences you state to an agent end up here, for every project.",
-                }),
+                div()
+                    .px(crate::ui::sp(2.))
+                    .py(crate::ui::sp(4.))
+                    .text_size(px(ui::TEXT_SM))
+                    .text_color(theme::text_faint())
+                    .child(match scope {
+                        Scope::Project => t!("memory-project-empty"),
+                        Scope::Global => t!("memory-global-empty"),
+                    }),
             );
         }
         for m in items.drain(..) {
@@ -362,7 +370,7 @@ impl MemoryView {
                                     SharedString::from(format!("mem-edit-{scope:?}")),
                                     "pencil-edit01",
                                     13.,
-                                    "Edit",
+                                    t!("memory-edit"),
                                 )
                                 .on_click(cx.listener(
                                     move |_, _, _, cx| cx.emit(MemoryEvent::Edit(file.clone())),
@@ -373,6 +381,21 @@ impl MemoryView {
                 .child(list),
         )
     }
+}
+
+/// How long ago, short, in the reader's language: a memory's last change, and
+/// the Linear and Doop tabs' refresh and comment times. `memory::ago` stays
+/// English: it is also written into an agent's brief.
+pub(crate) fn ago(then: u64, now: u64) -> String {
+    let s = now.saturating_sub(then);
+    match s {
+        0..60 => t!("memory-ago-now"),
+        60..3600 => t!("memory-ago-minutes", count = s / 60),
+        3600..86400 => t!("memory-ago-hours", count = s / 3600),
+        86400..2_592_000 => t!("memory-ago-days", count = s / 86400),
+        _ => t!("memory-ago-months", count = s / 2_592_000),
+    }
+    .to_string()
 }
 
 fn kind_color(kind: &str) -> Hsla {
@@ -390,7 +413,7 @@ fn kind_color(kind: &str) -> Hsla {
 impl Render for MemoryView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let project = self.render_section(format!("{}", self.name), Scope::Project, cx);
-        let global = self.render_section("About you, in every project".into(), Scope::Global, cx);
+        let global = self.render_section(t!("memory-global-title").to_string(), Scope::Global, cx);
         let nothing = project.is_none() && global.is_none();
         let blank = self.query.read(cx).text().trim().is_empty()
             && self.sources.iter().all(|(_, s)| s.items.is_empty());
@@ -409,26 +432,32 @@ impl Render for MemoryView {
                     .pt(crate::ui::sp(ui::PAGE_PAD))
                     .pb(crate::ui::sp(12.))
                     .child(ui::page_title(
-                        "Memory",
-                        Some("What agents carry from one session to the next".into_any_element()),
+                        t!("memory-title"),
+                        Some(t!("memory-subtitle").into_any_element()),
                     )),
             )
             .child(
-                div().flex_none().px(crate::ui::sp(ui::PAGE_PAD)).pb(crate::ui::sp(12.)).border_b_1().border_color(theme::stroke()).child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(8.))
-                        .h(px(ui::INPUT_H))
-                        .px(crate::ui::sp(10.))
-                        .rounded(crate::ui::rad(ui::RADIUS))
-                        .border_1()
-                        .border_color(theme::border_strong())
-                        .bg(theme::background())
-                        .text_size(px(ui::TEXT_MD))
-                        .child(icon("search01", 14.).text_color(theme::text_faint()))
-                        .child(div().flex_1().min_w_0().child(self.query.clone())),
-                ),
+                div()
+                    .flex_none()
+                    .px(crate::ui::sp(ui::PAGE_PAD))
+                    .pb(crate::ui::sp(12.))
+                    .border_b_1()
+                    .border_color(theme::stroke())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(8.))
+                            .h(px(ui::INPUT_H))
+                            .px(crate::ui::sp(10.))
+                            .rounded(crate::ui::rad(ui::RADIUS))
+                            .border_1()
+                            .border_color(theme::border_strong())
+                            .bg(theme::background())
+                            .text_size(px(ui::TEXT_MD))
+                            .child(icon("search01", 14.).text_color(theme::text_faint()))
+                            .child(div().flex_1().min_w_0().child(self.query.clone())),
+                    ),
             )
             .child(
                 div()
@@ -443,14 +472,26 @@ impl Render for MemoryView {
                     .py(crate::ui::sp(16.))
                     .gap(crate::ui::sp(20.))
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(div().text_size(px(ui::TEXT_SM)).text_color(theme::error()).child(e))
+                        d.child(
+                            div()
+                                .text_size(px(ui::TEXT_SM))
+                                .text_color(theme::error())
+                                .child(e),
+                        )
                     })
-                    .when(nothing, |d| d.child(ui::empty_state("search01", "Nothing matches", "Try fewer or other words: it searches titles, text and files.", None)))
+                    .when(nothing, |d| {
+                        d.child(ui::empty_state(
+                            "search01",
+                            &t!("memory-no-match-title"),
+                            &t!("memory-no-match-body"),
+                            None,
+                        ))
+                    })
                     .when(blank, |d| {
                         d.child(ui::empty_state(
                             "ai-idea",
-                            "Nothing remembered yet",
-                            "Agents save what they learn about this project as they work. Preferences you tell them land under About you, for every project.",
+                            &t!("memory-empty-title"),
+                            &t!("memory-empty-body"),
                             None,
                         ))
                     })

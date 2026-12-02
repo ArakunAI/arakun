@@ -9560,6 +9560,82 @@
   "@servers-restore-sessions-failed": {
     "description": "Notice title: sessions on a server could not be restored."
   },
+  "memory-title": "Memory",
+  "@memory-title": {
+    "description": "Memory tab: the page's title."
+  },
+  "memory-subtitle": "What agents carry from one session to the next",
+  "@memory-subtitle": {
+    "description": "Memory tab: the line under the title."
+  },
+  "memory-search-placeholder": "Search memory...",
+  "@memory-search-placeholder": {
+    "description": "Memory tab: the placeholder of the search field."
+  },
+  "memory-delete-failed": "Could not delete: {error}",
+  "@memory-delete-failed": {
+    "description": "Memory tab: error line when a memory could not be deleted. {error} is the reason."
+  },
+  "memory-read-count": "{count, plural, one {read #×} other {read #×}}",
+  "@memory-read-count": {
+    "description": "Memory tab › memory card: how many times agents read this memory, among the facts under it. # is the count."
+  },
+  "memory-delete-confirm": "Delete?",
+  "@memory-delete-confirm": {
+    "description": "Memory tab › memory card: the bin button after one click, asking to click again to delete."
+  },
+  "memory-edit": "Edit",
+  "@memory-edit": {
+    "description": "Memory tab › section heading: tooltip of the pencil button that opens the memory file."
+  },
+  "memory-project-empty": "Nothing yet. Agents save what they learn here with `arakun mem save`.",
+  "@memory-project-empty": {
+    "description": "Memory tab › project section: shown when it has no memories. Keep `arakun mem save`: it is a command."
+  },
+  "memory-global-empty": "Nothing yet. Preferences you state to an agent end up here, for every project.",
+  "@memory-global-empty": {
+    "description": "Memory tab › About you section: shown when it has no memories."
+  },
+  "memory-global-title": "About you, in every project",
+  "@memory-global-title": {
+    "description": "Memory tab: heading of the section of memories about the user, shared by every project."
+  },
+  "memory-no-match-title": "Nothing matches",
+  "@memory-no-match-title": {
+    "description": "Memory tab: title of the empty state when a search finds nothing."
+  },
+  "memory-no-match-body": "Try fewer or other words: it searches titles, text and files.",
+  "@memory-no-match-body": {
+    "description": "Memory tab: text of the empty state when a search finds nothing."
+  },
+  "memory-empty-title": "Nothing remembered yet",
+  "@memory-empty-title": {
+    "description": "Memory tab: title of the empty state when there are no memories at all."
+  },
+  "memory-empty-body": "Agents save what they learn about this project as they work. Preferences you tell them land under About you, for every project.",
+  "@memory-empty-body": {
+    "description": "Memory tab: text of the empty state when there are no memories at all. \"About you\" names the section heading \"About you, in every project\"."
+  },
+  "memory-ago-now": "just now",
+  "@memory-ago-now": {
+    "description": "Memory tab › memory card, Linear and Doop tabs › refresh button and Linear issue comments: how long ago something changed or was read, under a minute ago."
+  },
+  "memory-ago-minutes": "{count, plural, one {#m ago} other {#m ago}}",
+  "@memory-ago-minutes": {
+    "description": "Memory tab › memory card, Linear and Doop tabs › refresh button and Linear issue comments: how long ago something changed or was read, short. # is the number of minutes."
+  },
+  "memory-ago-hours": "{count, plural, one {#h ago} other {#h ago}}",
+  "@memory-ago-hours": {
+    "description": "Memory tab › memory card, Linear and Doop tabs › refresh button and Linear issue comments: how long ago something changed or was read, short. # is the number of hours."
+  },
+  "memory-ago-days": "{count, plural, one {#d ago} other {#d ago}}",
+  "@memory-ago-days": {
+    "description": "Memory tab › memory card, Linear and Doop tabs › refresh button and Linear issue comments: how long ago something changed or was read, short. # is the number of days."
+  },
+  "memory-ago-months": "{count, plural, one {#mo ago} other {#mo ago}}",
+  "@memory-ago-months": {
+    "description": "Memory tab › memory card, Linear and Doop tabs › refresh button and Linear issue comments: how long ago something changed or was read, short. # is the number of months of 30 days."
+  },
   "menu-env-heading": "Environments in {project}",
   "@menu-env-heading": {
     "description": "Environment menu: heading over the project's environments. {project} is the project's name."
@@ -11132,6 +11208,250 @@
   "@automations-schedule-weekly": {
     "description": "Automations tab: an automation's schedule, once a week. {day} picks the day of the week; {time} is a 24-hour time, as in 09:00."
   },
+  "automations-title": "Automations",
+  "@automations-title": {
+    "description": "Automations dialog: the dialog's title over the list."
+  },
+  "automations-subtitle": "{project} · run by hand or on a schedule",
+  "@automations-subtitle": {
+    "description": "Automations dialog: the line under the title over the list. {project} is the project's name."
+  },
+  "automations-new-title": "New automation",
+  "@automations-new-title": {
+    "description": "Automations dialog: the title while making an automation."
+  },
+  "automations-edit-title": "Edit automation",
+  "@automations-edit-title": {
+    "description": "Automations dialog: the title while changing an automation."
+  },
+  "automations-new": "New automation",
+  "@automations-new": {
+    "description": "Automations dialog › footer: the button that makes a new automation."
+  },
+  "automations-back": "Back",
+  "@automations-back": {
+    "description": "Automations dialog › editor footer: goes back to the list without saving."
+  },
+  "automations-save": "Save",
+  "@automations-save": {
+    "description": "Automations dialog › editor footer: saves the automation."
+  },
+  "automations-rules-heading": "Waiting for something · made in the palette",
+  "@automations-rules-heading": {
+    "description": "Automations dialog › list: heading over the rules made from a sentence in the command palette, which wait for something to happen."
+  },
+  "automations-saved-heading": "Saved",
+  "@automations-saved-heading": {
+    "description": "Automations dialog › list: heading over the saved automations, under the palette's rules."
+  },
+  "automations-empty-title": "No automations yet",
+  "@automations-empty-title": {
+    "description": "Automations dialog › list: title of the empty state."
+  },
+  "automations-empty-body": "Save a shell command or an agent prompt, run it with one click, or let Arakun run it on a schedule while it is open.",
+  "@automations-empty-body": {
+    "description": "Automations dialog › list: text of the empty state."
+  },
+  "automations-rule-when": "When {trigger} · {steps}",
+  "@automations-rule-when": {
+    "description": "Automations dialog › palette rule: the rule's summary line. {trigger} is what it waits for, like \"#12 is merged\"; {steps} what it then does."
+  },
+  "automations-rule-then": "{first}, then {next}",
+  "@automations-rule-then": {
+    "description": "Automations dialog › palette rule: joins a rule's steps in order. {first} is the steps so far, {next} the next step."
+  },
+  "automations-rule-expires": "expires {when}",
+  "@automations-rule-expires": {
+    "description": "Automations dialog › palette rule: when a waiting rule gives up. {when} is a time, like \"tomorrow 09:00\"."
+  },
+  "automations-rule-running": "running",
+  "@automations-rule-running": {
+    "description": "Automations dialog › palette rule: state of a rule whose steps are running."
+  },
+  "automations-rule-done": "done",
+  "@automations-rule-done": {
+    "description": "Automations dialog › palette rule: state of a rule that has run."
+  },
+  "automations-rule-expired": "expired",
+  "@automations-rule-expired": {
+    "description": "Automations dialog › palette rule: state of a rule whose wait ran out."
+  },
+  "automations-rule-cancelled": "cancelled",
+  "@automations-rule-cancelled": {
+    "description": "Automations dialog › palette rule: state of a cancelled rule."
+  },
+  "automations-rule-failed": "failed: {why}",
+  "@automations-rule-failed": {
+    "description": "Automations dialog › palette rule: state of a rule that failed. {why} is the reason."
+  },
+  "automations-rule-cancel": "Cancel",
+  "@automations-rule-cancel": {
+    "description": "Automations dialog › palette rule: button that cancels a waiting rule."
+  },
+  "automations-in-env": "in {env}",
+  "@automations-in-env": {
+    "description": "Automations dialog › row: the environment an automation runs in, among the facts under its name. {env} is the environment's name."
+  },
+  "automations-next": "next {when}",
+  "@automations-next": {
+    "description": "Automations dialog › row: when the automation runs next. {when} is a time, like \"tomorrow 09:00\"."
+  },
+  "automations-paused": "paused",
+  "@automations-paused": {
+    "description": "Automations dialog › row: a scheduled automation that is turned off."
+  },
+  "automations-last": "last {when}",
+  "@automations-last": {
+    "description": "Automations dialog › row: when the automation last ran. {when} is a time."
+  },
+  "automations-last-run": "Last run",
+  "@automations-last-run": {
+    "description": "Automations dialog › row: button that opens the session of the automation's last run."
+  },
+  "automations-run-now": "Run now",
+  "@automations-run-now": {
+    "description": "Automations dialog › row: tooltip of the play button."
+  },
+  "automations-run-name-now": "Run {name} now",
+  "@automations-run-name-now": {
+    "description": "Automations dialog › row: the screen reader name of the play button. {name} is the automation's name."
+  },
+  "automations-edit": "Edit",
+  "@automations-edit": {
+    "description": "Automations dialog › row: tooltip of the pencil button."
+  },
+  "automations-edit-name": "Edit {name}",
+  "@automations-edit-name": {
+    "description": "Automations dialog › row: the screen reader name of the pencil button. {name} is the automation's name."
+  },
+  "automations-delete": "Delete",
+  "@automations-delete": {
+    "description": "Automations dialog › row: tooltip of the bin button."
+  },
+  "automations-delete-name": "Delete {name}",
+  "@automations-delete-name": {
+    "description": "Automations dialog › row: the screen reader name of the bin button. {name} is the automation's name."
+  },
+  "automations-scheduled-switch": "Run {name} on its schedule",
+  "@automations-scheduled-switch": {
+    "description": "Automations dialog › row: the screen reader name of the switch that turns the schedule on or off. {name} is the automation's name."
+  },
+  "automations-template-bugs": "Find critical bugs",
+  "@automations-template-bugs": {
+    "description": "Automations dialog › editor › Start from a template: a template's name, also the new automation's name."
+  },
+  "automations-template-changelog": "Weekly changelog",
+  "@automations-template-changelog": {
+    "description": "Automations dialog › editor › Start from a template: a template's name, also the new automation's name."
+  },
+  "automations-template-audit": "Audit dependencies",
+  "@automations-template-audit": {
+    "description": "Automations dialog › editor › Start from a template: a template's name, also the new automation's name."
+  },
+  "automations-template-tests": "Run the tests",
+  "@automations-template-tests": {
+    "description": "Automations dialog › editor › Start from a template: a template's name, also the new automation's name."
+  },
+  "automations-name-placeholder": "Morning bug hunt",
+  "@automations-name-placeholder": {
+    "description": "Automations dialog › editor: the example in the empty Name field."
+  },
+  "automations-prompt-placeholder": "What the agent should do",
+  "@automations-prompt-placeholder": {
+    "description": "Automations dialog › editor: the placeholder of the empty Prompt field."
+  },
+  "automations-field-template": "Start from a template",
+  "@automations-field-template": {
+    "description": "Automations dialog › editor: label over the template chips."
+  },
+  "automations-field-name": "Name",
+  "@automations-field-name": {
+    "description": "Automations dialog › editor: label of the name field."
+  },
+  "automations-field-runs": "Runs",
+  "@automations-field-runs": {
+    "description": "Automations dialog › editor: label over the choice between an agent prompt and a shell command (what it runs)."
+  },
+  "automations-kind-prompt": "Agent prompt",
+  "@automations-kind-prompt": {
+    "description": "Automations dialog › editor › Runs: choice that runs a prompt in an agent."
+  },
+  "automations-kind-command": "Shell command",
+  "@automations-kind-command": {
+    "description": "Automations dialog › editor › Runs: choice that runs a shell command."
+  },
+  "automations-field-agent": "Agent",
+  "@automations-field-agent": {
+    "description": "Automations dialog › editor: label over the choice of agent."
+  },
+  "automations-field-prompt": "Prompt",
+  "@automations-field-prompt": {
+    "description": "Automations dialog › editor: label of the text field when it runs an agent prompt."
+  },
+  "automations-field-command": "Command",
+  "@automations-field-command": {
+    "description": "Automations dialog › editor: label of the text field when it runs a shell command."
+  },
+  "automations-field-env": "Environment",
+  "@automations-field-env": {
+    "description": "Automations dialog › editor: label over the choice of where it runs."
+  },
+  "automations-field-schedule": "Schedule",
+  "@automations-field-schedule": {
+    "description": "Automations dialog › editor: label over the schedule choices."
+  },
+  "automations-every-manual": "Manual",
+  "@automations-every-manual": {
+    "description": "Automations dialog › editor › Schedule: only run by hand."
+  },
+  "automations-every-hourly": "Hourly",
+  "@automations-every-hourly": {
+    "description": "Automations dialog › editor › Schedule: run every hour."
+  },
+  "automations-every-daily": "Daily",
+  "@automations-every-daily": {
+    "description": "Automations dialog › editor › Schedule: run every day."
+  },
+  "automations-every-weekdays": "Weekdays",
+  "@automations-every-weekdays": {
+    "description": "Automations dialog › editor › Schedule: run Monday to Friday."
+  },
+  "automations-every-weekly": "Weekly",
+  "@automations-every-weekly": {
+    "description": "Automations dialog › editor › Schedule: run once a week."
+  },
+  "automations-field-day": "Day",
+  "@automations-field-day": {
+    "description": "Automations dialog › editor: label over the weekday chips of a weekly schedule."
+  },
+  "automations-field-minute": "Minute past the hour",
+  "@automations-field-minute": {
+    "description": "Automations dialog › editor: label of the time field of an hourly schedule."
+  },
+  "automations-field-time": "Time",
+  "@automations-field-time": {
+    "description": "Automations dialog › editor: label of the time field."
+  },
+  "automations-next-run": "Next run {when}",
+  "@automations-next-run": {
+    "description": "Automations dialog › editor: beside the time field, when the schedule would run next. {when} is a time, like \"tomorrow 09:00\"."
+  },
+  "automations-schedule-note": "Scheduled runs happen while Arakun is open; one missed by less than an hour runs when Arakun notices. Agent runs show up in Sessions and the Inbox.",
+  "@automations-schedule-note": {
+    "description": "Automations dialog › editor: note under the schedule. \"Sessions\" and \"Inbox\" are the sidebar's names."
+  },
+  "automations-time-invalid": "Type the time as HH:MM, like 09:30",
+  "@automations-time-invalid": {
+    "description": "Automations dialog › editor: error under the time field when it is not a time. Keep HH:MM and 09:30 as they are."
+  },
+  "automations-minute-invalid": "Type the minute of the hour, 0 to 59",
+  "@automations-minute-invalid": {
+    "description": "Automations dialog › editor: error under the time field of an hourly schedule when it is not a minute."
+  },
+  "automations-name-body-needed": "Both a name and the content are needed",
+  "@automations-name-body-needed": {
+    "description": "Automations dialog › editor: error when Save is pressed with the name or the prompt or command empty."
+  },
   "beta-card-title": "Arakun on your phone",
   "@beta-card-title": {
     "description": "Sidebar › phone beta card: the card's title."
@@ -11183,6 +11503,214 @@
   "doop-connect-remote": "This environment runs on a server. Open one on this computer, then connect again.",
   "@doop-connect-remote": {
     "description": "Notice body under \"Connect Doop to an agent\": why it did not run."
+  },
+  "doop-subtitle": "Design canvases and their frames",
+  "@doop-subtitle": {
+    "description": "Doop tab › header: the line under the title before any instance is signed in."
+  },
+  "doop-back": "Back to the canvases",
+  "@doop-back": {
+    "description": "Doop tab › header: the button that leaves the Accounts page for the canvases."
+  },
+  "doop-accounts": "Accounts",
+  "@doop-accounts": {
+    "description": "Doop tab: the button that opens the page of Doop sign-ins, in the header and under a refused sign-in."
+  },
+  "doop-open": "Open in Doop",
+  "@doop-open": {
+    "description": "Doop tab › header: the button that opens the canvas in the browser."
+  },
+  "doop-self-hosted": "self-hosted",
+  "@doop-self-hosted": {
+    "description": "Doop tab: a small badge beside an instance that someone hosts themselves, not doop.design."
+  },
+  "doop-canvas-placeholder": "Canvas link or id",
+  "@doop-canvas-placeholder": {
+    "description": "Doop tab › Canvases: the placeholder of the field that adds a canvas."
+  },
+  "doop-canvas-bad-link": "Paste a canvas link (…/c/bnj8ZjYM5d) or the id at its end.",
+  "@doop-canvas-bad-link": {
+    "description": "Doop tab › Canvases: under the field when what was pasted is not a canvas link. Keep the example link as it is."
+  },
+  "doop-canvas-other-instance": "That canvas lives on {instance}. Add that instance in Accounts first.",
+  "@doop-canvas-other-instance": {
+    "description": "Doop tab › Canvases: under the field when the link is on another Doop instance. {instance} is its address; \"Accounts\" names the button in the header."
+  },
+  "doop-canvases": "Canvases",
+  "@doop-canvases": {
+    "description": "Doop tab: the label over the list of canvases at the left."
+  },
+  "doop-canvas-remove": "Remove {name}",
+  "@doop-canvas-remove": {
+    "description": "Doop tab › Canvases: tooltip of the cross on a canvas that was added by its link. {name} is the canvas's name."
+  },
+  "doop-canvas-add": "Add",
+  "@doop-canvas-add": {
+    "description": "Doop tab › Canvases: the button beside the field that adds a canvas by its link."
+  },
+  "doop-canvas-add-hint": "A canvas someone shared with you: add it by its link.",
+  "@doop-canvas-add-hint": {
+    "description": "Doop tab › Canvases: under the field, when the instance lists its canvases."
+  },
+  "doop-canvas-add-hint-unlisted": "This instance doesn't list its canvases. Add each one by its link.",
+  "@doop-canvas-add-hint-unlisted": {
+    "description": "Doop tab › Canvases: under the field, when the instance does not list its canvases."
+  },
+  "doop-frames": "{count, plural, one {# frame} other {# frames}}",
+  "@doop-frames": {
+    "description": "Doop tab › canvas: how many frames the canvas has, under its name."
+  },
+  "doop-signed-out-title": "Doop refused this sign-in",
+  "@doop-signed-out-title": {
+    "description": "Doop tab: the title when the instance refused the saved sign-in."
+  },
+  "doop-signed-out-body": "{why} Sign in to the instance again.",
+  "@doop-signed-out-body": {
+    "description": "Doop tab: the text under \"Doop refused this sign-in\". {why} is the reason, a sentence from Doop or Arakun."
+  },
+  "doop-read-failed": "Couldn't read Doop",
+  "@doop-read-failed": {
+    "description": "Doop tab: the title when reading the instance failed. The reason is under it."
+  },
+  "doop-retry": "Try again",
+  "@doop-retry": {
+    "description": "Doop tab: the button under \"Couldn't read Doop\"."
+  },
+  "doop-canvas-loading": "Reading the canvas…",
+  "@doop-canvas-loading": {
+    "description": "Doop tab: shown while a canvas loads."
+  },
+  "doop-no-canvas-title": "No canvas yet",
+  "@doop-no-canvas-title": {
+    "description": "Doop tab: the title of the empty state when no canvas is picked."
+  },
+  "doop-no-canvas-body": "Paste the link of a canvas at the left to see its frames here.",
+  "@doop-no-canvas-body": {
+    "description": "Doop tab: the text of the empty state when no canvas is picked."
+  },
+  "doop-no-frames": "This canvas has no frames yet.",
+  "@doop-no-frames": {
+    "description": "Doop tab › canvas: shown when the canvas has no frames."
+  },
+  "doop-loading": "Reading Doop…",
+  "@doop-loading": {
+    "description": "Doop tab: shown while the instance's canvases load."
+  },
+  "doop-key-placeholder": "Agent key",
+  "@doop-key-placeholder": {
+    "description": "Doop tab › Accounts: the placeholder of the field for a Doop agent key."
+  },
+  "doop-sign-in-canceled": "The sign-in was canceled.",
+  "@doop-sign-in-canceled": {
+    "description": "Doop tab › Accounts: a note after Cancel stops a browser sign-in."
+  },
+  "doop-signed-in": "Signed in to {instance}.",
+  "@doop-signed-in": {
+    "description": "Doop tab › Accounts: a note after a sign-in is saved. {instance} is the instance's address."
+  },
+  "doop-sign-in-title": "Sign in to Doop",
+  "@doop-sign-in-title": {
+    "description": "Doop tab › Accounts: the sign-in card's title when nothing is signed in."
+  },
+  "doop-sign-in-body": "See your canvases and their frames here, and let your agents read and draw on them. Works with Doop and with an instance you host yourself.",
+  "@doop-sign-in-body": {
+    "description": "Doop tab › Accounts: the text of the first sign-in card."
+  },
+  "doop-add-title": "Add an instance or an account",
+  "@doop-add-title": {
+    "description": "Doop tab › Accounts: the sign-in card's title when something is signed in already."
+  },
+  "doop-instance": "Instance",
+  "@doop-instance": {
+    "description": "Doop tab › Accounts: the label over the choice between Doop and a self-hosted instance."
+  },
+  "doop-instance-self-hosted": "Self-hosted",
+  "@doop-instance-self-hosted": {
+    "description": "Doop tab › Accounts › Instance: the choice of an instance you or your team host. The other choice is \"Doop\"."
+  },
+  "doop-instance-own-hint": "The address of the instance you or your team host.",
+  "@doop-instance-own-hint": {
+    "description": "Doop tab › Accounts › Instance: under the address field of a self-hosted instance."
+  },
+  "doop-instance-hosted-hint": "Doop as hosted at doop.design.",
+  "@doop-instance-hosted-hint": {
+    "description": "Doop tab › Accounts › Instance: under the choice when Doop is picked."
+  },
+  "doop-browser-sign-in": "Sign in with the browser",
+  "@doop-browser-sign-in": {
+    "description": "Doop tab › Accounts: the button that opens the instance's sign-in page."
+  },
+  "doop-browser-waiting": "Waiting…",
+  "@doop-browser-waiting": {
+    "description": "Doop tab › Accounts: the sign-in button while it waits for the browser."
+  },
+  "doop-browser-cancel": "Cancel",
+  "@doop-browser-cancel": {
+    "description": "Doop tab › Accounts: the button that stops a browser sign-in under way."
+  },
+  "doop-browser-approve": "Approve Arakun in the browser page that opened.",
+  "@doop-browser-approve": {
+    "description": "Doop tab › Accounts: beside the buttons while it waits for the browser."
+  },
+  "doop-browser-hint": "Opens the instance's sign-in page.",
+  "@doop-browser-hint": {
+    "description": "Doop tab › Accounts: beside the browser sign-in button."
+  },
+  "doop-key-label": "Or an agent key",
+  "@doop-key-label": {
+    "description": "Doop tab › Accounts: the label over the field for an agent key, the other way to sign in."
+  },
+  "doop-key-add": "Add",
+  "@doop-key-add": {
+    "description": "Doop tab › Accounts: the button beside the agent key field that signs in with it."
+  },
+  "doop-key-hint": "For an instance without a sign-in page. Saved on this computer only.",
+  "@doop-key-hint": {
+    "description": "Doop tab › Accounts: under the agent key field."
+  },
+  "doop-key-found": "Use the key in DOOP_KEY or ~/.config/arakun/doop_key",
+  "@doop-key-found": {
+    "description": "Doop tab › Accounts: a button that fills in a key found on this computer. Keep DOOP_KEY and the path as they are."
+  },
+  "doop-agents-title": "Agents on {instance}",
+  "@doop-agents-title": {
+    "description": "Doop tab › Accounts: the heading over the agents that can reach the instance's MCP server. {instance} is its address."
+  },
+  "doop-agents-body": "Connect this instance's MCP server ({url}) so sessions can read your canvases, tokens and style guides, and draw frames. Each agent signs in by itself in the browser.",
+  "@doop-agents-body": {
+    "description": "Doop tab › Accounts › Agents: the text under the heading. {url} is the MCP server's address."
+  },
+  "doop-agent-added": "added as {server}",
+  "@doop-agent-added": {
+    "description": "Doop tab › Accounts › Agents: under an agent's name when the MCP server is added to it. {server} is the name it has in that agent."
+  },
+  "doop-agent-not-connected": "not connected",
+  "@doop-agent-not-connected": {
+    "description": "Doop tab › Accounts › Agents: under an agent's name when the MCP server is not added to it."
+  },
+  "doop-agent-sign-in": "Sign in",
+  "@doop-agent-sign-in": {
+    "description": "Doop tab › Accounts › Agents: the button on an agent that has the MCP server, which signs it in again."
+  },
+  "doop-agent-connect": "Connect",
+  "@doop-agent-connect": {
+    "description": "Doop tab › Accounts › Agents: the button on an agent that adds the MCP server to it."
+  },
+  "doop-accounts-title": "Accounts",
+  "@doop-accounts-title": {
+    "description": "Doop tab › Accounts: the heading over the saved sign-ins."
+  },
+  "doop-accounts-body": "Every sign-in stays saved, one for each instance and account. The tab shows the one picked in its header.",
+  "@doop-accounts-body": {
+    "description": "Doop tab › Accounts: the text under the heading."
+  },
+  "doop-account-shown": "shown",
+  "@doop-account-shown": {
+    "description": "Doop tab › Accounts: a small badge on the sign-in the tab shows now."
+  },
+  "doop-account-remove": "Remove",
+  "@doop-account-remove": {
+    "description": "Doop tab › Accounts: the button on a sign-in that removes it."
   },
   "extensions-pick-project": "The Marketplace tab",
   "@extensions-pick-project": {
@@ -12920,6 +13448,1254 @@
   "@github-checkout-failed": {
     "description": "Notice title: a pull request's branch could not be checked out; the body is the error. {branch} is the branch's name."
   },
+  "github-queue-mark-read-confirm": "{count, plural, one {Mark # read? GitHub can't undo it} other {Mark # read? GitHub can't undo it}}",
+  "@github-queue-mark-read-confirm": {
+    "description": "GitHub tab › menu: the mark-read row after one click, asking to click again. {count} is how many unread items it marks."
+  },
+  "github-queue-mark-all-read": "{count, plural, one {Mark all # read} other {Mark all # read}}",
+  "@github-queue-mark-all-read": {
+    "description": "GitHub tab › menu: the row that marks every unread item in view as read. {count} is how many."
+  },
+  "github-queue-stop-notices": "Stop notices for this",
+  "@github-queue-stop-notices": {
+    "description": "GitHub tab › menu › Notices: tooltip of the cross on an organization or repository chip that stops its notices."
+  },
+  "github-queue-refresh": "Refresh",
+  "@github-queue-refresh": {
+    "description": "GitHub tab › menu: the row that reads GitHub again."
+  },
+  "github-queue-pilot-settings": "arakun-pilot settings…",
+  "@github-queue-pilot-settings": {
+    "description": "GitHub tab › menu: opens the arakun-pilot settings when it is connected. arakun-pilot is a name; keep it."
+  },
+  "github-queue-pilot-connect": "Connect arakun-pilot…",
+  "@github-queue-pilot-connect": {
+    "description": "GitHub tab › menu: opens the form that connects arakun-pilot, the pull request agent. arakun-pilot is a name; keep it."
+  },
+  "github-queue-notices": "Notices",
+  "@github-queue-notices": {
+    "description": "GitHub tab › menu: heading over the list of organizations and repositories that send notices."
+  },
+  "github-queue-notices-hint": "Review requests, mentions and assignments always send you a notice. Add an organization or a repository to get notices for everything there.",
+  "@github-queue-notices-hint": {
+    "description": "GitHub tab › menu › Notices: the line under the heading."
+  },
+  "github-queue-watch-add": "Add",
+  "@github-queue-watch-add": {
+    "description": "GitHub tab › menu › Notices: the button beside the field that adds an organization or repository."
+  },
+  "github-queue-all-repositories": "All repositories",
+  "@github-queue-all-repositories": {
+    "description": "GitHub tab › repository menu: the first row, which shows every organization and repository."
+  },
+  "github-queue-organizations": "Organizations",
+  "@github-queue-organizations": {
+    "description": "GitHub tab › repository menu: heading over the GitHub organizations to pick from."
+  },
+  "github-queue-repositories": "Repositories",
+  "@github-queue-repositories": {
+    "description": "GitHub tab › repository menu: heading over the repositories to pick from."
+  },
+  "github-queue-focus-hint": "What is left out doesn't show, count or send a notice.",
+  "@github-queue-focus-hint": {
+    "description": "GitHub tab › repository menu: the line at the bottom, about the ones not picked."
+  },
+  "github-bandeja-last": "last: {what}",
+  "@github-bandeja-last": {
+    "description": "GitHub tab › a folded group: the words after its count, naming the last item. {what} is its number and title, as in \"#148 Fix the login\"."
+  },
+  "github-bandeja-done-today": "Done today",
+  "@github-bandeja-done-today": {
+    "description": "GitHub tab: heading of the folded group of pull requests merged or closed today."
+  },
+  "github-bandeja-more": "More on GitHub",
+  "@github-bandeja-more": {
+    "description": "GitHub tab: heading of the folded group of GitHub items that arakun-pilot does not track."
+  },
+  "github-bandeja-pilot-has": "{count, plural, one {pilot has # PR} other {pilot has # PRs}}",
+  "@github-bandeja-pilot-has": {
+    "description": "GitHub tab › top line: after the verdict, how many pull requests arakun-pilot is working on. \"pilot\" is the agent's name and is written in lower case; keep it."
+  },
+  "github-bandeja-on-github": "{count, plural, one {# on GitHub} other {# on GitHub}}",
+  "@github-bandeja-on-github": {
+    "description": "GitHub tab › top line: after the verdict, how many GitHub items the tab follows."
+  },
+  "github-bandeja-needs-you": "{count, plural, =0 {Nothing needs you} one {# thing needs you} other {# things need you}}",
+  "@github-bandeja-needs-you": {
+    "description": "GitHub tab › top line: the verdict, how many items wait for the user."
+  },
+  "github-bandeja-places": "{count, plural, one {# place} other {# places}}",
+  "@github-bandeja-places": {
+    "description": "GitHub tab › top line: the repository menu's label when several organizations or repositories are picked. {count} is how many."
+  },
+  "github-bandeja-focus-tip-more": "Choose which organizations and repositories show under More on GitHub",
+  "@github-bandeja-focus-tip-more": {
+    "description": "GitHub tab › top line: tooltip of the repository menu when arakun-pilot is connected. \"More on GitHub\" names a group in the list."
+  },
+  "github-bandeja-focus-tip": "Choose which organizations and repositories show",
+  "@github-bandeja-focus-tip": {
+    "description": "GitHub tab › top line: tooltip of the repository menu."
+  },
+  "github-bandeja-menu": "Refresh, mark read, notices",
+  "@github-bandeja-menu": {
+    "description": "GitHub tab › top line: screen reader name and tooltip of the ⋯ button that opens the menu."
+  },
+  "github-bandeja-board-failed": "Couldn't read pilot's board: {error}",
+  "@github-bandeja-board-failed": {
+    "description": "GitHub tab › error line: arakun-pilot's board could not be read. {error} is the reason. \"pilot\" is the agent's name."
+  },
+  "github-bandeja-read-failed": "Couldn't read GitHub: {error}",
+  "@github-bandeja-read-failed": {
+    "description": "GitHub tab › error line: GitHub could not be read. {error} is the reason."
+  },
+  "github-bandeja-loading": "Reading your queue…",
+  "@github-bandeja-loading": {
+    "description": "GitHub tab: shown while the first list loads."
+  },
+  "github-bandeja-empty": "Nothing going on. What pilot works on and what people ask of you shows up here.",
+  "@github-bandeja-empty": {
+    "description": "GitHub tab: the empty list. \"pilot\" is the agent's name."
+  },
+  "github-bandeja-show-more": "{count, plural, one {Show # more} other {Show # more}}",
+  "@github-bandeja-show-more": {
+    "description": "GitHub tab › an open folded group: the line that shows the rest of its rows. {count} is how many are hidden."
+  },
+  "github-connect-broken": "The saved settings can't be used: {error}.",
+  "@github-connect-broken": {
+    "description": "arakun-pilot dialog: an error line when the saved settings file is broken. {error} is the reason."
+  },
+  "github-connect-token-saved": "Saved. Leave empty to keep it",
+  "@github-connect-token-saved": {
+    "description": "arakun-pilot dialog: placeholder of the Token or Admin token box when a token is saved for this address."
+  },
+  "github-connect-token-hint": "The Worker's read token",
+  "@github-connect-token-hint": {
+    "description": "arakun-pilot dialog: placeholder of the empty Token box. The Worker is arakun-pilot's Cloudflare Worker."
+  },
+  "github-connect-admin-dropped": "Removed when you save",
+  "@github-connect-admin-dropped": {
+    "description": "arakun-pilot dialog: placeholder of the Admin token box after \"Remove the saved admin token\" was clicked."
+  },
+  "github-connect-admin-retype": "Type it again: the saved one stays with the old address",
+  "@github-connect-admin-retype": {
+    "description": "arakun-pilot dialog: placeholder of the Admin token box after the address changed."
+  },
+  "github-connect-admin-hint": "Optional: lets Arakun send pilot tasks",
+  "@github-connect-admin-hint": {
+    "description": "arakun-pilot dialog: placeholder of the empty Admin token box. \"pilot\" is the agent's name."
+  },
+  "github-connect-save-failed": "Couldn't save the settings: {error}",
+  "@github-connect-save-failed": {
+    "description": "arakun-pilot dialog: an error line when the settings could not be saved. {error} is the reason."
+  },
+  "github-connect-remove-failed": "Couldn't remove the settings: {error}",
+  "@github-connect-remove-failed": {
+    "description": "arakun-pilot dialog: an error line when Disconnect could not remove the settings. {error} is the reason."
+  },
+  "github-connect-title": "Connect arakun-pilot",
+  "@github-connect-title": {
+    "description": "arakun-pilot dialog: the title when it is not connected yet. arakun-pilot is a name; keep it."
+  },
+  "github-connect-sub-connected": "Your pull request agent. Change its address or tokens, or disconnect it.",
+  "@github-connect-sub-connected": {
+    "description": "arakun-pilot dialog: the line under the title when it is connected."
+  },
+  "github-connect-sub": "Your pull request agent on Cloudflare. With it, the GitHub tab shows its board and its cards.",
+  "@github-connect-sub": {
+    "description": "arakun-pilot dialog: the line under the title \"Connect arakun-pilot\"."
+  },
+  "github-connect-address": "Worker address",
+  "@github-connect-address": {
+    "description": "arakun-pilot dialog: label of the box for the Cloudflare Worker's URL."
+  },
+  "github-connect-address-note": "https://, or http:// on localhost only: the tokens never cross a network unencrypted.",
+  "@github-connect-address-note": {
+    "description": "arakun-pilot dialog: the line under Worker address. Keep https://, http:// and localhost as they are."
+  },
+  "github-connect-token": "Token",
+  "@github-connect-token": {
+    "description": "arakun-pilot dialog: label of the box for the Worker's read token."
+  },
+  "github-connect-admin": "Admin token",
+  "@github-connect-admin": {
+    "description": "arakun-pilot dialog: label of the box for the Worker's admin token."
+  },
+  "github-connect-admin-note": "Only for sending pilot tasks, from the palette or a pull request's sheet.",
+  "@github-connect-admin-note": {
+    "description": "arakun-pilot dialog: the line under Admin token. \"pilot\" is the agent's name."
+  },
+  "github-connect-admin-keep": "Keep the saved admin token",
+  "@github-connect-admin-keep": {
+    "description": "arakun-pilot dialog: button under Admin token that undoes \"Remove the saved admin token\"."
+  },
+  "github-connect-admin-remove": "Remove the saved admin token",
+  "@github-connect-admin-remove": {
+    "description": "arakun-pilot dialog: button under Admin token; saving then drops the admin token."
+  },
+  "github-connect-saved-in": "Saved in {path}, readable only by you.",
+  "@github-connect-saved-in": {
+    "description": "arakun-pilot dialog: the line about where the settings are saved. {path} is the file's path."
+  },
+  "github-connect-disconnect-confirm": "Disconnect? Click again",
+  "@github-connect-disconnect-confirm": {
+    "description": "arakun-pilot dialog: the Disconnect button after one click, asking for a second."
+  },
+  "github-connect-disconnect": "Disconnect",
+  "@github-connect-disconnect": {
+    "description": "arakun-pilot dialog: the button that removes the saved settings and tokens."
+  },
+  "github-connect-cancel": "Cancel",
+  "@github-connect-cancel": {
+    "description": "arakun-pilot dialog: the button that closes it without saving."
+  },
+  "github-connect-checking": "Checking…",
+  "@github-connect-checking": {
+    "description": "arakun-pilot dialog: the save button while the Worker is checked."
+  },
+  "github-connect-check-save": "Check and save",
+  "@github-connect-check-save": {
+    "description": "arakun-pilot dialog: the save button when it is connected already."
+  },
+  "github-connect-check-connect": "Check and connect",
+  "@github-connect-check-connect": {
+    "description": "arakun-pilot dialog: the save button when it is not connected yet."
+  },
+  "github-pilot-moved": "#{number} has new commits since the summary ({read} → {now}). I didn't approve it: review it again.",
+  "@github-pilot-moved": {
+    "description": "GitHub tab › arakun-pilot card: why an approval from a card was refused. {number} is the pull request's number; {read} and {now} are short commit hashes."
+  },
+  "github-pilot-off": "pilot is off: {error}",
+  "@github-pilot-off": {
+    "description": "GitHub tab › arakun-pilot section: the error line when its saved settings can't be used. {error} is the reason. \"pilot\" is the agent's name, in lower case."
+  },
+  "github-pilot-read-failed": "Couldn't read your agent: {error}",
+  "@github-pilot-read-failed": {
+    "description": "GitHub tab › arakun-pilot section: the error line when the Worker could not be read. {error} is the reason."
+  },
+  "github-pilot-from": "From pilot",
+  "@github-pilot-from": {
+    "description": "GitHub tab: heading of the group of arakun-pilot's cards when it has a board. \"pilot\" is the agent's name."
+  },
+  "github-pilot-see-files": "See the pull request's files",
+  "@github-pilot-see-files": {
+    "description": "GitHub tab › arakun-pilot card: tooltip of the file link on a card."
+  },
+  "github-pilot-looks-good": "Looks good",
+  "@github-pilot-looks-good": {
+    "description": "GitHub tab › arakun-pilot card: the button that approves the pull request the card is about."
+  },
+  "github-pilot-request-changes": "Request changes",
+  "@github-pilot-request-changes": {
+    "description": "GitHub tab › arakun-pilot card: the button that asks for changes on the pull request, also the confirm strip's button."
+  },
+  "github-pilot-other-answer-key": "Other answer… (E)",
+  "@github-pilot-other-answer-key": {
+    "description": "GitHub tab › arakun-pilot card: the link that opens a box for a written answer, on the focused card. E is the key that opens it."
+  },
+  "github-pilot-other-answer": "Other answer…",
+  "@github-pilot-other-answer": {
+    "description": "GitHub tab › arakun-pilot card: the link that opens a box for a written answer."
+  },
+  "github-pilot-sending": "Sending your answer…",
+  "@github-pilot-sending": {
+    "description": "GitHub tab › arakun-pilot card: shown while the answer goes to the agent."
+  },
+  "github-pilot-write-first": "Write your answer first.",
+  "@github-pilot-write-first": {
+    "description": "GitHub tab › arakun-pilot card: a note when Enter is pressed in an empty answer box."
+  },
+  "github-pilot-not-connected": "Not sent: arakun-pilot isn't connected (“Connect arakun-pilot…” in the GitHub tab's menu).",
+  "@github-pilot-not-connected": {
+    "description": "GitHub tab › arakun-pilot card: a note when an answer can't go out. “Connect arakun-pilot…” names the menu row; translate it the same way."
+  },
+  "github-pilot-sent": "Sent: the agent is on it.",
+  "@github-pilot-sent": {
+    "description": "GitHub tab › arakun-pilot section: a short note after an answer reached the agent."
+  },
+  "github-pilot-send-failed": "Your answer wasn't sent: {error}",
+  "@github-pilot-send-failed": {
+    "description": "GitHub tab › arakun-pilot card: a note when the answer could not be sent. {error} is the reason."
+  },
+  "github-pilot-no-full-commit": "The summary doesn't name the full commit it's for; review it from the pull request.",
+  "@github-pilot-no-full-commit": {
+    "description": "GitHub tab › arakun-pilot card: a note when a review from the card can't be pinned to a commit."
+  },
+  "github-pilot-say-what": "Say what should change.",
+  "@github-pilot-say-what": {
+    "description": "GitHub tab › confirm strip: an error when a change request from an arakun-pilot card has no text."
+  },
+  "github-pilot-approve-confirm": "Approve {item} as you?",
+  "@github-pilot-approve-confirm": {
+    "description": "GitHub tab › confirm strip: the question before an approval from an arakun-pilot card. {item} is the pull request, as in \"owner/repo#12\"."
+  },
+  "github-pilot-approve": "Approve",
+  "@github-pilot-approve": {
+    "description": "GitHub tab › confirm strip: the button that posts the approval."
+  },
+  "github-pilot-changes-confirm": "Request changes on {item}?",
+  "@github-pilot-changes-confirm": {
+    "description": "GitHub tab › confirm strip: the question before a change request from an arakun-pilot card. {item} is the pull request, as in \"owner/repo#12\"."
+  },
+  "github-get-cli": "Get the GitHub CLI",
+  "@github-get-cli": {
+    "description": "GitHub tab, Runs and Branches › error line: the button that opens the GitHub CLI's download page when gh is missing."
+  },
+  "github-fix-sign-in": "Sign in to GitHub",
+  "@github-fix-sign-in": {
+    "description": "GitHub tab, Runs and Branches › error line: the button that signs in to GitHub when gh is signed out."
+  },
+  "github-busy-note": "Still sending {what, select, comment {the last comment} post-draft {the draft review} request-changes {the change request} approve {the approval} merge {the merge} reopen {the reopen} close {the close} rerun {the re-run} reply {the reply} resolve {the thread's change} line-review {the review comments} other {{what}}}: this comment wasn't sent yet. Press Enter again once it's done.",
+  "@github-busy-note": {
+    "description": "GitHub tab › pull request or issue: a note when a comment is held back because an earlier action is still being sent. {what} picks that action; translate each branch, not the words before the braces."
+  },
+  "github-watch-placeholder": "organization or owner/repo",
+  "@github-watch-placeholder": {
+    "description": "GitHub tab › menu › Notices: placeholder of the box that adds an organization or repository. Keep \"owner/repo\" as a pattern."
+  },
+  "github-comment-placeholder": "Comment (Enter sends), or / for actions",
+  "@github-comment-placeholder": {
+    "description": "GitHub tab › pull request or issue: placeholder of the comment box. Keep / : it is what you type."
+  },
+  "github-say-why": "Say why (optional)",
+  "@github-say-why": {
+    "description": "GitHub tab › confirm strip: placeholder of the box for the review's text before an approval or merge."
+  },
+  "github-pilot-answer-placeholder": "Your answer for the agent",
+  "@github-pilot-answer-placeholder": {
+    "description": "GitHub tab › arakun-pilot card: placeholder of the box for a written answer."
+  },
+  "github-reply-placeholder": "Reply to the thread",
+  "@github-reply-placeholder": {
+    "description": "GitHub tab › review thread: placeholder of the reply box."
+  },
+  "github-watch-invalid": "Type an organization (arakunhq) or a repository (owner/repo).",
+  "@github-watch-invalid": {
+    "description": "GitHub tab › menu › Notices: an error under the box when the text is not an organization or a repository. Keep arakunhq and owner/repo as they are."
+  },
+  "github-session-review": "Review: {title}",
+  "@github-session-review": {
+    "description": "Sidebar: the title of a session that reviews a pull request from the GitHub tab. {title} is the pull request's title."
+  },
+  "github-session-catch-up": "Catch up: {title}",
+  "@github-session-catch-up": {
+    "description": "Sidebar: the title of a session that catches up on a pull request or issue from the GitHub tab. {title} is its title."
+  },
+  "github-read-only": "Read-only in the test Arakun: nothing was sent.",
+  "@github-read-only": {
+    "description": "GitHub tab › pull request or issue: a note in a test Arakun, which never writes to GitHub."
+  },
+  "github-comment-no-item": "Pick a pull request or issue to comment on.",
+  "@github-comment-no-item": {
+    "description": "GitHub tab: a note when a comment is sent with nothing picked."
+  },
+  "github-comment-empty": "Write a comment first.",
+  "@github-comment-empty": {
+    "description": "GitHub tab › pull request or issue: a note when Enter is pressed in an empty comment box."
+  },
+  "github-comment-sending": "Sending this comment…",
+  "@github-comment-sending": {
+    "description": "GitHub tab › pull request or issue: a note when Enter is pressed again while the comment is going out."
+  },
+  "github-comment-elsewhere": "Not sent: that text was written for {item}. It's kept there as a draft.",
+  "@github-comment-elsewhere": {
+    "description": "GitHub tab › pull request or issue: a note when the comment box holds text typed for another item. {item} is that item, as in \"owner/repo#12\"."
+  },
+  "github-comment-posted": "Comment posted.",
+  "@github-comment-posted": {
+    "description": "GitHub tab › pull request or issue: a short note after a comment was posted."
+  },
+  "github-command-unknown": "Not sent: “{text}” is not an action. Actions here: {list}",
+  "@github-command-unknown": {
+    "description": "GitHub tab › pull request or issue: a note when a / command is not known. {text} is what was typed; {list} is the commands, such as \"/approve, /merge\", which stay as they are."
+  },
+  "github-what-should-change": "What should change (required)",
+  "@github-what-should-change": {
+    "description": "GitHub tab › confirm strip: placeholder of the box for a change request's text."
+  },
+  "github-approve-moved": "New commits arrived after you asked to approve. Look at them, then approve again.",
+  "@github-approve-moved": {
+    "description": "GitHub tab › pull request: an error when the pull request got new commits between the two clicks of an approval."
+  },
+  "github-approved": "Approved.",
+  "@github-approved": {
+    "description": "GitHub tab › pull request: a short note after an approval was posted."
+  },
+  "github-say-what-first": "Say what should change first.",
+  "@github-say-what-first": {
+    "description": "GitHub tab › confirm strip: an error when a change request has no text."
+  },
+  "github-changes-requested": "Changes requested.",
+  "@github-changes-requested": {
+    "description": "GitHub tab › pull request: a short note after a change request was posted."
+  },
+  "github-merge-moved": "New commits arrived after you asked to merge. Look at them, then merge again.",
+  "@github-merge-moved": {
+    "description": "GitHub tab › pull request: an error when the pull request got new commits between the two clicks of a merge."
+  },
+  "github-merged-into": "{how, select, squash {Squashed and merged into {base}.} rebase {Rebased and merged into {base}.} other {Merged into {base}.}}",
+  "@github-merged-into": {
+    "description": "GitHub tab › pull request: a short note after a merge. {how} is the merge method; {base} is the branch it went into."
+  },
+  "github-closed": "Closed.",
+  "@github-closed": {
+    "description": "GitHub tab › pull request or issue: a short note after it was closed."
+  },
+  "github-reopened": "Opened again.",
+  "@github-reopened": {
+    "description": "GitHub tab › pull request or issue: a short note after it was reopened."
+  },
+  "github-draft-changed": "The draft changed after you asked to post it. Read it again first.",
+  "@github-draft-changed": {
+    "description": "GitHub tab › pull request › draft review: an error when the draft changed between the two clicks of Post."
+  },
+  "github-draft-posted": "{verdict, select, approve {Approval posted.} changes {Change request posted.} other {Review posted.}}",
+  "@github-draft-posted": {
+    "description": "GitHub tab › pull request › draft review: a short note after the draft went out. {verdict} is how it went out."
+  },
+  "github-draft-placeholder": "The review",
+  "@github-draft-placeholder": {
+    "description": "GitHub tab › pull request › draft review: placeholder of the box when the draft is edited."
+  },
+  "github-draft-save-failed": "Could not save the draft: {error}",
+  "@github-draft-save-failed": {
+    "description": "GitHub tab › pull request › draft review: an error when the edited draft could not be saved. {error} is the reason."
+  },
+  "github-draft-delete-failed": "Could not delete the draft: {error}",
+  "@github-draft-delete-failed": {
+    "description": "GitHub tab › pull request › draft review: an error when the draft could not be deleted. {error} is the reason."
+  },
+  "github-draft-the-agent": "the agent",
+  "@github-draft-the-agent": {
+    "description": "GitHub tab › pull request › draft review: who wrote a draft that names no author, in \"{who}'s draft\" questions."
+  },
+  "github-draft-old-approval-no-sha": "{who}'s draft doesn't say which commit it approves. Post it as a comment instead?",
+  "@github-draft-old-approval-no-sha": {
+    "description": "GitHub tab › pull request › draft review: the confirm question for an approval draft that names no commit. {who} is its author, or \"the agent\"."
+  },
+  "github-draft-old-approval": "{who}'s draft approves {sha}, and new commits came since. Post it as a comment instead?",
+  "@github-draft-old-approval": {
+    "description": "GitHub tab › pull request › draft review: the confirm question for an approval draft that is out of date. {who} is its author, or \"the agent\"; {sha} is a short commit hash."
+  },
+  "github-draft-post-as-comment": "Post as comment",
+  "@github-draft-post-as-comment": {
+    "description": "GitHub tab › pull request › draft review: the confirm button that posts an out-of-date approval draft as a comment."
+  },
+  "github-draft-stale": "{verdict, select, approve {{who}'s draft is for {sha}, and new commits came since. Post it as an approval anyway?} changes {{who}'s draft is for {sha}, and new commits came since. Post it as a change request anyway?} other {{who}'s draft is for {sha}, and new commits came since. Post it as a comment anyway?}}",
+  "@github-draft-stale": {
+    "description": "GitHub tab › pull request › draft review: the confirm question for a draft that is out of date. {who} is its author, or \"the agent\"; {sha} is a short commit hash; {verdict} is how it goes out."
+  },
+  "github-draft-post-anyway": "Post anyway",
+  "@github-draft-post-anyway": {
+    "description": "GitHub tab › pull request › draft review: the confirm button for a draft that is out of date."
+  },
+  "github-draft-approve": "Approve {sha} with {who}'s draft?",
+  "@github-draft-approve": {
+    "description": "GitHub tab › pull request › draft review: the confirm question before an approval draft goes out. {sha} is a short commit hash; {who} is its author, or \"the agent\"."
+  },
+  "github-draft-post": "{verdict, select, changes {Post {who}'s draft as a change request?} other {Post {who}'s draft as a comment?}}",
+  "@github-draft-post": {
+    "description": "GitHub tab › pull request › draft review: the confirm question before a draft goes out. {who} is its author, or \"the agent\"; {verdict} is how it goes out."
+  },
+  "github-draft-post-as": "{verdict, select, approve {Post as approval} changes {Post as change request} other {Post as comment}}",
+  "@github-draft-post-as": {
+    "description": "GitHub tab › pull request › draft review: the confirm button. {verdict} is how the draft goes out."
+  },
+  "github-merge-method": "{how, select, squash {Squash and merge} rebase {Rebase and merge} other {Merge}}",
+  "@github-merge-method": {
+    "description": "GitHub tab › pull request: the merge button and its confirm. {how} is the merge method."
+  },
+  "github-off": "GitHub is turned off",
+  "@github-off": {
+    "description": "GitHub tab: the title of the empty tab when GitHub is turned off."
+  },
+  "github-off-body": "ARAKUN_GITHUB=off is set.",
+  "@github-off-body": {
+    "description": "GitHub tab: the line under \"GitHub is turned off\". Keep ARAKUN_GITHUB=off as it is."
+  },
+  "github-session-issue": "Issue: {title}",
+  "@github-session-issue": {
+    "description": "Sidebar: the title of a session that works on a GitHub issue from the GitHub tab. {title} is the issue's title."
+  },
+  "github-session-conflicts": "Conflicts: {title}",
+  "@github-session-conflicts": {
+    "description": "Sidebar: the title of a session that resolves a pull request's merge conflicts from the GitHub tab. {title} is the pull request's title."
+  },
+  "github-session-comments": "Comments: {title}",
+  "@github-session-comments": {
+    "description": "Sidebar: the title of a session that addresses a pull request's review comments from the GitHub tab. {title} is the pull request's title."
+  },
+  "github-session-summary": "Summary: {title}",
+  "@github-session-summary": {
+    "description": "Sidebar: the title of a session that summarizes a pull request or issue from the GitHub tab. {title} is its title."
+  },
+  "github-pilot-points": "{count, plural, one {# point} other {# points}}",
+  "@github-pilot-points": {
+    "description": "GitHub tab › arakun-pilot card: the toggle that shows or hides the points of the agent's summary. {count} is how many."
+  },
+  "github-diff-loading": "Reading the diff…",
+  "@github-diff-loading": {
+    "description": "GitHub tab › pull request › Files: shown while the diff is read."
+  },
+  "github-diff-retry": "Try again",
+  "@github-diff-retry": {
+    "description": "GitHub tab › pull request: the button under a diff, a check log or a pull request that could not be read."
+  },
+  "github-diff-files": "{count, plural, one {# file} other {# files}}",
+  "@github-diff-files": {
+    "description": "GitHub tab › pull request › Files: how many files the diff changes, over the list."
+  },
+  "github-diff-cut": "The diff was too large to read whole: the files after the last one here are missing.",
+  "@github-diff-cut": {
+    "description": "GitHub tab › pull request › Files: a note over the files when GitHub cut the diff short."
+  },
+  "github-diff-binary": "Binary file: nothing to show.",
+  "@github-diff-binary": {
+    "description": "GitHub tab › pull request › Files: in place of the lines of a binary file."
+  },
+  "github-diff-renamed": "Renamed without changes.",
+  "@github-diff-renamed": {
+    "description": "GitHub tab › pull request › Files: in place of the lines of a file that was only renamed."
+  },
+  "github-diff-too-large": "GitHub doesn't show this file's lines: it is too large.",
+  "@github-diff-too-large": {
+    "description": "GitHub tab › pull request › Files: in place of the lines of a file GitHub leaves out."
+  },
+  "github-diff-no-lines": "No changed lines.",
+  "@github-diff-no-lines": {
+    "description": "GitHub tab › pull request › Files: in place of the lines of a file with nothing changed."
+  },
+  "github-diff-more-lines": "{count, plural, one {Show # more line} other {Show # more lines}}",
+  "@github-diff-more-lines": {
+    "description": "GitHub tab › pull request › Files: a link at the end of a long file that shows the rest of its lines."
+  },
+  "github-diff-rerun-done": "Failed jobs started again.",
+  "@github-diff-rerun-done": {
+    "description": "GitHub tab › pull request › Checks: a short note after \"Re-run failed\" started the failed jobs."
+  },
+  "github-diff-fix-title": "Fix checks: {title}",
+  "@github-diff-fix-title": {
+    "description": "GitHub tab › pull request › Checks: the title of the session \"Fix with agent\" starts. {title} is the pull request's title."
+  },
+  "github-diff-rerun-not-open": "The pull request is not open",
+  "@github-diff-rerun-not-open": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of a disabled \"Re-run failed\" on a merged or closed pull request."
+  },
+  "github-diff-rerun-wait": "Wait for the run to finish",
+  "@github-diff-rerun-wait": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of a disabled \"Re-run failed\" while checks still run."
+  },
+  "github-diff-rerun-not-actions": "These checks aren't GitHub Actions jobs of this repository",
+  "@github-diff-rerun-not-actions": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of a disabled \"Re-run failed\" when no failed check can be started again from here. \"GitHub Actions\" is a product name."
+  },
+  "github-diff-rerun-busy": "Still sending the last action",
+  "@github-diff-rerun-busy": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of a disabled \"Re-run failed\" while another action is sent."
+  },
+  "github-diff-rerun-tip": "Start the failed jobs again",
+  "@github-diff-rerun-tip": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of \"Re-run failed\"."
+  },
+  "github-diff-rerun-starting": "Starting…",
+  "@github-diff-rerun-starting": {
+    "description": "GitHub tab › pull request › Checks: the \"Re-run failed\" button while the jobs are started."
+  },
+  "github-diff-rerun": "Re-run failed",
+  "@github-diff-rerun": {
+    "description": "GitHub tab › pull request › Checks: the button that starts the failed jobs again."
+  },
+  "github-diff-fix": "Fix with agent",
+  "@github-diff-fix": {
+    "description": "GitHub tab › pull request › Checks: the button that starts an agent on the failed checks."
+  },
+  "github-diff-fix-tip": "Start an agent on the failed checks",
+  "@github-diff-fix-tip": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of \"Fix with agent\"."
+  },
+  "github-diff-failed": "{count, plural, one {# failed} other {# failed}}",
+  "@github-diff-failed": {
+    "description": "GitHub tab › pull request › Checks: how many checks failed, over the list."
+  },
+  "github-diff-log-loading": "Reading the log…",
+  "@github-diff-log-loading": {
+    "description": "GitHub tab › pull request › Checks: under a failed check while its log is read."
+  },
+  "github-diff-log-empty": "The log is empty.",
+  "@github-diff-log-empty": {
+    "description": "GitHub tab › pull request › Checks: under a failed check whose log has no lines."
+  },
+  "github-diff-no-checks": "No checks",
+  "@github-diff-no-checks": {
+    "description": "GitHub tab › pull request › Checks: the title of the empty tab."
+  },
+  "github-diff-no-checks-body": "Nothing ran on the last commit of this pull request.",
+  "@github-diff-no-checks-body": {
+    "description": "GitHub tab › pull request › Checks: the text under \"No checks\"."
+  },
+  "github-diff-open-github": "Open on GitHub",
+  "@github-diff-open-github": {
+    "description": "GitHub tab › pull request › Checks: the tooltip of the link at the end of a check's row."
+  },
+  "github-diff-open-check": "Open {name} on GitHub",
+  "@github-diff-open-check": {
+    "description": "GitHub tab › pull request › Checks: the screen reader name of a check's link. {name} is the check's name."
+  },
+  "github-diff-open-check-workflow": "Open {name} ({workflow}) on GitHub",
+  "@github-diff-open-check-workflow": {
+    "description": "GitHub tab › pull request › Checks: the screen reader name of a check's link. {name} is the check's name, {workflow} its workflow's."
+  },
+  "github-diff-committed": "{who} committed {ago} ago",
+  "@github-diff-committed": {
+    "description": "GitHub tab › pull request › Commits: under a commit's message. {who} is a GitHub login, {ago} a short time such as \"2h\"."
+  },
+  "github-diff-new": "new",
+  "@github-diff-new": {
+    "description": "GitHub tab › pull request › Commits: a tag on a commit pushed after your last review."
+  },
+  "github-item-state-merged": "Merged",
+  "@github-item-state-merged": {
+    "description": "GitHub tab: the state of a merged pull request, in its properties and the sheet's bar."
+  },
+  "github-item-state-closed": "Closed",
+  "@github-item-state-closed": {
+    "description": "GitHub tab: the state of a closed pull request or issue, in its properties and the sheet's bar."
+  },
+  "github-item-state-draft": "Draft",
+  "@github-item-state-draft": {
+    "description": "GitHub tab: the state of a draft pull request, in its properties and the sheet's bar."
+  },
+  "github-item-state-open": "Open",
+  "@github-item-state-open": {
+    "description": "GitHub tab: the state of an open pull request or issue, in its properties and the sheet's bar."
+  },
+  "github-item-status": "Status",
+  "@github-item-status": {
+    "description": "GitHub tab › sheet › properties: the name of the state row."
+  },
+  "github-item-approve-question": "Approve this pull request?",
+  "@github-item-approve-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before an approval goes out."
+  },
+  "github-item-approve": "Approve",
+  "@github-item-approve": {
+    "description": "GitHub tab › sheet: the button that approves the pull request, in the bar and the confirm strip."
+  },
+  "github-item-request-changes-question": "Request changes?",
+  "@github-item-request-changes-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before a review that asks for changes goes out."
+  },
+  "github-item-request-changes": "Request changes",
+  "@github-item-request-changes": {
+    "description": "GitHub tab › sheet: the button that posts a review asking for changes, in the bar and the confirm strip."
+  },
+  "github-item-merge-question": "{method} {sha} into {base}?",
+  "@github-item-merge-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before a merge. {method} is the merge button's words, such as \"Squash and merge\", {sha} the short commit, {base} the base branch."
+  },
+  "github-item-close-question": "Close this issue?",
+  "@github-item-close-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before an issue is closed."
+  },
+  "github-item-close": "Close issue",
+  "@github-item-close": {
+    "description": "GitHub tab › issue: the button that closes the issue, and the confirm strip's button."
+  },
+  "github-item-reopen-question": "Open this issue again?",
+  "@github-item-reopen-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before a closed issue is opened again."
+  },
+  "github-item-reopen": "Reopen issue",
+  "@github-item-reopen": {
+    "description": "GitHub tab › issue: the button that opens a closed issue again, and the confirm strip's button."
+  },
+  "github-item-sending": "Sending…",
+  "@github-item-sending": {
+    "description": "GitHub tab › sheet: a button's words while what it sends is on its way."
+  },
+  "github-item-cancel": "Cancel",
+  "@github-item-cancel": {
+    "description": "GitHub tab › sheet: the button that closes the confirm strip, or stops editing a draft review, without sending."
+  },
+  "github-item-dismiss": "Dismiss",
+  "@github-item-dismiss": {
+    "description": "GitHub tab › sheet: the screen reader name of the cross that hides the note over the composer."
+  },
+  "github-item-notice-updated": "Updated {ago} ago in {repo}.",
+  "@github-item-notice-updated": {
+    "description": "GitHub tab › notification: under the title of a notification that is not a pull request or issue. {ago} is a short time such as \"2h\", {repo} the repository."
+  },
+  "github-item-open-github": "Open on GitHub",
+  "@github-item-open-github": {
+    "description": "GitHub tab › notification: the button that opens it on GitHub."
+  },
+  "github-item-hand-to-agent": "Hand to an agent",
+  "@github-item-hand-to-agent": {
+    "description": "GitHub tab › notification: the button that starts an agent on it."
+  },
+  "github-item-mark-read": "Mark read",
+  "@github-item-mark-read": {
+    "description": "GitHub tab › notification: the button that marks it read."
+  },
+  "github-item-review-requested": "review requested",
+  "@github-item-review-requested": {
+    "description": "GitHub tab › sheet › properties: \"Waiting on\" when your review is requested, after \"You ·\"."
+  },
+  "github-item-waiting-you": "You · {why}",
+  "@github-item-waiting-you": {
+    "description": "GitHub tab › sheet › properties: \"Waiting on\" when the pull request waits on you. {why} is why, such as \"review requested\"."
+  },
+  "github-item-a-reviewer": "A reviewer",
+  "@github-item-a-reviewer": {
+    "description": "GitHub tab › sheet › properties: \"Waiting on\" when a review is required but nobody is asked yet."
+  },
+  "github-item-checks": "Checks",
+  "@github-item-checks": {
+    "description": "GitHub tab › sheet: the name of the checks row, the Checks tab, and \"Waiting on\" when the pull request waits on its checks."
+  },
+  "github-item-nobody": "Nobody",
+  "@github-item-nobody": {
+    "description": "GitHub tab › sheet › properties: \"Waiting on\" or \"Assignees\" when there is nobody."
+  },
+  "github-item-no-checks": "No checks",
+  "@github-item-no-checks": {
+    "description": "GitHub tab › sheet › properties: the checks row when nothing ran."
+  },
+  "github-item-check-failing": "{name} failing",
+  "@github-item-check-failing": {
+    "description": "GitHub tab › sheet › properties: the checks row, after the counts. {name} is the first failing check's name."
+  },
+  "github-item-check-running": "{name} running",
+  "@github-item-check-running": {
+    "description": "GitHub tab › sheet › properties: the checks row, after the counts. {name} is the first running check's name."
+  },
+  "github-item-review-approved": "Approved",
+  "@github-item-review-approved": {
+    "description": "GitHub tab › sheet › properties: the review row when the pull request is approved."
+  },
+  "github-item-review-changes-requested": "Changes requested",
+  "@github-item-review-changes-requested": {
+    "description": "GitHub tab › sheet › properties: the review row when a reviewer asked for changes."
+  },
+  "github-item-review-required": "Approval required",
+  "@github-item-review-required": {
+    "description": "GitHub tab › sheet › properties: the review row when the pull request needs an approval."
+  },
+  "github-item-review-not-required": "No review required",
+  "@github-item-review-not-required": {
+    "description": "GitHub tab › sheet › properties: the review row when the repository asks for no review."
+  },
+  "github-item-review-dismissed": "{review} · yours was dismissed",
+  "@github-item-review-dismissed": {
+    "description": "GitHub tab › sheet › properties: the review row when your review was dismissed. {review} is the review state, such as \"Approval required\"."
+  },
+  "github-item-ready-to-merge": "Ready to merge",
+  "@github-item-ready-to-merge": {
+    "description": "GitHub tab › sheet › properties: the merge row when nothing blocks the merge."
+  },
+  "github-item-blocked": "Blocked · {why}",
+  "@github-item-blocked": {
+    "description": "GitHub tab › sheet › properties: the merge row when something blocks the merge. {why} is what blocks it."
+  },
+  "github-item-files": "{count, plural, one {# file} other {# files}}",
+  "@github-item-files": {
+    "description": "GitHub tab › sheet › properties: the changes row: how many files the pull request changes."
+  },
+  "github-item-commit-ago": "· {ago} ago",
+  "@github-item-commit-ago": {
+    "description": "GitHub tab › sheet › properties: the commit row, after the short commit. {ago} is a short time such as \"2h\"."
+  },
+  "github-item-waiting-on": "Waiting on",
+  "@github-item-waiting-on": {
+    "description": "GitHub tab › sheet › properties: the name of the row that says who has to act next."
+  },
+  "github-item-author": "Author",
+  "@github-item-author": {
+    "description": "GitHub tab › sheet › properties: the name of the author row."
+  },
+  "github-item-review": "Review",
+  "@github-item-review": {
+    "description": "GitHub tab › sheet › properties: the name of the review row."
+  },
+  "github-item-reviewers": "Reviewers",
+  "@github-item-reviewers": {
+    "description": "GitHub tab › sheet › properties: the name of the reviewers row."
+  },
+  "github-item-merge": "Merge",
+  "@github-item-merge": {
+    "description": "GitHub tab › sheet: the name of the merge row, and the merge button when no merge method is known yet."
+  },
+  "github-item-changes": "Changes",
+  "@github-item-changes": {
+    "description": "GitHub tab › sheet › properties: the name of the row with lines added and removed."
+  },
+  "github-item-commit": "Commit",
+  "@github-item-commit": {
+    "description": "GitHub tab › sheet › properties: the name of the last commit's row."
+  },
+  "github-item-labels": "Labels",
+  "@github-item-labels": {
+    "description": "GitHub tab › sheet › properties: the name of the labels row."
+  },
+  "github-item-assignees": "Assignees",
+  "@github-item-assignees": {
+    "description": "GitHub tab › sheet › properties: the name of an issue's assignees row."
+  },
+  "github-item-comments": "Comments",
+  "@github-item-comments": {
+    "description": "GitHub tab › sheet › properties: the name of an issue's comment count row."
+  },
+  "github-item-opened": "Opened",
+  "@github-item-opened": {
+    "description": "GitHub tab › sheet › properties: the name of the row with when an issue was opened."
+  },
+  "github-item-ago": "{ago} ago",
+  "@github-item-ago": {
+    "description": "GitHub tab › sheet: when something happened. {ago} is a short time such as \"2h\"."
+  },
+  "github-item-no-merge-rights": "You can't merge in this repository",
+  "@github-item-no-merge-rights": {
+    "description": "GitHub tab › sheet: the tooltip of a disabled merge button."
+  },
+  "github-item-review-with-agent": "Review with agent",
+  "@github-item-review-with-agent": {
+    "description": "GitHub tab › sheet: the button that starts an agent reviewing the pull request."
+  },
+  "github-item-fix-conflicts": "Fix conflicts",
+  "@github-item-fix-conflicts": {
+    "description": "GitHub tab › sheet: the button that starts an agent on the merge conflicts."
+  },
+  "github-item-fix-conflicts-tip": "Start an agent that merges the base branch in and settles the conflicts",
+  "@github-item-fix-conflicts-tip": {
+    "description": "GitHub tab › sheet: the tooltip of \"Fix conflicts\"."
+  },
+  "github-item-address-comments": "{count, plural, one {Address # comment} other {Address # comments}}",
+  "@github-item-address-comments": {
+    "description": "GitHub tab › sheet: the button that starts an agent on the open review threads."
+  },
+  "github-item-address-comments-tip": "Start an agent on the open review threads: it fixes them or says why not",
+  "@github-item-address-comments-tip": {
+    "description": "GitHub tab › sheet: the tooltip of \"Address comments\"."
+  },
+  "github-item-work-on-issue": "Work on it with agent",
+  "@github-item-work-on-issue": {
+    "description": "GitHub tab › issue: the button that starts an agent on the issue."
+  },
+  "github-item-work-on-issue-tip": "Start an agent on this issue in the open project",
+  "@github-item-work-on-issue-tip": {
+    "description": "GitHub tab › issue: the tooltip of \"Work on it with agent\"."
+  },
+  "github-item-loading": "Reading the pull request…",
+  "@github-item-loading": {
+    "description": "GitHub tab › sheet: shown while GitHub's details are read."
+  },
+  "github-item-reviewer-approved": "Approved",
+  "@github-item-reviewer-approved": {
+    "description": "GitHub tab › sheet › properties: after a reviewer who approved."
+  },
+  "github-item-reviewer-changes": "Changes",
+  "@github-item-reviewer-changes": {
+    "description": "GitHub tab › sheet › properties: after a reviewer who asked for changes."
+  },
+  "github-item-reviewer-commented": "Commented",
+  "@github-item-reviewer-commented": {
+    "description": "GitHub tab › sheet › properties: after a reviewer who only commented."
+  },
+  "github-item-reviewer-pending": "Pending",
+  "@github-item-reviewer-pending": {
+    "description": "GitHub tab › sheet › properties: after a reviewer whose review is requested."
+  },
+  "github-sheet-task-no-pull": "Open a pull request to ask pilot for something.",
+  "@github-sheet-task-no-pull": {
+    "description": "GitHub tab › sheet: why \"Ask pilot\" can't go: no pull request is open. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-task-not-open": "pilot works only on open pull requests.",
+  "@github-sheet-task-not-open": {
+    "description": "GitHub tab › sheet: why \"Ask pilot\" can't go on a merged or closed pull request. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-task-other-repo": "pilot works only in {repo}.",
+  "@github-sheet-task-other-repo": {
+    "description": "GitHub tab › sheet: why \"Ask pilot\" can't go in another repository. pilot is the name of a bot; {repo} is its repository."
+  },
+  "github-sheet-task-not-yours": "pilot takes tasks only on your pull requests; on others, comment.",
+  "@github-sheet-task-not-yours": {
+    "description": "GitHub tab › sheet: why \"Ask pilot\" can't go on someone else's pull request. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-task-empty": "Write in the box what you want pilot to do.",
+  "@github-sheet-task-empty": {
+    "description": "GitHub tab › sheet: why \"Ask pilot\" can't go with an empty box. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-details-all": "All details",
+  "@github-sheet-details-all": {
+    "description": "GitHub tab › sheet: the toggle under folded details that shows them all."
+  },
+  "github-sheet-details-fewer": "Fewer details",
+  "@github-sheet-details-fewer": {
+    "description": "GitHub tab › sheet: the toggle under the details that folds them."
+  },
+  "github-sheet-details-all-tip": "All details (D)",
+  "@github-sheet-details-all-tip": {
+    "description": "GitHub tab › sheet: the tooltip of \"All details\". D is the key that does it."
+  },
+  "github-sheet-details-fewer-tip": "Fewer details (D)",
+  "@github-sheet-details-fewer-tip": {
+    "description": "GitHub tab › sheet: the tooltip of \"Fewer details\". D is the key that does it."
+  },
+  "github-sheet-read-failed": "Couldn't read {item}: {error}",
+  "@github-sheet-read-failed": {
+    "description": "GitHub tab › sheet: when GitHub's details could not be read. {item} is the item, such as \"owner/repo#12\", {error} the reason."
+  },
+  "github-sheet-open-github": "Open on GitHub (O)",
+  "@github-sheet-open-github": {
+    "description": "GitHub tab › sheet: the bar's button that opens the item on GitHub. O is its key."
+  },
+  "github-sheet-copy-link": "Copy link",
+  "@github-sheet-copy-link": {
+    "description": "GitHub tab › sheet: the bar's button that copies the item's link."
+  },
+  "github-sheet-link-copied": "Link copied.",
+  "@github-sheet-link-copied": {
+    "description": "GitHub tab › sheet: a short note after \"Copy link\"."
+  },
+  "github-sheet-close": "Close (Esc)",
+  "@github-sheet-close": {
+    "description": "GitHub tab › sheet: the bar's button that closes the sheet. Esc is its key."
+  },
+  "github-sheet-who-has-it": "Who has it",
+  "@github-sheet-who-has-it": {
+    "description": "GitHub tab › sheet › properties: the name of the row that says who works on a pull request pilot follows."
+  },
+  "github-sheet-next-step": "Next step",
+  "@github-sheet-next-step": {
+    "description": "GitHub tab › sheet › properties: the name of the row with pilot's next step."
+  },
+  "github-sheet-pilot-latest": "pilot's latest",
+  "@github-sheet-pilot-latest": {
+    "description": "GitHub tab › sheet › properties: the name of the row with what pilot last said. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-checks-failing": "· failing {names}",
+  "@github-sheet-checks-failing": {
+    "description": "GitHub tab › sheet › properties: the checks row of a pull request pilot follows, after the counts. {names} are the failing checks."
+  },
+  "github-sheet-checks-running": "· running",
+  "@github-sheet-checks-running": {
+    "description": "GitHub tab › sheet › properties: the checks row of a pull request pilot follows, after the counts, while checks run."
+  },
+  "github-sheet-checks-passed": "· all passed",
+  "@github-sheet-checks-passed": {
+    "description": "GitHub tab › sheet › properties: the checks row of a pull request pilot follows, after the counts, when all passed."
+  },
+  "github-sheet-checks-count": "{passed} of {total}",
+  "@github-sheet-checks-count": {
+    "description": "GitHub tab › sheet › properties: the checks row of a pull request pilot follows: how many passed of how many."
+  },
+  "github-sheet-stacked-on": "Stacked on",
+  "@github-sheet-stacked-on": {
+    "description": "GitHub tab › sheet › properties: the name of the row with the pull request this one is stacked on."
+  },
+  "github-sheet-on-merge": "On merge",
+  "@github-sheet-on-merge": {
+    "description": "GitHub tab › sheet › properties: the name of the row with what happens when the pull request merges."
+  },
+  "github-sheet-draft": "· draft",
+  "@github-sheet-draft": {
+    "description": "GitHub tab › sheet › properties: after the author of someone else's draft pull request."
+  },
+  "github-sheet-other-answer": "Other answer…",
+  "@github-sheet-other-answer": {
+    "description": "GitHub tab › sheet: pilot's question: the button that opens a box for your own answer."
+  },
+  "github-sheet-answer-sending": "Sending it to pilot…",
+  "@github-sheet-answer-sending": {
+    "description": "GitHub tab › sheet: pilot's question: shown while your answer is sent. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-answer-sent": "You told pilot “{answer}”. It's on it.",
+  "@github-sheet-answer-sent": {
+    "description": "GitHub tab › sheet: pilot's question: after your answer went. {answer} is what you answered. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-no-ready-answers": "pilot left no ready answers.",
+  "@github-sheet-no-ready-answers": {
+    "description": "GitHub tab › sheet: pilot's question: before \"Answer…\" when the question has no answer buttons. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-answer": "Answer…",
+  "@github-sheet-answer": {
+    "description": "GitHub tab › sheet: pilot's question: the button that opens a box for your answer."
+  },
+  "github-sheet-send": "Send",
+  "@github-sheet-send": {
+    "description": "GitHub tab › sheet: pilot's question: the button that sends your answer."
+  },
+  "github-sheet-tab-pilot": "Pilot activity",
+  "@github-sheet-tab-pilot": {
+    "description": "GitHub tab › sheet: the tab with what pilot did on the pull request. Pilot is the name of a bot; keep it."
+  },
+  "github-sheet-tab-conversation": "Conversation",
+  "@github-sheet-tab-conversation": {
+    "description": "GitHub tab › sheet: the tab with the comments and reviews."
+  },
+  "github-sheet-tab-commits": "Commits",
+  "@github-sheet-tab-commits": {
+    "description": "GitHub tab › sheet: the tab with the commits."
+  },
+  "github-sheet-tab-files": "Files",
+  "@github-sheet-tab-files": {
+    "description": "GitHub tab › sheet: the tab with the changed files."
+  },
+  "github-sheet-pilot-nothing-yet": "pilot hasn't done anything on this pull request yet.",
+  "@github-sheet-pilot-nothing-yet": {
+    "description": "GitHub tab › sheet: Pilot activity: when it is empty. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-ask-pilot": "Ask pilot",
+  "@github-sheet-ask-pilot": {
+    "description": "GitHub tab › sheet: composer: the button that sends what is typed to pilot as a task. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-composer-hint": "Enter posts · / for actions",
+  "@github-sheet-composer-hint": {
+    "description": "GitHub tab › sheet: composer: the hint beside the buttons. Enter is the key; / is what you type."
+  },
+  "github-sheet-comment": "Comment",
+  "@github-sheet-comment": {
+    "description": "GitHub tab › sheet: composer: the button that posts the comment."
+  },
+  "github-sheet-task-busy": "Already sending pilot a task.",
+  "@github-sheet-task-busy": {
+    "description": "GitHub tab › sheet: a note when \"Ask pilot\" is clicked while a task is sent. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-task-sent": "pilot got the task: “{title}”. You'll see it in Pilot activity.",
+  "@github-sheet-task-sent": {
+    "description": "GitHub tab › sheet: a note after \"Ask pilot\" sent a task. {title} is the task's title. \"Pilot activity\" names the tab."
+  },
+  "github-sheet-task-sent-id": "pilot got the task (task {id}): “{title}”. You'll see it in Pilot activity.",
+  "@github-sheet-task-sent-id": {
+    "description": "GitHub tab › sheet: a note after \"Ask pilot\" sent a task. {id} is pilot's number for it, {title} its title. \"Pilot activity\" names the tab."
+  },
+  "github-sheet-task-failed": "pilot didn't get the task: {error}",
+  "@github-sheet-task-failed": {
+    "description": "GitHub tab › sheet: a note when \"Ask pilot\" failed. {error} is the reason."
+  },
+  "github-sheet-whats-going-on": "What's going on",
+  "@github-sheet-whats-going-on": {
+    "description": "GitHub tab › sheet: the heading over pilot's words on where the pull request is."
+  },
+  "github-sheet-written-by-pilot": "written by pilot",
+  "@github-sheet-written-by-pilot": {
+    "description": "GitHub tab › sheet: at the end of the \"What's going on\" heading. pilot is the name of a bot; keep it."
+  },
+  "github-sheet-new-since-review": "{count, plural, one {# new since your review} other {# new since your review}}",
+  "@github-sheet-new-since-review": {
+    "description": "GitHub tab › sheet: beside the tabs: how many commits came after your last review."
+  },
+  "github-threads-diff-loading": "The diff is still being read: try again in a moment.",
+  "@github-threads-diff-loading": {
+    "description": "GitHub tab › sheet › pending comments: a note when a line comment is added before the diff is read."
+  },
+  "github-threads-empty": "Write a comment first.",
+  "@github-threads-empty": {
+    "description": "GitHub tab › sheet › pending comments: a note when an empty comment is sent."
+  },
+  "github-threads-pending-stale": "New commits arrived after your pending comments. Submit or discard those first.",
+  "@github-threads-pending-stale": {
+    "description": "GitHub tab › sheet › pending comments: a note when a comment is added on a newer commit than the pending ones."
+  },
+  "github-threads-line-moved": "New commits arrived while you wrote. Check this is still the line you mean, then press Enter again.",
+  "@github-threads-line-moved": {
+    "description": "GitHub tab › sheet › pending comments: a note when the diff changed under a comment being written."
+  },
+  "github-threads-pending": "{count, plural, one {# pending comment} other {# pending comments}}",
+  "@github-threads-pending": {
+    "description": "GitHub tab › sheet › pending comments: the count over the files."
+  },
+  "github-threads-reply-placeholder": "Reply to the thread",
+  "@github-threads-reply-placeholder": {
+    "description": "GitHub tab › review thread: the placeholder of the reply box."
+  },
+  "github-threads-line-placeholder": "Comment on this line",
+  "@github-threads-line-placeholder": {
+    "description": "GitHub tab › Files: the placeholder of the box under a clicked line."
+  },
+  "github-threads-reply-posted": "Reply posted.",
+  "@github-threads-reply-posted": {
+    "description": "GitHub tab › review thread: a short note after a reply went."
+  },
+  "github-threads-resolved": "Thread resolved.",
+  "@github-threads-resolved": {
+    "description": "GitHub tab › review thread: a short note after \"Resolve\"."
+  },
+  "github-threads-reopened": "Thread opened again.",
+  "@github-threads-reopened": {
+    "description": "GitHub tab › review thread: a short note after \"Reopen\"."
+  },
+  "github-threads-posted": "{count, plural, one {Comment posted.} other {# comments posted.}}",
+  "@github-threads-posted": {
+    "description": "GitHub tab › sheet › pending comments: a short note after the pending comments went out as one review."
+  },
+  "github-threads-reply-hint": "Enter replies · Esc cancels",
+  "@github-threads-reply-hint": {
+    "description": "GitHub tab › review thread: the hint under the reply box. Enter and Esc are keys."
+  },
+  "github-threads-reopen": "Reopen",
+  "@github-threads-reopen": {
+    "description": "GitHub tab › review thread: the word under a resolved thread that opens it again."
+  },
+  "github-threads-resolve": "Resolve",
+  "@github-threads-resolve": {
+    "description": "GitHub tab › review thread: the word under a thread that resolves it."
+  },
+  "github-threads-reply": "Reply",
+  "@github-threads-reply": {
+    "description": "GitHub tab › review thread: the word under a thread that opens the reply box."
+  },
+  "github-threads-pending-tag": "Pending",
+  "@github-threads-pending-tag": {
+    "description": "GitHub tab › sheet › pending comments: a tag on a comment not sent yet, under its line."
+  },
+  "github-threads-remove": "Remove",
+  "@github-threads-remove": {
+    "description": "GitHub tab › sheet › pending comments: the word beside a pending comment that takes it out."
+  },
+  "github-threads-line-hint": "Enter adds it to your review · Esc cancels",
+  "@github-threads-line-hint": {
+    "description": "GitHub tab › Files: the hint under the box of a line comment. Enter and Esc are keys."
+  },
+  "github-threads-click-a-line": "Click a line to comment on it.",
+  "@github-threads-click-a-line": {
+    "description": "GitHub tab › Files: the hint over the files when no comment is pending."
+  },
+  "github-threads-discard": "Discard",
+  "@github-threads-discard": {
+    "description": "GitHub tab: the button that throws away the pending comments, or the draft review."
+  },
+  "github-threads-submit": "Submit review",
+  "@github-threads-submit": {
+    "description": "GitHub tab › sheet › pending comments: the button that posts them."
+  },
+  "github-threads-submit-tip": "Post them as one review",
+  "@github-threads-submit-tip": {
+    "description": "GitHub tab › sheet › pending comments: the tooltip of \"Submit review\"."
+  },
+  "github-threads-pending-old": "Written before new commits arrived. They go out on the commit they were written on.",
+  "@github-threads-pending-old": {
+    "description": "GitHub tab › sheet › pending comments: over the comments written on an earlier commit."
+  },
+  "github-timeline-verdict-approved": "Approved",
+  "@github-timeline-verdict-approved": {
+    "description": "GitHub tab › conversation: a pill on an approving review."
+  },
+  "github-timeline-verdict-changes-requested": "Changes requested",
+  "@github-timeline-verdict-changes-requested": {
+    "description": "GitHub tab › conversation: a pill on a review that asks for changes."
+  },
+  "github-timeline-verdict-dismissed": "Dismissed",
+  "@github-timeline-verdict-dismissed": {
+    "description": "GitHub tab › conversation: a pill on a dismissed review."
+  },
+  "github-timeline-verdict-commented": "Commented",
+  "@github-timeline-verdict-commented": {
+    "description": "GitHub tab › conversation: a pill on a review that only comments."
+  },
+  "github-timeline-post-as": "{verdict, select, approve {Post as approval} changes {Post as change request} other {Post as comment}}",
+  "@github-timeline-post-as": {
+    "description": "GitHub tab › draft review: the button that posts an agent's draft review. {verdict} is what it posts as."
+  },
+  "github-timeline-show-less": "Show less",
+  "@github-timeline-show-less": {
+    "description": "GitHub tab › conversation: the link under a long comment that folds it."
+  },
+  "github-timeline-show-more": "Show more",
+  "@github-timeline-show-more": {
+    "description": "GitHub tab › conversation: the link under a folded comment that shows it all."
+  },
+  "github-timeline-commented": "commented",
+  "@github-timeline-commented": {
+    "description": "GitHub tab › conversation: after who wrote a comment, in its header."
+  },
+  "github-timeline-bot": "bot",
+  "@github-timeline-bot": {
+    "description": "GitHub tab › conversation: a tag on a comment a bot wrote."
+  },
+  "github-timeline-opened-pull": "opened this pull request",
+  "@github-timeline-opened-pull": {
+    "description": "GitHub tab › conversation: after the author, over the description."
+  },
+  "github-timeline-opened-issue": "opened this issue",
+  "@github-timeline-opened-issue": {
+    "description": "GitHub tab › conversation: after the author, over the description."
+  },
+  "github-timeline-oldest-first": "Oldest first",
+  "@github-timeline-oldest-first": {
+    "description": "GitHub tab › conversation: the order toggle."
+  },
+  "github-timeline-newest-first": "Newest first",
+  "@github-timeline-newest-first": {
+    "description": "GitHub tab › conversation: the order toggle."
+  },
+  "github-timeline-no-description": "No description.",
+  "@github-timeline-no-description": {
+    "description": "GitHub tab › conversation: in place of an empty description."
+  },
+  "github-timeline-pushed": "{count, plural, one {pushed a commit} other {pushed # commits}}",
+  "@github-timeline-pushed": {
+    "description": "GitHub tab › conversation: after who pushed, in the header of a run of commits."
+  },
+  "github-timeline-new-since-review": "new since your review",
+  "@github-timeline-new-since-review": {
+    "description": "GitHub tab › conversation: a tag on commits pushed after your last review."
+  },
+  "github-timeline-more-commits": "{count, plural, one {+# more} other {+# more}}",
+  "@github-timeline-more-commits": {
+    "description": "GitHub tab › conversation: under a long run of commits: how many more are not listed."
+  },
+  "github-timeline-approved": "approved these changes",
+  "@github-timeline-approved": {
+    "description": "GitHub tab › conversation: after who reviewed, in an approving review's header."
+  },
+  "github-timeline-requested-changes": "requested changes",
+  "@github-timeline-requested-changes": {
+    "description": "GitHub tab › conversation: after who reviewed, in the header of a review that asks for changes."
+  },
+  "github-timeline-reviewed": "reviewed",
+  "@github-timeline-reviewed": {
+    "description": "GitHub tab › conversation: after who reviewed, in a review's header."
+  },
+  "github-timeline-commented-diff": "commented on the diff",
+  "@github-timeline-commented-diff": {
+    "description": "GitHub tab › conversation: after who wrote, in a review thread's header."
+  },
+  "github-timeline-an-agent": "an agent",
+  "@github-timeline-an-agent": {
+    "description": "GitHub tab › draft review: who wrote a draft whose author is not known, in \"Draft review by …\"."
+  },
+  "github-timeline-save": "Save",
+  "@github-timeline-save": {
+    "description": "GitHub tab › draft review: the button that keeps the edited draft."
+  },
+  "github-timeline-posting": "Posting…",
+  "@github-timeline-posting": {
+    "description": "GitHub tab › draft review: the post button while the draft goes out."
+  },
+  "github-timeline-edit": "Edit",
+  "@github-timeline-edit": {
+    "description": "GitHub tab › draft review: the button that edits the draft."
+  },
+  "github-timeline-draft-stale-approval": "approves {sha} · new commits since: posts as a comment",
+  "@github-timeline-draft-stale-approval": {
+    "description": "GitHub tab › draft review: beside the buttons, when an approval was written for an older commit. {sha} is that commit."
+  },
+  "github-timeline-draft-stale": "written for {sha} · new commits since",
+  "@github-timeline-draft-stale": {
+    "description": "GitHub tab › draft review: beside the buttons, when new commits came after the draft. {sha} is the commit it was written for."
+  },
+  "github-timeline-draft-for": "written for {sha}",
+  "@github-timeline-draft-for": {
+    "description": "GitHub tab › draft review: beside the buttons. {sha} is the commit it was written for."
+  },
+  "github-timeline-draft-by": "Draft review by {who}",
+  "@github-timeline-draft-by": {
+    "description": "GitHub tab › draft review: its heading. {who} is the GitHub login, or \"an agent\"."
+  },
+  "github-timeline-not-posted": "not posted",
+  "@github-timeline-not-posted": {
+    "description": "GitHub tab › draft review: a tag beside its heading."
+  },
   "headless-project": "Headless",
   "@headless-project": {
     "description": "Sidebar: name of the project that holds headless sessions (`arakun agent run`) in no project's folder."
@@ -13159,6 +14935,330 @@
   "linear-settings-save-failed": "Couldn't save the Linear settings: {error}",
   "@linear-settings-save-failed": {
     "description": "Linear tab › error line: the Linear delegation settings could not be written. {error} is the reason."
+  },
+  "linear-view-signed-out": "This Linear sign-in no longer works. Sign in again under Accounts.",
+  "@linear-view-signed-out": {
+    "description": "Linear tab › error line: Linear refused the saved key. \"Accounts\" names the button in the header."
+  },
+  "linear-view-limit-moment": "Linear's request limit is reached. Try again in a moment.",
+  "@linear-view-limit-moment": {
+    "description": "Linear tab › error line: Linear asked Arakun to wait, for under a minute."
+  },
+  "linear-view-limit-minutes": "{count, plural, one {Linear's request limit is reached. Try again in # minute.} other {Linear's request limit is reached. Try again in # minutes.}}",
+  "@linear-view-limit-minutes": {
+    "description": "Linear tab › error line: Linear asked Arakun to wait. # is the number of minutes."
+  },
+  "linear-view-search": "Search by id, title or team",
+  "@linear-view-search": {
+    "description": "Linear tab: the placeholder of the search field over the issues."
+  },
+  "linear-view-switch-workspace": "Switch workspace",
+  "@linear-view-switch-workspace": {
+    "description": "Linear tab › header: the screen reader name of the workspace name under the title, which opens a menu of workspaces."
+  },
+  "linear-view-subtitle": "Your Linear issues",
+  "@linear-view-subtitle": {
+    "description": "Linear tab › header: the line under the title before any workspace is signed in."
+  },
+  "linear-view-back": "Back to the issues",
+  "@linear-view-back": {
+    "description": "Linear tab › header: the button that leaves the Accounts or Start from Linear page for the issue list."
+  },
+  "linear-view-accounts": "Accounts",
+  "@linear-view-accounts": {
+    "description": "Linear tab › header: the button that opens the page of Linear sign-ins."
+  },
+  "linear-view-delegation": "Start from Linear",
+  "@linear-view-delegation": {
+    "description": "Linear tab › header: the button that opens the page where Linear can start sessions on this computer."
+  },
+  "linear-view-menu-workspace": "Workspace",
+  "@linear-view-menu-workspace": {
+    "description": "Linear tab › workspace menu: the heading over the signed-in workspaces."
+  },
+  "linear-view-menu-accounts": "Accounts…",
+  "@linear-view-menu-accounts": {
+    "description": "Linear tab › workspace menu: the last row, which opens the page of Linear sign-ins."
+  },
+  "linear-accounts-sign-in-title": "Sign in to Linear",
+  "@linear-accounts-sign-in-title": {
+    "description": "Linear tab › Accounts: the sign-in card's title when no workspace is signed in."
+  },
+  "linear-accounts-add-title": "Add a workspace",
+  "@linear-accounts-add-title": {
+    "description": "Linear tab › Accounts: the sign-in card's title when a workspace is signed in already."
+  },
+  "linear-accounts-sign-in-body": "Sign in to every workspace you use; they stay signed in side by side.",
+  "@linear-accounts-sign-in-body": {
+    "description": "Linear tab › Accounts: the text of the first sign-in card."
+  },
+  "linear-accounts-key-label": "Personal API key",
+  "@linear-accounts-key-label": {
+    "description": "Linear tab › Accounts: the label over the field for a Linear personal API key."
+  },
+  "linear-accounts-checking": "Checking…",
+  "@linear-accounts-checking": {
+    "description": "Linear tab › Accounts: the sign-in button while Linear checks the key."
+  },
+  "linear-accounts-sign-in": "Sign in",
+  "@linear-accounts-sign-in": {
+    "description": "Linear tab › Accounts: the button that signs in with the key."
+  },
+  "linear-accounts-key-hint": "Linear › Settings › Security & access › Personal API keys. Read access is enough.",
+  "@linear-accounts-key-hint": {
+    "description": "Linear tab › Accounts: under the key field, where Linear makes a key. The path is Linear's own menu, which is in English: keep it as it is."
+  },
+  "linear-accounts-title": "Accounts",
+  "@linear-accounts-title": {
+    "description": "Linear tab › Accounts: the heading over the signed-in workspaces."
+  },
+  "linear-accounts-body": "Every sign-in stays saved on this computer. The key goes to Linear. If you let Linear start sessions on this computer, it also goes to Arakun, to prove the Linear user is you.",
+  "@linear-accounts-body": {
+    "description": "Linear tab › Accounts: the text under the heading."
+  },
+  "linear-accounts-sign-out": "Sign out",
+  "@linear-accounts-sign-out": {
+    "description": "Linear tab › Accounts: the button on a workspace's row that signs out of it."
+  },
+  "linear-list-none-assigned": "No open issues are assigned to you.",
+  "@linear-list-none-assigned": {
+    "description": "Linear tab › issue list: shown when no open issue is assigned to the user."
+  },
+  "linear-list-no-match": "No issue matches.",
+  "@linear-list-no-match": {
+    "description": "Linear tab › issue list: shown when the search finds nothing."
+  },
+  "linear-list-more": "Showing the first 250. Search in Linear for the rest.",
+  "@linear-list-more": {
+    "description": "Linear tab › issue list: under the list when there are more issues than it reads."
+  },
+  "linear-list-retry": "Try again",
+  "@linear-list-retry": {
+    "description": "Linear tab › issue list: the button beside an error that reads the issues again."
+  },
+  "linear-list-loading": "Reading your issues",
+  "@linear-list-loading": {
+    "description": "Linear tab › issue list: shown while the issues load."
+  },
+  "linear-priority-urgent": "Urgent",
+  "@linear-priority-urgent": {
+    "description": "Linear tab › issue row: the screen reader name of Linear's urgent priority."
+  },
+  "linear-priority-high": "High",
+  "@linear-priority-high": {
+    "description": "Linear tab › issue row: the screen reader name of Linear's high priority."
+  },
+  "linear-priority-medium": "Medium",
+  "@linear-priority-medium": {
+    "description": "Linear tab › issue row: the screen reader name of Linear's medium priority."
+  },
+  "linear-priority-low": "Low",
+  "@linear-priority-low": {
+    "description": "Linear tab › issue row: the screen reader name of Linear's low priority."
+  },
+  "linear-priority-none": "No priority",
+  "@linear-priority-none": {
+    "description": "Linear tab › issue row: the screen reader name of an issue with no priority."
+  },
+  "linear-sheet-loading": "Reading the issue",
+  "@linear-sheet-loading": {
+    "description": "Linear tab › issue sheet: shown while the issue loads."
+  },
+  "linear-sheet-no-description": "No description.",
+  "@linear-sheet-no-description": {
+    "description": "Linear tab › issue sheet: shown when the issue has no description."
+  },
+  "linear-sheet-comments": "Comments",
+  "@linear-sheet-comments": {
+    "description": "Linear tab › issue sheet: the heading over the issue's comments, shown in capitals."
+  },
+  "linear-sheet-work": "Work on it with agent",
+  "@linear-sheet-work": {
+    "description": "Linear tab › issue sheet: the button that starts a session on the issue."
+  },
+  "linear-sheet-open": "Open in Linear",
+  "@linear-sheet-open": {
+    "description": "Linear tab › issue sheet: the button that opens the issue in Linear."
+  },
+  "linear-sheet-state": "State",
+  "@linear-sheet-state": {
+    "description": "Linear tab › issue sheet: the label of the issue's state, as Linear names it."
+  },
+  "linear-sheet-team": "Team",
+  "@linear-sheet-team": {
+    "description": "Linear tab › issue sheet: the label of the issue's Linear team."
+  },
+  "linear-sheet-project": "Project",
+  "@linear-sheet-project": {
+    "description": "Linear tab › issue sheet: the label of the issue's Linear project."
+  },
+  "linear-sheet-close": "Close (Esc)",
+  "@linear-sheet-close": {
+    "description": "Linear tab › issue sheet: tooltip of the cross that closes the sheet. Keep Esc: it is the key."
+  },
+  "linear-delegation-title": "Start sessions from Linear",
+  "@linear-delegation-title": {
+    "description": "Linear tab › Start from Linear: the page's heading."
+  },
+  "linear-delegation-switch": "Let Linear start sessions on this computer",
+  "@linear-delegation-switch": {
+    "description": "Linear tab › Start from Linear: the switch that turns delegation on, and its label."
+  },
+  "linear-delegation-help": "When you assign an issue to Arakun in Linear, a session starts in the project you map. Turning this on sends your Linear key for {workspace} to Arakun, to prove the Linear user is you. It is not stored there. A project on one of your servers runs there, and that server keeps the key to read its issues.",
+  "@linear-delegation-help": {
+    "description": "Linear tab › Start from Linear: under the switch while it is off. {workspace} is the Linear workspace's name."
+  },
+  "linear-delegation-talk": "Reply in the issue to send its session a message. It waits for the current turn, unless it starts with ! (or /interrupt): then the turn stops and the session works on your message at once. Stop in Linear ends the session's work.",
+  "@linear-delegation-talk": {
+    "description": "Linear tab › Start from Linear: under the switch while it is on. Keep ! and /interrupt: they are what you type. \"Stop\" is Linear's button."
+  },
+  "linear-delegation-connect-text": "{workspace} is not connected to Arakun yet. Connecting sends your Linear key for {workspace} to Arakun, to prove the Linear user is you. It is not stored there.",
+  "@linear-delegation-connect-text": {
+    "description": "Linear tab › Start from Linear: asks before the workspace's key is sent. {workspace} is the Linear workspace's name."
+  },
+  "linear-delegation-connect": "Connect {workspace}",
+  "@linear-delegation-connect": {
+    "description": "Linear tab › Start from Linear: the button that sends the workspace's key. {workspace} is the Linear workspace's name."
+  },
+  "linear-delegation-sync-idle": "Up to date.",
+  "@linear-delegation-sync-idle": {
+    "description": "Linear tab › Start from Linear: the sync line when Arakun has the latest settings."
+  },
+  "linear-delegation-sync-sending": "Sending…",
+  "@linear-delegation-sync-sending": {
+    "description": "Linear tab › Start from Linear: the sync line while the settings go to Arakun."
+  },
+  "linear-delegation-sync-failed": "Couldn't update Arakun. It is tried again when this computer reconnects or you change something here.",
+  "@linear-delegation-sync-failed": {
+    "description": "Linear tab › Start from Linear: the sync line when sending the settings failed."
+  },
+  "linear-delegation-sync-limited": "Too many requests. It is tried again when this computer reconnects or you change something here.",
+  "@linear-delegation-sync-limited": {
+    "description": "Linear tab › Start from Linear: the sync line when Arakun's service asked to slow down."
+  },
+  "linear-delegation-sync-needs-github": "Linear delegation needs a GitHub account linked to your Arakun account. Link one, then change something here to try again.",
+  "@linear-delegation-sync-needs-github": {
+    "description": "Linear tab › Start from Linear: the sync line when the Arakun account has no GitHub account linked."
+  },
+  "linear-delegation-link-github": "Link GitHub",
+  "@linear-delegation-link-github": {
+    "description": "Linear tab › Start from Linear: the button under the sync line that links a GitHub account to the Arakun account."
+  },
+  "linear-delegation-mappings": "Mappings",
+  "@linear-delegation-mappings": {
+    "description": "Linear tab › Start from Linear: the heading over the list of Linear teams and projects mapped to projects here."
+  },
+  "linear-delegation-mappings-empty": "No mappings yet. Map a Linear team or project to a project on this computer.",
+  "@linear-delegation-mappings-empty": {
+    "description": "Linear tab › Start from Linear › Mappings: shown when there are none."
+  },
+  "linear-delegation-add-mapping": "Add a mapping",
+  "@linear-delegation-add-mapping": {
+    "description": "Linear tab › Start from Linear › Mappings: the button that opens the add menu."
+  },
+  "linear-delegation-kind-team": "Team",
+  "@linear-delegation-kind-team": {
+    "description": "Linear tab › Start from Linear › Mappings: the kind of a mapped Linear team, before its name, also in the add menu."
+  },
+  "linear-delegation-kind-project": "Project",
+  "@linear-delegation-kind-project": {
+    "description": "Linear tab › Start from Linear › Mappings: the kind of a mapped Linear project, before its name, also in the add menu."
+  },
+  "linear-delegation-project-offline": "This project is not in Arakun now. Its server may not be connected.",
+  "@linear-delegation-project-offline": {
+    "description": "Linear tab › Start from Linear › Mappings: under a row whose project, on a server, is not in the list."
+  },
+  "linear-delegation-project-gone": "This project is no longer in Arakun.",
+  "@linear-delegation-project-gone": {
+    "description": "Linear tab › Start from Linear › Mappings: under a row whose project was removed from Arakun."
+  },
+  "linear-delegation-remove": "Remove",
+  "@linear-delegation-remove": {
+    "description": "Linear tab › Start from Linear › Mappings: the button on a row that removes the mapping."
+  },
+  "linear-delegation-remove-name": "{kind, select, team {Remove team {name}} other {Remove project {name}}}",
+  "@linear-delegation-remove-name": {
+    "description": "Linear tab › Start from Linear › Mappings: the screen reader name of a row's Remove button. {kind} says whether it is a Linear team or project; {name} is its name in Linear."
+  },
+  "linear-delegation-pull-requests": "Pull requests",
+  "@linear-delegation-pull-requests": {
+    "description": "Linear tab › Start from Linear: the heading over the pull request setting."
+  },
+  "linear-delegation-attribute": "Mark pull requests as written by the agent",
+  "@linear-delegation-attribute": {
+    "description": "Linear tab › Start from Linear › Pull requests: the switch and its label."
+  },
+  "linear-delegation-attribute-text": "A session's pull request is opened with your GitHub account. This adds a hidden note to its description, so Linear Reviews shows which agent and model wrote it. GitHub does not show the note.",
+  "@linear-delegation-attribute-text": {
+    "description": "Linear tab › Start from Linear › Pull requests: the text under the switch. \"Linear Reviews\" is a Linear feature's name."
+  },
+  "linear-delegation-slots": "Sessions at once",
+  "@linear-delegation-slots": {
+    "description": "Linear tab › Start from Linear: the heading over how many sessions from Linear run at once on each machine."
+  },
+  "linear-delegation-slots-text": "How many sessions from Linear work at once on each machine. More wait their turn. A session waiting on your answer, or on work it left running, does not count.",
+  "@linear-delegation-slots-text": {
+    "description": "Linear tab › Start from Linear › Sessions at once: the text under the heading."
+  },
+  "linear-delegation-this-computer": "This computer",
+  "@linear-delegation-this-computer": {
+    "description": "Linear tab › Start from Linear › Sessions at once: the row of this computer, before the servers' rows."
+  },
+  "linear-delegation-slots-fewer": "Fewer sessions on {machine}",
+  "@linear-delegation-slots-fewer": {
+    "description": "Linear tab › Start from Linear › Sessions at once: the screen reader name of the minus button. {machine} is \"This computer\" or a server's name."
+  },
+  "linear-delegation-slots-more": "More sessions on {machine}",
+  "@linear-delegation-slots-more": {
+    "description": "Linear tab › Start from Linear › Sessions at once: the screen reader name of the plus button. {machine} is \"This computer\" or a server's name."
+  },
+  "linear-delegation-sign-in-first": "Sign in to Arakun first.",
+  "@linear-delegation-sign-in-first": {
+    "description": "Linear tab › Start from Linear: shown when the user is not signed in to an Arakun account."
+  },
+  "linear-delegation-sign-in": "Sign in",
+  "@linear-delegation-sign-in": {
+    "description": "Linear tab › Start from Linear: the button beside \"Sign in to Arakun first.\""
+  },
+  "linear-delegation-relay-off": "Turn on \"Reach this computer from anywhere\" in the Phone tab. Linear reaches this computer through it.",
+  "@linear-delegation-relay-off": {
+    "description": "Linear tab › Start from Linear: shown when the relay is off. \"Reach this computer from anywhere\" names the switch in the Phone tab; use its translation."
+  },
+  "linear-delegation-open-phone": "Open the Phone tab",
+  "@linear-delegation-open-phone": {
+    "description": "Linear tab › Start from Linear: the button beside the relay note."
+  },
+  "linear-delegation-not-installed": "Arakun is not installed in {workspace} yet. A Linear admin can install it.",
+  "@linear-delegation-not-installed": {
+    "description": "Linear tab › Start from Linear: shown when the Arakun app is not in the Linear workspace. {workspace} is the workspace's name."
+  },
+  "linear-delegation-install": "Open the install page",
+  "@linear-delegation-install": {
+    "description": "Linear tab › Start from Linear: the button beside the not installed note."
+  },
+  "linear-delegation-add-target": "Linear team or project",
+  "@linear-delegation-add-target": {
+    "description": "Linear tab › Start from Linear › add menu: the heading over the Linear teams and projects to map."
+  },
+  "linear-delegation-retry": "Try again",
+  "@linear-delegation-retry": {
+    "description": "Linear tab › Start from Linear › add menu: the button under an error that reads the teams and projects again."
+  },
+  "linear-delegation-reading-places": "Reading teams and projects…",
+  "@linear-delegation-reading-places": {
+    "description": "Linear tab › Start from Linear › add menu: shown while the teams and projects load."
+  },
+  "linear-delegation-all-mapped": "Every team and project is mapped already.",
+  "@linear-delegation-all-mapped": {
+    "description": "Linear tab › Start from Linear › add menu: shown when nothing is left to map."
+  },
+  "linear-delegation-add-project-heading": "Project",
+  "@linear-delegation-add-project-heading": {
+    "description": "Linear tab › Start from Linear › add menu: the heading over the projects in Arakun, the second step."
+  },
+  "linear-delegation-no-projects": "Add a project to Arakun first.",
+  "@linear-delegation-no-projects": {
+    "description": "Linear tab › Start from Linear › add menu: shown when Arakun has no projects."
   },
   "naming-failed": "Could not name the branch",
   "@naming-failed": {

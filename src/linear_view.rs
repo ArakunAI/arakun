@@ -30,6 +30,7 @@ use crate::linear::issues::{Assigned, Detail};
 use crate::linear::places::Places;
 use crate::linear::{self, ApiError, Session};
 use crate::loadable::Loadable;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Type, icon};
 
@@ -167,18 +168,14 @@ fn may_read(now: u64, read_at: Option<u64>, asked_at: u64, manual: bool, until: 
 /// A failed read, as the tab says it at unix second `now`.
 fn error_line(e: &ApiError, now: u64) -> String {
     match e {
-        ApiError::SignedOut => {
-            "This Linear sign-in no longer works. Sign in again under Accounts.".into()
-        }
+        ApiError::SignedOut => t!("linear-view-signed-out").to_string(),
         ApiError::Limited { until } => {
             // Nothing reads until `until`, so the line must say how long
             // that is: Linear's wait can last an hour.
-            let wait = match until.saturating_sub(now) {
-                0..60 => "a moment".to_string(),
-                60 => "1 minute".to_string(),
-                s => format!("{} minutes", s.div_ceil(60)),
-            };
-            format!("Linear's request limit is reached. Try again in {wait}.")
+            match until.saturating_sub(now) {
+                0..60 => t!("linear-view-limit-moment").to_string(),
+                s => t!("linear-view-limit-minutes", count = s.div_ceil(60)).to_string(),
+            }
         }
         ApiError::Failed(m) => m.clone(),
     }
@@ -248,7 +245,7 @@ impl LinearView {
                 _ => {}
             },
         );
-        let search = cx.new(|cx| TextInput::new("Search by id, title or team", cx));
+        let search = cx.new(|cx| TextInput::new(t!("linear-view-search"), cx));
         let search_sub = cx.subscribe_in(
             &search,
             window,
@@ -517,48 +514,51 @@ impl LinearView {
     fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let now = crate::model::unix_now();
         let subtitle: AnyElement = match self.session() {
-            Some(s) => ui::labelled(div().id("lin-switch"), Role::Button, "Switch workspace")
-                .flex()
-                .items_center()
-                .gap(crate::ui::sp(6.))
-                .px(crate::ui::sp(6.))
-                .ml(px(-6.))
-                .h(px(ui::BUTTON_H))
-                .rounded(crate::ui::rad(ui::RADIUS))
-                .cursor_pointer()
-                .hover(|d| d.bg(theme::fill_hover()))
-                .child(ui::text(
-                    Type::Body,
-                    theme::text_muted(),
-                    format!("{} · ", crate::redact::value(&s.email)),
-                ))
-                .child(ui::text(
-                    Type::Body,
-                    theme::text(),
-                    crate::redact::value(&s.workspace),
-                ))
-                .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
-                .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
-                    this.adding = None;
-                    this.menu = if this.menu.is_some() {
-                        None
-                    } else {
-                        Some(ev.position() + gpui::point(px(-8.), px(14.)))
-                    };
-                    cx.notify();
-                }))
+            Some(s) => ui::labelled(
+                div().id("lin-switch"),
+                Role::Button,
+                t!("linear-view-switch-workspace"),
+            )
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .px(crate::ui::sp(6.))
+            .ml(px(-6.))
+            .h(px(ui::BUTTON_H))
+            .rounded(crate::ui::rad(ui::RADIUS))
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::fill_hover()))
+            .child(ui::text(
+                Type::Body,
+                theme::text_muted(),
+                format!("{} · ", crate::redact::value(&s.email)),
+            ))
+            .child(ui::text(
+                Type::Body,
+                theme::text(),
+                crate::redact::value(&s.workspace),
+            ))
+            .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
+            .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
+                this.adding = None;
+                this.menu = if this.menu.is_some() {
+                    None
+                } else {
+                    Some(ev.position() + gpui::point(px(-8.), px(14.)))
+                };
+                cx.notify();
+            }))
+            .into_any_element(),
+            None => ui::text(Type::Body, theme::text_subtle(), t!("linear-view-subtitle"))
                 .into_any_element(),
-            None => {
-                ui::text(Type::Body, theme::text_subtle(), "Your Linear issues").into_any_element()
-            }
         };
         let accounts = ui::button_with(
             "lin-accounts",
             Some("user"),
             if self.page() == Page::Accounts {
-                "Back to the issues"
+                t!("linear-view-back")
             } else {
-                "Accounts"
+                t!("linear-view-accounts")
             },
             ButtonKind::Outline,
             true,
@@ -577,9 +577,9 @@ impl LinearView {
             "lin-delegation",
             Some("flash"),
             if self.page() == Page::Delegation {
-                "Back to the issues"
+                t!("linear-view-back")
             } else {
-                "Start from Linear"
+                t!("linear-view-delegation")
             },
             ButtonKind::Outline,
             true,
@@ -598,7 +598,7 @@ impl LinearView {
         let updated = self
             .read_at
             .filter(|_| self.session().is_some())
-            .map(|t| crate::memory::ago(t, now));
+            .map(|t| crate::memory_view::ago(t, now));
         let refresh = ui::refresh_control(
             "lin-refresh",
             self.assigned.loading(),
@@ -651,17 +651,22 @@ impl LinearView {
             .on_click(cx.listener(move |this, _, _, cx| this.switch(id.clone(), cx)))
         });
         ui::menu_panel("lin-menu", 320.)
-            .child(ui::menu_heading("Workspace"))
+            .child(ui::menu_heading(&t!("linear-view-menu-workspace")))
             .children(rows)
             .child(ui::menu_divider())
             .child(
-                ui::menu_item("lin-menu-accounts", "user", "Accounts…", false, true).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.menu = None;
-                        this.page = Page::Accounts;
-                        cx.notify();
-                    }),
-                ),
+                ui::menu_item(
+                    "lin-menu-accounts",
+                    "user",
+                    t!("linear-view-menu-accounts"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.menu = None;
+                    this.page = Page::Accounts;
+                    cx.notify();
+                })),
             )
             .into_any_element()
     }

@@ -38,6 +38,7 @@ use crate::github::pr::{self, Draft, FileDiff, ItemKind, ItemRef, MergeMethod, V
 use crate::github::queue::{Details, Entry};
 use crate::github::{GitHub, Problem};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, Type, Typography as _};
 
@@ -96,9 +97,9 @@ gpui::actions!(arakun, [SignInToGitHub]);
 pub fn gh_fix(id: impl Into<gpui::ElementId>, text: &str) -> Option<AnyElement> {
     use gpui::StatefulInteractiveElement as _;
     let (icon_name, label) = if text == crate::github::NO_GH {
-        ("link-square02", "Get the GitHub CLI")
+        ("link-square02", t!("github-get-cli"))
     } else if text == crate::github::SIGNED_OUT {
-        ("github", "Sign in to GitHub")
+        ("github", t!("github-fix-sign-in"))
     } else {
         return None;
     };
@@ -260,21 +261,7 @@ fn same_item(a: Option<&ItemRef>, b: Option<&ItemRef>) -> bool {
 
 /// The note for a comment held back while the write `what` runs.
 fn busy_note(what: &str) -> String {
-    let what = match what {
-        "comment" => "the last comment",
-        "post-draft" => "the draft review",
-        "request-changes" => "the change request",
-        "approve" => "the approval",
-        "merge" => "the merge",
-        "reopen" => "the reopen",
-        "close" => "the close",
-        "rerun" => "the re-run",
-        "reply" => "the reply",
-        "resolve" => "the thread's change",
-        "line-review" => "the review comments",
-        other => other,
-    };
-    format!("Still sending {what}: this comment wasn't sent yet. Press Enter again once it's done.")
+    t!("github-busy-note", what = what).to_string()
 }
 
 /// What the last action did, shown in the card.
@@ -344,7 +331,7 @@ pub struct GitHubView {
     /// Where the focus menu (which owners and repositories show) is open.
     focus_at: Option<Point<Pixels>>,
     watch_input: Entity<TextInput>,
-    watch_note: Option<&'static str>,
+    watch_note: Option<gpui::SharedString>,
     /// The threads "Mark all read" would mark when it was first clicked.
     /// It asks once more before marking, since GitHub cannot undo it; a list
     /// that changed in between asks again.
@@ -494,11 +481,11 @@ const NEWLINE: &str = "⏎";
 
 impl GitHubView {
     pub fn new(github: Entity<GitHub>, pilot: Entity<Pilot>, cx: &mut Context<Self>) -> Self {
-        let watch_input = cx.new(|cx| TextInput::new("organization or owner/repo", cx));
-        let comment = cx.new(|cx| TextInput::new("Comment (Enter sends), or / for actions", cx));
-        let body_input = cx.new(|cx| TextInput::new("Say why (optional)", cx));
-        let pilot_input = cx.new(|cx| TextInput::new("Your answer for the agent", cx));
-        let thread_input = cx.new(|cx| TextInput::new("Reply to the thread", cx));
+        let watch_input = cx.new(|cx| TextInput::new(t!("github-watch-placeholder"), cx));
+        let comment = cx.new(|cx| TextInput::new(t!("github-comment-placeholder"), cx));
+        let body_input = cx.new(|cx| TextInput::new(t!("github-say-why"), cx));
+        let pilot_input = cx.new(|cx| TextInput::new(t!("github-pilot-answer-placeholder"), cx));
+        let thread_input = cx.new(|cx| TextInput::new(t!("github-reply-placeholder"), cx));
         let subs = vec![
             cx.subscribe(&thread_input, |this, _, ev: &InputEvent, cx| match ev {
                 InputEvent::Submit | InputEvent::SubmitAlt => this.submit_writing(cx),
@@ -962,7 +949,7 @@ impl GitHubView {
             return;
         }
         if crate::github::watch_entry(&text).is_none() {
-            self.watch_note = Some("Type an organization (arakunhq) or a repository (owner/repo).");
+            self.watch_note = Some(t!("github-watch-invalid"));
         } else {
             // Already on the list counts as added: the box clears either way.
             self.github.update(cx, |g, cx| g.add_watch(&text, cx));
@@ -1047,7 +1034,7 @@ impl GitHubView {
         };
         let title = self.title(cx);
         let prompt = pr::review_prompt(&item, &title);
-        let title = format!("Review: {title}");
+        let title = t!("github-session-review", title = title.as_str()).to_string();
         if let Some(on) = self.target(&item, cx) {
             self.ask(title, prompt, Some(on), cx);
             return;
@@ -1073,7 +1060,7 @@ impl GitHubView {
         };
         let title = self.title(cx);
         self.ask(
-            format!("Issue: {title}"),
+            t!("github-session-issue", title = title.as_str()).to_string(),
             pr::issue_prompt(&item, &title),
             None,
             cx,
@@ -1094,7 +1081,12 @@ impl GitHubView {
             _ => return,
         };
         let on = self.target(&item, cx);
-        self.ask(format!("Conflicts: {title}"), prompt, on, cx);
+        self.ask(
+            t!("github-session-conflicts", title = title.as_str()).to_string(),
+            prompt,
+            on,
+            cx,
+        );
     }
 
     /// "Address comments with agent": the open review threads, fixed or
@@ -1115,7 +1107,12 @@ impl GitHubView {
             _ => return,
         };
         let on = self.target(&item, cx);
-        self.ask(format!("Comments: {title}"), prompt, on, cx);
+        self.ask(
+            t!("github-session-comments", title = title.as_str()).to_string(),
+            prompt,
+            on,
+            cx,
+        );
     }
 
     fn catch_up(&mut self, cx: &mut Context<Self>) {
@@ -1138,14 +1135,19 @@ impl GitHubView {
             // An issue has no reviews: what it says so far is the catch-up.
             _ => pr::summarize_prompt(&item, &title),
         };
-        self.ask(format!("Catch up: {title}"), prompt, None, cx);
+        self.ask(
+            t!("github-session-catch-up", title = title.as_str()).to_string(),
+            prompt,
+            None,
+            cx,
+        );
     }
 
     fn summarize(&mut self, cx: &mut Context<Self>) {
         let Some(item) = self.item() else { return };
         let title = self.title(cx);
         self.ask(
-            format!("Summary: {title}"),
+            t!("github-session-summary", title = title.as_str()).to_string(),
             pr::summarize_prompt(&item, &title),
             None,
             cx,
@@ -1208,11 +1210,7 @@ impl GitHubView {
                         this.note = Some(Note {
                             ok: false,
                             quiet: true,
-                            text: about(
-                                here,
-                                &item,
-                                "Read-only in the test Arakun: nothing was sent.".into(),
-                            ),
+                            text: about(here, &item, t!("github-read-only").to_string()),
                         });
                     }
                     Err(p) => {
@@ -1257,24 +1255,20 @@ impl GitHubView {
                 return;
             }
             CommentSend::NoItem => {
-                return hold(
-                    self,
-                    "Pick a pull request or issue to comment on.".into(),
-                    cx,
-                );
+                return hold(self, t!("github-comment-no-item").to_string(), cx);
             }
             CommentSend::Empty => {
-                return hold(self, "Write a comment first.".into(), cx);
+                return hold(self, t!("github-comment-empty").to_string(), cx);
             }
             CommentSend::Busy(what) => return hold(self, busy_note(what), cx),
-            CommentSend::Sending => return hold(self, "Sending this comment…".into(), cx),
+            CommentSend::Sending => {
+                return hold(self, t!("github-comment-sending").to_string(), cx);
+            }
             // Text typed for another item is never sent to this one.
             CommentSend::Elsewhere(other) => {
                 self.switch_comment(cx);
-                let text = format!(
-                    "Not sent: that text was written for {}. It's kept there as a draft.",
-                    other.label()
-                );
+                let text =
+                    t!("github-comment-elsewhere", item = other.label().to_string()).to_string();
                 return hold(self, text, cx);
             }
         }
@@ -1285,7 +1279,7 @@ impl GitHubView {
         let on = self.item();
         self.write(
             "comment",
-            "Comment posted.".into(),
+            t!("github-comment-posted").to_string(),
             move |item| pr::comment(item, &body).map(|_| ()),
             // The input stays usable while gh works: keep anything typed since,
             // or meant for another item.
@@ -1338,7 +1332,8 @@ impl GitHubView {
                 self.note = Some(Note {
                     ok: false,
                     quiet: true,
-                    text: format!("Not sent: “{text}” is not an action. Actions here: {list}"),
+                    text: t!("github-command-unknown", text = text.as_str(), list = list)
+                        .to_string(),
                 });
                 cx.notify();
                 return;
@@ -1359,8 +1354,8 @@ impl GitHubView {
         // A card sets its own after this.
         self.pilot_act = None;
         let placeholder = match c {
-            Confirm::RequestChanges => "What should change (required)",
-            _ => "Say why (optional)",
+            Confirm::RequestChanges => t!("github-what-should-change"),
+            _ => t!("github-say-why"),
         };
         self.body_input = cx.new(|cx| TextInput::new(placeholder, cx));
         self.resubscribe_body(cx);
@@ -1444,15 +1439,13 @@ impl GitHubView {
                 // clicks weren't seen, so they aren't approved.
                 if head != self.head(cx) {
                     self.confirm = None;
-                    self.note = Some(Note::failed(
-                        "New commits arrived after you asked to approve. Look at them, then approve again.",
-                    ));
+                    self.note = Some(Note::failed(t!("github-approve-moved")));
                     cx.notify();
                     return;
                 }
                 self.write(
                     "approve",
-                    "Approved.".into(),
+                    t!("github-approved").to_string(),
                     move |i| pr::review(i, Verdict::Approve, &body, &head),
                     clear,
                     cx,
@@ -1460,13 +1453,13 @@ impl GitHubView {
             }
             Confirm::RequestChanges => {
                 if body.trim().is_empty() {
-                    self.note = Some(Note::failed("Say what should change first."));
+                    self.note = Some(Note::failed(t!("github-say-what-first")));
                     cx.notify();
                     return;
                 }
                 self.write(
                     "request-changes",
-                    "Changes requested.".into(),
+                    t!("github-changes-requested").to_string(),
                     move |i| pr::review(i, Verdict::RequestChanges, &body, ""),
                     clear,
                     cx,
@@ -1478,17 +1471,32 @@ impl GitHubView {
                 // user hasn't seen them, so this merge would fail anyway.
                 if head != self.head(cx) {
                     self.confirm = None;
-                    self.note = Some(Note::failed(
-                        "New commits arrived after you asked to merge. Look at them, then merge again.",
-                    ));
+                    self.note = Some(Note::failed(t!("github-merge-moved")));
                     cx.notify();
                     return;
                 }
-                let done = format!("{} into {base}.", merged_label(m));
+                let done = t!(
+                    "github-merged-into",
+                    how = method_id(m),
+                    base = base.as_str()
+                )
+                .to_string();
                 self.write("merge", done, move |i| pr::merge(i, m, &head), clear, cx)
             }
-            Confirm::Close => self.write("close", "Closed.".into(), pr::close, clear, cx),
-            Confirm::Reopen => self.write("reopen", "Opened again.".into(), pr::reopen, clear, cx),
+            Confirm::Close => self.write(
+                "close",
+                t!("github-closed").to_string(),
+                pr::close,
+                clear,
+                cx,
+            ),
+            Confirm::Reopen => self.write(
+                "reopen",
+                t!("github-reopened").to_string(),
+                pr::reopen,
+                clear,
+                cx,
+            ),
             Confirm::PostDraft => self.post_draft(cx),
         }
     }
@@ -1509,25 +1517,19 @@ impl GitHubView {
         };
         if self.confirm_draft.as_ref() != Some(&draft) {
             self.confirm = None;
-            self.note = Some(Note::failed(
-                "The draft changed after you asked to post it. Read it again first.",
-            ));
+            self.note = Some(Note::failed(t!("github-draft-changed")));
             cx.notify();
             return;
         }
         let Some(verdict) = self.draft_posts_as(cx) else {
             return;
         };
-        let done = match verdict {
-            Verdict::Approve => "Approval posted.",
-            Verdict::RequestChanges => "Change request posted.",
-            Verdict::Comment => "Review posted.",
-        };
+        let done = t!("github-draft-posted", verdict = verdict_id(verdict));
         let posted = draft.clone();
         let on = self.item();
         self.write(
             "post-draft",
-            done.into(),
+            done.to_string(),
             move |i| pr::post_draft(i, &posted, verdict),
             move |this, _| {
                 if this.item() == on {
@@ -1547,7 +1549,7 @@ impl GitHubView {
     fn edit_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(draft) = &self.draft else { return };
         let text = draft.body.trim_end().replace('\n', NEWLINE);
-        self.body_input = cx.new(|cx| TextInput::new("The review", cx));
+        self.body_input = cx.new(|cx| TextInput::new(t!("github-draft-placeholder"), cx));
         self.body_input.update(cx, |i, cx| i.set_text(text, cx));
         self.resubscribe_body(cx);
         self.editing_draft = true;
@@ -1562,7 +1564,10 @@ impl GitHubView {
             d.body = body;
             if let Err(e) = pr::save_draft(d) {
                 // Stay in the editor: the next read would replace the text.
-                self.note = Some(Note::failed(format!("Could not save the draft: {e}")));
+                self.note = Some(Note::failed(t!(
+                    "github-draft-save-failed",
+                    error = e.to_string()
+                )));
                 cx.notify();
                 return;
             }
@@ -1578,7 +1583,10 @@ impl GitHubView {
         if let Some(d) = self.draft.take()
             && let Err(e) = pr::delete_draft(&d.item())
         {
-            self.note = Some(Note::failed(format!("Could not delete the draft: {e}")));
+            self.note = Some(Note::failed(t!(
+                "github-draft-delete-failed",
+                error = e.to_string()
+            )));
         }
         self.editing_draft = false;
         cx.notify();
@@ -2656,11 +2664,21 @@ fn body_style() -> MdStyle {
     }
 }
 
-fn merged_label(m: MergeMethod) -> &'static str {
+/// A merge method as a select case in the messages.
+fn method_id(m: MergeMethod) -> &'static str {
     match m {
-        MergeMethod::Squash => "Squashed and merged",
-        MergeMethod::Merge => "Merged",
-        MergeMethod::Rebase => "Rebased and merged",
+        MergeMethod::Squash => "squash",
+        MergeMethod::Merge => "merge",
+        MergeMethod::Rebase => "rebase",
+    }
+}
+
+/// A verdict as a select case in the messages.
+fn verdict_id(v: Verdict) -> &'static str {
+    match v {
+        Verdict::Approve => "approve",
+        Verdict::RequestChanges => "changes",
+        Verdict::Comment => "comment",
     }
 }
 
@@ -2668,44 +2686,55 @@ fn merged_label(m: MergeMethod) -> &'static str {
 /// An old draft says it is old, and an old approval only goes out as a comment.
 fn draft_question(draft: &Draft, stale: bool, posts_as: Verdict) -> (String, String) {
     let who = if draft.author.is_empty() {
-        "the agent"
+        t!("github-draft-the-agent").to_string()
     } else {
-        draft.author.as_str()
+        draft.author.clone()
     };
-    let sha = pr::short_sha(&draft.head_sha);
-    let word = timeline::verdict_word(posts_as);
+    let sha = pr::short_sha(&draft.head_sha).to_string();
+    let verdict = verdict_id(posts_as);
     if draft.verdict == Verdict::Approve && posts_as != Verdict::Approve {
-        let when = if sha.is_empty() {
-            "doesn't say which commit it approves".to_string()
+        let question = if sha.is_empty() {
+            t!("github-draft-old-approval-no-sha", who = who.as_str())
         } else {
-            format!("approves {sha}, and new commits came since")
+            t!(
+                "github-draft-old-approval",
+                who = who.as_str(),
+                sha = sha.as_str()
+            )
         };
         return (
-            format!("{who}'s draft {when}. Post it as a comment instead?"),
-            "Post as comment".into(),
+            question.to_string(),
+            t!("github-draft-post-as-comment").to_string(),
         );
     }
     if stale {
         return (
-            format!(
-                "{who}'s draft is for {sha}, and new commits came since. Post it as a {word} anyway?"
-            ),
-            "Post anyway".into(),
+            t!(
+                "github-draft-stale",
+                who = who.as_str(),
+                sha = sha.as_str(),
+                verdict = verdict
+            )
+            .to_string(),
+            t!("github-draft-post-anyway").to_string(),
         );
     }
     let what = match posts_as {
-        Verdict::Approve => format!("Approve {sha} with {who}'s draft?"),
-        _ => format!("Post {who}'s draft as a {word}?"),
+        Verdict::Approve => t!(
+            "github-draft-approve",
+            who = who.as_str(),
+            sha = sha.as_str()
+        ),
+        _ => t!("github-draft-post", who = who.as_str(), verdict = verdict),
     };
-    (what, format!("Post as {word}"))
+    (
+        what.to_string(),
+        t!("github-draft-post-as", verdict = verdict).to_string(),
+    )
 }
 
-fn merge_label(m: MergeMethod) -> &'static str {
-    match m {
-        MergeMethod::Squash => "Squash and merge",
-        MergeMethod::Merge => "Merge",
-        MergeMethod::Rebase => "Rebase and merge",
-    }
+fn merge_label(m: MergeMethod) -> gpui::SharedString {
+    t!("github-merge-method", how = method_id(m))
 }
 
 /// A short time since `t` (unix seconds): `1h 10m`.
@@ -2783,14 +2812,9 @@ impl Render for GitHubView {
             .child(measure);
         if crate::github::GitHub::disabled() && !self.floating {
             return root.child(
-                ui::empty_state(
-                    "github",
-                    "GitHub is turned off",
-                    "ARAKUN_GITHUB=off is set.",
-                    None,
-                )
-                .flex_1()
-                .justify_center(),
+                ui::empty_state("github", &t!("github-off"), &t!("github-off-body"), None)
+                    .flex_1()
+                    .justify_center(),
             );
         }
         // Over another window only the sheet shows; in the tab, the list.
