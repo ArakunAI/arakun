@@ -62,7 +62,7 @@ toml = "1.1"
 # Web Push to the phones (src/phone/push.rs): VAPID signing, ECDH and
 # aes128gcm with the ring rustls already pulls in
 ring.workspace = true
-fluent-bundle = "0.16"
+intl_pluralrules = "7"
 unic-langid = "0.9"
 sys-locale = "0.3"
 

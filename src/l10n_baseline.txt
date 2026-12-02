@@ -1,6 +1,6 @@
 # Interface text still written inline instead of through t!, per file
 # (see src/l10n_lint.rs). Only ever lower these: move the text to
-# locales/en/*.ftl instead.
+# locales/en.arb instead.
 core/src/account.rs 19
 core/src/agent/acp.rs 10
 core/src/agent/anthropic.rs 4
