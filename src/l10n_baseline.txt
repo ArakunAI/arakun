@@ -218,7 +218,7 @@ src/github_view/queue.rs 8
 src/github_view/sheet.rs 39
 src/github_view/threads.rs 20
 src/github_view/timeline.rs 23
-src/headless.rs 45
+src/headless.rs 44
 src/headless/policy.rs 213
 src/http.rs 1
 src/island_host.rs 6
