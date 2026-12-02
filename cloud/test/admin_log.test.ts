@@ -297,4 +297,9 @@ describe("the staff webhook", () => {
     );
     expect(staffMessage(op, "widget.unpull", null, null, { id: "https://evil", version: null, reason: null })).toBe("**octocat** put the widget ? back");
   });
+
+  it("names an operator signed in with Access without their email address", () => {
+    expect(staffMessage({ id: null, login: "rik.v@arakun.dev" }, "unblock", 7, null, {})).toBe("**rik.v** unblocked account 7");
+    expect(staffMessage({ id: null, login: "a*b<@1>@arakun.dev" }, "unblock", 7, null, {})).toBe("**an operator** unblocked account 7");
+  });
 });

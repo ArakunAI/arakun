@@ -106,12 +106,21 @@ async function notifyStaff(env: Env, webhook: string, op: Operator, action: LogA
   await postToWebhook(webhook, "staff", [staffMessage(op, action, accountId, login, detail)]);
 }
 
+/// An operator signed in with Access is named by their email; the staff
+/// channel gets only the part before the @, and only in plain characters.
+function operatorName(login: string): string {
+  const at = login.indexOf("@");
+  if (at < 0) return login;
+  const local = login.slice(0, at);
+  return /^[A-Za-z0-9._-]{1,64}$/.test(local) ? local : "an operator";
+}
+
 /// What the staff channel reads for one change. Only names in the shapes the
 /// routes accept (GitHub logins, flags, plans, widget IDs) and numbers go in:
 /// never a reason or a notice's text, which are free text and could ping or
 /// link anything, and never an email address.
 export function staffMessage(op: Operator, action: LogAction, accountId: number | null, login: string | null, detail: Detail): string {
-  const who = op.login === null ? "Someone with the admin secret" : `**${op.login}**`;
+  const who = op.login === null ? "Someone with the admin secret" : `**${operatorName(op.login)}**`;
   const account =
     accountId === null
       ? "everyone"
