@@ -443,6 +443,48 @@ function wrangler(acct, dir, args, opts = {}) {
   return execFileSync("npx", ["wrangler", ...args], { cwd: join(CLOUD, dir), env, stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8" });
 }
 
+/// A D1 export creates each table, in name order, right before its rows. A row
+/// whose foreign key names a table made later fails to load with "no such
+/// table" (canvases -> workspaces in arakun-canvas-db). Creating every table
+/// first fixes that: SQLite accepts a foreign key to a table that doesn't exist
+/// yet, and the export defers the key checks to the end.
+export function tablesFirst(sql) {
+  const creates = [];
+  const rest = [];
+  // Where the first table was: the tables go back there, after the opening
+  // PRAGMA lines and inside a transaction if the export has one.
+  let at = -1;
+  let inCreate = false;
+  let atStart = true;
+  let quote = null;
+  for (const line of sql.split("\n")) {
+    // Only at a statement's start: a row's text may hold "CREATE TABLE" too.
+    if (atStart && /^CREATE TABLE /.test(line)) {
+      inCreate = true;
+      if (at < 0) at = rest.length;
+    }
+    (inCreate ? creates : rest).push(line);
+    // A statement ends at a ";" outside quotes; a quoted value may span lines.
+    let ended = false;
+    for (const ch of line) {
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+        ended = false;
+      } else if (ch === ";") {
+        ended = true;
+      } else if (!/\s/.test(ch)) {
+        ended = false;
+      }
+    }
+    atStart = !quote && ended;
+    if (atStart) inCreate = false;
+  }
+  if (at < 0) return sql;
+  return [...rest.slice(0, at), ...creates, ...rest.slice(at)].join("\n");
+}
+
 async function copyD1() {
   const from = account("from");
   const to = account("to");
@@ -458,6 +500,8 @@ async function copyD1() {
     const file = join(STATE_DIR, `${db.name}.sql`);
     console.log(`${db.name}:`);
     wrangler(from, db.dir, ["d1", "export", db.name, "--remote", "--env", "production", "--output", file]);
+    // A dry run exports nothing, so there is no file to reorder.
+    if (!dryRun) await writeFile(file, tablesFirst(await readFile(file, "utf8")));
     // wrangler.migrate.toml has the new database under the same name.
     wrangler(to, db.dir, ["d1", "execute", db.name, "--remote", "--env", "production", "--config", MIGRATE_CONFIG, "--file", file, "--yes"]);
   }
@@ -703,14 +747,17 @@ async function verify() {
   for (const db of d1) {
     console.log(`${db.name}:`);
     const tables = (await d1Query(from, db.id, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")).map((r) => r.name);
-    const sql = tables.map((t) => `SELECT '${t.replaceAll("'", "''")}' AS t, COUNT(*) AS n FROM "${t.replaceAll('"', '""')}"`).join(" UNION ALL ");
-    const [a, b] = await Promise.all([d1Query(from, db.id, sql), d1Query(to, state.d1[db.name], sql).catch((e) => e)]);
+    // One row, a column per table: D1 refuses a UNION ALL of more than a few
+    // SELECTs ("too many terms in compound SELECT").
+    const quote = (t) => `"${t.replaceAll('"', '""')}"`;
+    const sql = `SELECT ${tables.map((t) => `(SELECT COUNT(*) FROM ${quote(t)}) AS ${quote(t)}`).join(", ")}`;
+    const [[a], b] = await Promise.all([d1Query(from, db.id, sql), d1Query(to, state.d1[db.name], sql).catch((e) => e)]);
     if (b instanceof Error) {
       console.log(`  DIFFERENT  ${b.message}`);
       process.exitCode = 1;
       continue;
     }
-    for (const r of a) line(r.t, r.n, b.find((x) => x.t === r.t)?.n);
+    for (const t of tables) line(t, a[t], b[0][t]);
   }
   for (const ns of kv) {
     console.log(`KV ${ns.binding}:`);
