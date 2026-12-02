@@ -12,6 +12,7 @@ use gpui::{
 use crate::github::pilot::{self, Config};
 use crate::github::pilot_setup::{self, Draft};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
@@ -117,7 +118,7 @@ impl PilotDialog {
             admin,
             drop_admin_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             busy: false,
-            error: broken.map(|e| format!("The saved settings can't be used: {e}.").into()),
+            error: broken.map(|e| t!("github-connect-broken", error = e.to_string())),
             confirm_remove: false,
             _subs: subs,
         };
@@ -145,19 +146,19 @@ impl PilotDialog {
     fn hints(&mut self, cx: &mut Context<Self>) {
         let same = self.same_address(cx);
         let token = if same {
-            "Saved. Leave empty to keep it"
+            t!("github-connect-token-saved")
         } else {
-            "The Worker's read token"
+            t!("github-connect-token-hint")
         };
         let had_admin = self.saved.as_ref().is_some_and(|s| s.admin_token.is_some());
         let admin = if self.saved_admin(cx) && self.drop_admin {
-            "Removed when you save"
+            t!("github-connect-admin-dropped")
         } else if self.saved_admin(cx) {
-            "Saved. Leave empty to keep it"
+            t!("github-connect-token-saved")
         } else if had_admin {
-            "Type it again: the saved one stays with the old address"
+            t!("github-connect-admin-retype")
         } else {
-            "Optional: lets Arakun send pilot tasks"
+            t!("github-connect-admin-hint")
         };
         self.token.update(cx, |i, cx| i.set_placeholder(token, cx));
         self.admin.update(cx, |i, cx| i.set_placeholder(admin, cx));
@@ -208,9 +209,9 @@ impl PilotDialog {
             let result = cx
                 .background_spawn(crate::guard::task(async move {
                     pilot_setup::check(&cfg)?;
-                    pilot_setup::save(&cfg)
-                        .map(|_| ())
-                        .map_err(|e| format!("Couldn't save the settings: {e}"))
+                    pilot_setup::save(&cfg).map(|_| ()).map_err(|e| {
+                        t!("github-connect-save-failed", error = e.to_string()).to_string()
+                    })
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -251,7 +252,8 @@ impl PilotDialog {
                     Ok(_) => cx.emit(PilotDialogEvent::Changed),
                     Err(e) => {
                         this.confirm_remove = false;
-                        this.error = Some(format!("Couldn't remove the settings: {e}").into());
+                        this.error =
+                            Some(t!("github-connect-remove-failed", error = e.to_string()));
                         cx.notify();
                     }
                 }
@@ -269,9 +271,9 @@ impl Focusable for PilotDialog {
 
 /// A labeled text box of the form, with a line under it when there is one.
 fn labeled(
-    label: &'static str,
+    label: SharedString,
     input: &Entity<TextInput>,
-    note: Option<&'static str>,
+    note: Option<SharedString>,
 ) -> gpui::Div {
     div()
         .flex()
@@ -293,15 +295,16 @@ impl Render for PilotDialog {
         let free = !self.busy;
         let connected = self.saved.is_some() || self.broken;
         let saved_admin = self.saved_admin(cx);
-        let title = if connected {
-            "arakun-pilot"
+        let title: SharedString = if connected {
+            // l10n: the agent's name.
+            "arakun-pilot".into()
         } else {
-            "Connect arakun-pilot"
+            t!("github-connect-title")
         };
         let sub = if connected {
-            "Your pull request agent. Change its address or tokens, or disconnect it."
+            t!("github-connect-sub-connected")
         } else {
-            "Your pull request agent on Cloudflare. With it, the GitHub tab shows its board and its cards."
+            t!("github-connect-sub")
         };
         let path = pilot::config_file();
         let close = cx.listener(|this, _, _, cx| {
@@ -309,10 +312,10 @@ impl Render for PilotDialog {
                 cx.emit(PilotDialogEvent::Dismissed)
             }
         });
-        ui::modal_panel("pilot-connect", 460., title)
+        ui::modal_panel("pilot-connect", 460., title.clone())
             .child(ui::modal_header(
                 title,
-                Some(sub.into()),
+                Some(sub),
                 ui::close_button("pilot-close").on_click(close),
             ))
             .child(
@@ -322,32 +325,34 @@ impl Render for PilotDialog {
                     .gap(ui::sp(14.))
                     .p(ui::sp(16.))
                     .child(labeled(
-                        "Worker address",
+                        t!("github-connect-address"),
                         &self.url,
-                        Some("https://, or http:// on localhost only: the tokens never cross a network unencrypted."),
+                        Some(t!("github-connect-address-note")),
                     ))
-                    .child(labeled("Token", &self.token, None))
+                    .child(labeled(t!("github-connect-token"), &self.token, None))
                     .child(
                         labeled(
-                            "Admin token",
+                            t!("github-connect-admin"),
                             &self.admin,
-                            Some("Only for sending pilot tasks, from the palette or a pull request's sheet."),
+                            Some(t!("github-connect-admin-note")),
                         )
                         // The only way to drop the admin token and keep the rest.
                         // A button, so Tab reaches it and Enter or Space press it.
                         .when(saved_admin, |d| {
                             let label = if self.drop_admin {
-                                "Keep the saved admin token"
+                                t!("github-connect-admin-keep")
                             } else {
-                                "Remove the saved admin token"
+                                t!("github-connect-admin-remove")
                             };
                             d.child(
                                 div().flex().child(
                                     ui::button("pilot-drop-admin", label, ButtonKind::Ghost, free)
                                         .track_focus(&self.drop_admin_focus)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_drop_admin(cx)
-                                        })),
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.toggle_drop_admin(cx)
+                                            }),
+                                        ),
                                 ),
                             )
                         }),
@@ -355,7 +360,7 @@ impl Render for PilotDialog {
                     .child(ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        format!("Saved in {}, readable only by you.", path.display()),
+                        t!("github-connect-saved-in", path = path.display().to_string()),
                     ))
                     .when_some(self.error.clone(), |d, e| {
                         d.child(ui::text(Type::Body, theme::error().into(), e).id("pilot-error"))
@@ -367,33 +372,42 @@ impl Render for PilotDialog {
                             .gap(ui::sp(8.))
                             .when(connected, |d| {
                                 let label = if self.confirm_remove {
-                                    "Disconnect? Click again"
+                                    t!("github-connect-disconnect-confirm")
                                 } else {
-                                    "Disconnect"
+                                    t!("github-connect-disconnect")
                                 };
                                 d.child(
                                     ui::button("pilot-remove", label, ButtonKind::Danger, free)
-                                        .on_click(cx.listener(|this, _, _, cx| this.disconnect(cx))),
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.disconnect(cx)),
+                                        ),
                                 )
                             })
                             .child(div().flex_1())
                             .child(
-                                ui::button("pilot-cancel", "Cancel", ButtonKind::Ghost, free)
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                ui::button(
+                                    "pilot-cancel",
+                                    t!("github-connect-cancel"),
+                                    ButtonKind::Ghost,
+                                    free,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         if !this.busy {
                                             cx.emit(PilotDialogEvent::Dismissed)
                                         }
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
                                 ui::button(
                                     "pilot-save",
                                     if self.busy {
-                                        "Checking…"
+                                        t!("github-connect-checking")
                                     } else if connected {
-                                        "Check and save"
+                                        t!("github-connect-check-save")
                                     } else {
-                                        "Check and connect"
+                                        t!("github-connect-check-connect")
                                     },
                                     ButtonKind::Primary,
                                     free,

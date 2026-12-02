@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::git;
 use crate::model::unix_now;
 use crate::platform::GIT_REMOTE;
+use crate::t;
 
 const POLL_ACTIVE: Duration = Duration::from_secs(60);
 const POLL_RUNNING: Duration = Duration::from_secs(15);
@@ -145,15 +146,17 @@ impl Run {
         self.attempt > 1 && self.state() == State::Passed
     }
 
-    pub fn trigger(&self) -> &str {
+    /// What started the run, for the Runs tab. An event this does not know
+    /// shows as GitHub names it.
+    pub fn trigger(&self) -> SharedString {
         match self.event.as_str() {
-            "push" => "Push",
-            "pull_request" | "pull_request_target" => "Pull request",
-            "release" => "Release",
-            "workflow_dispatch" => "Manual",
-            "schedule" => "Schedule",
-            "merge_group" => "Merge queue",
-            other => other,
+            "push" => t!("ci-trigger-push"),
+            "pull_request" | "pull_request_target" => t!("ci-trigger-pull-request"),
+            "release" => t!("ci-trigger-release"),
+            "workflow_dispatch" => t!("ci-trigger-manual"),
+            "schedule" => t!("ci-trigger-schedule"),
+            "merge_group" => t!("ci-trigger-merge-queue"),
+            other => SharedString::from(other.to_string()),
         }
     }
 }
@@ -869,6 +872,7 @@ fn gh_action(dir: &Path, args: &[&str]) -> Result<()> {
 /// The prompt that hands a failed run to an agent.
 pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> String {
     let mut p = format!(
+        // l10n: a prompt for the agent that fixes the run
         "The GitHub Actions run #{} ({}) failed on branch `{}` at {}.\nRun: {}\n",
         run.number,
         run.workflow_name,
@@ -878,6 +882,7 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
     );
     if let Some(d) = detail {
         if let Some(job) = d.failed_job() {
+            // l10n: a prompt for the agent that fixes the run
             p.push_str(&format!("Failed job: {}", job.name));
             if let Some(step) = job.failed_step() {
                 p.push_str(&format!(", step `{}`", step.title()));
@@ -891,6 +896,7 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
             .take(8)
             .collect();
         if !notes.is_empty() {
+            // l10n: a prompt for the agent that fixes the run
             p.push_str("\nProblems reported:\n");
             for a in notes {
                 if a.in_code() {
@@ -909,6 +915,7 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
             }
         }
         if let Some(f) = &d.failure {
+            // l10n: a prompt for the agent that fixes the run
             p.push_str("\nEnd of the failing step's log:\n```\n");
             for l in &f.lines {
                 p.push_str(&l.text);
@@ -919,12 +926,14 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
     }
     if checkout_branch != run.head_branch {
         p.push_str(&format!(
+            // l10n: a prompt for the agent that fixes the run
             "\nThis checkout is on `{checkout_branch}`, not `{}`; look at that branch's code (`git show {}`) and say so if the fix belongs there.\n",
             run.head_branch,
             run.short_sha()
         ));
     }
     p.push_str(
+        // l10n: a prompt for the agent that fixes the run
         "\nFind the cause and fix it in this checkout. Run the same command locally to confirm it passes, then summarize what changed. Don't push.",
     );
     p
@@ -934,9 +943,11 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
 /// are the files of the session arakun staged for it.
 pub fn ship_prompt(branch: &str, staged: &[String]) -> String {
     let what = if staged.is_empty() {
+        // l10n: a prompt for the agent that fixes the run
         "Commit the fix".to_string()
     } else {
         format!(
+            // l10n: a prompt for the agent that fixes the run
             "I staged the {} you changed ({}). Commit only what is staged (`git commit`, no `-a`; leave other changes alone)",
             if staged.len() == 1 { "file" } else { "files" },
             staged
@@ -947,6 +958,7 @@ pub fn ship_prompt(branch: &str, staged: &[String]) -> String {
         )
     };
     format!(
+        // l10n: a prompt for the agent that fixes the run
         "Looks good. {what} with a short, clear message and push `{branch}` (`git push`). \
          CI will run on it; I'll tell you how it ends."
     )
@@ -955,6 +967,7 @@ pub fn ship_prompt(branch: &str, staged: &[String]) -> String {
 /// Hands a fix's agent the run that still fails after its push.
 pub fn retry_prompt(run: &Run, detail: Option<&Detail>, round: u8, rounds: u8) -> String {
     let mut p = format!(
+        // l10n: a prompt for the agent that fixes the run
         "CI still fails on `{}` after your push (try {round} of {rounds}): run #{} ({}) at {}.\nRun: {}\n",
         run.head_branch,
         run.number,
@@ -970,6 +983,7 @@ pub fn retry_prompt(run: &Run, detail: Option<&Detail>, round: u8, rounds: u8) -
             p.push_str(rest);
         }
         None => p.push_str(&format!(
+            // l10n: a prompt for the agent that fixes the run
             "\nRead the failure with `gh run view {} --log-failed`, find the cause, fix it, and run the same command locally to confirm. Don't push; tell me when it's ready.",
             run.id
         )),
@@ -1642,11 +1656,11 @@ mod tests {
 
     #[test]
     fn a_missing_gh_does_not_read_as_signed_out() {
-        use crate::github::{NO_GH, Problem, SIGNED_OUT};
-        assert_eq!(list_error(Problem::NoGh), ListError::Other(NO_GH.into()));
+        use crate::github::{Problem, no_gh, signed_out};
+        assert_eq!(list_error(Problem::NoGh), ListError::Other(no_gh()));
         assert_eq!(
             list_error(Problem::SignedOut),
-            ListError::Other(SIGNED_OUT.into())
+            ListError::Other(signed_out())
         );
         assert_eq!(
             list_error(Problem::Other("no git remotes found".into())),

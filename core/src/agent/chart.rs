@@ -2016,6 +2016,7 @@ fn paint_flow(
 /// through, kept, exported and shared, and the chat row of its file opens it.
 /// The fenced blocks this module draws are only for a session that may not
 /// write files. It goes into every session, so it stays short.
+// l10n: what the agent is told, in its prompt.
 pub const DRAW_NOTE: &str = "\
 (arakun, the app showing this chat, shows artifacts: one self-contained HTML page each, in the project's `artifacts/` folder, opened from this chat with one click. Make one without being asked whenever a picture, a page or a small tool explains better than prose: every illustration, diagram, chart, dashboard, comparison, report, slide deck or interactive explainer. Plain answers stay text.
 - Start from `arakun artifact example <name>` (`dashboard`, `pipeline`, `architecture`, `report`, `deck`, `hello`); `arakun artifact docs` is the full guide. The kit it loads draws charts, Mermaid flowcharts, documents, slides and 3D scenes: don't draw those by hand.

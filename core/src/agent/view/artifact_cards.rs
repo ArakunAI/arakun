@@ -128,14 +128,14 @@ impl ThreadView {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let kind = if page.new {
-            "New artifact"
+            t!("agent-view-artifact-cards-new")
         } else {
-            "Changed artifact"
+            t!("agent-view-artifact-cards-changed")
         };
         let name = title.clone().unwrap_or_else(|| file.clone());
         let id = SharedString::from(format!("artifact-{turn}-{k}"));
         let path = page.path;
-        crate::ui::article(div().id(id), kind, name.clone())
+        crate::ui::article(div().id(id), kind.clone(), name.clone())
             .flex()
             .items_center()
             .gap(crate::ui::sp(10.))
@@ -204,7 +204,7 @@ impl ThreadView {
                 crate::ui::labelled(
                     div().id(SharedString::from(format!("artifact-open-{turn}-{k}"))),
                     gpui::Role::Button,
-                    "Open artifact",
+                    t!("agent-view-artifact-cards-open"),
                 )
                 .flex()
                 .flex_none()

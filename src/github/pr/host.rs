@@ -82,6 +82,7 @@ fn gh_config_dir() -> Option<std::path::PathBuf> {
     }
     #[cfg(windows)]
     if let Some(d) = var("AppData") {
+        // l10n: the folder gh keeps its settings in.
         return Some(std::path::PathBuf::from(d).join("GitHub CLI"));
     }
     std::env::home_dir().map(|h| h.join(".config").join("gh"))

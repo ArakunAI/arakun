@@ -38,6 +38,7 @@ use super::{AgentKind, launch};
 use crate::highlight::LineSpans;
 use crate::input::{InputEvent, TextInput};
 use crate::mascot::{Mascot, Mood};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
@@ -110,10 +111,7 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
     let agents = running.iter().filter(|t| t.is_subagent()).count();
     if agents > 0 {
         return Some((
-            match agents {
-                1 => "waiting on an agent".to_string(),
-                n => format!("waiting on {n} agents"),
-            },
+            t!("agent-view-waiting-agents", count = agents).to_string(),
             None,
         ));
     }
@@ -121,7 +119,7 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
     match cmds.as_slice() {
         [] => None,
         [t] => Some(match tool_rows::wait_limit(t) {
-            Some(tool_rows::Wait::Sleep(_)) => ("waiting on a timer".to_string(), None),
+            Some(tool_rows::Wait::Sleep(_)) => (t!("agent-view-waiting-timer").to_string(), None),
             _ => {
                 let label = tool_rows::tool_label(t, cwd, true, false);
                 // `arakun check` and the like say it all in their action.
@@ -132,12 +130,15 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
                 };
                 let cmd = cmd.as_str();
                 (
-                    "waiting on".to_string(),
+                    t!("agent-view-waiting-command").to_string(),
                     Some(crate::redact::chat_text(cmd).0.into_owned()),
                 )
             }
         }),
-        many => Some((format!("waiting on {} commands", many.len()), None)),
+        many => Some((
+            t!("agent-view-waiting-commands", count = many.len()).to_string(),
+            None,
+        )),
     }
 }
 
@@ -490,9 +491,9 @@ impl Reveal {
             return d;
         }
         let view = self.0.clone();
-        crate::ui::labelled(d, gpui::Role::Button, "Show the secret")
+        crate::ui::labelled(d, gpui::Role::Button, t!("agent-view-show-secret"))
             .cursor_pointer()
-            .tooltip(crate::ui::tip("Show the secret"))
+            .tooltip(crate::ui::tip_text(t!("agent-view-show-secret")))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 let _ = view.update(cx, |this, cx| this.reveal(hidden.clone(), cx));
@@ -1252,7 +1253,7 @@ impl ThreadView {
                 div()
                     .px(crate::ui::sp(6.))
                     .text_color(theme::text_faint())
-                    .child(format!("and {more} more")),
+                    .child(t!("agent-view-notice-more-places", count = more)),
             );
         }
         Some(col.into_any_element())
@@ -1376,7 +1377,7 @@ impl ThreadView {
                     .iter()
                     .map(|&secret| {
                         cx.new(|cx| {
-                            let input = TextInput::new("Or type an answer…", cx);
+                            let input = TextInput::new(t!("agent-view-type-answer"), cx);
                             if secret {
                                 input.secret()
                             } else {
@@ -1540,7 +1541,7 @@ impl ThreadView {
                 match got {
                     Ok(_) => {
                         state.error = None;
-                        state.note = Some("It worked: Arakun can read it.".into());
+                        state.note = Some(t!("agent-view-secret-reference-works"));
                     }
                     Err(e) => state.error = Some(e.into()),
                 }
@@ -2061,8 +2062,8 @@ impl ThreadView {
             let show_work = live || self.folds.contains(&range.start);
             if !live && !work.is_empty() {
                 let label = match elapsed_ms {
-                    Some(ms) => format!("Worked for {}", fmt_elapsed(ms)),
-                    None => "Worked".to_string(),
+                    Some(ms) => t!("agent-view-worked-for", time = fmt_elapsed(ms)).to_string(),
+                    None => t!("agent-view-worked").to_string(),
                 };
                 let turn_start = range.start;
                 let group: SharedString = format!("fold-{turn_start}").into();
@@ -2462,7 +2463,7 @@ impl ThreadView {
                                                                 .p(crate::ui::sp(8.))
                                                                 .text_size(px(crate::ui::TEXT_SM))
                                                                 .text_color(theme::text_subtle())
-                                                                .child("Image not found")
+                                                                .child(t!("agent-view-image-not-found"))
                                                                 .into_any_element()
                                                             }),
                                                     )
@@ -2524,14 +2525,14 @@ impl ThreadView {
                                                 .child(
                                                     div()
                                                         .text_color(theme::text_muted())
-                                                        .child("Pasted text"),
+                                                        .child(t!("agent-view-pasted-text")),
                                                 )
                                                 .child(
                                                     div().text_color(theme::text_subtle()).child(
                                                         if copied {
-                                                            "copied".to_string()
+                                                            t!("agent-view-pasted-copied").to_string()
                                                         } else {
-                                                            format!("{lines} lines")
+                                                            t!("agent-view-pasted-lines", count = lines).to_string()
                                                         },
                                                     ),
                                                 )
@@ -2556,7 +2557,7 @@ impl ThreadView {
                                             s.bg(theme::fill_selected())
                                                 .text_color(theme::content())
                                         })
-                                        .child(if expanded { "Show less" } else { "Show more" })
+                                        .child(if expanded { t!("agent-view-show-less") } else { t!("agent-view-show-more") })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.toggle_open(ix, cx)
                                         })),
@@ -2620,17 +2621,19 @@ impl ThreadView {
         window: &Window,
     ) -> AnyElement {
         let label = if cancelling {
-            "Stopping…".to_string()
+            t!("agent-view-stopping").to_string()
         } else if *status == ThreadStatus::NeedsInput && question {
-            "Waiting for your answer".to_string()
+            t!("agent-view-waiting-answer").to_string()
         } else if *status == ThreadStatus::NeedsInput {
-            "Waiting for your approval".to_string()
+            t!("agent-view-waiting-approval").to_string()
         } else {
             match elapsed {
-                Some(d) if d.as_millis() >= 1000 => {
-                    format!("Working for {}", fmt_elapsed(d.as_millis() as u64))
-                }
-                _ => "Working…".to_string(),
+                Some(d) if d.as_millis() >= 1000 => t!(
+                    "agent-view-working-for",
+                    time = fmt_elapsed(d.as_millis() as u64)
+                )
+                .to_string(),
+                _ => t!("agent-view-working").to_string(),
             }
         };
         let waiting = *status == ThreadStatus::NeedsInput;
@@ -3060,40 +3063,29 @@ fn phase_summary(steps: &[&Entry]) -> (&'static str, String) {
             _ => {}
         }
     }
-    let plural = |n: usize, one: &str, many: &str| {
-        if n == 1 {
-            one.to_string()
-        } else {
-            many.replace('#', &n.to_string())
-        }
-    };
     let mut parts = Vec::new();
     if edits > 0 {
-        parts.push(plural(
-            files.len().max(1),
-            "Edited a file",
-            "Edited # files",
-        ));
+        parts.push(t!("agent-view-work-edited", count = files.len().max(1)).to_string());
     }
     if reads > 0 && searches == 0 {
-        parts.push(plural(reads, "Read a file", "Read # files"));
+        parts.push(t!("agent-view-work-read", count = reads).to_string());
     } else if reads + searches > 0 {
-        parts.push("Explored the project".to_string());
+        parts.push(t!("agent-view-work-explored").to_string());
     }
     if runs > 0 {
-        parts.push(plural(runs, "Ran a command", "Ran # commands"));
+        parts.push(t!("agent-view-work-ran-commands", count = runs).to_string());
     }
     if agents > 0 {
-        parts.push(plural(agents, "Ran an agent", "Ran # agents"));
+        parts.push(t!("agent-view-work-ran-agents", count = agents).to_string());
     }
     if other > 0 {
-        parts.push(plural(other, "Used a tool", "Used # tools"));
+        parts.push(t!("agent-view-work-used-tools", count = other).to_string());
     }
     if plans > 0 {
-        parts.push("Updated the plan".to_string());
+        parts.push(t!("agent-view-work-plan").to_string());
     }
     if parts.is_empty() {
-        parts.push("Thought".to_string());
+        parts.push(t!("agent-view-work-thought").to_string());
     }
     // Ties go to the kind listed first.
     let kinds = [
@@ -3166,16 +3158,21 @@ fn legacy_compaction(text: &str) -> Option<u64> {
 /// A rule across the transcript where the conversation was summarized: what
 /// is above it is no longer in the agent's context word for word.
 fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> AnyElement {
-    let mut label = "Session compacted".to_string();
+    let mut parts = vec![t!("agent-view-compacted")];
     if removed > 0 {
-        label.push_str(&format!(" · {removed} messages summarized"));
+        parts.push(t!("agent-view-compacted-messages", count = removed));
     }
     match (before, after) {
-        (Some(b), Some(a)) => label.push_str(&format!(" · context {b}% → {a}%")),
-        (Some(b), None) => label.push_str(&format!(" · context was {b}%")),
-        (None, Some(a)) => label.push_str(&format!(" · context now {a}%")),
+        (Some(b), Some(a)) => parts.push(t!(
+            "agent-view-compacted-context-change",
+            before = b,
+            after = a
+        )),
+        (Some(b), None) => parts.push(t!("agent-view-compacted-context-was", before = b)),
+        (None, Some(a)) => parts.push(t!("agent-view-compacted-context-now", after = a)),
         (None, None) => {}
     }
+    let label = parts.join(" · ");
     let rule = || div().flex_1().h(px(1.)).bg(theme::fill_selected());
     div()
         .flex()

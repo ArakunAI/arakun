@@ -265,6 +265,7 @@ pub fn split_diff(diff: &str) -> Vec<FileDiff> {
                 Some(path) => file.path = path,
                 None => file.status = FileStatus::Deleted,
             }
+        // l10n: git's diff format.
         } else if line.starts_with("Binary files ") || line == "GIT binary patch" {
             file.binary = true;
         } else if let Some((old, new)) = hunk_ranges(line) {

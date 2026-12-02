@@ -953,8 +953,8 @@ fn read_session(path: &Path) -> Option<AgentSession> {
         .as_str()
         .map(str::trim)
         .filter(|t| !t.is_empty())
-        .unwrap_or("Untitled session")
-        .to_string();
+        .map(str::to_string)
+        .unwrap_or_else(super::attach::untitled);
     let updated = meta
         .modified()
         .ok()

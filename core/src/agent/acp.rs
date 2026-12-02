@@ -17,8 +17,7 @@ use super::{
     Backend, Entry, RewindPlan, SessionMeta, Thread, ThreadEvent, ThreadStatus, ToolContent,
     ToolStatus, str_of, unix_now,
 };
-
-const COMPACTING: &str = "Compacting the session…";
+use crate::t;
 
 impl Thread {
     /// ACP, connected and with a session.
@@ -61,7 +60,7 @@ impl Thread {
             _ => "/compact".to_string(),
         };
         self.set_status(ThreadStatus::Working, cx);
-        self.status_detail = Some(COMPACTING.into());
+        self.status_detail = Some(t!("agent-acp-compacting"));
         self.native.compacting = true;
         self.native.compact_before = self.usage.context_percent();
         self.turn_usage = self.usage.clone();
@@ -96,7 +95,11 @@ impl Thread {
                             );
                         }
                     }
-                    Err(e) => t.notice(format!("Compacting failed: {e}"), true, cx),
+                    Err(e) => t.notice(
+                        t!("agent-acp-compact-failed", why = e.to_string()).to_string(),
+                        true,
+                        cx,
+                    ),
                 }
                 t.native.compact_before = None;
                 t.log_turn_usage(None, cx);
@@ -121,7 +124,7 @@ impl Thread {
                     self.native.compact_before = self.usage.context_percent();
                 }
                 if !self.replaying {
-                    self.status_detail = Some(COMPACTING.into());
+                    self.status_detail = Some(t!("agent-acp-compacting"));
                     self.meta_changed(cx);
                 }
             }
@@ -158,9 +161,13 @@ impl Thread {
             "failed" => {
                 self.native.compact_before = None;
                 if !self.replaying {
-                    let why =
-                        str_of(u, "error").unwrap_or_else(|| "the agent gave no reason".into());
-                    self.notice(format!("Compacting failed: {why}"), true, cx);
+                    let why = str_of(u, "error")
+                        .unwrap_or_else(|| t!("agent-acp-compact-no-reason").to_string());
+                    self.notice(
+                        t!("agent-acp-compact-failed", why = why).to_string(),
+                        true,
+                        cx,
+                    );
                 }
             }
             "cancelled" => {
@@ -195,7 +202,7 @@ impl Thread {
         };
         if !self.caps.fork {
             return self.notice(
-                format!("{} cannot fork sessions.", self.kind.label()),
+                t!("agent-acp-cannot-fork", agent = self.kind.label()).to_string(),
                 true,
                 cx,
             );
@@ -211,11 +218,7 @@ impl Thread {
             let _ = this.update(cx, |t, cx| match result {
                 Ok(v) => {
                     let Some(id) = str_of(&v, "sessionId") else {
-                        return t.notice(
-                            "Forking failed: the agent returned no session.",
-                            true,
-                            cx,
-                        );
+                        return t.notice(t!("agent-acp-fork-no-session").to_string(), true, cx);
                     };
                     let now = unix_now();
                     cx.emit(ThreadEvent::Forked(SessionMeta {
@@ -230,7 +233,11 @@ impl Thread {
                         seat_key: None,
                     }));
                 }
-                Err(e) => t.notice(format!("Forking failed: {e}"), true, cx),
+                Err(e) => t.notice(
+                    t!("agent-acp-fork-failed", why = e.to_string()).to_string(),
+                    true,
+                    cx,
+                ),
             });
         })
         .detach();
@@ -252,7 +259,16 @@ impl Thread {
             if let Err(e) = request.await {
                 let _ = this.update(cx, |t, cx| {
                     let agent = t.kind.label();
-                    t.notice(format!("Renaming in {agent} failed: {e}"), true, cx)
+                    t.notice(
+                        t!(
+                            "agent-acp-rename-failed",
+                            agent = agent,
+                            why = e.to_string()
+                        )
+                        .to_string(),
+                        true,
+                        cx,
+                    )
                 });
             }
         })
@@ -352,7 +368,7 @@ impl Thread {
                 cx.notify();
                 if failed > 0 {
                     t.notice(
-                        format!("Rewind could not put back {failed} file(s); check them by hand."),
+                        t!("agent-acp-rewind-files-failed", count = failed).to_string(),
                         true,
                         cx,
                     );
@@ -361,7 +377,7 @@ impl Thread {
                     Ok(id) => id,
                     Err(e) => {
                         return t.notice(
-                            format!("Rewind put the files back, but forking failed: {e}"),
+                            t!("agent-acp-rewind-fork-failed", why = e.to_string()).to_string(),
                             true,
                             cx,
                         );

@@ -8,6 +8,8 @@ use std::sync::mpsc;
 
 use serde_json::Value;
 
+use crate::t;
+
 /// One run of the Worker.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TailEvent {
@@ -109,8 +111,8 @@ pub fn start(worker: &str, account: &str) -> Result<Tail, String> {
         match crate::agent::which("wrangler") {
             Some(w) => (w, Vec::new()),
             None => {
-                let npx =
-                    crate::agent::which("npx").ok_or("Live logs need wrangler or Node's npx")?;
+                let npx = crate::agent::which("npx")
+                    .ok_or_else(|| t!("cloudflare-tail-no-wrangler").to_string())?;
                 (npx, vec!["-y".into(), "wrangler".into()])
             }
         };
@@ -143,8 +145,11 @@ pub fn start(worker: &str, account: &str) -> Result<Tail, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Couldn't start wrangler: {e}"))?;
-    let stdout = child.stdout.take().ok_or("wrangler has no output")?;
+        .map_err(|e| t!("cloudflare-tail-start-failed", error = e.to_string()).to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| t!("cloudflare-tail-no-output").to_string())?;
     let (tx, events) = mpsc::channel();
     std::thread::spawn(move || {
         // Pretty-printed objects, one after another.

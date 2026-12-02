@@ -47,8 +47,14 @@ const EXEMPT: &[&str] = &[
     // Prompts to agents, and what every agent is told about the app.
     "core/src/agent/knobs.rs",
     "core/src/agent/launch.rs",
+    // Notes and transcripts written into the next prompt.
+    "core/src/agent/notes.rs",
+    // The Workers AI loop's web_fetch and web_search: what the agent reads.
+    "core/src/agent/web.rs",
     "core/src/github/prompts.rs",
     "core/src/linear/prompt.rs",
+    "src/cloudflare/prompts.rs",
+    "src/github/prompts.rs",
     "src/github/pr/prompts.rs",
     // Other agents' protocols and other apps' hooks, in their words.
     "core/src/agent/native.rs",
