@@ -37,6 +37,7 @@ use crate::agent::{
     self, AgentKind, Entry, Setting, Thread, ThreadEvent, ThreadStatus, workers_ai,
 };
 use crate::control::{Stop, flags_end};
+use crate::t;
 use policy::{Level, Policy};
 use sandbox::{Cap, Jail, Sandbox};
 
@@ -1927,7 +1928,7 @@ pub fn thread_status(m: &Meta) -> ThreadStatus {
         Status::Error => ThreadStatus::Error(
             m.error
                 .clone()
-                .unwrap_or_else(|| "The agent's process ended mid-turn.".into()),
+                .unwrap_or_else(|| t!("headless-ended-mid-turn").to_string()),
         ),
     }
 }

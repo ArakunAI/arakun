@@ -15,6 +15,7 @@ use super::scene_engine::script::ScriptScene;
 use super::scene_engine::{self as iso, Item, Rect};
 
 /// What a new scene frame starts from: a small loop to edit.
+// l10n: a script, with its comments in English like the scene docs it points to.
 pub const TEMPLATE: &str = r#"// A scene frame: this script runs every frame with `t` (0..1, the place in the
 // loop) and returns the shapes to draw, back to front. `arakun canvas guide scene`
 // has the basics; docs/canvas-scenes.md has every function.
@@ -100,6 +101,7 @@ impl Prepared {
         view: (f32, f32, u32, u32),
     ) -> Result<&'a Pixmap, String> {
         let fit = view_fit(self.extent, frame, k, (view.0, view.1))
+            // l10n: a scene error, like Rhai's own, also printed by `arakun canvas shot`.
             .ok_or("the frame or the scene has no size")?;
         frames
             .draw(
@@ -110,6 +112,7 @@ impl Prepared {
                 fit,
                 line_px(frame.0, k),
             )
+            // l10n: a scene error, like Rhai's own, also printed by `arakun canvas shot`.
             .ok_or_else(|| "could not draw the scene".to_string())
     }
 }

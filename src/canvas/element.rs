@@ -397,6 +397,7 @@ const OUTER_MAX: usize = 6000;
 pub fn agent_prompt(a: &Ask, request: &str) -> String {
     let outer = match a.outer.char_indices().nth(OUTER_MAX) {
         Some((i, _)) => format!(
+            // l10n: part of the prompt to the agent.
             "{}\n<!-- … {} more bytes; `arakun canvas cat {}` has all of it -->",
             &a.outer[..i],
             a.outer.len() - i,
@@ -411,6 +412,7 @@ pub fn agent_prompt(a: &Ask, request: &str) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!(
+        // l10n: the prompt to the agent.
         "Change an element of a design canvas frame.\n\n\
          Request: {request}\n\n\
          Canvas: {canvas} (\"{canvas_name}\")\n\
@@ -576,17 +578,21 @@ pub fn drop_refusal(page: &Page, moved: NodeRef, parent: NodeRef) -> Option<&'st
     let mut a = Some(parent);
     while let Some(c) = a {
         if c == moved {
+            // l10n: only `arakun canvas mv-el` prints these reasons; the tab says why on its own.
             return Some("it would go inside itself");
         }
         a = page.parent(c);
     }
     if matches!(page.tag(parent), "html" | "head") {
+        // l10n: `arakun canvas mv-el` output, as above.
         return Some("only the body and what is in it take elements");
     }
     if !accepts(page.tag(parent), page.tag(moved)) {
+        // l10n: `arakun canvas mv-el` output, as above.
         return Some("HTML doesn't allow it there");
     }
     if page.layout_mode(parent) == LayoutMode::None {
+        // l10n: `arakun canvas mv-el` output, as above.
         return Some("the target draws nothing (display: none)");
     }
     None

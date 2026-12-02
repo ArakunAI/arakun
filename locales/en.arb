@@ -9048,6 +9048,70 @@
   "@canvas-ask-sent-body": {
     "description": "Island › notice: the text under \"Sent to the agent\". {session} is the title of the session that took the request."
   },
+  "canvas-live-deleted": "The canvas was deleted.",
+  "@canvas-live-deleted": {
+    "description": "Canvas tab › connection status: why the live connection ended, after \"Disconnected:\". Someone deleted the canvas."
+  },
+  "canvas-live-closed": "The server closed the connection.",
+  "@canvas-live-closed": {
+    "description": "Canvas tab › connection status: why it is offline and trying again, after \"Offline:\"."
+  },
+  "canvas-live-dropped": "The connection dropped: {error}",
+  "@canvas-live-dropped": {
+    "description": "Canvas tab › connection status, after \"Offline:\". {error} is the network error, in English."
+  },
+  "canvas-live-write-failed": "Could not write to the server: {error}",
+  "@canvas-live-write-failed": {
+    "description": "Canvas tab › connection status, after \"Offline:\". {error} is the network error, in English."
+  },
+  "canvas-live-quiet": "The server went quiet.",
+  "@canvas-live-quiet": {
+    "description": "Canvas tab › connection status, after \"Offline:\": the server stopped answering pings."
+  },
+  "canvas-live-bad-address": "Bad address: {error}",
+  "@canvas-live-bad-address": {
+    "description": "Canvas tab › connection status, after \"Disconnected:\": the canvas server's address could not be used. {error} is the error, in English."
+  },
+  "canvas-live-bad-session": "The session can't go in a header.",
+  "@canvas-live-bad-session": {
+    "description": "Canvas tab › connection status, after \"Disconnected:\": the saved Arakun sign-in has characters that cannot be sent."
+  },
+  "canvas-live-session-refused": "The server refused the Arakun session. Sign in again in Settings → Account.",
+  "@canvas-live-session-refused": {
+    "description": "Canvas tab › connection status, after \"Disconnected:\". Keep \"Settings → Account\" as the names of that settings page read."
+  },
+  "canvas-live-forbidden": "This account can't open this canvas.",
+  "@canvas-live-forbidden": {
+    "description": "Canvas tab › connection status, after \"Disconnected:\": the signed-in account has no access."
+  },
+  "canvas-live-missing": "The canvas doesn't exist.",
+  "@canvas-live-missing": {
+    "description": "Canvas tab › connection status, after \"Disconnected:\"."
+  },
+  "canvas-live-status": "The server answered {status}.",
+  "@canvas-live-status": {
+    "description": "Canvas tab › connection status, after \"Offline:\". {status} is an HTTP status code, such as 502."
+  },
+  "canvas-live-connect-failed": "Could not connect: {error}",
+  "@canvas-live-connect-failed": {
+    "description": "Canvas tab › connection status, after \"Offline:\". {error} is the network error, in English."
+  },
+  "canvas-live-handshake": "The handshake was cut short.",
+  "@canvas-live-handshake": {
+    "description": "Canvas tab › connection status, after \"Offline:\": the connection to the server broke while it was opening."
+  },
+  "canvas-live-resolve-failed": "Could not resolve {host}: {error}",
+  "@canvas-live-resolve-failed": {
+    "description": "Canvas tab › connection status, after \"Offline:\": the server's name could not be looked up. {host} is the server's host name; {error} is the error, in English."
+  },
+  "canvas-live-unreachable": "Could not reach {host}.",
+  "@canvas-live-unreachable": {
+    "description": "Canvas tab › connection status, after \"Offline:\". {host} is the server's host name and port, such as canvas.arakun.app:443."
+  },
+  "headless-ended-mid-turn": "The agent's process ended mid-turn.",
+  "@headless-ended-mid-turn": {
+    "description": "Session › status of a headless agent (started with arakun agent run): its process stopped before it finished its turn."
+  },
   "canvas-view-open-prompt": "Open canvas",
   "@canvas-view-open-prompt": {
     "description": "Canvas tab: the confirm button of the system's file picker that opens a canvas folder, JSON or HTML file."
