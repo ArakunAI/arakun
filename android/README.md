@@ -38,7 +38,8 @@ cd android
 Without an account or a computer, start a debug build with `demo`: it is signed in to a
 sample account with two computers, and sample sessions fill the inbox. `demoOpen s1`
 opens a session, `demoNew true` the New session sheet, `demoMachines true` the list of
-computers, `demoSignIn true` the sign-in screen and `demoMoods true` every mood of the
+computers, `demoSignIn true` the sign-in screen, `demoOffer true` the inbox's offer to
+turn notifications on and `demoMoods true` every mood of the
 raccoon side by side:
 
 ```sh

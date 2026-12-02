@@ -223,6 +223,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var demo: Demo? = null
         private set
 
+    /** The demo's offer to turn notifications on, until a button takes it away. Never stored. */
+    var demoOffer by mutableStateOf(false)
+        private set
+
     /** The demo asked for the New session sheet, not yet shown. */
     var demoNew = false
 
@@ -303,6 +307,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (!demo.signIn) fillDemo(openFirst = !demo.machines)
             demo.open?.let(::open)
             demoNew = demo.new
+            demoOffer = demo.offer
             return
         }
         keeper.forgetOldPairing()
@@ -1402,7 +1407,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Notifications on or off, from the account sheet; Android's permission is already asked for. */
     fun notifications(on: Boolean) {
-        if (demo != null || !Push.available) return
+        if (demo != null) {
+            if (on) demoOffer = false
+            return
+        }
+        if (!Push.available) return
         val l = link
         if (!on) {
             Push.turnOff()
@@ -1420,6 +1429,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             link?.let { tellPush(it, token) }
         }
+    }
+
+    /** "Not now" on the inbox's offer. The demo's goes without touching the stored choice. */
+    fun hideNotificationOffer() {
+        if (demo != null) demoOffer = false else Push.hideOffer()
     }
 
     /** Which notices to be told about; the computer open hears now, the others when they link. */

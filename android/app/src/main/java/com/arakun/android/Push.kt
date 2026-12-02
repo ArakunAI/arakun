@@ -42,6 +42,8 @@ object Push {
     private const val ERROR = "error"
     private const val AWAY_AFTER = "away_after_secs"
     private const val MIN_TURN = "min_turn_secs"
+    private const val HIDE_OFFER = "hide_offer"
+    private const val REFUSED = "refused"
 
     /** A tap on a notification: MainActivity opens the session named in [EXTRA_SESSION]. */
     const val OPEN_SESSION = "com.arakun.android.OPEN_SESSION"
@@ -60,6 +62,17 @@ object Push {
     var on by mutableStateOf(false)
         private set
 
+    /** The person put the inbox's offer to turn notifications on away. */
+    var offerHidden by mutableStateOf(false)
+        private set
+
+    /**
+     * The person said no when Android asked. From then on Android may answer
+     * no by itself, so the offer goes; the switch in Settings says where to allow them.
+     */
+    var refused by mutableStateOf(false)
+        private set
+
     /** Which notices to be told about; every computer linked to gets the same. */
     var wanted by mutableStateOf(WebPush.Wanted())
         private set
@@ -75,6 +88,8 @@ object Push {
         this.app = app
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         on = prefs.getBoolean(ON, false)
+        offerHidden = prefs.getBoolean(HIDE_OFFER, false)
+        refused = prefs.getBoolean(REFUSED, false)
         val fresh = WebPush.Wanted()
         wanted = WebPush.Wanted(
             prefs.getBoolean(DONE, true),
@@ -116,6 +131,31 @@ object Push {
 
     /** Whether Android lets the app show notifications: on 13 and later, once the person allowed it. */
     fun allowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /** "Not now" on the offer: gone for good. */
+    fun hideOffer() {
+        offerHidden = true
+        prefs()?.edit { putBoolean(HIDE_OFFER, true) }
+    }
+
+    /** What the person answered when Android asked for the permission. */
+    fun answered(yes: Boolean) {
+        refused = !yes
+        prefs()?.edit { putBoolean(REFUSED, !yes) }
+    }
+
+    /**
+     * Whether the inbox offers notifications: they can come, are not on, and
+     * Android does not block them already. [allowed] is what [allowed] said
+     * last. Before Android 13 a block is the person's own doing in Android's
+     * settings; from 13 on Android blocks them until asked, so only a refusal
+     * counts.
+     */
+    fun offers(allowed: Boolean): Boolean {
+        if (!available || on || offerHidden) return false
+        if (allowed) return true
+        return Build.VERSION.SDK_INT >= 33 && !refused
+    }
 
     fun turnOn() {
         if (!available) return

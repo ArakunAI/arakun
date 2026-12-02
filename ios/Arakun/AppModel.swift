@@ -138,8 +138,10 @@ final class AppModel {
 
     /// Whether the person turned notifications on for this phone.
     private(set) var notifying = UserDefaults.standard.bool(forKey: PushSetup.wantedKey)
-    /// What the system says about notifications for Arakun.
-    private(set) var permission: PushPermission = .ask
+    /// What the system says about notifications for Arakun; nil until asked.
+    private(set) var permission: PushPermission?
+    /// Whether the person put the offer to turn notifications on away.
+    private(set) var offerHidden = UserDefaults.standard.bool(forKey: PushSetup.hideOfferKey)
     /// Which notices the computer picked sends this phone; nil until it says.
     private(set) var notices: NoticeChoice?
     /// The sessions the computer picked sends this phone no notices about.
@@ -1272,6 +1274,24 @@ final class AppModel {
         UserDefaults.standard.set(on, forKey: PushSetup.wantedKey)
     }
 
+    /// Whether the inbox offers notifications: not on yet, not refused in the
+    /// iPhone's Settings, and not put away. Waits for the system's answer, so
+    /// a phone that refused them never sees the offer flash by.
+    var offersNotifications: Bool {
+        guard let permission else { return false }
+        return !notifying && permission != .denied && !offerHidden
+    }
+
+    /// "Not now" on the offer: gone for good; the switch in Settings stays.
+    func hideNotificationOffer() {
+        offerHidden = true
+        #if DEBUG
+        // The demo's choice is not kept: the next demo launch offers again.
+        if Self.isDemo { return }
+        #endif
+        UserDefaults.standard.set(true, forKey: PushSetup.hideOfferKey)
+    }
+
     func tookPushToken(_ token: Data) {
         pushToken = token
         guard notifying, let l = link, l.isReady, let body = subscriptionBody() else { return }
@@ -1440,8 +1460,11 @@ extension AppModel {
             SharedArtifact(id: "abcdefghijklmnopqrstuvwx", url: "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
                            title: "Quarterly numbers", size: 1_572_864, createdAt: now - 7200),
         ]
-        notifying = true
-        permission = .granted
+        // demoOffer: notifications not asked for yet, so the inbox offers them.
+        let offer = defaults.bool(forKey: "demoOffer")
+        notifying = !offer
+        permission = offer ? .ask : .granted
+        if offer { offerHidden = false }
         if defaults.bool(forKey: "demoMachines") { return }
         machine = machines[0]
         connection = .connected
