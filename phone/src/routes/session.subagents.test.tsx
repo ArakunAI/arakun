@@ -6,6 +6,7 @@ import { fakeLink, renderScreen } from "../test/screen";
 import { SessionScreen } from "./session";
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "Fix the build",
   agent: "claude",

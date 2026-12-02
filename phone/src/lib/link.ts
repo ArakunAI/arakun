@@ -19,6 +19,7 @@ import {
   tookMe,
   watchSubagent,
   askArtifact,
+  refusedOpen,
 } from "./model";
 import { openSealed, type SealedLink } from "./sealed";
 import { forgetToken, keepPin, loadPin, loadToken } from "./token";
@@ -112,6 +113,8 @@ export function createLink(opts: LinkOptions): Link {
         }
       }
     }
+    // Refused before it came: the screen says so, no toast on top.
+    const refused = msg.type === "error" && refusedOpen(state, msg);
     set(reduce(state, msg));
     if (msg.type === "started") {
       noticeOpen = "";
@@ -120,7 +123,7 @@ export function createLink(opts: LinkOptions): Link {
     } else if (msg.type === "unsent") {
       // Said under the message itself, not as a toast.
       emit({ type: "unsent", session: msg.id, sent: msg.sent, message: msg.message });
-    } else if (msg.type === "error") {
+    } else if (msg.type === "error" && !refused) {
       emit({ type: "error", message: msg.message });
       emit({ type: "toast", text: msg.message });
     }

@@ -26,6 +26,7 @@ import { Resubscribe } from "./components/Resubscribe";
 import { Shell } from "./components/shell/Shell";
 import { validateSessionSearch } from "./components/session/sheetNav";
 import { Computers } from "./routes/computers";
+import { Crashed } from "./routes/crashed";
 import { Fatal } from "./routes/fatal";
 import { Inbox } from "./routes/inbox";
 import { Moved } from "./routes/moved";
@@ -72,7 +73,8 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, history: createHashHistory(), context: { queryClient } });
+  // A screen that throws shows Crashed in its place, not a white page.
+  return createRouter({ routeTree, history: createHashHistory(), context: { queryClient }, defaultErrorComponent: Crashed });
 }
 
 declare module "@tanstack/react-router" {

@@ -9,9 +9,10 @@ import type { Session } from "../lib/model";
 import baseCss from "../styles/base.css?raw";
 import { fakeLink, renderScreen, styleAt, widthIs } from "../test/screen";
 import sessionCss from "./session.css?raw";
-import { SessionScreen } from "./session";
+import { GONE_AFTER_MS, SessionScreen } from "./session";
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "Fix the build",
   agent: "claude",
@@ -39,6 +40,44 @@ afterEach(() => {
 });
 
 describe("the session screen", () => {
+  it("shows a loader until the session comes", async () => {
+    const link = fakeLink();
+    await renderScreen(<SessionScreen />, "/s/a", link);
+    await tick();
+    expect(screen.getByRole("status").textContent).toContain("Loading…");
+    link.set({ session: session() });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Fix the build")).toBeTruthy();
+  });
+
+  it("says the session is gone when the computer does not know it, with a way back", async () => {
+    const link = fakeLink();
+    const { router } = await renderScreen(<SessionScreen />, "/s/a", link);
+    await tick();
+    link.set({ session: { ...session({ loaded: false }), gone: true } });
+    expect(screen.getByText("This session is gone")).toBeTruthy();
+    await act(async () => screen.getByRole("button", { name: "Back to inbox" }).click());
+    expect(router.state.location.pathname).toBe("/inbox");
+  });
+
+  it("takes the session as gone when a connected computer does not send it in time", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const link = fakeLink({ connected: false });
+      await renderScreen(<SessionScreen />, "/s/a", link);
+      // Offline it waits as long as it takes.
+      await act(async () => vi.advanceTimersByTime(GONE_AFTER_MS * 2));
+      expect(screen.queryByText("This session is gone")).toBeNull();
+      link.set({ connected: true });
+      await act(async () => vi.advanceTimersByTime(GONE_AFTER_MS - 1000));
+      expect(screen.queryByText("This session is gone")).toBeNull();
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(screen.getByText("This session is gone")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens the session when the page lands on its address, once", async () => {
     const link = fakeLink();
     await renderScreen(<SessionScreen />, "/s/a", link, strict);
