@@ -95,7 +95,11 @@ struct SessionView: View {
             if !gone { bottom(s) }
         }
         .task(id: waiting) {
-            guard waiting else { return }
+            // Not waiting any more (offline, or it came): a reconnect waits anew.
+            guard waiting else {
+                late = false
+                return
+            }
             do {
                 try await Task.sleep(for: Self.goneAfter)
                 late = true
