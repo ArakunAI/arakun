@@ -619,7 +619,7 @@ mod tests {
         let agent = usage("agent").unwrap();
         assert!(agent.starts_with("arakun agent start "));
         assert!(agent.contains("\n       arakun agent new "));
-        assert!(agent.contains("\n       arakun agent deny <id> <req_id> [reason…]"));
+        assert!(agent.contains("\n       arakun agent deny <id> [req_id] [reason…]"));
         assert_eq!(usage("agent rm").unwrap(), "arakun agent rm <id>");
         // `agent` does not start `agent-host`.
         assert!(!agent.contains("agent-host"));
