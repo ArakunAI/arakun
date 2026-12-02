@@ -1538,7 +1538,7 @@ impl Shell {
                 .icon(e.section.icon(), Tint::Neutral)
                 .section("Settings")
                 .boost(-30)
-                .extra(format!("{path} {}", e.keywords))
+                .extra(e.palette_words())
                 .preview(Preview::Setting {
                     path,
                     blurb: e.hint.to_string(),

@@ -4768,6 +4768,586 @@
   "@posthog-visitors": {
     "description": "PostHog tab › Overview: the name of the series with unique visitors per hour."
   },
+  "settings-title": "Settings",
+  "@settings-title": {
+    "description": "Settings dialog: the title in its header, and what screen readers call the dialog."
+  },
+  "settings-subtitle": "Changes save as you make them.",
+  "@settings-subtitle": {
+    "description": "Settings dialog: the line under the title."
+  },
+  "settings-search": "Search settings",
+  "@settings-search": {
+    "description": "Settings dialog: the placeholder of the search field above the list of sections. It finds settings and shortcuts."
+  },
+  "settings-search-count": "{count, plural, =0 {No matches} one {# section} other {# sections}}",
+  "@settings-search-count": {
+    "description": "Settings dialog › under the list of sections, while searching: how many sections the search leaves. $count is the number."
+  },
+  "settings-nothing-matches": "Nothing matches. Try “diff”, “glass” or a key like “Ctrl+T”.",
+  "@settings-nothing-matches": {
+    "description": "Settings dialog: the empty page when the search leaves no section. diff and glass are words to search for; Ctrl+T shows as ⌘T on macOS, so keep it as it is."
+  },
+  "settings-save-failed": "Not saved: Arakun could not write its settings file, so this lasts until it quits.",
+  "@settings-save-failed": {
+    "description": "Settings › any setting: the error under a setting whose change could not be written to the settings file."
+  },
+  "settings-set-by-env": "{hint} Set by {var} in the environment.",
+  "@settings-set-by-env": {
+    "description": "Settings › a switch an environment variable decides: its hint, then which variable sets it. $hint is the switch's own hint; $var is the variable's name, such as ARAKUN_TELEMETRY."
+  },
+  "settings-links-no-browser": "This build has no browser tabs, so leave it off: links then open in your own browser.",
+  "@settings-links-no-browser": {
+    "description": "Settings › General › Open links in Arakun: the hint in a build made without the browser tab."
+  },
+  "settings-feedback-send": "Send Feedback…",
+  "@settings-feedback-send": {
+    "description": "Settings › Privacy: the button that closes Settings and opens the feedback form."
+  },
+  "settings-update-from-source": "Built from source, so it does not update itself. Pull and build it again, or install a release.",
+  "@settings-update-from-source": {
+    "description": "Settings › General › Updates: the hint under the version in a build made from source code, which cannot update itself."
+  },
+  "settings-update-restart": "Restart now",
+  "@settings-update-restart": {
+    "description": "Settings › General › Updates: the button that quits and starts Arakun again to install a downloaded update."
+  },
+  "settings-update-check": "Check now",
+  "@settings-update-check": {
+    "description": "Settings › General › Updates: the button that checks for a new version."
+  },
+  "settings-update-nightly-on-hint": "Gets a build of main every night. Turn it off to go back to releases: this build stays until a release newer than it comes out.",
+  "@settings-update-nightly-on-hint": {
+    "description": "Settings › General › Updates › Nightly builds, when it is on. main is the name of the default Git branch; keep it."
+  },
+  "settings-update-nightly-off-hint": "Builds of main from every night, before they are released. For maintainers and testers.",
+  "@settings-update-nightly-off-hint": {
+    "description": "Settings › General › Updates › Nightly builds, when it is off. main is the name of the default Git branch; keep it."
+  },
+  "settings-update-nightly-not-saved": "Not saved, so it lasts until Arakun quits: {error}.",
+  "@settings-update-nightly-not-saved": {
+    "description": "Settings › General › Updates › Nightly builds: the error when the choice could not be saved. $error is the reason, often from the system, in English."
+  },
+  "settings-update-nightly-warning-title": "Nightly builds can break.",
+  "@settings-update-nightly-warning-title": {
+    "description": "Settings › General › Updates › Nightly builds: the first line of the warning shown before turning nightly builds on."
+  },
+  "settings-update-nightly-warning": "They are made from main every night and nobody tests them by hand. One can crash, lose a session or change how your data is stored, and a release may not read what a nightly wrote. Use them to try what is next and report what breaks, not for work you can't redo.",
+  "@settings-update-nightly-warning": {
+    "description": "Settings › General › Updates › Nightly builds: the warning shown before turning nightly builds on. main is the name of the default Git branch; keep it."
+  },
+  "settings-update-nightly-confirm": "Get nightly builds",
+  "@settings-update-nightly-confirm": {
+    "description": "Settings › General › Updates › Nightly builds warning: the button that turns nightly builds on."
+  },
+  "settings-update-nightly-cancel": "Cancel",
+  "@settings-update-nightly-cancel": {
+    "description": "Settings › General › Updates › Nightly builds warning: the button that keeps release builds."
+  },
+  "settings-appearance-open-customize": "Open Customize",
+  "@settings-appearance-open-customize": {
+    "description": "Settings › Appearance: the button that opens the Customize panel, where colors and shape are changed."
+  },
+  "settings-appearance-customize-hint": "Closes Settings and opens the panel at the right.",
+  "@settings-appearance-customize-hint": {
+    "description": "Settings › Appearance: the line beside the Open Customize button."
+  },
+  "settings-tabs-preset-label": "Tabs and sessions preset",
+  "@settings-tabs-preset-label": {
+    "description": "Settings › Appearance › Tabs and sessions: what screen readers call the group of preset tiles."
+  },
+  "settings-tabs-set-by": "Set by {preset}",
+  "@settings-tabs-set-by": {
+    "description": "Settings › Appearance › Tabs and sessions › Options: the note that a preset set the options below. $preset is the preset's name, such as Focused."
+  },
+  "settings-tabs-arranged": "Arranged by you",
+  "@settings-tabs-arranged": {
+    "description": "Settings › Appearance › Tabs and sessions › Options: the note when the options no longer match a preset."
+  },
+  "settings-tabs-options": "Options",
+  "@settings-tabs-options": {
+    "description": "Settings › Appearance › Tabs and sessions: the caption over the options under the presets."
+  },
+  "settings-tabs-sessions-sidebar": "Sidebar",
+  "@settings-tabs-sessions-sidebar": {
+    "description": "Settings › Appearance › Tabs and sessions › where sessions show: a choice, in the sidebar."
+  },
+  "settings-tabs-sessions-title-bar": "Title bar",
+  "@settings-tabs-sessions-title-bar": {
+    "description": "Settings › Appearance › Tabs and sessions › where sessions show: a choice, as tabs in the title bar."
+  },
+  "settings-tabs-sessions-both": "Both",
+  "@settings-tabs-sessions-both": {
+    "description": "Settings › Appearance › Tabs and sessions › where sessions show: a choice, in the sidebar and in the title bar."
+  },
+  "settings-tabs-bar-pinned": "Pinned",
+  "@settings-tabs-bar-pinned": {
+    "description": "Settings › Appearance › Tabs and sessions › what the title bar shows: a choice, only pinned sessions."
+  },
+  "settings-tabs-bar-project": "This project",
+  "@settings-tabs-bar-project": {
+    "description": "Settings › Appearance › Tabs and sessions › what the title bar shows: a choice, the open sessions of the current project."
+  },
+  "settings-tabs-bar-all-open": "All open",
+  "@settings-tabs-bar-all-open": {
+    "description": "Settings › Appearance › Tabs and sessions › what the title bar shows: a choice, every open session."
+  },
+  "settings-tabs-state-icon": "Icon",
+  "@settings-tabs-state-icon": {
+    "description": "Settings › Appearance › Tabs and sessions › how a session's state shows: a choice, as an icon."
+  },
+  "settings-tabs-state-dot": "Dot",
+  "@settings-tabs-state-dot": {
+    "description": "Settings › Appearance › Tabs and sessions › how a session's state shows: a choice, as a colored dot."
+  },
+  "settings-tabs-state-word": "Word",
+  "@settings-tabs-state-word": {
+    "description": "Settings › Appearance › Tabs and sessions › how a session's state shows: a choice, as a word such as Working."
+  },
+  "settings-tabs-quiet-open": "Open",
+  "@settings-tabs-quiet-open": {
+    "description": "Settings › Appearance › Tabs and sessions › projects with nothing going on: a choice, keep them unfolded."
+  },
+  "settings-tabs-quiet-folded": "Folded",
+  "@settings-tabs-quiet-folded": {
+    "description": "Settings › Appearance › Tabs and sessions › projects with nothing going on: a choice, fold them."
+  },
+  "settings-tabs-quiet-hidden": "Hidden",
+  "@settings-tabs-quiet-hidden": {
+    "description": "Settings › Appearance › Tabs and sessions › projects with nothing going on: a choice, hide them."
+  },
+  "settings-tabs-titles-cut": "Cut",
+  "@settings-tabs-titles-cut": {
+    "description": "Settings › Appearance › Tabs and sessions › long titles: a choice, cut them off at the end of one line."
+  },
+  "settings-tabs-titles-two-lines": "Two lines",
+  "@settings-tabs-titles-two-lines": {
+    "description": "Settings › Appearance › Tabs and sessions › long titles: a choice, wrap them onto a second line."
+  },
+  "settings-naming-placeholder": "CLI default",
+  "@settings-naming-placeholder": {
+    "description": "Settings › Branches › Naming model: the placeholder of the model field; empty, the agent's command line tool picks its own model."
+  },
+  "settings-naming-hint-claude": "A small, fast model, as the CLI names it: haiku, or a full ID. Empty uses the CLI's default. Claude Code names with no tools.",
+  "@settings-naming-hint-claude": {
+    "description": "Settings › Branches › Naming model, when Claude Code names branches. Keep haiku (a model's name) and Claude Code as they are."
+  },
+  "settings-naming-hint-droid": "A small, fast model, as the CLI names it. Empty uses the CLI's default. Droid names read-only: it can read files, not change them.",
+  "@settings-naming-hint-droid": {
+    "description": "Settings › Branches › Naming model, when Droid names branches. Keep Droid: it is an agent's name."
+  },
+  "settings-naming-hint-session": "The agent the prompt went to names it, if it is Claude Code or Droid, so the prompt goes nowhere else: haiku for Claude Code, the CLI's default for Droid.",
+  "@settings-naming-hint-session": {
+    "description": "Settings › Branches › Naming model, when the session's own agent names branches. Keep haiku, Claude Code and Droid as they are."
+  },
+  "settings-naming-hint-off": "Naming is off: new branches keep their random name.",
+  "@settings-naming-hint-off": {
+    "description": "Settings › Branches › Naming model, when nothing names branches."
+  },
+  "settings-project-base-placeholder": "origin's default branch",
+  "@settings-project-base-placeholder": {
+    "description": "Settings › Project › Base branch: the placeholder of the field; empty, new environments start from the default branch of the remote. Keep origin: it is the remote's name in Git."
+  },
+  "settings-project-none": "No project open",
+  "@settings-project-none": {
+    "description": "Settings › Project: the row when no project is open."
+  },
+  "settings-project-none-hint": "Add or open a project, then come back to set its setup script, check command and base branch.",
+  "@settings-project-none-hint": {
+    "description": "Settings › Project: the hint when no project is open."
+  },
+  "settings-project-remote": "On a server",
+  "@settings-project-remote": {
+    "description": "Settings › Project: the row when the open project lives on a server."
+  },
+  "settings-project-remote-hint": "This project comes from a server, which keeps its own settings. A setup script, a check command and a base branch are set on a project on this computer.",
+  "@settings-project-remote-hint": {
+    "description": "Settings › Project: the hint when the open project lives on a server."
+  },
+  "settings-project-sandbox-windows": "Windows has no agent sandbox yet. On macOS and Linux this runs the agents of a project in a sandbox.",
+  "@settings-project-sandbox-windows": {
+    "description": "Settings › Project › Sandbox, on Windows, where it is not available."
+  },
+  "settings-project-sandbox-macos": "Agents of this project run in a Seatbelt sandbox. They can write only the environment, its Git folder (not its config or hooks), build caches and temporary folders, and can't read other tools' logins or files that look like secrets. They keep the network and the keychain. Applies to sessions started afterwards.",
+  "@settings-project-sandbox-macos": {
+    "description": "Settings › Project › Sandbox, on macOS. Seatbelt is the name of macOS's sandbox; keep it."
+  },
+  "settings-project-sandbox-linux": "Agents of this project run in a bubblewrap sandbox. They can write only the environment, its Git folder (not its config or hooks), build caches and temporary folders, and can't read other tools' logins or files that look like secrets. They keep the network. Applies to sessions started afterwards.",
+  "@settings-project-sandbox-linux": {
+    "description": "Settings › Project › Sandbox, on Linux. bubblewrap is the name of the sandbox tool; keep it."
+  },
+  "settings-secrets-title": "Saved secrets",
+  "@settings-secrets-title": {
+    "description": "Settings › Project: the caption of the card of secrets saved for the project's agents."
+  },
+  "settings-secrets-none": "None yet",
+  "@settings-secrets-none": {
+    "description": "Settings › Project › Saved secrets: the row when no secret is saved."
+  },
+  "settings-secrets-none-hint": "When an agent asks for a secret, turn on Save for this project on its card. Agents of this project can then ask for it again by name, and get a one-use handle, never the value. Variable sets one as an environment variable for them.",
+  "@settings-secrets-none-hint": {
+    "description": "Settings › Project › Saved secrets: the hint when no secret is saved. Save for this project and Variable are buttons' names."
+  },
+  "settings-secrets-name": "Name",
+  "@settings-secrets-name": {
+    "description": "Settings › Project › Saved secrets › Rename: the placeholder of the field for the secret's new name."
+  },
+  "settings-secrets-value-placeholder": "Paste the new value",
+  "@settings-secrets-value-placeholder": {
+    "description": "Settings › Project › Saved secrets › Replace: the placeholder of the field for the secret's new value."
+  },
+  "settings-secrets-save": "Save",
+  "@settings-secrets-save": {
+    "description": "Settings › Project › Saved secrets: the button that saves the name, value, variable or reference being changed."
+  },
+  "settings-secrets-cancel": "Cancel",
+  "@settings-secrets-cancel": {
+    "description": "Settings › Project › Saved secrets: the button that drops the change being made."
+  },
+  "settings-secrets-rename": "Rename",
+  "@settings-secrets-rename": {
+    "description": "Settings › Project › Saved secrets: the button that changes a secret's name."
+  },
+  "settings-secrets-variable": "Variable",
+  "@settings-secrets-variable": {
+    "description": "Settings › Project › Saved secrets: the button that sets the environment variable the project's agents get the secret in."
+  },
+  "settings-secrets-check": "Check",
+  "@settings-secrets-check": {
+    "description": "Settings › Project › Saved secrets: the button that reads a secret from its password manager once to see that it works."
+  },
+  "settings-secrets-use-manager": "Password manager",
+  "@settings-secrets-use-manager": {
+    "description": "Settings › Project › Saved secrets: the button that has a secret read from a password manager, such as 1Password, instead of the keyring."
+  },
+  "settings-secrets-value": "Value",
+  "@settings-secrets-value": {
+    "description": "Settings › Project › Saved secrets: the button that keeps a value in the keyring in place of a password manager reference."
+  },
+  "settings-secrets-replace": "Replace",
+  "@settings-secrets-replace": {
+    "description": "Settings › Project › Saved secrets: the button that replaces a secret's value."
+  },
+  "settings-secrets-remove": "Remove",
+  "@settings-secrets-remove": {
+    "description": "Settings › Project › Saved secrets: the button that removes a saved secret."
+  },
+  "settings-secrets-from-manager": "From the password manager: {reference}",
+  "@settings-secrets-from-manager": {
+    "description": "Settings › Project › Saved secrets: under a secret's name, where its value is read from. $reference is a password manager reference, such as op://vault/item/field."
+  },
+  "settings-secrets-env-note": "{kept}  ·  ${var} for this project's agents",
+  "@settings-secrets-env-note": {
+    "description": "Settings › Project › Saved secrets: under a secret's name, its value (masked) or where it is read from, then the environment variable the project's agents get it in. $kept is that first part; $var is the variable's name, shown after a $ sign."
+  },
+  "settings-secrets-env-hint": "The variable this project's agents start with it in, such as STRIPE_KEY. Empty sets none. Applies to sessions started afterwards.",
+  "@settings-secrets-env-hint": {
+    "description": "Settings › Project › Saved secrets › Variable: the hint while the variable's name is typed. Keep STRIPE_KEY: it is an example name."
+  },
+  "settings-secrets-reference-hint": "A 1Password reference, such as op://vault/item/field (Copy Secret Reference in 1Password). Arakun keeps the reference, not the value, and reads it when an agent needs it.",
+  "@settings-secrets-reference-hint": {
+    "description": "Settings › Project › Saved secrets › Password manager: the hint while the reference is typed. Copy Secret Reference is 1Password's menu item; keep it, and keep op://vault/item/field."
+  },
+  "settings-secrets-replace-hint": "A value to keep in the keyring in place of the password manager reference.",
+  "@settings-secrets-replace-hint": {
+    "description": "Settings › Project › Saved secrets › Value: the hint while a value is typed for a secret read from a password manager."
+  },
+  "settings-secrets-manager": "Password manager",
+  "@settings-secrets-manager": {
+    "description": "Settings › Project › Saved secrets: the title of the row with Refresh, shown when a secret is read from a password manager."
+  },
+  "settings-secrets-manager-hint": "Arakun remembers what it read from the password manager until it quits, so you unlock it once. Refresh forgets it, after you unlocked it or changed an entry.",
+  "@settings-secrets-manager-hint": {
+    "description": "Settings › Project › Saved secrets › Password manager: the hint beside the Refresh button."
+  },
+  "settings-secrets-refresh": "Refresh",
+  "@settings-secrets-refresh": {
+    "description": "Settings › Project › Saved secrets › Password manager: the button that forgets what was read from password managers."
+  },
+  "settings-secrets-env-taken": "Another saved secret is set as this variable.",
+  "@settings-secrets-env-taken": {
+    "description": "Settings › Project › Saved secrets › Variable: the error when another secret of the project already uses the variable typed."
+  },
+  "settings-secrets-reference-saved": "{name} is read from the password manager now. Check reads it once to see that it works.",
+  "@settings-secrets-reference-saved": {
+    "description": "Settings › Project › Saved secrets: the note after a password manager reference is saved. $name is the secret's name; Check is a button's name."
+  },
+  "settings-secrets-replaced": "Replaced the value of {name}.",
+  "@settings-secrets-replaced": {
+    "description": "Settings › Project › Saved secrets: the note after a secret's value is replaced. $name is the secret's name."
+  },
+  "settings-secrets-replace-failed": "Could not replace it: {error}",
+  "@settings-secrets-replace-failed": {
+    "description": "Settings › Project › Saved secrets: the error when the new value could not be saved in the keyring. $error is the reason, from the system, in English."
+  },
+  "settings-secrets-reading": "Reading {name} from the password manager…",
+  "@settings-secrets-reading": {
+    "description": "Settings › Project › Saved secrets › Check: the note while the secret is read. $name is the secret's name."
+  },
+  "settings-secrets-check-ok": "It worked: Arakun can read {name}.",
+  "@settings-secrets-check-ok": {
+    "description": "Settings › Project › Saved secrets › Check: the note when the secret could be read. $name is the secret's name."
+  },
+  "settings-secrets-refreshed": "Arakun asks the password manager again the next time it needs a value.",
+  "@settings-secrets-refreshed": {
+    "description": "Settings › Project › Saved secrets › Refresh: the note after it is clicked."
+  },
+  "settings-secrets-removed": "Removed {name}.",
+  "@settings-secrets-removed": {
+    "description": "Settings › Project › Saved secrets › Remove: the note after a secret is removed. $name is the secret's name."
+  },
+  "settings-agent-account": "Account",
+  "@settings-agent-account": {
+    "description": "Settings › an agent's section (Claude Code, Codex, Devin, Cursor, Antigravity): the caption of the card with its sign-in."
+  },
+  "settings-agent-signed-in": "Signed in",
+  "@settings-agent-signed-in": {
+    "description": "Settings › an agent's section › Account: the agent's command line tool is signed in."
+  },
+  "settings-agent-signed-in-detail": "Signed in · {detail}",
+  "@settings-agent-signed-in-detail": {
+    "description": "Settings › an agent's section › Account: the agent's command line tool is signed in. $detail is the plan, such as Max, or how it signed in, such as ChatGPT."
+  },
+  "settings-agent-not-signed-in": "Not signed in",
+  "@settings-agent-not-signed-in": {
+    "description": "Settings › an agent's section › Account: the agent's command line tool is not signed in."
+  },
+  "settings-agent-no-sign-in-found": "No sign-in found",
+  "@settings-agent-no-sign-in-found": {
+    "description": "Settings › Antigravity › Account: Arakun found no sign-in file; agy may still be signed in through the system keyring."
+  },
+  "settings-agent-api-key": "API key · {var}",
+  "@settings-agent-api-key": {
+    "description": "Settings › an agent's section › Account: the agent runs on an API key from the environment. $var is the variable's name, such as OPENAI_API_KEY."
+  },
+  "settings-agent-sign-in": "Sign in",
+  "@settings-agent-sign-in": {
+    "description": "Settings › an agent's section › Account: the button that runs the agent's sign-in in a terminal."
+  },
+  "settings-agent-sign-out": "Sign out",
+  "@settings-agent-sign-out": {
+    "description": "Settings › an agent's section › Account: the button that signs the agent's command line tool out."
+  },
+  "settings-agent-open-usage": "Open Usage",
+  "@settings-agent-open-usage": {
+    "description": "Settings › Claude Code and Droid: the button that closes Settings and opens the Usage tab."
+  },
+  "settings-agent-no-arakun-account": "No Arakun account",
+  "@settings-agent-no-arakun-account": {
+    "description": "Settings › an agent's section: the title of the row that says the agent uses its own command line tool's sign-in, not an Arakun account."
+  },
+  "settings-claude-signed-in-hint": "The same sign-in Claude Code uses; Arakun reads it from ~/.claude.",
+  "@settings-claude-signed-in-hint": {
+    "description": "Settings › Claude Code › Account, when signed in. Keep ~/.claude: it is a folder."
+  },
+  "settings-claude-access-hint": "Claude Code runs on this, from ~/.claude/settings.json or the environment. Sign in only to see claude.ai plan limits.",
+  "@settings-claude-access-hint": {
+    "description": "Settings › Claude Code › Account, when Claude Code runs on an API key or endpoint and is not signed in. Keep the path and claude.ai."
+  },
+  "settings-claude-sign-in-hint": "Runs claude /login in a terminal; approve the sign-in in the browser.",
+  "@settings-claude-sign-in-hint": {
+    "description": "Settings › Claude Code › Account, when not signed in. Keep claude /login: it is a command."
+  },
+  "settings-claude-access-instead": "Claude Code runs on this instead of the plan, from ~/.claude/settings.json or the environment.",
+  "@settings-claude-access-instead": {
+    "description": "Settings › Claude Code › Account: the hint under an API key or endpoint Claude Code uses even though it is signed in to a plan. Keep the path."
+  },
+  "settings-claude-plan-limits": "Plan limits",
+  "@settings-claude-plan-limits": {
+    "description": "Settings › Claude Code › Account: the row that points to the Usage tab."
+  },
+  "settings-claude-plan-limits-hint": "The Usage tab shows the 5-hour and weekly limits, with reset times.",
+  "@settings-claude-plan-limits-hint": {
+    "description": "Settings › Claude Code › Account › Plan limits: the hint."
+  },
+  "settings-codex-signed-in-hint": "The same sign-in the codex CLI uses; Arakun reads it from ~/.codex.",
+  "@settings-codex-signed-in-hint": {
+    "description": "Settings › Codex › Account, when signed in. Keep codex (a command) and ~/.codex (a folder)."
+  },
+  "settings-codex-env-hint": "Sessions use the API key in the environment. Sign in to use your ChatGPT plan instead.",
+  "@settings-codex-env-hint": {
+    "description": "Settings › Codex › Account, when only an API key in the environment is set."
+  },
+  "settings-codex-sign-in-hint": "Runs codex login in a terminal; approve the sign-in with ChatGPT in the browser. CODEX_API_KEY or OPENAI_API_KEY works too.",
+  "@settings-codex-sign-in-hint": {
+    "description": "Settings › Codex › Account, when not signed in. Keep codex login (a command) and the variable names."
+  },
+  "settings-devin-signed-in-hint": "The same sign-in the devin CLI uses. Arakun only checks that it is there.",
+  "@settings-devin-signed-in-hint": {
+    "description": "Settings › Devin › Account, when signed in. Keep devin: it is a command."
+  },
+  "settings-devin-env-hint": "Sessions use the API key in the environment. Sign in to use your Devin account instead.",
+  "@settings-devin-env-hint": {
+    "description": "Settings › Devin › Account, when only an API key in the environment is set."
+  },
+  "settings-devin-sign-in-hint": "Runs devin auth login in a terminal; approve the sign-in in the browser. WINDSURF_API_KEY works too.",
+  "@settings-devin-sign-in-hint": {
+    "description": "Settings › Devin › Account, when not signed in. Keep devin auth login (a command) and WINDSURF_API_KEY."
+  },
+  "settings-cursor-signed-in-hint": "The same sign-in the cursor-agent CLI uses. Arakun only checks that it is there.",
+  "@settings-cursor-signed-in-hint": {
+    "description": "Settings › Cursor › Account, when signed in. Keep cursor-agent: it is a command."
+  },
+  "settings-cursor-env-hint": "Sessions use the API key in the environment. Sign in to use your Cursor account instead.",
+  "@settings-cursor-env-hint": {
+    "description": "Settings › Cursor › Account, when only an API key in the environment is set."
+  },
+  "settings-cursor-sign-in-hint": "Runs cursor-agent login in a terminal; approve the sign-in in the browser. CURSOR_API_KEY works too.",
+  "@settings-cursor-sign-in-hint": {
+    "description": "Settings › Cursor › Account, when not signed in. Keep cursor-agent login (a command) and CURSOR_API_KEY."
+  },
+  "settings-antigravity-signed-in-hint": "The same sign-in the agy CLI uses. Arakun only checks that it is there.",
+  "@settings-antigravity-signed-in-hint": {
+    "description": "Settings › Antigravity › Account, when signed in. Keep agy: it is a command."
+  },
+  "settings-antigravity-env-hint": "Sessions can use the API key in the environment. Sign in to use your Google account instead.",
+  "@settings-antigravity-env-hint": {
+    "description": "Settings › Antigravity › Account, when only an API key in the environment is set."
+  },
+  "settings-antigravity-sign-in-hint": "Runs agy acp --login in a terminal; paste the code from the browser. agy may already be signed in through the system keyring, which Arakun doesn't read.",
+  "@settings-antigravity-sign-in-hint": {
+    "description": "Settings › Antigravity › Account, when no sign-in was found. Keep agy acp --login: it is a command."
+  },
+  "settings-droid-plan-usage": "Plan usage",
+  "@settings-droid-plan-usage": {
+    "description": "Settings › Droid › Factory: the row that points to the Usage tab."
+  },
+  "settings-droid-plan-usage-hint": "The Usage tab shows what the plan has left, and the API key Arakun reads it with.",
+  "@settings-droid-plan-usage-hint": {
+    "description": "Settings › Droid › Factory › Plan usage, when a Factory API key is connected."
+  },
+  "settings-droid-connect-hint": "Connect a Factory API key in the Usage tab to see what your plan has left.",
+  "@settings-droid-connect-hint": {
+    "description": "Settings › Droid › Factory › Plan usage, when no Factory API key is connected. Factory is the company that makes Droid."
+  },
+  "settings-opencode-providers": "Providers",
+  "@settings-opencode-providers": {
+    "description": "Settings › OpenCode: the caption of the card of model providers OpenCode is signed in to."
+  },
+  "settings-opencode-go-connected": "OpenCode Go connected",
+  "@settings-opencode-go-connected": {
+    "description": "Settings › OpenCode › Providers: the OpenCode Go plan has a key. Keep OpenCode Go: it is a plan's name."
+  },
+  "settings-opencode-go-hint": "Copy your API key from the OpenCode console, then Connect: a terminal asks only for the key. Go models show as opencode-go/… in the composer.",
+  "@settings-opencode-go-hint": {
+    "description": "Settings › OpenCode › Providers › OpenCode Go: the hint. Connect is a button's name; keep opencode-go/…, the prefix of the model names."
+  },
+  "settings-opencode-get-key": "Get API key",
+  "@settings-opencode-get-key": {
+    "description": "Settings › OpenCode › Providers › OpenCode Go: the button that opens the OpenCode console in the browser."
+  },
+  "settings-opencode-connect": "Connect",
+  "@settings-opencode-connect": {
+    "description": "Settings › OpenCode › Providers › OpenCode Go: the button that opens a terminal that asks for the key."
+  },
+  "settings-opencode-replace-key": "Replace key",
+  "@settings-opencode-replace-key": {
+    "description": "Settings › OpenCode › Providers › OpenCode Go: the button that opens a terminal to type a new key, once one is connected."
+  },
+  "settings-opencode-signed-in": "Signed in to {providers}",
+  "@settings-opencode-signed-in": {
+    "description": "Settings › OpenCode › Providers: the providers OpenCode has keys for. $providers is their names, separated by commas."
+  },
+  "settings-opencode-sign-in-hint": "Runs opencode auth login in a terminal: pick a provider and paste its API key. Its models show in the composer's model menu.",
+  "@settings-opencode-sign-in-hint": {
+    "description": "Settings › OpenCode › Providers: the hint of the sign-in row. Keep opencode auth login: it is a command."
+  },
+  "settings-opencode-add-provider": "Add provider",
+  "@settings-opencode-add-provider": {
+    "description": "Settings › OpenCode › Providers: the button that signs in to one more provider."
+  },
+  "settings-account-arakun": "Arakun account",
+  "@settings-account-arakun": {
+    "description": "Settings › Account: the caption of the card with the profile."
+  },
+  "settings-account-profile": "Profile",
+  "@settings-account-profile": {
+    "description": "Settings › Account › Arakun account: the title of the row that opens the Profile dialog."
+  },
+  "settings-account-open-profile": "Open Profile",
+  "@settings-account-open-profile": {
+    "description": "Settings › Account › Arakun account: the button that closes Settings and opens the Profile dialog."
+  },
+  "settings-account-signed-in-as": "Signed in as {name}.",
+  "@settings-account-signed-in-as": {
+    "description": "Settings › Account › Profile: who is signed in. $name is the account's name, such as a GitHub login."
+  },
+  "settings-account-signed-in": "Signed in.",
+  "@settings-account-signed-in": {
+    "description": "Settings › Account › Profile: someone is signed in, before their name has loaded."
+  },
+  "settings-account-not-signed-in": "Not signed in. Sign in from your profile.",
+  "@settings-account-not-signed-in": {
+    "description": "Settings › Account › Profile: nobody is signed in."
+  },
+  "settings-account-pilot-change": "Change…",
+  "@settings-account-pilot-change": {
+    "description": "Settings › Account › pull request agent: the button that opens the form to change the connected agent."
+  },
+  "settings-account-pilot-connect": "Connect…",
+  "@settings-account-pilot-connect": {
+    "description": "Settings › Account › pull request agent: the button that opens the form to connect it."
+  },
+  "settings-account-pilot-connected-hint": "Your pull request agent on Cloudflare is connected. Change its address or tokens, or disconnect it.",
+  "@settings-account-pilot-connected-hint": {
+    "description": "Settings › Account › pull request agent, when connected."
+  },
+  "settings-account-pilot-hint": "Your pull request agent on Cloudflare. Type its address and token, and the GitHub tab shows its board.",
+  "@settings-account-pilot-hint": {
+    "description": "Settings › Account › pull request agent, when not connected."
+  },
+  "settings-voice-id-placeholder": "Paste the voice ID",
+  "@settings-voice-id-placeholder": {
+    "description": "Settings › Droid › Voice: the placeholder of the field for an ElevenLabs voice ID."
+  },
+  "settings-voice-key-save": "Save",
+  "@settings-voice-key-save": {
+    "description": "Settings › Droid › Voice › ElevenLabs API key: the button that saves the key in the system keyring."
+  },
+  "settings-voice-key-remove": "Remove",
+  "@settings-voice-key-remove": {
+    "description": "Settings › Droid › Voice › ElevenLabs API key: the button that removes the key from the system keyring."
+  },
+  "settings-voice-key-saved": "Key saved. Try it with Test voice.",
+  "@settings-voice-key-saved": {
+    "description": "Settings › Droid › Voice: the note after the API key is saved. Test voice is a button's name."
+  },
+  "settings-voice-key-save-failed": "Could not save the key: {error}",
+  "@settings-voice-key-save-failed": {
+    "description": "Settings › Droid › Voice: the error when the API key could not be saved. $error is the reason, from the system, in English."
+  },
+  "settings-voice-key-removed": "Key removed from the system keyring.",
+  "@settings-voice-key-removed": {
+    "description": "Settings › Droid › Voice: the note after the API key is removed."
+  },
+  "settings-voice-key-checking": "Checking the system keyring…",
+  "@settings-voice-key-checking": {
+    "description": "Settings › Droid › Voice › ElevenLabs API key: the hint while Arakun looks for a saved key."
+  },
+  "settings-voice-key-set": "Saved in the system keyring. Paste a new one and Save to replace it.",
+  "@settings-voice-key-set": {
+    "description": "Settings › Droid › Voice › ElevenLabs API key: the hint when a key is saved. Save is a button's name."
+  },
+  "settings-voice-no-key": "Save your ElevenLabs API key first.",
+  "@settings-voice-no-key": {
+    "description": "Settings › Droid › Voice › Test voice: the error when no API key is saved."
+  },
+  "settings-voice-id-invalid": "A voice ID is only letters and digits.",
+  "@settings-voice-id-invalid": {
+    "description": "Settings › Droid › Voice › voice ID: the error when what was typed is not a voice ID."
+  },
+  "settings-voice-test": "Test voice",
+  "@settings-voice-test": {
+    "description": "Settings › Droid › Voice: the button that plays a sample in the chosen voice."
+  },
+  "settings-voice-last-error": "The last question could not be read. {error}",
+  "@settings-voice-last-error": {
+    "description": "Settings › Droid › Voice: the error when reading Droid's last question aloud failed. $error is the reason, often from ElevenLabs, in English."
+  },
+  "settings-shortcuts-none": "No shortcut matches",
+  "@settings-shortcuts-none": {
+    "description": "Settings › Shortcuts: the empty list when the search matches no shortcut."
+  },
   "settings-language-title": "Language",
   "@settings-language-title": {
     "description": "Settings › General: the title of the setting that picks the interface language."
@@ -4803,6 +5383,790 @@
   "settings-zoom-reset": "Reset",
   "@settings-zoom-reset": {
     "description": "Settings › Appearance › Zoom: the button that goes back to 100%."
+  },
+  "settings-group-agents": "Agents",
+  "@settings-group-agents": {
+    "description": "Settings: the heading over the agents' sections in the list on the left."
+  },
+  "settings-row-path": "Settings › {section} › {card}",
+  "@settings-row-path": {
+    "description": "Command palette: where a setting is, shown with it. {section} is a section of Settings, such as General; {card} is the caption of the card it is in."
+  },
+  "settings-section-general": "General",
+  "@settings-section-general": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-general-description": "How Arakun behaves when nothing is going on.",
+  "@settings-section-general-description": {
+    "description": "Settings › General: the line under the heading of the section."
+  },
+  "settings-section-appearance": "Appearance",
+  "@settings-section-appearance": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-appearance-description": "Tabs and sessions, and zoom. Colors, shape and the sidebar are edited beside the app, not in this dialog.",
+  "@settings-section-appearance-description": {
+    "description": "Settings › Appearance: the line under the heading of the section."
+  },
+  "settings-section-tabs": "Tabs",
+  "@settings-section-tabs": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-tabs-description": "Which tabs show in the sidebar. Runs, Branches and the Marketplace always show.",
+  "@settings-section-tabs-description": {
+    "description": "Settings › Tabs: the line under the heading of the section. Runs, Branches and Marketplace are tab names; use the same words as those tabs."
+  },
+  "settings-section-project": "Project",
+  "@settings-section-project": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-project-description": "The open project's commands, base branch, sandbox, saved secrets and what its agents get, on this computer.",
+  "@settings-section-project-description": {
+    "description": "Settings › Project: the line under the heading of the section."
+  },
+  "settings-section-branches": "Branches",
+  "@settings-section-branches": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-branches-description": "A new environment starts on a random branch name; an agent can rename it after the task. A merged pull request is archived.",
+  "@settings-section-branches-description": {
+    "description": "Settings › Branches: the line under the heading of the section."
+  },
+  "settings-section-privacy": "Privacy",
+  "@settings-section-privacy": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-privacy-description": "What shows on screen, what agents may do in the browser, and what Arakun sends to its PostHog under a random id.",
+  "@settings-section-privacy-description": {
+    "description": "Settings › Privacy: the line under the heading of the section. PostHog is a product name."
+  },
+  "settings-section-account": "Account",
+  "@settings-section-account": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-account-description": "An optional sign-in with GitHub or an email address, for what Arakun is still trying out with some people, such as Teams. Agents never need it.",
+  "@settings-section-account-description": {
+    "description": "Settings › Account: the line under the heading of the section. Teams is the name of a feature."
+  },
+  "settings-section-account-keywords": "github sign in sign out login logout teams pilot device code",
+  "@settings-section-account-keywords": {
+    "description": "Settings search: words that find the Account section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-section-shortcuts": "Keyboard shortcuts",
+  "@settings-section-shortcuts": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page."
+  },
+  "settings-section-shortcuts-description": "Everything you can do without the mouse.",
+  "@settings-section-shortcuts-description": {
+    "description": "Settings › Keyboard shortcuts: the line under the heading of the section."
+  },
+  "settings-section-shortcuts-keywords": "keys keyboard bindings hotkeys",
+  "@settings-section-shortcuts-keywords": {
+    "description": "Settings search: words that find the Keyboard shortcuts section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-section-claude-description": "Claude Code's sign-in and what your plan has left.",
+  "@settings-section-claude-description": {
+    "description": "Settings › Claude Code: the line under the heading of the agent's section. Claude Code and the other product names stay as they are."
+  },
+  "settings-section-claude-keywords": "claude code anthropic plan usage limits weekly monthly window sign in logout",
+  "@settings-section-claude-keywords": {
+    "description": "Settings search: words that find the Claude Code section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-section-codex-description": "Codex's sign-in: your ChatGPT plan or an OpenAI API key.",
+  "@settings-section-codex-description": {
+    "description": "Settings › Codex: the line under the heading of the agent's section. Codex and the other product names stay as they are."
+  },
+  "settings-section-codex-keywords": "codex openai chatgpt gpt api key sign in logout",
+  "@settings-section-codex-keywords": {
+    "description": "Settings search: words that find the Codex section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-section-droid-description": "Your Factory plan and what Droid loads in the visible environment.",
+  "@settings-section-droid-description": {
+    "description": "Settings › Droid: the line under the heading of the agent's section. Droid and the other product names stay as they are."
+  },
+  "settings-section-droid-description-voice": "Your Factory plan, what Droid loads in the visible environment, and its questions read aloud.",
+  "@settings-section-droid-description-voice": {
+    "description": "Settings › Droid: the line under the heading of the agent's section, in builds that can read Droid's questions aloud. Droid and Factory are product names."
+  },
+  "settings-section-droid-keywords": "factory account plan usage api key credits",
+  "@settings-section-droid-keywords": {
+    "description": "Settings search: words that find the Droid section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-section-opencode-description": "The providers OpenCode signs in to, OpenCode Go among them.",
+  "@settings-section-opencode-description": {
+    "description": "Settings › OpenCode: the line under the heading of the agent's section. OpenCode and the other product names stay as they are."
+  },
+  "settings-section-opencode-keywords": "opencode go zen provider api key models sign in logout",
+  "@settings-section-opencode-keywords": {
+    "description": "Settings search: words that find the OpenCode section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-section-devin-description": "Devin's sign-in: your Devin account or a Windsurf API key.",
+  "@settings-section-devin-description": {
+    "description": "Settings › Devin: the line under the heading of the agent's section. Devin and the other product names stay as they are."
+  },
+  "settings-section-devin-keywords": "devin cognition windsurf api key sign in logout",
+  "@settings-section-devin-keywords": {
+    "description": "Settings search: words that find the Devin section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-section-cursor-description": "Cursor's sign-in: your Cursor account or a Cursor API key.",
+  "@settings-section-cursor-description": {
+    "description": "Settings › Cursor: the line under the heading of the agent's section. Cursor and the other product names stay as they are."
+  },
+  "settings-section-cursor-keywords": "cursor cursor-agent api key sign in logout",
+  "@settings-section-cursor-keywords": {
+    "description": "Settings search: words that find the Cursor section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-section-antigravity-description": "Antigravity's sign-in: your Google account or a Gemini API key.",
+  "@settings-section-antigravity-description": {
+    "description": "Settings › Antigravity: the line under the heading of the agent's section. Antigravity and the other product names stay as they are."
+  },
+  "settings-section-antigravity-keywords": "antigravity agy google gemini api key sign in",
+  "@settings-section-antigravity-keywords": {
+    "description": "Settings search: words that find the Antigravity section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "settings-row-language-keywords": "language locale translation translate english interface",
+  "@settings-row-language-keywords": {
+    "description": "Settings search: more words that find Language, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-arcade-title": "Raccoon animation",
+  "@settings-row-arcade-title": {
+    "description": "Settings › General › Raccoon: the name of a setting."
+  },
+  "settings-row-arcade-description": "Follows the cursor and acts out what agents do. Off, it holds still.",
+  "@settings-row-arcade-description": {
+    "description": "Settings › General › Raccoon: the help text under Raccoon animation."
+  },
+  "settings-card-general-raccoon": "Raccoon",
+  "@settings-card-general-raccoon": {
+    "description": "Settings › General: the caption of a card of settings, above Raccoon animation."
+  },
+  "settings-row-arcade-keywords": "mascot animated motion arcade",
+  "@settings-row-arcade-keywords": {
+    "description": "Settings search: more words that find Raccoon animation, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-island-title": "Dynamic Island",
+  "@settings-row-island-title": {
+    "description": "Settings › General › Dynamic Island: the name of a setting. Also the caption of its card."
+  },
+  "settings-row-island-description": "What every agent is doing, at the top of the screen, and a card when one finishes, needs you or fails. On Linux it needs Wayland.",
+  "@settings-row-island-description": {
+    "description": "Settings › General › Dynamic Island: the help text under Dynamic Island. Wayland is a name; keep it."
+  },
+  "settings-row-island-keywords": "notch top bar overlay agents alerts notices wake word voice microphone",
+  "@settings-row-island-keywords": {
+    "description": "Settings search: more words that find Dynamic Island, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-background-title": "Keep running in the background",
+  "@settings-row-background-title": {
+    "description": "Settings › General › Window: the name of a setting."
+  },
+  "settings-row-background-description": "Closing the window hides it; agents, terminals and the island go on. Run arakun to bring it back, arakun quit to quit.",
+  "@settings-row-background-description": {
+    "description": "Settings › General › Window: the help text under Keep running in the background. arakun and arakun quit are commands; keep them as they are."
+  },
+  "settings-card-general-window": "Window",
+  "@settings-card-general-window": {
+    "description": "Settings › General: the caption of a card of settings, above Keep running in the background."
+  },
+  "settings-row-background-keywords": "close hide tray quit",
+  "@settings-row-background-keywords": {
+    "description": "Settings search: more words that find Keep running in the background, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-notifications-title": "Desktop notifications",
+  "@settings-row-notifications-title": {
+    "description": "Settings › General › Notices: the name of a setting."
+  },
+  "settings-row-notifications-description": "When an agent finishes, needs you or fails and the island can't show the notice, it shows as a desktop notification.",
+  "@settings-row-notifications-description": {
+    "description": "Settings › General › Notices: the help text under Desktop notifications."
+  },
+  "settings-card-general-notices": "Notices",
+  "@settings-card-general-notices": {
+    "description": "Settings › General: the caption of a card of settings, above Desktop notifications."
+  },
+  "settings-row-notifications-keywords": "notify desktop notification alerts system",
+  "@settings-row-notifications-keywords": {
+    "description": "Settings search: more words that find Desktop notifications, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-memory-title": "Memory",
+  "@settings-row-memory-title": {
+    "description": "Settings › General › Agents: the name of a setting."
+  },
+  "settings-row-memory-description": "Agents are told what they saved about this project and about you with arakun mem, and each session is recorded there. Off, they start without it and nothing new is recorded. The Memory view still shows what is kept.",
+  "@settings-row-memory-description": {
+    "description": "Settings › General › Agents: the help text under Memory. arakun mem is a command; keep it. The Memory view is the sidebar tab named Memory."
+  },
+  "settings-card-general-agents": "Agents",
+  "@settings-card-general-agents": {
+    "description": "Settings › General: the caption of a card of settings, above Memory, Notes to agents."
+  },
+  "settings-row-memory-keywords": "remember mem recall sessions prompt",
+  "@settings-row-memory-keywords": {
+    "description": "Settings search: more words that find Memory, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-agent-notes-title": "Notes to agents",
+  "@settings-row-agent-notes-title": {
+    "description": "Settings › General › Agents: the name of a setting."
+  },
+  "settings-row-agent-notes-description": "Agents Arakun starts are told about the arakun command in their system prompt, so they can show their work in the window. Off, their prompts are their own, without memory either.",
+  "@settings-row-agent-notes-description": {
+    "description": "Settings › General › Agents: the help text under Notes to agents. arakun is a command; keep it."
+  },
+  "settings-row-agent-notes-keywords": "hint system prompt arakun command instructions",
+  "@settings-row-agent-notes-keywords": {
+    "description": "Settings search: more words that find Notes to agents, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-auto-update-title": "Update automatically",
+  "@settings-row-auto-update-title": {
+    "description": "Settings › General › Updates: the name of a setting."
+  },
+  "settings-row-auto-update-description": "Looks for a new release on GitHub every 6 hours and downloads it. It is installed when you quit Arakun.",
+  "@settings-row-auto-update-description": {
+    "description": "Settings › General › Updates: the help text under Update automatically."
+  },
+  "settings-card-general-updates": "Updates",
+  "@settings-card-general-updates": {
+    "description": "Settings › General: the caption of a card of settings, above Update automatically, Nightly builds, Check for updates."
+  },
+  "settings-row-auto-update-keywords": "updates automatic auto version release upgrade",
+  "@settings-row-auto-update-keywords": {
+    "description": "Settings search: more words that find Update automatically, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-nightly-title": "Nightly builds",
+  "@settings-row-nightly-title": {
+    "description": "Settings › General › Updates: the name of a setting."
+  },
+  "settings-row-nightly-description": "Builds of main from every night, before they are released. For maintainers and testers.",
+  "@settings-row-nightly-description": {
+    "description": "Settings › General › Updates: the help text under Nightly builds. main is the name of a git branch; keep it."
+  },
+  "settings-row-nightly-keywords": "channel beta testers update",
+  "@settings-row-nightly-keywords": {
+    "description": "Settings search: more words that find Nightly builds, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-version-title": "Check for updates",
+  "@settings-row-version-title": {
+    "description": "Settings › General › Updates: the name of a setting."
+  },
+  "settings-row-version-description": "The version of Arakun you run, and what the last check for a new one found.",
+  "@settings-row-version-description": {
+    "description": "Settings › General › Updates: the help text under Check for updates."
+  },
+  "settings-row-version-keywords": "update version release restart now",
+  "@settings-row-version-keywords": {
+    "description": "Settings search: more words that find Check for updates, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-links-in-arakun-title": "Open links in Arakun",
+  "@settings-row-links-in-arakun-title": {
+    "description": "Settings › General › Links: the name of a setting."
+  },
+  "settings-row-links-in-arakun-description": "Links from sessions, the GitHub view and pins open in a browser tab. Off, they open in your own browser.",
+  "@settings-row-links-in-arakun-description": {
+    "description": "Settings › General › Links: the help text under Open links in Arakun."
+  },
+  "settings-card-general-links": "Links",
+  "@settings-card-general-links": {
+    "description": "Settings › General: the caption of a card of settings, above Open links in Arakun."
+  },
+  "settings-row-links-in-arakun-keywords": "browser web system default external",
+  "@settings-row-links-in-arakun-keywords": {
+    "description": "Settings search: more words that find Open links in Arakun, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-tabs-preset-title": "Preset",
+  "@settings-row-tabs-preset-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-tabs-preset-description": "Start from a preset, then change what you like. Changes show in the window at once.",
+  "@settings-row-tabs-preset-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Preset."
+  },
+  "settings-card-appearance-tabs-and-sessions": "Tabs and sessions",
+  "@settings-card-appearance-tabs-and-sessions": {
+    "description": "Settings › Appearance: the caption of a card of settings, above Preset, Sessions live in, Title bar shows, State, Group by project, Sort sessions, Projects with nothing running, Long titles, Sidebar width."
+  },
+  "settings-row-tabs-preset-keywords": "classic focused everything layout",
+  "@settings-row-tabs-preset-keywords": {
+    "description": "Settings search: more words that find Preset, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sessions-in-title": "Sessions live in",
+  "@settings-row-sessions-in-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-sessions-in-description": "Where every session of every project is listed",
+  "@settings-row-sessions-in-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Sessions live in."
+  },
+  "settings-row-sessions-in-keywords": "sidebar title bar both tree",
+  "@settings-row-sessions-in-keywords": {
+    "description": "Settings search: more words that find Sessions live in, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-bar-shows-title": "Title bar shows",
+  "@settings-row-bar-shows-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-bar-shows-description": "Pinned: only what you pull up from the sidebar",
+  "@settings-row-bar-shows-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Title bar shows. Pinned is one of the choices of this setting; use the same word."
+  },
+  "settings-row-bar-shows-keywords": "tabs pinned pin this project all open",
+  "@settings-row-bar-shows-keywords": {
+    "description": "Settings search: more words that find Title bar shows, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-state-mark-title": "State",
+  "@settings-row-state-mark-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-state-mark-description": "How a working, waiting or failed session shows",
+  "@settings-row-state-mark-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under State."
+  },
+  "settings-row-state-mark-keywords": "icon dot word",
+  "@settings-row-state-mark-keywords": {
+    "description": "Settings search: more words that find State, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-group-by-project-title": "Group by project",
+  "@settings-row-group-by-project-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-group-by-project-description": "Each project heads its own sessions",
+  "@settings-row-group-by-project-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Group by project."
+  },
+  "settings-row-group-by-project-keywords": "tree",
+  "@settings-row-group-by-project-keywords": {
+    "description": "Settings search: more words that find Group by project, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sort-sessions-title": "Sort sessions",
+  "@settings-row-sort-sessions-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-sort-sessions-description": "In the sidebar tree; Recent puts the last one that moved on top",
+  "@settings-row-sort-sessions-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Sort sessions. Recent is one of the choices of this setting; use the same word."
+  },
+  "settings-row-sort-sessions-keywords": "sorting order latest newest recent alphabetical a-z",
+  "@settings-row-sort-sessions-keywords": {
+    "description": "Settings search: more words that find Sort sessions, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-quiet-projects-title": "Projects with nothing running",
+  "@settings-row-quiet-projects-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-quiet-projects-description": "In the sidebar tree",
+  "@settings-row-quiet-projects-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Projects with nothing running."
+  },
+  "settings-row-quiet-projects-keywords": "quiet idle open fold folded hidden",
+  "@settings-row-quiet-projects-keywords": {
+    "description": "Settings search: more words that find Projects with nothing running, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-long-titles-title": "Long titles",
+  "@settings-row-long-titles-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-long-titles-description": "In the sidebar; tabs always cut",
+  "@settings-row-long-titles-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Long titles."
+  },
+  "settings-row-long-titles-keywords": "cut two lines",
+  "@settings-row-long-titles-keywords": {
+    "description": "Settings search: more words that find Long titles, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sidebar-width-title": "Sidebar width",
+  "@settings-row-sidebar-width-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting."
+  },
+  "settings-row-sidebar-width-description": "The tree needs about 240 to show a title and its state",
+  "@settings-row-sidebar-width-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Sidebar width. 240 is a width in points."
+  },
+  "settings-row-sidebar-width-keywords": "wide narrow",
+  "@settings-row-sidebar-width-keywords": {
+    "description": "Settings search: more words that find Sidebar width, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-colors-title": "Colors",
+  "@settings-row-colors-title": {
+    "description": "Settings › Appearance › Customize: the name of a setting."
+  },
+  "settings-row-colors-description": "The color scheme, its accent and grays, edited in the Customize panel.",
+  "@settings-row-colors-description": {
+    "description": "Settings › Appearance › Customize: the help text under Colors. Customize is the name of the panel beside the app."
+  },
+  "settings-card-appearance-customize": "Customize",
+  "@settings-card-appearance-customize": {
+    "description": "Settings › Appearance: the caption of a card of settings, above Colors, Shape, Sidebar."
+  },
+  "settings-row-colors-keywords": "theme palette color scheme accent tint night graphite midnight forest rose diff colorblind high contrast grays gray mode dark light design system",
+  "@settings-row-colors-keywords": {
+    "description": "Settings search: more words that find Colors, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-shape-title": "Shape",
+  "@settings-row-shape-title": {
+    "description": "Settings › Appearance › Customize: the name of a setting."
+  },
+  "settings-row-shape-description": "Corners, spacing, text size and glass, edited in the Customize panel.",
+  "@settings-row-shape-description": {
+    "description": "Settings › Appearance › Customize: the help text under Shape. Customize is the name of the panel beside the app."
+  },
+  "settings-row-shape-keywords": "corners radius rounded round sharp spacing gap padding compact roomy density window glass blur transparent translucent text size font scale",
+  "@settings-row-shape-keywords": {
+    "description": "Settings search: more words that find Shape, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sidebar-look-title": "Sidebar",
+  "@settings-row-sidebar-look-title": {
+    "description": "Settings › Appearance › Customize: the name of a setting."
+  },
+  "settings-row-sidebar-look-description": "Which views and blocks the sidebar shows, and in what order, edited in the Customize panel.",
+  "@settings-row-sidebar-look-description": {
+    "description": "Settings › Appearance › Customize: the help text under Sidebar. Customize is the name of the panel beside the app."
+  },
+  "settings-row-sidebar-look-keywords": "rail blocks order collapse icons",
+  "@settings-row-sidebar-look-keywords": {
+    "description": "Settings search: more words that find Sidebar, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-zoom-keywords": "bigger smaller scale",
+  "@settings-row-zoom-keywords": {
+    "description": "Settings search: more words that find Zoom, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-reduce-motion-title": "Reduce motion",
+  "@settings-row-reduce-motion-title": {
+    "description": "Settings › Appearance › Window: the name of a setting."
+  },
+  "settings-row-reduce-motion-description": "Holds the mascot, spinners and the island's working dots still, and shows menus and dialogs without sliding them in. System follows your computer's setting.",
+  "@settings-row-reduce-motion-description": {
+    "description": "Settings › Appearance › Window: the help text under Reduce motion. System is one of the choices of this setting; use the same word."
+  },
+  "settings-row-reduce-motion-keywords": "animation accessibility still",
+  "@settings-row-reduce-motion-keywords": {
+    "description": "Settings search: more words that find Reduce motion, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sidebar-views-title": "Optional tabs",
+  "@settings-row-sidebar-views-title": {
+    "description": "Settings › Tabs › Arakun: the name of a setting."
+  },
+  "settings-row-sidebar-views-description": "Tabs the sidebar shows once they are on, in every project.",
+  "@settings-row-sidebar-views-description": {
+    "description": "Settings › Tabs › Arakun: the help text under Optional tabs."
+  },
+  "settings-row-sidebar-views-keywords": "sidebar views rail github notes memory usage cloudflare posthog linear doop artifacts scenes phone servers automations",
+  "@settings-row-sidebar-views-keywords": {
+    "description": "Settings search: more words that find Optional tabs, in Tabs, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-setup-script-title": "Setup script",
+  "@settings-row-setup-script-title": {
+    "description": "Settings › Project › This project: the name of a setting."
+  },
+  "settings-row-setup-script-description": "Runs in a terminal of every new environment of this project on this computer, right after it is created. Not on servers. Empty turns it off.",
+  "@settings-row-setup-script-description": {
+    "description": "Settings › Project › This project: the help text under Setup script."
+  },
+  "settings-card-project-this-project": "This project",
+  "@settings-card-project-this-project": {
+    "description": "Settings › Project: the caption of a card of settings, above Setup script, Check command, Base branch, Pass to agents, Sandbox agents."
+  },
+  "settings-row-setup-script-keywords": "install new environment worktree",
+  "@settings-row-setup-script-keywords": {
+    "description": "Settings search: more words that find Setup script, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-check-command-title": "Check command",
+  "@settings-row-check-command-title": {
+    "description": "Settings › Project › This project: the name of a setting."
+  },
+  "settings-row-check-command-description": "Runs in the environment after every agent turn that edits files. When it fails, Arakun sends the output back to the agent, up to 3 times in a row. Agents can run it themselves with arakun check. Empty turns it off.",
+  "@settings-row-check-command-description": {
+    "description": "Settings › Project › This project: the help text under Check command. arakun check is a command; keep it."
+  },
+  "settings-row-check-command-keywords": "test lint build verify",
+  "@settings-row-check-command-keywords": {
+    "description": "Settings search: more words that find Check command, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-base-branch-title": "Base branch",
+  "@settings-row-base-branch-title": {
+    "description": "Settings › Project › This project: the name of a setting."
+  },
+  "settings-row-base-branch-description": "New environments of this project on this computer start from this branch as it is on origin, fetched first, or from the local branch when origin has none. Empty uses origin's default branch, usually main.",
+  "@settings-row-base-branch-description": {
+    "description": "Settings › Project › This project: the help text under Base branch. origin and main are git names; keep them."
+  },
+  "settings-row-base-branch-keywords": "start from origin main default",
+  "@settings-row-base-branch-keywords": {
+    "description": "Settings search: more words that find Base branch, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-pass-env-title": "Pass to agents",
+  "@settings-row-pass-env-title": {
+    "description": "Settings › Project › This project: the name of a setting."
+  },
+  "settings-row-pass-env-description": "Agents don't get Arakun's own variables that look like secrets, such as GH_TOKEN or a cloud key, sandboxed or not. Their own provider keys stay. Name the variables this project's agents need, separated by spaces. Terminals keep them all. Applies to sessions started afterwards.",
+  "@settings-row-pass-env-description": {
+    "description": "Settings › Project › This project: the help text under Pass to agents. GH_TOKEN is the name of a variable; keep it."
+  },
+  "settings-row-pass-env-keywords": "secrets variables env token gh_token keys",
+  "@settings-row-pass-env-keywords": {
+    "description": "Settings search: more words that find Pass to agents, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sandbox-title": "Sandbox agents",
+  "@settings-row-sandbox-title": {
+    "description": "Settings › Project › This project: the name of a setting."
+  },
+  "settings-row-sandbox-description": "Agents of this project run in a sandbox. They can write only the environment, its Git folder, build caches and temporary folders, and can't read other tools' logins or files that look like secrets.",
+  "@settings-row-sandbox-description": {
+    "description": "Settings › Project › This project: the help text under Sandbox agents."
+  },
+  "settings-row-sandbox-keywords": "seatbelt bubblewrap isolate security",
+  "@settings-row-sandbox-keywords": {
+    "description": "Settings search: more words that find Sandbox agents, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-saved-secrets-title": "Saved secrets",
+  "@settings-row-saved-secrets-title": {
+    "description": "Settings › Project › Saved secrets: the name of a setting. Also the caption of its card."
+  },
+  "settings-row-saved-secrets-description": "Secrets an agent asked for and you saved for this project, by name, with Rename, Replace and Remove, or read from a password manager such as 1Password.",
+  "@settings-row-saved-secrets-description": {
+    "description": "Settings › Project › Saved secrets: the help text under Saved secrets. Rename, Replace and Remove are the buttons beside each secret; use the same words. 1Password is a product name."
+  },
+  "settings-row-saved-secrets-keywords": "api key password keyring rename replace remove variable 1password op password manager reference",
+  "@settings-row-saved-secrets-keywords": {
+    "description": "Settings search: more words that find Saved secrets, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-name-branches-title": "Name new branches",
+  "@settings-row-name-branches-title": {
+    "description": "Settings › Branches › Naming: the name of a setting."
+  },
+  "settings-row-name-branches-description": "After the first prompt, an agent names the branch after the task and Arakun renames it. The folder keeps its name.",
+  "@settings-row-name-branches-description": {
+    "description": "Settings › Branches › Naming: the help text under Name new branches."
+  },
+  "settings-card-branches-naming": "Naming",
+  "@settings-card-branches-naming": {
+    "description": "Settings › Branches: the caption of a card of settings, above Name new branches, Naming model."
+  },
+  "settings-row-name-branches-keywords": "branch name naming environment worktree rename agent claude droid",
+  "@settings-row-name-branches-keywords": {
+    "description": "Settings search: more words that find Name new branches, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-naming-model-title": "Naming model",
+  "@settings-row-naming-model-title": {
+    "description": "Settings › Branches › Naming: the name of a setting."
+  },
+  "settings-row-naming-model-description": "A small, fast model, as the CLI names it: haiku, or a full ID. Empty uses the CLI's default.",
+  "@settings-row-naming-model-description": {
+    "description": "Settings › Branches › Naming: the help text under Naming model. haiku is the name of a model and CLI is the agent's command line program; keep haiku as it is."
+  },
+  "settings-row-naming-model-keywords": "model haiku branch",
+  "@settings-row-naming-model-keywords": {
+    "description": "Settings search: more words that find Naming model, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-archive-after-merge-title": "Archive after merge",
+  "@settings-row-archive-after-merge-title": {
+    "description": "Settings › Branches › After merge: the name of a setting."
+  },
+  "settings-row-archive-after-merge-description": "Once an environment's pull request is merged: its open review threads are resolved on GitHub, its GitHub notifications are marked read, and the environment's sessions stop asking for you and are archived. The GitHub tab marks read the GitHub notifications of every merged pull request.",
+  "@settings-row-archive-after-merge-description": {
+    "description": "Settings › Branches › After merge: the help text under Archive after merge."
+  },
+  "settings-card-branches-after-merge": "After merge",
+  "@settings-card-branches-after-merge": {
+    "description": "Settings › Branches: the caption of a card of settings, above Archive after merge, Remove old environments, Delete merged branches, Remove archived sessions after."
+  },
+  "settings-row-archive-after-merge-keywords": "merge merged archive settle resolve threads review pull request",
+  "@settings-row-archive-after-merge-keywords": {
+    "description": "Settings search: more words that find Archive after merge, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-remove-old-environments-title": "Remove old environments",
+  "@settings-row-remove-old-environments-title": {
+    "description": "Settings › Branches › After merge: the name of a setting."
+  },
+  "settings-row-remove-old-environments-description": "Removes an environment's folder once its pull request is merged or closed and nobody opened it for this long. Environments with uncommitted files, commits that aren't in the pull request or a working agent stay.",
+  "@settings-row-remove-old-environments-description": {
+    "description": "Settings › Branches › After merge: the help text under Remove old environments. \"This long\" is the time picked beside it."
+  },
+  "settings-row-remove-old-environments-keywords": "cleanup clean up remove delete old stale environments",
+  "@settings-row-remove-old-environments-keywords": {
+    "description": "Settings search: more words that find Remove old environments, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-delete-merged-branches-title": "Delete merged branches",
+  "@settings-row-delete-merged-branches-title": {
+    "description": "Settings › Branches › After merge: the name of a setting."
+  },
+  "settings-row-delete-merged-branches-description": "When an old environment goes and its pull request was merged, its local branch goes too. A branch with commits that aren't in the pull request, the default branch and a branch open in another environment stay. A closed pull request that wasn't merged keeps its branch.",
+  "@settings-row-delete-merged-branches-description": {
+    "description": "Settings › Branches › After merge: the help text under Delete merged branches."
+  },
+  "settings-row-delete-merged-branches-keywords": "cleanup clean up remove delete branch branches merged local git",
+  "@settings-row-delete-merged-branches-keywords": {
+    "description": "Settings search: more words that find Delete merged branches, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-remove-archived-sessions-title": "Remove archived sessions after",
+  "@settings-row-remove-archived-sessions-title": {
+    "description": "Settings › Branches › After merge: the name of a setting. The time picked beside it, such as 30 days, follows it."
+  },
+  "settings-row-remove-archived-sessions-description": "Removes an archived session, with its transcript and pasted images, once this long has passed since it was archived or last used. A session that is working, waiting for you, or open in a tab stays. Off keeps sessions until you remove them.",
+  "@settings-row-remove-archived-sessions-description": {
+    "description": "Settings › Branches › After merge: the help text under Remove archived sessions after. \"This long\" is the time picked beside it; Off is one of its choices."
+  },
+  "settings-row-remove-archived-sessions-keywords": "cleanup clean up remove delete old archived sessions transcripts disk days",
+  "@settings-row-remove-archived-sessions-keywords": {
+    "description": "Settings search: more words that find Remove archived sessions after, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-hide-secrets-title": "Hide secrets in sessions",
+  "@settings-row-hide-secrets-title": {
+    "description": "Settings › Privacy › On screen: the name of a setting."
+  },
+  "settings-row-hide-secrets-description": "Keys, tokens and passwords an agent prints show as stars until you click them, and copying one asks first. Redacted mode hides them too, and doesn't show them on a click.",
+  "@settings-row-hide-secrets-description": {
+    "description": "Settings › Privacy › On screen: the help text under Hide secrets in sessions. Redacted mode is the setting below it; use the same words."
+  },
+  "settings-card-privacy-on-screen": "On screen",
+  "@settings-card-privacy-on-screen": {
+    "description": "Settings › Privacy: the caption of a card of settings, above Hide secrets in sessions, Redacted mode."
+  },
+  "settings-row-hide-secrets-keywords": "secret keys tokens mask reveal",
+  "@settings-row-hide-secrets-keywords": {
+    "description": "Settings search: more words that find Hide secrets in sessions, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-redacted-title": "Redacted mode",
+  "@settings-row-redacted-title": {
+    "description": "Settings › Privacy › On screen: the name of a setting."
+  },
+  "settings-row-redacted-description": "For streams, demos and screen sharing: hides account emails, keys and tokens, pairing codes, addresses and your user name, in the views, the terminals and the agents' replies. Ctrl+Shift+H turns it on and off.",
+  "@settings-row-redacted-description": {
+    "description": "Settings › Privacy › On screen: the help text under Redacted mode. Ctrl+Shift+H is a key; keep it."
+  },
+  "settings-row-redacted-keywords": "redact hide streamer stream demo screen share sharing incognito",
+  "@settings-row-redacted-keywords": {
+    "description": "Settings search: more words that find Redacted mode, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-drive-pages-title": "Agents drive any web page",
+  "@settings-row-drive-pages-title": {
+    "description": "Settings › Privacy › Browser: the name of a setting."
+  },
+  "settings-row-drive-pages-description": "Click, type and run scripts in any tab, with your signed-in accounts. Off, they drive local pages and only read the rest.",
+  "@settings-row-drive-pages-description": {
+    "description": "Settings › Privacy › Browser: the help text under Agents drive any web page."
+  },
+  "settings-card-privacy-browser": "Browser",
+  "@settings-card-privacy-browser": {
+    "description": "Settings › Privacy: the caption of a card of settings, above Agents drive any web page."
+  },
+  "settings-row-drive-pages-keywords": "browser web page drive click type scripts security accounts",
+  "@settings-row-drive-pages-keywords": {
+    "description": "Settings search: more words that find Agents drive any web page, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-crash-reports-title": "Crash reports",
+  "@settings-row-crash-reports-title": {
+    "description": "Settings › Privacy › Sent to Arakun: the name of a setting."
+  },
+  "settings-row-crash-reports-description": "Crashes, with their stack trace, and the kind of error when an agent stops. Paths, links, emails and key-like values are removed from a crash's message; its other words are sent.",
+  "@settings-row-crash-reports-description": {
+    "description": "Settings › Privacy › Sent to Arakun: the help text under Crash reports."
+  },
+  "settings-card-privacy-sent-to-arakun": "Sent to Arakun",
+  "@settings-card-privacy-sent-to-arakun": {
+    "description": "Settings › Privacy: the caption of a card of settings, above Crash reports, Usage counts, Feedback."
+  },
+  "settings-row-crash-reports-keywords": "telemetry crash posthog data",
+  "@settings-row-crash-reports-keywords": {
+    "description": "Settings search: more words that find Crash reports, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-usage-counts-title": "Usage counts",
+  "@settings-row-usage-counts-title": {
+    "description": "Settings › Privacy › Sent to Arakun: the name of a setting."
+  },
+  "settings-row-usage-counts-description": "Counts such as sessions started, with the agent's name. Never prompts, replies, files or URLs.",
+  "@settings-row-usage-counts-description": {
+    "description": "Settings › Privacy › Sent to Arakun: the help text under Usage counts."
+  },
+  "settings-row-usage-counts-keywords": "telemetry analytics posthog data",
+  "@settings-row-usage-counts-keywords": {
+    "description": "Settings search: more words that find Usage counts, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-feedback-title": "Feedback",
+  "@settings-row-feedback-title": {
+    "description": "Settings › Privacy › Sent to Arakun: the name of a setting."
+  },
+  "settings-row-feedback-description": "A bug, an idea or anything else, sent to the Arakun team when you press Send.",
+  "@settings-row-feedback-description": {
+    "description": "Settings › Privacy › Sent to Arakun: the help text under Feedback. Send is the button that sends it."
+  },
+  "settings-row-feedback-keywords": "bug report idea send",
+  "@settings-row-feedback-keywords": {
+    "description": "Settings search: more words that find Feedback, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-pilot-description": "Your pull request agent on Cloudflare. With its address and token, the GitHub tab shows its board.",
+  "@settings-row-pilot-description": {
+    "description": "Settings › Account › Pull request agent: the help text under arakun-pilot. arakun-pilot and Cloudflare are names."
+  },
+  "settings-card-account-pull-request-agent": "Pull request agent",
+  "@settings-card-account-pull-request-agent": {
+    "description": "Settings › Account: the caption of a card of settings, above arakun-pilot."
+  },
+  "settings-row-pilot-keywords": "pilot worker cloudflare token address url connect",
+  "@settings-row-pilot-keywords": {
+    "description": "Settings search: more words that find arakun-pilot, in Account, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-read-aloud-title": "Read questions aloud",
+  "@settings-row-read-aloud-title": {
+    "description": "Settings › Droid › Read aloud: the name of a setting."
+  },
+  "settings-row-read-aloud-description": "When Droid asks you something, Arakun says the question and its options, even with the session on screen. It stops once you answer.",
+  "@settings-row-read-aloud-description": {
+    "description": "Settings › Droid › Read aloud: the help text under Read questions aloud. Droid is an agent's name."
+  },
+  "settings-card-droid-read-aloud": "Read aloud",
+  "@settings-card-droid-read-aloud": {
+    "description": "Settings › Droid: the caption of a card of settings, above Read questions aloud, Tone."
+  },
+  "settings-row-read-aloud-keywords": "voice speech speak tts audio sound elevenlabs",
+  "@settings-row-read-aloud-keywords": {
+    "description": "Settings search: more words that find Read questions aloud, in Droid, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-voice-tone-title": "Tone",
+  "@settings-row-voice-tone-title": {
+    "description": "Settings › Droid › Read aloud: the name of a setting."
+  },
+  "settings-row-voice-tone-description": "How much the voice acts out what it reads. Calm sounds the steadiest.",
+  "@settings-row-voice-tone-description": {
+    "description": "Settings › Droid › Read aloud: the help text under Tone. Calm is one of the choices of this setting; use the same word."
+  },
+  "settings-row-voice-tone-keywords": "voice calm",
+  "@settings-row-voice-tone-keywords": {
+    "description": "Settings search: more words that find Tone, in Droid, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-voice-key-title": "ElevenLabs API key",
+  "@settings-row-voice-key-title": {
+    "description": "Settings › Droid › ElevenLabs: the name of a setting."
+  },
+  "settings-row-voice-key-description": "From elevenlabs.io › Developers › API Keys. Arakun keeps it in the system keyring.",
+  "@settings-row-voice-key-description": {
+    "description": "Settings › Droid › ElevenLabs: the help text under ElevenLabs API key. elevenlabs.io › Developers › API Keys is where to find it on ElevenLabs' site, which is in English; keep it."
+  },
+  "settings-row-voice-key-keywords": "voice speech",
+  "@settings-row-voice-key-keywords": {
+    "description": "Settings search: more words that find ElevenLabs API key, in Droid, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-voice-name-title": "Voice ID",
+  "@settings-row-voice-name-title": {
+    "description": "Settings › Droid › ElevenLabs: the name of a setting."
+  },
+  "settings-row-voice-name-description": "Add a voice from the Voice Library to My Voices, then copy its ID.",
+  "@settings-row-voice-name-description": {
+    "description": "Settings › Droid › ElevenLabs: the help text under Voice ID. Voice Library and My Voices are pages of ElevenLabs' site, which is in English; keep them."
+  },
+  "settings-row-voice-name-keywords": "speech library",
+  "@settings-row-voice-name-keywords": {
+    "description": "Settings search: more words that find Voice ID, in Droid, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-voice-test-title": "Test voice",
+  "@settings-row-voice-test-title": {
+    "description": "Settings › Droid › ElevenLabs: the name of a setting."
+  },
+  "settings-row-voice-test-description": "Says a short sample with this key and voice.",
+  "@settings-row-voice-test-description": {
+    "description": "Settings › Droid › ElevenLabs: the help text under Test voice."
+  },
+  "settings-row-voice-test-keywords": "speech sample",
+  "@settings-row-voice-test-keywords": {
+    "description": "Settings search: more words that find Test voice, in Droid, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
   "sidebar-view-inbox": "Inbox",
   "@sidebar-view-inbox": {
@@ -5343,6 +6707,30 @@
   "telemetry-point-never": "Never prompts, replies or files. A random id, not your account.",
   "@telemetry-point-never": {
     "description": "Crash reports dialog and the setup's Connect step: what is never sent."
+  },
+  "telemetry-title": "Send crash reports and usage counts?",
+  "@telemetry-title": {
+    "description": "Crash reports dialog, asked once on first launch: its title."
+  },
+  "telemetry-about": "They tell us what breaks and what gets used. Nothing is sent unless you say yes.",
+  "@telemetry-about": {
+    "description": "Crash reports dialog: the line under the title, above the list of what is and is not sent."
+  },
+  "telemetry-details": "What is sent",
+  "@telemetry-details": {
+    "description": "Crash reports dialog: a link to the privacy page that says in full what is sent."
+  },
+  "telemetry-change-later": "Change it any time in Settings › Privacy.",
+  "@telemetry-change-later": {
+    "description": "Crash reports dialog: the small line above the two answers. Settings › Privacy is where the setting is; use the same words as there."
+  },
+  "telemetry-no": "Don't send",
+  "@telemetry-no": {
+    "description": "Crash reports dialog: the answer that sends nothing. It has the same width as Send reports."
+  },
+  "telemetry-yes": "Send reports",
+  "@telemetry-yes": {
+    "description": "Crash reports dialog: the answer that turns on crash reports and usage counts. It has the same width as Don't send."
   },
   "control-feedback-sent": "{agent} sent feedback",
   "@control-feedback-sent": {
@@ -7636,6 +9024,174 @@
   "@git-discard-all-body-some-new": {
     "description": "Changes panel › Discard all dialog: what it does when some files were never committed. count is how many of them."
   },
+  "git-cancel": "Cancel",
+  "@git-cancel": {
+    "description": "Commit, Create pull request and the git confirm dialogs: the button that closes the dialog without doing anything."
+  },
+  "git-close": "Close",
+  "@git-close": {
+    "description": "A git confirm dialog: the button that closes it after its action failed and cannot run again."
+  },
+  "git-commit-title": "Commit changes",
+  "@git-commit-title": {
+    "description": "Commit dialog, opened from the Changes panel: its title."
+  },
+  "git-commit-staged-on": "{staged} of {files, plural, one {# file} other {# files}} staged on {branch}",
+  "@git-commit-staged-on": {
+    "description": "Commit dialog: the line under the title when some files are staged. {staged} is how many are staged, {files} how many changed, {branch} the branch name."
+  },
+  "git-commit-changed-on": "{files, plural, one {# file} other {# files}} changed on {branch}",
+  "@git-commit-changed-on": {
+    "description": "Commit dialog: the line under the title when nothing is staged. {files} is how many files changed, {branch} the branch name."
+  },
+  "git-commit-message": "Message",
+  "@git-commit-message": {
+    "description": "Commit dialog: the label above the commit message box."
+  },
+  "git-commit-placeholder": "Describe what changed",
+  "@git-commit-placeholder": {
+    "description": "Commit dialog: the placeholder of the empty commit message box."
+  },
+  "git-committing": "Committing…",
+  "@git-committing": {
+    "description": "Commit dialog: the commit button while the commit runs."
+  },
+  "git-commit-all": "Commit all",
+  "@git-commit-all": {
+    "description": "Commit dialog: the button that commits every change, staged or not."
+  },
+  "git-commit-staged": "Commit staged",
+  "@git-commit-staged": {
+    "description": "Commit dialog: the button that commits only the staged changes."
+  },
+  "git-commit-write-tip-all": "Sends the diff of every change to {agent}, which writes the message",
+  "@git-commit-write-tip-all": {
+    "description": "Commit dialog: the tooltip of the Write with button when nothing is staged. {agent} is an agent's name, such as Claude Code."
+  },
+  "git-commit-write-tip-staged": "Sends the diff of the staged changes to {agent}, which writes the message",
+  "@git-commit-write-tip-staged": {
+    "description": "Commit dialog: the tooltip of the Write with button when some changes are staged. {agent} is an agent's name, such as Claude Code."
+  },
+  "git-writing": "Writing…",
+  "@git-writing": {
+    "description": "Commit and Create pull request dialogs: the Write with button while the agent writes."
+  },
+  "git-write-with": "Write with {agent}",
+  "@git-write-with": {
+    "description": "Commit and Create pull request dialogs: the button that asks an agent to write the text. {agent} is its name, such as Claude Code."
+  },
+  "git-write-with-ai": "Write with AI",
+  "@git-write-with-ai": {
+    "description": "Commit and Create pull request dialogs: the same button, disabled, when no agent can write here."
+  },
+  "git-write-again": "Write again",
+  "@git-write-again": {
+    "description": "Create pull request dialog: the Write with button once the agent wrote the description."
+  },
+  "git-write-kept": "Kept your message. {agent} wrote: {message}",
+  "@git-write-kept": {
+    "description": "Commit dialog: a note when the user typed while the agent wrote. {agent} is the agent's name; {message} is what it wrote, in its words."
+  },
+  "git-write-failed": "{agent} couldn't write it: {error}",
+  "@git-write-failed": {
+    "description": "Commit and Create pull request dialogs: the agent asked to write the text failed. {agent} is its name; {error} is why, in English."
+  },
+  "git-pr-dialog-title": "Create pull request",
+  "@git-pr-dialog-title": {
+    "description": "Create pull request dialog: its title."
+  },
+  "git-pr-about": "{commits, plural, =0 {} one {# commit · } other {# commits · }}{branch}{push, select, yes { is pushed first} other {}}",
+  "@git-pr-about": {
+    "description": "Create pull request dialog: the line under the title. {commits} is how many commits it has, {branch} the branch name; push is yes when the branch is pushed before the pull request opens."
+  },
+  "git-pr-field-title": "Title",
+  "@git-pr-field-title": {
+    "description": "Create pull request dialog: the label above the pull request's title."
+  },
+  "git-pr-title-placeholder": "What the pull request does",
+  "@git-pr-title-placeholder": {
+    "description": "Create pull request dialog: the placeholder of the empty title box."
+  },
+  "git-pr-merge-into": "Merge into",
+  "@git-pr-merge-into": {
+    "description": "Create pull request dialog: the label above the branch the pull request merges into."
+  },
+  "git-pr-body-written-by": "Description (written by {agent})",
+  "@git-pr-body-written-by": {
+    "description": "Create pull request dialog: the label above the description an agent wrote. {agent} is its name, such as Claude Code."
+  },
+  "git-pr-body-template": "Description (the repository's template)",
+  "@git-pr-body-template": {
+    "description": "Create pull request dialog: the label above the description, when it is the repository's pull request template."
+  },
+  "git-pr-body-commits": "Description (from the commits)",
+  "@git-pr-body-commits": {
+    "description": "Create pull request dialog: the label above the description, when it is made from the commit messages."
+  },
+  "git-pr-body-empty": "Empty. Write it on GitHub once the pull request is open.",
+  "@git-pr-body-empty": {
+    "description": "Create pull request dialog: what the description box shows when there is no description."
+  },
+  "git-pr-write-tip": "Sends the branch's commits and diff to {agent}, which writes the title and description",
+  "@git-pr-write-tip": {
+    "description": "Create pull request dialog: the tooltip of the Write with button. {agent} is an agent's name, such as Claude Code."
+  },
+  "git-pr-edit-later": "Edit it on GitHub afterwards.",
+  "@git-pr-edit-later": {
+    "description": "Create pull request dialog: the small line under the description, for a branch on another machine."
+  },
+  "git-pr-edit-later-or-form": "Edit it on GitHub afterwards, or open GitHub's form to write it first.",
+  "@git-pr-edit-later-or-form": {
+    "description": "Create pull request dialog: the small line under the description. Open GitHub's form is a button of the dialog; use the same words."
+  },
+  "git-pr-draft": "Open as a draft",
+  "@git-pr-draft": {
+    "description": "Create pull request dialog: the switch that opens the pull request as a draft."
+  },
+  "git-pr-opening": "Opening…",
+  "@git-pr-opening": {
+    "description": "Create pull request dialog: the Open GitHub's form button while the browser opens."
+  },
+  "git-pr-open-form": "Open GitHub's form",
+  "@git-pr-open-form": {
+    "description": "Create pull request dialog: the button that opens GitHub's own form for the pull request in the browser."
+  },
+  "git-pr-create-draft": "Create draft",
+  "@git-pr-create-draft": {
+    "description": "Create pull request dialog: the main button when Open as a draft is on."
+  },
+  "git-pr-create": "Create pull request",
+  "@git-pr-create": {
+    "description": "Create pull request dialog: the main button when Open as a draft is off."
+  },
+  "git-pr-creating": "Creating…",
+  "@git-pr-creating": {
+    "description": "Create pull request dialog: the main button while the pull request is opened."
+  },
+  "git-pr-still-reading": "Still reading the commits for {base}. Try again in a moment.",
+  "@git-pr-still-reading": {
+    "description": "Create pull request dialog: an error when Create is pressed while the commits for the branch in Merge into are read. {base} is that branch."
+  },
+  "git-pr-reading-again": "Reading the commits for {base} again. Try again in a moment.",
+  "@git-pr-reading-again": {
+    "description": "Create pull request dialog: an error when Create is pressed after reading the commits failed; it tries again. {base} is the branch in Merge into."
+  },
+  "git-pr-no-base": "This clone has no {remote}/{base} to read the commits from. Fetch it, or open GitHub's form.",
+  "@git-pr-no-base": {
+    "description": "Create pull request dialog: an error when the branch in Merge into is not in this clone. {remote}/{base} is a git branch such as origin/main; keep it as it is. Open GitHub's form is a button of the dialog."
+  },
+  "git-pr-no-base-server": "This clone has no {remote}/{base} to read the commits from. Fetch it there.",
+  "@git-pr-no-base-server": {
+    "description": "Create pull request dialog: the same error for a branch on another machine. {remote}/{base} is a git branch such as origin/main; keep it as it is."
+  },
+  "git-pr-stale-description": "The description is still the one for {base}. Try again in a moment.",
+  "@git-pr-stale-description": {
+    "description": "Create pull request dialog: an error when Create is pressed before the description for the new Merge into branch is ready. {base} is the branch it was written for."
+  },
+  "git-pr-base-changed": "\"Merge into\" changed while {agent} wrote. Write it again for {base}.",
+  "@git-pr-base-changed": {
+    "description": "Create pull request dialog: an error when the branch in Merge into changed while the agent wrote. Merge into is the field's label; use the same words. {agent} is the agent's name, {base} the branch now in the field."
+  },
   "checks-timed-out": "timed out after {minutes} min",
   "@checks-timed-out": {
     "description": "Session › check notice: how a check ended when it ran too long. minutes is the time limit."
@@ -9215,5 +10771,281 @@
   "widget-read-not-text": "{path} is not text",
   "@widget-read-not-text": {
     "description": "A widget's panel: it could not read a file. $path is the file."
+  },
+  "dialog-cancel": "Cancel",
+  "@dialog-cancel": {
+    "description": "New environment, Delete environment, Setup script and Check command dialogs: the button that closes the dialog without doing anything."
+  },
+  "dialog-save": "Save",
+  "@dialog-save": {
+    "description": "Setup script and Check command dialogs: the button that saves the command."
+  },
+  "dialog-command": "Command",
+  "@dialog-command": {
+    "description": "Setup script and Check command dialogs: the label above the shell command box."
+  },
+  "dialog-setup-title": "Setup script",
+  "@dialog-setup-title": {
+    "description": "Setup script dialog, opened from a project's menu: its title."
+  },
+  "dialog-setup-about": "Runs in a terminal of every new environment of this project on this computer, right after it is created. Not on servers. Empty disables it.",
+  "@dialog-setup-about": {
+    "description": "Setup script dialog: the line under the title that says when the script runs."
+  },
+  "dialog-check-title": "Check command",
+  "@dialog-check-title": {
+    "description": "Check command dialog, opened from a project's menu: its title."
+  },
+  "dialog-check-about": "Runs in the environment after every agent turn that edits files. When it fails, Arakun sends the output back to the agent, up to 3 times in a row. Agents can run it themselves with `arakun check`. Empty disables it.",
+  "@dialog-check-about": {
+    "description": "Check command dialog: the line under the title that says when the check runs. Keep `arakun check` as it is: it is a command."
+  },
+  "dialog-env-new-title": "New environment",
+  "@dialog-env-new-title": {
+    "description": "New environment dialog: its title."
+  },
+  "dialog-env-new-about": "An environment of {project}: a git worktree with its own sessions, terminals and browser tabs. Uncommitted changes stay where they are.",
+  "@dialog-env-new-about": {
+    "description": "New environment dialog: the line under the title. {project} is the project's name."
+  },
+  "dialog-env-machine": "Machine",
+  "@dialog-env-machine": {
+    "description": "New environment dialog: the label above the choice of computer the environment is made on."
+  },
+  "dialog-env-this-computer": "This computer",
+  "@dialog-env-this-computer": {
+    "description": "New environment dialog: the choice that makes the environment on the computer Arakun runs on, beside paired servers."
+  },
+  "dialog-env-branch": "Branch",
+  "@dialog-env-branch": {
+    "description": "New environment dialog: the label above the name of the new git branch."
+  },
+  "dialog-env-branch-exists": "This branch already exists; it will be checked out.",
+  "@dialog-env-branch-exists": {
+    "description": "New environment dialog: a note under the branch name when a branch with that name exists."
+  },
+  "dialog-env-branch-placeholder": "A placeholder: after your first prompt, {agent} names the branch after the task.",
+  "@dialog-env-branch-placeholder": {
+    "description": "New environment dialog: a note under the random branch name the dialog filled in. {agent} is the agent that renames it, such as Claude Code."
+  },
+  "dialog-env-branch-invalid": "\"{name}\" is not a valid branch name",
+  "@dialog-env-branch-invalid": {
+    "description": "New environment dialog: an error under the branch name. {name} is what was typed."
+  },
+  "dialog-env-name-taken": "{error}. Here is another name.",
+  "@dialog-env-name-taken": {
+    "description": "New environment dialog: the random branch name was taken meanwhile, and the dialog filled in another. {error} is git's message, in English."
+  },
+  "dialog-env-start-from": "Start from",
+  "@dialog-env-start-from": {
+    "description": "New environment dialog: the label above the menu of the commit or branch the new branch starts from."
+  },
+  "dialog-env-base-default": "Latest origin default branch",
+  "@dialog-env-base-default": {
+    "description": "New environment dialog › Start from: the default choice, when the name of the remote's default branch is not known. origin is git's name for the remote; keep it."
+  },
+  "dialog-env-base-latest": "Latest origin/{branch}",
+  "@dialog-env-base-latest": {
+    "description": "New environment dialog › Start from: the default choice. origin/{branch} is a git branch such as origin/main; keep it as it is."
+  },
+  "dialog-env-base-head": "Current commit",
+  "@dialog-env-base-head": {
+    "description": "New environment dialog › Start from: the choice of the commit checked out now, when no branch is."
+  },
+  "dialog-env-base-head-of": "Current commit ({commit})",
+  "@dialog-env-base-head-of": {
+    "description": "New environment dialog › Start from: the choice of the commit checked out now. {commit} is the branch it is on."
+  },
+  "dialog-env-target": "Created in {path}",
+  "@dialog-env-target": {
+    "description": "New environment dialog: the small line that says where the new folder goes. {path} is a folder."
+  },
+  "dialog-env-target-server": "Created on {machine}",
+  "@dialog-env-target-server": {
+    "description": "New environment dialog: the small line that says the environment is made on a paired server. {machine} is its name."
+  },
+  "dialog-env-target-server-path": "{path} on {machine}",
+  "@dialog-env-target-server-path": {
+    "description": "New environment dialog: the small line that says where the new folder goes on a paired server. {path} is the folder there, {machine} the server's name."
+  },
+  "dialog-env-setup-here-only": "The setup script runs only for environments on this computer.",
+  "@dialog-env-setup-here-only": {
+    "description": "New environment dialog: a note when the environment is made on a paired server and the project has a setup script."
+  },
+  "dialog-env-setup-will-run": "Setup script will run: {script}",
+  "@dialog-env-setup-will-run": {
+    "description": "New environment dialog: the small line that shows the project's setup script. {script} is a shell command."
+  },
+  "dialog-env-create": "Create environment",
+  "@dialog-env-create": {
+    "description": "New environment dialog: the button that makes the environment."
+  },
+  "dialog-env-creating": "Creating…",
+  "@dialog-env-creating": {
+    "description": "New environment dialog: the Create environment button while the environment is made."
+  },
+  "dialog-env-delete-title": "Delete environment?",
+  "@dialog-env-delete-title": {
+    "description": "Delete environment dialog: its title."
+  },
+  "dialog-env-delete-body": "This permanently deletes the environment's folder and everything inside it.",
+  "@dialog-env-delete-body": {
+    "description": "Delete environment dialog: what deleting does, for an environment on this computer."
+  },
+  "dialog-env-delete-body-server": "This permanently deletes the environment's folder on {machine}, everything inside it, and its sessions there.",
+  "@dialog-env-delete-body-server": {
+    "description": "Delete environment dialog: what deleting does, for an environment on a paired server. {machine} is the server's name."
+  },
+  "dialog-env-delete-uncommitted": "{count, plural, one {# uncommitted change here is discarded.} other {# uncommitted changes here are discarded.}}",
+  "@dialog-env-delete-uncommitted": {
+    "description": "Delete environment dialog: a line of the list of what is lost. {count} is how many files have uncommitted changes."
+  },
+  "dialog-env-delete-branch-kept": "The {branch} branch and its commits are kept.",
+  "@dialog-env-delete-branch-kept": {
+    "description": "Delete environment dialog: a line of the list, when Also delete the branch is off. {branch} is the branch name, shown in bold."
+  },
+  "dialog-env-delete-branch-deleted": "The {branch} branch is deleted too.",
+  "@dialog-env-delete-branch-deleted": {
+    "description": "Delete environment dialog: a line of the list, when Also delete the branch is on. {branch} is the branch name, shown in bold."
+  },
+  "dialog-env-delete-detached-kept": "The detached HEAD is kept in the repository.",
+  "@dialog-env-delete-detached-kept": {
+    "description": "Delete environment dialog: a line of the list, when no branch is checked out. Detached HEAD is a git word."
+  },
+  "dialog-env-delete-unpushed-kept": "{count, plural, one {# commit is not pushed; it stays on the branch.} other {# commits are not pushed; they stay on the branch.}}",
+  "@dialog-env-delete-unpushed-kept": {
+    "description": "Delete environment dialog: a line of the list, when the branch is kept. {count} is how many commits are not pushed."
+  },
+  "dialog-env-delete-unpushed-lost": "{count, plural, one {# commit is not pushed and will be lost.} other {# commits are not pushed and will be lost.}}",
+  "@dialog-env-delete-unpushed-lost": {
+    "description": "Delete environment dialog: a line of the list, when the branch is deleted too. {count} is how many commits are not pushed."
+  },
+  "dialog-env-delete-local-only": "{count, plural, one {# commit exists only on this branch and will be lost.} other {# commits exist only on this branch and will be lost.}}",
+  "@dialog-env-delete-local-only": {
+    "description": "Delete environment dialog: a line of the list, when a branch that was never pushed is deleted too. {count} is how many commits it has."
+  },
+  "dialog-env-delete-branch-too": "Also delete the branch",
+  "@dialog-env-delete-branch-too": {
+    "description": "Delete environment dialog: the switch that deletes the git branch with the environment."
+  },
+  "dialog-env-delete": "Delete environment",
+  "@dialog-env-delete": {
+    "description": "Delete environment dialog: the button that deletes it."
+  },
+  "dialog-env-deleting": "Deleting…",
+  "@dialog-env-deleting": {
+    "description": "Delete environment dialog: the Delete environment button while it deletes."
+  },
+  "profile-title": "Profile",
+  "@profile-title": {
+    "description": "Profile dialog, opened from the rail's User row: its title."
+  },
+  "profile-you": "You",
+  "@profile-you": {
+    "description": "Profile dialog: the name at the top when no GitHub or git name is known, or names are hidden."
+  },
+  "profile-signed-in": "Signed in",
+  "@profile-signed-in": {
+    "description": "Profile dialog: the line under the name when signed in with GitHub but the user name is not known yet."
+  },
+  "profile-not-signed-in": "Not signed in",
+  "@profile-not-signed-in": {
+    "description": "Profile dialog: the line under the name when not signed in with GitHub."
+  },
+  "profile-connected": "Connected",
+  "@profile-connected": {
+    "description": "Profile dialog: the badge beside the name when signed in with GitHub."
+  },
+  "profile-checking": "Checking…",
+  "@profile-checking": {
+    "description": "Profile dialog: the GitHub row's title while the sign-in is checked."
+  },
+  "profile-checking-hint": "Checking the session with the Teams server.",
+  "@profile-checking-hint": {
+    "description": "Profile dialog: the GitHub row's line while the sign-in is checked. Teams is a product name."
+  },
+  "profile-teams-on": "Teams is on for this account. The session is kept in the system keyring.",
+  "@profile-teams-on": {
+    "description": "Profile dialog: the GitHub row's line when signed in and Teams is on. Teams is a product name."
+  },
+  "profile-teams-unknown": "The Teams server has not said yet what is on for this account.",
+  "@profile-teams-unknown": {
+    "description": "Profile dialog: the GitHub row's line when signed in and the server has not answered yet. Teams is a product name."
+  },
+  "profile-github-about": "An optional sign-in, for what Arakun is still trying out with some people, such as Teams. GitHub shares only your user name and ID. Agents never need it.",
+  "@profile-github-about": {
+    "description": "Profile dialog: the GitHub row's line when not signed in. Teams is a product name."
+  },
+  "profile-sign-in": "Sign in",
+  "@profile-sign-in": {
+    "description": "Profile dialog: the button that signs in with GitHub."
+  },
+  "profile-signing-in": "Signing in…",
+  "@profile-signing-in": {
+    "description": "Profile dialog: the Sign in button while signing in."
+  },
+  "profile-sign-out": "Sign out",
+  "@profile-sign-out": {
+    "description": "Profile dialog: the button that signs out of GitHub."
+  },
+  "profile-teams-about": "Your team's end-to-end encrypted messages.",
+  "@profile-teams-about": {
+    "description": "Profile dialog: the line of the Teams row."
+  },
+  "profile-open-team": "Open Team",
+  "@profile-open-team": {
+    "description": "Profile dialog: the button of the Teams row that opens the Team tab."
+  },
+  "survey-public": "Feedback other than support questions may become a public GitHub issue.",
+  "@survey-public": {
+    "description": "Feedback form: a note above Send on the form a person opened to report something."
+  },
+  "survey-no-report": "No crash report was sent, so describe what you were doing.",
+  "@survey-no-report": {
+    "description": "Feedback form after an error: a note on the first question when no crash report was sent to link the answer to."
+  },
+  "survey-thanks": "Thanks. Sent to the Arakun team.",
+  "@survey-thanks": {
+    "description": "Feedback form: the title once the answers are sent."
+  },
+  "survey-type-here": "Type here",
+  "@survey-type-here": {
+    "description": "Feedback form: the placeholder of an open question's answer box."
+  },
+  "survey-say-more": "Say more",
+  "@survey-say-more": {
+    "description": "Feedback form: the placeholder of the box beside a choice such as Other."
+  },
+  "survey-open-link": "Open link",
+  "@survey-open-link": {
+    "description": "Feedback form: the button of a question that opens a web page, when the survey names none."
+  },
+  "survey-unsupported": "This version of Arakun can't show this question. Update Arakun to answer it.",
+  "@survey-unsupported": {
+    "description": "Feedback form: shown in place of a kind of question this version cannot draw."
+  },
+  "survey-back": "Back",
+  "@survey-back": {
+    "description": "Feedback form: the button that goes to the question before."
+  },
+  "survey-next": "Next",
+  "@survey-next": {
+    "description": "Feedback form: the button that goes to the next question."
+  },
+  "survey-send": "Send",
+  "@survey-send": {
+    "description": "Feedback form: the button on the last question that sends the answers."
+  },
+  "survey-close": "Close",
+  "@survey-close": {
+    "description": "Feedback form: the button that closes it once the answers are sent."
+  },
+  "sheet-too-large": "File is too large to preview ({size} MB)",
+  "@sheet-too-large": {
+    "description": "File tab: shown in place of a CSV or TSV file that is too large. {size} is its size in megabytes, such as 54.2."
+  },
+  "sheet-no-sheets": "The workbook has no sheets",
+  "@sheet-no-sheets": {
+    "description": "File tab: shown in place of a spreadsheet file with no sheets in it."
   }
 }
