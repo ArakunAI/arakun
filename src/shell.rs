@@ -400,6 +400,8 @@ pub struct Shell {
     env_menu_open: bool,
     /// Environments made with one click whose worktree is not there yet.
     pending_envs: Vec<PendingEnv>,
+    /// Sessions queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
+    pending_chains: Vec<agent_cli::PendingChain>,
     /// Environments made for a named branch, still being made (`linear_env`).
     linear_envs: linear_env::InFlight<linear_env::Waiter>,
     /// Where the environment menu was opened from below (the composer); `None`
@@ -1045,6 +1047,7 @@ impl Shell {
             side_drag: None,
             env_menu_open: false,
             pending_envs: Vec::new(),
+            pending_chains: Vec::new(),
             linear_envs: Default::default(),
             env_menu_at: None,
             tab_scroll: ScrollHandle::new(),

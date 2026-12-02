@@ -148,28 +148,35 @@ Usage:
                                honors robots.txt and Content Signals
   arakun agent start [--agent <agent>] [--headless | --server] [--model <id>]
                      [--effort <level>] [--dir <dir>] [--worktree]
-                     [--title <text>] [<flags of new or run>] <prompt…>
+                     [--after <id>] [--title <text>] [<flags of new or run>]
+                     <prompt…>
                                start an agent and print its id. Without
                                --headless or --server it starts in the window,
                                listed in the sidebar, and takes the flags of
                                agent new; --agent is claude, opencode or
-                               workers-ai there, and --worktree creates a fresh
-                               git worktree for it. --headless starts it in a
+                               workers-ai there, --worktree creates a fresh git
+                               worktree for it, and --after <id> waits at zero
+                               token cost until <id> finishes before starting
+                               with its final summary. --headless starts it in a
                                process of its own that goes on with arakun
                                closed (workers-ai only) and takes the flags of
                                agent run. --server starts it on the arakun
                                server running on this machine, with any agent
                                the server runs (arakun server new)
   arakun agent new [--model <provider/model>] [--effort <level>] [--mode <id>]
-                   [--dir <dir>] [--worktree] [--title <text>] [--ask] <prompt…>
+                   [--dir <dir>] [--worktree] [--after <id>] [--title <text>]
+                   [--ask] <prompt…>
                                agent start in the window, the agent picked by
                                the model: OpenCode, arakun's own Workers AI
                                agent for a workers-ai/@cf/… model, or Claude
                                Code for a claude/<model> one; --effort sets the
                                reasoning (none, low, high, max: per model);
                                --worktree creates a fresh git worktree for the
-                               session; it allows its own tool calls unless
-                               --ask (Claude Code always asks in the window)
+                               session; --after <id> queues it to start after
+                               <id> finishes (paused automatically if Claude's
+                               5-hour limit is at 90%+); it allows its own tool
+                               calls unless --ask (Claude Code always asks in
+                               the window)
   arakun agent ls [--all] [--working] [-n N]
                                list the OpenCode, Workers AI and headless
                                sessions and their status; --all adds the Claude

@@ -10,11 +10,28 @@ use gpui::{App, AppContext as _, Context, SharedString, Window};
 use super::sessions::{opencode_draft, status_of};
 use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
-use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, workers_ai};
+use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, plan, workers_ai};
 use crate::control::{self, Reply, Request};
+use crate::island::AlertKind;
 use crate::model::{self, Status};
 use crate::phone::wire;
 use crate::state;
+
+/// Pause queued Claude chains when Claude's 5-hour window reaches this percent.
+const CHAIN_PAUSE_PCT: u64 = 90;
+/// Resume quota-held Claude chains once the 5-hour window drops below this percent.
+const CHAIN_RESUME_PCT: u64 = 85;
+/// Maximum bytes of the finished dependency's reply forwarded into a chained prompt.
+const HANDOFF_MAX_BYTES: usize = 4_000;
+
+/// A session queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
+#[derive(Clone, Debug)]
+pub(super) struct PendingChain {
+    pub after: SharedString,
+    pub req: Request,
+    pub handoff: Option<String>,
+    pub waiting_quota: bool,
+}
 
 impl Shell {
     pub(super) fn agent_command(
@@ -149,7 +166,7 @@ impl Shell {
         }
     }
 
-    /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree]`
+    /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after]`
     /// (older clients omit trailing optional elements).
     ///
     /// With `--worktree` and no `made` environment yet, everything is checked
@@ -163,11 +180,21 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
-        let (model, dir, title, ask, prompt, effort, mode, worktree) = match &req.args[..] {
-            [_, model, dir, title, ask, prompt] => (model, dir, title, ask, prompt, "", "", false),
-            [_, model, dir, title, ask, prompt, effort] => {
-                (model, dir, title, ask, prompt, effort.as_str(), "", false)
+        let (model, dir, title, ask, prompt, effort, mode, worktree, after) = match &req.args[..] {
+            [_, model, dir, title, ask, prompt] => {
+                (model, dir, title, ask, prompt, "", "", false, "")
             }
+            [_, model, dir, title, ask, prompt, effort] => (
+                model,
+                dir,
+                title,
+                ask,
+                prompt,
+                effort.as_str(),
+                "",
+                false,
+                "",
+            ),
             [_, model, dir, title, ask, prompt, effort, mode] => (
                 model,
                 dir,
@@ -177,6 +204,7 @@ impl Shell {
                 effort.as_str(),
                 mode.as_str(),
                 false,
+                "",
             ),
             [_, model, dir, title, ask, prompt, effort, mode, wt] => (
                 model,
@@ -187,10 +215,25 @@ impl Shell {
                 effort.as_str(),
                 mode.as_str(),
                 wt == "worktree",
+                "",
+            ),
+            [_, model, dir, title, ask, prompt, effort, mode, wt, after] => (
+                model,
+                dir,
+                title,
+                ask,
+                prompt,
+                effort.as_str(),
+                mode.as_str(),
+                wt == "worktree",
+                after.as_str(),
             ),
             // l10n: a reply to `arakun agent`, printed in the terminal.
             _ => return Reply::err("arakun agent new: bad request (see arakun help)"),
         };
+        if !after.is_empty() {
+            return self.queue_chain(req, after, model, dir, made, deferred, window, cx);
+        }
         // `claude/<model>`: a Claude Code session, visible in the app, its permissions
         // asked there as always (never auto-allowed from here).
         if let Some(claude) = model.strip_prefix("claude/") {
@@ -378,6 +421,182 @@ impl Shell {
         Reply::ok(format!("{id}  {picked}  {}", env_path.display()))
     }
 
+    /// Queues a chained session to start after `after` finishes, or launches it
+    /// immediately with `after`'s final reply when `after` already finished.
+    fn queue_chain(
+        &mut self,
+        req: &Request,
+        after: &str,
+        model: &str,
+        dir: &str,
+        made: Option<PathBuf>,
+        deferred: &mut bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        let (dep_env, dep_id) = match self.find_session(after) {
+            Ok(found) => found,
+            Err(e) => return Reply::err(e),
+        };
+        let mut stripped = req.clone();
+        // Drop the trailing `after` arg so launching the chain executes directly.
+        if stripped.args.len() >= 10 {
+            stripped.args.truncate(9);
+        }
+        let target = if dir.is_empty() {
+            req.cwd.display().to_string()
+        } else {
+            dir.to_string()
+        };
+        let (dep_status, _, dep_err) = self.agent_state(&dep_env, &dep_id, cx);
+        if dep_status == Status::Error || dep_err.is_some() {
+            // l10n: CLI output stays English.
+            return Reply::err(format!("cannot chain after {dep_id}: it ended in error"));
+        }
+        if dep_status == Status::Working {
+            self.pending_chains.push(PendingChain {
+                after: dep_id.clone(),
+                req: stripped,
+                handoff: None,
+                waiting_quota: false,
+            });
+            // l10n: CLI output stays English.
+            return Reply::ok(format!("queued  after={dep_id}  {target}"));
+        }
+        let handoff = self
+            .with_entries(&dep_id, cx, |entries| {
+                entries.iter().rev().find_map(|e| match &**e {
+                    Entry::Agent { text } if !text.trim().is_empty() => {
+                        Some(text.trim().to_string())
+                    }
+                    _ => None,
+                })
+            })
+            .flatten()
+            .unwrap_or_default();
+        if let Some(pct) = claude_quota_hold(model, CHAIN_PAUSE_PCT) {
+            self.pending_chains.push(PendingChain {
+                after: dep_id.clone(),
+                req: stripped,
+                handoff: Some(handoff),
+                waiting_quota: true,
+            });
+            // l10n: CLI output stays English.
+            return Reply::ok(format!("queued  waiting-quota({pct}%)  {target}"));
+        }
+        apply_handoff(&mut stripped, &dep_id, &handoff);
+        self.agent_new(&stripped, made, deferred, window, cx)
+    }
+
+    /// Fires any sessions queued with `--after <id>` once `id` finishes.
+    pub(super) fn run_chains_after(
+        &mut self,
+        id: &str,
+        status: Status,
+        last_reply: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut ready = Vec::new();
+        let mut keep = Vec::new();
+        for chain in std::mem::take(&mut self.pending_chains) {
+            if !chain.waiting_quota && chain.after.as_ref() == id {
+                ready.push(chain);
+            } else {
+                keep.push(chain);
+            }
+        }
+        self.pending_chains = keep;
+        if ready.is_empty() {
+            return;
+        }
+        if status == Status::Error {
+            let count = ready.len();
+            self.notify(
+                AlertKind::Failure,
+                // l10n: internal chain notice.
+                "Chained session cancelled",
+                // l10n: internal chain notice.
+                &format!("{id} ended in error; {count} queued follow-up(s) cancelled"),
+                None,
+                cx,
+            );
+            return;
+        }
+        for mut chain in ready {
+            chain.handoff = Some(last_reply.to_string());
+            self.launch_or_hold_chain(chain, window, cx);
+        }
+    }
+
+    /// Resumes any queued Claude chains that were held while Claude's 5-hour
+    /// window was >= 90%, once it drops below 85%.
+    pub(super) fn resume_quota_chains(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.pending_chains.iter().any(|c| c.waiting_quota) {
+            return;
+        }
+        if claude_quota_hold("claude/", CHAIN_RESUME_PCT).is_some() {
+            return;
+        }
+        let mut ready = Vec::new();
+        let mut keep = Vec::new();
+        for chain in std::mem::take(&mut self.pending_chains) {
+            if chain.waiting_quota {
+                ready.push(chain);
+            } else {
+                keep.push(chain);
+            }
+        }
+        self.pending_chains = keep;
+        for chain in ready {
+            self.launch_or_hold_chain(chain, window, cx);
+        }
+    }
+
+    fn launch_or_hold_chain(
+        &mut self,
+        mut chain: PendingChain,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let model = chain.req.args.get(1).map_or("", String::as_str);
+        if let Some(pct) = claude_quota_hold(model, CHAIN_PAUSE_PCT) {
+            chain.waiting_quota = true;
+            let after = chain.after.clone();
+            self.pending_chains.push(chain);
+            self.notify(
+                AlertKind::Warning,
+                // l10n: internal chain notice.
+                "Chained session paused",
+                // l10n: internal chain notice.
+                &format!("Claude 5-hour limit is at {pct}%; holding follow-up after {after}"),
+                None,
+                cx,
+            );
+            return;
+        }
+        if let Some(handoff) = chain.handoff.as_deref() {
+            apply_handoff(&mut chain.req, &chain.after, handoff);
+        }
+        self.start_cli_session(
+            chain.req,
+            window,
+            cx,
+            Box::new(|this, reply, _, cx| {
+                if !reply.ok {
+                    this.notify(
+                        AlertKind::Failure,
+                        // l10n: internal chain notice.
+                        "Could not start chained session",
+                        &reply.message,
+                        None,
+                        cx,
+                    );
+                }
+            }),
+        );
+    }
+
     /// The environment to start a session in: the `made` worktree, else the
     /// existing environment holding `dir`. `None`: `worktree` asks for a new
     /// one, which [`Self::agent_new_worktree`] makes first.
@@ -396,9 +615,8 @@ impl Shell {
         }
     }
 
-    /// `arakun agent new --worktree`: the request is checked, the worktree is
-    /// made on the background executor so the window stays responsive, and
-    /// `done` is answered once the session started in it (or that failed).
+    /// `arakun agent new --worktree`: answers through `done` once the session
+    /// started in its new worktree, or that failed.
     pub(super) fn agent_new_worktree(
         &mut self,
         req: Request,
@@ -406,10 +624,31 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.start_cli_session(
+            req,
+            window,
+            cx,
+            Box::new(|_, reply, _, _| {
+                let _ = done.send(reply);
+            }),
+        );
+    }
+
+    /// Starts the session `req` (an `agent new`) describes and hands the
+    /// outcome to `finish`. The request is checked first; a worktree is made on
+    /// the background executor so the window stays responsive, and `finish`
+    /// then runs later.
+    fn start_cli_session(
+        &mut self,
+        req: Request,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        finish: Finish,
+    ) {
         let mut deferred = false;
         let reply = self.agent_new(&req, None, &mut deferred, window, cx);
         if !deferred {
-            let _ = done.send(reply);
+            finish(self, reply, window, cx);
             return;
         }
         let dir = match req.args.get(2).map(String::as_str) {
@@ -419,7 +658,7 @@ impl Shell {
         let plan = match self.worktree_plan(&dir, window, cx) {
             Ok(plan) => plan,
             Err(e) => {
-                let _ = done.send(Reply::err(e));
+                finish(self, Reply::err(e), window, cx);
                 return;
             }
         };
@@ -441,26 +680,23 @@ impl Shell {
                     make_worktree(&repo, &project_name, start.as_deref(), name)
                 }))
                 .await;
-            let reply = this
-                .update_in(cx, |this, window, cx| {
-                    this.pending_envs
-                        .retain(|p| !(p.repo == key && p.name == shown));
-                    match made {
-                        Ok((path, branch)) => {
-                            this.worktree_created(&key, path.clone(), branch, window, cx);
-                            let mut deferred = false;
-                            this.agent_new(&req, Some(path), &mut deferred, window, cx)
-                        }
-                        Err(e) => {
-                            cx.notify();
-                            // l10n: CLI output stays English.
-                            Reply::err(format!("could not create the environment: {e}"))
-                        }
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.pending_envs
+                    .retain(|p| !(p.repo == key && p.name == shown));
+                let reply = match made {
+                    Ok((path, branch)) => {
+                        this.worktree_created(&key, path.clone(), branch, window, cx);
+                        let mut deferred = false;
+                        this.agent_new(&req, Some(path), &mut deferred, window, cx)
                     }
-                })
-                // l10n: CLI output stays English.
-                .unwrap_or_else(|_| Reply::err("the window is gone"));
-            let _ = done.send(reply);
+                    Err(e) => {
+                        cx.notify();
+                        // l10n: CLI output stays English.
+                        Reply::err(format!("could not create the environment: {e}"))
+                    }
+                };
+                finish(this, reply, window, cx);
+            });
         })
         .detach();
     }
@@ -847,7 +1083,25 @@ impl Shell {
                 ));
             }
         }
-        if rows.is_empty() {
+        rows.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
+        if let Some(n) = limit {
+            rows.truncate(n);
+        }
+        let mut out: Vec<String> = rows.into_iter().map(|(_, row)| row).collect();
+        if all || working {
+            for c in &self.pending_chains {
+                let model = c.req.args.get(1).map_or("-", String::as_str);
+                let dir = c.req.args.get(2).map_or("", String::as_str);
+                let title = c.req.args.get(3).map_or("", String::as_str);
+                let state = if c.waiting_quota {
+                    "waiting-quota".to_string()
+                } else {
+                    format!("after={}", c.after)
+                };
+                out.push(format!("queued  {state}  {model}  {title}  {dir}"));
+            }
+        }
+        if out.is_empty() {
             return if working {
                 // l10n: a reply to `arakun agent`, printed in the terminal.
                 "no working sessions".into()
@@ -856,16 +1110,12 @@ impl Shell {
                 "no OpenCode or Workers AI sessions; `arakun agent new <prompt>` starts one".into()
             };
         }
-        rows.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
-        if let Some(n) = limit {
-            rows.truncate(n);
-        }
-        rows.into_iter()
-            .map(|(_, row)| row)
-            .collect::<Vec<_>>()
-            .join("\n")
+        out.join("\n")
     }
 }
+
+/// What happens with the outcome of [`Shell::start_cli_session`].
+type Finish = Box<dyn FnOnce(&mut Shell, Reply, &mut Window, &mut Context<Shell>)>;
 
 /// What [`Shell::agent_new_worktree`] hands to the background executor.
 struct WorktreePlan {
@@ -905,6 +1155,35 @@ fn make_worktree(
         name = crate::env_name::random(|n| taken(n, &name));
     }
     result
+}
+
+/// Returns the current Claude 5-hour usage percent when `model` targets Claude
+/// and usage is at or above `threshold`, signalling that a queued chain should wait.
+fn claude_quota_hold(model: &str, threshold: u64) -> Option<u64> {
+    if !model.starts_with("claude/") {
+        return None;
+    }
+    let now = crate::account::unix_now();
+    let pct = plan::latest()?.five_hour_at(now)?;
+    (pct >= threshold).then_some(pct)
+}
+
+/// Prepends a bounded handoff from `dep_id` onto the prompt in `req.args[5]`.
+fn apply_handoff(req: &mut Request, dep_id: &str, handoff: &str) {
+    let trimmed = handoff.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let Some(prompt) = req.args.get_mut(5) else {
+        return;
+    };
+    let cut = trimmed.floor_char_boundary(HANDOFF_MAX_BYTES.min(trimmed.len()));
+    let suffix = if cut < trimmed.len() { "…" } else { "" };
+    *prompt = format!(
+        // l10n: prompt text sent to an agent stays English.
+        "Previous session ({dep_id}) finished with:\n{}{suffix}\n\n{prompt}",
+        &trimmed[..cut]
+    );
 }
 
 /// What a session is doing, for an agent waiting on it: a prompt still waiting
@@ -970,3 +1249,54 @@ fn check_effort(
 }
 
 const TITLE_CHARS: usize = 60;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_handoff_prepends_and_bounds_previous_reply() {
+        let mut req = Request {
+            cwd: PathBuf::from("/p"),
+            cmd: "agent".into(),
+            args: vec![
+                "new".into(),
+                "claude/sonnet".into(),
+                "/p".into(),
+                String::new(),
+                String::new(),
+                "run tests".into(),
+                String::new(),
+                String::new(),
+            ],
+            side: false,
+        };
+        apply_handoff(&mut req, "s1", "all green");
+        assert!(req.args[5].starts_with("Previous session (s1) finished with:\nall green\n\n"));
+        assert!(req.args[5].ends_with("run tests"));
+
+        let mut req2 = Request {
+            cwd: PathBuf::from("/p"),
+            cmd: "agent".into(),
+            args: vec![
+                "new".into(),
+                "claude/sonnet".into(),
+                "/p".into(),
+                String::new(),
+                String::new(),
+                "next".into(),
+            ],
+            side: false,
+        };
+        let huge = "a".repeat(HANDOFF_MAX_BYTES + 200);
+        apply_handoff(&mut req2, "s2", &huge);
+        assert!(req2.args[5].contains('…'));
+        assert!(req2.args[5].len() < HANDOFF_MAX_BYTES + 100);
+    }
+
+    #[test]
+    fn non_claude_models_never_trigger_claude_quota_hold() {
+        assert_eq!(claude_quota_hold("workers-ai/@cf/test", 0), None);
+        assert_eq!(claude_quota_hold("", 0), None);
+    }
+}
