@@ -67,6 +67,8 @@ default = true
 # - zizmor: the CI workflow runs it.
 # - biome: only cloud/canvas uses it (its `npm run check`), and Qlty's root
 #   config clashes with cloud/canvas/biome.json.
+# - ripgrep: it only finds TODO comments, and here TODO is also text that
+#   tools/release-notes.py writes and looks for.
 [[plugin]]
 name = "actionlint"
 
@@ -98,10 +100,6 @@ name = "radarlint-python"
 mode = "comment"
 
 [[plugin]]
-name = "ripgrep"
-mode = "comment"
-
-[[plugin]]
 name = "ruff"
 drivers = [
   "lint",
@@ -113,3 +111,58 @@ name = "shellcheck"
 [[plugin]]
 name = "trufflehog"
 
+# Plugin settings outside this file: .github/actionlint.yaml, android/.editorconfig
+# (ktlint) and tools/ruff.toml.
+#
+# Findings that are not problems in this repository. Each block says why.
+
+# Dev and release scripts run commands and fetch URLs the script builds
+# itself, from files in this repository, on the developer's own machine.
+[[triage]]
+set.ignored = true
+match.file_patterns = ["tools/**", "android/tools/**", "ios/tools/**"]
+match.rules = [
+  "bandit:B101", # assert in a script that runs as written, never with -O
+  "bandit:B310", # urlopen of an https URL the script builds
+  "bandit:B314", # parsing the repository's own SVG files
+  "bandit:B404", # importing subprocess
+  "bandit:B405",
+  "bandit:B603", # subprocess without a shell
+  "bandit:B604", # a dict key named `shell`, not a subprocess call
+  "bandit:B607", # git, cargo and the like found on PATH
+]
+
+# Taste, not defects: the code reads better as it is, and clippy, Android lint
+# and ruff already catch the real problems these rules overlap with.
+[[triage]]
+set.ignored = true
+match.rules = [
+  "radarlint-python:python:S107",  # many parameters
+  "radarlint-python:python:S117",  # math names such as W, H and O
+  "radarlint-python:python:S1192", # a repeated string literal
+  "radarlint-python:python:S1542", # short helpers named like math, such as P()
+  "radarlint-python:python:S3358", # nested conditional expressions
+  "radarlint-python:python:S3776", # cognitive complexity
+  "radarlint-python:python:S5843", # regex complexity
+  "radarlint-kotlin:kotlin:S107",  # Compose functions take many parameters
+  "radarlint-kotlin:kotlin:S108",  # `-> {}` for a `when` branch that does nothing
+  "radarlint-kotlin:kotlin:S1128", # misses imports used by `by` delegates
+  "radarlint-kotlin:kotlin:S1192", # a repeated string literal
+  "radarlint-kotlin:kotlin:S3776", # cognitive complexity
+  "radarlint-iac:docker:S7031",    # separate RUN steps cache apart on purpose
+]
+
+# osv-scanner on Cargo.lock reports crates that are unmaintained deep in the
+# tree (gpui and the like). cargo-deny is the gate for Rust dependencies and
+# fails on those only when Arakun depends on them directly (deny.toml).
+[[triage]]
+set.ignored = true
+match.file_patterns = ["Cargo.lock"]
+match.plugins = ["osv-scanner"]
+
+# esbuild 0.18 comes with drizzle-kit (a dev tool) and is never run as the
+# dev server this advisory is about.
+[[triage]]
+set.ignored = true
+match.file_patterns = ["cloud/canvas/package-lock.json"]
+match.rules = ["osv-scanner:GHSA-67mh-4wv8-2f99"]

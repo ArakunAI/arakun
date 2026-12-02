@@ -1,10 +1,10 @@
 package com.arakun.android
 
+import androidx.compose.ui.graphics.Color
 import com.arakun.android.ui.barTone
 import com.arakun.kit.PlanLimits
 import com.arakun.kit.SettingSet
 import com.arakun.kit.parseJson
-import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
