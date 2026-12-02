@@ -151,6 +151,7 @@ fn write_in(path: &Path, bytes: &[u8], make_dir: bool, private: bool) -> io::Res
     }
     let name = path
         .file_name()
+        // l10n: an I/O error, in English like the system's own.
         .ok_or_else(|| io::Error::other(format!("{} has no file name", path.display())))?;
     let (tmp, mut file) = create_temp(dir, name, private, || SEQ.fetch_add(1, Ordering::Relaxed))?;
     let replaced = file
@@ -387,7 +388,7 @@ fn create_temp(
     // `<session-id>.json`) and print this error to the log.
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        format!("no free temp file name in {}", dir.display()),
+        format!("no free temp file name in {}", dir.display()), // l10n: an I/O error, see above.
     ))
 }
 

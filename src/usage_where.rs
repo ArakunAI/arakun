@@ -27,6 +27,7 @@ use serde_json::Value;
 pub use crate::agent::context_fix::Fix;
 use crate::agent::context_fix::Installed;
 use crate::agent::ledger::{ToolUse, tool_key};
+use crate::t;
 
 /// About four bytes a token, as `arakun usage tools` counts.
 fn tokens(bytes: u64) -> u64 {
@@ -850,11 +851,13 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     for (plugin, (total, calls, per, projects)) in &plugins {
         if *calls == 0 {
             out.push(Finding {
-                title: format!(
-                    "The {plugin} plugin was never used (~{} tokens a message)",
-                    count(*per)
-                ),
-                suggestion: format!("Turn off the {plugin} plugin if you don't need it."),
+                title: t!(
+                    "usage-finding-plugin-unused",
+                    plugin = *plugin,
+                    tokens = count(*per)
+                )
+                .to_string(),
+                suggestion: t!("usage-finding-plugin-unused-fix", plugin = *plugin).to_string(),
                 place: Place::Plugins,
                 tokens: *total,
                 fix: Fix::PluginOff {
@@ -872,12 +875,13 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
             .is_some_and(|p| plugins.get(p).is_some_and(|e| e.1 == 0));
         if s.kind == Kind::Server && s.unused() && !plugin_unused {
             out.push(Finding {
-                title: format!(
-                    "The {} server was never called (~{} tokens a message)",
-                    s.name,
-                    count(s.tokens)
-                ),
-                suggestion: format!("Turn off the {} server if you don't need it.", s.name),
+                title: t!(
+                    "usage-finding-server-unused",
+                    server = &s.name,
+                    tokens = count(s.tokens)
+                )
+                .to_string(),
+                suggestion: t!("usage-finding-server-unused-fix", server = &s.name).to_string(),
                 place: Place::Servers,
                 tokens: s.total,
                 fix: server_fix(r, s),
@@ -902,20 +906,22 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
         let names: Vec<&str> = skills.iter().take(5).map(|s| s.name.as_str()).collect();
         let more = skills.len().saturating_sub(names.len());
         out.push(Finding {
-            title: format!(
-                "{} skills were never called (~{} tokens a message)",
-                skills.len(),
-                count(skills.iter().map(|s| s.tokens).sum())
-            ),
-            suggestion: format!(
-                "Remove the ones you don't need: {}{}.",
-                names.join(", "),
-                if more > 0 {
-                    format!(" and {more} more")
-                } else {
-                    String::new()
-                }
-            ),
+            title: t!(
+                "usage-finding-skills-unused",
+                count = skills.len(),
+                tokens = count(skills.iter().map(|s| s.tokens).sum())
+            )
+            .to_string(),
+            suggestion: if more > 0 {
+                t!(
+                    "usage-finding-skills-unused-fix-more",
+                    names = names.join(", "),
+                    count = more
+                )
+            } else {
+                t!("usage-finding-skills-unused-fix", names = names.join(", "))
+            }
+            .to_string(),
             place: Place::Skills,
             tokens: skills.iter().map(|s| s.total).sum(),
             fix: skills_fix(r, skills.iter().map(|s| s.name.as_str())),
@@ -928,27 +934,21 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     for s in &r.setup {
         match s.kind {
             Kind::File if s.tokens >= LARGE_FILE => out.push(Finding {
-                title: format!(
-                    "{} is ~{} tokens, sent with every message",
-                    s.name,
-                    count(s.tokens)
-                ),
-                suggestion: "Split it: keep what every task needs, and move the rest to files \
-                             the agent reads when it needs them."
-                    .into(),
+                title: t!(
+                    "usage-finding-file-large",
+                    file = &s.name,
+                    tokens = count(s.tokens)
+                )
+                .to_string(),
+                suggestion: t!("usage-finding-file-large-fix").to_string(),
                 place: Place::File(PathBuf::from(&s.name)),
                 tokens: s.total,
                 fix: Fix::None,
                 projects: s.projects.clone(),
             }),
             Kind::Hook => out.push(Finding {
-                title: format!(
-                    "Hooks add ~{} tokens to each session's context",
-                    count(s.tokens)
-                ),
-                suggestion: "Check which plugin's hook adds it, and turn that plugin off if \
-                             you don't need it."
-                    .into(),
+                title: t!("usage-finding-hooks", tokens = count(s.tokens)).to_string(),
+                suggestion: t!("usage-finding-hooks-fix").to_string(),
                 place: Place::Plugins,
                 tokens: s.total,
                 fix: Fix::None,
@@ -961,17 +961,19 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     for t in r.tools.iter().take(3) {
         if t.tokens * 5 >= results {
             out.push(Finding {
-                title: format!(
-                    "{} results put ~{} tokens in the context ({} calls)",
-                    t.tool,
-                    count(t.tokens),
-                    t.calls
-                ),
+                title: t!(
+                    "usage-finding-tool-noisy",
+                    tool = &t.tool,
+                    tokens = count(t.tokens),
+                    count = t.calls
+                )
+                .to_string(),
                 suggestion: if t.tool.starts_with("bash") {
-                    "Ask for less output: quieter flags, a filter, or arakun shrink.".into()
+                    t!("usage-finding-tool-noisy-fix-bash")
                 } else {
-                    "Ask for less at a time: a narrower search or a range of lines.".into()
-                },
+                    t!("usage-finding-tool-noisy-fix")
+                }
+                .to_string(),
                 place: Place::Nothing,
                 tokens: t.tokens,
                 fix: Fix::None,
@@ -981,13 +983,13 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     }
     if r.sessions > 0 && r.past_half * 5 >= r.sessions && r.past_half > 0 {
         out.push(Finding {
-            title: format!(
-                "{} of {} sessions used more than half their context",
-                r.past_half, r.sessions
-            ),
-            suggestion: "Start a new session for a new task: every message reads the whole \
-                         context again."
-                .into(),
+            title: t!(
+                "usage-finding-past-half",
+                past = r.past_half,
+                count = r.sessions
+            )
+            .to_string(),
+            suggestion: t!("usage-finding-past-half-fix").to_string(),
             place: Place::Nothing,
             tokens: r
                 .peaks
@@ -1245,8 +1247,10 @@ pub fn scan_sessions(since: u64) -> Vec<SessionReport> {
         .collect()
 }
 
+// l10n: the command line, which stays English.
 pub const USAGE: &str = "arakun usage where [--days N] [--json]";
 
+// l10n: the command line, which stays English.
 const HELP: &str = "\
 Where the tokens of Claude Code sessions go, from their transcripts on this
 computer: what to fix first, then each project's first-message size, how full
@@ -1308,25 +1312,31 @@ fn text(r: &Report, days: u64) -> String {
     let span = if days == 0 {
         String::new()
     } else {
+        // l10n: `arakun usage where` output, which stays English.
         format!(" in the last {days} days")
     };
     if r.sessions == 0 {
+        // l10n: `arakun usage where` output, which stays English.
         return format!("No Claude Code sessions{span}.\n");
     }
     let _ = writeln!(
         out,
+        // l10n: `arakun usage where` output, which stays English.
         "{} Claude Code sessions{span}, {} messages, ~{} input tokens. All numbers are estimates.\n",
         r.sessions,
         r.messages,
         count(r.context)
     );
     if r.findings.is_empty() {
+        // l10n: `arakun usage where` output, which stays English.
         out.push_str("Nothing stands out to fix.\n");
     } else {
+        // l10n: `arakun usage where` output, which stays English.
         out.push_str("Fix first\n");
         for (i, f) in r.findings.iter().take(SHOWN).enumerate() {
             let _ = writeln!(
                 out,
+                // l10n: `arakun usage where` output, which stays English.
                 "{:>2}. {}\n    ~{} tokens across these sessions. {}",
                 i + 1,
                 f.title,
@@ -1337,11 +1347,13 @@ fn text(r: &Report, days: u64) -> String {
         if r.findings.len() > SHOWN {
             let _ = writeln!(
                 out,
+                // l10n: `arakun usage where` output, which stays English.
                 "    and {} smaller ones (--json lists them all)",
                 r.findings.len() - SHOWN
             );
         }
     }
+    // l10n: `arakun usage where` output, which stays English.
     out.push_str("\nFirst message, median by project\n");
     for p in r.projects.iter().take(5) {
         let _ = writeln!(
@@ -1354,6 +1366,7 @@ fn text(r: &Report, days: u64) -> String {
     }
     let _ = writeln!(
         out,
+        // l10n: `arakun usage where` output, which stays English.
         "\nHow full sessions got: {} of {} passed half their context window",
         r.past_half, r.sessions
     );
@@ -1372,6 +1385,7 @@ fn text(r: &Report, days: u64) -> String {
         );
     }
     if !r.tools.is_empty() {
+        // l10n: `arakun usage where` output, which stays English.
         out.push_str("\nNoisiest tool results\n");
         for t in r.tools.iter().take(8) {
             let _ = writeln!(
@@ -1530,7 +1544,7 @@ mod tests {
             "{titles:?}"
         );
         assert!(
-            titles.iter().any(|t| t.starts_with("1 of 1 sessions")),
+            titles.iter().any(|t| t.starts_with("1 of 1 session used")),
             "{titles:?}"
         );
         // superpowers was used through one skill: its plugin stays.
@@ -1581,7 +1595,7 @@ mod tests {
                 names: vec!["loop".into()]
             }
         );
-        assert_eq!(fix("1 of 1 sessions"), Fix::None);
+        assert_eq!(fix("1 of 1 session used"), Fix::None);
         assert_eq!(fix("Hooks add"), Fix::None);
 
         let mut p = Session {

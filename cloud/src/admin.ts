@@ -35,7 +35,6 @@
 //   GET    /admin/beta/signups                    → sign-ups for the phone app betas, pending first, ?platform= ?status=
 //   PUT    /admin/beta/signups/<account_id>/<platform>/admit   → marks one admitted, { by? }
 //   PUT    /admin/beta/signups/<account_id>/<platform>/decline → declines one, { by? }
-//   …      /admin/operators/<github_id>/totp[/use] → the panel operators' authenticator keys (admin_totp.ts)
 //   …      /admin/widgets/…                        → list, sign and pull community widgets, and decide reports (widgets.ts)
 //
 // Accounts are named by their account ID, not a GitHub ID. The flag, block
@@ -54,7 +53,6 @@
 
 import { listLog, operator, record, type Operator } from "./admin_log";
 import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
-import { operatorTotp } from "./admin_totp";
 import { decideSignup, listSignups } from "./beta";
 import { KIND_KEYS, decideRequest, kindOf, listRequests } from "./access_requests";
 import { adminShares } from "./artifact_shares";
@@ -116,8 +114,6 @@ export async function admin(request: Request, env: Env, url: URL, ctx: Execution
   if (path === "/admin/beta/signups" && request.method === "GET") return listSignups(env, url);
   const signup = /^\/admin\/beta\/signups\/([^/]+)\/([^/]+)\/(admit|decline)$/.exec(path);
   if (signup && request.method === "PUT") return decideSignup(request, env, ctx, signup[1]!, signup[2]!, signup[3] as "admit" | "decline", op);
-  const totp = /^\/admin\/operators\/([^/]+)\/totp(\/use)?$/.exec(path);
-  if (totp) return (await operatorTotp(request, env, ctx, op, totp[1]!, !!totp[2])) ?? error(404, "not found");
   const share = await adminShares(request, env, url, ctx, op);
   if (share) return share;
   const widget = await adminWidgets(request, env, url, ctx, op);

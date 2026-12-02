@@ -15,6 +15,7 @@ use crate::github::board::{self, Board, BoardProblem, Estado, Tipo};
 use crate::github::pr::ItemRef;
 use crate::github::queue::{Entry, Group, Lane};
 use crate::github::{Problem, pilot};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _, icon};
 
@@ -159,11 +160,11 @@ fn board_sections(b: &Board, now_open: bool, unread: &HashSet<String>) -> Vec<Se
     if !done.is_empty() {
         let hint = done
             .first()
-            .map(|r| format!("last: {}", r.hint()))
+            .map(|r| t!("github-bandeja-last", what = r.hint()).to_string())
             .unwrap_or_default();
         out.push(Section {
             id: "hecho",
-            label: "Done today".into(),
+            label: t!("github-bandeja-done-today").to_string(),
             color: theme::success().into(),
             rows: done,
             fold: Some(now_open),
@@ -236,7 +237,7 @@ impl GitHubView {
                 let hint = rows
                     .first()
                     .filter(|_| done)
-                    .map(|r| format!("last: {}", r.hint()))
+                    .map(|r| t!("github-bandeja-last", what = r.hint()).to_string())
                     .unwrap_or_default();
                 out.push(Section {
                     id: group_id(group),
@@ -274,7 +275,7 @@ impl GitHubView {
                 at,
                 Section {
                     id: "mas",
-                    label: "More on GitHub".into(),
+                    label: t!("github-bandeja-more").to_string(),
                     color: theme::text_subtle(),
                     rows: more,
                     fold: Some(self.more_open),
@@ -405,8 +406,7 @@ impl GitHubView {
                 let lleva = b.verdict.pilot_lleva as usize;
                 let rest = match lleva {
                     0 => String::new(),
-                    1 => "pilot has 1 PR".to_string(),
-                    n => format!("pilot has {n} PRs"),
+                    n => t!("github-bandeja-pilot-has", count = n).to_string(),
                 };
                 // pilot's words count only its pull requests: with more
                 // waiting elsewhere, the count speaks instead.
@@ -421,7 +421,7 @@ impl GitHubView {
                 let q = g.queue();
                 let rest = match q.tracked() {
                     0 => String::new(),
-                    n => format!("{n} on GitHub"),
+                    n => t!("github-bandeja-on-github", count = n).to_string(),
                 };
                 // The badge counts pilot's cards too.
                 (
@@ -431,18 +431,14 @@ impl GitHubView {
                 )
             }
         };
-        let counted = match need {
-            0 => "Nothing needs you".to_string(),
-            1 => "1 thing needs you".to_string(),
-            n => format!("{n} things need you"),
-        };
+        let counted = t!("github-bandeja-needs-you", count = need).to_string();
         // pilot's own words win: "Nada te necesita · pilot lleva 2 PRs".
         let (head, rest, texto) = verdict_parts(&texto, counted, rest);
         let place = match g.focus() {
             _ if self.board(cx).is_some() => pilot::REPO.to_string(),
-            [] => "All repositories".to_string(),
+            [] => t!("github-queue-all-repositories").to_string(),
             [one] => one.clone(),
-            many => format!("{} places", many.len()),
+            many => t!("github-bandeja-places", count = many.len()).to_string(),
         };
         let busy = g.busy();
         let on_board = self.board(cx).is_some();
@@ -472,10 +468,10 @@ impl GitHubView {
                             .map(|d| {
                                 d.cursor_pointer()
                                     .hover(|s| s.text_color(theme::text()))
-                                    .tooltip(ui::tip(if on_board {
-                                        "Choose which organizations and repositories show under More on GitHub"
+                                    .tooltip(ui::tip_text(if on_board {
+                                        t!("github-bandeja-focus-tip-more")
                                     } else {
-                                        "Choose which organizations and repositories show"
+                                        t!("github-bandeja-focus-tip")
                                     }))
                                     .child(
                                         icon("arrow-down01", 11.).text_color(theme::text_subtle()),
@@ -506,38 +502,43 @@ impl GitHubView {
                             .child(ui::spinner(13., theme::text_faint()))
                             .into_any_element()
                     } else {
-                        ui::icon_button("gh-menu", "more-horizontal", 15., "Refresh, mark read, notices")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    this.menu_at = if this.menu_at.is_some() {
-                                        None
-                                    } else {
-                                        Some(ev.position + gpui::point(px(-240.), px(14.)))
-                                    };
-                                    this.confirm_all = None;
-                                    cx.notify();
-                                }),
-                            )
-                            // Enter or Space only fires clicks, without a
-                            // pointer: open under the button, where a mouse
-                            // press on its middle would. A mouse click was
-                            // already handled on the press.
-                            .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
-                                if !ev.is_keyboard() {
-                                    return;
-                                }
-                                let half = ui::ICON_BUTTON / 2.;
+                        ui::icon_button(
+                            "gh-menu",
+                            "more-horizontal",
+                            15.,
+                            t!("github-bandeja-menu"),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
                                 this.menu_at = if this.menu_at.is_some() {
                                     None
                                 } else {
-                                    Some(ev.position() + gpui::point(px(half - 240.), px(14. - half)))
+                                    Some(ev.position + gpui::point(px(-240.), px(14.)))
                                 };
                                 this.confirm_all = None;
                                 cx.notify();
-                            }))
-                            .into_any_element()
+                            }),
+                        )
+                        // Enter or Space only fires clicks, without a
+                        // pointer: open under the button, where a mouse
+                        // press on its middle would. A mouse click was
+                        // already handled on the press.
+                        .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
+                            if !ev.is_keyboard() {
+                                return;
+                            }
+                            let half = ui::ICON_BUTTON / 2.;
+                            this.menu_at = if this.menu_at.is_some() {
+                                None
+                            } else {
+                                Some(ev.position() + gpui::point(px(half - 240.), px(14. - half)))
+                            };
+                            this.confirm_all = None;
+                            cx.notify();
+                        }))
+                        .into_any_element()
                     }),
             )
             .child(
@@ -600,7 +601,7 @@ impl GitHubView {
                 .into_any_element()
         };
         if let Some(BoardProblem::Failed(e)) = self.pilot.read(cx).board_problem() {
-            let text = format!("Couldn't read pilot's board: {e}");
+            let text = t!("github-bandeja-board-failed", error = e.to_string()).to_string();
             out.push(
                 div()
                     .flex()
@@ -626,9 +627,10 @@ impl GitHubView {
                         .into_any_element(),
                 )
             }
-            Some(Problem::Other(e)) => {
-                out.push(line("gh-problem", format!("Couldn't read GitHub: {e}")))
-            }
+            Some(Problem::Other(e)) => out.push(line(
+                "gh-problem",
+                t!("github-bandeja-read-failed", error = e.to_string()).to_string(),
+            )),
             None => {}
         }
         out
@@ -641,7 +643,7 @@ impl GitHubView {
                 && self.pilot.read(cx).board_problem().is_none()
                 && self.pilot.read(cx).config().is_some());
         if loading {
-            return ui::loading("Reading your queue…").into_any_element();
+            return ui::loading(t!("github-bandeja-loading")).into_any_element();
         }
         let connected = self.pilot.read(cx).config().is_some();
         div()
@@ -652,14 +654,14 @@ impl GitHubView {
             .child(ui::text(
                 Type::Body,
                 theme::text_subtle(),
-                "Nothing going on. What pilot works on and what people ask of you shows up here.",
+                t!("github-bandeja-empty"),
             ))
             // Without pilot the queue is GitHub's alone: say how to add it.
             .when(!connected, |d| {
                 d.child(
                     ui::button(
                         "gh-pilot-connect",
-                        "Connect arakun-pilot…",
+                        t!("github-queue-pilot-connect"),
                         ui::ButtonKind::Outline,
                         true,
                     )
@@ -775,7 +777,7 @@ impl GitHubView {
                     .text_color(theme::text_faint())
                     .cursor_pointer()
                     .hover(|st| st.text_color(theme::text()))
-                    .child(format!("Show {past} more"))
+                    .child(t!("github-bandeja-show-more", count = past))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.fold_full.insert(id);
                         cx.notify();

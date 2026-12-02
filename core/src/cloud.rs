@@ -44,9 +44,7 @@ fn base_url_from(var: Option<String>) -> Result<String, String> {
     if url.starts_with("https://") || local_http(&url) {
         Ok(url)
     } else {
-        Err(format!(
-            "{URL_ENV} must start with https:// (http:// only for localhost)."
-        ))
+        Err(crate::t!("cloud-url-env-not-https", name = URL_ENV).to_string())
     }
 }
 
@@ -221,27 +219,28 @@ pub enum Error {
 
 /// The `error` of the service's 403 for an account without a linked GitHub
 /// account.
-const GITHUB_REQUIRED: &str = "github required";
+const GITHUB_REQUIRED: &str = "github required"; // l10n: the service's word.
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::SignedOut => write!(f, "The sign-in is no longer valid."),
-            Error::Blocked(reason) if reason.is_empty() => write!(f, "This account is blocked."),
-            Error::Blocked(reason) => write!(f, "This account is blocked: {reason}."),
-            Error::Unreachable(e) => write!(f, "Could not reach the server ({e})."),
-            Error::Refused(m) if m.is_empty() => write!(f, "The server refused the request."),
-            Error::Refused(m) => write!(f, "The server answered: {}.", m.trim_end_matches('.')),
+            Error::SignedOut => f.write_str(&crate::t!("cloud-signed-out")),
+            Error::Blocked(reason) if reason.is_empty() => f.write_str(&crate::t!("cloud-blocked")),
+            Error::Blocked(reason) => f.write_str(&crate::t!("cloud-blocked-why", reason = reason)),
+            Error::Unreachable(e) => f.write_str(&crate::t!("cloud-unreachable", error = e)),
+            Error::Refused(m) if m.is_empty() => f.write_str(&crate::t!("cloud-refused")),
+            Error::Refused(m) => f.write_str(&crate::t!(
+                "cloud-answered",
+                answer = m.trim_end_matches('.')
+            )),
             Error::Status { message, .. } if message.is_empty() => {
-                write!(f, "The server refused the request.")
+                f.write_str(&crate::t!("cloud-refused"))
             }
-            Error::Status { message, .. } => {
-                write!(f, "The server answered: {}.", message.trim_end_matches('.'))
-            }
-            Error::NeedsGitHub => write!(
-                f,
-                "This needs a GitHub account linked to your Arakun account. Link one in Settings › Account."
-            ),
+            Error::Status { message, .. } => f.write_str(&crate::t!(
+                "cloud-answered",
+                answer = message.trim_end_matches('.')
+            )),
+            Error::NeedsGitHub => f.write_str(&crate::t!("cloud-needs-github")),
         }
     }
 }
@@ -260,7 +259,7 @@ pub fn client_id(base: &str) -> Result<String, Error> {
     config
         .github_client_id
         .filter(|id| !id.is_empty())
-        .ok_or_else(|| Error::Refused("sign-in is not set up on this server".into()))
+        .ok_or_else(|| Error::Refused(crate::t!("cloud-sign-in-not-set-up").to_string()))
 }
 
 /// The OAuth App to run the device flow with for the server at `base`:
@@ -340,11 +339,9 @@ pub fn poll_device_flow(client_id: &str, code: &DeviceCode) -> Result<Option<Sec
         }
         Poll::Token(token) => Ok(Some(token)),
         Poll::Expired => Err(Error::Refused(
-            "the code ran out before it was entered on GitHub".into(),
+            crate::t!("cloud-github-code-expired").to_string(),
         )),
-        Poll::Denied => Err(Error::Refused(
-            "the sign-in was turned down on GitHub".into(),
-        )),
+        Poll::Denied => Err(Error::Refused(crate::t!("cloud-github-denied").to_string())),
         Poll::Failed(e) => Err(Error::Refused(e)),
     }
 }
@@ -363,7 +360,7 @@ pub fn sign_in(base: &str, github_token: &str, name: &str, kind: &str) -> Result
     match json(status, &body) {
         // No session yet, so a 401 is about the GitHub token, not a stale sign-in.
         Err(Error::SignedOut) => Err(Error::Refused(
-            "GitHub did not accept the sign-in. Try again.".into(),
+            crate::t!("cloud-github-not-accepted").to_string(),
         )),
         answer => answer,
     }
@@ -544,6 +541,7 @@ fn methods_answer((status, body): (u16, String)) -> Result<Vec<SignInMethod>, Er
 fn link_refusal(status: u16, body: &str) -> Error {
     let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
     match v["error"].as_str() {
+        // l10n: the service's words.
         Some(said) if status == 401 && said != "not signed in" && !said.is_empty() => {
             Error::Refused(said.to_string())
         }
@@ -764,7 +762,7 @@ pub const ARTIFACT_SHARE_MAX: usize = 10 * 1024 * 1024;
 
 /// The `error` of the service's 403 for an account that may not share
 /// artifacts yet.
-pub const ARTIFACTS_ACCESS_REQUIRED: &str = "access required";
+pub const ARTIFACTS_ACCESS_REQUIRED: &str = "access required"; // l10n: the service's word.
 
 /// Whether sharing was refused because the account has not been given it,
 /// so the caller can offer to ask.
@@ -781,14 +779,17 @@ pub fn share_artifact(
     page: Vec<u8>,
 ) -> Result<ArtifactShare, Error> {
     if page.len() > ARTIFACT_SHARE_MAX {
-        return Err(Error::Refused(format!(
-            "the artifact is over {} MB with its files written in, which is the most a shared one may be",
-            ARTIFACT_SHARE_MAX / (1024 * 1024)
-        )));
+        return Err(Error::Refused(
+            crate::t!(
+                "cloud-artifact-too-large",
+                megabytes = ARTIFACT_SHARE_MAX / (1024 * 1024)
+            )
+            .to_string(),
+        ));
     }
     let path = format!("/artifacts/shares?title={}", query_value(title));
     let req = request(base, "POST", &path, Some(session))?
-        .header("Content-Type", "text/html; charset=utf-8")
+        .header("Content-Type", "text/html; charset=utf-8") // l10n: HTTP.
         .body(page)
         .map_err(|e| Error::Unreachable(e.to_string()))?;
     let (status, body) = read(http_for(base).run(req), SMALL_LIMIT)?;
@@ -833,7 +834,9 @@ pub fn unshare_artifact(base: &str, session: &str, id: &str) -> Result<(), Error
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
     {
-        return Err(Error::Refused("that is not a shared artifact".into()));
+        return Err(Error::Refused(
+            crate::t!("cloud-not-a-shared-artifact").to_string(),
+        ));
     }
     act(base, session, "DELETE", &format!("/artifacts/shares/{id}"))
 }
@@ -1152,9 +1155,7 @@ fn path_id(id: &str) -> Result<&str, Error> {
     if ok {
         Ok(id)
     } else {
-        Err(Error::Refused(
-            "an id that is not letters, digits and dashes".into(),
-        ))
+        Err(Error::Refused(crate::t!("cloud-bad-id").to_string()))
     }
 }
 
@@ -1184,7 +1185,7 @@ fn linear_refusal(status: u16, body: &str) -> Error {
         // The app tells a limit apart from a failure, so it keeps its status.
         429 => Error::Status {
             status,
-            message: "too many requests; try again in a minute".into(),
+            message: crate::t!("cloud-too-many-requests").to_string(),
         },
         _ => Error::Status {
             status,
@@ -1257,9 +1258,9 @@ pub fn next_poll(answer: &TokenAnswer, interval: Duration) -> Poll {
                 .error_description
                 .clone()
                 .filter(|d| !d.is_empty())
-                .unwrap_or_else(|| format!("GitHub answered {code}.")),
+                .unwrap_or_else(|| crate::t!("cloud-github-answered", code = code).to_string()),
         ),
-        None => Poll::Failed("GitHub sent neither a token nor an error.".into()),
+        None => Poll::Failed(crate::t!("cloud-github-no-answer").to_string()),
     }
 }
 
@@ -1289,7 +1290,9 @@ fn path_part(part: &str) -> Result<&str, Error> {
     if ok {
         Ok(part)
     } else {
-        Err(Error::Refused(format!("{part:?} is not a valid name")))
+        Err(Error::Refused(
+            crate::t!("cloud-bad-name", name = format!("{part:?}")).to_string(),
+        ))
     }
 }
 
@@ -1325,9 +1328,9 @@ fn request(
     session: Option<&str>,
 ) -> Result<ureq::http::request::Builder, Error> {
     if !(base.starts_with("https://") || local_http(base)) {
-        return Err(Error::Refused(format!(
-            "{base} must start with https:// (http:// only for localhost)"
-        )));
+        return Err(Error::Refused(
+            crate::t!("cloud-url-not-https", url = base).to_string(),
+        ));
     }
     let mut req = ureq::http::Request::builder()
         .method(method)
@@ -1389,7 +1392,7 @@ fn json<T: serde::de::DeserializeOwned>(status: u16, body: &str) -> Result<T, Er
 }
 
 fn unreadable() -> Error {
-    Error::Refused("an answer that could not be read".into())
+    Error::Refused(crate::t!("cloud-unreadable").to_string())
 }
 
 /// The server's errors are `{"error": "..."}`; a blocked account's also
@@ -1403,7 +1406,7 @@ fn refusal(status: u16, body: &str) -> Error {
             Error::Blocked(v["reason"].as_str().unwrap_or_default().to_string())
         }
         403 if said == GITHUB_REQUIRED => Error::NeedsGitHub,
-        429 => Error::Refused("too many requests; try again in a minute".into()),
+        429 => Error::Refused(crate::t!("cloud-too-many-requests").to_string()),
         _ if said.is_empty() => Error::Refused(format!("HTTP {status}")),
         _ => Error::Refused(said.to_string()),
     }

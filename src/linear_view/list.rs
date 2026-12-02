@@ -33,16 +33,15 @@ pub(super) fn rows(issues: &[Issue], needle: &str) -> Vec<Row> {
 }
 
 /// What the list says under its rows, if anything.
-pub(super) fn note(a: &Assigned, needle: &str) -> Option<&'static str> {
+pub(super) fn note(a: &Assigned, needle: &str) -> Option<gpui::SharedString> {
     if a.issues.is_empty() {
-        return Some("No open issues are assigned to you.");
+        return Some(t!("linear-list-none-assigned"));
     }
     if !a.issues.iter().any(|i| issues::matches(i, needle)) {
-        return Some("No issue matches.");
+        return Some(t!("linear-list-no-match"));
     }
     // 250 is `issues::LIMIT`.
-    a.more
-        .then_some("Showing the first 250. Search in Linear for the rest.")
+    a.more.then(|| t!("linear-list-more"))
 }
 
 /// The issue `by` rows on from `picked` among those `shown`, stopping at
@@ -77,13 +76,13 @@ pub(super) fn group_icon(g: Group) -> &'static str {
 }
 
 /// Linear's priority numbers: 0 none, 1 urgent, then high to low.
-fn priority_name(p: u8) -> &'static str {
+fn priority_name(p: u8) -> gpui::SharedString {
     match p {
-        1 => "Urgent",
-        2 => "High",
-        3 => "Medium",
-        4 => "Low",
-        _ => "No priority",
+        1 => t!("linear-priority-urgent"),
+        2 => t!("linear-priority-high"),
+        3 => t!("linear-priority-medium"),
+        4 => t!("linear-priority-low"),
+        _ => t!("linear-priority-none"),
     }
 }
 
@@ -150,12 +149,16 @@ impl LinearView {
         // A revoked key is fixed under Accounts, which the header has.
         let action = match e {
             ApiError::Failed(_) => Some(
-                ui::button("lin-err-retry", "Try again", ButtonKind::Outline, true).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.asked_at = 0;
-                        this.read(true, cx);
-                    }),
-                ),
+                ui::button(
+                    "lin-err-retry",
+                    t!("linear-list-retry"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.asked_at = 0;
+                    this.read(true, cx);
+                })),
             ),
             ApiError::SignedOut | ApiError::Limited { .. } => None,
         };
@@ -257,7 +260,7 @@ impl LinearView {
         let Some(a) = self.assigned.data.as_ref() else {
             // Nothing read yet in this workspace.
             let waiting = (error.is_none() || self.assigned.loading())
-                .then(|| ui::loading("Reading your issues"));
+                .then(|| ui::loading(t!("linear-list-loading")));
             return page.children(error).children(waiting).into_any_element();
         };
         let needle = self.needle(cx);
@@ -381,15 +384,16 @@ mod tests {
                     more: false
                 },
                 ""
-            ),
+            )
+            .as_deref(),
             Some("No open issues are assigned to you.")
         );
         assert_eq!(
-            note(&assigned_of(3, true), ""),
+            note(&assigned_of(3, true), "").as_deref(),
             Some("Showing the first 250. Search in Linear for the rest.")
         );
         assert_eq!(
-            note(&assigned_of(3, false), "zzz"),
+            note(&assigned_of(3, false), "zzz").as_deref(),
             Some("No issue matches.")
         );
         assert_eq!(note(&assigned_of(3, false), ""), None);

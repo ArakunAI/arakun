@@ -60,7 +60,7 @@ impl RemoteMarket {
         self.at = Some(Instant::now());
         match serde_json::from_value::<Vec<PluginEntry>>(msg["plugins"].clone()) {
             Ok(list) => self.catalog = Some(list),
-            Err(e) => self.error = Some(format!("Could not read its answer: {e}").into()),
+            Err(e) => self.error = Some(t!("extensions-remote-unreadable", error = e.to_string())),
         }
         self.servers = msg["servers"]
             .as_array()
@@ -144,11 +144,10 @@ impl Targets {
         let mut lost = None;
         for id in gone {
             if let Some(p) = self.remote.remove(&id).and_then(|r| r.pending) {
-                let name = self
-                    .servers
-                    .iter()
-                    .find(|s| s.id == id)
-                    .map_or_else(|| "the server".to_string(), |s| s.name.clone());
+                let name = self.servers.iter().find(|s| s.id == id).map_or_else(
+                    || t!("extensions-remote-the-server").to_string(),
+                    |s| s.name.clone(),
+                );
                 lost = Some((name, p.name));
             }
         }
@@ -187,13 +186,11 @@ impl ExtensionsView {
         // A server forgotten while it installs: its answer will not come.
         if let Some((server, name)) = self.targets.retire(&servers) {
             self.op = None;
-            self.error = Some(
-                format!(
-                    "{server} was removed while installing {}. Whether it was installed there is not known.",
-                    display_name(&name)
-                )
-                .into(),
-            );
+            self.error = Some(t!(
+                "extensions-remote-removed",
+                server = server,
+                name = display_name(&name)
+            ));
         }
         for s in servers.iter().filter(|s| s.reach != Reach::Connected) {
             let Some(r) = self.targets.remote.get_mut(&s.id) else {
@@ -203,14 +200,11 @@ impl ExtensionsView {
             r.loading = false;
             if let Some(p) = r.pending.take() {
                 self.op = None;
-                self.error = Some(
-                    format!(
-                        "Lost {} while installing {}. Look again once it is back.",
-                        s.name,
-                        display_name(&p.name)
-                    )
-                    .into(),
-                );
+                self.error = Some(t!(
+                    "extensions-remote-lost",
+                    server = &s.name,
+                    name = display_name(&p.name)
+                ));
             }
         }
         self.targets.servers = servers;
@@ -227,13 +221,6 @@ impl ExtensionsView {
 
     fn target_market(&self) -> Option<&RemoteMarket> {
         self.targets.remote.get(self.targets.target.as_ref()?)
-    }
-
-    /// Where Install goes, for the words around it: "on <server>" or "".
-    pub(super) fn on_target(&self) -> String {
-        self.target_server()
-            .map(|s| format!(" on {}", s.name))
-            .unwrap_or_default()
     }
 
     /// The plugins Browse lists: this computer's, or the picked server's.
@@ -271,9 +258,11 @@ impl ExtensionsView {
     fn reach_error(&self) -> Option<SharedString> {
         let server = self.target_server()?;
         match &server.reach {
-            Reach::Away(why) | Reach::Refused(why) => {
-                Some(format!("{} cannot be reached: {why}", server.name).into())
-            }
+            Reach::Away(why) | Reach::Refused(why) => Some(t!(
+                "extensions-remote-unreachable",
+                server = &server.name,
+                why = why
+            )),
             _ => None,
         }
     }
@@ -281,11 +270,11 @@ impl ExtensionsView {
     /// What the list says while the plugins are on their way.
     pub(super) fn catalog_wait(&self) -> String {
         match self.target_server() {
-            None => "Reading the plugin marketplaces…".into(),
+            None => t!("extensions-remote-reading").to_string(),
             Some(s) if s.reach == Reach::Connected => {
-                format!("Reading the plugin marketplaces on {}…", s.name)
+                t!("extensions-remote-reading-on", server = &s.name).to_string()
             }
-            Some(s) => format!("Connecting to {}…", s.name),
+            Some(s) => t!("extensions-remote-connecting", server = &s.name).to_string(),
         }
     }
 
@@ -390,7 +379,7 @@ impl ExtensionsView {
         };
         (self.error, self.notice) = (None, None);
         if server.reach != Reach::Connected {
-            self.error = Some(format!("{} is not connected right now.", server.name).into());
+            self.error = Some(t!("extensions-remote-not-connected", server = &server.name));
             cx.notify();
             return false;
         }
@@ -424,7 +413,7 @@ impl ExtensionsView {
                 match msg["error"].as_str() {
                     Some(e) => self.error = Some(format!("{}: {e}", display_name(&p.name)).into()),
                     None => {
-                        self.notice = Some(format!("{} {}", display_name(&p.name), p.done).into());
+                        self.notice = Some(p.done.into());
                         // What that server said is old now, even when another is
                         // picked or a `market` is already on the way.
                         r.changed();
@@ -460,7 +449,10 @@ impl ExtensionsView {
             .servers
             .iter()
             .find(|s| s.id == server)
-            .map_or("The server".to_string(), |s| s.name.clone());
+            .map_or_else(
+                || t!("extensions-remote-the-server").to_string(),
+                |s| s.name.clone(),
+            );
         let Some(r) = self.targets.remote.get_mut(server) else {
             return false;
         };
@@ -469,10 +461,7 @@ impl ExtensionsView {
         }
         // A server from before this message existed does not know it.
         let why: SharedString = if message.starts_with("bad message") {
-            format!(
-                "{name} runs an older arakun server, which cannot install from here. Update it there."
-            )
-            .into()
+            t!("extensions-remote-old-server", server = name)
         } else {
             message.to_string().into()
         };
@@ -496,10 +485,14 @@ impl ExtensionsView {
             return Vec::new();
         }
         let mut out = vec![
-            Line::Heading("Install on".into()),
+            Line::Heading(t!("extensions-remote-install-on")),
             Line::Entry(
-                Entry::new("target:", Lead::Icon("home01"), "This computer")
-                    .on(self.targets.target.is_none()),
+                Entry::new(
+                    "target:",
+                    Lead::Icon("home01"),
+                    t!("extensions-remote-this-computer"),
+                )
+                .on(self.targets.target.is_none()),
             ),
         ];
         for s in &self.targets.servers {

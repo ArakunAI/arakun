@@ -112,12 +112,12 @@ pub fn unescape(text: &str) -> String {
 pub fn content_type(file: &str) -> &'static str {
     let ext = file.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
+        "html" | "htm" => "text/html; charset=utf-8", // l10n: HTTP.
+        "js" | "mjs" => "text/javascript; charset=utf-8", // l10n: HTTP.
+        "css" => "text/css; charset=utf-8",           // l10n: HTTP.
         "json" | "map" => "application/json",
-        "csv" => "text/csv; charset=utf-8",
-        "txt" | "md" => "text/plain; charset=utf-8",
+        "csv" => "text/csv; charset=utf-8", // l10n: HTTP.
+        "txt" | "md" => "text/plain; charset=utf-8", // l10n: HTTP.
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -150,11 +150,13 @@ pub const MAX_PAGE: usize = 16 * 1024 * 1024;
 pub fn page(env: &Path, name: &str) -> Result<String, String> {
     let file = env.join(DIR).join(name);
     if !is_page(env, &file) {
+        // l10n: goes to a phone, whose web app is in English.
         return Err(format!("{name} is not a page of {DIR}/"));
     }
     let html = String::from_utf8_lossy(&read(env, name)?).into_owned();
     let too_large = || {
         format!(
+            // l10n: goes to a phone, whose web app is in English.
             "{name} is larger than {} MB with its files",
             MAX_PAGE / (1024 * 1024)
         )
@@ -231,10 +233,12 @@ pub fn files(env: &Path) -> Vec<Listed> {
 /// The bytes of `rel`, a file of `env`'s `artifacts/` folder, or why not.
 pub fn read(env: &Path, rel: &str) -> Result<Vec<u8>, String> {
     let file =
+        // l10n: goes to a phone, whose web app is in English.
         inside(&env.join(DIR), rel).ok_or_else(|| format!("{rel} is not a file of {DIR}/"))?;
     let len = file.metadata().map_err(|e| e.to_string())?.len();
     if len > MAX_SENT {
         return Err(format!(
+            // l10n: goes to a phone, whose web app is in English.
             "{rel} is larger than {} MB",
             MAX_SENT / (1024 * 1024)
         ));
