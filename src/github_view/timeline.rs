@@ -327,7 +327,9 @@ pub(super) struct Timeline {
     author: String,
     opened_at: u64,
     body: String,
-    noun: gpui::SharedString,
+    /// A pull request rather than an issue: what the opening line says it
+    /// opened, read when it draws so a new Language setting reaches it.
+    pull: bool,
     events: Vec<Event>,
     rows: Vec<Row>,
     new_oids: Vec<String>,
@@ -411,6 +413,15 @@ impl Timeline {
                 end: true,
             },
         }
+    }
+}
+
+/// What the opening line says was opened.
+fn opened_noun(pull: bool) -> gpui::SharedString {
+    if pull {
+        t!("github-timeline-opened-pull")
+    } else {
+        t!("github-timeline-opened-issue")
     }
 }
 
@@ -621,7 +632,7 @@ impl GitHubView {
         if self.timeline.as_ref().is_some_and(|t| t.key == key) {
             return;
         }
-        let (author, created, body, events, new_oids, noun) = match details {
+        let (author, created, body, events, new_oids, pull) = match details {
             Details::Pull(p) => {
                 let new: Vec<String> = pr::new_since_my_review(p, &me)
                     .iter()
@@ -633,7 +644,7 @@ impl GitHubView {
                     p.body.clone(),
                     pr::timeline(p),
                     new,
-                    t!("github-timeline-opened-pull"),
+                    true,
                 )
             }
             Details::Issue(i) => (
@@ -642,7 +653,7 @@ impl GitHubView {
                 i.body.clone(),
                 pr::issue_timeline(i),
                 Vec::new(),
-                t!("github-timeline-opened-issue"),
+                false,
             ),
         };
         let mut events = events;
@@ -657,7 +668,7 @@ impl GitHubView {
             author,
             opened_at: crate::ci::parse_time(&created).unwrap_or(0),
             body,
-            noun,
+            pull,
             events,
             rows,
             new_oids,
@@ -769,9 +780,14 @@ impl GitHubView {
                             .items_start()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                header(&you(&t.author), &t.noun, t.opened_at, Vec::new())
-                                    .flex_1()
-                                    .min_w_0(),
+                                header(
+                                    &you(&t.author),
+                                    &opened_noun(t.pull),
+                                    t.opened_at,
+                                    Vec::new(),
+                                )
+                                .flex_1()
+                                .min_w_0(),
                             )
                             .child(
                                 div()
@@ -1153,7 +1169,7 @@ mod tests {
             author: String::new(),
             opened_at: 0,
             body: String::new(),
-            noun: "".into(),
+            pull: false,
             rows: rows(&events, false, newest_first),
             events,
             new_oids: Vec::new(),

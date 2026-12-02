@@ -688,6 +688,9 @@ impl gpui::Focusable for LinearView {
 
 impl Render for LinearView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.search
+            .update(cx, |i, cx| i.set_placeholder(t!("linear-view-search"), cx));
         let header = self.render_header(cx);
         let body = self.render_body(cx);
         // One floating menu at a time: the workspace switch or the add menu.

@@ -856,6 +856,13 @@ impl Focusable for AutomationsDialog {
 
 impl Render for AutomationsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.name.update(cx, |i, cx| {
+            i.set_placeholder(t!("automations-name-placeholder"), cx)
+        });
+        self.body.update(cx, |i, cx| {
+            i.set_placeholder(t!("automations-prompt-placeholder"), cx)
+        });
         let editing = self.editing.is_some();
         let (title, description): (SharedString, SharedString) = match self.editing {
             None => (

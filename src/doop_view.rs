@@ -1027,6 +1027,13 @@ impl gpui::Focusable for DoopView {
 
 impl Render for DoopView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.key_input.update(cx, |i, cx| {
+            i.set_placeholder(t!("doop-key-placeholder"), cx)
+        });
+        self.canvas_input.update(cx, |i, cx| {
+            i.set_placeholder(t!("doop-canvas-placeholder"), cx)
+        });
         let header = self.render_header(cx);
         let body = self.render_body(cx);
         let menu = self.menu.filter(|_| self.session().is_some());

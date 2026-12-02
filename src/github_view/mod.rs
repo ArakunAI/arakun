@@ -2769,6 +2769,16 @@ impl Focusable for GitHubView {
 
 impl Render for GitHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        // The body field gets its hint each time it opens.
+        for (input, hint) in [
+            (&self.watch_input, t!("github-watch-placeholder")),
+            (&self.comment, t!("github-comment-placeholder")),
+            (&self.pilot_input, t!("github-pilot-answer-placeholder")),
+            (&self.thread_input, t!("github-reply-placeholder")),
+        ] {
+            input.update(cx, |i, cx| i.set_placeholder(hint, cx));
+        }
         if std::mem::take(&mut self.pilot_refocus) {
             let (input, focus) = (self.pilot_input.focus_handle(cx), self.focus.clone());
             // Only when nothing else took the focus while the answer went.

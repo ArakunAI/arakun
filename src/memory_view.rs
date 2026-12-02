@@ -412,6 +412,10 @@ fn kind_color(kind: &str) -> Hsla {
 
 impl Render for MemoryView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.query.update(cx, |i, cx| {
+            i.set_placeholder(t!("memory-search-placeholder"), cx)
+        });
         let project = self.render_section(format!("{}", self.name), Scope::Project, cx);
         let global = self.render_section(t!("memory-global-title").to_string(), Scope::Global, cx);
         let nothing = project.is_none() && global.is_none();
