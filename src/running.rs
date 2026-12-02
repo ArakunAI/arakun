@@ -244,7 +244,7 @@ fn owner(
     let env = deepest(&scope.envs, cwd)?.clone();
     let source = if chain[1..].contains(&scope.app) {
         Source::Agent
-    } else if scope.home.starts_with(&env) {
+    } else if folder_parts(&scope.home).starts_with(&folder_parts(&env)) {
         return None;
     } else {
         Source::Outside
@@ -864,6 +864,18 @@ mod tests {
         let found = servers(&[(8000, 500)], &procs, &scope);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].source, Source::Agent);
+    }
+
+    #[test]
+    fn home_is_compared_by_folder_names_like_the_environments() {
+        let mut procs = procs();
+        procs.insert(1, proc(None, 1));
+        procs.insert(500, in_folder(proc(Some(1), 40), "/home/someone"));
+        // The same folder spelled with Windows's `\\?\` in front is still home.
+        let mut scope = scope();
+        scope.home = PathBuf::from(r"\\?\/home/someone");
+        scope.envs = vec!["/home/someone".into()];
+        assert!(servers(&[(8000, 500)], &procs, &scope).is_empty());
     }
 
     #[test]
