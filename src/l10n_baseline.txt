@@ -68,7 +68,7 @@ core/src/explorer.rs 2
 core/src/fetch.rs 10
 core/src/git.rs 14
 core/src/guard.rs 2
-core/src/headless/broker.rs 76
+core/src/headless/broker.rs 67
 core/src/headless/sandbox.rs 46
 core/src/highlight.rs 2
 core/src/host.rs 1
@@ -219,9 +219,9 @@ src/github_view/sheet.rs 39
 src/github_view/threads.rs 20
 src/github_view/timeline.rs 23
 src/headless.rs 45
-src/headless/policy.rs 219
+src/headless/policy.rs 213
 src/http.rs 1
-src/island_host.rs 19
+src/island_host.rs 6
 src/island_host/desktop.rs 2
 src/island_host/proto.rs 1
 src/keymap.rs 62
@@ -271,8 +271,8 @@ src/servers/client.rs 51
 src/servers/git.rs 6
 src/servers/upload.rs 3
 src/servers_view.rs 120
-src/settings_registry.rs 193
-src/settings_view.rs 150
+src/settings_registry.rs 191
+src/settings_view.rs 140
 src/sheet.rs 2
 src/shell.rs 32
 src/shell/active.rs 2
@@ -304,7 +304,7 @@ src/shell/headless.rs 3
 src/shell/home.rs 9
 src/shell/inbox.rs 5
 src/shell/island.rs 9
-src/shell/limits.rs 9
+src/shell/limits.rs 8
 src/shell/linear.rs 3
 src/shell/linear_env.rs 1
 src/shell/linear_run.rs 2
@@ -351,9 +351,9 @@ src/telemetry.rs 43
 src/telemetry_dialog.rs 7
 src/update.rs 49
 src/update_dialog.rs 9
-src/usage_card.rs 13
+src/usage_card.rs 11
 src/usage_history.rs 1
-src/usage_view.rs 120
+src/usage_view.rs 118
 src/usage_where.rs 28
 src/voice.rs 18
 src/window_error.rs 17

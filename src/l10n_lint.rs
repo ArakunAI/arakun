@@ -5,7 +5,8 @@
 //! A string literal counts when it is prose: a space between words, once its
 //! `{placeholders}` are left out. So a key, a path, a flag or a format such as
 //! `"{} {}"` passes. What stays English is skipped: comments, attributes, tests,
-//! the files in `EXEMPT`, and literals inside the calls in `ENGLISH_MACROS` and
+//! code behind the private features in `PRIVATE_FEATURES`, the files in
+//! `EXEMPT`, and literals inside the calls in `ENGLISH_MACROS` and
 //! `ENGLISH_CALLS` (logs, CLI output, panics, errors, process arguments, and
 //! matching on what other tools print). A literal that stays English for
 //! another reason says why in an `// l10n: …` comment on its line or the line
@@ -210,6 +211,27 @@ fn english_by_place(code: &[u8], at: usize) -> bool {
     false
 }
 
+/// Where the item that starts at `i` ends: its closing brace, or its semicolon.
+fn item_end(code: &[u8], mut i: usize) -> usize {
+    let mut depth = 0;
+    while i < code.len() {
+        match code[i] {
+            b';' if depth == 0 => break,
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    i
+}
+
 /// Byte ranges of code that only the tests build: an item after `#[test]` or
 /// `#[cfg(test)]`, to its closing brace or semicolon.
 fn test_items(code: &[u8]) -> Vec<(usize, usize)> {
@@ -217,24 +239,94 @@ fn test_items(code: &[u8]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     for attr in ["#[cfg(test)]", "#[test]"] {
         for (start, _) in text.match_indices(attr) {
-            let mut i = start + attr.len();
-            let mut depth = 0;
-            while i < code.len() {
-                match code[i] {
-                    b';' if depth == 0 => break,
-                    b'{' => depth += 1,
-                    b'}' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
+            out.push((start, item_end(code, start + attr.len())));
+        }
+    }
+    out
+}
+
+/// The private features. Their code stays English
+/// (docs/adr/0003-localization.md), and most of it is not in this repository.
+const PRIVATE_FEATURES: &[&str] = &["team", "coderlabs"];
+
+/// The words an item starts with. What else follows an attribute is a part of
+/// one: a field, a match arm, an element or a statement.
+const ITEM_WORDS: &[&str] = &[
+    "pub", "fn", "mod", "use", "const", "static", "struct", "enum", "impl", "type", "trait",
+    "async", "unsafe", "extern",
+];
+
+/// Where the field, match arm, element or statement that starts at `i` ends:
+/// its comma or semicolon, the end of what it is in, or the brace that closes
+/// its block.
+fn part_end(code: &[u8], mut i: usize) -> usize {
+    let mut depth = 0;
+    while i < code.len() {
+        match code[i] {
+            b',' | b';' | b')' | b']' | b'}' if depth == 0 => break,
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'}' => {
+                depth -= 1;
+                // A block ends the part, unless it goes on: `}.len()`, `} else {`.
+                let rest = &code[i + 1..];
+                let next = rest
+                    .iter()
+                    .position(|c| !c.is_ascii_whitespace())
+                    .map_or(rest, |n| &rest[n..]);
+                let goes_on = next.first().is_none_or(|c| b".?,;)]}".contains(c))
+                    || (next.starts_with(b"else") && !next.get(4).is_some_and(|&c| ident(c)));
+                if depth == 0 && !goes_on {
+                    break;
                 }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    i
+}
+
+/// Byte ranges of code that only a private build has: what follows a
+/// `#[cfg(…)]` that asks for one of `PRIVATE_FEATURES`. A `not(…)` or an
+/// `any(…)` is in the public build too, so it counts.
+fn private_items(text: &str, code: &[u8]) -> Vec<(usize, usize)> {
+    let blanked = String::from_utf8_lossy(code);
+    let mut out = Vec::new();
+    for (start, open) in blanked.match_indices("#[cfg(") {
+        let Some(len) = code[start..].iter().position(|&c| c == b']') else {
+            continue;
+        };
+        // `code` has the feature's name blanked; `text` still has it.
+        let attr = &text[start..start + len];
+        let private = PRIVATE_FEATURES
+            .iter()
+            .any(|f| attr.contains(&format!("feature = \"{f}\"")));
+        if !private || attr.contains("not(") || attr.contains("any(") {
+            continue;
+        }
+        // Past this attribute and the ones after it, to the first word.
+        let mut i = start + open.len();
+        loop {
+            i += code[i..]
+                .iter()
+                .position(|&c| c == b']')
+                .map_or(0, |n| n + 1);
+            while code.get(i).is_some_and(u8::is_ascii_whitespace) {
                 i += 1;
             }
-            out.push((start, i));
+            if code.get(i) != Some(&b'#') {
+                break;
+            }
         }
+        let word = code[i..].iter().position(|&c| !ident(c)).unwrap_or(0);
+        let word = std::str::from_utf8(&code[i..i + word]).unwrap_or("");
+        let end = if ITEM_WORDS.contains(&word) {
+            item_end(code, i)
+        } else {
+            part_end(code, i)
+        };
+        out.push((start, end));
     }
     out
 }
@@ -242,7 +334,8 @@ fn test_items(code: &[u8]) -> Vec<(usize, usize)> {
 /// The interface literals in a file: their line and text.
 fn inline_text(text: &str) -> Vec<(usize, String)> {
     let code = blank(text);
-    let tests = test_items(&code);
+    let mut skipped = test_items(&code);
+    skipped.extend(private_items(text, &code));
     let lines: Vec<&str> = text.lines().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -260,7 +353,7 @@ fn inline_text(text: &str) -> Vec<(usize, String)> {
         i = close + 1;
         let raw = &text[open + 1..close];
         if !is_prose(raw)
-            || tests.iter().any(|&(a, b)| (a..b).contains(&open))
+            || skipped.iter().any(|&(a, b)| (a..b).contains(&open))
             || english_by_place(&code, open)
         {
             continue;
@@ -389,6 +482,38 @@ fn the_l10n_lint_catches_inline_text() {
         lines("fn v() { x(\"Two words \\\n    over two lines\"); y(\"And more\"); }"),
         [1, 2]
     );
+    // What follows the private part is in the public build.
+    assert_eq!(
+        lines(
+            "const A: &[&str] = &[\n    #[cfg(feature = \"team\")]\n    \"Your team\",\n    \
+             \"Your sessions\",\n];"
+        ),
+        [4]
+    );
+    assert_eq!(
+        lines(
+            "fn v() { match x {\n    #[cfg(feature = \"coderlabs\")]\n    A => { y(\"Start a call\") }\n    \
+             B => y(\"End the session\"),\n} }"
+        ),
+        [4]
+    );
+    assert_eq!(
+        lines(
+            "struct S {\n    #[cfg(feature = \"team\")]\n    a: A,\n}\nfn v() { x(\"Your sessions\"); }"
+        ),
+        [5]
+    );
+    // So is what a public build has instead, or shares.
+    assert_eq!(
+        lines("#[cfg(not(feature = \"coderlabs\"))]\nfn v() { x(\"One seat\"); }"),
+        [2]
+    );
+    assert_eq!(
+        lines(
+            "#[cfg(any(feature = \"coderlabs\", feature = \"canvas\"))]\nfn v() { x(\"Two words\"); }"
+        ),
+        [2]
+    );
     // A `t!` inside a closure does not hide the text beside it.
     assert_eq!(lines("fn v() { a(t!(\"k\"), \"Plain text\"); }"), [1]);
 }
@@ -417,6 +542,11 @@ fn the_l10n_lint_passes_what_stays_english() {
         "#[test]\nfn t() { x(\"a fixture here\"); }",
         "#[cfg(test)]\nmod tests { fn t() { x(\"a fixture here\"); } }",
         "fn v() { let c = '\"'; x(c); }",
+        "#[cfg(feature = \"team\")]\nfn v() { x(\"Invite your team\"); }",
+        "#[cfg(feature = \"coderlabs\")]\n#[derive(Clone)]\npub const A: [&str; 1] = [\"Start a call\"];",
+        "#[cfg(all(target_os = \"linux\", feature = \"coderlabs\"))]\nfn v() { x(\"Start a call\"); }",
+        "fn v() {\n    #[cfg(feature = \"team\")]\n    if on() { x(\"Your team\") } else { x(\"No team\") }\n}",
+        "fn v() { match x {\n    #[cfg(feature = \"coderlabs\")]\n    A => { y(\"Start a call\") }\n    B => {}\n} }",
     ] {
         assert!(inline_text(src).is_empty(), "{src}: {:?}", inline_text(src));
     }
