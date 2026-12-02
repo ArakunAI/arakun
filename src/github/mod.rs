@@ -442,11 +442,42 @@ impl Problem {
 /// What every view that reads through `gh` says when it is missing or signed
 /// out, so the fix reads the same wherever it shows.
 pub fn no_gh() -> String {
-    t!("github-no-gh", url = crate::onboarding::GH_URL).to_string()
+    said(
+        Problem::NoGh,
+        t!("github-no-gh", url = crate::onboarding::GH_URL).to_string(),
+    )
 }
 
 pub fn signed_out() -> String {
-    t!("github-signed-out").to_string()
+    said(Problem::SignedOut, t!("github-signed-out").to_string())
+}
+
+/// Every text `no_gh` and `signed_out` gave, in each language used this run.
+/// Views keep the error as text, so a language change while one shows must
+/// still find its fix.
+static SAID: std::sync::Mutex<Vec<(bool, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn said(p: Problem, text: String) -> String {
+    let no_gh = matches!(p, Problem::NoGh);
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if !said.iter().any(|(g, t)| *g == no_gh && *t == text) {
+        said.push((no_gh, text.clone()));
+    }
+    text
+}
+
+/// Which of `no_gh` and `signed_out` gave `text`, in any language.
+pub fn problem_of(text: &str) -> Option<Problem> {
+    // The texts in the language in use, so they are known before either gave one.
+    let _ = (no_gh(), signed_out());
+    let said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    said.iter().find(|(_, t)| t == text).map(|(no_gh, _)| {
+        if *no_gh {
+            Problem::NoGh
+        } else {
+            Problem::SignedOut
+        }
+    })
 }
 
 /// What `gh` wrote on a failed call. When it wrote nothing, how it exited:
@@ -1861,6 +1892,16 @@ mod tests {
         ];
         assert_eq!(notifications_of(&list, "o/r#7"), ["1", "3"]);
         assert!(notifications_of(&list, "o/r#9").is_empty());
+    }
+
+    #[test]
+    fn a_kept_gh_error_still_finds_its_fix() {
+        // A text given earlier, as if in another language.
+        said(Problem::SignedOut, "Melde dich an".into());
+        assert_eq!(problem_of("Melde dich an"), Some(Problem::SignedOut));
+        assert_eq!(problem_of(&no_gh()), Some(Problem::NoGh));
+        assert_eq!(problem_of(&signed_out()), Some(Problem::SignedOut));
+        assert_eq!(problem_of("gh exited 1"), None);
     }
 
     #[test]

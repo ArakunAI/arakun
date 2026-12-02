@@ -350,8 +350,9 @@ fn clear_answers(id: &str) -> Result<(), String> {
 fn cache_answer(s: &Session, file: &Path, value: &impl Serialize) -> std::io::Result<()> {
     let _guard = store_lock();
     if !sessions().iter().any(|o| o.same_sign_in(s)) {
-        // l10n: the caller drops this error; nobody reads it
-        return Err(std::io::Error::other("The sign-in changed."));
+        return Err(std::io::Error::other(
+            t!("posthog-error-sign-in-changed").to_string(),
+        ));
     }
     crate::durable::write_private(file, &serde_json::to_vec(value)?)
 }

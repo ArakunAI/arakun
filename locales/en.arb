@@ -4160,6 +4160,10 @@
   "@posthog-error-clear-cache": {
     "description": "PostHog tab › accounts: error when signing out could not delete the account's saved answers. {error} is the system's reason."
   },
+  "posthog-error-sign-in-changed": "The sign-in changed.",
+  "@posthog-error-sign-in-changed": {
+    "description": "PostHog tab › Ask: error when a pinned answer could not be saved because the account was signed out or its key replaced meanwhile."
+  },
   "posthog-error-clear-directory": "Could not clear the saved project directory: {error}",
   "@posthog-error-clear-directory": {
     "description": "PostHog tab › accounts: error when the saved list of PostHog projects could not be deleted. {error} is the system's reason."

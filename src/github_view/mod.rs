@@ -95,14 +95,16 @@ gpui::actions!(arakun, [SignInToGitHub]);
 /// gives all of them the same fix.
 pub fn gh_fix(id: impl Into<gpui::ElementId>, text: &str) -> Option<AnyElement> {
     use gpui::StatefulInteractiveElement as _;
-    let (icon_name, label) = if text == crate::github::no_gh() {
-        ("link-square02", "Get the GitHub CLI")
-    } else if text == crate::github::signed_out() {
-        ("github", "Sign in to GitHub")
-    } else {
-        return None;
+    let get = match crate::github::problem_of(text)? {
+        crate::github::Problem::NoGh => true,
+        crate::github::Problem::SignedOut => false,
+        crate::github::Problem::Other(_) => return None,
     };
-    let get = text == crate::github::no_gh();
+    let (icon_name, label) = if get {
+        ("link-square02", "Get the GitHub CLI")
+    } else {
+        ("github", "Sign in to GitHub")
+    };
     let button = ui::button_with(id, Some(icon_name), label, ui::ButtonKind::Outline, true)
         .flex_none()
         .on_click(move |_, window, cx| {
