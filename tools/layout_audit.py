@@ -29,6 +29,10 @@ that parses whole, and copies exactly the bytes it checked.
 """
 import json,os,sys,time,collections
 
+# The findings hold "≈" and the like. Into a pipe, Python on Windows writes
+# the system code page, which has no such characters, and stops with an error.
+sys.stdout.reconfigure(encoding="utf-8")
+
 def bad_box(r,n):
     """What is missing or wrong in one box of an n-box dump, if anything."""
     if not isinstance(r,dict): return "not an object"
