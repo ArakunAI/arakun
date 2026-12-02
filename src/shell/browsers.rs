@@ -9,6 +9,7 @@ use super::Shell;
 use super::commands::port_open;
 use crate::browser::{BrowserEvent, BrowserView, HomeInfo, Server};
 use crate::model::{BrowserTab, Tab, TabKind};
+use crate::t;
 
 /// Terminal lines searched for a dev server's address: enough to reach past a
 /// server's startup banner and the agent chatter after it.
@@ -66,7 +67,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<u64> {
         let title = if url.is_empty() {
-            "New tab".to_string()
+            t!("browser-new-tab").to_string()
         } else {
             url.clone()
         };

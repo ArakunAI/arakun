@@ -10,7 +10,7 @@ use gpui::{Hsla, Role};
 use super::widget_index::{self, Card, REASONS, WIDGET_KEYS};
 use super::*;
 use crate::agent::marketplace;
-use crate::widget::manifest::{CANT, Manifest};
+use crate::widget::manifest::{Manifest, cant};
 use crate::widget::store::{self, Place, Source, Store};
 use crate::widget_blocks;
 
@@ -589,7 +589,7 @@ impl ExtensionsView {
                 &why,
             ));
         }
-        let cant_col = CANT.iter().fold(
+        let cant_col = cant().iter().fold(
             div()
                 .flex()
                 .flex_col()
