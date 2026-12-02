@@ -1238,14 +1238,18 @@ pub fn sans_fallbacks() -> Option<gpui::FontFallbacks> {
 }
 
 /// The system fonts for `han`, best first: the ones the system ships for UI
-/// text in that language.
+/// text in that language. Font names are the same in every language.
 #[cfg(target_os = "macos")]
 fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
     use crate::l10n::Han;
     match han {
+        // l10n: font names
         Han::Simplified => &["PingFang SC", "Hiragino Sans GB"],
+        // l10n: font names
         Han::Traditional => &["PingFang TC"],
+        // l10n: font names
         Han::Japanese => &["Hiragino Sans", "Hiragino Kaku Gothic ProN"],
+        // l10n: font names
         Han::Korean => &["Apple SD Gothic Neo"],
     }
 }
@@ -1256,33 +1260,32 @@ fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
 fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
     use crate::l10n::Han;
     match han {
+        // l10n: font names
         Han::Simplified => &["Microsoft YaHei UI", "Microsoft YaHei"],
+        // l10n: font names
         Han::Traditional => &["Microsoft JhengHei UI", "Microsoft JhengHei"],
+        // l10n: font names
         Han::Japanese => &["Yu Gothic UI", "Meiryo UI", "Meiryo"],
+        // l10n: font names
         Han::Korean => &["Malgun Gothic"],
     }
 }
 
-/// The fonts for `han`, best first: Noto Sans CJK and Source Han Sans (one
-/// design under two names), then the families distributions often install
+/// The fonts for `han`, best first: Noto Sans CJK, which most distributions
+/// ship (Source Han Sans is the same design), then the families some install
 /// instead.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
     use crate::l10n::Han;
     match han {
-        Han::Simplified => &[
-            "Noto Sans CJK SC",
-            "Source Han Sans SC",
-            "WenQuanYi Zen Hei",
-        ],
-        Han::Traditional => &["Noto Sans CJK TC", "Source Han Sans TC"],
-        Han::Japanese => &[
-            "Noto Sans CJK JP",
-            "Source Han Sans",
-            "IPAexGothic",
-            "IPAGothic",
-        ],
-        Han::Korean => &["Noto Sans CJK KR", "Source Han Sans K", "NanumGothic"],
+        // l10n: font names
+        Han::Simplified => &["Noto Sans CJK SC", "WenQuanYi Zen Hei"],
+        // l10n: font names
+        Han::Traditional => &["Noto Sans CJK TC"],
+        // l10n: font names
+        Han::Japanese => &["Noto Sans CJK JP", "IPAexGothic", "IPAGothic"],
+        // l10n: font names
+        Han::Korean => &["Noto Sans CJK KR", "NanumGothic"],
     }
 }
 
