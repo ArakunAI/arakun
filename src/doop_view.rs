@@ -26,7 +26,7 @@ use crate::agent::AgentKind;
 use crate::doop::{self, Canvas, CanvasRef, Error, Frame, Session, Shown, Tool};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 
 /// What the instance holds is read again when the tab opens after this long.
@@ -1020,7 +1020,7 @@ impl Render for DoopView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::text())
             .child(header)
             .child(

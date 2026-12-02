@@ -19,7 +19,7 @@ use gpui::{
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci, Load, Run, State};
 use crate::model::{self, Status};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon};
 
 /// An arakun session linked to something it was started from (a run it fixes, a task).
@@ -846,7 +846,7 @@ impl Render for RunsView {
             .size_full()
             .overflow_hidden()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_size(px(ui::TEXT_MD))
             .text_color(theme::content())
             .child(content)

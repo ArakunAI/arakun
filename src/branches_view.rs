@@ -29,7 +29,7 @@ use crate::branches::{self, Branch, Checks, Commit, Map, Status, Who};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
 use crate::model::Status as SessionStatus;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, icon, icon_button};
 
 /// Reopening the tab reloads a map older than this.
@@ -2129,7 +2129,7 @@ impl Render for BranchesView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(measure)
             .child(header)

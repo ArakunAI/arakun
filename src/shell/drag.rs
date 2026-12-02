@@ -17,7 +17,7 @@ use super::Shell;
 use crate::agent::AgentKind;
 use crate::agent::Entry;
 use crate::state;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::icon;
 
 /// Roughly one session card and the gap under it.
@@ -91,7 +91,7 @@ impl Render for DraggedSession {
                 .border_color(theme::border())
                 .bg(theme::dialog())
                 .shadow_md()
-                .font_family(theme::FONT_SANS)
+                .font_sans()
                 .text_size(px(crate::ui::TEXT_MD))
                 .text_color(theme::content())
                 .child(div().min_w_0().truncate().child(title))
@@ -118,7 +118,7 @@ impl Render for DraggedSession {
             .border_color(theme::active().opacity(0.6))
             .bg(theme::dialog())
             .shadow_lg()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(
                 div()
@@ -178,7 +178,7 @@ impl Render for DraggedTab {
                 .border_color(theme::active().opacity(0.6))
                 .bg(theme::dialog())
                 .shadow_lg()
-                .font_family(theme::FONT_SANS)
+                .font_sans()
                 .text_size(px(crate::ui::TEXT_MD))
                 .text_color(theme::content())
                 .child(div().min_w_0().truncate().child(self.title.clone())),

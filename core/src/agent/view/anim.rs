@@ -144,7 +144,7 @@ pub(super) fn shimmer_at(i: usize, n: usize, t: f32) -> f32 {
 
 fn shimmer_runs(text: &str, t: f32, base: Hsla, peak: Hsla) -> Vec<TextRun> {
     let n = text.chars().count();
-    let f = font(theme::FONT_SANS);
+    let f = theme::sans();
     text.chars()
         .enumerate()
         .map(|(i, c)| TextRun {

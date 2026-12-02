@@ -13,7 +13,7 @@ use gpui::{
 use super::Shell;
 use crate::agent::notes::{ChatNote, NoteKind};
 use crate::input::{InputEvent, TextInput};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::icon;
 
 /// A review comment being written on lines of a file or diff tab.
@@ -196,7 +196,7 @@ impl Shell {
                 .border_color(theme::border_strong())
                 .bg(theme::dialog())
                 .shadow_lg()
-                .font_family(theme::FONT_SANS)
+                .font_sans()
                 .child(
                     div()
                         .flex()

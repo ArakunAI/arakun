@@ -41,7 +41,7 @@ impl Render for DraggedProject {
             .border_color(theme::border())
             .bg(theme::dialog())
             .shadow_md()
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_size(px(ui::TEXT_MD))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::content())

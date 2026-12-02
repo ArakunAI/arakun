@@ -101,6 +101,8 @@ struct Loaded {
     /// `None` when the language in use is English.
     active: Option<Bundle>,
     english: Bundle,
+    /// Worked out once here, since every window root asks each frame.
+    han: Option<Han>,
 }
 
 static LOADED: RwLock<Option<Arc<Loaded>>> = RwLock::new(None);
@@ -186,6 +188,7 @@ fn load(tag: &str) -> Loaded {
         tag: tag.to_string(),
         active,
         english,
+        han: Han::of(tag),
     }
 }
 
@@ -243,6 +246,49 @@ pub fn languages() -> Vec<String> {
 /// The tag in use now.
 pub fn active() -> String {
     loaded().tag.clone()
+}
+
+/// The Han shapes of the language in use, if it writes with Han characters.
+pub fn han() -> Option<Han> {
+    loaded().han
+}
+
+/// The shapes a reader expects of the Han characters that Chinese, Japanese
+/// and Korean share. One code point is drawn differently in each, and the
+/// system picks by the system's language, so a font for the interface's
+/// language has to come first (`theme::sans_fallbacks`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Han {
+    Simplified,
+    Traditional,
+    Japanese,
+    Korean,
+}
+
+impl Han {
+    /// The shapes for a tag such as `ja`, `zh-CN`, `zh-Hant` or `zh-TW`;
+    /// `None` for a language without Han characters.
+    pub fn of(tag: &str) -> Option<Han> {
+        let id: LanguageIdentifier = tag.parse().ok()?;
+        match id.language.as_str() {
+            "ja" => Some(Han::Japanese),
+            "ko" => Some(Han::Korean),
+            "zh" => {
+                let traditional = match id.script {
+                    Some(script) => script.as_str() == "Hant",
+                    None => id
+                        .region
+                        .is_some_and(|r| matches!(r.as_str(), "TW" | "HK" | "MO")),
+                };
+                Some(if traditional {
+                    Han::Traditional
+                } else {
+                    Han::Simplified
+                })
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What the Language setting holds: `None` follows the system.
@@ -354,6 +400,22 @@ mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn han_shapes_follow_the_tag() {
+        assert_eq!(Han::of("ja"), Some(Han::Japanese));
+        assert_eq!(Han::of("ja-JP"), Some(Han::Japanese));
+        assert_eq!(Han::of("ko"), Some(Han::Korean));
+        assert_eq!(Han::of("zh"), Some(Han::Simplified));
+        assert_eq!(Han::of("zh-CN"), Some(Han::Simplified));
+        assert_eq!(Han::of("zh-Hans-HK"), Some(Han::Simplified));
+        assert_eq!(Han::of("zh-TW"), Some(Han::Traditional));
+        assert_eq!(Han::of("zh-HK"), Some(Han::Traditional));
+        assert_eq!(Han::of("zh-Hant"), Some(Han::Traditional));
+        for none in [ENGLISH, PSEUDO, "nl", "ru", "el", "not a tag"] {
+            assert_eq!(Han::of(none), None, "{none}");
+        }
+    }
 
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")

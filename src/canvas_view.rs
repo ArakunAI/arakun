@@ -2578,7 +2578,7 @@ fn paint_stage(
     // frames with a raster met this paint
     let mut seen: Vec<usize> = Vec::new();
     let label_size = px(ui::TEXT_SM);
-    let font = gpui::font(theme::FONT_SANS);
+    let font = theme::sans();
     let mut players = scene.players.borrow_mut();
     players.drop_retired(window);
     // a scene is asked for the moment it will be on screen: a refresh from now

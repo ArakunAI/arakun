@@ -30,7 +30,7 @@ use crate::linear::issues::{Assigned, Detail};
 use crate::linear::places::Places;
 use crate::linear::{self, ApiError, Session};
 use crate::loadable::Loadable;
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Type, icon};
 
 /// Opening the tab reads the list again once it is this old (seconds).
@@ -714,7 +714,7 @@ impl Render for LinearView {
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::text())
             .child(header)
             .child(body)
