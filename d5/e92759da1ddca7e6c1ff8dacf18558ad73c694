@@ -1,0 +1,47 @@
+phone/src/routes/session.test.tsx
+  s_1a3f203994bf1c::t_f778b5eb32d98b 15
+  s_1a3f203994bf1c::t_e588ae66e7c71d 12,43-80
+phone/src/routes/session.pics.test.tsx
+  s_1a3f203994bf1c::t_f778b5eb32d98b 12
+phone/src/routes/session.tsx
+  s_1a3f203994bf1c::t_59acba4cdcaeec 141
+  s_1a3f203994bf1c::t_3412437b4e67c9 89-93,97-100,103-140,142-149,152-158,276
+phone/src/routes/session.subagents.test.tsx
+  s_1a3f203994bf1c::t_f778b5eb32d98b 9
+phone/src/lib/model.test.ts
+  s_1a3f203994bf1c::t_e588ae66e7c71d 39-59
+phone/src/lib/model.ts
+  s_1a3f203994bf1c::t_c6b4f6d22cda4e 60-63,133-134,291-300,321,343,392
+phone/src/routes/crashed.tsx
+  s_1a3f203994bf1c::t_59acba4cdcaeec 1-20
+phone/src/router.tsx
+  s_1a3f203994bf1c::t_59acba4cdcaeec 29,76-77
+phone/src/components/session/Composer.test.tsx
+  s_1a3f203994bf1c::t_f778b5eb32d98b 9
+phone/src/lib/link.test.ts
+  s_1a3f203994bf1c::t_b86dbe68b79a43 271-280
+phone/src/lib/link.ts
+  s_1a3f203994bf1c::t_6076dca91a15eb 22
+  s_1a3f203994bf1c::t_c6b4f6d22cda4e 116-117,126
+phone/src/router.test.tsx
+  s_1a3f203994bf1c::t_e06d6b6dc83e19 6-7,196-205
+  s_1a3f203994bf1c::t_33cd475b31ee99 206-207
+phone/dist/assets/app.js
+  s_1a3f203994bf1c::t_e16c9b9c56e346 1-2,4,7,9-10,12-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5e92759da1ddca7e6c1ff8dacf18558ad73c694",
+  "prompts": {},
+  "sessions": {
+    "s_1a3f203994bf1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21e0600-0f81-4572-aa6f-ecda7bd782e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
