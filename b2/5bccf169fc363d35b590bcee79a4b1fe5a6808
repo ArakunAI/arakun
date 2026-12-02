@@ -1,0 +1,29 @@
+src/github_view/mod.rs
+  s_01649382693036::t_1dbdedeeb61eae 98-103,106
+src/github/mod.rs
+  s_01649382693036::t_094b0c19f25832 472
+  s_01649382693036::t_3f39472bf24ccd 445-448
+  s_01649382693036::t_fd3214a76d3545 1898-1906
+  s_01649382693036::t_1dbdedeeb61eae 452-471,473-480
+  s_01649382693036::t_c0ae2e01432b8b 1897
+src/posthog/mod.rs
+  s_01649382693036::t_4c02f3ff954c21 353-355
+locales/en.arb
+  s_01649382693036::t_4c02f3ff954c21 4163-4166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b25bccf169fc363d35b590bcee79a4b1fe5a6808",
+  "prompts": {},
+  "sessions": {
+    "s_01649382693036": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ec707c2-c890-4064-8a9b-4491f07ab65b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
