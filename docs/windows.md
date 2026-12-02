@@ -363,8 +363,13 @@ Manager (Windows Credentials, Generic Credentials).
 
 - **Headless agents (`arakun agent start --headless`):** their sandbox is bubblewrap on Linux
   and Seatbelt on macOS; Windows has neither.
-- **`arakun dev`** (the test instance in Xvfb) and the **Claude SEO** installer in the
-  Marketplace tab are Linux-only; on Windows they print a notice instead of running.
+- The **Claude SEO** installer in the Marketplace tab is Linux-only; on Windows it prints
+  a notice instead of running.
+
+`arakun dev` runs the test Arakun in a window of its own, behind yours, that never takes
+the focus; it keeps its data in `%LOCALAPPDATA%\arakun\dev\data`, apart from yours, and
+starts without the island. `arakun dev text` and clicking by text need tesseract on the
+`PATH` (`winget install UB-Mannheim.TesseractOCR`).
 
 ## Known issues
 

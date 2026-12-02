@@ -278,6 +278,9 @@ fn main() {
                     window_background: WindowBackgroundAppearance::Opaque,
                     window_min_size: Some(size(px(800.), px(520.))),
                     app_id: Some("arakun".into()),
+                    // Opened active, the test arakun of `arakun dev` would take
+                    // the typing of the person at this desktop.
+                    focus: !(cfg!(windows) && dev::size().is_some()),
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| shell::Shell::new(window, cx)),
@@ -285,6 +288,10 @@ fn main() {
             // Fails without a usable GPU driver; say so instead of panicking.
             .unwrap_or_else(|e| window_error::exit(&format!("{e:#}")));
         let _ = shell.update(cx, |shell, window, cx| {
+            #[cfg(windows)]
+            if dev::size().is_some() {
+                dev::send_to_back(window);
+            }
             // The setup asks about reports itself; the dialog is for everyone else.
             shell.onboard_if_new(window, cx);
             shell.ask_telemetry(window, cx);
@@ -312,10 +319,10 @@ fn main() {
                 });
             });
         }
-        // The test arakun of `arakun dev` shares the user's desktop on macOS:
-        // taking the focus would send their typing into it. Its input comes
-        // through the control socket instead.
-        if !(cfg!(target_os = "macos") && dev::size().is_some()) {
+        // The test arakun of `arakun dev` shares the user's desktop on macOS and
+        // Windows: taking the focus would send their typing into it. Its input
+        // comes through the control socket instead.
+        if !(cfg!(any(target_os = "macos", windows)) && dev::size().is_some()) {
             cx.activate(true);
         }
         if env_flag::on("ARAKUN_TIMING") {
