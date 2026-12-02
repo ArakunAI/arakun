@@ -394,9 +394,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   keys, and an `"@key"` whose description says where the text shows. A count goes in
   as `{count, plural, one {…} other {…}}`. A test in `src/l10n_lint.rs` fails on
   prose written inline; text that stays English, such as a git word, says why in an
-  `// l10n: …` comment. The files counted in `src/l10n_baseline.txt` may only get
-  fewer; lower a count with
-  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun l10n_lint`.
+  `// l10n: …` comment.
 - **See your change.** `arakun dev start` runs a second, fresh Arakun from your build,
   with data of its own. On Linux it runs on a virtual display (it needs `Xvfb`). On
   macOS it opens a window that never takes the focus, and `dev shot` has it render

@@ -11,18 +11,11 @@
 //! matching on what other tools print). A literal that stays English for
 //! another reason says why in an `// l10n: …` comment on its line or the line
 //! above.
-//!
-//! The app had thousands of such literals when this lint came in.
-//! `l10n_baseline.txt` counts them per file. A file may not get more, and when
-//! one gets fewer, the test asks for the lower count: `ARAKUN_BLESS=1 cargo test
-//! --no-default-features --features extras --bin arakun l10n_lint` writes it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::a11y_lint::{blank, sources};
-
-const BASELINE: &str = "src/l10n_baseline.txt";
 
 /// Files and folders (ending in `/`) whose strings are not the interface:
 /// prompts and requests to an agent or a service, the CLI, and the lints.
@@ -457,69 +450,24 @@ fn interface_text_goes_through_t() {
         }
     }
 
-    let path = root.join(BASELINE);
-    if crate::env_flag::on("ARAKUN_BLESS") {
-        let mut out = String::from(
-            "# Interface text still written inline instead of through t!, per file\n\
-             # (see src/l10n_lint.rs). Only ever lower these: move the text to\n\
-             # locales/en.arb instead.\n",
-        );
-        for (rel, literals) in &found {
-            out.push_str(&format!("{rel} {}\n", literals.len()));
-        }
-        std::fs::write(&path, out).expect("write the baseline");
-        return;
-    }
-    let baseline: BTreeMap<String, usize> = std::fs::read_to_string(&path)
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| !l.starts_with('#'))
-        .filter_map(|l| {
-            let (file, n) = l.rsplit_once(' ')?;
-            Some((file.to_string(), n.parse().ok()?))
+    let at: Vec<String> = found
+        .iter()
+        .flat_map(|(rel, literals)| {
+            literals.iter().map(move |(n, s)| {
+                // The first line is enough to find it.
+                let s: String = s.trim_start_matches('\\').trim().chars().take(70).collect();
+                let s = s.lines().next().unwrap_or_default();
+                format!("{rel}:{n}: \"{s}\"")
+            })
         })
         .collect();
-    let mut more = Vec::new();
-    let mut fewer = Vec::new();
-    for (rel, literals) in &found {
-        let allowed = baseline.get(rel).copied().unwrap_or(0);
-        if literals.len() > allowed {
-            let at: Vec<String> = literals
-                .iter()
-                .map(|(n, s)| {
-                    // The first line is enough to find it.
-                    let s: String = s.trim_start_matches('\\').trim().chars().take(70).collect();
-                    let s = s.lines().next().unwrap_or_default();
-                    format!("{rel}:{n}: \"{s}\"")
-                })
-                .collect();
-            more.push(format!(
-                "{rel}: {} inline, {allowed} allowed. One of these is new:\n  {}",
-                literals.len(),
-                at.join("\n  ")
-            ));
-        }
-    }
-    for (rel, &allowed) in &baseline {
-        let now = found.get(rel).map_or(0, Vec::len);
-        if now < allowed {
-            fewer.push(format!("{rel}: {now}, was {allowed}"));
-        }
-    }
     assert!(
-        more.is_empty(),
+        at.is_empty(),
         "Interface text written inline. Add a key with a description to \
          locales/en.arb and show it with `t!(\"<key>\")`. If the text \
          stays English (a prompt, a log, a git word), say why in an \
-         `// l10n: …` comment on its line.\n{}",
-        more.join("\n")
-    );
-    assert!(
-        fewer.is_empty(),
-        "Less inline interface text than {BASELINE} allows. Lower it with \
-         `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin \
-         arakun l10n_lint`:\n{}",
-        fewer.join("\n")
+         `// l10n: …` comment on its line.\n  {}",
+        at.join("\n  ")
     );
 }
 

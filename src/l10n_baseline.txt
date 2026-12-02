@@ -1,3 +1,0 @@
-# Interface text still written inline instead of through t!, per file
-# (see src/l10n_lint.rs). Only ever lower these: move the text to
-# locales/en.arb instead.
