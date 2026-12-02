@@ -1521,7 +1521,9 @@ fn start_args(rest: &[String]) -> Result<Start, Stop> {
 
 /// `arakun agent wait`: polls one or more sessions until they stop working,
 /// then prints their status and last message; `--any` returns as soon as the
-/// first stops. Fails when a session ended in an error or the time runs out.
+/// first stops. Headless sessions are read from disk, so they need no window;
+/// the others are asked of it. Fails when a session ended in an error or the
+/// time runs out.
 fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
     let start = Instant::now();
     let multi = ids.len() > 1;
@@ -1530,17 +1532,30 @@ fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
     loop {
         let mut still = Vec::with_capacity(pending.len());
         for id in pending {
-            let req = Request {
-                cwd: cwd.to_path_buf(),
-                cmd: "agent".into(),
-                args: vec!["status".into(), id.clone()],
-                side: false,
-            };
-            let reply = match ask(&req) {
-                Ok(text) => text,
+            let (status, last) = match crate::headless::poll(&id) {
+                Ok(Some(p)) => (
+                    if p.working { "working" } else { p.status }.to_string(),
+                    p.detail,
+                ),
                 Err(e) => return fail(&e),
+                // Not a headless session: the window knows it, or nobody does.
+                Ok(None) => {
+                    let req = Request {
+                        cwd: cwd.to_path_buf(),
+                        cmd: "agent".into(),
+                        args: vec!["status".into(), id.clone()],
+                        side: false,
+                    };
+                    match ask(&req) {
+                        Ok(text) => {
+                            let (s, l) = text.split_once('\n').unwrap_or((&text, ""));
+                            (s.to_string(), l.to_string())
+                        }
+                        Err(e) => return fail(&e),
+                    }
+                }
             };
-            let (status, last) = reply.split_once('\n').unwrap_or((&reply, ""));
+            let (status, last) = (status.as_str(), last.as_str());
             if status == "working" {
                 still.push(id);
                 continue;
