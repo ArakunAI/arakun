@@ -1,0 +1,25 @@
+src/customize_view.rs
+  s_01649382693036::t_41b52f3a222765 2019,2030
+  s_01649382693036::t_7346fd80163b88 2086-2111
+  s_01649382693036::t_b835ac266a2ff5 709-715,1283-1289,1437-1438,1442-1443
+  s_01649382693036::t_e0ec1e9d06f14a 2047
+  s_01649382693036::t_86ad0f28751e4e 2073
+locales/en.arb
+  s_01649382693036::t_b835ac266a2ff5 8867-8942
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f07f5904f431ed73077936f7f38323489425cab",
+  "prompts": {},
+  "sessions": {
+    "s_01649382693036": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ec707c2-c890-4064-8a9b-4491f07ab65b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
