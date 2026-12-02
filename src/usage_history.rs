@@ -486,6 +486,7 @@ fn read_devin(path: &Path) -> rusqlite::Result<Vec<Record>> {
 
 fn read_devin_db(db: &rusqlite::Connection) -> rusqlite::Result<Vec<Record>> {
     let mut query = db.prepare(
+        // l10n: SQL for Devin's database.
         "WITH messages AS (
             SELECT session_id, node_id, created_at,
                 CASE WHEN json_valid(chat_message) THEN chat_message ELSE '{}' END AS message
