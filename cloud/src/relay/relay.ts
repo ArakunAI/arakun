@@ -42,6 +42,7 @@ import type { Delivery, GuidanceRule, StopReason } from "../machines";
 import type { Env } from "../util";
 import { labelOf } from "./label";
 import { planFor, type Plan } from "./limits";
+import { transferOp, type TransferOp } from "../transfer";
 
 /// Whose a socket is, as the Worker said when it opened, and when that was
 /// last checked against D1.
@@ -160,6 +161,11 @@ export class Relay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /// Copies this object to another Cloudflare account (transfer.ts).
+  transfer(op: TransferOp): Promise<unknown> {
+    return transferOp(this.ctx.storage, op);
   }
 
   /// Only the Worker reaches this: machines.ts for the sockets, and for

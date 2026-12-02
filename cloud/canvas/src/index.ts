@@ -22,6 +22,7 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { transferFetch } from "../../src/transfer";
 import { MAX_ASSET_BYTES, r2Key, serveAsset, storeAsset } from "./assets";
 import { type Account, bearer, CANVAS_FLAG, verifierFor, verifyCached } from "./auth";
 import { type ImportCounts, importRequest, MAX_IMPORT_BYTES } from "./bundle";
@@ -516,10 +517,24 @@ function imported(r: ImportCounts | { error: string }, status: number) {
   return "error" in r ? fail(422, "invalid", r.error) : json(r, status);
 }
 
+/** Every canvas's ID, the name of its Durable Object. */
+async function canvasIds(env: Env): Promise<string[]> {
+  return (await env.DB.prepare("SELECT id FROM canvases ORDER BY id").raw<[string]>()).map(
+    (r) => r[0],
+  );
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
+    // Copies to another Cloudflare account; 404 unless TRANSFER_SECRET is set.
+    const transfer = await transferFetch(request, url, {
+      secret: env.TRANSFER_SECRET,
+      objects: { CANVAS: { ns: env.CANVAS, names: () => canvasIds(env) } },
+      buckets: { ASSETS: env.ASSETS },
+    });
+    if (transfer) return transfer;
     try {
       const asset =
         request.method === "GET" && /^\/assets\/([0-9a-f]{64})(?:\.[a-z0-9]{1,8})?$/.exec(pathname);

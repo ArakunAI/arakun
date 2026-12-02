@@ -99,11 +99,15 @@ cloud/
   src/channel.ts        the Channel Durable Object: messages, seq, live sockets
   src/events.ts         the Events Durable Object: live events, each team's channel heads
   src/wire.ts           the shapes of PROTOCOL.md and their signature checks
+  src/transfer.ts       /_transfer: Durable Objects and R2 copied to another Cloudflare
+                        account (see "Moving to another Cloudflare account")
   migrations/           the D1 tables, applied in order by wrangler
   test/                 Vitest inside workerd, with real D1, KV, the real Durable
                         Objects, real P-256 keys and a fake GitHub
   test/relay/           the relay's tests
   scripts/peers.mjs     one fake computer and two fake devices against a running Worker
+  scripts/migrate-account.mjs  moves the hosted Workers and their data to another
+                        Cloudflare account
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
                         "The admin panel"); its own package, wrangler.toml and tests
   artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.dev
@@ -525,6 +529,108 @@ delay, so both are approximate: a client can get a few more.
 
 The compatibility date is after 2026-04-07, so the runtime answers a WebSocket
 client's close by itself; `src/channel.ts` relies on that.
+
+## Moving to another Cloudflare account
+
+`scripts/migrate-account.mjs` moves the four hosted Workers (cloud, canvas, admin,
+artifacts) and everything they keep to another Cloudflare account. The
+arakun.dev zone does not move. The new Workers run on the new account's workers.dev
+and stay idle until the hosts are switched over.
+
+What moves, and how:
+
+| What | How |
+| --- | --- |
+| D1: `prod-arakun-cloud`, `arakun-canvas-db` | `wrangler d1 export`, then loaded into a new, empty database |
+| KV: `CONFIG` | the REST API, with metadata and expirations |
+| R2: `arakun-artifacts`, `arakun-canvas-assets` | through the Workers' `/_transfer` routes, with HTTP and custom metadata (the REST API cannot set custom metadata, which shared artifacts need) |
+| Durable Objects: Relay, Channel, Events, CloudMachine, CanvasDO | through `/_transfer` ([src/transfer.ts](src/transfer.ts)): each object's tables, AUTOINCREMENT counters, keys and alarm, named from D1 |
+| Secret values | from a JSON file you write (Cloudflare never shows them); the script lists the names |
+| Rate limits, vars, containers, cron | in the config; a deploy makes them |
+
+It doesn't move these:
+
+- **Cloud machine disks.** A snapshot belongs to the old account's containers. A
+  machine keeps its label, owner and settings, and its next start is a clean one,
+  as after a snapshot expires.
+- **Email Sending.** It needs the zone in the same account, so sign-in codes keep
+  coming from the old account until arakun.dev moves.
+- **Hosts.** Routes and custom domains need the zone in the same account. Until it
+  moves, the new cloud Worker answers 404 to everything but `/_transfer`, because
+  `ACCOUNT_HOST` is still `app.arakun.dev`.
+
+### Before you start
+
+- Deploy the code with `/_transfer` to the old account: a release, or the Cloud deploy
+  workflow on main (cloud, admin and artifacts), and `npm run deploy` in `canvas/`.
+- The new account needs the Workers Paid plan (Durable Objects and containers) and a
+  workers.dev subdomain. Open Workers & Pages in its dashboard once to make one.
+- The deploy builds the cloud machine image, so the computer that runs it needs Docker.
+- Make an API token in each account with Workers Scripts, D1, Workers KV Storage and
+  Workers R2 Storage edit. Then set the four variables:
+
+  ```sh
+  export FROM_ACCOUNT_ID=0156eeaadfaba2bf822554cefa9ea5d8 FROM_API_TOKEN=...
+  export TO_ACCOUNT_ID=... TO_API_TOKEN=...
+  ```
+
+- Write the secret values as `{ "<worker>": { "<NAME>": "<value>" } }`, for example
+  `{ "arakun-cloud": { "ADMIN_SECRET": "..." }, "arakun-admin": { ... } }`, in a file
+  outside the repository. `check` lists the names each Worker has. Give the sealing
+  keys (`LINEAR_TOKEN_KEY` and `CLOUD_MODEL_KEY` in the cloud Worker,
+  `SESSION_SECRET` in the admin Worker) the same values as before. D1 and the
+  Durable Objects hold data sealed with them, and a new value can't open it.
+
+### The steps
+
+Run them in `cloud/`, in this order. Each one takes `--dry-run`.
+
+```sh
+node scripts/migrate-account.mjs check       # what each account has
+node scripts/migrate-account.mjs provision   # new D1 databases, KV namespace, R2 buckets
+node scripts/migrate-account.mjs config      # wrangler.migrate.toml in cloud/ and canvas/
+node scripts/migrate-account.mjs copy-d1     # needs the new databases empty
+node scripts/migrate-account.mjs deploy      # cloud first: the others bind to it
+node scripts/migrate-account.mjs secrets --values ~/arakun-secrets.json
+node scripts/migrate-account.mjs open        # TRANSFER_SECRET on the old and new Workers
+node scripts/migrate-account.mjs copy-kv
+node scripts/migrate-account.mjs copy-r2
+node scripts/migrate-account.mjs copy-do
+node scripts/migrate-account.mjs verify      # row, key and object counts, side by side
+node scripts/migrate-account.mjs close       # TRANSFER_SECRET deleted again
+```
+
+`copy-do` compares each object with the old one as it copies it, and reports any
+object that failed. Run it again with `--only <BINDING>`. It skips objects whose counts
+already match the old ones, and refuses any other object that already holds data.
+`--force` replaces those objects. `copy-r2` skips objects
+already copied, so running it again only copies what changed. `copy-kv` and `copy-r2`
+also delete keys and objects the old account no longer has, such as a share an
+operator removed. To copy a database again, delete it in the new account and run
+`provision`, `config`, `copy-d1 --only <name>` and `deploy`. The new database has a
+new ID, and the Workers keep the old one until they are deployed again.
+
+The copies are a snapshot. Whatever the old Workers write later isn't in the new
+account. For the final copy, pick a quiet time and stop the cloud machines first
+(`PUT /admin/cloud/stop`). Then run `copy-kv`, `copy-r2` and `copy-do --force` again,
+and copy D1 again as above, with its `deploy`.
+
+The script keeps the new IDs, the transfer secret and the D1 exports in
+`cloud/.migrate/`, which git ignores. The exports are user data: delete the folder
+once the move is done.
+
+### Switching over
+
+Switching needs the arakun.dev zone in the new account. Once it is there:
+
+1. Put the new IDs in the `[env.production]` blocks of `wrangler.toml` and
+   `canvas/wrangler.toml` (`cloud/.migrate/state.json` has them). Put the new account
+   ID in `.github/workflows/cloud-deploy.yml`, and the new token in the `production`
+   environment's `CLOUDFLARE_API_TOKEN`.
+2. Run `npx wrangler email sending enable arakun.dev` in the new account.
+3. Delete the old Workers' routes, or the old Workers, so the old cron stops too.
+   Then run the Cloud deploy workflow on main and `npm run deploy` in `canvas/`.
+   They put the routes and the cron on the new Workers.
 
 ## Relay: hosting your own
 

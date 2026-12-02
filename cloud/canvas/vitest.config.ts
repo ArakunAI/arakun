@@ -23,6 +23,7 @@ export default defineConfig(async () => {
                   TEST_MIGRATIONS: migrations,
                   DEV_TOKENS: TEST_TOKENS,
                   ACCOUNT_ORIGIN: "",
+                  TRANSFER_SECRET: "transfer-test",
                 },
               },
             }),

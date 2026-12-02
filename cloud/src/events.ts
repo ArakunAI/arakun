@@ -17,6 +17,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { teamPhones, tellPhones } from "./phone_push";
 import { error, now, type Env } from "./util";
+import { transferOp, type TransferOp } from "./transfer";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
 export const EVENTS_TRUSTED = {
@@ -86,6 +87,11 @@ export class Events extends DurableObject<Env> {
     // A client may ping to keep its connection up; the runtime answers
     // without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /// Copies this object to another Cloudflare account (transfer.ts).
+  transfer(op: TransferOp): Promise<unknown> {
+    return transferOp(this.ctx.storage, op);
   }
 
   /// Opens a socket. Only the Worker calls this, after its checks.
