@@ -15,6 +15,7 @@ use gpui::{
 
 use super::{Phase, Teams, hub};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 
@@ -290,9 +291,10 @@ impl SignInDialog {
             .as_ref()
             .map(|m| super::account_name(&m.login))
             .unwrap_or_default();
-        let via = me
-            .as_ref()
-            .map_or("Signed in", |m| super::signed_in_with(&m.login));
+        let via = me.as_ref().map_or_else(
+            || t!("teams-signin-signed-in"),
+            |m| super::signed_in_with(&m.login),
+        );
         let picture = me
             .as_ref()
             .filter(|_| !crate::redact::on())
@@ -323,24 +325,28 @@ impl SignInDialog {
                                     .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme::text())
-                                    .child(format!("Signed in as {name}")),
+                                    .child(t!("teams-signin-signed-in-as", name = &name)),
                             )
                             .child(
                                 div()
                                     .truncate()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
-                                    .child(format!("{via} · this device is {device}")),
+                                    .child(t!(
+                                        "teams-signin-via-device",
+                                        via = &*via,
+                                        device = &device
+                                    )),
                             ),
                     )
-                    .child(ui::badge("Connected", Tone::Success)),
+                    .child(ui::badge(t!("teams-signin-connected"), Tone::Success)),
             )
             .child(Self::note(
                 icon(if enabled { "ungroup-items" } else { "user" }, 14.)
                     .text_color(theme::text_subtle())
                     .into_any_element(),
                 if enabled {
-                    "Teams is on for your account. It is in the sidebar now.".to_string()
+                    t!("teams-signin-teams-on").to_string()
                 } else {
                     request
                 },
@@ -358,22 +364,30 @@ impl SignInDialog {
             .child(
                 Self::buttons()
                     .child(
-                        ui::button("signin-close", "Close", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SignInEvent::Dismissed))),
+                        ui::button(
+                            "signin-close",
+                            t!("teams-signin-close"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SignInEvent::Dismissed))),
                     )
                     .children(ask)
                     .when(enabled, |d| {
                         d.child(
-                            ui::button("signin-open-team", "Open Team", ButtonKind::Primary, true)
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SignInEvent::OpenTeam)),
-                                ),
+                            ui::button(
+                                "signin-open-team",
+                                t!("teams-signin-open-team"),
+                                ButtonKind::Primary,
+                                true,
+                            )
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SignInEvent::OpenTeam))),
                         )
                     }),
             );
         (
-            "Signed in".into(),
-            "This device is now signed in to your account.".into(),
+            t!("teams-signin-signed-in").to_string(),
+            t!("teams-signin-signed-in-description").to_string(),
             body,
         )
     }
@@ -391,7 +405,11 @@ impl SignInDialog {
                 } else {
                     "copy01"
                 }),
-                if copied && enabled { "Copied" } else { "Copy" },
+                if copied && enabled {
+                    t!("teams-signin-copied")
+                } else {
+                    t!("teams-signin-copy")
+                },
                 ButtonKind::Outline,
                 enabled,
             )
@@ -411,14 +429,14 @@ impl SignInDialog {
                 .child(Self::code_boxes(code, !live))
                 .child(copy(Some(code.clone()), live, cx))
         };
-        let ended = |what: &'static str,
+        let ended = |what: SharedString,
                      lead: gpui::AnyElement,
-                     text: String,
-                     again: &'static str,
+                     text: SharedString,
+                     again: SharedString,
                      code: Option<SharedString>,
                      cx: &mut Context<Self>| {
             (
-                "Sign in with GitHub".to_string(),
+                t!("teams-signin-github-title").to_string(),
                 what.to_string(),
                 div()
                     .flex()
@@ -430,8 +448,13 @@ impl SignInDialog {
                     .child(
                         Self::buttons()
                             .child(
-                                ui::button("signin-cancel", "Cancel", ButtonKind::Ghost, true)
-                                    .on_click(cx.listener(|this, _, _, cx| this.dismiss(cx))),
+                                ui::button(
+                                    "signin-cancel",
+                                    t!("teams-signin-cancel"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.dismiss(cx))),
                             )
                             .child(
                                 ui::button("signin-again", again, ButtonKind::Primary, true)
@@ -455,8 +478,8 @@ impl SignInDialog {
                     .trim_start_matches("http://")
                     .to_string();
                 (
-                    "Sign in with GitHub".into(),
-                    "Arakun never sees your password.".into(),
+                    t!("teams-signin-github-title").to_string(),
+                    t!("teams-signin-github-description").to_string(),
                     div()
                         .flex()
                         .flex_col()
@@ -468,9 +491,12 @@ impl SignInDialog {
                                 .flex()
                                 .flex_col()
                                 .gap(ui::sp(8.))
-                                .child(Self::step(1, "Copy this code."))
-                                .child(Self::step(2, format!("{shown_uri} opens in your browser.")))
-                                .child(Self::step(3, "Paste the code there and approve Arakun.")),
+                                .child(Self::step(1, t!("teams-signin-step-copy")))
+                                .child(Self::step(
+                                    2,
+                                    t!("teams-signin-step-open", address = &shown_uri),
+                                ))
+                                .child(Self::step(3, t!("teams-signin-step-paste"))),
                         )
                         .child(
                             div()
@@ -480,16 +506,15 @@ impl SignInDialog {
                                 .gap(ui::sp(8.))
                                 .child(Self::note(
                                     ui::spinner(14., theme::text_subtle()).into_any_element(),
-                                    format!(
-                                        "Waiting for GitHub · the code lasts {}:{:02}",
-                                        left / 60,
-                                        left % 60
+                                    t!(
+                                        "teams-signin-waiting",
+                                        time = format!("{}:{:02}", left / 60, left % 60)
                                     ),
                                 ))
                                 .child(
                                     ui::button(
                                         "signin-open",
-                                        "Open GitHub",
+                                        t!("teams-signin-open-github"),
                                         ButtonKind::Primary,
                                         true,
                                     )
@@ -499,34 +524,34 @@ impl SignInDialog {
                 )
             }
             Phase::Starting | Phase::Finishing => (
-                "Sign in with GitHub".into(),
-                "Arakun never sees your password.".into(),
+                t!("teams-signin-github-title").to_string(),
+                t!("teams-signin-github-description").to_string(),
                 div().p(ui::sp(16.)).child(Self::note(
                     ui::spinner(14., theme::text_subtle()).into_any_element(),
                     if phase == Phase::Starting {
-                        "Asking GitHub for a code…"
+                        t!("teams-signin-github-asking")
                     } else {
-                        "GitHub said yes. Signing in…"
+                        t!("teams-signin-github-finishing")
                     },
                 )),
             ),
             Phase::Expired { user_code } => ended(
-                "The code ran out before GitHub heard back.",
+                t!("teams-signin-expired-title"),
                 icon("clock01", 14.)
                     .text_color(theme::text_subtle())
                     .into_any_element(),
-                "This code expired after 15 minutes. Nothing was signed in.".into(),
-                "Get a new code",
+                t!("teams-signin-expired"),
+                t!("teams-signin-new-code"),
                 Some(user_code),
                 cx,
             ),
             Phase::Denied { user_code } => ended(
-                "GitHub said no.",
+                t!("teams-signin-denied-title"),
                 icon("cancel-circle", 14.)
                     .text_color(theme::error())
                     .into_any_element(),
-                "The request was denied on GitHub. Nothing was signed in.".into(),
-                "Try again",
+                t!("teams-signin-denied"),
+                t!("teams-signin-try-again"),
                 Some(user_code),
                 cx,
             ),
@@ -568,7 +593,7 @@ impl SignInDialog {
                 ui::button_with(
                     "signin-github",
                     Some("github"),
-                    "Continue with GitHub",
+                    t!("teams-signin-continue-github"),
                     ButtonKind::Outline,
                     !mailing,
                 )
@@ -584,7 +609,7 @@ impl SignInDialog {
                     .child(ui::text(
                         Type::Caption,
                         theme::text_subtle(),
-                        "or with your email",
+                        t!("teams-signin-or-email"),
                     ))
                     .child(div().flex_1().h(px(1.)).bg(theme::border())),
             )
@@ -603,9 +628,9 @@ impl SignInDialog {
                         ui::button(
                             "signin-email",
                             if mailing {
-                                "Sending…"
+                                t!("teams-signin-sending")
                             } else {
-                                "Email me a code"
+                                t!("teams-signin-email-send")
                             },
                             ButtonKind::Primary,
                             can_send,
@@ -618,11 +643,11 @@ impl SignInDialog {
                 icon("inbox", 14.)
                     .text_color(theme::text_subtle())
                     .into_any_element(),
-                "No account yet? Either way makes one.",
+                t!("teams-signin-no-account"),
             ));
         (
-            "Sign in".into(),
-            "Use GitHub, or a code we email you.".into(),
+            t!("teams-signin-title").to_string(),
+            t!("teams-signin-description").to_string(),
             body,
         )
     }
@@ -658,7 +683,11 @@ impl SignInDialog {
                     .child(
                         ui::button(
                             "signin-code",
-                            if checking { "Signing in…" } else { "Sign in" },
+                            if checking {
+                                t!("teams-signin-signing-in")
+                            } else {
+                                t!("teams-signin-sign-in")
+                            },
                             ButtonKind::Primary,
                             can_check,
                         )
@@ -675,11 +704,11 @@ impl SignInDialog {
                         .into_any_element()
                 },
                 if checking {
-                    "Checking the code…".to_string()
+                    t!("teams-signin-checking")
                 } else if busy {
-                    format!("Sending a new code to {shown}…")
+                    t!("teams-signin-resending", address = shown.as_str())
                 } else {
-                    "It works once, for 10 minutes. Not there? Look in spam.".to_string()
+                    t!("teams-signin-code-hint")
                 },
             ))
             .child(
@@ -687,7 +716,7 @@ impl SignInDialog {
                     .child(
                         ui::button(
                             "signin-other",
-                            "Use another address",
+                            t!("teams-signin-other-address"),
                             ButtonKind::Ghost,
                             !checking,
                         )
@@ -698,7 +727,7 @@ impl SignInDialog {
                     .child(
                         ui::button(
                             "signin-resend",
-                            "Send a new code",
+                            t!("teams-signin-resend"),
                             ButtonKind::Outline,
                             !busy,
                         )
@@ -706,8 +735,8 @@ impl SignInDialog {
                     ),
             );
         (
-            "Check your email".into(),
-            format!("We sent a six-digit code to {shown}. Type it here."),
+            t!("teams-signin-code-title").to_string(),
+            t!("teams-signin-code-description", address = shown.as_str()).to_string(),
             body,
         )
     }

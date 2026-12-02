@@ -1,22 +1,6 @@
 # Interface text still written inline instead of through t!, per file
 # (see src/l10n_lint.rs). Only ever lower these: move the text to
 # locales/en.arb instead.
-src/arakun_teams/api.rs 7
-src/arakun_teams/bot.rs 65
-src/arakun_teams/bot_guard.rs 7
-src/arakun_teams/bot_view.rs 43
-src/arakun_teams/coord.rs 7
-src/arakun_teams/crypto.rs 4
-src/arakun_teams/decisions_view.rs 26
-src/arakun_teams/hub.rs 83
-src/arakun_teams/log.rs 29
-src/arakun_teams/methods.rs 19
-src/arakun_teams/mod.rs 12
-src/arakun_teams/request.rs 9
-src/arakun_teams/sign_in.rs 40
-src/arakun_teams/socket.rs 24
-src/arakun_teams/store.rs 16
-src/arakun_teams/view.rs 211
 src/artifacts/ask.rs 7
 src/artifacts/mod.rs 1
 src/artifacts/server.rs 13
