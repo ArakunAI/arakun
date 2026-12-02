@@ -697,11 +697,27 @@ fn expand(raw: &str, cwd: Option<&Path>, cx: &Ctx) -> Option<PathBuf> {
     if raw.contains('$') || raw.starts_with('~') {
         return None;
     }
-    let p = PathBuf::from(&raw);
-    if p.is_absolute() {
+    let p = host_path(&raw);
+    // A root, not a whole absolute path: on Windows `/tmp` has no drive, and is no
+    // more inside the folder a command runs in there than on Unix.
+    if p.has_root() {
         return Some(normalize(&p));
     }
     Some(normalize(&cwd?.join(p)))
+}
+
+/// `raw` as a path of this system. On Windows, agents run commands in Git Bash,
+/// which writes a drive as `/c/...`: that is `C:\...`.
+fn host_path(raw: &str) -> PathBuf {
+    if cfg!(windows)
+        && let Some(rest) = raw.strip_prefix('/')
+        && let Some(drive) = rest.chars().next().filter(char::is_ascii_alphabetic)
+        && matches!(rest.as_bytes().get(1), None | Some(b'/'))
+    {
+        let after = rest[1..].trim_start_matches('/');
+        return PathBuf::from(format!("{}:\\{after}", drive.to_ascii_uppercase()));
+    }
+    PathBuf::from(raw)
 }
 
 /// Files whose change touches the user's setup, not a project.
@@ -789,8 +805,19 @@ fn place(raw: &str, cwd: Option<&Path>, cx: &Ctx) -> Place {
 
 fn short(p: &Path, cx: &Ctx) -> String {
     match p.strip_prefix(&cx.home) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => p.display().to_string(),
+        Ok(rest) => format!("~/{}", slashed(rest)),
+        Err(_) => slashed(p),
+    }
+}
+
+/// `p` with `/` between folders, as in the commands it came from: Windows joins
+/// with `\`, and `~/other\a.txt` reads as neither.
+fn slashed(p: &Path) -> String {
+    let s = p.display().to_string();
+    if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s
     }
 }
 
@@ -3256,6 +3283,46 @@ mod tests {
 
     fn level(policy: Policy, cmd: &str) -> Level {
         judge(policy, &cx(), cmd).level
+    }
+
+    #[test]
+    fn git_bash_drive_paths_name_windows_folders() {
+        if cfg!(windows) {
+            assert_eq!(
+                host_path("/c/Users/u/a.txt"),
+                Path::new(r"C:\Users\u\a.txt")
+            );
+            assert_eq!(host_path("/d"), Path::new(r"D:\"));
+        }
+        // Not a drive: a longer first name, or no root.
+        assert_eq!(host_path("/tmp/x"), Path::new("/tmp/x"));
+        assert_eq!(host_path("c/x"), Path::new("c/x"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_workspace_is_found_however_git_bash_writes_it() {
+        let win = Ctx {
+            workspace: PathBuf::from(r"C:\Users\u\proj"),
+            home: PathBuf::from(r"C:\Users\u"),
+            guarded: vec![PathBuf::from(r"C:\Users\u\AppData\Local\arakun")],
+            jailed: false,
+            tmp: None,
+        };
+        let at = |cmd: &str| judge(Policy::Workspace, &win, cmd).level;
+        for inside in [
+            "echo hi > a.txt",
+            "echo hi > /c/Users/u/proj/a.txt",
+            "echo hi > C:/Users/u/proj/a.txt",
+            "cd /c/Users/u/proj/src && touch b.rs",
+            "echo hi > ~/proj/a.txt",
+        ] {
+            assert_eq!(at(inside), Level::Allow, "{inside}");
+        }
+        assert_eq!(at("echo hi > /c/Users/u/other/a.txt"), Level::Confirm);
+        assert_eq!(at("rm -rf /d/data"), Level::Always);
+        let v = judge(Policy::Workspace, &win, "echo hi > ~/other/a.txt");
+        assert!(v.why.contains("~/other/a.txt"), "{}", v.why);
     }
 
     #[track_caller]
