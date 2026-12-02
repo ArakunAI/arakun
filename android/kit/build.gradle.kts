@@ -3,6 +3,8 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    // Coverage of the tests: `./gradlew :kit:jacocoTestReport`, which CI uploads to Qlty.
+    jacoco
 }
 
 kotlin {
@@ -24,4 +26,11 @@ tasks.test {
     // app are checked against too.
     systemProperty("vectors", rootProject.file("../phone/test/vectors").absolutePath)
     inputs.dir(rootProject.file("../phone/test/vectors"))
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+    }
 }

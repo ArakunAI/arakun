@@ -287,6 +287,10 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      # The coverage upload to Qlty signs in with OIDC.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -308,6 +312,19 @@ jobs:
           shared-key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # Coverage for Qlty: cargo-llvm-cov's environment (RUSTFLAGS with
+      # -C instrument-coverage and where the profiles go) for the cargo test
+      # steps below, which run unchanged.
+      - name: Coverage instrumentation
+        run: |
+          rustup component add llvm-tools
+          curl -fsSL --retry 3 https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+          before=$(env | sort)
+          eval "$(cargo llvm-cov show-env --export-prefix)"
+          comm -13 <(echo "$before") <(env | sort) >> "$GITHUB_ENV"
+          cargo llvm-cov clean --workspace
+
       - name: cargo test
         run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
 
@@ -317,6 +334,21 @@ jobs:
       # The Canvas tab's modules, which only the `canvas` feature builds.
       - name: cargo test (canvas)
         run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+
+      - name: Coverage report
+        run: cargo llvm-cov report --lcov --output-path lcov.info
+
+      # One of two parts of the `rust` tag; the macOS job sends the other.
+      # Pull requests from forks get no OIDC token.
+      - name: Upload coverage
+        if: github.event.pull_request.head.repo.fork != true
+        uses: qltysh/qlty-action/coverage@v2
+        with:
+          oidc: true
+          files: lcov.info
+          strip-prefix: ${{ github.workspace }}
+          tag: rust
+          total-parts-count: 2
 
   # arakun-server (server/) is the app's server for a machine with no display:
   # the same code (core/), against GPUI without Wayland and X11. It is a package
@@ -415,6 +447,8 @@ jobs:
     needs: changes
     permissions:
       contents: read
+      # The coverage upload to Qlty signs in with OIDC.
+      id-token: write
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: macos-latest
     # Several merges in a row queued a macOS job for every commit on main. Here
@@ -443,10 +477,37 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
+      # Coverage for Qlty, as in the Linux test job: after Clippy, which would
+      # otherwise build everything again with these RUSTFLAGS.
+      - name: Coverage instrumentation
+        if: ${{ !cancelled() }}
+        run: |
+          rustup component add llvm-tools
+          curl -fsSL --retry 3 https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-aarch64-apple-darwin.tar.gz \
+            | tar -xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+          before=$(env | sort)
+          eval "$(cargo llvm-cov show-env --export-prefix)"
+          comm -13 <(echo "$before") <(env | sort) >> "$GITHUB_ENV"
+          cargo llvm-cov clean --workspace
+
       # Also after a Clippy warning, so one push shows both results.
       - name: cargo test
         if: ${{ !cancelled() }}
         run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      # The macOS-only code, merged with the Linux test job's part of `rust`.
+      - name: Coverage report
+        run: cargo llvm-cov report --lcov --output-path lcov.info
+
+      - name: Upload coverage
+        if: github.event.pull_request.head.repo.fork != true
+        uses: qltysh/qlty-action/coverage@v2
+        with:
+          oidc: true
+          files: lcov.info
+          strip-prefix: ${{ github.workspace }}
+          tag: rust
+          total-parts-count: 2
 
   # The cloud Worker (the phone relay, and sign-in, feature flags and teams) is
   # TypeScript apart from the app; its tests run the real Worker, D1 and Durable
@@ -551,6 +612,10 @@ jobs:
     # The same image as ios-release.yml, so CI builds with the SDK that ships.
     runs-on: xcode-27
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # The coverage upload to Qlty signs in with OIDC.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -561,7 +626,27 @@ jobs:
 
       - name: swift test
         working-directory: ios/ArakunKit
-        run: swift test
+        run: swift test --enable-code-coverage
+
+      # The profile swift test wrote, as LCOV for Qlty, without the tests
+      # themselves and the dependencies under .build.
+      - name: Coverage report
+        working-directory: ios/ArakunKit
+        run: |
+          bin=$(swift build --show-bin-path)
+          xcrun llvm-cov export -format=lcov \
+            -instr-profile "$bin/codecov/default.profdata" \
+            -ignore-filename-regex '/(\.build|Tests)/' \
+            "$bin/ArakunKitPackageTests.xctest/Contents/MacOS/ArakunKitPackageTests" > lcov.info
+
+      - name: Upload coverage
+        if: github.event.pull_request.head.repo.fork != true
+        uses: qltysh/qlty-action/coverage@v2
+        with:
+          oidc: true
+          files: ios/ArakunKit/lcov.info
+          strip-prefix: ${{ github.workspace }}
+          tag: ios
 
       # The .xcodeproj is generated, not checked in.
       - name: xcodegen
@@ -591,6 +676,10 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # The coverage upload to Qlty signs in with OIDC.
+      id-token: write
     defaults:
       run:
         working-directory: android
@@ -614,7 +703,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - run: ./gradlew :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - run: ./gradlew :kit:test :kit:jacocoTestReport :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      # The protocol kit's JaCoCo report. Its file names are relative to the
+      # source folder, which JACOCO_SOURCE_PATH gives from the repository root.
+      - name: Upload coverage
+        if: github.event.pull_request.head.repo.fork != true
+        uses: qltysh/qlty-action/coverage@v2
+        env:
+          JACOCO_SOURCE_PATH: android/kit/src/main/kotlin
+        with:
+          oidc: true
+          files: android/kit/build/reports/jacoco/test/jacocoTestReport.xml
+          tag: android
 
       # The release bundle as android-release.yml builds it, signed the same
       # way but with a throwaway key made here: a change that breaks R8, the
