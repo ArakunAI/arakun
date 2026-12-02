@@ -40,6 +40,8 @@ const EXEMPT: &[&str] = &[
     "src/canvas/cli/",
     "src/dev.rs",
     "src/doctor.rs",
+    // `arakun fetch` and `arakun crawl`, for agents.
+    "core/src/fetch.rs",
     // `arakun page`: replies to the agent driving a tab, and the scripts it runs.
     "src/shell/pages.rs",
     // Prompts to agents, and what every agent is told about the app.
@@ -59,6 +61,11 @@ const EXEMPT: &[&str] = &[
     "core/src/l10n/message.rs",
     // Patterns that find secrets.
     "core/src/secrets.rs",
+    // What each data file holds, rendered into the docs, which stay English.
+    "core/src/paths.rs",
+    // Scripts for the shell, PowerShell and AppleScript, and the errors of
+    // system calls and the system keyrings, in English like the system's own.
+    "core/src/platform.rs",
     // The windowless server and its commands: its text goes to the terminal
     // and to devices.
     "core/src/server.rs",

@@ -52,7 +52,7 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
         Ok(()) => Ok(listener),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(io::Error::new(
             io::ErrorKind::AddrInUse,
-            format!("{} is in use", path.display()),
+            format!("{} is in use", path.display()), // l10n: an I/O error, like the system's own.
         )),
         Err(e) => Err(e),
     }

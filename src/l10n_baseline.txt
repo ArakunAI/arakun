@@ -1,7 +1,6 @@
 # Interface text still written inline instead of through t!, per file
 # (see src/l10n_lint.rs). Only ever lower these: move the text to
 # locales/en.arb instead.
-core/src/account.rs 19
 core/src/agent/acp.rs 10
 core/src/agent/anthropic.rs 4
 core/src/agent/attach.rs 9
@@ -50,30 +49,6 @@ core/src/agent/view/outline.rs 1
 core/src/agent/view/ssh.rs 53
 core/src/agent/view/tool_rows.rs 13
 core/src/agent/web.rs 27
-core/src/artifact/export.rs 4
-core/src/artifact/mod.rs 9
-core/src/clone_source.rs 2
-core/src/cloud.rs 28
-core/src/durable.rs 2
-core/src/explorer.rs 2
-core/src/fetch.rs 10
-core/src/git.rs 14
-core/src/guard.rs 2
-core/src/highlight.rs 2
-core/src/host.rs 1
-core/src/island.rs 1
-core/src/l10n.rs 3
-core/src/password_manager.rs 26
-core/src/paths.rs 64
-core/src/platform.rs 28
-core/src/private_socket.rs 1
-core/src/schedule.rs 3
-core/src/secret_store.rs 3
-core/src/settings.rs 2
-core/src/signals.rs 1
-core/src/stored.rs 1
-core/src/theme.rs 13
-core/src/zoom.rs 2
 src/arakun_teams/api.rs 7
 src/arakun_teams/bot.rs 65
 src/arakun_teams/bot_guard.rs 7
@@ -113,22 +88,11 @@ src/canvas_view/inline.rs 1
 src/canvas_view/inspect.rs 6
 src/canvas_view/present.rs 4
 src/canvas_view/scenes.rs 5
-src/cloudflare_view.rs 147
-src/cloudflare_view/overview.rs 65
 src/crash.rs 3
-src/customize_view.rs 53
 src/doop_view.rs 18
 src/doop_view/accounts.rs 19
 src/env_name.rs 3
-src/extensions_view.rs 110
-src/extensions_view/agents.rs 14
-src/extensions_view/market.rs 88
-src/extensions_view/remote.rs 13
-src/extensions_view/signin.rs 9
-src/extensions_view/widget_index.rs 10
-src/extensions_view/widgets.rs 48
 src/flags.rs 5
-src/gallery_view.rs 76
 src/github_view/bandeja.rs 18
 src/github_view/connect.rs 22
 src/github_view/diff.rs 27
@@ -154,7 +118,6 @@ src/linear_view/sheet.rs 5
 src/memory.rs 26
 src/memory_view.rs 10
 src/model.rs 3
-src/phone_view.rs 72
 src/pr_writer.rs 7
 src/repeats.rs 10
 src/secret_mcp.rs 2
@@ -170,9 +133,5 @@ src/tab_layout.rs 6
 src/telemetry.rs 43
 src/update.rs 49
 src/update_dialog.rs 9
-src/usage_card.rs 11
-src/usage_history.rs 1
-src/usage_view.rs 118
-src/usage_where.rs 28
 src/voice.rs 18
 src/window_error.rs 17

@@ -15,8 +15,6 @@ import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as BetaRouteImport } from './routes/beta'
 import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as NoticesRouteImport } from './routes/notices'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as UsersIndexRouteImport } from './routes/users.index'
 import { Route as UsersAccountIdRouteImport } from './routes/users.$accountId'
@@ -51,16 +49,6 @@ const NoticesRoute = NoticesRouteImport.update({
   path: '/notices',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignInRoute = SignInRouteImport.update({
-  id: '/sign-in',
-  path: '/sign-in',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TeamsRoute = TeamsRouteImport.update({
   id: '/teams',
   path: '/teams',
@@ -84,8 +72,6 @@ export interface FileRoutesByFullPath {
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
-  '/settings': typeof SettingsRoute
-  '/sign-in': typeof SignInRoute
   '/teams': typeof TeamsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users/': typeof UsersIndexRoute
@@ -97,8 +83,6 @@ export interface FileRoutesByTo {
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
-  '/settings': typeof SettingsRoute
-  '/sign-in': typeof SignInRoute
   '/teams': typeof TeamsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users': typeof UsersIndexRoute
@@ -111,8 +95,6 @@ export interface FileRoutesById {
   '/beta': typeof BetaRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
-  '/settings': typeof SettingsRoute
-  '/sign-in': typeof SignInRoute
   '/teams': typeof TeamsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users/': typeof UsersIndexRoute
@@ -126,8 +108,6 @@ export interface FileRouteTypes {
     | '/beta'
     | '/machines'
     | '/notices'
-    | '/settings'
-    | '/sign-in'
     | '/teams'
     | '/users/$accountId'
     | '/users/'
@@ -139,8 +119,6 @@ export interface FileRouteTypes {
     | '/beta'
     | '/machines'
     | '/notices'
-    | '/settings'
-    | '/sign-in'
     | '/teams'
     | '/users/$accountId'
     | '/users'
@@ -152,8 +130,6 @@ export interface FileRouteTypes {
     | '/beta'
     | '/machines'
     | '/notices'
-    | '/settings'
-    | '/sign-in'
     | '/teams'
     | '/users/$accountId'
     | '/users/'
@@ -166,8 +142,6 @@ export interface RootRouteChildren {
   BetaRoute: typeof BetaRoute
   MachinesRoute: typeof MachinesRoute
   NoticesRoute: typeof NoticesRoute
-  SettingsRoute: typeof SettingsRoute
-  SignInRoute: typeof SignInRoute
   TeamsRoute: typeof TeamsRoute
   UsersAccountIdRoute: typeof UsersAccountIdRoute
   UsersIndexRoute: typeof UsersIndexRoute
@@ -217,20 +191,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NoticesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sign-in': {
-      id: '/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof SignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/teams': {
       id: '/teams'
       path: '/teams'
@@ -262,8 +222,6 @@ const rootRouteChildren: RootRouteChildren = {
   BetaRoute: BetaRoute,
   MachinesRoute: MachinesRoute,
   NoticesRoute: NoticesRoute,
-  SettingsRoute: SettingsRoute,
-  SignInRoute: SignInRoute,
   TeamsRoute: TeamsRoute,
   UsersAccountIdRoute: UsersAccountIdRoute,
   UsersIndexRoute: UsersIndexRoute,
