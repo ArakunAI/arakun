@@ -30,6 +30,7 @@ use crate::phone_view::{
     PhoneEvent, PhoneState, RelayAccount, RelayInfo, SignedInDevice, SignedInList,
 };
 use crate::state;
+use crate::t;
 
 /// Entry changes wait this long for more before they are sent.
 const GATHER: Duration = Duration::from_millis(90);
@@ -172,9 +173,7 @@ fn your_computers(machines: &[cloud::Machine], own_label: Option<&str>) -> Vec<A
 /// What the Phone tab says when the old key could not be removed from the
 /// account before a new one replaced it.
 fn old_key_still_listed(e: &cloud::Error) -> String {
-    format!(
-        "The new key is in place, but this computer's old entry is still listed in your account ({e}). Remove it under Your computers."
-    )
+    t!("phone-old-key-listed", error = e.to_string()).to_string()
 }
 
 impl Shell {
@@ -303,7 +302,7 @@ impl Shell {
     pub(super) fn open_phone_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         if !self.has_projects() {
-            self.pick_project_for("The Phone tab", Self::open_phone_tab, window, cx);
+            self.pick_project_for(&t!("phone-pick-project"), Self::open_phone_tab, window, cx);
             return;
         }
         let strip = &mut self.strip;
@@ -313,7 +312,7 @@ impl Shell {
             .position(|t| matches!(t.kind, TabKind::Phone))
         {
             Some(i) => i,
-            None => strip.add(crate::model::Tab::new("Phone", TabKind::Phone)),
+            None => strip.add(crate::model::Tab::new(t!("phone-tab"), TabKind::Phone)),
         };
         strip.active_tab = index;
         self.note_active_tab(cx);
@@ -596,7 +595,7 @@ impl Shell {
                     }
                     Err(e) => this.notify(
                         AlertKind::Warning,
-                        "Could not remove the computer",
+                        &t!("phone-remove-computer-failed"),
                         &e.to_string(),
                         None,
                         cx,
@@ -638,7 +637,7 @@ impl Shell {
                 if let Err(e) = done {
                     this.notify(
                         AlertKind::Warning,
-                        "Old computer still listed",
+                        &t!("phone-old-computer-listed"),
                         &old_key_still_listed(&e),
                         None,
                         cx,
@@ -668,7 +667,13 @@ impl Shell {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.phone_keys.renewing = None;
                 let settings = renewed.unwrap_or_else(|e| {
-                    this.notify(AlertKind::Warning, "Relay key not changed", &e, None, cx);
+                    this.notify(
+                        AlertKind::Warning,
+                        &t!("phone-relay-key-failed"),
+                        &e,
+                        None,
+                        cx,
+                    );
                     phone::Settings::load()
                 });
                 this.signed_in.own_label = settings.relay_label();
@@ -1105,7 +1110,12 @@ impl Shell {
                     Err(e) => {
                         self.views.phone.update(cx, |v, cx| {
                             v.set_error(
-                                format!("Could not listen on port {}: {e}", settings.port),
+                                t!(
+                                    "phone-listen-failed",
+                                    port = settings.port,
+                                    error = e.to_string()
+                                )
+                                .to_string(),
                                 cx,
                             )
                         });
@@ -1154,7 +1164,7 @@ impl Shell {
         });
         let remote = match &server {
             Transport::Relay(client) => relay_address(relay::Status::Connecting, client.page_url()),
-            Transport::Local(_) => Address::Pending("Asking Tailscale…".into()),
+            Transport::Local(_) => Address::Pending(t!("phone-asking-tailscale").to_string()),
         };
         self.phone = Some(PhoneLink {
             server,
@@ -1250,7 +1260,7 @@ impl Shell {
                     Reach::Lan => match phone::lan_ip() {
                         Some(ip) => Address::Ready(phone::lan_address(ip, port)),
                         None => Address::Problem {
-                            what: "Could not tell this computer's address on the network.".into(),
+                            what: t!("phone-no-lan-address").to_string(),
                             link: None,
                         },
                     },
@@ -1267,6 +1277,7 @@ impl Shell {
                     (Address::Ready(url), _) => url.clone(),
                     // The relay address stands whether or not we are connected to it right now.
                     (_, Transport::Relay(client)) => client.page_url().to_string(),
+                    // l10n: part of the pairing link
                     _ => format!("http://<this computer>:{port}/"),
                 };
                 let connected = link.server.connected_devices();
@@ -1340,7 +1351,7 @@ impl Shell {
             Incoming::NewDevice { name, .. } => {
                 self.notify(
                     AlertKind::Info,
-                    &format!("{name} connected for the first time"),
+                    &t!("phone-device-first-time", name = name.clone()),
                     "",
                     None,
                     cx,
@@ -1405,6 +1416,7 @@ impl Shell {
                 session, append, ..
             } => {
                 let Some((env_path, sid)) = self.phone_session(&session) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that session is gone"));
                     return;
                 };
@@ -1480,6 +1492,7 @@ impl Shell {
                 subagent: Some(sub),
             } => {
                 let Some((env_path, sid)) = self.phone_session(&session) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that session is gone"));
                     return;
                 };
@@ -1494,6 +1507,7 @@ impl Shell {
                             link.subagent_open.remove(&client);
                             link.subagent_follow.remove(&client);
                         }
+                        // l10n: to the phone, which shows it as is
                         this.phone_send(client, wire::error("that subagent is gone"));
                         return;
                     };
@@ -1529,6 +1543,7 @@ impl Shell {
                 sent,
             } => {
                 let Some((env_path, sid)) = self.phone_session(&session) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that session is gone"));
                     return;
                 };
@@ -1582,6 +1597,7 @@ impl Shell {
                 };
                 let path = PathBuf::from(env);
                 let Some(found) = self.find_env(&path) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that project is gone"));
                     return;
                 };
@@ -1603,6 +1619,7 @@ impl Shell {
                         self.phone_send(client, wire::error(&notice));
                     }
                     let Some(reference) = sent else {
+                        // l10n: to the phone, which shows it as is
                         self.phone_send(client, wire::error("that server is not connected"));
                         return;
                     };
@@ -1628,6 +1645,7 @@ impl Shell {
                 let Some(id) =
                     self.start_session_in(&path, agent, summary(&text), text, false, window, cx)
                 else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("could not start the session"));
                     return;
                 };
@@ -1645,6 +1663,7 @@ impl Shell {
             }
             ClientMsg::Changes { session } => {
                 let Some((env_path, sid)) = self.phone_session(&session) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that session is gone"));
                     return;
                 };
@@ -1661,6 +1680,7 @@ impl Shell {
                 index,
             } => {
                 let Some((env_path, sid)) = self.phone_session(&session) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that session is gone"));
                     return;
                 };
@@ -1674,6 +1694,7 @@ impl Shell {
                             msg["id"] = json!(session);
                             msg.to_string()
                         }
+                        // l10n: to the phone, which shows it as is
                         None => wire::error("that change is gone"),
                     };
                     this.phone_send(client, reply);
@@ -1681,6 +1702,7 @@ impl Shell {
             }
             ClientMsg::Transcript { session, from } => {
                 let Some((env_path, sid)) = self.phone_session(&session) else {
+                    // l10n: to the phone, which shows it as is
                     self.phone_send(client, wire::error("that session is gone"));
                     return;
                 };
@@ -1720,12 +1742,14 @@ impl Shell {
             | ClientMsg::ForgetSignIns => {
                 self.phone_send(
                     client,
+                    // l10n: to the phone, which shows it as is
                     wire::error("Install from the Marketplace tab of this computer."),
                 );
             }
             // What the app asks of a server. A phone loads the signed links
             // its entries carry instead.
             ClientMsg::Image { .. } => {
+                // l10n: to the phone, which shows it as is
                 self.phone_send(client, wire::error("images come through their links"));
             }
             // The desktop's projects are added in its own window, not from a device.
@@ -1734,11 +1758,13 @@ impl Shell {
             | ClientMsg::NewEnv { .. }
             | ClientMsg::RenameBranch { .. } => self.phone_send(
                 client,
+                // l10n: to the phone, which shows it as is
                 wire::error("add projects to this computer in Arakun itself"),
             ),
             // The app's Linear settings come from its own tab, not a phone.
             ClientMsg::LinearSettings(_) => self.phone_send(
                 client,
+                // l10n: to the phone, which shows it as is
                 wire::error("set up Linear in Arakun's Linear tab"),
             ),
             ClientMsg::Fork { .. }
@@ -1748,6 +1774,7 @@ impl Shell {
             | ClientMsg::ContinueWith { .. } => self.phone_send(
                 client,
                 wire::error(
+                    // l10n: to the phone, which shows it as is
                     "fork, compact, rewind, stage or hand over this computer's sessions in Arakun itself",
                 ),
             ),
@@ -1758,6 +1785,7 @@ impl Shell {
             | ClientMsg::TermResize { .. }
             | ClientMsg::TermSeen { .. }
             | ClientMsg::TermClose { .. } => {
+                // l10n: to the phone, which shows it as is
                 self.phone_send(client, wire::error("terminals open on servers only"));
             }
             ClientMsg::ListFiles { place } => self.phone_list_files(client, place, cx),
@@ -1773,6 +1801,7 @@ impl Shell {
             | ClientMsg::ReadFile { .. }
             | ClientMsg::ListArtifacts { .. }
             | ClientMsg::ReadArtifact { .. } => {
+                // l10n: to the phone, which shows it as is
                 self.phone_send(client, wire::error("files are browsed on servers only"));
             }
             ClientMsg::SettleEnv { .. }
@@ -1780,6 +1809,7 @@ impl Shell {
             | ClientMsg::RestoreSessions { .. }
             | ClientMsg::DeleteEnv { .. } => self.phone_send(
                 client,
+                // l10n: to the phone, which shows it as is
                 wire::error("settle or delete this computer's environments in Arakun itself"),
             ),
             // Answered with its `ref`, so whoever waits on it stops waiting.
@@ -1980,6 +2010,7 @@ impl Shell {
         if self.find_env(&place).is_none() {
             let msg = json!({
                 "type": "artifact_page", "place": place, "name": name, "id": id,
+                // l10n: to the phone, which shows it as is
                 "error": "that folder is not one of this computer's",
             });
             self.phone_send(client, msg.to_string());
@@ -2128,9 +2159,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> String {
         let Some(env) = self.find_env(env_path) else {
+            // l10n: to the phone, which shows it as is
             return wire::error("that session is gone");
         };
         let Some(i) = env.session_index(id) else {
+            // l10n: to the phone, which shows it as is
             return wire::error("that session is gone");
         };
         let s = &env.sessions[i];
@@ -2153,6 +2186,7 @@ impl Shell {
             }
             None => {
                 let Some(link) = &self.phone else {
+                    // l10n: to the phone, which shows it as is
                     return wire::error("that session is gone");
                 };
                 let path = state::transcript_path(id);
@@ -2719,11 +2753,14 @@ fn relay_sign_in(
     if !relay::takes_session_from(relay_base, &account.base) {
         return (
             signed_out,
-            Some(format!(
-                "The relay ({}) is not the server you signed in to ({}). Set `relay_base` in phone.json and ARAKUN_TEAMS_URL to the same server.",
-                relay_base.trim().trim_end_matches('/'),
-                account.base.trim_end_matches('/')
-            )),
+            Some(
+                t!(
+                    "phone-relay-other-server",
+                    relay = relay_base.trim().trim_end_matches('/'),
+                    account = account.base.trim_end_matches('/')
+                )
+                .to_string(),
+            ),
         );
     }
     (
@@ -2738,14 +2775,23 @@ fn relay_sign_in(
 /// How the relay connection stands, as the address row of the Phone tab tells it.
 fn relay_address(status: relay::Status, page: &str) -> Address {
     match status {
-        relay::Status::Connecting => Address::Pending("Connecting to the relay…".into()),
+        relay::Status::Connecting => Address::Pending(t!("phone-relay-connecting").to_string()),
         relay::Status::Connected => Address::Ready(page.to_string()),
-        relay::Status::Reconnecting { why, retry_in } => Address::Pending(format!(
-            "{why} Trying again in {}.",
-            relay::wait_text(retry_in)
-        )),
+        relay::Status::Reconnecting { why, retry_in } => Address::Pending(
+            t!(
+                "phone-relay-retry",
+                why = why,
+                wait = relay::wait_text(retry_in)
+            )
+            .to_string(),
+        ),
         relay::Status::Refused { why, retry_in } => Address::Problem {
-            what: format!("{why} Trying again in {}.", relay::wait_text(retry_in)),
+            what: t!(
+                "phone-relay-retry",
+                why = why,
+                wait = relay::wait_text(retry_in)
+            )
+            .to_string(),
             link: None,
         },
         relay::Status::Rejected(why) => Address::Problem {
@@ -2753,7 +2799,7 @@ fn relay_address(status: relay::Status, page: &str) -> Address {
             link: None,
         },
         // The account section above says what to do.
-        relay::Status::SignedOut => Address::Pending("Waiting for your sign-in.".into()),
+        relay::Status::SignedOut => Address::Pending(t!("phone-relay-signed-out").to_string()),
     }
 }
 
@@ -2764,19 +2810,28 @@ fn tailscale_address(port: u16) -> Address {
     match tailscale::status() {
         tailscale::Status::Ready { name } => match tailscale::serve(port) {
             Ok(()) => Address::Ready(tailscale::url(&name)),
-            Err(e) => Address::Problem { what: format!("Tailscale could not serve the phone: {e}"), link: None },
+            Err(e) => Address::Problem {
+                what: t!("phone-tailscale-serve-failed", error = e.to_string()).to_string(),
+                link: None,
+            },
         },
         tailscale::Status::Missing => Address::Problem {
-            what: "Tailscale is not installed on this computer.".into(),
-            link: Some(("Get Tailscale", "https://tailscale.com/download".into())),
+            what: t!("phone-tailscale-missing").to_string(),
+            link: Some((
+                t!("phone-tailscale-get"),
+                "https://tailscale.com/download".into(),
+            )),
         },
         tailscale::Status::Down => Address::Problem {
-            what: "Tailscale is not connected. Connect it from its icon in the tray; this picks it up on its own.".into(),
+            what: t!("phone-tailscale-down").to_string(),
             link: None,
         },
         tailscale::Status::NoHttps => Address::Problem {
-            what: "Your tailnet does not issue HTTPS certificates yet. Turn on HTTPS Certificates in its DNS settings.".into(),
-            link: Some(("Open DNS settings", tailscale::ADMIN_DNS_URL.into())),
+            what: t!("phone-tailscale-no-https").to_string(),
+            link: Some((
+                t!("phone-tailscale-dns-settings"),
+                tailscale::ADMIN_DNS_URL.into(),
+            )),
         },
     }
 }

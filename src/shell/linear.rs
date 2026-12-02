@@ -5,6 +5,7 @@ use gpui::{Context, Window};
 use super::*;
 use crate::island::AlertKind;
 use crate::linear_view::LinearEvent;
+use crate::t;
 
 impl Shell {
     /// Opens (or focuses) the Linear tab. It reads Linear, not a project:
@@ -51,15 +52,15 @@ impl Shell {
                 // An agent works in a project. The picker can only open a
                 // view afterwards, not carry the prompt, so it is asked again.
                 self.pick_project_for(
-                    "Working on a Linear issue",
+                    &t!("linear-pick-project"),
                     Self::open_linear_tab,
                     window,
                     cx,
                 );
                 self.notify(
                     AlertKind::Info,
-                    "Add a project first",
-                    "An agent works in a project. Add one, then ask again from the issue.",
+                    &t!("linear-add-project"),
+                    &t!("linear-add-project-body"),
                     None,
                     cx,
                 );

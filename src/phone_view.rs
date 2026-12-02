@@ -227,7 +227,7 @@ pub enum Address {
     /// Not reachable until the user does something; an optional link that helps.
     Problem {
         what: String,
-        link: Option<(&'static str, String)>,
+        link: Option<(SharedString, String)>,
     },
 }
 

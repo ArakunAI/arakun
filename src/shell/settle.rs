@@ -17,6 +17,7 @@ use super::Shell;
 use crate::github::{pr, queue};
 use crate::model::{Status, unix_now};
 use crate::settle::{self, Book, Merged};
+use crate::t;
 
 /// Each check asks GitHub once per project: not more often than this.
 const EVERY: Duration = Duration::from_secs(180);
@@ -364,8 +365,8 @@ impl Shell {
                 if let Err(e) = done {
                     this.notify(
                         crate::island::AlertKind::Warning,
-                        "Could not resolve the review threads",
-                        &format!("Pull request #{number}: {e}"),
+                        &t!("session-settle-failed"),
+                        &t!("session-settle-failed-body", number = number, error = e),
                         None,
                         cx,
                     );

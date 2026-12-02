@@ -6,6 +6,7 @@
 use super::sidebar_builder::{BuilderSel, DraggedPiece, PinAsk};
 use super::*;
 use crate::sidebar::{Item, Piece};
+use crate::t;
 use gpui::{BorderStyle, Bounds, Corners, Edges, Hsla, Pixels, Point, canvas, quad};
 
 impl Shell {
@@ -107,7 +108,7 @@ impl Shell {
             .cursor_pointer()
             .group("arrange-remove")
             .hover(|st| st.border_color(theme::danger()))
-            .tooltip(ui::tip("Remove from the sidebar"))
+            .tooltip(ui::tip_text(t!("arrange-remove")))
             .child(ui::hover_icon(
                 "cancel01",
                 if compact { 10. } else { 12. },
@@ -197,11 +198,16 @@ impl Shell {
                     .text_size(px(ui::TEXT_SM))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::text())
-                    .child("Arranging"),
+                    .child(t!("arrange-arranging")),
             )
             .child(
-                ui::button("arranging-done", "Done", ui::ButtonKind::Primary, true)
-                    .on_click(cx.listener(|this, _, _, cx| this.close_customize(cx))),
+                ui::button(
+                    "arranging-done",
+                    t!("arrange-done"),
+                    ui::ButtonKind::Primary,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.close_customize(cx))),
             )
     }
 
@@ -261,12 +267,17 @@ impl Shell {
             .flex_wrap()
             .gap(crate::ui::sp(6.))
             .child(
-                chip("arr-link".into(), "link01", "Link…".into()).on_click(
+                chip("arr-link".into(), "link01", t!("arrange-link")).on_click(
                     cx.listener(|this, _, window, cx| this.ask_pin(PinAsk::Url, window, cx)),
                 ),
             )
             .child(
-                chip("arr-cmd".into(), "computer-terminal01", "Command…".into()).on_click(
+                chip(
+                    "arr-cmd".into(),
+                    "computer-terminal01",
+                    t!("arrange-command"),
+                )
+                .on_click(
                     cx.listener(|this, _, window, cx| this.ask_pin(PinAsk::Command, window, cx)),
                 ),
             );
@@ -275,11 +286,10 @@ impl Shell {
             && let Some(pin) = self.tab_pin()
         {
             let icon = pin.own_icon().unwrap_or("pin");
-            chips =
-                chips
-                    .child(chip("arr-tab".into(), icon, "This tab".into()).on_click(
-                        cx.listener(move |this, _, _, cx| this.add_pin(pin.clone(), cx)),
-                    ));
+            chips = chips.child(
+                chip("arr-tab".into(), icon, t!("arrange-this-tab"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.add_pin(pin.clone(), cx))),
+            );
         }
         for (i, piece) in pieces.into_iter().enumerate() {
             let label: SharedString = piece.label().into();
@@ -306,12 +316,8 @@ impl Shell {
             );
         }
         chips = chips.child(
-            chip(
-                "arr-more".into(),
-                "dashboard-square01",
-                "More in Settings › Tabs…".into(),
-            )
-            .on_click(cx.listener(|this, _, window, cx| this.open_tab_settings(window, cx))),
+            chip("arr-more".into(), "dashboard-square01", t!("arrange-more"))
+                .on_click(cx.listener(|this, _, window, cx| this.open_tab_settings(window, cx))),
         );
         let target = self
             .add_target()
@@ -321,10 +327,10 @@ impl Shell {
             .flex_col()
             .gap(crate::ui::sp(8.))
             .child(arrange_heading(
-                "Add",
+                t!("arrange-add"),
                 target
                     .filter(|t| !t.is_empty())
-                    .map(|t| format!("to {t}"))
+                    .map(|t| t!("arrange-add-to", section = t.to_string()).to_string())
                     .unwrap_or_default(),
             ))
             .child(chips)
@@ -339,14 +345,12 @@ impl Shell {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .child(arrange_heading("Selected", String::new()))
+                .child(arrange_heading(t!("arrange-selected"), String::new()))
                 .child(
                     div()
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_subtle())
-                        .child(
-                            "Click a piece in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Link and Command are added with a click.",
-                        ),
+                        .child(t!("arrange-hint")),
                 )
                 .into_any_element(),
         };
@@ -367,7 +371,7 @@ impl Shell {
 }
 
 /// A part's name, with a short note on its right.
-fn arrange_heading(title: &'static str, note: String) -> gpui::Div {
+fn arrange_heading(title: SharedString, note: String) -> gpui::Div {
     div()
         .flex()
         .items_center()

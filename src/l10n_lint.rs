@@ -40,6 +40,8 @@ const EXEMPT: &[&str] = &[
     "src/canvas/cli/",
     "src/dev.rs",
     "src/doctor.rs",
+    // `arakun page`: replies to the agent driving a tab, and the scripts it runs.
+    "src/shell/pages.rs",
     // Prompts to agents, and what every agent is told about the app.
     "core/src/agent/knobs.rs",
     "core/src/agent/launch.rs",

@@ -15,14 +15,18 @@ use sha2::Digest as _;
 
 use super::*;
 use crate::artifact::{self, DIR};
+use crate::t;
 
 /// Said in the tab when the server is too old to send its artifacts.
-const TOO_OLD: &str = "This server cannot send its artifacts yet. Update arakun-server on it.";
+fn too_old() -> SharedString {
+    t!("servers-artifacts-too-old")
+}
 
 /// The messages a server older than artifacts refuses.
 const KINDS: [&str; 2] = ["list_artifacts", "read_artifact"];
 
 /// Said to a phone when the server is too old to send a page as one file.
+// l10n: to the phone, which shows it as is
 const PAGE_TOO_OLD: &str = "this server cannot send artifact pages yet: update arakun-server on it";
 
 /// A file of the folder by its size and time, as the server listed it.
@@ -111,10 +115,7 @@ impl Shell {
                 client.send(&json!({ "type": "list_artifacts", "place": remote.place }));
                 return;
             }
-            None => format!(
-                "{} is not connected. Its artifacts update once it is.",
-                remote.machine
-            ),
+            None => t!("servers-artifacts-away", machine = &*remote.machine).to_string(),
         };
         self.views
             .artifacts
@@ -164,7 +165,7 @@ impl Shell {
             let place = self.env().remote.as_ref().filter(|r| r.server == server);
             if let Some(r) = place {
                 let root = copy_root(&r.server, &r.place);
-                self.note_on_copy(&root, Some(TOO_OLD.into()), cx);
+                self.note_on_copy(&root, Some(too_old().to_string()), cx);
             }
             return true;
         }
@@ -287,11 +288,12 @@ impl Shell {
         }
         too_large.sort();
         let note = (!too_large.is_empty()).then(|| {
-            format!(
-                "Larger than {} MB, so not shown here: {}",
-                artifact::MAX_SENT / (1024 * 1024),
-                too_large.join(", ")
+            t!(
+                "servers-artifacts-too-large",
+                size = artifact::MAX_SENT / (1024 * 1024),
+                files = too_large.join(", ")
             )
+            .to_string()
         });
         self.note_on_copy(&root, note, cx);
     }

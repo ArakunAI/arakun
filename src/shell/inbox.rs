@@ -6,6 +6,7 @@ use super::*;
 
 use crate::island::AlertKind;
 use crate::notices::Notice;
+use crate::t;
 use crate::ui::{Type, Typography as _};
 
 const WIDTH: f32 = 380.;
@@ -90,7 +91,7 @@ impl Shell {
         let waiting = !items.is_empty();
         let any_notice = !history.notices.is_empty();
         if waiting {
-            list = list.child(section("Waiting on you", items.len()));
+            list = list.child(section(&t!("inbox-waiting"), items.len()));
             for (i, item) in items.into_iter().enumerate() {
                 list = list.child(self.session_row(i, item, cx));
             }
@@ -99,11 +100,11 @@ impl Shell {
             list = list.child(ui::menu_divider().my(px(6.)));
         }
         if any_notice {
-            list = list.child(section("Notices", history.notices.len()));
+            list = list.child(section(&t!("inbox-notices"), history.notices.len()));
         } else if !waiting {
             // A popover this small needs one quiet line, not a page's empty state.
             list = list.child(
-                ui::text(Type::Body, theme::text_muted(), "No notices yet.")
+                ui::text(Type::Body, theme::text_muted(), t!("inbox-empty"))
                     .px(crate::ui::sp(10.))
                     .pt(crate::ui::sp(12.))
                     .pb(crate::ui::sp(8.)),
@@ -142,33 +143,36 @@ impl Shell {
             .h(px(44.))
             .border_b_1()
             .border_color(theme::border_subtle())
-            .child(ui::text(Type::Heading, theme::text(), "Inbox"))
+            .child(ui::text(Type::Heading, theme::text(), t!("inbox-title")))
             .when(unseen > 0, |d| {
-                d.child(ui::pill(format!("{unseen} new"), theme::text_muted()))
+                d.child(ui::pill(
+                    t!("inbox-unseen", count = unseen),
+                    theme::text_muted(),
+                ))
             })
             .child(div().flex_1())
             .when(unseen > 0, |d| {
                 d.child(
-                    header_action("inbox-read", "Mark all read", false).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    header_action("inbox-read", &t!("inbox-mark-read"), false).on_click(
+                        cx.listener(|this, _, _, cx| {
                             let mut history = this.notices.borrow_mut();
                             if history.mark_all_seen() {
                                 crate::notices::store(&mut history);
                             }
                             drop(history);
                             cx.notify();
-                        },
-                    )),
+                        }),
+                    ),
                 )
             })
             .when(any, |d| {
                 let label = if armed {
-                    "Click again to clear"
+                    t!("inbox-clear-confirm")
                 } else {
-                    "Clear"
+                    t!("inbox-clear")
                 };
                 d.child(
-                    header_action("inbox-clear", label, armed).on_click(cx.listener(
+                    header_action("inbox-clear", &label, armed).on_click(cx.listener(
                         |this, _, _, cx| {
                             if this.clear_armed {
                                 this.clear_armed = false;
@@ -200,9 +204,9 @@ impl Shell {
 
     fn session_row(&self, i: usize, item: InboxItem, cx: &mut Context<Self>) -> impl IntoElement {
         let label = match item.status {
-            Status::NeedsInput => "Needs you",
-            Status::Error => "Failed",
-            _ => "Running",
+            Status::NeedsInput => t!("inbox-status-needs-you"),
+            Status::Error => t!("inbox-status-failed"),
+            _ => t!("inbox-status-running"),
         };
         let (pi, ei, id) = (item.project, item.env, item.id.clone());
         let (issue, title) = super::session_tree::row_title(&item.title, item.linear.as_deref());

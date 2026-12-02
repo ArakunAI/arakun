@@ -8,6 +8,7 @@
 use super::*;
 use crate::cloud::BetaPlatform;
 use crate::phone_view::{BetaState, BetaStatus};
+use crate::t;
 
 /// The account flag that shows the card. The phone page reads the same one.
 const BETA_FLAG: &str = "mobile_beta";
@@ -23,7 +24,7 @@ pub(super) struct BetaCard {
 
 impl BetaCard {
     pub(super) fn new(cx: &mut Context<Shell>) -> Self {
-        let email = cx.new(|cx| TextInput::new("Email for the invite", cx).redacted());
+        let email = cx.new(|cx| TextInput::new(t!("beta-card-email"), cx).redacted());
         let sub = cx.subscribe(&email, |this: &mut Shell, _, ev: &InputEvent, _| {
             if let InputEvent::Changed = ev {
                 this.beta_card.filled = true;
@@ -53,6 +54,7 @@ enum Shape {
 fn store(platform: BetaPlatform) -> &'static str {
     match platform {
         BetaPlatform::Ios => "TestFlight",
+        // l10n: the store's name
         BetaPlatform::Android => "Google Play",
     }
 }
@@ -79,18 +81,14 @@ fn shape(beta: &BetaState, now: u64) -> Option<Shape> {
             .unwrap_or_default()
     };
     if let Some((p, b)) = both.iter().find(|(_, b)| b.status == "admitted") {
-        return Some(Shape::Told(format!(
-            "You are in. Look for the {} invite at {}.",
-            store(*p),
-            email(b)
-        )));
+        return Some(Shape::Told(
+            t!("beta-card-admitted", store = store(*p), email = email(b)).into(),
+        ));
     }
     if let Some((p, b)) = both.iter().find(|(_, b)| b.status == "pending") {
-        return Some(Shape::Told(format!(
-            "Signed up. We add testers by hand; the {} invite will go to {}.",
-            store(*p),
-            email(b)
-        )));
+        return Some(Shape::Told(
+            t!("beta-card-pending", store = store(*p), email = email(b)).into(),
+        ));
     }
     if !both.iter().any(|(_, b)| open(b, now)) {
         return None;
@@ -131,7 +129,7 @@ impl Shell {
         }
         let (beta, _) = self.beta_state(cx);
         let shape = shape(&beta, crate::model::unix_now())?;
-        let close = ui::icon_button("beta-card-close", "cancel01", 12., "Not now")
+        let close = ui::icon_button("beta-card-close", "cancel01", 12., t!("beta-card-not-now"))
             .on_click(cx.listener(|this, _, _, cx| this.close_beta_card(cx)));
         let text = |t: String| {
             div()
@@ -141,10 +139,10 @@ impl Shell {
         };
         let body = match shape {
             Shape::Form { busy, error } => {
-                let join = |platform: BetaPlatform, label: &'static str| {
+                let join = |platform: BetaPlatform, label: SharedString| {
                     let input = self.beta_card.email.clone();
                     let label = if busy == Some(platform) {
-                        "Signing up…"
+                        t!("beta-card-signing-up")
                     } else {
                         label
                     };
@@ -170,16 +168,14 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(8.))
-                    .child(text(
-                        "The iOS and Android apps are in beta. The invite goes to this email: your Apple ID or Google account.".into(),
-                    ))
+                    .child(text(t!("beta-card-body").into()))
                     .child(ui::field().child(self.beta_card.email.clone()))
                     .child(
                         div()
                             .flex()
                             .gap(crate::ui::sp(6.))
-                            .child(join(BetaPlatform::Ios, "iOS"))
-                            .child(join(BetaPlatform::Android, "Android")),
+                            .child(join(BetaPlatform::Ios, t!("beta-card-ios")))
+                            .child(join(BetaPlatform::Android, t!("beta-card-android"))),
                     )
                     .when_some(error, |d, e| {
                         d.child(
@@ -214,7 +210,7 @@ impl Shell {
                                 .text_size(px(ui::TEXT_MD))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::text())
-                                .child("Arakun on your phone"),
+                                .child(t!("beta-card-title")),
                         )
                         .child(close),
                 )

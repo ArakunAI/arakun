@@ -19,6 +19,7 @@ use crate::agent::{
 use crate::model::{self, LiveSession, Session, Status, Tab, TabKind};
 use crate::phone::notify::{self, Kind};
 use crate::state;
+use crate::t;
 
 /// Sends an agent's error to crash reports with where it failed. The folder
 /// check tells a deleted project apart from a broken agent.
@@ -1007,11 +1008,7 @@ impl Shell {
                             } else if reachable {
                                 t.send(prompt, cx);
                             } else {
-                                t.post_notice(
-                                    "The server is not connected, so this did not reach it.",
-                                    true,
-                                    cx,
-                                );
+                                t.post_notice(t!("session-server-not-connected"), true, cx);
                             }
                         });
                     }
@@ -1152,7 +1149,7 @@ impl Shell {
         if let Some(notice) = self.servers_too_large() {
             self.notify(
                 crate::island::AlertKind::Warning,
-                "A file did not go with the prompt",
+                &t!("session-server-file-left-out"),
                 &notice,
                 None,
                 cx,
@@ -1166,10 +1163,10 @@ impl Shell {
         }
         let why = self
             .servers_refusal()
-            .unwrap_or_else(|| "The server cannot be reached.".into());
+            .unwrap_or_else(|| t!("session-server-unreachable").into());
         self.notify(
             crate::island::AlertKind::Warning,
-            "The prompt did not go",
+            &t!("session-server-prompt-failed"),
             &why,
             None,
             cx,
@@ -1926,7 +1923,7 @@ impl Shell {
             AgentKind::Droid => {
                 let settings = self.draft_settings()?;
                 if settings.get(s).is_empty() {
-                    "Default".to_string()
+                    t!("session-setting-default").to_string()
                 } else {
                     crate::agent::setting_label(&settings, &catalog::current().models, s)
                 }
@@ -2056,14 +2053,14 @@ impl Shell {
             && let Some(settings) = self.draft_settings()
         {
             return Some(if settings.get(s).is_empty() {
-                "Default".into()
+                t!("session-setting-default").into()
             } else {
                 crate::agent::setting_label(&settings, &catalog::current().models, s)
             });
         }
         let label = crate::agent::acp_label(s, &current, &options);
         Some(if label.is_empty() {
-            "Default".into()
+            t!("session-setting-default").into()
         } else {
             label
         })
@@ -2303,7 +2300,7 @@ impl Shell {
             ThreadEvent::Finished { stop_reason } => match stop_reason.as_str() {
                 "cancelled" => return,
                 "error" => (Kind::Error, error_text(t)),
-                _ => (Kind::Done, "Finished its turn.".into()),
+                _ => (Kind::Done, t!("session-notify-finished").into()),
             },
             ThreadEvent::NeedsPermission => (Kind::Input, desktop_input_text(t)),
             ThreadEvent::StatusChanged if t.needs_install().is_some() => {
@@ -2693,16 +2690,16 @@ fn phone_text(
 fn desktop_input_text(t: &Thread) -> String {
     if let Some(p) = t.pending_permission() {
         if p.plan.is_some() {
-            "Has a plan ready for your approval.".to_string()
+            t!("session-notify-plan").to_string()
         } else {
-            format!("Needs permission: {}", p.title)
+            t!("session-notify-permission", tool = &p.title).to_string()
         }
     } else if t.pending_question().is_some() {
-        "Has a question for you.".into()
+        t!("session-notify-question").to_string()
     } else if let Some(r) = t.pending_secret() {
-        format!("Asks for a secret: {}", r.label)
+        t!("session-notify-secret", secret = &r.label).to_string()
     } else {
-        "Needs your input.".into()
+        t!("session-notify-input").to_string()
     }
 }
 
@@ -2712,11 +2709,11 @@ fn error_text(t: &Thread) -> String {
             let line = msg.lines().next().unwrap_or("").trim();
             match line.char_indices().nth(160) {
                 Some((i, _)) => format!("{}…", &line[..i]),
-                None if line.is_empty() => "Stopped with an error.".into(),
+                None if line.is_empty() => t!("session-notify-error").into(),
                 None => line.to_string(),
             }
         }
-        _ => "Stopped with an error.".into(),
+        _ => t!("session-notify-error").into(),
     }
 }
 

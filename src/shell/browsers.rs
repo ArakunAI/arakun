@@ -190,7 +190,7 @@ impl Shell {
             let text = t.terminal.read(cx).recent_text(SERVER_SCAN_LINES);
             let by: SharedString = match &t.command {
                 Some(c) => c.clone(),
-                None => format!("terminal {}", t.number).into(),
+                None => t!("browsers-server-terminal", number = t.number),
             };
             for port in local_ports(&text) {
                 if !candidates.iter().any(|s| s.port == port) {

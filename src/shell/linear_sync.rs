@@ -19,6 +19,7 @@ use crate::linear::delegation::{Delegation, Routes, offered, repositories_of, ro
 use crate::linear::{self, Session};
 use crate::linear_view::{Host, Sync, Target};
 use crate::phone;
+use crate::t;
 
 /// Where the shell stands with the server. No `Debug`: it holds the session.
 #[derive(Default)]
@@ -79,6 +80,7 @@ pub trait Key {
 impl Key for Session {
     fn read(&self) -> Result<String, String> {
         linear::key_for(self).map_err(|e| match e {
+            // l10n: never shown; the Linear tab says only how the sync went (`outcome`)
             linear::ApiError::SignedOut => "no Linear key for that workspace".into(),
             e => e.message(),
         })
@@ -150,6 +152,7 @@ pub fn run(
                 // the routes after it would only be refused.
                 let Some((_, sign_in)) = keys.iter().find(|(w, _)| w == workspace) else {
                     ran.error = Some(cloud::Error::Refused(
+                        // l10n: never shown; the Linear tab says only how the sync went
                         "no Linear sign-in for that workspace".into(),
                     ));
                     break;
@@ -235,7 +238,12 @@ impl Shell {
                 .filter_map(move |e| {
                     let r = e.remote.as_ref()?;
                     Some(Target {
-                        name: format!("{} on {}", p.name, r.machine),
+                        name: t!(
+                            "linear-sync-project-on",
+                            project = &*p.name,
+                            server = &*r.machine
+                        )
+                        .to_string(),
                         root: PathBuf::from(&r.place),
                         server: Some(r.server.clone()),
                     })

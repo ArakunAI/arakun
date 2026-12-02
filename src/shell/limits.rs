@@ -13,6 +13,7 @@ use crate::agent::AgentKind;
 use crate::agent::opencode_plan;
 use crate::agent::plan::{self, PlanUsage};
 use crate::island::AlertKind;
+use crate::t;
 
 /// One window of a plan, as the alerts see it.
 struct Reading {
@@ -93,14 +94,14 @@ fn alerts(
         let reset = r.reset.map(|t| format!(" · {t}")).unwrap_or_default();
         out.push(if lvl == 2 {
             (
-                format!("{} reached a limit", r.who),
-                format!("{} is used up{reset}", r.label),
+                t!("limits-reached", who = r.who).into(),
+                t!("limits-used-up", window = &r.label, reset = &reset).into(),
                 true,
             )
         } else {
             (
-                format!("{} is at {:.0}%", r.who, r.pct),
-                format!("{} is filling up{reset}", r.label),
+                t!("limits-at", who = r.who, percent = format!("{:.0}", r.pct)).into(),
+                t!("limits-filling-up", window = &r.label, reset = &reset).into(),
                 false,
             )
         });
@@ -115,6 +116,7 @@ impl Shell {
         let mut readings = Vec::new();
         if usage_card::rail_shows(AgentKind::Claude) {
             if let Some(plan) = plan::latest() {
+                // l10n: the product's name
                 readings.extend(plan_readings(&plan, "Claude Code", now));
             }
             // The borrowed seat fills up too, and it is the one to wait on while
@@ -132,6 +134,7 @@ impl Shell {
         if usage_card::rail_shows(AgentKind::OpenCode)
             && let Some(go) = opencode_plan::latest()
         {
+            // l10n: the product's name
             readings.extend(plan_readings(&go, "OpenCode Go", now));
         }
         if usage_card::rail_shows(AgentKind::Devin)
@@ -163,16 +166,20 @@ impl Shell {
                     .reset_text(now)
                     .map(|t| format!(", {t}"))
                     .unwrap_or_default();
-                Some(format!(
-                    "Claude Code's {} is used up{reset}.",
-                    full.label.to_lowercase()
-                ))
+                Some(
+                    t!(
+                        "limits-claude-out",
+                        window = full.label.to_lowercase(),
+                        reset = &reset
+                    )
+                    .into(),
+                )
             }
             AgentKind::Droid => {
                 let account = self.account.read(cx);
                 let limits = account.limits()?;
                 (limits.mode(now) == UsageMode::Blocked)
-                    .then(|| format!("Droid's plan is out: {}", limits.summary(now)))
+                    .then(|| t!("limits-droid-out", summary = limits.summary(now)).into())
             }
             // A full Go plan doesn't stop OpenCode: other providers, or Go's
             // extra usage, may still take the prompt; the provider says so if not.
