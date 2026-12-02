@@ -33,12 +33,13 @@ impl Preference {
         Preference::Off,
     ];
 
-    pub fn label(self) -> &'static str {
+    /// Its name in the Computers tab's New environments choice.
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            Preference::Preferred => "Prefer",
-            Preference::Normal => "Normal",
-            Preference::Avoided => "Avoid",
-            Preference::Off => "Off",
+            Preference::Preferred => crate::t!("computers-prefer-preferred"),
+            Preference::Normal => crate::t!("computers-prefer-normal"),
+            Preference::Avoided => crate::t!("computers-prefer-avoided"),
+            Preference::Off => crate::t!("computers-prefer-off"),
         }
     }
 
