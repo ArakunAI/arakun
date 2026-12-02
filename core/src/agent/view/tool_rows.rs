@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 #[derive(Default)]
 pub(super) struct ToolLabel {
-    pub(super) action: &'static str,
+    pub(super) action: SharedString,
     pub(super) target: String,
     pub(super) file: bool,
     /// An `arakun` command, shown with this icon in front of what it does.
@@ -53,7 +53,11 @@ pub(super) fn tool_label(t: &ToolCall, cwd: &Path, running: bool, asking: bool) 
     };
     if t.is_subagent() && t.tool_name.is_some() {
         return ToolLabel {
-            action: if running { "Running agent" } else { "Agent" },
+            action: if running {
+                t!("agent-view-tool-rows-running-agent")
+            } else {
+                t!("agent-view-tool-rows-agent")
+            },
             target: title,
             file: false,
             ..Default::default()
@@ -63,7 +67,7 @@ pub(super) fn tool_label(t: &ToolCall, cwd: &Path, running: bool, asking: bool) 
         "read" => {
             let (target, file) = file_target(strip(&title, &["Read", "read"]));
             ToolLabel {
-                action: "Read",
+                action: t!("agent-view-tool-rows-read"),
                 target,
                 file,
                 ..Default::default()
@@ -75,7 +79,11 @@ pub(super) fn tool_label(t: &ToolCall, cwd: &Path, running: bool, asking: bool) 
             }) || title.to_lowercase().starts_with("write");
             let (target, file) = file_target(strip(&title, &["Edit", "Write", "edit", "write"]));
             ToolLabel {
-                action: if creating { "Write" } else { "Edit" },
+                action: if creating {
+                    t!("agent-view-tool-rows-write")
+                } else {
+                    t!("agent-view-tool-rows-edit")
+                },
                 target,
                 file,
                 ..Default::default()
@@ -84,20 +92,20 @@ pub(super) fn tool_label(t: &ToolCall, cwd: &Path, running: bool, asking: bool) 
         "delete" => {
             let (target, file) = file_target(strip(&title, &["Delete", "delete"]));
             ToolLabel {
-                action: "Delete",
+                action: t!("agent-view-tool-rows-delete"),
                 target,
                 file,
                 ..Default::default()
             }
         }
         "move" => ToolLabel {
-            action: "Move",
+            action: t!("agent-view-tool-rows-move"),
             target: strip(&title, &["Move", "move"]),
             file: false,
             ..Default::default()
         },
         "search" => ToolLabel {
-            action: "Search",
+            action: t!("agent-view-tool-rows-search"),
             target: strip(
                 &title,
                 &["Search", "search", "Grep", "grep", "Find", "find"],
@@ -107,11 +115,11 @@ pub(super) fn tool_label(t: &ToolCall, cwd: &Path, running: bool, asking: bool) 
         },
         "execute" => {
             let ran = if asking {
-                "Run"
+                t!("agent-view-tool-rows-run")
             } else if running {
-                "Running"
+                t!("agent-view-tool-rows-running")
             } else {
-                "Ran"
+                t!("agent-view-tool-rows-ran")
             };
             let command = input("command").unwrap_or_else(|| strip(&title, &["Run", "Bash"]));
             // A permission question names the command as typed: the user
@@ -138,27 +146,27 @@ pub(super) fn tool_label(t: &ToolCall, cwd: &Path, running: bool, asking: bool) 
             }
         }
         "fetch" => ToolLabel {
-            action: "Fetch",
+            action: t!("agent-view-tool-rows-fetch"),
             target: input("url").unwrap_or(title),
             file: false,
             ..Default::default()
         },
         "think" => ToolLabel {
-            action: "Think",
+            action: t!("agent-view-tool-rows-think"),
             target: title,
             file: false,
             ..Default::default()
         },
         "switch_mode" => ToolLabel {
-            action: "Mode",
+            action: t!("agent-view-tool-rows-mode"),
             target: title,
             file: false,
             ..Default::default()
         },
         _ => ToolLabel {
-            action: "",
+            action: SharedString::default(),
             target: if title.is_empty() {
-                "Tool".into()
+                t!("agent-view-tool-rows-tool").to_string()
             } else {
                 title
             },
@@ -232,9 +240,13 @@ fn run_timer(ix: usize, elapsed: Duration, wait: Option<Wait>) -> AnyElement {
         Some(Wait::Sleep(total)) => {
             let left = total.saturating_sub(elapsed);
             let text = if left.is_zero() {
-                "Done waiting".to_string()
+                t!("agent-view-tool-rows-done-waiting").to_string()
             } else {
-                format!("{} left", fmt_elapsed(left.as_millis() as u64))
+                t!(
+                    "agent-view-tool-rows-time-left",
+                    time = fmt_elapsed(left.as_millis() as u64)
+                )
+                .to_string()
             };
             (text, Some(elapsed.as_secs_f32() / total.as_secs_f32()))
         }
@@ -433,9 +445,14 @@ impl ThreadView {
         let thumbs = files.into_iter().enumerate().map(|(n, path)| {
             let (max_w, max_h) = (240., 140.);
             let name = if count == 1 {
-                "Open the image the tool returned".to_string()
+                t!("agent-view-tool-rows-open-image").to_string()
             } else {
-                format!("Open image {} of {count} the tool returned", n + 1)
+                t!(
+                    "agent-view-tool-rows-open-image-of",
+                    index = n + 1,
+                    count = count
+                )
+                .to_string()
             };
             let open = path.clone();
             crate::ui::labelled(
@@ -465,7 +482,7 @@ impl ThreadView {
                             .p(crate::ui::sp(8.))
                             .text_size(px(crate::ui::TEXT_SM))
                             .text_color(theme::text_subtle())
-                            .child("Image not found")
+                            .child(t!("agent-view-image-not-found"))
                             .into_any_element()
                     }),
             )
@@ -503,14 +520,18 @@ impl ThreadView {
                     .min_w_0()
                     .text_size(px(crate::ui::TEXT_SM))
                     .text_color(theme::text_muted())
-                    .child(format!(
-                        "Hidden: the output of {file}, which holds secrets."
-                    )),
+                    .child(t!("agent-view-tool-rows-secret-hidden", file = file)),
             )
             .child(
                 div()
                     .id(("secret-show", ix))
-                    .map(|d| crate::ui::labelled(d, gpui::Role::Button, "Show secret"))
+                    .map(|d| {
+                        crate::ui::labelled(
+                            d,
+                            gpui::Role::Button,
+                            t!("agent-view-tool-rows-show-secret"),
+                        )
+                    })
                     .flex_none()
                     .h(px(24.))
                     .px(crate::ui::sp(10.))
@@ -522,7 +543,7 @@ impl ThreadView {
                     .text_color(theme::text_muted())
                     .hover(|s| s.bg(theme::mix(0.18)))
                     .cursor_pointer()
-                    .child("Show")
+                    .child(t!("agent-view-tool-rows-show"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.revealed.insert(id.clone());
@@ -632,7 +653,7 @@ impl ThreadView {
                 if expandable {
                     crate::ui::labelled(d, gpui::Role::Button, spoken).aria_expanded(open)
                 } else {
-                    crate::ui::article(d, "Tool call", spoken)
+                    crate::ui::article(d, t!("agent-view-tool-rows-tool-call"), spoken)
                 }
             })
             .group(group.clone())
@@ -728,7 +749,7 @@ impl ThreadView {
                 d.child(row_button(
                     ("tool-artifact", ix),
                     "artboard",
-                    "Open artifact",
+                    t!("agent-view-artifact-cards-open"),
                     cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
                         cx.emit(ThreadViewEvent::OpenArtifact(page.clone()));
@@ -776,10 +797,10 @@ impl ThreadView {
 fn row_button(
     id: impl Into<gpui::ElementId>,
     icon_name: &'static str,
-    label: &'static str,
+    label: SharedString,
     on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    crate::ui::labelled(div().id(id), gpui::Role::Button, label)
+    crate::ui::labelled(div().id(id), gpui::Role::Button, label.clone())
         .flex()
         .flex_none()
         .items_center()
@@ -799,22 +820,27 @@ fn row_button(
 /// A tool call as a screen reader says it: "Edited src/main.rs, 3 lines
 /// added, 1 removed", with "failed" when it did.
 fn tool_spoken(label: &ToolLabel, failed: bool, added: u32, removed: u32) -> String {
-    let mut out = [label.action, label.target.trim()]
+    let mut out = [label.action.as_ref(), label.target.trim()]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .replace('\n', " ");
     if added > 0 || removed > 0 {
-        let lines = |n: u32| if n == 1 { "line" } else { "lines" };
+        out.push_str(", ");
         out.push_str(&match (added, removed) {
-            (a, 0) => format!(", {a} {} added", lines(a)),
-            (0, r) => format!(", {r} {} removed", lines(r)),
-            (a, r) => format!(", {a} {} added, {r} removed", lines(a)),
+            (a, 0) => t!("agent-view-tool-rows-spoken-added", count = a),
+            (0, r) => t!("agent-view-tool-rows-spoken-removed", count = r),
+            (a, r) => t!(
+                "agent-view-tool-rows-spoken-changed",
+                added = a,
+                removed = r
+            ),
         });
     }
     if failed {
-        out.push_str(", failed");
+        out.push_str(", ");
+        out.push_str(&t!("agent-view-tool-rows-spoken-failed"));
     }
     out
 }
@@ -936,7 +962,7 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
                     .px(crate::ui::sp(10.))
                     .pt(crate::ui::sp(6.))
                     .text_color(theme::text_faint())
-                    .child(format!("… {hidden} earlier lines")),
+                    .child(t!("agent-view-tool-rows-earlier-lines", count = hidden)),
             )
         })
         .when(!shown.is_empty(), |d| {
@@ -958,8 +984,8 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
                     .py(crate::ui::sp(4.))
                     .text_color(red().opacity(0.85))
                     .child(match tool.exit_code {
-                        Some(code) => format!("Exited with code {code}"),
-                        None => "Failed".to_string(),
+                        Some(code) => t!("agent-view-tool-rows-exited", code = code).to_string(),
+                        None => t!("agent-view-tool-rows-failed").to_string(),
                     }),
             )
         })
@@ -1044,7 +1070,8 @@ pub(super) fn mono_block(ix: usize, text: &str, color: Hsla, reveal: &Reveal) ->
     let more = lines.len().saturating_sub(OUTPUT_LINES);
     let mut shown = lines[..lines.len().min(OUTPUT_LINES)].join("\n");
     if more > 0 {
-        shown.push_str(&format!("\n… {more} more lines"));
+        shown.push('\n');
+        shown.push_str(&t!("agent-view-tool-rows-more-lines", count = more));
     }
     reveal
         .text(
@@ -1105,8 +1132,8 @@ mod tests {
 
     #[test]
     fn a_tool_call_is_said_with_its_changes_and_failure() {
-        let label = |action, target: &str| ToolLabel {
-            action,
+        let label = |action: &'static str, target: &str| ToolLabel {
+            action: action.into(),
             target: target.to_string(),
             ..Default::default()
         };

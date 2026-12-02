@@ -11,9 +11,12 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
+use gpui::SharedString;
 use serde_json::Value;
 
 use super::launch;
+use crate::l10n::Text;
+use crate::t;
 
 /// `claude mcp list` health-checks every server (stdio ones are started).
 const LIST_TIMEOUT: Duration = Duration::from_secs(45);
@@ -57,13 +60,13 @@ impl Scope {
         }
     }
 
-    pub fn about(&self) -> &'static str {
+    pub fn about(&self) -> SharedString {
         match self {
-            Scope::User => "Your user config (~/.claude.json): every project",
-            Scope::Local => "~/.claude.json, only in this folder and only for you",
-            Scope::Project => "The folder's .mcp.json, shared through the repo",
-            Scope::Plugin(_) => "Comes with an installed plugin",
-            Scope::ClaudeAi => "A connector of your claude.ai account",
+            Scope::User => t!("agent-claude-ext-scope-user"),
+            Scope::Local => t!("agent-claude-ext-scope-local"),
+            Scope::Project => t!("agent-claude-ext-scope-project"),
+            Scope::Plugin(_) => t!("agent-claude-ext-scope-plugin"),
+            Scope::ClaudeAi => t!("agent-claude-ext-scope-claude-ai"),
         }
     }
 }
@@ -141,21 +144,25 @@ impl Diagnosis {
         } else {
             format!(": “{}”", self.message)
         };
-        match self.status {
-            0 => {
-                format!("The server could not be reached{said}. Check the URL and your connection.")
-            }
-            401 | 403 if token => format!(
-                "The server rejected the token Claude sends ({}{said}). It expired, was revoked or belongs to another account.",
-                self.status
+        let status = self.status;
+        let said = said.as_str();
+        match status {
+            0 => t!("agent-claude-ext-unreachable", said = said),
+            401 | 403 if token => t!(
+                "agent-claude-ext-token-rejected",
+                status = status,
+                said = said
             ),
-            401 | 403 => format!("The server asks for a sign-in ({}{said}).", self.status),
-            404 => {
-                format!("Nothing answers at this URL (404{said}). The address may have changed.")
-            }
-            s if s >= 500 => format!("The server is having trouble ({s}{said}). Try again later."),
-            s => format!("The server answered {s}{said}."),
+            401 | 403 => t!(
+                "agent-claude-ext-needs-sign-in",
+                status = status,
+                said = said
+            ),
+            404 => t!("agent-claude-ext-not-found", said = said),
+            s if s >= 500 => t!("agent-claude-ext-server-trouble", status = s, said = said),
+            s => t!("agent-claude-ext-server-answered", status = s, said = said),
         }
+        .to_string()
     }
 }
 
@@ -364,6 +371,7 @@ pub fn load(cwd: &Path) -> ClaudeExtensions {
                 checked.mcp_list = Some(out);
                 l
             }
+            // l10n: the command's name and its own error.
             Err(e) => (Vec::new(), vec![format!("claude mcp list: {e}")]),
         },
         None => (Vec::new(), Vec::new()),
@@ -509,6 +517,7 @@ fn probe(raw: &Value) -> Option<Diagnosis> {
     let url = raw["url"].as_str()?;
     let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let mut config = format!(
+        // l10n: curl's config file.
         "url = \"{}\"\nrequest = \"POST\"\nsilent\nmax-time = 10\nwrite-out = \"\\n%{{http_code}}\\n%header{{www-authenticate}}\"\n",
         quote(url)
     );
@@ -519,6 +528,7 @@ fn probe(raw: &Value) -> Option<Diagnosis> {
             quote(v.as_str().unwrap_or_default())
         ));
     }
+    // l10n: curl's config file.
     config.push_str("header = \"Content-Type: application/json\"\nheader = \"Accept: application/json, text/event-stream\"\n");
     let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"arakun","version":"1"}}}"#;
     config.push_str(&format!("data = \"{}\"\n", quote(body)));
@@ -714,71 +724,71 @@ pub fn add_http(cwd: &Path, name: &str, url: &str) -> Result<()> {
 }
 
 /// Popular remote servers to add in one click: (name, URL, what it gives, needs sign-in).
-pub const CATALOG: &[(&str, &str, &str, bool)] = &[
+pub const CATALOG: &[(&str, &str, Text, bool)] = &[
     (
         "linear",
         "https://mcp.linear.app/mcp",
-        "Issues, projects and cycles",
+        Text::Key("agent-claude-ext-catalog-linear"),
         true,
     ),
     (
         "notion",
         "https://mcp.notion.com/mcp",
-        "Pages, databases and search",
+        Text::Key("agent-claude-ext-catalog-notion"),
         true,
     ),
     (
         "sentry",
         "https://mcp.sentry.dev/mcp",
-        "Errors, traces and releases",
+        Text::Key("agent-claude-ext-catalog-sentry"),
         true,
     ),
     (
         "supabase",
         "https://mcp.supabase.com/mcp",
-        "Database, auth and edge functions",
+        Text::Key("agent-claude-ext-catalog-supabase"),
         true,
     ),
     (
         "stripe",
         "https://mcp.stripe.com",
-        "Payments, customers and billing",
+        Text::Key("agent-claude-ext-catalog-stripe"),
         true,
     ),
     (
         "figma",
         "https://mcp.figma.com/mcp",
-        "Designs, components and variables",
+        Text::Key("agent-claude-ext-catalog-figma"),
         true,
     ),
     (
         "vercel",
         "https://mcp.vercel.com",
-        "Deployments, logs and projects",
+        Text::Key("agent-claude-ext-catalog-vercel"),
         true,
     ),
     (
         "cloudflare",
         "https://mcp.cloudflare.com/mcp",
-        "Workers, DNS, storage and analytics",
+        Text::Key("agent-claude-ext-catalog-cloudflare"),
         true,
     ),
     (
         "posthog",
         "https://mcp.posthog.com/mcp",
-        "Product analytics, flags and errors",
+        Text::Key("agent-claude-ext-catalog-posthog"),
         true,
     ),
     (
         "neon",
         "https://mcp.neon.tech/mcp",
-        "Serverless Postgres and branches",
+        Text::Key("agent-claude-ext-catalog-neon"),
         true,
     ),
     (
         "context7",
         "https://mcp.context7.com/mcp",
-        "Up-to-date docs for any library",
+        Text::Key("agent-claude-ext-catalog-context7"),
         false,
     ),
 ];
@@ -859,6 +869,7 @@ pub fn set_plugin(cwd: &Path, id: &str, enabled: bool) -> Result<()> {
 
 /// The terminal command that signs in to a server (opens the browser).
 pub fn login_command(name: &str) -> String {
+    // l10n: a command to run.
     format!("claude mcp login {}", shell_quote(name))
 }
 
@@ -908,6 +919,7 @@ fn settings_files(home: &Path, cwd: &Path) -> Vec<(&'static str, PathBuf, Value)
     let managed = if cfg!(target_os = "macos") {
         PathBuf::from("/Library/Application Support/ClaudeCode/managed-settings.json")
     } else if cfg!(windows) {
+        // l10n: a path.
         PathBuf::from(r"C:\Program Files\ClaudeCode\managed-settings.json")
     } else {
         PathBuf::from("/etc/claude-code/managed-settings.json")

@@ -10,6 +10,8 @@ use crate::agent::ssh_request;
 use crate::ui::{self, ButtonKind};
 use gpui::Stateful;
 
+use crate::t;
+
 const HISTORY: usize = 5;
 
 #[derive(Default)]
@@ -166,7 +168,8 @@ impl ThreadView {
             input.set_text("22", cx);
             input
         });
-        let draft = cx.new(|cx| TextInput::new("Enter a single-line command", cx).mono());
+        let draft =
+            cx.new(|cx| TextInput::new(t!("agent-view-ssh-command-placeholder"), cx).mono());
         let subs = [&destination, &port, &draft]
             .into_iter()
             .map(|input| {
@@ -375,7 +378,10 @@ impl ThreadView {
                             Ok(output) => output,
                             Err(error) => {
                                 sheet.phase = Phase::Destination;
-                                sheet.error = Some(format!("Connection closed: {error}"));
+                                sheet.error = Some(
+                                    t!("agent-view-ssh-closed", error = error.to_string())
+                                        .to_string(),
+                                );
                                 return;
                             }
                         };
@@ -425,7 +431,7 @@ impl ThreadView {
                     true
                 });
                 if !sent {
-                    sheet.error = Some("The agent is not ready. Nothing was shared.".into());
+                    sheet.error = Some(t!("agent-view-ssh-not-ready").to_string());
                 } else {
                     sheet.error = None;
                     if share {
@@ -451,7 +457,7 @@ impl Controls<'_> {
     fn button(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: SharedString,
         kind: ButtonKind,
         action: Option<Action>,
     ) -> AnyElement {
@@ -466,7 +472,7 @@ impl Controls<'_> {
     fn toggle(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: SharedString,
         on: bool,
         action: Action,
     ) -> AnyElement {
@@ -505,11 +511,11 @@ fn caption(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-fn label(text: &'static str) -> Div {
+fn label(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(ui::TEXT_SM))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(text)
+        .child(text.into())
 }
 
 fn card() -> Div {
@@ -545,7 +551,7 @@ fn code(text: &str) -> Div {
         .child(literal(text.to_owned()))
 }
 
-fn heading(step: &'static str, title: &'static str, detail: &'static str) -> Div {
+fn heading(step: SharedString, title: SharedString, detail: SharedString) -> Div {
     column()
         .gap(ui::sp(4.))
         .child(
@@ -564,24 +570,21 @@ fn heading(step: &'static str, title: &'static str, detail: &'static str) -> Div
         .child(caption(detail))
 }
 
-const STEP_HOST: &str = "SESSION SSH  ·  1 OF 3";
-const STEP_KEY: &str = "SESSION SSH  ·  2 OF 3";
-const STEP_LOGIN: &str = "SESSION SSH  ·  3 OF 3";
-const STEP_PINNED: &str = "SESSION SSH  ·  KEY PINNED";
-const FINGERPRINT: &str = "ED25519 · SHA256 fingerprint";
-const DESTINATION_DETAIL: &str =
-    "Use a literal user@host. The first step only reads its public host key.";
-const DESTINATION_NOTE: &str = "Login uses an unlocked SSH agent, not a password. \
-    The host is attached only to this session.";
-const PROBE_DETAIL: &str =
-    "Waiting for the host to return its ED25519 public key. You can hide this panel.";
-const VERIFY_DETAIL: &str = "Trust applies to this session only. \
-    Arakun will check the pinned key before running a command.";
-const COMPARE: &str = "Compare the entire fingerprint with a trusted source outside this SSH \
-    connection, such as the host console or its administrator. If it differs, cancel setup.";
-const CHECK_DETAIL: &str = "Testing noninteractive login with the key you verified.";
-const CONNECTED_DETAIL: &str = "One approval per command. Each starts in a fresh shell, \
-    with a 10-minute limit and up to 64 KiB of output.";
+fn step_host() -> SharedString {
+    t!("agent-view-ssh-step-host")
+}
+fn step_key() -> SharedString {
+    t!("agent-view-ssh-step-key")
+}
+fn step_login() -> SharedString {
+    t!("agent-view-ssh-step-login")
+}
+fn step_pinned() -> SharedString {
+    t!("agent-view-ssh-step-pinned")
+}
+fn fingerprint_label() -> SharedString {
+    t!("agent-view-ssh-fingerprint")
+}
 
 fn destination(body: Div, sheet: &Sheet, controls: &Controls, cx: &App) -> Div {
     let field = |name, input: &Entity<TextInput>| {
@@ -595,56 +598,64 @@ fn destination(body: Div, sheet: &Sheet, controls: &Controls, cx: &App) -> Div {
         .flex()
         .items_end()
         .gap(ui::sp(10.))
-        .child(field("Destination", &sheet.destination).flex_1())
-        .child(field("Port", &sheet.port).w(px(80.)));
+        .child(field(t!("agent-view-ssh-destination"), &sheet.destination).flex_1())
+        .child(field(t!("agent-view-ssh-port"), &sheet.port).w(px(80.)));
     let probe = controls.button(
         "ssh-probe",
-        "Probe host key",
+        t!("agent-view-ssh-probe"),
         ButtonKind::Primary,
         filled.then_some(Action::Probe),
     );
-    body.child(heading(STEP_HOST, "Connect a host", DESTINATION_DETAIL))
-        .child(card().child(fields).child(row().child(probe)))
-        .child(caption(DESTINATION_NOTE))
+    body.child(heading(
+        step_host(),
+        t!("agent-view-ssh-connect-title"),
+        t!("agent-view-ssh-destination-detail"),
+    ))
+    .child(card().child(fields).child(row().child(probe)))
+    .child(caption(t!("agent-view-ssh-destination-note")))
 }
 
 fn verify(body: Div, pin: &Pin, matched: bool, controls: &Controls) -> Div {
     let fingerprint = &pin.key.fingerprint;
     let title = row()
         .child(icon("square-lock02", 16.).text_color(theme::needs_you()))
-        .child(label(FINGERPRINT))
+        .child(label(fingerprint_label()))
         .child(markdown::copy_button(
             "ssh-copy-fingerprint",
             fingerprint.clone(),
         ));
     let checked = if matched {
-        "Fingerprint verified"
+        t!("agent-view-ssh-fingerprint-verified")
     } else {
-        "I verified the fingerprint"
+        t!("agent-view-ssh-fingerprint-verify")
     };
     let actions = row()
         .child(controls.button(
             "ssh-trust",
-            "Trust & connect",
+            t!("agent-view-ssh-trust"),
             ButtonKind::Primary,
             matched.then_some(Action::Trust),
         ))
         .child(controls.button(
             "ssh-edit",
-            "Change host",
+            t!("agent-view-ssh-change-host"),
             ButtonKind::Ghost,
             Some(Action::EditHost),
         ));
-    body.child(heading(STEP_KEY, "Verify the host", VERIFY_DETAIL))
-        .child(literal(pin.target.label()))
-        .child(
-            card()
-                .child(title)
-                .child(code(fingerprint))
-                .child(caption(COMPARE))
-                .child(row().child(controls.toggle("ssh-match", checked, matched, Action::Match)))
-                .child(actions),
-        )
+    body.child(heading(
+        step_key(),
+        t!("agent-view-ssh-verify-title"),
+        t!("agent-view-ssh-verify-detail"),
+    ))
+    .child(literal(pin.target.label()))
+    .child(
+        card()
+            .child(title)
+            .child(code(fingerprint))
+            .child(caption(t!("agent-view-ssh-compare")))
+            .child(row().child(controls.toggle("ssh-match", checked, matched, Action::Match)))
+            .child(actions),
+    )
 }
 
 fn connected(
@@ -659,20 +670,24 @@ fn connected(
     let tell = controls.button(
         "ssh-tell",
         if conn.told {
-            "Agent informed"
+            t!("agent-view-ssh-told")
         } else {
-            "Tell agent"
+            t!("agent-view-ssh-tell")
         },
         ButtonKind::Outline,
         (ready && !conn.told).then_some(Action::Tell),
     );
     let mut body = body
-        .child(heading(STEP_PINNED, "Remote commands", CONNECTED_DETAIL))
+        .child(heading(
+            step_pinned(),
+            t!("agent-view-ssh-connected-title"),
+            t!("agent-view-ssh-connected-detail"),
+        ))
         .child(literal(conn.pin.target.label()))
         .child(
             row()
                 .child(tell)
-                .child(caption("Share the host name and how to propose a command.")),
+                .child(caption(t!("agent-view-ssh-tell-caption"))),
         );
     if let Some((entry, command)) = &conn.displayed {
         let run = idle.then(|| Action::Run {
@@ -684,12 +699,12 @@ fn connected(
                 .child(
                     row()
                         .child(icon("bot", 16.).text_color(theme::needs_you()))
-                        .child(label("Agent proposal")),
+                        .child(label(t!("agent-view-ssh-proposal"))),
                 )
                 .child(code(command))
                 .child(row().child(controls.button(
                     "ssh-run-agent",
-                    "Run once",
+                    t!("agent-view-ssh-run-once"),
                     ButtonKind::Primary,
                     run,
                 ))),
@@ -698,12 +713,12 @@ fn connected(
     let command = sheet.draft.read(cx).text();
     let valid = session_ssh::validate_command(command);
     let mut manual = card()
-        .child(label("Your command"))
+        .child(label(t!("agent-view-ssh-your-command")))
         .child(ui::field().child(sheet.draft.clone()));
     if !command.is_empty() {
         manual = match &valid {
             Ok(()) => manual
-                .child(caption("Exact command to run"))
+                .child(caption(t!("agent-view-ssh-exact-command")))
                 .child(code(command)),
             Err(reason) => manual.child(caption(reason.clone()).text_color(theme::needs_you())),
         };
@@ -714,12 +729,16 @@ fn connected(
     });
     body = body.child(manual.child(row().child(controls.button(
         "ssh-run-draft",
-        "Run once",
+        t!("agent-view-ssh-run-once"),
         ButtonKind::Outline,
         run,
     ))));
     if let Some(command) = &conn.running {
-        body = body.child(card().child(label("Running")).child(code(command)));
+        body = body.child(
+            card()
+                .child(label(t!("agent-view-ssh-running")))
+                .child(code(command)),
+        );
     }
     if let Some(record) = conn.recent.front() {
         body = body.child(last_result(record, ready, controls));
@@ -740,41 +759,45 @@ fn connected(
                         .child(literal(record.command.clone())),
                 )
         });
-        body = body.child(column().child(label("Earlier commands")).children(earlier));
+        body = body.child(
+            column()
+                .child(label(t!("agent-view-ssh-earlier")))
+                .children(earlier),
+        );
     }
     body
 }
 
 fn last_result(record: &Record, ready: bool, controls: &Controls) -> Div {
-    let output = if record.output.is_empty() {
-        "(no output)"
+    let output: SharedString = if record.output.is_empty() {
+        t!("agent-view-ssh-no-output")
     } else {
-        &record.output
+        record.output.clone().into()
     };
     let (verdict, tone) = if record.ok {
-        ("Succeeded", theme::success())
+        (t!("agent-view-ssh-succeeded"), theme::success())
     } else {
-        ("Failed", theme::error())
+        (t!("agent-view-ssh-failed"), theme::error())
     };
     let share = controls.button(
         "ssh-share",
         if record.shared {
-            "Result shared"
+            t!("agent-view-ssh-shared")
         } else {
-            "Share result with this session"
+            t!("agent-view-ssh-share")
         },
         ButtonKind::Outline,
         (ready && !record.shared).then_some(Action::Share),
     );
     let note = if ready || record.shared {
-        "Only the displayed command and its result are shared with the host name."
+        t!("agent-view-ssh-share-note")
     } else {
-        "Wait for the local agent to be idle before sharing."
+        t!("agent-view-ssh-share-wait")
     };
     card()
         .child(
             row()
-                .child(label("Last result"))
+                .child(label(t!("agent-view-ssh-last-result")))
                 .child(caption(verdict).text_color(tone)),
         )
         .child(code(&record.command))
@@ -783,7 +806,7 @@ fn last_result(record: &Record, ready: bool, controls: &Controls) -> Div {
                 .id("ssh-output")
                 .max_h(px(180.))
                 .overflow_y_scroll()
-                .child(literal(output.to_owned())),
+                .child(literal(output)),
         )
         .child(row().child(share))
         .child(caption(note))
@@ -833,7 +856,7 @@ impl ThreadView {
                     bar.justify_end()
                         .child(controls.button(
                             "ssh-open",
-                            "Connect SSH",
+                            t!("agent-view-ssh-open"),
                             ButtonKind::Ghost,
                             Some(Action::Open(thread.session_id().map(str::to_owned))),
                         ))
@@ -843,29 +866,48 @@ impl ThreadView {
             );
         };
         let (host, status, color) = match &sheet.phase {
-            Phase::Destination => ("Session SSH".into(), "Setup", theme::text_subtle()),
-            Phase::Probe(t) => (t.label(), "Reading host key", theme::text_subtle()),
-            Phase::Verify { pin, .. } => (pin.target.label(), "Verify key", theme::needs_you()),
-            Phase::Check(pin) => (pin.target.label(), "Checking login", theme::text_subtle()),
+            Phase::Destination => (
+                t!("agent-view-ssh-title").to_string(),
+                t!("agent-view-ssh-status-setup"),
+                theme::text_subtle(),
+            ),
+            Phase::Probe(target) => (
+                target.label(),
+                t!("agent-view-ssh-status-reading"),
+                theme::text_subtle(),
+            ),
+            Phase::Verify { pin, .. } => (
+                pin.target.label(),
+                t!("agent-view-ssh-status-verify"),
+                theme::needs_you(),
+            ),
+            Phase::Check(pin) => (
+                pin.target.label(),
+                t!("agent-view-ssh-status-checking"),
+                theme::text_subtle(),
+            ),
             Phase::Connected(conn) => {
                 let (status, color) = if conn.running.is_some() {
-                    ("Running", theme::text_subtle())
+                    (t!("agent-view-ssh-status-running"), theme::text_subtle())
                 } else if conn.displayed.is_some() {
-                    ("Needs review", theme::needs_you())
+                    (t!("agent-view-ssh-status-review"), theme::needs_you())
                 } else if let Some(last) = conn.recent.front().filter(|r| !r.shared) {
                     if last.ok {
-                        ("Result ready", theme::success().into())
+                        (t!("agent-view-ssh-status-ready"), theme::success().into())
                     } else {
-                        ("Command failed", theme::error().into())
+                        (t!("agent-view-ssh-status-failed"), theme::error().into())
                     }
                 } else {
-                    ("Connected", theme::success().into())
+                    (
+                        t!("agent-view-ssh-status-connected"),
+                        theme::success().into(),
+                    )
                 };
                 (conn.pin.target.label(), status, color)
             }
         };
         let (status, color) = if sheet.error.is_some() {
-            ("Needs attention", theme::needs_you())
+            (t!("agent-view-ssh-status-attention"), theme::needs_you())
         } else {
             (status, color)
         };
@@ -899,16 +941,20 @@ impl ThreadView {
             )
             .child(controls.button(
                 "ssh-visible",
-                if sheet.shown { "Hide SSH" } else { "Show SSH" },
+                if sheet.shown {
+                    t!("agent-view-ssh-hide")
+                } else {
+                    t!("agent-view-ssh-show")
+                },
                 ButtonKind::Ghost,
                 Some(Action::Toggle),
             ))
             .child(controls.button(
                 "ssh-end",
                 if matches!(sheet.phase, Phase::Connected(_)) {
-                    "Disconnect"
+                    t!("agent-view-ssh-disconnect")
                 } else {
-                    "Cancel setup"
+                    t!("agent-view-ssh-cancel")
                 },
                 ButtonKind::Outline,
                 Some(Action::Disconnect),
@@ -926,15 +972,23 @@ impl ThreadView {
         let mut body = match &sheet.phase {
             Phase::Destination => destination(body, sheet, &controls, cx),
             Phase::Probe(_) => body
-                .child(heading(STEP_HOST, "Reading host key", PROBE_DETAIL))
+                .child(heading(
+                    step_host(),
+                    t!("agent-view-ssh-status-reading"),
+                    t!("agent-view-ssh-probe-detail"),
+                ))
                 .child(code(&host)),
             Phase::Verify { pin, matched } => verify(body, pin, *matched, &controls),
             Phase::Check(pin) => body
-                .child(heading(STEP_LOGIN, "Checking the pinned key", CHECK_DETAIL))
+                .child(heading(
+                    step_login(),
+                    t!("agent-view-ssh-check-title"),
+                    t!("agent-view-ssh-check-detail"),
+                ))
                 .child(
                     card()
                         .child(literal(host))
-                        .child(caption(FINGERPRINT))
+                        .child(caption(fingerprint_label()))
                         .child(code(&pin.key.fingerprint)),
                 ),
             Phase::Connected(conn) => {
@@ -945,7 +999,7 @@ impl ThreadView {
             body = body.child(
                 card()
                     .border_color(theme::needs_you())
-                    .child(label("SSH notice"))
+                    .child(label(t!("agent-view-ssh-notice")))
                     .child(caption(error.clone())),
             );
         }

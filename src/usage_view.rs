@@ -2899,7 +2899,7 @@ impl UsageView {
                             .text_size(px(ui::TEXT_XS))
                             .line_height(px(15.))
                             .text_color(theme::text_subtle())
-                            .child(crate::agent::cli_login::USAGE_NOTE),
+                            .child(crate::agent::cli_login::usage_note()),
                     ),
             )
             .child(

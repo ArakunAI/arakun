@@ -13,7 +13,7 @@ impl ThreadView {
             return;
         };
         let (surface, range) = (sel.surface, sel.range());
-        let input = cx.new(|cx| TextInput::new("Add a note (optional), Enter adds it", cx));
+        let input = cx.new(|cx| TextInput::new(t!("agent-view-note-box-placeholder"), cx));
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -60,7 +60,7 @@ impl ThreadView {
         self.selection
             .as_ref()
             .filter(|s| !s.dragging && !s.range().is_empty())?;
-        let button = |id: &'static str, icon_name: &'static str, label: &'static str| {
+        let button = |id: &'static str, icon_name: &'static str, label: SharedString| {
             div()
                 .id(id)
                 .flex()
@@ -99,20 +99,33 @@ impl ThreadView {
                             .map(|d| {
                                 if !self.copy_asks {
                                     return d
-                                        .child(button("sel-copy", "copy01", "Copy").on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.copy_selection(cx);
-                                                if !this.copy_asks {
-                                                    this.clear_selection();
-                                                }
-                                                cx.notify();
-                                            }),
-                                        ))
                                         .child(
-                                            button("sel-note", "comment-add01", "Add to message")
-                                                .on_click(cx.listener(|this, _, window, cx| {
+                                            button(
+                                                "sel-copy",
+                                                "copy01",
+                                                t!("agent-view-note-box-copy"),
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| {
+                                                    this.copy_selection(cx);
+                                                    if !this.copy_asks {
+                                                        this.clear_selection();
+                                                    }
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                        )
+                                        .child(
+                                            button(
+                                                "sel-note",
+                                                "comment-add01",
+                                                t!("agent-view-note-box-add"),
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, window, cx| {
                                                     this.start_note(window, cx)
-                                                })),
+                                                }),
+                                            ),
                                         );
                                 }
                                 let copy = |plain: bool| {
@@ -133,15 +146,23 @@ impl ThreadView {
                                         .text_size(px(crate::ui::TEXT_SM))
                                         .text_color(theme::text_muted())
                                         .child(icon("shield-alert", 13.).text_color(amber()))
-                                        .child("Copy the secret too?"),
+                                        .child(t!("agent-view-note-box-copy-secret-question")),
                                 )
                                 .child(
-                                    button("sel-copy-shown", "copy01", "Copy as shown")
-                                        .on_click(copy(false)),
+                                    button(
+                                        "sel-copy-shown",
+                                        "copy01",
+                                        t!("agent-view-note-box-copy-shown"),
+                                    )
+                                    .on_click(copy(false)),
                                 )
                                 .child(
-                                    button("sel-copy-secret", "view", "Copy with secret")
-                                        .on_click(copy(true)),
+                                    button(
+                                        "sel-copy-secret",
+                                        "view",
+                                        t!("agent-view-note-box-copy-secret"),
+                                    )
+                                    .on_click(copy(true)),
                                 )
                             })
                             .map(|d| {
@@ -228,7 +249,7 @@ impl ThreadView {
                                             .flex_1()
                                             .text_size(px(crate::ui::TEXT_XS))
                                             .text_color(theme::text_faint())
-                                            .child("Sent with your next message · Esc cancels"),
+                                            .child(t!("agent-view-note-box-hint")),
                                     )
                                     .child(
                                         div()

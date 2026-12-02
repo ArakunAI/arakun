@@ -132,6 +132,1626 @@
   "@app-menu-send-feedback": {
     "description": "Menu bar › Help: opens the feedback form."
   },
+  "agent-saved-secret-name-empty": "Give it a name.",
+  "@agent-saved-secret-name-empty": {
+    "description": "Settings › Project secrets and the secret card's Save for project: an error when the secret's name is empty."
+  },
+  "agent-saved-secret-name-too-long": "A name has at most {max} characters.",
+  "@agent-saved-secret-name-too-long": {
+    "description": "Settings › Project secrets and the secret card's Save for project: an error when the secret's name is too long. {max} is the most characters a name may have."
+  },
+  "agent-saved-secret-name-one-line": "A name is one line of text.",
+  "@agent-saved-secret-name-one-line": {
+    "description": "Settings › Project secrets and the secret card's Save for project: an error when the secret's name has a line break or another control character."
+  },
+  "agent-saved-secret-name-taken": "This project has a secret named \"{name}\" already.",
+  "@agent-saved-secret-name-taken": {
+    "description": "Settings › Project secrets and the secret card's Save for project: an error when another saved secret has this name. {name} is the name typed."
+  },
+  "agent-saved-secret-no-random": "the system gave no random bytes",
+  "@agent-saved-secret-no-random": {
+    "description": "Secret card: why saving a secret for the project failed, after \"Could not save it for the project: \". Rare: the system could not make a random id."
+  },
+  "agent-saved-secret-value-empty": "The value is empty.",
+  "@agent-saved-secret-value-empty": {
+    "description": "Settings › Project secrets: an error when a new value for a saved secret is empty."
+  },
+  "agent-saved-secret-env-invalid": "A variable name is letters, digits and _, and starts with a letter.",
+  "@agent-saved-secret-env-invalid": {
+    "description": "Settings › Project secrets: an error when the environment variable name for a saved secret is not valid. Keep _ as it is: it is a character the name may have."
+  },
+  "agent-secret-card-stopped-waiting": "The agent stopped waiting for this.",
+  "@agent-secret-card-stopped-waiting": {
+    "description": "Chat › secret card: an error when the user answers a secret request the agent no longer waits on."
+  },
+  "agent-secret-card-fill-every-field": "Fill in every field.",
+  "@agent-secret-card-fill-every-field": {
+    "description": "Chat › secret card: an error when the user saves with a field left empty."
+  },
+  "agent-secret-card-save-failed": "Could not save it for the project: {error}",
+  "@agent-secret-card-save-failed": {
+    "description": "Chat › secret card: an error when Save for project fails. {error} says why."
+  },
+  "agent-secret-not-private": "This connection is not encrypted, so the secret can't be sent over it. Decline, or answer from a device that reaches the computer through your account or Tailscale.",
+  "@agent-secret-not-private": {
+    "description": "Chat › secret card, in a session on another computer: why the card only offers Decline, and the error when values would go over an unencrypted connection."
+  },
+  "agent-secret-file-notice": "The agent's commands can read this. Arakun puts it in a file only you can read, and deletes the file after 24 hours.",
+  "@agent-secret-file-notice": {
+    "description": "Chat › secret card: a notice on a request that delivers the secret as a file, above the inputs."
+  },
+  "agent-secret-no-random": "the system gave no random bytes",
+  "@agent-secret-no-random": {
+    "description": "Chat › secret card: why saving a secret failed. Rare: the system could not make a random handle or file name."
+  },
+  "agent-secret-keep-failed": "Could not keep it: {error}",
+  "@agent-secret-keep-failed": {
+    "description": "Chat › secret card: an error when the secret could not be put in the system keyring. {error} says why."
+  },
+  "agent-secret-file-write-failed": "Could not write the file: {error}",
+  "@agent-secret-file-write-failed": {
+    "description": "Chat › secret card: an error when the private file for a secret could not be written. {error} is the system's reason."
+  },
+  "agent-secret-reads-allow-session": "Allow secret files this session",
+  "@agent-secret-reads-allow-session": {
+    "description": "Chat › permission card for a file that holds secrets: the button that lets the agent read such files for the rest of the session."
+  },
+  "agent-secret-reads-why": "{file} looks like it holds secrets. What the agent reads goes to its model, and shows in this session and on your phone.",
+  "@agent-secret-reads-why": {
+    "description": "Chat › permission card for a file that holds secrets: the text under the question. {file} is the file's path."
+  },
+  "agent-session-ssh-use-user-host": "Use user@host",
+  "@agent-session-ssh-use-user-host": {
+    "description": "Chat › SSH panel: an error when the destination has no @. Keep user@host: it is the form to type."
+  },
+  "agent-session-ssh-bad-user": "Use a literal SSH user name",
+  "@agent-session-ssh-bad-user": {
+    "description": "Chat › SSH panel: an error when the user name before @ is not a plain name."
+  },
+  "agent-session-ssh-bad-host": "Use one literal host name or IP address",
+  "@agent-session-ssh-bad-host": {
+    "description": "Chat › SSH panel: an error when the host after @ is not one plain host name or IP address."
+  },
+  "agent-session-ssh-bad-port": "Use a port from 1 to 65535",
+  "@agent-session-ssh-bad-port": {
+    "description": "Chat › SSH panel: an error when the port is not a number from 1 to 65535."
+  },
+  "agent-session-ssh-bad-command": "Use one nonempty line of printable ASCII, up to 4096 characters",
+  "@agent-session-ssh-bad-command": {
+    "description": "Chat › SSH panel: an error when the command to run is empty, has more than one line, other than plain ASCII characters or is too long."
+  },
+  "agent-session-ssh-key-lookup-failed": "SSH host key lookup failed: {error}",
+  "@agent-session-ssh-key-lookup-failed": {
+    "description": "Chat › SSH panel: an error when reading the host's key failed. {error} is what ssh-keyscan printed."
+  },
+  "agent-session-ssh-login-failed": "SSH login check failed: {error}",
+  "@agent-session-ssh-login-failed": {
+    "description": "Chat › SSH panel: an error when the test login to the host failed. {error} is what ssh printed."
+  },
+  "agent-session-ssh-bad-host-key": "Expected one ED25519 host key for the selected host and port",
+  "@agent-session-ssh-bad-host-key": {
+    "description": "Chat › SSH panel: an error when the host did not give exactly one ED25519 key. Keep ED25519: it is the key type."
+  },
+  "agent-session-ssh-key-other-target": "The confirmed SSH key belongs to a different target",
+  "@agent-session-ssh-key-other-target": {
+    "description": "Chat › SSH panel: an error when the key the user confirmed was for another user, host or port."
+  },
+  "agent-session-ssh-pin-create-failed": "Couldn't create SSH pin: {error}",
+  "@agent-session-ssh-pin-create-failed": {
+    "description": "Chat › SSH panel: an error when the file that pins the host's key could not be made. {error} is the system's reason."
+  },
+  "agent-session-ssh-pin-write-failed": "Couldn't write SSH pin: {error}",
+  "@agent-session-ssh-pin-write-failed": {
+    "description": "Chat › SSH panel: an error when the file that pins the host's key could not be written. {error} is the system's reason."
+  },
+  "agent-session-ssh-status-255": "SSH, or the remote command, exited with status 255. Connect again to check the host key. Output: {output}",
+  "@agent-session-ssh-status-255": {
+    "description": "Chat › SSH panel: an error when ssh exited with 255, which can mean a changed host key, a failed login or the command's own exit code. {output} is what was printed."
+  },
+  "agent-session-ssh-interrupted": "SSH was interrupted",
+  "@agent-session-ssh-interrupted": {
+    "description": "Chat › SSH panel: an error when ssh was stopped by a signal."
+  },
+  "agent-session-ssh-disconnected": "SSH session disconnected",
+  "@agent-session-ssh-disconnected": {
+    "description": "Chat › SSH panel: an error when the user disconnected while a command ran."
+  },
+  "agent-session-ssh-start-failed": "Couldn't start {program}: {error}",
+  "@agent-session-ssh-start-failed": {
+    "description": "Chat › SSH panel: an error when ssh or ssh-keyscan could not start. {program} is its path, {error} the system's reason."
+  },
+  "agent-session-ssh-output-limit": "SSH output limit exceeded; disconnected",
+  "@agent-session-ssh-output-limit": {
+    "description": "Chat › SSH panel: an error when a command printed more than Arakun reads, so it was stopped."
+  },
+  "agent-session-ssh-read-failed": "Couldn't read SSH output: {error}",
+  "@agent-session-ssh-read-failed": {
+    "description": "Chat › SSH panel: an error when reading what ssh printed failed. {error} is the system's reason."
+  },
+  "agent-session-ssh-watch-failed": "Couldn't watch SSH output: {error}",
+  "@agent-session-ssh-watch-failed": {
+    "description": "Chat › SSH panel: an error when Arakun could not set up reading what ssh prints. {error} is the system's reason."
+  },
+  "agent-session-ssh-timed-out": "SSH timed out; disconnected",
+  "@agent-session-ssh-timed-out": {
+    "description": "Chat › SSH panel: an error when a command ran too long and was stopped."
+  },
+  "agent-session-ssh-wait-failed": "Couldn't wait for SSH: {error}",
+  "@agent-session-ssh-wait-failed": {
+    "description": "Chat › SSH panel: an error when Arakun could not wait for ssh to end. {error} is the system's reason."
+  },
+  "agent-thread-limit-five-hour": "5h limit",
+  "@agent-thread-limit-five-hour": {
+    "description": "Chat footer › plan limit: the name of Claude's five-hour usage limit. Shown as {name} in the agent-thread-limit messages."
+  },
+  "agent-thread-limit-weekly": "weekly limit",
+  "@agent-thread-limit-weekly": {
+    "description": "Chat footer › plan limit: the name of Claude's weekly usage limit. Shown as {name} in the agent-thread-limit messages."
+  },
+  "agent-thread-limit-opus-weekly": "Opus weekly limit",
+  "@agent-thread-limit-opus-weekly": {
+    "description": "Chat footer › plan limit: the name of Claude's weekly limit for the Opus model. Opus is a model name; keep it."
+  },
+  "agent-thread-limit-sonnet-weekly": "Sonnet weekly limit",
+  "@agent-thread-limit-sonnet-weekly": {
+    "description": "Chat footer › plan limit: the name of Claude's weekly limit for the Sonnet model. Sonnet is a model name; keep it."
+  },
+  "agent-thread-limit-extra-usage": "extra usage",
+  "@agent-thread-limit-extra-usage": {
+    "description": "Chat footer › plan limit: the name of the paid usage past the plan's limits."
+  },
+  "agent-thread-limit-plan": "plan limit",
+  "@agent-thread-limit-plan": {
+    "description": "Chat footer › plan limit: the name of a usage limit the agent did not name."
+  },
+  "agent-thread-limit-reached-resets": "{name} reached · resets {time}",
+  "@agent-thread-limit-reached-resets": {
+    "description": "Chat footer: the plan's usage limit is used up. {name} is the limit's name, such as \"5h limit\"; {time} is the clock time it resets, such as 15:40."
+  },
+  "agent-thread-limit-reached": "{name} reached",
+  "@agent-thread-limit-reached": {
+    "description": "Chat footer: the plan's usage limit is used up. {name} is the limit's name, such as \"5h limit\"."
+  },
+  "agent-thread-limit-percent": "{name} {percent}%",
+  "@agent-thread-limit-percent": {
+    "description": "Chat footer: how much of a usage limit is used. {name} is the limit's name, such as \"5h limit\"; {percent} is a whole number."
+  },
+  "agent-thread-limit-near": "{name} near",
+  "@agent-thread-limit-near": {
+    "description": "Chat footer: a usage limit is almost used up. {name} is the limit's name, such as \"5h limit\"."
+  },
+  "agent-thread-continued-with": "Continued with {agent}",
+  "@agent-thread-continued-with": {
+    "description": "Chat › notice: a session's history was handed to another agent, which goes on from here. {agent} is that agent's name, such as Codex."
+  },
+  "agent-thread-closed-mid-turn": "Arakun closed while this turn was running. Send a message to pick it up.",
+  "@agent-thread-closed-mid-turn": {
+    "description": "Chat › notice: shown after reopening a session whose turn was cut off when the app closed."
+  },
+  "agent-thread-new-session": "New session",
+  "@agent-thread-new-session": {
+    "description": "Chat: the title of a session that has none yet, in its tab and header."
+  },
+  "agent-thread-connecting": "Connecting to {agent}…",
+  "@agent-thread-connecting": {
+    "description": "Chat: the status while the agent's process starts. {agent} is the agent's name, such as Claude."
+  },
+  "agent-thread-loading-session": "Loading the session…",
+  "@agent-thread-loading-session": {
+    "description": "Chat: the status while the agent loads a saved session's history."
+  },
+  "agent-thread-reopen-failed": "The agent could not reopen this session, so it starts fresh with no memory of the messages above.",
+  "@agent-thread-reopen-failed": {
+    "description": "Chat › notice: the agent could not load a saved session, so a new one started below the old messages."
+  },
+  "agent-thread-start-failed": "Starting the session failed",
+  "@agent-thread-start-failed": {
+    "description": "Chat › error: the start of an error message, followed by a colon and the agent's reason."
+  },
+  "agent-thread-not-signed-in": "{agent} is not signed in.",
+  "@agent-thread-not-signed-in": {
+    "description": "Chat › error: the agent needs a sign-in. {agent} is the agent's name, such as Claude. How to sign in follows it."
+  },
+  "agent-thread-not-signed-in-hint": "{agent} is not signed in. ({hint})",
+  "@agent-thread-not-signed-in-hint": {
+    "description": "Chat › error: the agent needs a sign-in. {agent} is the agent's name; {hint} is what the agent said about it, in its words. How to sign in follows it."
+  },
+  "agent-thread-no-images": "{agent} does not accept images, so only the text is sent.",
+  "@agent-thread-no-images": {
+    "description": "Chat › notice: a message with images went to an agent that cannot read them. {agent} is the agent's name."
+  },
+  "agent-thread-not-attached": "Not attached: {error}",
+  "@agent-thread-not-attached": {
+    "description": "Chat › notice: a file could not be attached to the message. {error} says why."
+  },
+  "agent-thread-turn-failed": "The turn failed",
+  "@agent-thread-turn-failed": {
+    "description": "Chat › error: the start of an error message when the agent's turn failed, followed by a colon and the reason."
+  },
+  "agent-thread-refused": "The agent declined to continue.",
+  "@agent-thread-refused": {
+    "description": "Chat › error: the model refused to go on with the turn."
+  },
+  "agent-thread-token-limit": "Stopped: the reply hit the token limit.",
+  "@agent-thread-token-limit": {
+    "description": "Chat › error: the agent's reply was cut off at the most tokens it may write."
+  },
+  "agent-thread-too-many-requests": "Stopped: too many model requests in one turn.",
+  "@agent-thread-too-many-requests": {
+    "description": "Chat › error: the agent stopped because one turn asked the model too many times."
+  },
+  "agent-thread-stopped-responding": "{agent} stopped responding.",
+  "@agent-thread-stopped-responding": {
+    "description": "Chat › error: the agent's process went away during a turn. {agent} is the agent's name."
+  },
+  "agent-thread-run-a-tool": "Run a tool",
+  "@agent-thread-run-a-tool": {
+    "description": "Chat › permission card: the title when the agent asks to run a tool it did not name."
+  },
+  "agent-thread-connection-lost": "Connection lost",
+  "@agent-thread-connection-lost": {
+    "description": "Chat: the agent lost its connection to the model's service and retries. Shown as {what} in agent-thread-retrying."
+  },
+  "agent-thread-api-error": "API error",
+  "@agent-thread-api-error": {
+    "description": "Chat: the model's service answered with an error and the agent retries. Shown as {what} in agent-thread-retrying."
+  },
+  "agent-thread-retrying": "{what} · retrying ({attempt}/{of})…",
+  "@agent-thread-retrying": {
+    "description": "Chat: the status while the agent retries a request. {what} is \"Connection lost\" or \"API error\"; {attempt} is this try's number, {of} how many it makes at most."
+  },
+  "agent-thread-retrying-detail": "{what} · retrying ({attempt}/{of})… {detail}",
+  "@agent-thread-retrying-detail": {
+    "description": "Chat: the status while the agent retries a request. {what} is \"Connection lost\" or \"API error\"; {attempt} is this try's number, {of} how many it makes at most; {detail} is the agent's own words about it, in English."
+  },
+  "agent-thread-stage-nothing": "Nothing this session changed is left to stage.",
+  "@agent-thread-stage-nothing": {
+    "description": "Session › notice: after /stage, when every file the session changed is staged already."
+  },
+  "agent-thread-staged": "{count, plural, one {Staged # file this session changed: {files}} other {Staged # files this session changed: {files}}}",
+  "@agent-thread-staged": {
+    "description": "Session › notice: after /stage staged the files the session changed. {files} is their paths, separated by commas."
+  },
+  "agent-thread-stage-failed": "Staging failed: {error}",
+  "@agent-thread-stage-failed": {
+    "description": "Session › notice: /stage could not stage the files. {error} is git's reason, in English."
+  },
+  "agent-view-waiting-agents": "{count, plural, one {waiting on an agent} other {waiting on # agents}}",
+  "@agent-view-waiting-agents": {
+    "description": "Chat › working turn's header: after the agent's name and the time, while subagents it started still run."
+  },
+  "agent-view-waiting-timer": "waiting on a timer",
+  "@agent-view-waiting-timer": {
+    "description": "Chat › working turn's header: while the agent's command only sleeps."
+  },
+  "agent-view-waiting-command": "waiting on",
+  "@agent-view-waiting-command": {
+    "description": "Chat › working turn's header: while a command the agent ran is still running. The command follows it, in a code font."
+  },
+  "agent-view-waiting-commands": "{count, plural, one {waiting on # command} other {waiting on # commands}}",
+  "@agent-view-waiting-commands": {
+    "description": "Chat › working turn's header: while more than one command the agent ran is still running."
+  },
+  "agent-view-show-secret": "Show the secret",
+  "@agent-view-show-secret": {
+    "description": "Chat: the screen reader name and tooltip of a message part hidden because it holds a secret; a click shows it."
+  },
+  "agent-view-notice-more-places": "{count, plural, one {and # more} other {and # more}}",
+  "@agent-view-notice-more-places": {
+    "description": "Chat › notice: below a list of files and lines the notice points at, when more are left out."
+  },
+  "agent-view-type-answer": "Or type an answer…",
+  "@agent-view-type-answer": {
+    "description": "Chat › question card: the placeholder of the field for an answer of your own, under the agent's choices."
+  },
+  "agent-view-secret-reference-works": "It worked: Arakun can read it.",
+  "@agent-view-secret-reference-works": {
+    "description": "Chat › secret card: after a test read of a password manager reference worked."
+  },
+  "agent-view-worked": "Worked",
+  "@agent-view-worked": {
+    "description": "Chat: the fold above a finished turn's steps, when its time is unknown."
+  },
+  "agent-view-worked-for": "Worked for {time}",
+  "@agent-view-worked-for": {
+    "description": "Chat: the fold above a finished turn's steps. {time} is how long it took, such as 1m 20s."
+  },
+  "agent-view-image-not-found": "Image not found",
+  "@agent-view-image-not-found": {
+    "description": "Chat: in place of an image in a message whose file is gone."
+  },
+  "agent-view-pasted-text": "Pasted text",
+  "@agent-view-pasted-text": {
+    "description": "Chat › your message: the label of a long text you pasted, shown as a block."
+  },
+  "agent-view-pasted-copied": "copied",
+  "@agent-view-pasted-copied": {
+    "description": "Chat › your message › pasted text: shown for a moment after a click copied it."
+  },
+  "agent-view-pasted-lines": "{count, plural, one {# line} other {# lines}}",
+  "@agent-view-pasted-lines": {
+    "description": "Chat › your message › pasted text: how long it is, beside its label."
+  },
+  "agent-view-show-less": "Show less",
+  "@agent-view-show-less": {
+    "description": "Chat › your message: folds a long message back up."
+  },
+  "agent-view-show-more": "Show more",
+  "@agent-view-show-more": {
+    "description": "Chat › your message: unfolds a long message to show all of it."
+  },
+  "agent-view-stopping": "Stopping…",
+  "@agent-view-stopping": {
+    "description": "Chat › working turn's header: after Stop, while the agent winds down."
+  },
+  "agent-view-waiting-answer": "Waiting for your answer",
+  "@agent-view-waiting-answer": {
+    "description": "Chat › working turn's header: the agent asked a question and waits."
+  },
+  "agent-view-waiting-approval": "Waiting for your approval",
+  "@agent-view-waiting-approval": {
+    "description": "Chat › working turn's header: the agent asked to run something and waits for Allow or Deny."
+  },
+  "agent-view-working": "Working…",
+  "@agent-view-working": {
+    "description": "Chat › working turn's header: in the first second of a turn."
+  },
+  "agent-view-working-for": "Working for {time}",
+  "@agent-view-working-for": {
+    "description": "Chat › working turn's header: how long the turn has run. {time} is such as 1m 20s."
+  },
+  "agent-view-work-edited": "{count, plural, one {Edited a file} other {Edited # files}}",
+  "@agent-view-work-edited": {
+    "description": "Chat › a finished turn's fold: part of the summary of what the agent did, joined to the other parts with ·."
+  },
+  "agent-view-work-read": "{count, plural, one {Read a file} other {Read # files}}",
+  "@agent-view-work-read": {
+    "description": "Chat › a finished turn's fold: part of the summary of what the agent did, joined to the other parts with ·."
+  },
+  "agent-view-work-explored": "Explored the project",
+  "@agent-view-work-explored": {
+    "description": "Chat › a finished turn's fold: part of the summary, when the agent read and searched files."
+  },
+  "agent-view-work-ran-commands": "{count, plural, one {Ran a command} other {Ran # commands}}",
+  "@agent-view-work-ran-commands": {
+    "description": "Chat › a finished turn's fold: part of the summary of what the agent did, joined to the other parts with ·."
+  },
+  "agent-view-work-ran-agents": "{count, plural, one {Ran an agent} other {Ran # agents}}",
+  "@agent-view-work-ran-agents": {
+    "description": "Chat › a finished turn's fold: part of the summary, for the subagents the agent started."
+  },
+  "agent-view-work-used-tools": "{count, plural, one {Used a tool} other {Used # tools}}",
+  "@agent-view-work-used-tools": {
+    "description": "Chat › a finished turn's fold: part of the summary, for tools that are not edits, reads or commands."
+  },
+  "agent-view-work-plan": "Updated the plan",
+  "@agent-view-work-plan": {
+    "description": "Chat › a finished turn's fold: part of the summary, when the agent changed its plan."
+  },
+  "agent-view-work-thought": "Thought",
+  "@agent-view-work-thought": {
+    "description": "Chat › a finished turn's fold: the summary when the agent only thought and used no tools."
+  },
+  "agent-view-compacted": "Session compacted",
+  "@agent-view-compacted": {
+    "description": "Chat: on a rule across the chat where the conversation was summarized. Details follow it, joined with ·."
+  },
+  "agent-view-compacted-messages": "{count, plural, one {# message summarized} other {# messages summarized}}",
+  "@agent-view-compacted-messages": {
+    "description": "Chat › compaction rule: how many messages the summary replaced."
+  },
+  "agent-view-compacted-context-change": "context {before}% → {after}%",
+  "@agent-view-compacted-context-change": {
+    "description": "Chat › compaction rule: how full the agent's context was before and after the summary, in percent."
+  },
+  "agent-view-compacted-context-was": "context was {before}%",
+  "@agent-view-compacted-context-was": {
+    "description": "Chat › compaction rule: how full the agent's context was before the summary, in percent."
+  },
+  "agent-view-compacted-context-now": "context now {after}%",
+  "@agent-view-compacted-context-now": {
+    "description": "Chat › compaction rule: how full the agent's context is after the summary, in percent."
+  },
+  "agent-view-cards-rewind-checking": "Checking which files changed since…",
+  "@agent-view-cards-rewind-checking": {
+    "description": "Chat › rewind card: while Arakun works out which files the agent changed after the message you rewind to. Shown as {summary} in agent-view-cards-rewind-body."
+  },
+  "agent-view-cards-rewind-no-files": "No files changed since; only the messages go back.",
+  "@agent-view-cards-rewind-no-files": {
+    "description": "Chat › rewind card: no file changed after the message you rewind to. Shown as {summary} in agent-view-cards-rewind-body."
+  },
+  "agent-view-cards-rewind-files": "Files the agent changed since go back to how they were:",
+  "@agent-view-cards-rewind-files": {
+    "description": "Chat › rewind card: above the list of files a rewind restores or deletes. Shown as {summary} in agent-view-cards-rewind-body."
+  },
+  "agent-view-cards-rewind-title": "Rewind to before this message?",
+  "@agent-view-cards-rewind-title": {
+    "description": "Chat › rewind card: the title of the card that confirms going back to before one of your messages."
+  },
+  "agent-view-cards-rewind-body": "{summary} The rewind opens as a new session with the message back in the composer; this one stays as it is.",
+  "@agent-view-cards-rewind-body": {
+    "description": "Chat › rewind card: what a rewind does. {summary} is one sentence about the files, such as \"No files changed since; only the messages go back.\""
+  },
+  "agent-view-cards-rewind-more": "{count, plural, one {…and # more} other {…and # more}}",
+  "@agent-view-cards-rewind-more": {
+    "description": "Chat › rewind card: below the list of files, when more files are left out."
+  },
+  "agent-view-cards-rewind-no-snapshot": "Can't be restored (no snapshot): {files}",
+  "@agent-view-cards-rewind-no-snapshot": {
+    "description": "Chat › rewind card: files a rewind cannot put back, because Arakun kept no copy. {files} is their paths, separated by commas."
+  },
+  "agent-view-cards-permission-keys": "Enter allow · Esc deny",
+  "@agent-view-cards-permission-keys": {
+    "description": "Chat › permission card: the keys that answer the agent's request, while the card has the keyboard. Keep Enter and Esc."
+  },
+  "agent-view-cards-click-for-keyboard": "Click here to use the keyboard",
+  "@agent-view-cards-click-for-keyboard": {
+    "description": "Chat › permission and plan cards: in place of the key hints while the card does not have the keyboard."
+  },
+  "agent-view-cards-plan-ready": "Ready to implement this plan?",
+  "@agent-view-cards-plan-ready": {
+    "description": "Chat › plan card: the title when the agent's finished plan has none, above Approve and Keep planning."
+  },
+  "agent-view-cards-plan-keys": "Enter approve · Esc keep planning",
+  "@agent-view-cards-plan-keys": {
+    "description": "Chat › plan card: the keys that answer, while the card has the keyboard. Keep Enter and Esc."
+  },
+  "agent-view-cards-question-pick-any": "Pick any",
+  "@agent-view-cards-question-pick-any": {
+    "description": "Chat › question card: beside a question that takes more than one choice."
+  },
+  "agent-view-cards-question-enter-sends": "Enter in a field sends the answers",
+  "@agent-view-cards-question-enter-sends": {
+    "description": "Chat › question card: a hint at the bottom of the card. Keep Enter."
+  },
+  "agent-view-cards-secret-private": "Stays out of the transcript",
+  "@agent-view-cards-secret-private": {
+    "description": "Chat › secret card: beside the card's title; what you type is not written in the chat."
+  },
+  "agent-view-cards-secret-value": "Value",
+  "@agent-view-cards-secret-value": {
+    "description": "Chat › secret card: the choice to type the secret itself, beside Password manager."
+  },
+  "agent-view-cards-secret-manager": "Password manager",
+  "@agent-view-cards-secret-manager": {
+    "description": "Chat › secret card: the choice to give a password manager reference instead of the secret."
+  },
+  "agent-view-cards-secret-manager-hint": "A 1Password reference, such as op://vault/item/field",
+  "@agent-view-cards-secret-manager-hint": {
+    "description": "Chat › secret card: beside the Password manager choice. Keep 1Password and the op:// example as they are."
+  },
+  "agent-view-cards-secret-keep": "Save for this project",
+  "@agent-view-cards-secret-keep": {
+    "description": "Chat › secret card: the switch that saves the secret so the project's agents can ask for it again."
+  },
+  "agent-view-cards-secret-name": "Name, for agents to ask for it again",
+  "@agent-view-cards-secret-name": {
+    "description": "Chat › secret card: the label above the name a saved secret gets."
+  },
+  "agent-view-cards-secret-reading": "Reading from the password manager…",
+  "@agent-view-cards-secret-reading": {
+    "description": "Chat › secret card: while Arakun reads the references from the password manager."
+  },
+  "agent-view-cards-secret-keeps-reference": "The project keeps the reference, never the value",
+  "@agent-view-cards-secret-keeps-reference": {
+    "description": "Chat › secret card: beside the buttons, when a password manager reference is saved for the project."
+  },
+  "agent-view-cards-secret-handle": "The agent gets a handle, never the value",
+  "@agent-view-cards-secret-handle": {
+    "description": "Chat › secret card: beside the buttons; the agent gets a one-use stand-in for the secret, not the secret."
+  },
+  "agent-view-footer-sign-in-terminal": "Sign in in a terminal",
+  "@agent-view-footer-sign-in-terminal": {
+    "description": "Chat › error under a failed turn, and the sign-in card: opens a terminal where the agent's sign-in runs."
+  },
+  "agent-view-footer-tell-us": "Tell us what happened",
+  "@agent-view-footer-tell-us": {
+    "description": "Chat › error under a failed turn: opens a form to send a report about the failure."
+  },
+  "agent-view-footer-server-not-signed-in": "{agent} is not signed in on the computer this session runs on. Sign in there, then send your message again.",
+  "@agent-view-footer-server-not-signed-in": {
+    "description": "Chat › sign-in card: the agent of a session on another computer needs a sign-in. {agent} is the agent's name, such as Claude."
+  },
+  "agent-view-footer-adapter-needed": "{agent} needs its ACP adapter. Arakun can install it with npm:",
+  "@agent-view-footer-adapter-needed": {
+    "description": "Chat › install card: the agent needs a small program to talk to Arakun. {agent} is the agent's name. ACP and npm are names; keep them. The package, folder and command follow."
+  },
+  "agent-view-footer-install-package": "Package",
+  "@agent-view-footer-install-package": {
+    "description": "Chat › install card: the label of the npm package's name."
+  },
+  "agent-view-footer-install-folder": "Folder",
+  "@agent-view-footer-install-folder": {
+    "description": "Chat › install card: the label of the folder the package goes in."
+  },
+  "agent-view-footer-install-command": "Command",
+  "@agent-view-footer-install-command": {
+    "description": "Chat › install card: the label of the command that installs the package."
+  },
+  "agent-view-footer-adapter-yourself": "To install it yourself, run the command, then Retry. {variable} starts another adapter instead.",
+  "@agent-view-footer-adapter-yourself": {
+    "description": "Chat › install card: a hint below the command. {variable} is the name of an environment variable; Retry is the button beside it."
+  },
+  "agent-view-footer-install": "Install",
+  "@agent-view-footer-install": {
+    "description": "Chat › install card: the button that installs the agent's adapter with npm."
+  },
+  "agent-view-footer-copy-command": "Copy command",
+  "@agent-view-footer-copy-command": {
+    "description": "Chat › install card: copies the install command."
+  },
+  "agent-view-footer-retry": "Retry",
+  "@agent-view-footer-retry": {
+    "description": "Chat › install card: starts the agent again, after you installed the adapter yourself."
+  },
+  "agent-view-footer-background-subagents": "{count, plural, one {# subagent running in the background} other {# subagents running in the background}}",
+  "@agent-view-footer-background-subagents": {
+    "description": "Chat › above the composer: subagents still run after the turn ended."
+  },
+  "agent-view-footer-view": "View",
+  "@agent-view-footer-view": {
+    "description": "Chat › above the composer: opens the background subagents beside the chat."
+  },
+  "agent-view-footer-stop": "Stop",
+  "@agent-view-footer-stop": {
+    "description": "Chat › above the composer: stops the subagents running in the background."
+  },
+  "agent-view-footer-rethink": "Stop and rethink",
+  "@agent-view-footer-rethink": {
+    "description": "Chat › above the composer: when the agent seems stuck in a loop, stops it and asks it to try another way."
+  },
+  "agent-view-footer-keep-going": "Keep going",
+  "@agent-view-footer-keep-going": {
+    "description": "Chat › above the composer: when the agent seems stuck in a loop, lets it go on."
+  },
+  "agent-view-footer-check-offer": "No check here yet. Run “{command}” after turns that edit files?",
+  "@agent-view-footer-check-offer": {
+    "description": "Chat › above the composer: offers a check command for the project. {command} is the command, such as cargo check."
+  },
+  "agent-view-footer-check-use": "Use it",
+  "@agent-view-footer-check-use": {
+    "description": "Chat › check offer: runs the offered command after turns that edit files."
+  },
+  "agent-view-footer-check-edit": "Edit…",
+  "@agent-view-footer-check-edit": {
+    "description": "Chat › check offer: opens the setting to change the command first."
+  },
+  "agent-view-footer-check-never": "Don't ask",
+  "@agent-view-footer-check-never": {
+    "description": "Chat › check offer: stops offering a check for this project."
+  },
+  "agent-view-footer-watch-offer": "Watch {target}? New review comments and failed checks come back here to fix.",
+  "@agent-view-footer-watch-offer": {
+    "description": "Chat › above the composer: after the agent opened a pull request. {target} is the pull request, such as #12, or its link."
+  },
+  "agent-view-footer-watch": "Watch",
+  "@agent-view-footer-watch": {
+    "description": "Chat › watch offer: watches the pull request and sends its review comments and failed checks to the session."
+  },
+  "agent-view-footer-watch-not-now": "Not now",
+  "@agent-view-footer-watch-not-now": {
+    "description": "Chat › watch offer: closes the offer."
+  },
+  "agent-view-footer-queue-paused": "Queue paused because you interrupted",
+  "@agent-view-footer-queue-paused": {
+    "description": "Chat › above the composer: the queued messages wait because you stopped the turn."
+  },
+  "agent-view-footer-interrupt-send": "Interrupt and send now",
+  "@agent-view-footer-interrupt-send": {
+    "description": "Chat › queued message: the tooltip of the button that stops the turn and sends this message."
+  },
+  "agent-view-footer-send-now": "Send now",
+  "@agent-view-footer-send-now": {
+    "description": "Chat › queued message: the tooltip of the button that sends this message next."
+  },
+  "agent-view-diffs-more-lines": "{count, plural, one {… # more line} other {… # more lines}}",
+  "@agent-view-diffs-more-lines": {
+    "description": "Chat › an edit's diff: below a shortened diff, how many lines are left out."
+  },
+  "agent-view-find-bar-placeholder": "Find in session",
+  "@agent-view-find-bar-placeholder": {
+    "description": "Chat › find bar: the placeholder of the field that searches the session."
+  },
+  "agent-view-find-bar-none": "No results",
+  "@agent-view-find-bar-none": {
+    "description": "Chat › find bar: beside the field when the text is not in the session."
+  },
+  "agent-view-artifact-cards-new": "New artifact",
+  "@agent-view-artifact-cards-new": {
+    "description": "Chat › artifact card: the label above an artifact page the agent made in this turn."
+  },
+  "agent-view-artifact-cards-changed": "Changed artifact",
+  "@agent-view-artifact-cards-changed": {
+    "description": "Chat › artifact card: the label above an artifact page the agent changed in this turn."
+  },
+  "agent-view-artifact-cards-open": "Open artifact",
+  "@agent-view-artifact-cards-open": {
+    "description": "Chat › artifact card: the screen reader name of the button that opens the artifact in the Artifacts tab."
+  },
+  "agent-view-outline-name": "Session outline",
+  "@agent-view-outline-name": {
+    "description": "Chat: the screen reader name of the lane beside the chat that marks each message and jumps to it."
+  },
+  "agent-view-note-box-copy": "Copy",
+  "@agent-view-note-box-copy": {
+    "description": "Chat › selected text: the button that copies the selection."
+  },
+  "agent-view-note-box-add": "Add to message",
+  "@agent-view-note-box-add": {
+    "description": "Chat › selected text: quotes the selection, with a note, in your next message."
+  },
+  "agent-view-note-box-copy-secret-question": "Copy the secret too?",
+  "@agent-view-note-box-copy-secret-question": {
+    "description": "Chat › selected text: the selection holds a hidden secret; asks whether the copy has it."
+  },
+  "agent-view-note-box-copy-shown": "Copy as shown",
+  "@agent-view-note-box-copy-shown": {
+    "description": "Chat › selected text: copies the selection with the secret still hidden."
+  },
+  "agent-view-note-box-copy-secret": "Copy with secret",
+  "@agent-view-note-box-copy-secret": {
+    "description": "Chat › selected text: copies the selection with the secret in it."
+  },
+  "agent-view-note-box-placeholder": "Add a note (optional), Enter adds it",
+  "@agent-view-note-box-placeholder": {
+    "description": "Chat › selected text › Add to message: the placeholder of the note's field. Keep Enter."
+  },
+  "agent-view-note-box-hint": "Sent with your next message · Esc cancels",
+  "@agent-view-note-box-hint": {
+    "description": "Chat › selected text › Add to message: a hint below the note's field. Keep Esc."
+  },
+  "agent-view-tool-rows-running-agent": "Running agent",
+  "@agent-view-tool-rows-running-agent": {
+    "description": "Chat › tool row: the action of a subagent that still runs; its task follows."
+  },
+  "agent-view-tool-rows-agent": "Agent",
+  "@agent-view-tool-rows-agent": {
+    "description": "Chat › tool row: the action of a subagent that finished; its task follows."
+  },
+  "agent-view-tool-rows-read": "Read",
+  "@agent-view-tool-rows-read": {
+    "description": "Chat › tool row: the action of a call that read a file; the file follows. Past tense where the language tells it apart."
+  },
+  "agent-view-tool-rows-write": "Write",
+  "@agent-view-tool-rows-write": {
+    "description": "Chat › tool row: the action of a call that made a new file; the file follows."
+  },
+  "agent-view-tool-rows-edit": "Edit",
+  "@agent-view-tool-rows-edit": {
+    "description": "Chat › tool row: the action of a call that changed a file; the file follows."
+  },
+  "agent-view-tool-rows-delete": "Delete",
+  "@agent-view-tool-rows-delete": {
+    "description": "Chat › tool row: the action of a call that deleted a file; the file follows."
+  },
+  "agent-view-tool-rows-move": "Move",
+  "@agent-view-tool-rows-move": {
+    "description": "Chat › tool row: the action of a call that moved a file; what it moved follows."
+  },
+  "agent-view-tool-rows-search": "Search",
+  "@agent-view-tool-rows-search": {
+    "description": "Chat › tool row: the action of a call that searched the files; what it looked for follows."
+  },
+  "agent-view-tool-rows-run": "Run",
+  "@agent-view-tool-rows-run": {
+    "description": "Chat › permission card: the action when the agent asks to run a command; the command follows."
+  },
+  "agent-view-tool-rows-running": "Running",
+  "@agent-view-tool-rows-running": {
+    "description": "Chat › tool row: the action of a command that still runs; the command follows."
+  },
+  "agent-view-tool-rows-ran": "Ran",
+  "@agent-view-tool-rows-ran": {
+    "description": "Chat › tool row: the action of a command that finished; the command follows."
+  },
+  "agent-view-tool-rows-fetch": "Fetch",
+  "@agent-view-tool-rows-fetch": {
+    "description": "Chat › tool row: the action of a call that read a web page; its address follows."
+  },
+  "agent-view-tool-rows-think": "Think",
+  "@agent-view-tool-rows-think": {
+    "description": "Chat › tool row: the action of a call where the agent thinks; its title follows."
+  },
+  "agent-view-tool-rows-mode": "Mode",
+  "@agent-view-tool-rows-mode": {
+    "description": "Chat › tool row: the action of a call that changed the agent's mode; the mode follows."
+  },
+  "agent-view-tool-rows-tool": "Tool",
+  "@agent-view-tool-rows-tool": {
+    "description": "Chat › tool row: the name of a tool call that has no title."
+  },
+  "agent-view-tool-rows-done-waiting": "Done waiting",
+  "@agent-view-tool-rows-done-waiting": {
+    "description": "Chat › tool row: a command that sleeps has used up its time."
+  },
+  "agent-view-tool-rows-time-left": "{time} left",
+  "@agent-view-tool-rows-time-left": {
+    "description": "Chat › tool row: how long a command that sleeps still waits. {time} is such as 1m 20s."
+  },
+  "agent-view-tool-rows-open-image": "Open the image the tool returned",
+  "@agent-view-tool-rows-open-image": {
+    "description": "Chat › tool row: the screen reader name of the only image a tool call returned; a click opens it."
+  },
+  "agent-view-tool-rows-open-image-of": "Open image {index} of {count} the tool returned",
+  "@agent-view-tool-rows-open-image-of": {
+    "description": "Chat › tool row: the screen reader name of one of the images a tool call returned. {index} is its number, {count} how many there are."
+  },
+  "agent-view-tool-rows-secret-hidden": "Hidden: the output of {file}, which holds secrets.",
+  "@agent-view-tool-rows-secret-hidden": {
+    "description": "Chat › tool row: in place of what a call read from a file with secrets. {file} is the file's name."
+  },
+  "agent-view-tool-rows-show-secret": "Show secret",
+  "@agent-view-tool-rows-show-secret": {
+    "description": "Chat › tool row: the screen reader name of the button that shows the hidden output of a file with secrets."
+  },
+  "agent-view-tool-rows-show": "Show",
+  "@agent-view-tool-rows-show": {
+    "description": "Chat › tool row: the button that shows the hidden output of a file with secrets."
+  },
+  "agent-view-tool-rows-tool-call": "Tool call",
+  "@agent-view-tool-rows-tool-call": {
+    "description": "Chat › tool row: what a screen reader calls a tool call that does not open."
+  },
+  "agent-view-tool-rows-spoken-added": "{count, plural, one {# line added} other {# lines added}}",
+  "@agent-view-tool-rows-spoken-added": {
+    "description": "Chat › tool row: for screen readers, after the edit's action and file and a comma."
+  },
+  "agent-view-tool-rows-spoken-removed": "{count, plural, one {# line removed} other {# lines removed}}",
+  "@agent-view-tool-rows-spoken-removed": {
+    "description": "Chat › tool row: for screen readers, after the edit's action and file and a comma."
+  },
+  "agent-view-tool-rows-spoken-changed": "{added, plural, one {# line added} other {# lines added}}, {removed} removed",
+  "@agent-view-tool-rows-spoken-changed": {
+    "description": "Chat › tool row: for screen readers, after the edit's action and file and a comma. {removed} is how many lines it removed."
+  },
+  "agent-view-tool-rows-spoken-failed": "failed",
+  "@agent-view-tool-rows-spoken-failed": {
+    "description": "Chat › tool row: for screen readers, at the end of a tool call that failed, after a comma."
+  },
+  "agent-view-tool-rows-earlier-lines": "{count, plural, one {… # earlier line} other {… # earlier lines}}",
+  "@agent-view-tool-rows-earlier-lines": {
+    "description": "Chat › tool row › output: above the last lines of a long output, how many lines are left out."
+  },
+  "agent-view-tool-rows-exited": "Exited with code {code}",
+  "@agent-view-tool-rows-exited": {
+    "description": "Chat › tool row › output: a command failed. {code} is its exit code, a number."
+  },
+  "agent-view-tool-rows-failed": "Failed",
+  "@agent-view-tool-rows-failed": {
+    "description": "Chat › tool row › output: a command failed without an exit code."
+  },
+  "agent-view-tool-rows-more-lines": "{count, plural, one {… # more line} other {… # more lines}}",
+  "@agent-view-tool-rows-more-lines": {
+    "description": "Chat › tool row › output: below a shortened output, how many lines are left out."
+  },
+  "agent-seats-sign-in": "Sign-in",
+  "@agent-seats-sign-in": {
+    "description": "Usage › Claude seats: the name of the seat that is the claude.ai sign-in Claude Code already has. Also put into seat notices as {on}."
+  },
+  "agent-seats-borrowed": "Borrowed token",
+  "@agent-seats-borrowed": {
+    "description": "Usage › Claude seats: the name of the seat that is the token Arakun borrowed from Claude Code's environment. Also put into seat notices as {on}."
+  },
+  "agent-seats-called-sign-in": "the sign-in",
+  "@agent-seats-called-sign-in": {
+    "description": "Chat › seat notice: the claude.ai sign-in, named mid-sentence; goes into {seat} of other seat notices."
+  },
+  "agent-seats-called-borrowed": "the borrowed token",
+  "@agent-seats-called-borrowed": {
+    "description": "Chat › seat notice: the borrowed token seat, named mid-sentence; goes into {seat} of other seat notices."
+  },
+  "agent-seats-called-named": "seat {name}",
+  "@agent-seats-called-named": {
+    "description": "Chat › seat notice: a named seat, mid-sentence; goes into {seat} of other seat notices. {name} is the name the user gave it."
+  },
+  "agent-seats-off-settings-token": "Seats are off: ~/.claude/settings.json sets {var} in its env block, and Claude Code applies that over each session's own environment, so every session runs on that one token. Remove it there (save it with `arakun seat add` instead) to give each session its own seat.",
+  "@agent-seats-off-settings-token": {
+    "description": "Usage › Claude seats, and a chat notice: why seats can't work. {var} is the environment variable's name. Keep the path and the command as they are."
+  },
+  "agent-seats-off-access": "Seats are off: Claude Code runs on {label}, which wins over a seat's token.",
+  "@agent-seats-off-access": {
+    "description": "Usage › Claude seats, and a chat notice: why seats can't work. {label} is what Claude Code runs on, such as \"API key\" or \"Amazon Bedrock\"."
+  },
+  "agent-seats-sandboxed": "This session runs in the sandbox, which does not use seats, so it runs on Claude Code's default account instead of {seat}.",
+  "@agent-seats-sandboxed": {
+    "description": "Chat › notice: a session that was on a seat starts in the sandbox. {seat} is the seat, mid-sentence, such as \"seat work\"."
+  },
+  "agent-seats-blocked": "{why} This session runs on Claude Code's default account instead of {seat}.",
+  "@agent-seats-blocked": {
+    "description": "Chat › notice: a session that was on a seat starts while seats are off. {why} is the sentence that says why seats are off; {seat} is the seat, mid-sentence."
+  },
+  "agent-seats-unchecked": "{seat}'s token could not be checked before this session started ({error}), so a problem with it shows only once the session runs.",
+  "@agent-seats-unchecked": {
+    "description": "Chat › notice: a seat's token could not be checked when the session started. {seat} is the seat, with a capital first letter, such as \"Seat work\"; {error} is what went wrong."
+  },
+  "agent-seats-none-works": "No Claude seat can take this session: {seat} can't be used and no other seat works, so it starts as it would without seats.",
+  "@agent-seats-none-works": {
+    "description": "Chat › notice: no seat works for the session. {seat} is the seat it was on, mid-sentence."
+  },
+  "agent-seats-skipped": "{count, plural, one {Skipped seat {names}: the token was refused.} other {Skipped seats {names}: the token was refused.}} Run `arakun seat rm <name>` and add it again with a new token from `claude setup-token`.",
+  "@agent-seats-skipped": {
+    "description": "Chat › notice: seats whose token was refused were passed over. {names} is their names, joined with commas; {count} is how many. Keep the commands as they are."
+  },
+  "agent-seats-check-timeout": "{seconds, plural, one {no answer within # second} other {no answer within # seconds}}",
+  "@agent-seats-check-timeout": {
+    "description": "Chat › seat notice: why a seat's token could not be checked; goes into {error} of the \"could not be checked\" notice."
+  },
+  "agent-seats-token-changed": "The token of {seat} changed since this session last ran, so the session may be on another Claude account now. It goes on with the new token.",
+  "@agent-seats-token-changed": {
+    "description": "Chat › notice: the seat's token was replaced since the session last ran. {seat} is the seat, mid-sentence."
+  },
+  "agent-seats-refused": "Seat {seat}'s token was refused, so this session now runs on {on}. Run `arakun seat rm {seat}` and add it again with a new token from `claude setup-token`.",
+  "@agent-seats-refused": {
+    "description": "Chat › notice: the session's seat was refused and it moved. {seat} is the old seat's name; {on} is the seat it runs on now. Keep the commands as they are."
+  },
+  "agent-seats-gone": "Seat {seat} is gone, so this session now runs on {on}.",
+  "@agent-seats-gone": {
+    "description": "Chat › notice: the session's seat was removed and it moved. {seat} is the old seat's name; {on} is the seat it runs on now."
+  },
+  "agent-seats-crowded": "Every Claude seat is near its limit; this session runs on {on}, which has the most room.",
+  "@agent-seats-crowded": {
+    "description": "Chat › notice: every seat is near its usage limit. {on} is the seat the session runs on."
+  },
+  "agent-view-arakun-cmd-browse": "Browse",
+  "@agent-view-arakun-cmd-browse": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-open": "Open",
+  "@agent-view-arakun-cmd-open": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-start": "Start",
+  "@agent-view-arakun-cmd-start": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-read-logs": "Read logs",
+  "@agent-view-arakun-cmd-read-logs": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-check-the-project": "Check the project",
+  "@agent-view-arakun-cmd-check-the-project": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-fetch": "Fetch",
+  "@agent-view-arakun-cmd-fetch": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-crawl": "Crawl",
+  "@agent-view-arakun-cmd-crawl": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-rename-to": "Rename to",
+  "@agent-view-arakun-cmd-rename-to": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-notify": "Notify",
+  "@agent-view-arakun-cmd-notify": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-send-feedback": "Send feedback",
+  "@agent-view-arakun-cmd-send-feedback": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-search-memory": "Search memory",
+  "@agent-view-arakun-cmd-search-memory": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-remember": "Remember",
+  "@agent-view-arakun-cmd-remember": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-recall-memory": "Recall memory",
+  "@agent-view-arakun-cmd-recall-memory": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-forget-memory": "Forget memory",
+  "@agent-view-arakun-cmd-forget-memory": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-read-memory": "Read memory",
+  "@agent-view-arakun-cmd-read-memory": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-list-the-browser-tabs": "List the browser tabs",
+  "@agent-view-arakun-cmd-list-the-browser-tabs": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-screenshot-the-page": "Screenshot the page",
+  "@agent-view-arakun-cmd-screenshot-the-page": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-read-the-page-console": "Read the page console",
+  "@agent-view-arakun-cmd-read-the-page-console": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-read-the-page": "Read the page",
+  "@agent-view-arakun-cmd-read-the-page": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-open-page": "Open page",
+  "@agent-view-arakun-cmd-open-page": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-reload-the-page": "Reload the page",
+  "@agent-view-arakun-cmd-reload-the-page": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-click": "Click",
+  "@agent-view-arakun-cmd-click": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-type": "Type",
+  "@agent-view-arakun-cmd-type": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-press": "Press",
+  "@agent-view-arakun-cmd-press": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-run-in-the-page": "Run in the page",
+  "@agent-view-arakun-cmd-run-in-the-page": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-start-agent": "Start agent",
+  "@agent-view-arakun-cmd-start-agent": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-new-agent": "New agent",
+  "@agent-view-arakun-cmd-new-agent": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-run-agent": "Run agent",
+  "@agent-view-arakun-cmd-run-agent": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-wait-for-agent": "Wait for agent",
+  "@agent-view-arakun-cmd-wait-for-agent": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-read-agent-log": "Read agent log",
+  "@agent-view-arakun-cmd-read-agent-log": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-message-agent": "Message agent",
+  "@agent-view-arakun-cmd-message-agent": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-stop-agent": "Stop agent",
+  "@agent-view-arakun-cmd-stop-agent": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-list-agents": "List agents",
+  "@agent-view-arakun-cmd-list-agents": {
+    "description": "Chat › tool row: what an `arakun` command the agent ran does, before its target (a file, an address, an agent's title). Starts with a verb."
+  },
+  "agent-view-arakun-cmd-type-target": "{text} into {field}",
+  "@agent-view-arakun-cmd-type-target": {
+    "description": "Chat › tool row of `arakun page type`: what was typed where. {text} is the text, {field} the field's selector."
+  },
+  "agent-view-ssh-command-placeholder": "Enter a single-line command",
+  "@agent-view-ssh-command-placeholder": {
+    "description": "Chat › Session SSH: the placeholder of the field for a command to run on the host."
+  },
+  "agent-view-ssh-closed": "Connection closed: {error}",
+  "@agent-view-ssh-closed": {
+    "description": "Chat › Session SSH: a notice when running a command fails. {error} is what went wrong."
+  },
+  "agent-view-ssh-not-ready": "The agent is not ready. Nothing was shared.",
+  "@agent-view-ssh-not-ready": {
+    "description": "Chat › Session SSH: a notice when the host or a result can't be sent to the agent yet."
+  },
+  "agent-view-ssh-step-host": "SESSION SSH  ·  1 OF 3",
+  "@agent-view-ssh-step-host": {
+    "description": "Chat › Session SSH: the small step line above the first step's title. Capitals on purpose."
+  },
+  "agent-view-ssh-step-key": "SESSION SSH  ·  2 OF 3",
+  "@agent-view-ssh-step-key": {
+    "description": "Chat › Session SSH: the small step line above the second step's title. Capitals on purpose."
+  },
+  "agent-view-ssh-step-login": "SESSION SSH  ·  3 OF 3",
+  "@agent-view-ssh-step-login": {
+    "description": "Chat › Session SSH: the small step line above the third step's title. Capitals on purpose."
+  },
+  "agent-view-ssh-step-pinned": "SESSION SSH  ·  KEY PINNED",
+  "@agent-view-ssh-step-pinned": {
+    "description": "Chat › Session SSH: the small line above the title once the host's key is trusted. Capitals on purpose."
+  },
+  "agent-view-ssh-fingerprint": "ED25519 · SHA256 fingerprint",
+  "@agent-view-ssh-fingerprint": {
+    "description": "Chat › Session SSH: the label over the host key's fingerprint."
+  },
+  "agent-view-ssh-connect-title": "Connect a host",
+  "@agent-view-ssh-connect-title": {
+    "description": "Chat › Session SSH: the title of the first step, where you type the host."
+  },
+  "agent-view-ssh-destination-detail": "Use a literal user@host. The first step only reads its public host key.",
+  "@agent-view-ssh-destination-detail": {
+    "description": "Chat › Session SSH: the line under the first step's title."
+  },
+  "agent-view-ssh-destination-note": "Login uses an unlocked SSH agent, not a password. The host is attached only to this session.",
+  "@agent-view-ssh-destination-note": {
+    "description": "Chat › Session SSH: the note under the host fields."
+  },
+  "agent-view-ssh-destination": "Destination",
+  "@agent-view-ssh-destination": {
+    "description": "Chat › Session SSH: the label of the user@host field."
+  },
+  "agent-view-ssh-port": "Port",
+  "@agent-view-ssh-port": {
+    "description": "Chat › Session SSH: the label of the port field."
+  },
+  "agent-view-ssh-probe": "Probe host key",
+  "@agent-view-ssh-probe": {
+    "description": "Chat › Session SSH: the button that reads the host's public key."
+  },
+  "agent-view-ssh-fingerprint-verified": "Fingerprint verified",
+  "@agent-view-ssh-fingerprint-verified": {
+    "description": "Chat › Session SSH: the toggle once you said the fingerprint matches."
+  },
+  "agent-view-ssh-fingerprint-verify": "I verified the fingerprint",
+  "@agent-view-ssh-fingerprint-verify": {
+    "description": "Chat › Session SSH: the toggle you press after comparing the fingerprint."
+  },
+  "agent-view-ssh-trust": "Trust & connect",
+  "@agent-view-ssh-trust": {
+    "description": "Chat › Session SSH: the button that trusts the host key and logs in."
+  },
+  "agent-view-ssh-change-host": "Change host",
+  "@agent-view-ssh-change-host": {
+    "description": "Chat › Session SSH: the button that goes back to typing the host."
+  },
+  "agent-view-ssh-verify-title": "Verify the host",
+  "@agent-view-ssh-verify-title": {
+    "description": "Chat › Session SSH: the title of the second step, comparing the host key."
+  },
+  "agent-view-ssh-verify-detail": "Trust applies to this session only. Arakun will check the pinned key before running a command.",
+  "@agent-view-ssh-verify-detail": {
+    "description": "Chat › Session SSH: the line under the second step's title."
+  },
+  "agent-view-ssh-compare": "Compare the entire fingerprint with a trusted source outside this SSH connection, such as the host console or its administrator. If it differs, cancel setup.",
+  "@agent-view-ssh-compare": {
+    "description": "Chat › Session SSH: what to do with the fingerprint, under it."
+  },
+  "agent-view-ssh-told": "Agent informed",
+  "@agent-view-ssh-told": {
+    "description": "Chat › Session SSH: the button once the agent was told about the host."
+  },
+  "agent-view-ssh-tell": "Tell agent",
+  "@agent-view-ssh-tell": {
+    "description": "Chat › Session SSH: the button that tells the agent about the host."
+  },
+  "agent-view-ssh-connected-title": "Remote commands",
+  "@agent-view-ssh-connected-title": {
+    "description": "Chat › Session SSH: the title once connected."
+  },
+  "agent-view-ssh-connected-detail": "One approval per command. Each starts in a fresh shell, with a 10-minute limit and up to 64 KiB of output.",
+  "@agent-view-ssh-connected-detail": {
+    "description": "Chat › Session SSH: the line under the title once connected."
+  },
+  "agent-view-ssh-tell-caption": "Share the host name and how to propose a command.",
+  "@agent-view-ssh-tell-caption": {
+    "description": "Chat › Session SSH: next to the Tell agent button, what it sends."
+  },
+  "agent-view-ssh-proposal": "Agent proposal",
+  "@agent-view-ssh-proposal": {
+    "description": "Chat › Session SSH: the label over a command the agent proposed."
+  },
+  "agent-view-ssh-run-once": "Run once",
+  "@agent-view-ssh-run-once": {
+    "description": "Chat › Session SSH: the button that runs a command on the host once."
+  },
+  "agent-view-ssh-your-command": "Your command",
+  "@agent-view-ssh-your-command": {
+    "description": "Chat › Session SSH: the label of the field for your own command."
+  },
+  "agent-view-ssh-exact-command": "Exact command to run",
+  "@agent-view-ssh-exact-command": {
+    "description": "Chat › Session SSH: the label over the command as it will run."
+  },
+  "agent-view-ssh-running": "Running",
+  "@agent-view-ssh-running": {
+    "description": "Chat › Session SSH: the label over the command that runs now."
+  },
+  "agent-view-ssh-earlier": "Earlier commands",
+  "@agent-view-ssh-earlier": {
+    "description": "Chat › Session SSH: the label over the list of earlier commands."
+  },
+  "agent-view-ssh-no-output": "(no output)",
+  "@agent-view-ssh-no-output": {
+    "description": "Chat › Session SSH: shown for the output of a command that printed nothing."
+  },
+  "agent-view-ssh-succeeded": "Succeeded",
+  "@agent-view-ssh-succeeded": {
+    "description": "Chat › Session SSH: the last command's result, next to Last result."
+  },
+  "agent-view-ssh-failed": "Failed",
+  "@agent-view-ssh-failed": {
+    "description": "Chat › Session SSH: the last command's result, next to Last result."
+  },
+  "agent-view-ssh-shared": "Result shared",
+  "@agent-view-ssh-shared": {
+    "description": "Chat › Session SSH: the button once the last result was sent to the agent."
+  },
+  "agent-view-ssh-share": "Share result with this session",
+  "@agent-view-ssh-share": {
+    "description": "Chat › Session SSH: the button that sends the last result to the agent."
+  },
+  "agent-view-ssh-share-note": "Only the displayed command and its result are shared with the host name.",
+  "@agent-view-ssh-share-note": {
+    "description": "Chat › Session SSH: under the share button, what it sends."
+  },
+  "agent-view-ssh-share-wait": "Wait for the local agent to be idle before sharing.",
+  "@agent-view-ssh-share-wait": {
+    "description": "Chat › Session SSH: under the share button while the agent works."
+  },
+  "agent-view-ssh-last-result": "Last result",
+  "@agent-view-ssh-last-result": {
+    "description": "Chat › Session SSH: the label over the last command's result."
+  },
+  "agent-view-ssh-open": "Connect SSH",
+  "@agent-view-ssh-open": {
+    "description": "Chat: the button above the chat that opens Session SSH."
+  },
+  "agent-view-ssh-title": "Session SSH",
+  "@agent-view-ssh-title": {
+    "description": "Chat › Session SSH: the bar's name before a host is set."
+  },
+  "agent-view-ssh-status-setup": "Setup",
+  "@agent-view-ssh-status-setup": {
+    "description": "Chat › Session SSH: the bar's status while you type the host."
+  },
+  "agent-view-ssh-status-reading": "Reading host key",
+  "@agent-view-ssh-status-reading": {
+    "description": "Chat › Session SSH: the bar's status, and the step's title, while the host key is read."
+  },
+  "agent-view-ssh-status-verify": "Verify key",
+  "@agent-view-ssh-status-verify": {
+    "description": "Chat › Session SSH: the bar's status while you compare the fingerprint."
+  },
+  "agent-view-ssh-status-checking": "Checking login",
+  "@agent-view-ssh-status-checking": {
+    "description": "Chat › Session SSH: the bar's status while the login is tested."
+  },
+  "agent-view-ssh-status-running": "Running",
+  "@agent-view-ssh-status-running": {
+    "description": "Chat › Session SSH: the bar's status while a command runs."
+  },
+  "agent-view-ssh-status-review": "Needs review",
+  "@agent-view-ssh-status-review": {
+    "description": "Chat › Session SSH: the bar's status when the agent proposed a command."
+  },
+  "agent-view-ssh-status-ready": "Result ready",
+  "@agent-view-ssh-status-ready": {
+    "description": "Chat › Session SSH: the bar's status when a command finished and its result is not shared yet."
+  },
+  "agent-view-ssh-status-failed": "Command failed",
+  "@agent-view-ssh-status-failed": {
+    "description": "Chat › Session SSH: the bar's status when the last command failed."
+  },
+  "agent-view-ssh-status-connected": "Connected",
+  "@agent-view-ssh-status-connected": {
+    "description": "Chat › Session SSH: the bar's status once connected."
+  },
+  "agent-view-ssh-status-attention": "Needs attention",
+  "@agent-view-ssh-status-attention": {
+    "description": "Chat › Session SSH: the bar's status when there is a notice."
+  },
+  "agent-view-ssh-hide": "Hide SSH",
+  "@agent-view-ssh-hide": {
+    "description": "Chat › Session SSH: the bar's button that hides the panel."
+  },
+  "agent-view-ssh-show": "Show SSH",
+  "@agent-view-ssh-show": {
+    "description": "Chat › Session SSH: the bar's button that shows the panel."
+  },
+  "agent-view-ssh-disconnect": "Disconnect",
+  "@agent-view-ssh-disconnect": {
+    "description": "Chat › Session SSH: the bar's button that ends the connection."
+  },
+  "agent-view-ssh-cancel": "Cancel setup",
+  "@agent-view-ssh-cancel": {
+    "description": "Chat › Session SSH: the bar's button that stops the setup."
+  },
+  "agent-view-ssh-probe-detail": "Waiting for the host to return its ED25519 public key. You can hide this panel.",
+  "@agent-view-ssh-probe-detail": {
+    "description": "Chat › Session SSH: the line under the title while the host key is read."
+  },
+  "agent-view-ssh-check-title": "Checking the pinned key",
+  "@agent-view-ssh-check-title": {
+    "description": "Chat › Session SSH: the title of the third step, testing the login."
+  },
+  "agent-view-ssh-check-detail": "Testing noninteractive login with the key you verified.",
+  "@agent-view-ssh-check-detail": {
+    "description": "Chat › Session SSH: the line under the third step's title."
+  },
+  "agent-view-ssh-notice": "SSH notice",
+  "@agent-view-ssh-notice": {
+    "description": "Chat › Session SSH: the label over a notice, such as a failed connection."
+  },
+  "agent-acp-compacting": "Compacting the session…",
+  "@agent-acp-compacting": {
+    "description": "Session: the status line while Claude Code compacts the session."
+  },
+  "agent-acp-compact-failed": "Compacting failed: {why}",
+  "@agent-acp-compact-failed": {
+    "description": "Session › notice: compacting the session failed. {why} is the agent's error, in its own words."
+  },
+  "agent-acp-compact-no-reason": "the agent gave no reason",
+  "@agent-acp-compact-no-reason": {
+    "description": "Session › notice: the {why} of \"Compacting failed: {why}\" when the agent says nothing about the failure."
+  },
+  "agent-acp-cannot-fork": "{agent} cannot fork sessions.",
+  "@agent-acp-cannot-fork": {
+    "description": "Session › notice: the agent cannot copy a session. {agent} is the agent's name, such as Claude Code."
+  },
+  "agent-acp-fork-no-session": "Forking failed: the agent returned no session.",
+  "@agent-acp-fork-no-session": {
+    "description": "Session › notice: forking a session failed because the agent gave no new session back."
+  },
+  "agent-acp-fork-failed": "Forking failed: {why}",
+  "@agent-acp-fork-failed": {
+    "description": "Session › notice: forking a session failed. {why} is the agent's error, in its own words."
+  },
+  "agent-acp-rename-failed": "Renaming in {agent} failed: {why}",
+  "@agent-acp-rename-failed": {
+    "description": "Session › notice: renaming the session in the agent's own list failed. {agent} is the agent's name; {why} is its error."
+  },
+  "agent-acp-rewind-files-failed": "{count, plural, one {Rewind could not put back # file; check it by hand.} other {Rewind could not put back # files; check them by hand.}}",
+  "@agent-acp-rewind-files-failed": {
+    "description": "Session › notice: after a rewind, some files could not be put back as they were."
+  },
+  "agent-acp-rewind-fork-failed": "Rewind put the files back, but forking failed: {why}",
+  "@agent-acp-rewind-fork-failed": {
+    "description": "Session › notice: a rewind restored the files but could not fork the session. {why} is the agent's error."
+  },
+  "agent-anthropic-key-missing": "Claude models in this loop need an Anthropic API key (pay per use). Put it in {path} (one line, chmod 600) or set ARAKUN_ANTHROPIC_KEY.",
+  "@agent-anthropic-key-missing": {
+    "description": "Session › error: a Workers AI loop picked a Claude model and there is no Anthropic API key. {path} is the key file's path; keep chmod 600 and ARAKUN_ANTHROPIC_KEY as they are."
+  },
+  "agent-attach-untitled": "Untitled session",
+  "@agent-attach-untitled": {
+    "description": "Session: the title of a session whose first prompt is only secrets, or that has no title of its own."
+  },
+  "agent-attach-not-image": "{name} is not an image",
+  "@agent-attach-not-image": {
+    "description": "Composer › notice: a file attached as an image is not one. {name} is the file's name."
+  },
+  "agent-attach-image-not-smaller": "{name} is larger than 5 MB and could not be made smaller",
+  "@agent-attach-image-not-smaller": {
+    "description": "Composer › notice: an attached image is too large to send and a smaller copy could not be made. {name} is the file's name."
+  },
+  "agent-attach-image-too-large": "{name} is too large to make smaller than 5 MB",
+  "@agent-attach-image-too-large": {
+    "description": "Composer › notice: an attached image is too large for Arakun to even try a smaller copy. {name} is the file's name."
+  },
+  "agent-attach-image-over-limit": "{name} is larger than 5 MB",
+  "@agent-attach-image-over-limit": {
+    "description": "Composer › notice: an attached image is over the 5 MB an agent takes. {name} is the file's name."
+  },
+  "agent-attach-still-too-large": "still larger than 5 MB",
+  "@agent-attach-still-too-large": {
+    "description": "Composer › notice: why a smaller copy of an image failed; it follows the file's name."
+  },
+  "agent-attach-not-pdf": "{name} is not a PDF",
+  "@agent-attach-not-pdf": {
+    "description": "Composer › notice: a file attached as a PDF is not one. {name} is the file's name."
+  },
+  "agent-attach-file-over-limit": "{name} is larger than {mb} MB",
+  "@agent-attach-file-over-limit": {
+    "description": "Composer › notice: an attached file is over the size an agent takes. {name} is the file's name; {mb} is the limit in megabytes."
+  },
+  "agent-claude-auth-api-key": "API key",
+  "@agent-claude-auth-api-key": {
+    "description": "Agent settings › Claude Code: how Claude Code signs in, when it uses an API key."
+  },
+  "agent-claude-auth-endpoint": "Endpoint · {host}",
+  "@agent-claude-auth-endpoint": {
+    "description": "Agent settings › Claude Code: how Claude Code signs in, when it uses another endpoint (ANTHROPIC_BASE_URL). {host} is its host."
+  },
+  "agent-claude-auth-unrecognized": "unrecognized endpoint",
+  "@agent-claude-auth-unrecognized": {
+    "description": "Agent settings › Claude Code: the {host} of \"Endpoint · {host}\" when the endpoint's address can't be read."
+  },
+  "agent-claude-ext-scope-user": "Your user config (~/.claude.json): every project",
+  "@agent-claude-ext-scope-user": {
+    "description": "Extensions › MCP server details: the Where row, for a server in the user's own config. Keep ~/.claude.json as it is."
+  },
+  "agent-claude-ext-scope-local": "~/.claude.json, only in this folder and only for you",
+  "@agent-claude-ext-scope-local": {
+    "description": "Extensions › MCP server details: the Where row, for a server set up for this folder only. Keep ~/.claude.json as it is."
+  },
+  "agent-claude-ext-scope-project": "The folder's .mcp.json, shared through the repo",
+  "@agent-claude-ext-scope-project": {
+    "description": "Extensions › MCP server details: the Where row, for a server in the project's .mcp.json. Keep .mcp.json as it is."
+  },
+  "agent-claude-ext-scope-plugin": "Comes with an installed plugin",
+  "@agent-claude-ext-scope-plugin": {
+    "description": "Extensions › MCP server details: the Where row, for a server that a plugin brings."
+  },
+  "agent-claude-ext-scope-claude-ai": "A connector of your claude.ai account",
+  "@agent-claude-ext-scope-claude-ai": {
+    "description": "Extensions › MCP server details: the Where row, for a connector of the claude.ai account."
+  },
+  "agent-claude-ext-unreachable": "The server could not be reached{said}. Check the URL and your connection.",
+  "@agent-claude-ext-unreachable": {
+    "description": "Extensions › MCP server: why a server fails. {said} is empty or \": “<the server's message>”\"; keep it right after the words it follows."
+  },
+  "agent-claude-ext-token-rejected": "The server rejected the token Claude sends ({status}{said}). It expired, was revoked or belongs to another account.",
+  "@agent-claude-ext-token-rejected": {
+    "description": "Extensions › MCP server: why a server fails. {status} is the HTTP status (401 or 403); {said} is empty or \": “<the server's message>”\"."
+  },
+  "agent-claude-ext-needs-sign-in": "The server asks for a sign-in ({status}{said}).",
+  "@agent-claude-ext-needs-sign-in": {
+    "description": "Extensions › MCP server: why a server fails. {status} is the HTTP status (401 or 403); {said} is empty or \": “<the server's message>”\"."
+  },
+  "agent-claude-ext-not-found": "Nothing answers at this URL (404{said}). The address may have changed.",
+  "@agent-claude-ext-not-found": {
+    "description": "Extensions › MCP server: why a server fails. {said} is empty or \": “<the server's message>”\"."
+  },
+  "agent-claude-ext-server-trouble": "The server is having trouble ({status}{said}). Try again later.",
+  "@agent-claude-ext-server-trouble": {
+    "description": "Extensions › MCP server: why a server fails. {status} is the HTTP status (500 or more); {said} is empty or \": “<the server's message>”\"."
+  },
+  "agent-claude-ext-server-answered": "The server answered {status}{said}.",
+  "@agent-claude-ext-server-answered": {
+    "description": "Extensions › MCP server: why a server fails, for any other answer. {status} is the HTTP status; {said} is empty or \": “<the server's message>”\"."
+  },
+  "agent-claude-ext-catalog-linear": "Issues, projects and cycles",
+  "@agent-claude-ext-catalog-linear": {
+    "description": "Marketplace: what the Linear MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-notion": "Pages, databases and search",
+  "@agent-claude-ext-catalog-notion": {
+    "description": "Marketplace: what the Notion MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-sentry": "Errors, traces and releases",
+  "@agent-claude-ext-catalog-sentry": {
+    "description": "Marketplace: what the Sentry MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-supabase": "Database, auth and edge functions",
+  "@agent-claude-ext-catalog-supabase": {
+    "description": "Marketplace: what the Supabase MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-stripe": "Payments, customers and billing",
+  "@agent-claude-ext-catalog-stripe": {
+    "description": "Marketplace: what the Stripe MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-figma": "Designs, components and variables",
+  "@agent-claude-ext-catalog-figma": {
+    "description": "Marketplace: what the Figma MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-vercel": "Deployments, logs and projects",
+  "@agent-claude-ext-catalog-vercel": {
+    "description": "Marketplace: what the Vercel MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-cloudflare": "Workers, DNS, storage and analytics",
+  "@agent-claude-ext-catalog-cloudflare": {
+    "description": "Marketplace: what the Cloudflare MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-posthog": "Product analytics, flags and errors",
+  "@agent-claude-ext-catalog-posthog": {
+    "description": "Marketplace: what the PostHog MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-neon": "Serverless Postgres and branches",
+  "@agent-claude-ext-catalog-neon": {
+    "description": "Marketplace: what the Neon MCP server gives, under its name. A period follows it."
+  },
+  "agent-claude-ext-catalog-context7": "Up-to-date docs for any library",
+  "@agent-claude-ext-catalog-context7": {
+    "description": "Marketplace: what the Context7 MCP server gives, under its name. A period follows it."
+  },
+  "agent-cli-login-usage-note": "Read with the sign-ins your agent CLIs already have: Arakun has no account of its own and never asks you to approve access. It only reads them, sends each one only to its own provider, and never changes them. A Factory API key you connect instead (kept in the system keyring), or FACTORY_API_KEY, goes only to api.factory.ai.",
+  "@agent-cli-login-usage-note": {
+    "description": "Usage tab: the one line under the plan limits. Keep FACTORY_API_KEY and api.factory.ai as they are."
+  },
+  "agent-cliproxy-all-have-room": "{count, plural, one {The # {provider} account has room} other {All # {provider} accounts have room}}",
+  "@agent-cliproxy-all-have-room": {
+    "description": "Usage tab › CLIProxyAPI: the pool at a glance, when every account of a provider can take requests. {provider} is the provider's name, such as Claude."
+  },
+  "agent-cliproxy-some-have-room": "{room} of {count, plural, one {# {provider} account has room} other {# {provider} accounts have room}}",
+  "@agent-cliproxy-some-have-room": {
+    "description": "Usage tab › CLIProxyAPI: the pool at a glance, when some accounts of a provider are at their limit. {room} is how many can take requests; {provider} is the provider's name, such as Claude."
+  },
+  "agent-cliproxy-one-back": " · one is back {when}",
+  "@agent-cliproxy-one-back": {
+    "description": "Usage tab › CLIProxyAPI: follows the pool line when an account at its limit comes back. {when} is when, such as \"in 1h 12m\". Keep the space and the dot at the start."
+  },
+  "agent-cliproxy-keyring-failed": "The keyring could not give the management key: {why}",
+  "@agent-cliproxy-keyring-failed": {
+    "description": "Usage tab › CLIProxyAPI: an error when the system keyring would not hand out the saved management key. {why} is the keyring's error."
+  },
+  "agent-cliproxy-key-needs-https": "The management key is only sent over https or to this machine; use an https address for the proxy.",
+  "@agent-cliproxy-key-needs-https": {
+    "description": "Usage tab › CLIProxyAPI: an error when the proxy's address is plain http to another machine."
+  },
+  "agent-cliproxy-key-refused": "CLIProxyAPI refused the management key. Check it and save it again.",
+  "@agent-cliproxy-key-refused": {
+    "description": "Usage tab › CLIProxyAPI: an error when the proxy says the management key is wrong."
+  },
+  "agent-context-fix-skip-plugin": "it comes with the {plugin} plugin, whose skills can't be turned off one by one: turn the plugin off instead",
+  "@agent-context-fix-skip-plugin": {
+    "description": "Usage tab › context fix: why a skill was not turned off, after its name. {plugin} is the plugin's name."
+  },
+  "agent-context-fix-skip-not-skill": "it is not a skill's name",
+  "@agent-context-fix-skip-not-skill": {
+    "description": "Usage tab › context fix: why a skill was not turned off, after its name."
+  },
+  "agent-context-fix-skip-in-the-way": "{path} is there already: move it away first",
+  "@agent-context-fix-skip-in-the-way": {
+    "description": "Usage tab › context fix: why a skill was not turned off, after its name. {path} is the folder it would be moved to."
+  },
+  "agent-context-fix-skip-not-found": "it is built into Claude Code, or not in ~/.claude/skills or this folder's .claude/skills",
+  "@agent-context-fix-skip-not-found": {
+    "description": "Usage tab › context fix: why a skill was not turned off, after its name. Keep the paths as they are."
+  },
+  "agent-kind-missing": "{cli} was not found. Install it from {url}, then try again.",
+  "@agent-kind-missing": {
+    "description": "Agent › notice: the agent's program is not on this computer. {cli} is its name, such as Claude Code; {url} is the page to install it from."
+  },
+  "agent-kind-login-hint-claude": "Run `claude` in a terminal and sign in with /login, then retry.",
+  "@agent-kind-login-hint-claude": {
+    "description": "Session › notice: after \"Claude Code is not signed in.\", what to do. Keep `claude` and /login: they are what you type."
+  },
+  "agent-kind-login-hint-droid": "Run `droid` in a terminal and sign in, then retry.",
+  "@agent-kind-login-hint-droid": {
+    "description": "Session › notice: after \"Droid is not signed in.\", what to do. Keep `droid`: it is what you type."
+  },
+  "agent-kind-login-hint-opencode": "Run `opencode auth login` in a terminal, pick OpenCode Go (or another provider) and paste its API key, then retry.",
+  "@agent-kind-login-hint-opencode": {
+    "description": "Session › notice: after \"OpenCode is not signed in.\", what to do. Keep `opencode auth login` and OpenCode Go: a command and a product name."
+  },
+  "agent-kind-login-hint-codex": "Run `codex login` in a terminal and sign in with ChatGPT (or set CODEX_API_KEY or OPENAI_API_KEY), then retry.",
+  "@agent-kind-login-hint-codex": {
+    "description": "Session › notice: after \"Codex is not signed in.\", what to do. Keep the command and the variable names."
+  },
+  "agent-kind-login-hint-devin": "Run `devin auth login` in a terminal and sign in in the browser (or set WINDSURF_API_KEY), then retry.",
+  "@agent-kind-login-hint-devin": {
+    "description": "Session › notice: after \"Devin is not signed in.\", what to do. Keep the command and the variable name."
+  },
+  "agent-kind-login-hint-cursor": "Run `cursor-agent login` in a terminal and sign in in the browser (or set CURSOR_API_KEY), then retry.",
+  "@agent-kind-login-hint-cursor": {
+    "description": "Session › notice: after \"Cursor is not signed in.\", what to do. Keep the command and the variable name."
+  },
+  "agent-kind-login-hint-antigravity": "Run `agy acp --login` in a terminal and sign in with Google (or set GEMINI_API_KEY and pick the Gemini API in agy), then retry.",
+  "@agent-kind-login-hint-antigravity": {
+    "description": "Session › notice: after \"Antigravity is not signed in.\", what to do. Keep the command, the variable name and agy, the program's name."
+  },
+  "agent-kind-login-hint-workers-ai": "Run `opencode auth login`, pick Cloudflare Workers AI and paste an API token with Workers AI access (or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID), then retry.",
+  "@agent-kind-login-hint-workers-ai": {
+    "description": "Session › notice: after \"Workers AI is not signed in.\", what to do. Keep the command and the variable names."
+  },
+  "agent-kind-sign-in-notice-claude": "Arakun has no account of its own and never asks you to approve access. Sign in runs Claude Code's own login. Arakun only reads what Claude Code saves, sends it only to api.anthropic.com, and never changes it.",
+  "@agent-kind-sign-in-notice-claude": {
+    "description": "Settings › Agents › Claude Code: the hint of the \"No Arakun account\" row, under the Sign in button. Says what that button runs."
+  },
+  "agent-kind-sign-in-notice-droid": "Arakun has no account of its own and never asks you to approve access. It reads the login droid already has and never changes it; droid renews it itself. A Factory API key you connect here, or FACTORY_API_KEY, is used instead; a connected key is kept in the system keyring. Either one goes only to api.factory.ai.",
+  "@agent-kind-sign-in-notice-droid": {
+    "description": "Settings › Agents › Droid: the hint of the \"No Arakun account\" row, under the Sign in button. droid is the program's name."
+  },
+  "agent-kind-sign-in-notice-opencode": "Arakun has no account of its own and never asks you to approve access. Sign in and Connect run OpenCode's own login. Arakun only reads the keys OpenCode saves, sends the Go key only to opencode.ai and the Workers AI key only to api.cloudflare.com, and never changes them.",
+  "@agent-kind-sign-in-notice-opencode": {
+    "description": "Settings › Agents › OpenCode and Workers AI: the hint of the \"No Arakun account\" row, under the Sign in and Connect buttons."
+  },
+  "agent-kind-sign-in-notice-codex": "Arakun has no account of its own and never asks you to approve access. Sign in runs the codex CLI's own login. Arakun only checks which kind of sign-in Codex has and never reads the tokens.",
+  "@agent-kind-sign-in-notice-codex": {
+    "description": "Settings › Agents › Codex: the hint of the \"No Arakun account\" row, under the Sign in button."
+  },
+  "agent-kind-sign-in-notice-devin": "Arakun has no account of its own and never asks you to approve access. Sign in runs the devin CLI's own login. Arakun reads the key Devin saves only to show your plan's quota, sends it only to server.codeium.com, and never changes it.",
+  "@agent-kind-sign-in-notice-devin": {
+    "description": "Settings › Agents › Devin: the hint of the \"No Arakun account\" row, under the Sign in button."
+  },
+  "agent-kind-sign-in-notice-cursor": "Arakun has no account of its own and never asks you to approve access. Sign in runs the cursor-agent CLI's own login. Arakun only checks that Cursor has a sign-in and never reads the tokens.",
+  "@agent-kind-sign-in-notice-cursor": {
+    "description": "Settings › Agents › Cursor: the hint of the \"No Arakun account\" row, under the Sign in button."
+  },
+  "agent-kind-sign-in-notice-antigravity": "Arakun has no account of its own and never asks you to approve access. Sign in runs the agy CLI's own login. Arakun only checks that agy's sign-in file is there and never reads it.",
+  "@agent-kind-sign-in-notice-antigravity": {
+    "description": "Settings › Agents › Antigravity: the hint of the \"No Arakun account\" row, under the Sign in button. agy is the program's name."
+  },
+  "agent-plan-borrowed-token": "Borrowed token",
+  "@agent-plan-borrowed-token": {
+    "description": "Settings and the usage card: the plan's name when Claude Code runs on another seat's long-lived token instead of your sign-in."
+  },
+  "agent-plan-short-five-hour": "5h",
+  "@agent-plan-short-five-hour": {
+    "description": "Usage card: the short name of the 5-hour usage limit, where rows are narrow."
+  },
+  "agent-plan-short-week": "Week",
+  "@agent-plan-short-week": {
+    "description": "Usage card: the short name of the weekly usage limit, where rows are narrow."
+  },
+  "agent-plan-short-month": "Month",
+  "@agent-plan-short-month": {
+    "description": "Usage card: the short name of the monthly usage limit, where rows are narrow."
+  },
+  "agent-plan-short-day": "Day",
+  "@agent-plan-short-day": {
+    "description": "Usage card: the short name of the daily usage limit, where rows are narrow."
+  },
+  "agent-loops-failing": "“{subject}” failed {count, plural, one {# time} other {# times}} with the same output",
+  "@agent-loops-failing": {
+    "description": "Session › going in circles notice: the agent ran the same command and it failed the same way. {subject} is the command; {count} how many times."
+  },
+  "agent-loops-repeating": "“{subject}” ran {count, plural, one {# time} other {# times}} in a row with the same result",
+  "@agent-loops-repeating": {
+    "description": "Session › going in circles notice: the agent ran the same tool call again and again. {subject} is the call; {count} how many times."
+  },
+  "agent-loops-reverting": "The edits to “{subject}” keep undoing each other",
+  "@agent-loops-reverting": {
+    "description": "Session › going in circles notice: the agent's edits to a file undo each other. {subject} is the file."
+  },
+  "agent-markdown-copy-secret-too": "Copy the secret too?",
+  "@agent-markdown-copy-secret-too": {
+    "description": "Chat › copy button: after a first click on copying text that holds a secret, the button asks this; a second click copies it."
+  },
+  "agent-markdown-preview-zoom-hint": "Scroll to zoom, drag to move",
+  "@agent-markdown-preview-zoom-hint": {
+    "description": "Chat › image preview: the hint under an image opened full size."
+  },
+  "agent-markdown-preview-esc-hint": "Esc to close",
+  "@agent-markdown-preview-esc-hint": {
+    "description": "Chat › image preview: the hint under an image opened full size. Esc is the key."
+  },
+  "agent-mirror-where-shared": "Everyone in {project}",
+  "@agent-mirror-where-shared": {
+    "description": "Extensions › Discover › install where: the choice that commits the item to the repository. {project} is the project's name."
+  },
+  "agent-mirror-where-mine": "Just me, in {project}",
+  "@agent-mirror-where-mine": {
+    "description": "Extensions › Discover › install where: the choice for you alone in this project. {project} is the project's name."
+  },
+  "agent-mirror-where-user": "Me, in every project",
+  "@agent-mirror-where-user": {
+    "description": "Extensions › Discover › install where: the choice for you in every project."
+  },
+  "agent-mirror-note-committed": "committed",
+  "@agent-mirror-note-committed": {
+    "description": "Extensions › Discover › install where: after the file a choice writes to, \"file · committed\": the file goes into the repository."
+  },
+  "agent-mirror-note-this-project": "this project",
+  "@agent-mirror-note-this-project": {
+    "description": "Extensions › Discover › install where: after the file a choice writes to, \"~/.claude.json · this project\": the entry is only for this project."
+  },
+  "agent-mirror-note-kept-out-of-git": "kept out of git",
+  "@agent-mirror-note-kept-out-of-git": {
+    "description": "Extensions › Discover › install where: after the file a choice writes to: git ignores the file."
+  },
+  "agent-mirror-note-every-project": "every project",
+  "@agent-mirror-note-every-project": {
+    "description": "Extensions › Discover › install where: after the file a choice writes to: the entry is for every project."
+  },
+  "agent-mirror-done-shared": "in {file} in {project}, for everyone who clones it",
+  "@agent-mirror-done-shared": {
+    "description": "Extensions › Discover: the end of the notice that an install is done, after the item's name. {file} is the file it went into; {project} the project's name."
+  },
+  "agent-mirror-done-mine": "in {file}, for you in {project}",
+  "@agent-mirror-done-mine": {
+    "description": "Extensions › Discover: the end of the notice that an install is done, after the item's name. {file} is the file it went into; {project} the project's name."
+  },
+  "agent-mirror-done-user": "in {file}, for you in every project",
+  "@agent-mirror-done-user": {
+    "description": "Extensions › Discover: the end of the notice that an install is done, after the item's name. {file} is the file it went into."
+  },
+  "agent-subagent-trail-just-now": "just now",
+  "@agent-subagent-trail-just-now": {
+    "description": "Session › subagent row: when the subagent last did something, under 5 seconds ago, as in \"Thinking · just now\"."
+  },
+  "agent-subagent-trail-seconds-ago": "{seconds}s ago",
+  "@agent-subagent-trail-seconds-ago": {
+    "description": "Session › subagent row: when the subagent last did something, as in \"Bash · 20s ago\". {seconds} is a number under 60; s is seconds."
+  },
+  "agent-subagent-trail-active": "Active {ago}",
+  "@agent-subagent-trail-active": {
+    "description": "Session › subagent row: when the subagent last did something, with no step to name. {ago} is a time such as \"just now\" or \"20s ago\"."
+  },
+  "agent-subagents-failed": "The subagent failed.",
+  "@agent-subagents-failed": {
+    "description": "Subagent session › notice: the subagent ended with an error."
+  },
+  "agent-subagents-stopped": "Stopped",
+  "@agent-subagents-stopped": {
+    "description": "Subagent session › notice: the subagent was stopped."
+  },
   "browser-address-placeholder": "Search or enter address",
   "@browser-address-placeholder": {
     "description": "Browser tab: the grey text in the empty address bar."

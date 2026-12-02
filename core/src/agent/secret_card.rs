@@ -14,6 +14,7 @@ use gpui::{Context, Task};
 use super::super::saved_secret;
 use super::super::secret::{self, Deliver, McpCommand, Outcome, Route, SecretRequest, Typed, Why};
 use super::{AgentKind, RemoteAction, Thread, ThreadEvent, ThreadStatus};
+use crate::t;
 
 /// A request on show, and the agent's tool call waiting on it.
 pub(super) struct Pending {
@@ -61,10 +62,10 @@ impl Secrets {
             .pending
             .iter()
             .position(|p| p.request.id == id)
-            .ok_or("The agent stopped waiting for this.")?;
+            .ok_or_else(|| t!("agent-secret-card-stopped-waiting").to_string())?;
         let request = &self.pending[at].request;
         if values.len() != request.fields.len() || values.iter().any(|v| v.is_empty()) {
-            return Err("Fill in every field.".into());
+            return Err(t!("agent-secret-card-fill-every-field").to_string());
         }
         let named = request
             .fields
@@ -102,13 +103,13 @@ impl Secrets {
             .pending
             .iter()
             .find(|p| p.request.id == id)
-            .ok_or("The agent stopped waiting for this.")?
+            .ok_or_else(|| t!("agent-secret-card-stopped-waiting").to_string())?
             .request;
         if values.len() != request.fields.len() || values.iter().any(|v| v.is_empty()) {
-            return Err("Fill in every field.".into());
+            return Err(t!("agent-secret-card-fill-every-field").to_string());
         }
         if references.is_some_and(|r| r.len() != values.len()) {
-            return Err("Fill in every field.".into());
+            return Err(t!("agent-secret-card-fill-every-field").to_string());
         }
         let labels: Vec<String> = request.fields.iter().map(|f| f.label.clone()).collect();
         let mut taken = taken.to_vec();
@@ -134,7 +135,7 @@ impl Secrets {
                 Ok(s) => stored.push(s),
                 Err(e) => {
                     undo(&stored);
-                    return Err(format!("Could not save it for the project: {e}"));
+                    return Err(t!("agent-secret-card-save-failed", error = e).to_string());
                 }
             }
         }
@@ -311,11 +312,11 @@ impl Thread {
                 .remote
                 .as_mut()
                 .filter(|r| r.request.id == id && !r.answered)
-                .ok_or("The agent stopped waiting for this.")?;
+                .ok_or_else(|| t!("agent-secret-card-stopped-waiting").to_string())?;
             if let Some(v) = &values
                 && (v.0.len() != r.request.fields.len() || v.0.iter().any(String::is_empty))
             {
-                return Err("Fill in every field.".into());
+                return Err(t!("agent-secret-card-fill-every-field").to_string());
             }
             r.answered = true;
             cx.emit(ThreadEvent::Remote(RemoteAction::Secret { id, values }));

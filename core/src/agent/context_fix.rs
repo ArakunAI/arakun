@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::claude_ext;
+use crate::t;
 
 /// What a finding or an item suggests doing about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -420,28 +421,30 @@ impl Env {
             if let Some((plugin, _)) = name.split_once(':') {
                 skipped.push((
                     name.clone(),
-                    format!(
-                        "it comes with the {plugin} plugin, whose skills can't be turned off one \
-                         by one: turn the plugin off instead"
-                    ),
+                    t!("agent-context-fix-skip-plugin", plugin = plugin).to_string(),
                 ));
                 continue;
             }
             if !skill_name(name) {
-                skipped.push((name.clone(), "it is not a skill's name".into()));
+                skipped.push((
+                    name.clone(),
+                    t!("agent-context-fix-skip-not-skill").to_string(),
+                ));
                 continue;
             }
             match skill_folder(&self.home, cwd, name) {
                 Some((_, to)) if to.symlink_metadata().is_ok() => skipped.push((
                     name.clone(),
-                    format!("{} is there already: move it away first", to.display()),
+                    t!(
+                        "agent-context-fix-skip-in-the-way",
+                        path = to.display().to_string()
+                    )
+                    .to_string(),
                 )),
                 Some(found) => moves.push(found),
                 None => skipped.push((
                     name.clone(),
-                    "it is built into Claude Code, or not in ~/.claude/skills or this \
-                     folder's .claude/skills"
-                        .into(),
+                    t!("agent-context-fix-skip-not-found").to_string(),
                 )),
             }
         }
@@ -495,6 +498,7 @@ impl Env {
                 }
                 for (now, was) in moves {
                     std::fs::rename(now, was).with_context(|| {
+                        // l10n: an error, like the bail! ones around it.
                         format!("could not move {} back to {}", now.display(), was.display())
                     })?;
                 }
@@ -727,6 +731,7 @@ fn unlist_add(file: &Path, folders: &[(PathBuf, &str)], name: &str) -> Result<Un
             let new_project = !projects.contains_key(&project);
             let entry = object(
                 projects.entry(project.clone()).or_insert(Value::Null),
+                // l10n: goes into an error.
                 "a folder's entry",
             )?;
             let new_key = !entry.contains_key(*key);
