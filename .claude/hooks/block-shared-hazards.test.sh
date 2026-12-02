@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2016 # the cases are commands as text, for the hook to read
 # Checks block-shared-hazards.sh: run it after changing the hook.
 hook="$(dirname "$0")/block-shared-hazards.sh"
 fail=0

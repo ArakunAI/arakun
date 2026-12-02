@@ -242,6 +242,15 @@ Some notes:
   the job pushes, and a job only the `permissions:` it uses. If a finding is safe
   where it is, add `# zizmor: ignore[<rule>]` to the line it points at and say why.
   Set `GH_TOKEN` to also run the audits that look up the actions online.
+- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles, Kotlin and Python
+  with one command, set up in [`.qlty/qlty.toml`](.qlty/qlty.toml). `qlty check` looks
+  at the files you changed, and `qlty check --all` at everything, which is clean. Fix
+  what it finds; a rule that does not fit this code goes off in `.qlty/qlty.toml` with
+  the reason (the linters' own settings are in `.github/actionlint.yaml`,
+  `android/.editorconfig` and `tools/ruff.toml`). It is a local aid, not a CI check,
+  and it leaves out clippy, zizmor and Biome, which the commands above run the way CI
+  does.
+  Install it with `curl https://qlty.sh | bash`.
 - Warnings fail clippy. Fix what causes them. Use `#[allow(...)]` only with a comment
   that says why the lint is wrong in that place.
 - Tests marked `#[ignore]` read this machine's own state (Claude Code, the Cloudflare

@@ -9,11 +9,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arakun.kit.Account
-import com.arakun.kit.ArtifactPage
 import com.arakun.kit.AccountClient
 import com.arakun.kit.AccountError
 import com.arakun.kit.AccountKeeper
 import com.arakun.kit.AccountSession
+import com.arakun.kit.ArtifactPage
 import com.arakun.kit.ChangedTurn
 import com.arakun.kit.DeviceCode
 import com.arakun.kit.DiffRef
@@ -28,9 +28,9 @@ import com.arakun.kit.Machine
 import com.arakun.kit.Me
 import com.arakun.kit.Notice
 import com.arakun.kit.PermissionAsk
-import com.arakun.kit.PlanLimits
 import com.arakun.kit.Photos
 import com.arakun.kit.Place
+import com.arakun.kit.PlanLimits
 import com.arakun.kit.Poll
 import com.arakun.kit.RelayLink
 import com.arakun.kit.SessionCheck
@@ -1358,6 +1358,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 muted = WebPush.mutedOf(me)
                 knowsMuting = WebPush.knowsMuting(me)
             } catch (_: RelayLink.ClosedException) {
+                // The link closed; the next one loads the list again.
             }
         }
     }

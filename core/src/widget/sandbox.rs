@@ -24,6 +24,7 @@ use rhai::{AST, Array, CallFnOptions, Dynamic, Engine, EvalAltResult, FLOAT, INT
 
 use super::blocks::{self, Block};
 use super::manifest::{FORBIDDEN_HEADERS, Grant, Manifest, check_host, seconds};
+use crate::t;
 
 type Res<T> = Result<T, Box<EvalAltResult>>;
 
@@ -182,10 +183,7 @@ impl Widget {
                 .iter_functions()
                 .any(|f| f.name == name && f.params.len() == params)
             {
-                return Err(format!(
-                    "main.rhai has no {name}() with {params} parameter{}",
-                    if params == 1 { "" } else { "s" }
-                ));
+                return Err(t!("widget-script-no-function", name = name, count = params).into());
             }
         }
         Ok(Widget {
@@ -210,9 +208,9 @@ impl Widget {
             return Err(Failure::Stop(Stop::Denied(why)));
         }
         if let Some(label) = c.missing_token.take() {
-            return Err(Failure::Stop(Stop::NeedsToken(format!(
-                "Needs your {label}"
-            ))));
+            return Err(Failure::Stop(Stop::NeedsToken(
+                t!("widget-needs-token", label = label).into(),
+            )));
         }
         let out = out.map_err(|e| failure(*e))?;
         data(&out, 0).map_err(Failure::Error)
@@ -229,10 +227,13 @@ impl Widget {
         )
         .map_err(|e| match *e {
             EvalAltResult::ErrorFunctionNotFound(ref f, _) if is_host_fn(f) => {
-                Failure::Stop(Stop::Denied(format!(
-                    "It called {} while drawing, which no widget may do",
-                    f.split(' ').next().unwrap_or(f)
-                )))
+                Failure::Stop(Stop::Denied(
+                    t!(
+                        "widget-denied-while-drawing",
+                        function = f.split(' ').next().unwrap_or(f).to_string()
+                    )
+                    .into(),
+                ))
             }
             _ => failure(*e),
         })?;
@@ -244,8 +245,8 @@ impl Widget {
             .find(|a| !c.grant.needs.allows_action(a.kind()))
         {
             return Err(Failure::Stop(Stop::Denied(match a.kind() {
-                "start_session" => "It asked to start sessions, which you did not allow".into(),
-                _ => "It asked to open addresses, which you did not allow".into(),
+                "start_session" => t!("widget-denied-start-sessions").into(),
+                _ => t!("widget-denied-open-addresses").into(),
             })));
         }
         Ok(block)
@@ -268,7 +269,7 @@ pub fn preview(
     let sample: serde_json::Value =
         serde_json::from_str(sample).map_err(|e| format!("sample.json: {e}"))?;
     if !sample.is_object() {
-        return Err("sample.json must be an object".into());
+        return Err(t!("widget-sample-not-object").into());
     }
     // Its own needs, so the check on buttons passes; with no host behind
     // them, nothing else in the grant can be used.
@@ -285,10 +286,10 @@ struct Nothing;
 
 impl Host for Nothing {
     fn fetch(&mut self, _: &Request) -> Result<Response, String> {
-        Err("A preview has no network".into())
+        Err(t!("widget-preview-no-network").into())
     }
     fn read_file(&mut self, _: &str) -> Result<String, String> {
-        Err("A preview has no files".into())
+        Err(t!("widget-preview-no-files").into())
     }
     fn git(&mut self) -> Option<GitInfo> {
         None
@@ -318,13 +319,11 @@ fn call(engine: &Engine, ast: &AST, name: &str, args: impl rhai::FuncArgs) -> Re
 
 fn failure(e: EvalAltResult) -> Failure {
     match e {
-        EvalAltResult::ErrorTooManyOperations(_) => Failure::Limit("It took too many steps".into()),
+        EvalAltResult::ErrorTooManyOperations(_) => Failure::Limit(t!("widget-limit-steps").into()),
         EvalAltResult::ErrorDataTooLarge(ref what, _) => {
-            Failure::Limit(format!("{what} grew too large"))
+            Failure::Limit(t!("widget-limit-size", what = what.clone()).into())
         }
-        EvalAltResult::ErrorStackOverflow(_) => {
-            Failure::Limit("It called itself too deeply".into())
-        }
+        EvalAltResult::ErrorStackOverflow(_) => Failure::Limit(t!("widget-limit-depth").into()),
         other => Failure::Error(other.to_string()),
     }
 }
@@ -389,7 +388,7 @@ fn register_host(e: &mut Engine, ctx: &Rc<RefCell<Ctx>>) {
         if !c.borrow().grant.needs.file.iter().any(|f| f.path == path) {
             return Err(deny(
                 &c,
-                format!("It asked to read {path}, which you did not allow"),
+                t!("widget-denied-read", path = path.to_string()).into(),
             ));
         }
         c.borrow_mut().host.read_file(path).map_err(Into::into)
@@ -397,7 +396,7 @@ fn register_host(e: &mut Engine, ctx: &Rc<RefCell<Ctx>>) {
     let c = ctx.clone();
     e.register_fn("git", move || -> Res<Dynamic> {
         if !c.borrow().grant.needs.git {
-            return Err(deny(&c, "It asked for Git, which you did not allow".into()));
+            return Err(deny(&c, t!("widget-denied-git").into()));
         }
         let Some(g) = c.borrow_mut().host.git() else {
             return Ok(Dynamic::UNIT);
@@ -412,10 +411,7 @@ fn register_host(e: &mut Engine, ctx: &Rc<RefCell<Ctx>>) {
     let c = ctx.clone();
     e.register_fn("sessions", move || -> Res<Array> {
         if !c.borrow().grant.needs.sessions {
-            return Err(deny(
-                &c,
-                "It asked for your sessions, which you did not allow".into(),
-            ));
+            return Err(deny(&c, t!("widget-denied-sessions").into()));
         }
         let rows = c.borrow_mut().host.sessions();
         Ok(rows
@@ -433,10 +429,7 @@ fn register_host(e: &mut Engine, ctx: &Rc<RefCell<Ctx>>) {
     let c = ctx.clone();
     e.register_fn("notice", move |title: &str, text: &str| -> Res<()> {
         if !c.borrow().grant.needs.notices {
-            return Err(deny(
-                &c,
-                "It asked to show notices, which you did not allow".into(),
-            ));
+            return Err(deny(&c, t!("widget-denied-notices").into()));
         }
         let mut cx = c.borrow_mut();
         let now = Instant::now();
@@ -465,7 +458,7 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
             drop(c);
             return Err(deny(
                 ctx,
-                format!("It asked to reach {host}, which you did not allow"),
+                t!("widget-denied-reach", host = host.clone()).into(),
             ));
         };
         let every = seconds(&net.every).unwrap_or(u64::MAX);
@@ -474,19 +467,19 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
             Some(name) => match c.grant.needs.secret(&name) {
                 Some(s) if s.host == host => Some(s.clone()),
                 Some(s) => {
-                    let why = format!(
-                        "It asked to send your {} to {host}; you allowed it only for {}",
-                        s.label, s.host
-                    );
+                    let why = t!(
+                        "widget-denied-secret-host",
+                        label = s.label.clone(),
+                        host = host.clone(),
+                        allowed = s.host.clone()
+                    )
+                    .into();
                     drop(c);
                     return Err(deny(ctx, why));
                 }
                 None => {
                     drop(c);
-                    return Err(deny(
-                        ctx,
-                        format!("It asked for a token named {name}, which you did not allow"),
-                    ));
+                    return Err(deny(ctx, t!("widget-denied-token", name = name).into()));
                 }
             },
         };
@@ -496,12 +489,14 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
         .unwrap_or_else(|| "GET".into())
         .to_ascii_uppercase();
     if !["GET", "POST", "HEAD"].contains(&method.as_str()) {
-        return Err(format!("fetch can't use {method}: use GET, POST or HEAD").into());
+        return Err(t!("widget-fetch-method", method = method)
+            .to_string()
+            .into());
     }
     let mut headers = Vec::new();
     if let Some(h) = req.get("headers") {
         let Some(h) = h.read_lock::<Map>() else {
-            return Err("headers must be a map".into());
+            return Err(t!("widget-fetch-headers").to_string().into());
         };
         for (k, v) in h.iter() {
             let k = k.to_string();
@@ -510,7 +505,7 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
                 k.is_empty() || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
             let v = v.to_string();
             if bad_name || FORBIDDEN_HEADERS.contains(&lower.as_str()) || v.contains(['\r', '\n']) {
-                return Err(format!("fetch can't set the header {k}").into());
+                return Err(t!("widget-fetch-header", header = k).to_string().into());
             }
             headers.push((k, v));
         }
@@ -524,9 +519,13 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
         *window = (now, 0);
     }
     if window.1 >= FETCHES_PER_WINDOW {
-        return Err(format!(
-            "{host} was reached {FETCHES_PER_WINDOW} times in its {every} s; wait for the next refresh"
+        return Err(t!(
+            "widget-fetch-too-often",
+            host = host,
+            count = FETCHES_PER_WINDOW,
+            seconds = every
         )
+        .to_string()
         .into());
     }
     window.1 += 1;
@@ -540,7 +539,9 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
             }
             Token::Missing => {
                 c.missing_token.get_or_insert(s.label.clone());
-                return Err(format!("Needs your {}", s.label).into());
+                return Err(t!("widget-needs-token", label = s.label.clone())
+                    .to_string()
+                    .into());
             }
         }
     }
@@ -575,20 +576,20 @@ fn fetch(ctx: &Rc<RefCell<Ctx>>, req: Map) -> Res<Dynamic> {
 pub fn https_host(url: &str) -> Result<String, String> {
     let rest = url
         .strip_prefix("https://")
-        .ok_or_else(|| format!("fetch takes https addresses only, not {url}"))?;
+        .ok_or_else(|| t!("widget-fetch-https", url = url.to_string()).to_string())?;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     if authority.contains('@') {
-        return Err("An address with a user name is not allowed".into());
+        return Err(t!("widget-fetch-user").into());
     }
     let host = match authority.rsplit_once(':') {
         Some((h, "443")) => h,
-        Some(_) => return Err("fetch can't use another port".into()),
+        Some(_) => return Err(t!("widget-fetch-port").into()),
         None => authority,
     };
     let host = host.to_ascii_lowercase();
     check_host(&host)?;
     if url.contains(char::is_whitespace) {
-        return Err("An address can't have spaces".into());
+        return Err(t!("widget-fetch-spaces").into());
     }
     Ok(host)
 }
@@ -597,7 +598,7 @@ pub fn https_host(url: &str) -> Result<String, String> {
 /// handles, nothing that can carry behavior from one call to the next.
 fn data(v: &Dynamic, depth: usize) -> Result<Dynamic, String> {
     if !v.is_map() {
-        return Err(format!("refresh returned {}, not a map", v.type_name()));
+        return Err(t!("widget-refresh-not-map", kind = v.type_name().to_string()).into());
     }
     to_json(v, depth).map(|j| from_json(&j))
 }
@@ -605,7 +606,7 @@ fn data(v: &Dynamic, depth: usize) -> Result<Dynamic, String> {
 fn to_json(v: &Dynamic, depth: usize) -> Result<serde_json::Value, String> {
     use serde_json::Value;
     if depth > 32 {
-        return Err("The state nests too deep".into());
+        return Err(t!("widget-state-deep").into());
     }
     if v.is_unit() {
         return Ok(Value::Null);
@@ -636,7 +637,7 @@ fn to_json(v: &Dynamic, depth: usize) -> Result<serde_json::Value, String> {
             .collect::<Result<_, String>>()
             .map(Value::Object);
     }
-    Err(format!("{} is not data", v.type_name()))
+    Err(t!("widget-state-not-data", kind = v.type_name().to_string()).into())
 }
 
 pub fn from_json(v: &serde_json::Value) -> Dynamic {

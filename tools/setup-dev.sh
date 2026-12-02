@@ -410,7 +410,7 @@ if [ $hooks = 1 ]; then
     Linux/aarch64|Linux/arm64) gl_arch=linux_arm64 gl_sum=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
     Darwin/arm64) gl_arch=darwin_arm64 gl_sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
     Darwin/x86_64) gl_arch=darwin_x64 gl_sum=dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 ;;
-    *) gl_arch= gl_sum= ;;
+    *) gl_arch='' gl_sum='' ;;
   esac
   gl_url=https://github.com/gitleaks/gitleaks/releases/download/v$gitleaks_version/gitleaks_${gitleaks_version}_$gl_arch.tar.gz
   if have=$(gitleaks version 2>/dev/null); then

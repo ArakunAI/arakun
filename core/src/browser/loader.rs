@@ -51,6 +51,7 @@ pub fn runtime_dir() -> PathBuf {
         .and_then(std::fs::canonicalize)
         .ok()
         .and_then(|exe| Some(exe.parent()?.parent()?.join("Frameworks")))
+        // l10n: a folder's name
         .filter(|dir| dir.join("Chromium Embedded Framework.framework").is_dir())
     {
         return frameworks;
@@ -70,17 +71,22 @@ pub fn runtime_dir() -> PathBuf {
 fn missing(path: &std::path::Path, dev_hint: &str) -> String {
     // As crate::update::release_build(), which the browser demo does not build.
     if option_env!("ARAKUN_RELEASE_BUILD") != Some("1") {
+        // l10n: for someone who builds Arakun from source
         return format!("CEF runtime not found at {} ({dev_hint})", path.display());
     }
     let install = if cfg!(windows) {
+        // l10n: a command to run
         "irm https://arakun.dev/install.ps1 | iex"
     } else {
+        // l10n: a command to run
         "curl -fsSL https://arakun.dev/install | sh"
     };
-    format!(
-        "This Arakun has no browser runtime at {}. Quit Arakun and install it again: {install}",
-        path.display()
+    crate::t!(
+        "browser-no-runtime",
+        path = path.display().to_string(),
+        command = install
     )
+    .to_string()
 }
 
 pub fn data_home() -> PathBuf {
@@ -184,6 +190,7 @@ mod linux {
             .get_or_init(|| {
                 let path = runtime_dir().join("libcef.so");
                 if !path.exists() {
+                    // l10n: for someone who builds Arakun from source
                     return Err(super::missing(&path, "run tools/install-cef.sh"));
                 }
                 let c_path =
@@ -196,6 +203,7 @@ mod linux {
                     let c_name = CString::new(*name).expect("symbol names have no NUL");
                     let addr = unsafe { dlsym(handle, c_name.as_ptr()) };
                     if addr.is_null() {
+                        // l10n: a loader error, beside the system's own
                         return Err(format!("{} has no {name}", path.display()));
                     }
                     slot.store(addr as usize, Ordering::Release);
@@ -208,7 +216,7 @@ mod linux {
     fn last_error() -> String {
         let err = unsafe { dlerror() };
         if err.is_null() {
-            return "unknown error".into();
+            return "unknown error".into(); // l10n: a loader error
         }
         unsafe { std::ffi::CStr::from_ptr(err) }
             .to_string_lossy()
@@ -219,6 +227,7 @@ mod linux {
 /// The framework CEF loads on macOS, inside [`runtime_dir`].
 #[cfg(target_os = "macos")]
 pub fn framework_dir() -> PathBuf {
+    // l10n: a folder's name
     runtime_dir().join("Chromium Embedded Framework.framework")
 }
 
@@ -233,14 +242,17 @@ mod macos {
         static LOADED: OnceLock<Result<(), String>> = OnceLock::new();
         LOADED
             .get_or_init(|| {
+                // l10n: a file's name
                 let path = framework_dir().join("Chromium Embedded Framework");
                 if !path.exists() {
+                    // l10n: for someone who builds Arakun from source
                     return Err(super::missing(&path, "run tools/install-cef.sh"));
                 }
                 let c_path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes())
                     .map_err(|e| e.to_string())?;
                 // SAFETY: a NUL-terminated path that outlives the call.
                 if unsafe { cef::load_library(Some(&*c_path.as_ptr().cast())) } != 1 {
+                    // l10n: a loader error, beside the system's own
                     return Err(format!("loading {} failed", path.display()));
                 }
                 Ok(())
@@ -269,6 +281,7 @@ mod windows {
                 if !path.exists() {
                     return Err(super::missing(
                         &path,
+                        // l10n: for someone who builds Arakun from source
                         "`cargo build` copies it next to arakun.exe; \
                          or point ARAKUN_CEF_DIR at a folder that has it",
                     ));

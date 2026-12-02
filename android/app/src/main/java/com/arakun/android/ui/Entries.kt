@@ -330,4 +330,3 @@ private fun PlanView(plan: Entry.Plan) {
         }
     }
 }
-

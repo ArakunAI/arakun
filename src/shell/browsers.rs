@@ -67,7 +67,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<u64> {
         let title = if url.is_empty() {
-            t!("browsers-new-tab").to_string()
+            t!("browser-new-tab").to_string()
         } else {
             url.clone()
         };

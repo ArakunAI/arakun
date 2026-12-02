@@ -12,6 +12,7 @@ use gpui::{
 
 use super::text_field::TextField;
 use crate::mascot::Mascot;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, icon};
 
@@ -219,12 +220,13 @@ fn content(
                     .font_family(theme::FONT_MONO)
                     .text_size(px(ui::TEXT_MD))
                     .text_color(theme::text_muted())
+                    // l10n: a command to type
                     .child("$ arakun run --port 5173 npm run dev")
             } else {
                 div()
                     .text_size(px(LEDE))
                     .text_color(theme::accent().opacity(0.8))
-                    .child("Works on localhost. Works on staging. Works at 3am.")
+                    .child(t!("browser-home-tagline"))
             })
         })
         .child(chips(info, layout, open))
@@ -232,12 +234,12 @@ fn content(
 }
 
 fn pill(info: &HomeInfo, empty: bool) -> gpui::Div {
-    let mut label = String::from("New tab");
+    let mut label = t!("browser-new-tab").to_string();
     if !info.branch.is_empty() {
         label.push_str(&format!(" · {}", info.branch));
     }
     if empty {
-        label.push_str(" · nothing running");
+        label.push_str(&format!(" · {}", t!("browser-home-nothing-running")));
     }
     div()
         .flex()
@@ -257,6 +259,7 @@ fn pill(info: &HomeInfo, empty: bool) -> gpui::Div {
 }
 
 fn title(small: bool) -> gpui::Div {
+    let (before, accent, after) = title_parts();
     div()
         .flex()
         .flex_none()
@@ -266,20 +269,33 @@ fn title(small: bool) -> gpui::Div {
         .line_height(relative(1.1))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::text())
-        .child("Nothing to look at")
+        .children(Some(before.trim_end().to_string()).filter(|s| !s.is_empty()))
         .child(
             div()
                 .flex()
-                .child(div().text_color(theme::accent()).child("yet"))
-                .child("."),
+                .child(div().text_color(theme::accent()).child(accent))
+                .children(Some(after.to_string()).filter(|s| !s.is_empty())),
         )
+}
+
+/// The title, split around its accented word. The word is an argument, not a
+/// fixed part, so a translation can put it anywhere in the sentence.
+fn title_parts() -> (String, SharedString, String) {
+    // A private use character marks the word's place: no translation has one.
+    const MARK: &str = "\u{E000}";
+    let accent = t!("browser-home-title-accent");
+    let whole = t!("browser-home-title", accent = MARK);
+    match whole.split_once(MARK) {
+        Some((before, after)) => (before.to_string(), accent, after.to_string()),
+        None => (whole.to_string(), SharedString::default(), String::new()),
+    }
 }
 
 fn lede(layout: Layout, empty: bool) -> gpui::Div {
     let text = if empty {
-        "No servers running in this environment. The raccoon refuses to inspect a blank page, so start something it can look at:"
+        t!("browser-home-lede-empty")
     } else {
-        "Type an address, open a server running in this environment, or let an agent bring the page it just built. The raccoon checks it either way."
+        t!("browser-home-lede")
     };
     div()
         .flex_none()
@@ -338,7 +354,7 @@ fn address(field: Entity<TextField>, focused: bool, layout: Layout, open: Open) 
                     let text = submit.read(cx).text().to_string();
                     open(&text, window, cx);
                 })
-                .child("Open"),
+                .child(t!("browser-home-open")),
         )
 }
 
@@ -421,9 +437,11 @@ fn chip(id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
 /// What an agent (or F12) can do with this tab, in one quiet line.
 fn hints(port: u16, layout: Layout) -> gpui::Div {
     let items: [(&str, String); 3] = [
+        // l10n: a command to type
         ("bot", format!("arakun page open :{port}")),
+        // l10n: a command to type
         ("image01", "arakun page screenshot".into()),
-        ("keyboard", "F12 · real DevTools".into()),
+        ("keyboard", t!("browser-home-devtools").into()),
     ];
     let mut row = div()
         .flex()
@@ -448,4 +466,18 @@ fn hints(port: u16, layout: Layout) -> gpui::Div {
         );
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_title_splits_around_its_accented_word() {
+        let (before, accent, after) = title_parts();
+        assert_eq!(
+            (before.as_str(), accent.as_ref(), after.as_str()),
+            ("Nothing to look at ", "yet", ".")
+        );
+    }
 }

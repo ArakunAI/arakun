@@ -57,7 +57,7 @@ class RelayLinkTest {
         server.close()
     }
 
-    @Suppress("TestFunctionName")
+    @Suppress("TestFunctionName", "ktlint:standard:function-naming")
     private fun Computer(channel: Int) = FakeComputer(identity, channel)
 
     private suspend fun next(): RelayLink.Event = withTimeout(10_000) { events.receive() }
