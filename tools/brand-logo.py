@@ -60,7 +60,8 @@ def face():
     paths = re.findall(r'<path[^>]*\sd="([^"]+)"', src)
     rects = [tuple(float(v) for v in m) for m in re.findall(
         r'<rect[^>]*x="([\d.]+)"[^>]*y="([\d.]+)"[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"', src)]
-    assert len(paths) >= 5 and len(rects) >= 2, "raccoon.svg: head, ears, mask, nose, eyes"
+    if len(paths) < 5 or len(rects) < 2:
+        sys.exit("raccoon.svg: expected a head, ears, mask, nose and eyes")
     return paths, rects
 
 

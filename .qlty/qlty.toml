@@ -122,8 +122,6 @@ name = "trufflehog"
 set.ignored = true
 match.file_patterns = ["tools/**", "android/tools/**", "ios/tools/**"]
 match.rules = [
-  "bandit:B101", # assert in a script that runs as written, never with -O
-  "bandit:B310", # urlopen of an https URL the script builds
   "bandit:B314", # parsing the repository's own SVG files
   "bandit:B404", # importing subprocess
   "bandit:B405",
@@ -159,10 +157,3 @@ match.rules = [
 set.ignored = true
 match.file_patterns = ["Cargo.lock"]
 match.plugins = ["osv-scanner"]
-
-# esbuild 0.18 comes with drizzle-kit (a dev tool) and is never run as the
-# dev server this advisory is about.
-[[triage]]
-set.ignored = true
-match.file_patterns = ["cloud/canvas/package-lock.json"]
-match.rules = ["osv-scanner:GHSA-67mh-4wv8-2f99"]

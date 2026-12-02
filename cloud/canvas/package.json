@@ -28,6 +28,9 @@
     "wrangler": "4.167.0"
   },
   "overrides": {
-    "ws": "^8.23.0"
+    "ws": "^8.23.0",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
   }
 }
