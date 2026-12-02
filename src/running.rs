@@ -30,6 +30,9 @@ pub struct Scope {
     /// The user's home folder. An environment there, or above it, is too broad
     /// to claim a process Arakun did not start: desktop apps work there too.
     pub home: PathBuf,
+    /// The environments at `home` or above it, from [`broad_envs`]. [`scan`]
+    /// fills it, off the main thread, because it reads the file system.
+    pub broad: Vec<PathBuf>,
 }
 
 /// Who started a server.
@@ -108,7 +111,9 @@ pub fn scan(scope: &Scope) -> Vec<Server> {
         proc.cmd = text_args(process);
         proc.cwd = process.cwd().map(Path::to_path_buf);
     }
-    servers(&listeners, &procs, scope)
+    let mut scope = scope.clone();
+    scope.broad = broad_envs(&scope.envs, &scope.home);
+    servers(&listeners, &procs, &scope)
 }
 
 /// Ends `pid` and its descendants if `pid` still started at `started`.
@@ -244,7 +249,7 @@ fn owner(
     let env = deepest(&scope.envs, cwd)?.clone();
     let source = if chain[1..].contains(&scope.app) {
         Source::Agent
-    } else if folder_parts(&scope.home).starts_with(&folder_parts(&env)) {
+    } else if scope.broad.contains(&env) {
         return None;
     } else {
         Source::Outside
@@ -322,6 +327,37 @@ fn deepest<'a>(envs: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
         .filter(|(env, _)| path.starts_with(env))
         .max_by_key(|(env, _)| env.len())
         .map(|(_, env)| env)
+}
+
+/// The environments at `home` or above it, however each is spelled: as
+/// registered or with its symlinks resolved, so `/home` linked to `/var/home`
+/// still counts.
+fn broad_envs(envs: &[PathBuf], home: &Path) -> Vec<PathBuf> {
+    let spellings = |path: &Path| {
+        let mut all = vec![path.to_path_buf()];
+        all.extend(std::fs::canonicalize(path).ok().filter(|real| real != path));
+        all
+    };
+    let homes = spellings(home);
+    envs.iter()
+        .filter(|env| {
+            spellings(env)
+                .iter()
+                .any(|env| homes.iter().any(|home| holds(env, home)))
+        })
+        .cloned()
+        .collect()
+}
+
+/// `folder` is `path` or one of its parents. Unix compares the names as they
+/// are, bytes and all; Windows by [`folder_parts`], where case and `\\?\` don't
+/// matter.
+fn holds(folder: &Path, path: &Path) -> bool {
+    if cfg!(windows) {
+        folder_parts(path).starts_with(&folder_parts(folder))
+    } else {
+        path.starts_with(folder)
+    }
 }
 
 /// The names in `path`, so that two spellings of one folder compare equal:
@@ -632,7 +668,14 @@ mod tests {
             }],
             envs: vec!["/work/app".into(), "/work/site".into()],
             home: "/home/someone".into(),
+            broad: Vec::new(),
         }
+    }
+
+    /// `scope` with `broad` worked out from its environments, as `scan` does.
+    fn with_broad(mut scope: Scope) -> Scope {
+        scope.broad = broad_envs(&scope.envs, &scope.home);
+        scope
     }
 
     fn proc(parent: Option<u32>, started: u64) -> Proc {
@@ -850,7 +893,7 @@ mod tests {
         for broad in ["/home/someone", "/home", "/"] {
             let mut scope = scope();
             scope.envs = vec![broad.into(), "/home/someone/site".into()];
-            let found = servers(&[(8000, 500), (8001, 501)], &procs, &scope);
+            let found = servers(&[(8000, 500), (8001, 501)], &procs, &with_broad(scope));
             assert_eq!(found.len(), 1, "{broad}");
             assert_eq!(found[0].pid, 501);
             assert_eq!(found[0].source, Source::Outside);
@@ -861,21 +904,48 @@ mod tests {
         procs.insert(500, in_folder(proc(Some(300), 40), "/home/someone"));
         let mut scope = scope();
         scope.envs = vec!["/home/someone".into()];
-        let found = servers(&[(8000, 500)], &procs, &scope);
+        let found = servers(&[(8000, 500)], &procs, &with_broad(scope));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].source, Source::Agent);
     }
 
     #[test]
-    fn home_is_compared_by_folder_names_like_the_environments() {
-        let mut procs = procs();
-        procs.insert(1, proc(None, 1));
-        procs.insert(500, in_folder(proc(Some(1), 40), "/home/someone"));
-        // The same folder spelled with Windows's `\\?\` in front is still home.
-        let mut scope = scope();
-        scope.home = PathBuf::from(r"\\?\/home/someone");
-        scope.envs = vec!["/home/someone".into()];
-        assert!(servers(&[(8000, 500)], &procs, &scope).is_empty());
+    fn home_and_its_parents_are_broad_but_not_a_sibling_with_a_longer_name() {
+        let envs: Vec<PathBuf> = ["/home/someone", "/home", "/home/some", "/home/someone/site"]
+            .map(PathBuf::from)
+            .to_vec();
+        assert_eq!(
+            broad_envs(&envs, Path::new("/home/someone/")),
+            [PathBuf::from("/home/someone"), PathBuf::from("/home")]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn home_counts_through_a_symlink_either_way() {
+        let dir = std::env::temp_dir().join(format!("arakun-running-home-{}", std::process::id()));
+        let real = dir.join("var/home/someone");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let link = dir.join("home/someone");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        // Home spelled through the link, the environment by its real folder.
+        let real_env = std::slice::from_ref(&real);
+        assert_eq!(broad_envs(real_env, &link), real_env);
+        // And the other way round.
+        let link_env = std::slice::from_ref(&link);
+        assert_eq!(broad_envs(link_env, &real), link_env);
+        // A project inside home is not broad by either spelling.
+        assert!(broad_envs(&[link.join("site"), real.join("site")], &link).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn home_is_compared_by_folder_names_on_windows() {
+        let envs = [PathBuf::from(r"C:\users\someone")];
+        assert_eq!(broad_envs(&envs, Path::new(r"\\?\C:\Users\Someone")), envs);
     }
 
     #[test]

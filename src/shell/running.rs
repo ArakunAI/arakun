@@ -23,6 +23,7 @@ impl Shell {
             terminals: Vec::new(),
             envs: Vec::new(),
             home: crate::platform::home(),
+            broad: Vec::new(),
         };
         for env in self.projects.iter().flat_map(|p| &p.environments) {
             // What runs in a server's environment runs on the server.
