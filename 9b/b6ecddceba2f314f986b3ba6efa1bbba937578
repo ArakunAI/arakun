@@ -1,0 +1,31 @@
+src/doop_view.rs
+  s_01649382693036::t_721795efa73c86 1031-1033
+  s_01649382693036::t_93dd3776dee2f9 1030,1034-1036
+src/automations_view.rs
+  s_01649382693036::t_93dd3776dee2f9 859-865
+src/github_view/timeline.rs
+  s_01649382693036::t_93dd3776dee2f9 330-332,419-427,635,647,656,671,1172
+  s_01649382693036::t_721795efa73c86 783-790
+src/linear_view.rs
+  s_01649382693036::t_93dd3776dee2f9 691-693
+src/github_view/mod.rs
+  s_01649382693036::t_93dd3776dee2f9 2772-2781
+src/memory_view.rs
+  s_01649382693036::t_93dd3776dee2f9 415-418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bb6ecddceba2f314f986b3ba6efa1bbba937578",
+  "prompts": {},
+  "sessions": {
+    "s_01649382693036": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ec707c2-c890-4064-8a9b-4491f07ab65b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
