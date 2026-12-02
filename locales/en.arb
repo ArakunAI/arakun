@@ -3995,5 +3995,13 @@
   "coach-subagents-detail-opus": "{count, plural, one {1 subagent · {opus} Opus turns} other {{count} subagents · {opus} Opus turns}}",
   "@coach-subagents-detail-opus": {
     "description": "Context Coach › Overview: subtitle under the Subagents stat card when some turns ran on Opus. $count is how many subagents, $opus how many turns ran on Opus."
+  },
+  "coach-footer-past-half": "Past half: each message resends all {tokens}.{start}",
+  "@coach-footer-past-half": {
+    "description": "Context Coach footer when the session uses more than half its context window. {tokens} is a token count such as 230k; {start} is an optional sentence that starts with a space."
+  },
+  "coach-footer-past-200k": "Past 200k: each message resends all {tokens}.{start}",
+  "@coach-footer-past-200k": {
+    "description": "Context Coach footer when the session holds 200k tokens or more but less than half its window. {tokens} is a token count such as 230k; {start} is an optional sentence that starts with a space."
   }
 }

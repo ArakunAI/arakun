@@ -1991,10 +1991,20 @@ impl ContextDialog {
                     ui::text(
                         Type::Caption,
                         theme::text_muted(),
-                        format!(
-                            "Past half: each message resends all {}.{start}",
-                            count(used)
-                        ),
+                        if percent > ATTENTION_PERCENT {
+                            crate::t!(
+                                "coach-footer-past-half",
+                                tokens = count(used),
+                                start = start
+                            )
+                        } else {
+                            crate::t!(
+                                "coach-footer-past-200k",
+                                tokens = count(used),
+                                start = start
+                            )
+                        }
+                        .to_string(),
                     )
                     .flex_1()
                     .min_w_0(),

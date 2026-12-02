@@ -271,7 +271,7 @@ src/shell/cleanup.rs 13
 src/shell/cloudflare.rs 13
 src/shell/commands.rs 50
 src/shell/composer.rs 6
-src/shell/composer/coach.rs 76
+src/shell/composer/coach.rs 75
 src/shell/composer/completion.rs 4
 src/shell/composer/paste.rs 1
 src/shell/composer/secret.rs 7
