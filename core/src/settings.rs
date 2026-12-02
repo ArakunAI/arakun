@@ -262,12 +262,12 @@ impl NamerChoice {
         NamerChoice::Droid,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            NamerChoice::Session => "Session's agent",
-            NamerChoice::Off => "Off",
-            NamerChoice::Claude => AgentKind::Claude.label(),
-            NamerChoice::Droid => AgentKind::Droid.label(),
+            NamerChoice::Session => crate::t!("settings-namer-session"),
+            NamerChoice::Off => crate::t!("settings-namer-off"),
+            NamerChoice::Claude => AgentKind::Claude.label().into(),
+            NamerChoice::Droid => AgentKind::Droid.label().into(),
         }
     }
 
@@ -428,6 +428,7 @@ pub fn change(f: impl FnOnce(&mut Settings)) -> Saving {
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cached = fresh(&mut cache, &path);
     f(&mut cached.settings);
+    // l10n: the log.
     crate::stored::write_soon_saving(&path, to_bytes(&cached.settings), "could not save settings")
 }
 

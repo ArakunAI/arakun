@@ -156,28 +156,36 @@ impl Limits {
         let resets = self
             .standard
             .and_then(|p| p.reset_at(now))
-            .map(|t| format!(" Standard resets {}.", when(t, now)))
+            .map(|t| {
+                format!(
+                    " {}",
+                    crate::t!("usage-droid-standard-resets", when = when(t, now))
+                )
+            })
             .unwrap_or_default();
         match self.mode(now) {
-            UsageMode::Blocked => {
-                format!(
-                    "Standard Usage limit reached; droid will stop until you pick Droid Core or Extra Usage.{resets}"
-                )
-            }
+            UsageMode::Blocked => format!("{}{resets}", crate::t!("usage-droid-standard-out")),
             UsageMode::Standard => match self.headline(now) {
-                Some((label, pct)) if pct >= 70. => {
-                    format!(
-                        "You are using Standard Usage, but the {} window is at {:.0}%.",
-                        label.to_lowercase(),
-                        pct.ceil()
-                    )
-                }
-                _ => "You are using Standard Usage.".into(),
+                Some((label, pct)) if pct >= 70. => crate::t!(
+                    "usage-droid-standard-filling",
+                    // The window picks its own words in the message: a select key.
+                    window = match label {
+                        "5 hours" => "five_hours",
+                        "Week" => "week",
+                        _ => "month",
+                    },
+                    percent = pct.ceil() as i64
+                )
+                .to_string(),
+                _ => crate::t!("usage-droid-standard").to_string(),
             },
-            UsageMode::DroidCore => format!("You are using Droid Core.{resets}"),
+            UsageMode::DroidCore => format!("{}{resets}", crate::t!("usage-droid-core")),
             UsageMode::ExtraUsage => format!(
-                "You are using Extra Usage: ${:.2} remaining.{resets}",
-                self.extra_usage_cents as f64 / 100.
+                "{}{resets}",
+                crate::t!(
+                    "usage-droid-extra",
+                    amount = format!("{:.2}", self.extra_usage_cents as f64 / 100.)
+                )
             ),
         }
     }
@@ -296,10 +304,10 @@ impl Account {
                         fetch_limits(&key, source)
                     };
                     match result {
-                        Err(e) if (e.is_empty() || e == DROID_REJECTED) && droid_renew() => {
+                        Err(e) if (e.is_empty() || e == droid_rejected()) && droid_renew() => {
                             fetch_limits(&droid_session().unwrap_or(key), source)
                         }
-                        Err(e) if e.is_empty() => Err(DROID_REJECTED.into()),
+                        Err(e) if e.is_empty() => Err(droid_rejected()),
                         other => other,
                     }
                 }))
@@ -325,7 +333,7 @@ impl Account {
     pub fn connect(&mut self, key: String, cx: &mut Context<Self>) {
         let key = key.trim().to_string();
         if !key_ok(&key) {
-            self.error = Some("That doesn't look like a Factory API key.".into());
+            self.error = Some(crate::t!("usage-factory-key-invalid"));
             cx.emit(AccountEvent::ConnectFailed);
             cx.notify();
             return;
@@ -338,8 +346,9 @@ impl Account {
             let result = cx
                 .background_spawn(crate::guard::task(async move {
                     let limits = fetch_limits(&k, KeySource::Keyring)?;
-                    keyring_store(&k)
-                        .map_err(|e| format!("Could not save the key in the keyring: {e}"))?;
+                    keyring_store(&k).map_err(|e| {
+                        crate::t!("usage-factory-key-not-saved", error = e).to_string()
+                    })?;
                     Ok(limits)
                 }))
                 .await;
@@ -446,6 +455,7 @@ fn droid_session() -> Option<String> {
         .and_then(|raw| {
             droid_decrypt(
                 &raw,
+                // l10n: the keyring service droid saves its key under.
                 &keyring::lookup_in("Factory CLI", "auth-encryption-key")?,
             )
         })
@@ -455,7 +465,9 @@ fn droid_session() -> Option<String> {
     (token.split('.').count() == 3).then_some(token)
 }
 
-const DROID_REJECTED: &str = "Droid's login was rejected; open droid once to renew it.";
+fn droid_rejected() -> String {
+    crate::t!("usage-droid-login-rejected").to_string()
+}
 
 /// True once the JWT's `exp` is within a minute (or unreadable).
 fn jwt_expired(token: &str) -> bool {
@@ -525,6 +537,7 @@ fn droid_decrypt(raw: &str, key_b64: &str) -> Option<String> {
 }
 
 fn keyring_store(key: &str) -> Result<(), String> {
+    // l10n: the entry's name in the system keyring, which stays the same in every language.
     keyring::store(KEYRING_ACCOUNT, "arakun: Factory API key", key).map_err(String::from)
 }
 
@@ -551,21 +564,24 @@ fn fetch_limits(key: &str, source: KeySource) -> Result<Limits, String> {
         .spawn()
         .map_err(|e| format!("curl: {e}"))?;
     let config = format!(
+        // l10n: curl's config.
         "header = \"Authorization: Bearer {key}\"\nheader = \"Accept: application/json\"\n"
     );
     child
         .stdin
         .take()
+        // l10n: cannot happen; stdin is piped above.
         .ok_or("curl: no stdin")?
         .write_all(config.as_bytes())
         .map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!(
-            "Factory is unreachable ({})",
-            err.trim().trim_start_matches("curl: ")
-        ));
+        return Err(crate::t!(
+            "usage-factory-unreachable",
+            error = err.trim().trim_start_matches("curl: ")
+        )
+        .to_string());
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));
@@ -573,17 +589,17 @@ fn fetch_limits(key: &str, source: KeySource) -> Result<Limits, String> {
         "200" => {}
         "401" | "403" => {
             return Err(match source {
-                KeySource::Droid => DROID_REJECTED.into(),
-                _ => "Factory rejected the API key.".into(),
+                KeySource::Droid => droid_rejected(),
+                _ => crate::t!("usage-factory-key-rejected").to_string(),
             });
         }
-        c => return Err(format!("Factory answered HTTP {c}.")),
+        c => return Err(crate::t!("usage-factory-http", code = c).to_string()),
     }
-    let v: Value =
-        serde_json::from_str(body).map_err(|_| "Unexpected answer from Factory.".to_string())?;
+    let v: Value = serde_json::from_str(body)
+        .map_err(|_| crate::t!("usage-factory-unexpected").to_string())?;
     let limits = Limits::parse(&v);
     if limits.standard.is_none() {
-        return Err("Factory sent no plan limits for this account.".into());
+        return Err(crate::t!("usage-factory-no-limits").to_string());
     }
     Ok(limits)
 }
@@ -650,9 +666,9 @@ pub fn when(t: u64, now: u64) -> String {
 pub fn ago(t: u64, now: u64) -> String {
     let d = now.saturating_sub(t);
     match d {
-        0..60 => "just now".into(),
-        60..3600 => format!("{}m ago", d / 60),
-        _ => format!("{}h ago", d / 3600),
+        0..60 => crate::t!("usage-just-now").to_string(),
+        60..3600 => crate::t!("usage-minutes-ago", count = d / 60).to_string(),
+        _ => crate::t!("usage-hours-ago", count = d / 3600).to_string(),
     }
 }
 

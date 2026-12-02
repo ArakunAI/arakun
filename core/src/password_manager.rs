@@ -67,11 +67,9 @@ impl Provider {
     }
 
     /// How to fix it when the program is not there.
-    fn install_hint(self) -> &'static str {
+    fn install_hint(self) -> String {
         match self {
-            Provider::OnePassword => {
-                "The 1Password CLI (op) is not installed. Install it from https://developer.1password.com/docs/cli/get-started/, turn on Integrate with 1Password CLI in the 1Password app's Developer settings, then press Refresh."
-            }
+            Provider::OnePassword => crate::t!("password-manager-op-missing").to_string(),
         }
     }
 
@@ -82,32 +80,30 @@ impl Provider {
         match self {
             Provider::OnePassword => {
                 let locked = [
-                    "not currently signed in",
-                    "no accounts configured",
-                    "authorization prompt dismissed",
-                    "authorization timeout",
+                    "not currently signed in",        // l10n: what op prints.
+                    "no accounts configured",         // l10n: what op prints.
+                    "authorization prompt dismissed", // l10n: what op prints.
+                    "authorization timeout",          // l10n: what op prints.
                     "locked",
-                    "sign in",
+                    "sign in", // l10n: what op prints.
                     "signin",
-                    "session expired",
+                    "session expired", // l10n: what op prints.
                 ];
                 let missing = [
-                    "isn't an item",
-                    "isn't a vault",
-                    "isn't a field",
-                    "could not find",
-                    "no item found",
-                    "not found",
-                    "does not have a field",
+                    "isn't an item",         // l10n: what op prints.
+                    "isn't a vault",         // l10n: what op prints.
+                    "isn't a field",         // l10n: what op prints.
+                    "could not find",        // l10n: what op prints.
+                    "no item found",         // l10n: what op prints.
+                    "not found",             // l10n: what op prints.
+                    "does not have a field", // l10n: what op prints.
                 ];
                 if locked.iter().any(|w| s.contains(w)) {
-                    "1Password is locked or not signed in. Unlock the 1Password app (or run `op signin` in a terminal), then press Refresh.".into()
+                    crate::t!("password-manager-op-locked").to_string()
                 } else if missing.iter().any(|w| s.contains(w)) {
-                    format!(
-                        "1Password has no entry at {reference}. Check the vault, item and field names; Copy Secret Reference on the field in 1Password gives the right one."
-                    )
+                    crate::t!("password-manager-op-no-entry", reference = reference).to_string()
                 } else {
-                    "1Password could not read it. Run `op read` with the reference in a terminal to see why, then press Refresh.".into()
+                    crate::t!("password-manager-op-failed").to_string()
                 }
             }
         }
@@ -131,16 +127,18 @@ impl Reference {
             .into_iter()
             .find(|p| text.starts_with(p.scheme()))
             .ok_or_else(|| {
-                format!(
-                    "A reference starts with {}, such as op://vault/item/field.",
-                    Provider::ALL.map(Provider::scheme).join(" or ")
+                crate::t!(
+                    "password-manager-reference-scheme",
+                    scheme = Provider::ALL.map(Provider::scheme).join(" or ")
                 )
+                .to_string()
             })?;
         let bad = || {
-            format!(
-                "That is not a {} reference. It looks like op://vault/item/field, with letters, digits, spaces, _, . and - in each part.",
-                provider.name()
+            crate::t!(
+                "password-manager-reference-invalid",
+                manager = provider.name()
             )
+            .to_string()
         };
         if text.len() > MAX_LEN {
             return Err(bad());
@@ -323,23 +321,21 @@ fn read_now(runner: &dyn Runner, reference: &Reference) -> Result<Secret, String
     };
     match ran {
         Ran::Missing => {
-            log("not installed", None);
-            Err(p.install_hint().into())
+            log("not installed", None); // l10n: the log.
+            Err(p.install_hint())
         }
         Ran::TimedOut => {
-            log("timed out", None);
-            Err(format!(
-                "{} did not answer within {} seconds. Unlock it, then press Refresh.",
-                p.name(),
-                TIMEOUT.as_secs()
-            ))
+            log("timed out", None); // l10n: the log.
+            Err(crate::t!(
+                "password-manager-timed-out",
+                manager = p.name(),
+                count = TIMEOUT.as_secs()
+            )
+            .to_string())
         }
         Ran::Failed => {
-            log("could not start", None);
-            Err(format!(
-                "Arakun could not run {}. Check that it works in a terminal, then press Refresh.",
-                p.program()
-            ))
+            log("could not start", None); // l10n: the log.
+            Err(crate::t!("password-manager-could-not-run", program = p.program()).to_string())
         }
         Ran::Exited {
             code: Some(0),
@@ -350,12 +346,13 @@ fn read_now(runner: &dyn Runner, reference: &Reference) -> Result<Secret, String
             Ok(stdout)
         }
         Ran::Exited { code: Some(0), .. } => {
-            log("read an empty value", Some(0));
-            Err(format!(
-                "The field at {} is empty in {}.",
-                reference.as_str(),
-                p.name()
-            ))
+            log("read an empty value", Some(0)); // l10n: the log.
+            Err(crate::t!(
+                "password-manager-empty",
+                reference = reference.as_str(),
+                manager = p.name()
+            )
+            .to_string())
         }
         Ran::Exited { code, stderr, .. } => {
             log("failed", code);

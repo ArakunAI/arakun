@@ -26,9 +26,6 @@ const PART: usize = 2048;
 /// What the first entry of a split secret holds, before the number of parts.
 const PARTS: &str = "arakun-parts:";
 
-/// What the person is told the first time a secret goes to the file.
-pub const FALLBACK_NOTICE: &str = "This computer has no keyring, so Arakun keeps its keys and tokens in a private file only you can read. Install a Secret Service, such as GNOME Keyring, to keep them in a keyring.";
-
 /// The secret filed under `account`. None means there is none. An error means
 /// the keyring could not say (it stayed locked, or its prompt was dismissed),
 /// so a locked keyring never looks like a first run.
@@ -47,12 +44,12 @@ pub fn forget(account: &str) {
     os().forget(account)
 }
 
-/// [`FALLBACK_NOTICE`], the first time a secret went to the file instead of a
-/// keyring, and None after that. The app shows it as a notice.
-pub fn take_notice() -> Option<&'static str> {
+/// What the person is told the first time a secret went to the file instead
+/// of a keyring, and None after that. The app shows it as a notice.
+pub fn take_notice() -> Option<gpui::SharedString> {
     NOTICE
         .swap(false, Ordering::Relaxed)
-        .then_some(FALLBACK_NOTICE)
+        .then(|| crate::t!("secrets-kept-in-file"))
 }
 
 static NOTICE: AtomicBool = AtomicBool::new(false);
@@ -230,6 +227,7 @@ impl<R: Ring> Store<'_, R> {
         for i in 1..=n {
             match self.ring.read(&part_account(account, i))? {
                 Some(part) => secret.push_str(&part),
+                // l10n: a keyring error, in English like the keyring's own.
                 None => return Err(Error::Failed(format!("part {i} of {n} is missing"))),
             }
         }
@@ -295,8 +293,14 @@ impl<R: Ring> Store<'_, R> {
             return Ok(());
         }
         let bytes = serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?;
-        crate::durable::write_private(&self.file, &bytes)
-            .map_err(|e| format!("Could not save {}: {e}", self.file.display()))
+        crate::durable::write_private(&self.file, &bytes).map_err(|e| {
+            crate::t!(
+                "secrets-file-not-saved",
+                file = self.file.display().to_string(),
+                error = e.to_string()
+            )
+            .to_string()
+        })
     }
 }
 

@@ -50,7 +50,7 @@ pub fn highlight(path: &str, lines: &[String]) -> Option<Vec<LineSpans>> {
         .find_syntax_for_file(path)
         .ok()
         .flatten()
-        .filter(|s| s.name != "Plain Text")?;
+        .filter(|s| s.name != "Plain Text")?; // l10n: syntect's name.
     highlight_with(colors, syntax, lines)
 }
 
@@ -79,7 +79,7 @@ pub fn highlight_lang(lang: &str, lines: &[String]) -> Option<Vec<LineSpans>> {
     let syntax = colors
         .syntaxes
         .find_syntax_by_token(token)
-        .filter(|s| s.name != "Plain Text")?;
+        .filter(|s| s.name != "Plain Text")?; // l10n: syntect's name.
     highlight_with(colors, syntax, lines)
 }
 
