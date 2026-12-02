@@ -30,6 +30,7 @@ impl Shell {
             let reply = self.agent_new(req, None, &mut deferred, window, cx);
             // `agent new --worktree` is routed to `agent_new_worktree` before this.
             return if deferred {
+                // l10n: CLI output stays English.
                 Reply::err("could not create the environment here")
             } else {
                 reply
@@ -64,6 +65,7 @@ impl Shell {
                 if let Some((perm_title, perm_id)) =
                     self.pending_permission_info(&env_path, &id, cx)
                 {
+                    // l10n: CLI output stays English.
                     // l10n: CLI output stays English.
                     return Reply::ok(format!("waiting\npermission: {perm_title} ({perm_id})"));
                 }
@@ -446,6 +448,7 @@ impl Shell {
                         }
                     }
                 })
+                // l10n: CLI output stays English.
                 .unwrap_or_else(|_| Reply::err("the window is gone"));
             let _ = done.send(reply);
         })
