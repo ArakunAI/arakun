@@ -1,2 +1,9 @@
+# Text files are LF in the repository and in every checkout, Windows included:
+# Git's core.autocrlf=true would check them out with CRLF there, and scripts
+# and tests that look for "\n" then find nothing.
+* text=auto eol=lf
+# cmd runs .bat files; leave their CRLF as it is.
+*.bat -text
+
 # The committed build of phone/ (npm run build). GitHub folds it in diffs.
 phone/dist/** linguist-generated=true
