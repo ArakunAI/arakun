@@ -133,6 +133,25 @@ function empty() {
 }
 
 /**
+ * `[from, to]` around the first arrow (`->`, `-->`, `==>`, `-.->`) in `id`, or
+ * null. A scan, not a regex: `/^(.+?)\s*[-=.]+>\s*(.+)$/` backtracks
+ * quadratically on a long run of dashes with no `>`.
+ */
+function arrowEnds(id) {
+  for (let k = id.indexOf(">"); k >= 0; k = id.indexOf(">", k + 1)) {
+    // The regex's first group is never empty, so the arrow starts at 1 at the earliest.
+    let start = k;
+    while (start > 1 && "-=.".includes(id[start - 1])) start--;
+    if (start === k) continue;
+    const from = id.slice(0, start).trimEnd();
+    const to = id.slice(k + 1).trimStart();
+    // A blank end names no node, so no edge either.
+    return from && to ? [id, from, to] : null;
+  }
+  return null;
+}
+
+/**
  * The steps as `{ nodes: Set, edges: Set, caption }`, from a list (ids, or
  * `{ ids, caption }`) and from `step` numbers on nodes and edges.
  */
@@ -151,7 +170,7 @@ function steps(raw, graph, errors) {
         continue;
       }
       // "a->b" and "a-->b" both name every edge from a to b.
-      const m = /^(.+?)\s*(?:[-=.]+>)\s*(.+)$/.exec(id);
+      const m = arrowEnds(id);
       const hit = graph.edges.filter((e) => e.id === id || (m && e.from === m[1] && e.to === m[2]));
       if (hit.length) hit.forEach((e) => step.edges.add(e.id));
       else errors.push(`step ${i + 1} names "${id}", which is not a node or an edge`);
