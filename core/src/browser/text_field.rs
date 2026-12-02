@@ -45,6 +45,16 @@ impl Focusable for TextField {
 }
 
 impl TextField {
+    /// What shows while it is empty. Set when it draws, so a new Language
+    /// setting reaches a field that is already open.
+    pub fn set_placeholder(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let text = text.into();
+        if self.placeholder != text {
+            self.placeholder = text;
+            cx.notify();
+        }
+    }
+
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle(),

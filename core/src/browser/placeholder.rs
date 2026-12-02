@@ -178,6 +178,9 @@ impl BrowserView {
 
 impl Render for BrowserView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.address.update(cx, |f, cx| {
+            f.set_placeholder(t!("browser-address-placeholder"), cx)
+        });
         let address_focused = self.address.read(cx).is_focused(window);
         let why = if cfg!(target_os = "macos") {
             t!("browser-not-built-why-macos")

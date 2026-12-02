@@ -294,6 +294,10 @@ impl TerminalView {
     }
 
     fn render_search(&self, search: &Search, cx: &mut Context<Self>) -> gpui::AnyElement {
+        // Set when it draws, so a new Language setting reaches an open find bar.
+        search.input.update(cx, |i, cx| {
+            i.set_placeholder(crate::t!("terminal-find-placeholder"), cx)
+        });
         let nav = |id: &'static str, name: &'static str, older: bool| {
             div()
                 .id(id)
