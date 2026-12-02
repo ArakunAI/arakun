@@ -706,8 +706,13 @@ impl CustomizeView {
                             .child(div().flex_1())
                             .child(cancel)
                             .child(
-                                ui::button("look-apply", "Apply", ButtonKind::Primary, true)
-                                    .on_click(cx.listener(|this, _, _, cx| this.apply_import(cx))),
+                                ui::button(
+                                    "look-apply",
+                                    t!("customize-apply"),
+                                    ButtonKind::Primary,
+                                    true,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.apply_import(cx))),
                             ),
                     )
                     .into_any_element()
@@ -1275,9 +1280,13 @@ impl CustomizeView {
             let mut seg = ui::segmented().w_full();
             for (i, (label, v)) in items.into_iter().enumerate() {
                 seg = seg.child(
-                    wide(ui::segment((id, i), None, label, (now - v).abs() < 0.01)).on_click(
-                        cx.listener(move |this, _, _, cx| this.set_shape(|s| set(s, v), cx)),
-                    ),
+                    wide(ui::segment(
+                        (id, i),
+                        None,
+                        choice(label),
+                        (now - v).abs() < 0.01,
+                    ))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_shape(|s| set(s, v), cx))),
                 );
             }
             seg
@@ -1425,13 +1434,13 @@ impl CustomizeView {
             let mut seg = ui::segmented().w_full();
             for (i, (v, label)) in opts.iter().copied().enumerate() {
                 seg = seg.child(
-                    wide(ui::segment((id, i), None, label, current == v)).on_click(cx.listener(
-                        move |_, _, _, cx| {
+                    wide(ui::segment((id, i), None, choice(label), current == v)).on_click(
+                        cx.listener(move |_, _, _, cx| {
                             let mut s = style;
                             set(&mut s, v);
                             cx.emit(CustomizeEvent::SidebarStyle(s));
-                        },
-                    )),
+                        }),
+                    ),
                 );
             }
             seg.into_any_element()
@@ -2007,7 +2016,7 @@ impl Summary {
             saved.radius,
             &[("Sharp", 0.5), ("Default", 1.), ("Round", 1.5)],
         )
-        .map(|n| t!("customize-summary-corners", preset = n))
+        .map(|n| t!("customize-summary-corners", preset = choice(n).to_string()))
         .unwrap_or_else(|| {
             t!(
                 "customize-summary-corners-percent",
@@ -2018,7 +2027,7 @@ impl Summary {
             saved.space,
             &[("Compact", 0.8), ("Default", 1.), ("Roomy", 1.25)],
         )
-        .map(|n| t!("customize-summary-spacing", preset = n))
+        .map(|n| t!("customize-summary-spacing", preset = choice(n).to_string()))
         .unwrap_or_else(|| {
             t!(
                 "customize-summary-spacing-percent",
@@ -2035,7 +2044,7 @@ impl Summary {
     }
 
     pub fn of(saved: &crate::palettes::Saved, sidebar: &crate::sidebar::Sidebar) -> Summary {
-        let mode = if saved.light { "Light" } else { "Dark" };
+        let mode = choice(if saved.light { "Light" } else { "Dark" });
         // High contrast replaces the Grays choice, so it is named instead.
         let grays = if theme::high_contrast() {
             t!("customize-summary-high-contrast").to_string()
@@ -2061,7 +2070,7 @@ impl Summary {
             .count();
         let sidebar = t!(
             "customize-summary-sidebar",
-            style = style,
+            style = choice(style).to_string(),
             side = &*side,
             count = pieces
         )
@@ -2071,6 +2080,32 @@ impl Summary {
             shape,
             sidebar,
         }
+    }
+}
+
+/// A preset's or a choice's name in the reader's language. The tables above
+/// keep the English, which the summary also matches presets by.
+fn choice(name: &'static str) -> SharedString {
+    match name {
+        "Sharp" => t!("customize-choice-sharp"),
+        "Default" => t!("customize-choice-default"),
+        "Round" => t!("customize-choice-round"),
+        "Compact" => t!("customize-choice-compact"),
+        "Roomy" => t!("customize-choice-roomy"),
+        "None" => t!("customize-choice-none"),
+        "Wide" => t!("customize-choice-wide"),
+        "Card" => t!("customize-choice-card"),
+        "Flush" => t!("customize-choice-flush"),
+        "Floating" => t!("customize-choice-floating"),
+        "Normal" => t!("customize-choice-normal"),
+        "Left" => t!("customize-choice-left"),
+        "Right" => t!("customize-choice-right"),
+        "Hides" => t!("customize-choice-hides"),
+        "Icons" => t!("customize-choice-icons"),
+        "Never" => t!("customize-choice-never"),
+        "Light" => t!("customize-choice-light"),
+        "Dark" => t!("customize-choice-dark"),
+        other => SharedString::new_static(other),
     }
 }
 

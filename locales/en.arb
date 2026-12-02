@@ -8864,6 +8864,82 @@
   "@gallery-specimen-empty": {
     "description": "Design system tab › Feedback: the label above a sample empty state."
   },
+  "customize-apply": "Apply",
+  "@customize-apply": {
+    "description": "Customize › Import: the button that uses the chosen parts of a pasted look."
+  },
+  "customize-choice-sharp": "Sharp",
+  "@customize-choice-sharp": {
+    "description": "Customize › Shape › Corners: a preset, and its name in the shape's summary (Sharp corners)."
+  },
+  "customize-choice-default": "Default",
+  "@customize-choice-default": {
+    "description": "Customize › Shape: the middle preset of Corners, Spacing and Window gap, and its name in the shape's summary (Default spacing)."
+  },
+  "customize-choice-round": "Round",
+  "@customize-choice-round": {
+    "description": "Customize › Shape › Corners: a preset, and its name in the shape's summary (Round corners)."
+  },
+  "customize-choice-compact": "Compact",
+  "@customize-choice-compact": {
+    "description": "Customize › Shape › Spacing and Customize › Sidebar › Rows: a choice with less space, and its name in the shape's summary (Compact spacing)."
+  },
+  "customize-choice-roomy": "Roomy",
+  "@customize-choice-roomy": {
+    "description": "Customize › Shape › Spacing and Customize › Sidebar › Rows: a choice with more space, and its name in the shape's summary (Roomy spacing)."
+  },
+  "customize-choice-none": "None",
+  "@customize-choice-none": {
+    "description": "Customize › Shape › Window gap: the preset with no gap."
+  },
+  "customize-choice-wide": "Wide",
+  "@customize-choice-wide": {
+    "description": "Customize › Shape › Window gap: the preset with a wide gap."
+  },
+  "customize-choice-card": "Card",
+  "@customize-choice-card": {
+    "description": "Customize › Sidebar › Style: the sidebar as a card, and its name in the sidebar's summary."
+  },
+  "customize-choice-flush": "Flush",
+  "@customize-choice-flush": {
+    "description": "Customize › Sidebar › Style: the sidebar flush with the window's edge, and its name in the sidebar's summary."
+  },
+  "customize-choice-floating": "Floating",
+  "@customize-choice-floating": {
+    "description": "Customize › Sidebar › Style: the sidebar floating over the window, and its name in the sidebar's summary."
+  },
+  "customize-choice-normal": "Normal",
+  "@customize-choice-normal": {
+    "description": "Customize › Sidebar › Rows: rows of the usual height."
+  },
+  "customize-choice-left": "Left",
+  "@customize-choice-left": {
+    "description": "Customize › Sidebar › Side: the sidebar on the left."
+  },
+  "customize-choice-right": "Right",
+  "@customize-choice-right": {
+    "description": "Customize › Sidebar › Side: the sidebar on the right."
+  },
+  "customize-choice-hides": "Hides",
+  "@customize-choice-hides": {
+    "description": "Customize › Sidebar › When hidden: the sidebar goes away entirely."
+  },
+  "customize-choice-icons": "Icons",
+  "@customize-choice-icons": {
+    "description": "Customize › Sidebar › When hidden: the sidebar shrinks to its icons."
+  },
+  "customize-choice-never": "Never",
+  "@customize-choice-never": {
+    "description": "Customize › Sidebar › When hidden: the sidebar never hides."
+  },
+  "customize-choice-light": "Light",
+  "@customize-choice-light": {
+    "description": "Settings › Appearance: the light mode, first in the colors' summary."
+  },
+  "customize-choice-dark": "Dark",
+  "@customize-choice-dark": {
+    "description": "Settings › Appearance: the dark mode, first in the colors' summary."
+  },
   "customize-colors": "Colors",
   "@customize-colors": {
     "description": "Customize: the Colors tab's name, and the Colors row of the Export and Import cards."
