@@ -10,6 +10,8 @@
 
 use serde::Deserialize;
 
+use crate::t;
+
 /// The port `serve` takes HTTPS on: the default, so the address carries none.
 const HTTPS_PORT: u16 = 443;
 /// Where to turn HTTPS certificates on for the tailnet.
@@ -88,7 +90,7 @@ pub fn serve(port: u16) -> Result<(), String> {
         &format!("--tls-terminated-tcp={HTTPS_PORT}"),
         &format!("tcp://127.0.0.1:{port}"),
     ])
-    .ok_or("Tailscale is not installed")?;
+    .ok_or_else(|| t!("phone-tailscale-not-installed").to_string())?;
     if out.status.success() {
         Ok(())
     } else {
@@ -103,7 +105,7 @@ pub fn stop_serving() -> Result<(), String> {
         &format!("--tls-terminated-tcp={HTTPS_PORT}"),
         "off",
     ])
-    .ok_or("Tailscale is not installed")?;
+    .ok_or_else(|| t!("phone-tailscale-not-installed").to_string())?;
     if out.status.success() {
         Ok(())
     } else {
@@ -113,14 +115,13 @@ pub fn stop_serving() -> Result<(), String> {
 
 /// The CLI's error, one line, without its "error: " prefix.
 fn tidy(stderr: &str) -> String {
-    let line = stderr
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .unwrap_or("Tailscale refused");
-    line.trim_start_matches("error: ")
-        .trim_start_matches("Error: ")
-        .to_string()
+    match stderr.lines().map(str::trim).find(|l| !l.is_empty()) {
+        Some(line) => line
+            .trim_start_matches("error: ")
+            .trim_start_matches("Error: ")
+            .to_string(),
+        None => t!("phone-tailscale-refused").to_string(),
+    }
 }
 
 /// Runs `tailscale` with `args`; `None` when it is not here.
@@ -142,6 +143,7 @@ fn programs() -> Vec<String> {
     let mut v = vec!["tailscale".to_string()];
     #[cfg(windows)]
     if let Ok(pf) = std::env::var("ProgramFiles") {
+        // l10n: a path.
         v.push(format!("{pf}\\Tailscale\\tailscale.exe"));
     }
     #[cfg(target_os = "macos")]

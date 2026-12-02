@@ -799,10 +799,10 @@ fn relay_change(
 fn server_words(status: relay::Status) -> relay::Status {
     let name = super::name();
     match status {
-        relay::Status::Rejected(why) if why == relay::REMOVED => relay::Status::Rejected(format!(
-            "This server was removed from your account. `{name} login` adds it back."
-        )),
-        relay::Status::Rejected(why) if why == relay::MACHINES_FULL => {
+        relay::Status::Rejected(why) if why == relay::removed() => relay::Status::Rejected(
+            format!("This server was removed from your account. `{name} login` adds it back."),
+        ),
+        relay::Status::Rejected(why) if why == relay::machines_full() => {
             relay::Status::Rejected(format!(
                 "Your account has as many computers on the relay as its plan allows. Remove one with `{name} forget <label>`, then run `{name} login`."
             ))
@@ -6612,9 +6612,8 @@ mod tests {
     #[test]
     fn a_server_removed_from_the_account_is_told_login_adds_it_back() {
         let login = format!("`{} login`", super::super::name());
-        for app_words in [relay::REMOVED, relay::MACHINES_FULL] {
-            let relay::Status::Rejected(why) =
-                server_words(relay::Status::Rejected(app_words.into()))
+        for app_words in [relay::removed(), relay::machines_full()] {
+            let relay::Status::Rejected(why) = server_words(relay::Status::Rejected(app_words))
             else {
                 panic!("still turned away");
             };
@@ -6622,8 +6621,7 @@ mod tests {
             // A server has no relay switch.
             assert!(!why.contains("off and on"), "{why}");
         }
-        let relay::Status::Rejected(why) =
-            server_words(relay::Status::Rejected(relay::REMOVED.into()))
+        let relay::Status::Rejected(why) = server_words(relay::Status::Rejected(relay::removed()))
         else {
             panic!("still turned away");
         };
