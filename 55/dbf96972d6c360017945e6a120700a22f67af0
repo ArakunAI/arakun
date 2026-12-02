@@ -1,0 +1,21 @@
+cloud/src/admin_log.ts
+  s_ac0b2d0ed29d1f::t_112a5446ee62f5 109-117,123
+cloud/test/admin_log.test.ts
+  s_ac0b2d0ed29d1f::t_6b2a833a131b5e 300-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55dbf96972d6c360017945e6a120700a22f67af0",
+  "prompts": {},
+  "sessions": {
+    "s_ac0b2d0ed29d1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97b49f61-90c6-48f5-8a20-b0a21bcfdea4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
