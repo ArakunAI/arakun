@@ -1,0 +1,23 @@
+phone/src/routes/session.test.tsx
+  s_1a3f203994bf1c::t_9891b304dcc718 76-82
+phone/src/routes/session.tsx
+  s_1a3f203994bf1c::t_9891b304dcc718 103,107-110
+phone/dist/assets/app.js
+  s_1a3f203994bf1c::t_5de0920a866a21 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb18dcc8c564d893cee7082bdd1313bdbe52bdac",
+  "prompts": {},
+  "sessions": {
+    "s_1a3f203994bf1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21e0600-0f81-4572-aa6f-ecda7bd782e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
