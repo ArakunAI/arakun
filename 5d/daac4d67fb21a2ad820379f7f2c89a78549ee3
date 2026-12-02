@@ -1,0 +1,21 @@
+core/src/account.rs
+  s_01649382693036::t_53f046b4644ec3 171-176
+locales/en.arb
+  s_01649382693036::t_53f046b4644ec3 10059,10061
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ddaac4d67fb21a2ad820379f7f2c89a78549ee3",
+  "prompts": {},
+  "sessions": {
+    "s_01649382693036": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ec707c2-c890-4064-8a9b-4491f07ab65b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
