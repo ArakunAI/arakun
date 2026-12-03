@@ -243,7 +243,7 @@ pub(super) fn ago(ms: u64, now_ms: u64) -> String {
     }
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
@@ -320,9 +320,13 @@ impl CanvasView {
                     return;
                 }
                 v.home = match r {
-                    Ok(list) => Home::Loaded(list),
+                    Ok(list) => {
+                        v.index.active = v.index.active.min(list.len().saturating_sub(1));
+                        Home::Loaded(list)
+                    }
                     Err(e) => Home::Failed(e),
                 };
+                v.want_covers(cx);
                 cx.notify();
             });
         })
@@ -341,134 +345,15 @@ impl CanvasView {
         self.load_home(cx);
     }
 
-    pub(super) fn home_view(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        if matches!(self.home, Home::Idle) {
-            self.load_home(cx);
-        }
-        let mut list = div().flex().flex_col().gap(ui::sp(2.)).w_full();
-        let now = now_ms();
-        let mut count = 0;
-        match &self.home {
-            Home::Idle | Home::Loading => {
-                list = list.child(ui::loading(t!("canvas-view-loading")));
-            }
-            Home::Failed(e) => {
-                list = list.child(ui::text(Type::Caption, theme::error().into(), e.clone()));
-            }
-            Home::Loaded(items) if items.is_empty() => {
-                list = list.child(ui::text(
-                    Type::Caption,
-                    theme::text_subtle(),
-                    t!("canvas-view-none"),
-                ));
-            }
-            Home::Loaded(items) => {
-                count = items.len();
-                for (i, c) in items.iter().enumerate() {
-                    let (id, name) = (c.id.clone(), c.name.clone());
-                    let detail = format!(
-                        "{} · {} · {}",
-                        t!("canvas-view-frames", count = c.frames),
-                        t!("canvas-view-pages", count = c.pages),
-                        ago(c.updated_at, now)
-                    );
-                    list = list.child(
-                        div()
-                            .id(("canvas-remote", i))
-                            .map(|d| {
-                                ui::labelled(
-                                    d,
-                                    gpui::Role::Button,
-                                    t!("canvas-view-open-remote", name = name.clone()),
-                                )
-                            })
-                            .flex()
-                            .items_center()
-                            .gap(ui::sp(10.))
-                            .px(ui::sp(10.))
-                            .py(ui::sp(8.))
-                            .rounded(ui::rad(ui::RADIUS))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::fill_hover()))
-                            .child(ui::icon("artboard", 16.).text_color(theme::text_subtle()))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(
-                                        ui::text(Type::Label, theme::text(), name.clone())
-                                            .truncate(),
-                                    )
-                                    .child(ui::text(Type::Caption, theme::text_faint(), detail)),
-                            )
-                            .child(ui::text(Type::Mono, theme::text_faint(), id.clone()))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_remote(id.clone(), cx);
-                                this.focus(window, cx);
-                            })),
-                    );
-                }
-            }
-        }
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(ui::sp(8.))
-            .child(ui::overline(&if count > 0 {
-                format!("CANVASES · {count}")
-            } else {
-                "CANVASES".to_string()
-            }))
-            .child(div().flex_1())
-            .child(
-                ui::icon_button(
-                    "canvas-home-refresh",
-                    "refresh01",
-                    14.,
-                    t!("canvas-view-refresh"),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.load_home(cx))),
-            )
-            .child(
-                ui::button_with(
-                    "canvas-open-empty",
-                    Some("folder-open"),
-                    t!("canvas-view-open-folder"),
-                    ButtonKind::Outline,
-                    true,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
-            );
-        div()
-            .id("canvas-home")
-            .flex_1()
-            .overflow_y_scroll()
-            .flex()
-            .justify_center()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(ui::sp(12.))
-                    .w_full()
-                    .max_w(px(720.))
-                    .px(ui::sp(24.))
-                    .py(ui::sp(24.))
-                    .child(header)
-                    .when_some(self.error.clone(), |d, e| {
-                        d.child(ui::text(Type::Caption, theme::error().into(), e))
-                    })
-                    .child(list),
-            )
-            .into_any_element()
-    }
-
     // ── opening, the socket, lazy sources ───────────────────────────────────
 
     /// Opens canvas `id` from the backend: its index now, sources as they come into view.
     pub fn open_remote(&mut self, id: String, cx: &mut Context<Self>) {
+        self.open_remote_at(id, None, cx);
+    }
+
+    /// Opens canvas `id` on the page with id `page`, when it has one.
+    pub fn open_remote_at(&mut self, id: String, page: Option<String>, cx: &mut Context<Self>) {
         self.close_remote();
         self.opens += 1;
         let open = self.opens;
@@ -492,7 +377,14 @@ impl CanvasView {
                 }
                 v.loading = None;
                 match r {
-                    Ok((c, state)) => v.start_remote(c, &state, cx),
+                    Ok((c, state)) => {
+                        v.start_remote(c, &state, cx);
+                        let at =
+                            page.and_then(|p| v.doc.as_ref()?.pages.iter().position(|d| d.id == p));
+                        if let Some(i) = at {
+                            v.set_page(i);
+                        }
+                    }
                     Err(e) => v.error = Some(e),
                 }
                 cx.notify();

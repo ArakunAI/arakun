@@ -9344,6 +9344,26 @@
   "@canvas-view-open-remote": {
     "description": "Canvas tab › canvases on the account: the screen reader name of a canvas's row. {name} is the canvas's name."
   },
+  "canvas-view-index-title": "Canvases",
+  "@canvas-view-index-title": {
+    "description": "Canvas tab › home: the heading over the list of the account's canvases."
+  },
+  "canvas-view-index-other": "Other",
+  "@canvas-view-index-other": {
+    "description": "Canvas tab › home: the heading of the last group in the list, the canvases whose names do not share a project prefix with another."
+  },
+  "canvas-view-index-page": "Show page {name}",
+  "@canvas-view-index-page": {
+    "description": "Canvas tab › home: the screen reader name of a page's cover in the strip under the large preview. {name} is the page's name."
+  },
+  "canvas-view-index-no-cover": "No preview",
+  "@canvas-view-index-no-cover": {
+    "description": "Canvas tab › home: shown in place of the large preview when the canvas has no frame to draw or could not be read."
+  },
+  "canvas-view-index-hint": "↑↓ canvas · ←→ page · Enter open · Ctrl+C copy id",
+  "@canvas-view-index-hint": {
+    "description": "Canvas tab › home: the line of keys under the list. Keep the keys as written: Ctrl+C turns into the platform's own symbol."
+  },
   "canvas-view-refresh": "Refresh",
   "@canvas-view-refresh": {
     "description": "Canvas tab › canvases on the account: the tooltip and screen reader name of the button that loads the list again."

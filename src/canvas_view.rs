@@ -44,6 +44,7 @@ use gpui::{
 
 mod edit;
 mod elements;
+mod home;
 mod inline;
 mod inspect;
 mod present;
@@ -495,6 +496,8 @@ pub struct CanvasView {
     home: edit::Home,
     /// Bumped by each refresh of `home`: only the latest one's answer is shown.
     home_loads: u64,
+    /// The active row, page and covers of the home.
+    index: home::Index,
     /// Bumped by each open and by going home: a slow open that lands after a later one
     /// (or after leaving it) is dropped.
     opens: u64,
@@ -641,6 +644,7 @@ impl CanvasView {
             remote: None,
             home: edit::Home::default(),
             home_loads: 0,
+            index: home::Index::default(),
             opens: 0,
             gesture: None,
             inspector: edit::Inspector::default(),
@@ -1995,6 +1999,10 @@ impl CanvasView {
     fn on_key(&mut self, ev: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.present.is_some() {
             return self.present_key(ev, window, cx);
+        }
+        if self.canvas.is_none() && self.loading.is_none() && self.home_key(ev, cx) {
+            cx.notify();
+            return;
         }
         if self.element_key(ev, cx) {
             cx.notify();

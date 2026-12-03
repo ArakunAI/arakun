@@ -1243,6 +1243,8 @@ pub fn avatar_stack(
 // footer. The accent is kept for what needs the person; matches are white and
 // underlined. Sizes are the palette's own (17 px query, 13.5 px rows).
 
+/// The Canvas home's list of canvases; its preview takes the rest of the width.
+pub const CANVAS_LIST_W: f32 = 340.;
 pub const PALETTE_W: f32 = 1000.;
 pub const PALETTE_PREVIEW_W: f32 = 360.;
 pub const PALETTE_BODY_H: f32 = 458.;
