@@ -222,6 +222,19 @@ describe("the session screen", () => {
     expect(sends(again)).toEqual([]);
   });
 
+  it("sends a waiting message once when two pages show the session", async () => {
+    const one = fakeLink({ connected: false, session: session() });
+    await waitOffline(one);
+    // A second tab, or the app and a browser, on the same session.
+    const two = fakeLink({ connected: false, session: session() });
+    await renderScreen(<SessionScreen />, "/s/a", two);
+    for (const link of [one, two]) {
+      link.set({ connected: true });
+      link.emit({ type: "linked" });
+    }
+    expect([...sends(one), ...sends(two)]).toEqual([{ type: "send", session: "a", text: "later", sent: expect.any(String) }]);
+  });
+
   it("keeps waiting messages apart per session", async () => {
     (await waitOffline(fakeLink({ connected: false, session: session() }))).unmount();
     const link = fakeLink({ connected: false, session: session({ id: "b" }) });

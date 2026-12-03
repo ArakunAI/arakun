@@ -1,6 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAppRouter, onLinkEvent } from "./router";
+import { createAppRouter, followLink, onLinkEvent } from "./router";
+import { setActiveLink } from "./lib/api";
+import { keepWaiting, loadWaiting } from "./lib/drafts";
+import { fakeLink } from "./test/screen";
 import { useSaid } from "./lib/account";
 import { noteNoticeOpen, openSession, pairMessage, resetStart, whereTo } from "./lib/start";
 import { render, renderHook, screen } from "@testing-library/react";
@@ -203,5 +206,42 @@ describe("a screen that throws", () => {
     expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
     expect(screen.getByText("boom")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+  });
+});
+
+describe("messages written while the computer was away", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    (globalThis as any).RELAY = { scoped: (key: string) => key };
+  });
+  afterEach(() => setActiveLink(null));
+  const sends = (link: ReturnType<typeof fakeLink>) => link.sent.filter((m) => (m as { type: string }).type === "send");
+
+  it("go out for every session once the computer is back, from any screen, once", () => {
+    keepWaiting("a", { text: "one", sent: "s1" });
+    keepWaiting("b", { text: "two", sent: "s2" });
+    const link = fakeLink({ connected: false });
+    setActiveLink(link);
+    const stop = followLink(new QueryClient(), vi.fn());
+    expect(sends(link)).toEqual([]);
+    link.set({ connected: true });
+    link.emit({ type: "linked" });
+    expect(sends(link)).toEqual([
+      { type: "send", session: "a", text: "one", sent: "s1" },
+      { type: "send", session: "b", text: "two", sent: "s2" },
+    ]);
+    expect(loadWaiting("a")).toEqual([]);
+    link.emit({ type: "linked" });
+    expect(sends(link)).toHaveLength(2);
+    stop();
+  });
+
+  it("go out at once when the computer is already back", () => {
+    keepWaiting("a", { text: "one", sent: "s1" });
+    const link = fakeLink();
+    setActiveLink(link);
+    const stop = followLink(new QueryClient(), vi.fn());
+    expect(sends(link)).toEqual([{ type: "send", session: "a", text: "one", sent: "s1" }]);
+    stop();
   });
 });

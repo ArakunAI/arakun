@@ -5,7 +5,7 @@
 // that never reached a server's session stays, marked, to send again or take back.
 
 import { useEffect, useRef, useState } from "react";
-import { keepWaiting, loadWaiting } from "../../lib/drafts";
+import { keepWaiting, loadWaiting, sendWaiting } from "../../lib/drafts";
 import type { Link } from "../../lib/link";
 import type { Session } from "../../lib/model";
 import type { Shot } from "../../lib/shots";
@@ -25,6 +25,8 @@ export interface PendingMessage {
   typed?: string;
   /** The photos it carried, sent again on Retry. */
   shots?: Shot[];
+  /** Queued and kept on the phone: it goes out from there, by whichever page claims it. */
+  kept?: boolean;
 }
 
 /** A new id for a prompt this phone sends. */
@@ -36,7 +38,7 @@ export function sentId(): string {
 export function usePending(link: Link, s: Session | null) {
   // What waited when the session was left or the page reloaded waits again.
   const [pending, setPending] = useState<PendingMessage[]>(() =>
-    s ? loadWaiting(s.id).map((w) => ({ text: w.text, typed: w.text, sent: w.sent, after: s.from + s.entries.length, queued: true })) : [],
+    s ? loadWaiting(s.id).map((w) => ({ text: w.text, typed: w.text, sent: w.sent, after: s.from + s.entries.length, queued: true, kept: true })) : [],
   );
   // The newest list for the link's events; updaters must not send.
   const now = useRef(pending);
@@ -62,16 +64,15 @@ export function usePending(link: Link, s: Session | null) {
   }, [entries, from]);
 
   const id = s?.id;
-  // Kept until sent; one sent is the computer's to keep.
   useEffect(() => {
-    if (id) keepWaiting(id, pending.filter((p) => p.queued).map(({ text, sent }) => ({ text, sent })));
-  }, [id, pending]);
-
-  useEffect(() => {
+    // What is kept goes out from the phone's storage, claimed first, so another
+    // page on this session does not send it too; what could not be kept, from here.
     const flush = () => {
-      if (!id || !now.current.some((p) => p.queued)) return;
+      if (!id) return;
+      sendWaiting(id, (m) => link.send(m));
+      if (!now.current.some((p) => p.queued)) return;
       for (const p of now.current) {
-        if (p.queued) link.send({ type: "send", session: id, text: p.text, ...(p.sent ? { sent: p.sent } : {}) });
+        if (p.queued && !p.kept) link.send({ type: "send", session: id, text: p.text, ...(p.sent ? { sent: p.sent } : {}) });
       }
       // Marked at once, so a second call before the next render sends nothing twice.
       now.current = now.current.map((p) => (p.queued ? { ...p, queued: false } : p));
@@ -89,7 +90,10 @@ export function usePending(link: Link, s: Session | null) {
     });
   }, [link, id]);
 
-  const add = (p: PendingMessage) => setPending((all) => [...all, p]);
+  const add = (p: PendingMessage) => {
+    const kept = p.queued && !!id && keepWaiting(id, { text: p.text, sent: p.sent });
+    setPending((all) => [...all, kept ? { ...p, kept } : p]);
+  };
   // Taken back from the queue: its copy will never come.
   const drop = (text: string) =>
     setPending((all) => {

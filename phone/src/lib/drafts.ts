@@ -4,6 +4,7 @@
 
 import { pickedMachine } from "./account";
 import { RELAY } from "./globals";
+import type { ClientMessage } from "./model";
 import { mode } from "./start";
 import { toast } from "./toast";
 
@@ -52,14 +53,19 @@ export interface Waiting {
   sent?: string;
 }
 
-/** The page promised to keep them: they survive a switch of session and a reload. */
-export function keepWaiting(id: string, waiting: Waiting[]): void {
-  if (nowhereToKeep()) return;
+/**
+ * The page promised to keep it: it survives a switch of session and a reload.
+ * Added one by one, so two pages on one session do not write over each other.
+ * False when it could not be kept, and lives only in the page.
+ */
+export function keepWaiting(id: string, w: Waiting): boolean {
+  if (nowhereToKeep()) return false;
   try {
-    if (waiting.length) localStorage.setItem(kept(WAITING_KEY) + id, JSON.stringify(waiting));
-    else localStorage.removeItem(kept(WAITING_KEY) + id);
+    localStorage.setItem(kept(WAITING_KEY) + id, JSON.stringify([...loadWaiting(id), w]));
+    return true;
   } catch {
     toast("Could not keep the message on this phone");
+    return false;
   }
 }
 
@@ -70,6 +76,44 @@ export function loadWaiting(id: string): Waiting[] {
   } catch {
     return [];
   }
+}
+
+/** Taken off the phone by whoever sends them, so no other page sends them too. */
+export function claimWaiting(id: string): Waiting[] {
+  const all = loadWaiting(id);
+  try {
+    localStorage.removeItem(kept(WAITING_KEY) + id);
+  } catch {
+    // Storage off: nothing was kept to claim.
+  }
+  return all;
+}
+
+/** The sessions with messages waiting on this phone, for the computer in use. */
+export function waitingSessions(): string[] {
+  try {
+    const prefix = kept(WAITING_KEY);
+    const ids: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(prefix)) ids.push(k.slice(prefix.length));
+    }
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+/** Sends what waited on this phone for session `id`; gives back what it sent. */
+export function sendWaiting(id: string, send: (m: ClientMessage) => void): Waiting[] {
+  const out = claimWaiting(id);
+  for (const w of out) send({ type: "send", session: id, text: w.text, ...(w.sent ? { sent: w.sent } : {}) });
+  return out;
+}
+
+/** Once the computer is back, what waited goes out, whichever screen is open. */
+export function sendAllWaiting(send: (m: ClientMessage) => void): void {
+  for (const id of waitingSessions()) sendWaiting(id, send);
 }
 
 /** Where the last session started on this computer, if it was kept. */
