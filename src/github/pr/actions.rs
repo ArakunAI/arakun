@@ -300,6 +300,19 @@ pub(super) fn is_sha(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn ready_cmd(item: &ItemRef) -> Result<Cmd, Problem> {
+    pulls_only(item)?;
+    Ok(Cmd {
+        args: strings(&["pr", "ready", &item.number.to_string(), "-R", &item.repo]),
+        stdin: None,
+    })
+}
+
+/// Marks a draft pull request ready for review.
+pub fn mark_ready(item: &ItemRef) -> Result<(), Problem> {
+    act(ready_cmd(item)).map(|_| ())
+}
+
 /// `head` is the commit the user saw: GitHub refuses the merge when the
 /// branch moved since, so a late push is never merged unseen.
 fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Problem> {
@@ -501,6 +514,14 @@ pub fn allowed_merge_methods(repo: &str) -> Result<Vec<MergeMethod>, Problem> {
 mod tests {
     use super::*;
     use crate::github::pr::fixtures::*;
+
+    #[test]
+    fn mark_ready_asks_gh_for_the_pull_request_only() {
+        let cmd = ready_cmd(&item(ItemKind::Pull)).unwrap();
+        assert_eq!(cmd.args.join(" "), "pr ready 41 -R ArakunHQ/arakun");
+        assert_eq!(cmd.stdin, None);
+        assert!(ready_cmd(&item(ItemKind::Issue)).is_err());
+    }
 
     #[test]
     fn actions_build_the_arguments_gh_expects() {

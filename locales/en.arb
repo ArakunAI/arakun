@@ -16000,25 +16000,181 @@
   "@subagents-no-session-body": {
     "description": "Workspace panel › Session tab: empty state text when no session is open."
   },
-  "subagents-empty": "Nothing connected yet",
-  "@subagents-empty": {
-    "description": "Workspace panel › Session tab: empty state title when the session has no pull request or subagent."
-  },
-  "subagents-empty-body": "When the session opens or pushes to a pull request, or hands work to a subagent, it shows here while you go on.",
-  "@subagents-empty-body": {
-    "description": "Workspace panel › Session tab: empty state text when the session has no pull request or subagent."
-  },
   "subagents-pull-request": "Pull request",
   "@subagents-pull-request": {
     "description": "Workspace panel › Session tab: title of the pull request section, shown in capitals."
   },
+  "session-issue-title": "Issue",
+  "@session-issue-title": {
+    "description": "Workspace panel › Session tab: title of the section with the issue the session works on, shown in capitals."
+  },
+  "session-issue-open": "Open",
+  "@session-issue-open": {
+    "description": "Workspace panel › Session tab › Issue: state of an open GitHub issue."
+  },
+  "session-issue-closed": "Closed",
+  "@session-issue-closed": {
+    "description": "Workspace panel › Session tab › Issue: state of a closed GitHub issue."
+  },
+  "session-issue-search": "Search issues",
+  "@session-issue-search": {
+    "description": "Workspace panel › Session tab › Issue: placeholder of the box that searches Linear and GitHub issues to link."
+  },
+  "session-issue-link": "Link issue",
+  "@session-issue-link": {
+    "description": "Workspace panel › Session tab › Issue: button that opens the picker to link an issue to the session."
+  },
+  "session-issue-loading": "Reading…",
+  "@session-issue-loading": {
+    "description": "Workspace panel › Session tab › Issue: shown while the issue is read from Linear or GitHub."
+  },
+  "session-issue-not-found": "Issue not found",
+  "@session-issue-not-found": {
+    "description": "Workspace panel › Session tab › Issue: the tracker has no issue with this key."
+  },
+  "session-issue-failed": "Couldn’t read",
+  "@session-issue-failed": {
+    "description": "Workspace panel › Session tab › Issue: reading the issue failed; a Retry button follows."
+  },
+  "session-issue-open-tip": "Open the issue",
+  "@session-issue-open-tip": {
+    "description": "Workspace panel › Session tab › Issue: tooltip and name of the issue card, which opens the issue."
+  },
+  "session-issue-connect-linear": "Connect Linear",
+  "@session-issue-connect-linear": {
+    "description": "Workspace panel › Session tab › Issue: button shown when no Linear account is signed in; opens Linear sign-in."
+  },
+  "session-issue-retry": "Retry",
+  "@session-issue-retry": {
+    "description": "Workspace panel › Session tab › Issue: reads the issue again after a failed read."
+  },
+  "session-issue-change": "Change",
+  "@session-issue-change": {
+    "description": "Workspace panel › Session tab › Issue: opens the picker to link another issue."
+  },
+  "session-issue-unlink": "Unlink",
+  "@session-issue-unlink": {
+    "description": "Workspace panel › Session tab › Issue: removes the issue from the session."
+  },
+  "session-issue-source-linear": "Linear",
+  "@session-issue-source-linear": {
+    "description": "Workspace panel › Session tab › Issue picker: badge on a Linear issue. Keep Linear as it is."
+  },
+  "session-issue-source-github": "GitHub",
+  "@session-issue-source-github": {
+    "description": "Workspace panel › Session tab › Issue picker: badge on a GitHub issue. Keep GitHub as it is."
+  },
+  "session-issue-searching": "Searching…",
+  "@session-issue-searching": {
+    "description": "Workspace panel › Session tab › Issue picker: shown while issues are searched."
+  },
+  "session-issue-no-match": "No issues match.",
+  "@session-issue-no-match": {
+    "description": "Workspace panel › Session tab › Issue picker: the search found nothing."
+  },
+  "session-pr-connect-github": "Connect GitHub",
+  "@session-pr-connect-github": {
+    "description": "Workspace panel › Session tab › Pull request: button shown when gh is signed out; runs gh auth login in a terminal."
+  },
+  "session-pr-read-failed": "Couldn’t read the pull request: {error}",
+  "@session-pr-read-failed": {
+    "description": "Workspace panel › Session tab › Pull request: reading the pull request with gh failed; Retry follows. {error} is what gh said."
+  },
+  "session-pr-rerun": "Re-run failed",
+  "@session-pr-rerun": {
+    "description": "Workspace panel › Session tab › Pull request: runs the failed GitHub Actions jobs again."
+  },
+  "session-pr-rerun-failed": "Couldn’t re-run the failed checks",
+  "@session-pr-rerun-failed": {
+    "description": "Workspace panel › Session tab: notice title when re-running failed checks did not start."
+  },
+  "session-pr-fix-checks": "Fix with agent",
+  "@session-pr-fix-checks": {
+    "description": "Workspace panel › Session tab › Pull request: sends the failed checks to the session's agent to fix."
+  },
+  "session-pr-fix-conflicts": "Fix conflicts",
+  "@session-pr-fix-conflicts": {
+    "description": "Workspace panel › Session tab › Pull request: asks the session's agent to merge the base branch in and settle the conflicts."
+  },
+  "session-pr-address": "{count, plural, one {Address # comment} other {Address # comments}}",
+  "@session-pr-address": {
+    "description": "Workspace panel › Session tab › Pull request: sends the open review threads to the session's agent. {count} is how many threads are open."
+  },
+  "session-pr-mark-ready": "Mark ready",
+  "@session-pr-mark-ready": {
+    "description": "Workspace panel › Session tab › Pull request: marks the draft pull request ready for review."
+  },
+  "session-pr-marking-ready": "Marking ready…",
+  "@session-pr-marking-ready": {
+    "description": "Workspace panel › Session tab › Pull request: shown on the Mark ready button while it runs."
+  },
+  "session-pr-mark-ready-failed": "Couldn’t mark it ready: {error}",
+  "@session-pr-mark-ready-failed": {
+    "description": "Workspace panel › Session tab › Pull request: Mark ready failed. {error} is what gh said."
+  },
+  "session-pr-review": "Review with agent",
+  "@session-pr-review": {
+    "description": "Workspace panel › Session tab › Pull request: someone else's pull request; asks the session's agent to review it."
+  },
+  "session-artifacts-title": "Artifacts",
+  "@session-artifacts-title": {
+    "description": "Workspace panel › Session tab: title of the section with the pages the session made, shown in capitals."
+  },
+  "session-artifact-open": "Open {name}",
+  "@session-artifact-open": {
+    "description": "Workspace panel › Session tab › Artifacts: name of a row that opens the page. {name} is the file name."
+  },
+  "session-artifacts-show-all": "Show all {count}",
+  "@session-artifacts-show-all": {
+    "description": "Workspace panel › Session tab › Artifacts: shows every page the session made. {count} is how many."
+  },
+  "session-artifacts-fewer": "Show fewer",
+  "@session-artifacts-fewer": {
+    "description": "Workspace panel › Session tab › Artifacts: goes back to the newest few pages."
+  },
+  "session-artifacts-all": "All artifacts",
+  "@session-artifacts-all": {
+    "description": "Workspace panel › Session tab › Artifacts: opens the Artifacts viewer with every page of the project."
+  },
+  "session-next-merged": "Merged",
+  "@session-next-merged": {
+    "description": "Workspace panel › Session tab: the next-step line once the session's pull request is merged."
+  },
+  "session-next-closed": "Closed without merging",
+  "@session-next-closed": {
+    "description": "Workspace panel › Session tab: the next-step line once the session's pull request was closed without a merge."
+  },
+  "session-next-conflicts": "Conflicts · Fix conflicts",
+  "@session-next-conflicts": {
+    "description": "Workspace panel › Session tab: next-step button when the pull request conflicts with its base branch; asks the agent to settle them."
+  },
+  "session-next-checks": "{count, plural, one {# check failing} other {# checks failing}} · Fix with agent",
+  "@session-next-checks": {
+    "description": "Workspace panel › Session tab: next-step button when checks failed; sends them to the agent. {count} is how many failed."
+  },
+  "session-next-comments": "{count, plural, one {# comment} other {# comments}} · Address comments",
+  "@session-next-comments": {
+    "description": "Workspace panel › Session tab: next-step button for open review threads; sends them to the agent. {count} is how many are open."
+  },
+  "session-next-checks-running": "Checks running",
+  "@session-next-checks-running": {
+    "description": "Workspace panel › Session tab: the next-step line while the pull request's checks run; nothing to do."
+  },
+  "session-next-ready": "Ready for review",
+  "@session-next-ready": {
+    "description": "Workspace panel › Session tab: the next-step line when the pull request is open and clean; nothing to do."
+  },
+  "session-next-open-pr": "Open a pull request",
+  "@session-next-open-pr": {
+    "description": "Workspace panel › Session tab: next-step button when the branch has changes and no pull request; opens the pull request dialog."
+  },
+  "session-pr-none": "No pull request yet.",
+  "@session-pr-none": {
+    "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."
+  },
   "subagents-title": "Subagents",
   "@subagents-title": {
     "description": "Workspace panel › Session tab: title of the subagents section, shown in capitals."
-  },
-  "subagents-none": "None yet. Work the agent hands off shows here.",
-  "@subagents-none": {
-    "description": "Workspace panel › Session tab › Subagents: shown when the session has run no subagent."
   },
   "subagents-open-pr": "Open the pull request",
   "@subagents-open-pr": {
@@ -16308,7 +16464,7 @@
   "@panel-tab-session": {
     "description": "Workspace panel: the tab with the open session's pull request and subagents, shown as an icon; screen readers say this name."
   },
-  "panel-tab-session-tip": "Pull request and subagents (Ctrl+Alt+S)",
+  "panel-tab-session-tip": "Issue, pull request and artifacts (Ctrl+Alt+S)",
   "@panel-tab-session-tip": {
     "description": "Workspace panel › Session tab: its tooltip. Keep Ctrl+Alt+S as written."
   },

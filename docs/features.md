@@ -99,9 +99,9 @@ copy of it, rename it back, and start a version that can read it.
   all of them: a session, file, diff or browser tab belongs to its environment, and
   going to the tab shows that environment. Going to an environment shows the tab it
   showed last. With tabs of several environments open, each run of tabs starts with
-  its environment's name. The Workspace panel shows Sessions, an Explorer and the
-  uncommitted
-  Changes; the Branches tab shows the default branch's history, newest first, with up
+  its environment's name. The Workspace panel shows Sessions, an Explorer, the
+  uncommitted Changes and, while a session is on screen, its Session tab
+  (`Ctrl+Alt+S`), described below; the Branches tab shows the default branch's history, newest first, with up
   to three branches as colored lanes beside it (more fold into a list above it). Point
   at a commit, or move to it with the arrow keys, to see its author and agent, what it
   changed and its pull request. A click or Enter on a commit of a branch opens that
@@ -122,6 +122,24 @@ copy of it, rename it back, and start a version that can read it.
   agent.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
+- **The session's task in the Session tab.** The Workspace panel's Session tab holds
+  what the session on screen works on. A line at the top says what comes next and
+  does it on a click: Open a pull request, Fix conflicts, Fix with agent for failed
+  checks, Address comments, Mark ready, Connect GitHub, or Review with agent for
+  someone else's pull request; Checks running, Ready for review and Merged are only
+  said. Nothing is offered while the agent is in a turn, and a project not on GitHub
+  has no line. **Issue** shows the session's Linear or GitHub issue with its title
+  and state: the one it was started from, one picked with **Link issue** (a search of
+  Linear and the project's GitHub issues, assigned ones first), or a Linear key in
+  the branch name (`ara-412-…`) for a team your Linear account has. A pick by hand
+  wins and stays after a restart; **Unlink** keeps the branch key from linking it
+  again. **Pull request** shows the session's pull request with its checks and
+  review, read in full at most once a minute, and offers Re-run failed, Fix with
+  agent, Fix conflicts, Address comments and Mark ready (`gh pr ready`) for a clean
+  draft; fixes go to the session itself. **Artifacts** lists the pages in
+  `artifacts/` the session made or changed, newest first; a row opens the page beside
+  the chat and **All artifacts** opens every page. Each section folds, and stays
+  folded after a restart.
 - **Add or clone a project.** "Add project" (`Ctrl+O`) searches the git repositories
   in your home folder, or browses a path you type (`~/code/`). Paste a clone URL
   (`https://github.com/o/r`, `git@host:o/r.git`, a `gh repo clone o/r` or `git clone …`

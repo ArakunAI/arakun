@@ -1611,6 +1611,83 @@ impl OptionalTabs {
     }
 }
 
+/// The tabs whose contents moved into the Session tab, Needs you and the
+/// start screen, as their saved names.
+const RETIRING: [(&str, &str); 4] = [
+    ("github", "github"),
+    ("linear", "linear"),
+    ("artifacts", "artifacts"),
+    // An older name of the Artifacts tab.
+    ("isometric", "artifacts"),
+];
+
+/// Which of the retiring tabs were on, and whether the notice about them
+/// was closed. Read from the raw files, not through `View`: once the views
+/// are gone, parsing skips them and nothing else remembers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetiredTabs {
+    #[serde(default)]
+    pub on: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
+}
+
+impl RetiredTabs {
+    /// Adds the retiring tabs `tabs` (the optional tabs file) has on. Never
+    /// removes one, and stops once the notice was closed. True when it
+    /// learned something.
+    fn note(&mut self, tabs: &[u8]) -> bool {
+        if self.told {
+            return false;
+        }
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(tabs) else {
+            return false;
+        };
+        let mut learned = false;
+        for name in v["on"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str())
+        {
+            let Some((_, tab)) = RETIRING.iter().find(|(saved, _)| *saved == name) else {
+                continue;
+            };
+            if !self.on.iter().any(|t| t == tab) {
+                self.on.push(tab.to_string());
+                learned = true;
+            }
+        }
+        learned
+    }
+
+    /// Notes the retiring tabs on now, at every launch until the notice
+    /// was closed.
+    pub fn remember() -> Self {
+        let path = crate::paths::store(crate::paths::RETIRED_TABS);
+        let mut it: Self = crate::stored::load_with(&path, |b| {
+            serde_json::from_slice(b).map_err(|e| e.to_string())
+        })
+        .unwrap_or_default();
+        if let Ok(tabs) = std::fs::read(extensions_file())
+            && it.note(&tabs)
+        {
+            it.save();
+        }
+        it
+    }
+
+    pub fn save(&self) {
+        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            crate::stored::write_soon(
+                &crate::paths::store(crate::paths::RETIRED_TABS),
+                bytes,
+                "could not save the retired tabs", // l10n: logged
+            );
+        }
+    }
+}
+
 fn extensions_file() -> PathBuf {
     crate::paths::store(crate::paths::EXTENSIONS)
 }
@@ -2418,5 +2495,27 @@ mod tests {
                 assert!(preset_title(&sec.title).is_some(), "{}", sec.title);
             }
         }
+    }
+
+    #[test]
+    fn retired_tabs_are_noted_from_the_raw_file_and_never_forgotten() {
+        let mut r = RetiredTabs::default();
+        assert!(r.note(br#"{"on": ["github", "notes", "isometric"]}"#));
+        assert_eq!(r.on, ["github", "artifacts"]);
+        // Turned on later: noted at the next launch; turned off: kept.
+        assert!(r.note(br#"{"on": ["linear"]}"#));
+        assert_eq!(r.on, ["github", "artifacts", "linear"]);
+        assert!(!r.note(br#"{"on": []}"#));
+        // A file holding names this build has no view for still counts.
+        let mut fresh = RetiredTabs::default();
+        assert!(fresh.note(br#"{"on": ["github", "made-up"]}"#));
+        assert_eq!(fresh.on, ["github"]);
+        // After the notice, nothing more.
+        let mut told = RetiredTabs {
+            told: true,
+            ..Default::default()
+        };
+        assert!(!told.note(br#"{"on": ["github"]}"#));
+        assert!(told.on.is_empty());
     }
 }

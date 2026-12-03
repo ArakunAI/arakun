@@ -13,6 +13,8 @@
     }
   ],
   "replies": [
+    {"query": "one: issue(id:", "body": {"data": {"one": {"id": "iss-1", "identifier": "ENG-142", "title": "Retry failed webhook deliveries", "url": "https://linear.app/acme/issue/ENG-142/retry-failed-webhook-deliveries", "priority": 2, "branchName": "ada/eng-142-retry-failed-webhook-deliveries", "updatedAt": "2026-11-24T16:20:00.000Z", "state": {"name": "In Progress", "type": "started"}, "team": {"id": "team-eng", "key": "ENG", "name": "Engineering"}, "project": {"id": "proj-hooks", "name": "Webhooks v2"}}}}},
+    {"query": "searchIssues(", "body": {"data": {"searchIssues": {"nodes": [{"id": "iss-1", "identifier": "ENG-142", "title": "Retry failed webhook deliveries", "url": "https://linear.app/acme/issue/ENG-142/retry-failed-webhook-deliveries", "priority": 2, "branchName": "ada/eng-142-retry-failed-webhook-deliveries", "updatedAt": "2026-11-24T16:20:00.000Z", "state": {"name": "In Progress", "type": "started"}, "team": {"id": "team-eng", "key": "ENG", "name": "Engineering"}, "project": {"id": "proj-hooks", "name": "Webhooks v2"}}, {"id": "iss-2", "identifier": "ENG-137", "title": "Show the sync time in the status bar", "url": "https://linear.app/acme/issue/ENG-137/show-the-sync-time-in-the-status-bar", "priority": 3, "branchName": "ada/eng-137-show-the-sync-time-in-the-status-bar", "updatedAt": "2026-11-23T09:05:00.000Z", "state": {"name": "In Review", "type": "started"}, "team": {"id": "team-eng", "key": "ENG", "name": "Engineering"}, "project": null}, {"id": "iss-3", "identifier": "ENG-151", "title": "Rate limit the export endpoint", "url": "https://linear.app/acme/issue/ENG-151/rate-limit-the-export-endpoint", "priority": 1, "branchName": "ada/eng-151-rate-limit-the-export-endpoint", "updatedAt": "2026-11-22T14:40:00.000Z", "state": {"name": "Todo", "type": "unstarted"}, "team": {"id": "team-eng", "key": "ENG", "name": "Engineering"}, "project": {"id": "proj-hooks", "name": "Webhooks v2"}}]}}}},
     {
       "query": "viewer { id name email organization",
       "body": {
@@ -130,9 +132,9 @@
       "body": {
         "data": {
           "teams": { "nodes": [
-            { "id": "team-eng", "name": "Engineering" },
-            { "id": "team-des", "name": "Design" },
-            { "id": "team-ops", "name": "Operations" }
+            { "id": "team-eng", "key": "ENG", "name": "Engineering" },
+            { "id": "team-des", "key": "DES", "name": "Design" },
+            { "id": "team-ops", "key": "OPS", "name": "Operations" }
           ] },
           "projects": { "nodes": [
             { "id": "proj-hooks", "name": "Webhooks v2" },

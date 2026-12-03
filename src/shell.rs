@@ -61,11 +61,15 @@ mod linear_sync;
 mod menus;
 mod naming;
 mod new_dialog;
+mod next_step;
 mod notes;
 mod onboarding;
 pub(crate) mod pages;
 mod palette;
 mod panel;
+mod panel_artifacts;
+mod panel_issue;
+mod panel_pr;
 mod panes;
 mod parts;
 mod phone;
@@ -138,6 +142,7 @@ use crate::terminal::{Terminal, TerminalEvent, TerminalView};
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, hover_icon, icon, icon_button};
 use crate::usage_card;
+use subagents::SessionSection;
 
 gpui::actions!(
     arakun,
@@ -507,6 +512,8 @@ pub struct Shell {
     side_crowded: Cell<bool>,
     /// The Session tab's subagent state: the one open, its redraw, dismissal.
     subagents: subagents::Subagents,
+    issues: panel_issue::Issues,
+    pr_reads: panel_pr::PrReads,
     /// The session on screen when its branch's pull request was last looked
     /// at, and whether it had one: a read that finds one counts as connecting
     /// it, a switch to a session that already has one does not.
@@ -983,6 +990,9 @@ impl Shell {
             sidebar.save();
         }
         let views = crate::sidebar::OptionalTabs::load(&sidebar);
+        // Before the tabs leave, so the notice that says where they went
+        // knows who had them on.
+        let _ = crate::sidebar::RetiredTabs::remember();
         let github = cx.new(GitHub::new);
         let pilot = cx.new(crate::github::pilot::Pilot::new);
         let tab_views = tab_views::TabViews::new(&ci, &github, &pilot, views, &teams, window, cx);
@@ -1083,6 +1093,8 @@ impl Shell {
             side_fit: Cell::new([layout.rail_w, layout.panel_w]),
             side_crowded: Cell::new(false),
             subagents: Default::default(),
+            issues: Default::default(),
+            pr_reads: Default::default(),
             branch_pr_seen: None,
             arcade: layout.arcade,
             pins,
@@ -1543,6 +1555,7 @@ impl Shell {
             panel_w: self.panel.width,
             arcade: self.arcade,
             changes_tree: self.panel.changes_tree,
+            session_folded: self.panel.session_folded_names(),
             diff_palette: theme::diff_palette(),
             glass: theme::glass_chosen(),
             contrast: theme::contrast_setting(),

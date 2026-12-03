@@ -417,7 +417,7 @@ impl Shell {
                     si,
                     id: s.id.clone(),
                     title: s.title.clone(),
-                    linear: s.linear.clone(),
+                    linear: s.issue_key(),
                     agent: s.agent,
                     state: RowState::of(s.shown_status(), ci),
                     pr,

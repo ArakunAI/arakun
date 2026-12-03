@@ -38,6 +38,9 @@ pub struct State {
     /// The Changes tab groups files by folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changes_tree: bool,
+    /// The Session tab's sections folded shut, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_folded: Vec<String>,
     /// `theme::DiffPalette` id.
     #[serde(default)]
     pub diff_palette: String,
@@ -274,6 +277,8 @@ pub struct Layout {
     pub panel_w: f32,
     pub arcade: bool,
     pub changes_tree: bool,
+    /// The Session tab's sections folded shut, by name.
+    pub session_folded: Vec<String>,
     pub diff_palette: crate::theme::DiffPalette,
     pub glass: bool,
     pub contrast: crate::theme::Contrast,
@@ -410,6 +415,20 @@ pub struct EnvState {
     pub used: u64,
 }
 
+/// A session's issue as saved: the link when there is one, else the Linear
+/// identifier an older version wrote, which it was started from.
+fn loaded_issue(
+    issue: Option<crate::issue_link::IssueLink>,
+    linear: Option<&str>,
+) -> Option<crate::issue_link::IssueLink> {
+    issue.or_else(|| {
+        let id = crate::model::linear_mark(linear?)?;
+        Some(crate::issue_link::IssueLink::start(
+            crate::issue_link::IssueRef::Linear { id: id.to_string() },
+        ))
+    })
+}
+
 fn is_zero_u64(n: &u64) -> bool {
     *n == 0
 }
@@ -481,9 +500,13 @@ pub struct SessionState {
     /// The pull request it opened, while arakun watches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<crate::github::pr::Watch>,
-    /// The identifier of the Linear issue it was started for.
+    /// The identifier of the Linear issue it was started for. Older
+    /// versions read only this, so a Linear issue is written here too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear: Option<String>,
+    /// The issue it works on and how it got it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::issue_link::IssueLink>,
     /// Started by `arakun agent new`: the model it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cli_model: Option<String>,
@@ -1286,7 +1309,13 @@ pub fn snapshot_with(
                                     task: s.task.clone(),
                                     ci_run: s.ci_run,
                                     watch: s.watch.clone(),
-                                    linear: s.linear.as_ref().map(|l| l.to_string()),
+                                    linear: s
+                                        .issue
+                                        .as_ref()
+                                        .and_then(|l| l.issue())
+                                        .and_then(|i| i.linear_id())
+                                        .map(str::to_string),
+                                    issue: s.issue.clone(),
                                     cli_model: s.cli_model.clone(),
                                     auto_allow: s.auto_allow,
                                     continues: s.continues.clone(),
@@ -1339,6 +1368,7 @@ pub fn snapshot_with(
         panel_w: layout.panel_w,
         arcade: layout.arcade,
         changes_tree: layout.changes_tree,
+        session_folded: layout.session_folded.clone(),
         diff_palette: layout.diff_palette.id().to_string(),
         glass: layout.glass,
         contrast: layout.contrast.id().to_string(),
@@ -1470,8 +1500,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             }
                             session.ci_run = s.ci_run;
                             session.watch = s.watch;
-                            session.linear =
-                                s.linear.as_deref().and_then(crate::model::linear_mark);
+                            session.issue = loaded_issue(s.issue, s.linear.as_deref());
                             session.cli_model = s.cli_model;
                             session.auto_allow = s.auto_allow;
                             session.continues = s.continues;
@@ -1617,6 +1646,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
         panel_w: state.panel_w,
         arcade: state.arcade,
         changes_tree: state.changes_tree,
+        session_folded: state.session_folded.clone(),
         diff_palette: crate::theme::DiffPalette::from_id(&state.diff_palette),
         glass: state.glass,
         contrast: crate::theme::Contrast::from_id(&state.contrast),
@@ -1777,6 +1807,45 @@ mod tests {
                 .unwrap();
         assert_eq!(old.linear, None, "older state files have no issue");
         assert!(serde_json::to_value(&old).unwrap().get("linear").is_none());
+    }
+
+    #[test]
+    fn an_older_linear_mark_loads_as_a_start_link() {
+        use crate::issue_link::{IssueLink, IssueRef};
+        let json = r#"{"id":"s1","title":"T","agent":"claude","updated":1,"linear":"ENG-412"}"#;
+        let s: SessionState = serde_json::from_str(json).unwrap();
+        let link = loaded_issue(s.issue, s.linear.as_deref());
+        assert_eq!(
+            link,
+            Some(IssueLink::start(IssueRef::Linear {
+                id: "ENG-412".into()
+            }))
+        );
+        assert_eq!(loaded_issue(None, None), None);
+    }
+
+    #[test]
+    fn a_saved_link_wins_over_the_old_mark() {
+        use crate::issue_link::{IssueLink, IssueRef};
+        let picked = IssueLink::manual(IssueRef::GitHub {
+            repo: "o/r".into(),
+            number: 3,
+        });
+        let json = format!(
+            r#"{{"id":"s1","title":"T","agent":"claude","updated":1,"linear":"ENG-1","issue":{}}}"#,
+            serde_json::to_string(&picked).unwrap()
+        );
+        let s: SessionState = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded_issue(s.issue, s.linear.as_deref()), Some(picked));
+        let unlinked = format!(
+            r#"{{"id":"s1","title":"T","agent":"claude","updated":1,"issue":{}}}"#,
+            serde_json::to_string(&IssueLink::Unlinked).unwrap()
+        );
+        let s: SessionState = serde_json::from_str(&unlinked).unwrap();
+        assert_eq!(
+            loaded_issue(s.issue, s.linear.as_deref()),
+            Some(IssueLink::Unlinked)
+        );
     }
 
     #[test]
@@ -2179,6 +2248,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2215,6 +2285,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2249,6 +2320,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2269,6 +2341,38 @@ mod tests {
     }
 
     #[test]
+    fn folded_session_sections_survive_a_restart() {
+        let state: State = serde_json::from_str("{}").unwrap();
+        assert!(
+            state.session_folded.is_empty(),
+            "older state files fold nothing"
+        );
+        let layout = Layout {
+            dock_open: false,
+            dock_height: DOCK_HEIGHT,
+            rail_open: true,
+            panel_open: true,
+            rail_w: RAIL_W,
+            panel_w: PANEL_W,
+            arcade: false,
+            changes_tree: false,
+            session_folded: vec!["artifacts".into()],
+            diff_palette: crate::theme::DiffPalette::Default,
+            glass: false,
+            contrast: crate::theme::Contrast::System,
+            grays: crate::theme::Grays::Soft,
+            type_scale: crate::ui::TypeScale::Comfortable,
+            rail_usage: [true; 4],
+            ui_zoom: 100,
+            window: None,
+            order: Vec::new(),
+        };
+        let (_, _, layout, _, _) =
+            restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
+        assert_eq!(layout.session_folded, vec!["artifacts".to_string()]);
+    }
+
+    #[test]
     fn changes_tree_choice_survives_a_restart() {
         let state: State = serde_json::from_str("{}").unwrap();
         assert!(!state.changes_tree, "older state files show a flat list");
@@ -2281,6 +2385,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: true,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2315,6 +2420,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2349,6 +2455,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2386,6 +2493,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2471,6 +2579,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2522,6 +2631,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2600,6 +2710,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2688,6 +2799,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2743,6 +2855,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,

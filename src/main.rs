@@ -61,6 +61,7 @@ mod history;
 mod http;
 mod idle;
 mod island_host;
+mod issue_link;
 mod keymap;
 #[cfg(test)]
 mod l10n_lint;

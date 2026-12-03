@@ -91,9 +91,12 @@ impl GitReads {
 
 impl Shell {
     /// Looks up the pull request of the visible environment's branch while the
-    /// Changes tab is open.
+    /// Changes or Session tab is open.
     pub(super) fn maybe_lookup_pr(&mut self, path: &Path, cx: &mut Context<Self>) {
-        if !self.has_projects() || self.panel.tab != PanelTab::Changes || self.env().path != path {
+        if !self.has_projects()
+            || !matches!(self.panel.tab, PanelTab::Changes | PanelTab::Session)
+            || self.env().path != path
+        {
             return;
         }
         let env = self.env_mut();
@@ -207,7 +210,7 @@ impl Shell {
 
     /// Opens the branch's pull request, or the dialog that creates one. What
     /// the dialog starts with is read from the clone first.
-    fn git_pull_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn git_pull_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let env = self.env();
         if let Some(pr) = env.pr.as_ref() {
             let url = pr.url.clone();

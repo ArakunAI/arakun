@@ -160,6 +160,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Your settings from Settings › General, Privacy and Branches | `%LOCALAPPDATA%\arakun\settings.json` |
 | The sidebar's layout | `%LOCALAPPDATA%\arakun\sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `%LOCALAPPDATA%\arakun\extensions.json` |
+| Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `%LOCALAPPDATA%\arakun\retired-tabs.json` |
 | Prompts sent from the composer, for ↑ and ↓ | `%LOCALAPPDATA%\arakun\history.json` |
 | Saved prompts | `%LOCALAPPDATA%\arakun\prompts.json` |
 | Notice history | `%LOCALAPPDATA%\arakun\notices.json` |
