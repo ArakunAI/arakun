@@ -9,11 +9,20 @@
 
 use super::*;
 use crate::cloud::{self, CloudAct};
-use crate::servers_view::{CloudRow, CloudState};
-use std::time::Duration;
+use crate::servers_view::{CloudCall, CloudRow, CloudState};
+use std::time::{Duration, Instant};
 
-/// How soon to ask again while a new environment starts.
+/// How soon to ask again while a new environment starts, or a wake or a
+/// stop is not in the list yet.
 const STARTING_POLL: Duration = Duration::from_secs(10);
+
+/// How long a wake or a stop whose call gave up without an answer is waited
+/// for before its error shows. The service keeps at it after the app stops
+/// waiting: a wake restores the disk and updates the server first.
+const UNANSWERED_WAIT: Duration = Duration::from_secs(10 * 60);
+
+/// How long a wake or a stop the service answered is waited for in the list.
+const ANSWERED_WAIT: Duration = Duration::from_secs(30);
 
 /// The cloud environments, as last asked.
 #[derive(Default)]
@@ -22,8 +31,22 @@ pub(in crate::shell) struct Cloud {
     /// is dropped.
     asked: Option<(String, String)>,
     row: CloudRow,
+    /// Wakes and stops whose call is over but which the list does not show
+    /// yet.
+    pending: Vec<Pending>,
     _task: Option<Task<()>>,
     _poll: Option<Task<()>>,
+}
+
+/// A wake or a stop whose call is over, waited for in the list. Its card
+/// keeps saying Waking… or Stopping… meanwhile.
+#[derive(Clone, Debug, PartialEq)]
+struct Pending {
+    label: String,
+    act: CloudAct,
+    until: Instant,
+    /// Why the call gave up, shown only if the list never shows it done.
+    error: Option<String>,
 }
 
 /// Whether a new environment is still on its first start, which the
@@ -31,6 +54,79 @@ pub(in crate::shell) struct Cloud {
 fn starting(state: &CloudState) -> bool {
     matches!(state, CloudState::Ready { machines, .. }
         if machines.iter().any(|m| !m.running && !m.snapshot && !m.disk_gone && m.stopped.is_none()))
+}
+
+/// Whether the account shows the wake or the stop done: awake, asleep, or
+/// gone from the list.
+fn shown(state: &CloudState, label: &str, act: CloudAct) -> bool {
+    let CloudState::Ready { machines, .. } = state else {
+        return true;
+    };
+    machines
+        .iter()
+        .find(|m| m.label == label)
+        .is_none_or(|m| match act {
+            CloudAct::Wake => m.running,
+            CloudAct::Sleep => !m.running,
+            CloudAct::Remove => true,
+        })
+}
+
+/// Takes in the end of a call. A wake or a stop that the service answered,
+/// or that gave up without an answer, is waited for in the list: the service
+/// may still be doing it. Any other call is done, with its error shown.
+fn called(
+    row: &mut CloudRow,
+    pending: &mut Vec<Pending>,
+    call: CloudCall,
+    done: Result<(), cloud::Error>,
+    now: Instant,
+) {
+    if let CloudCall::Act { label, act } = &call
+        && matches!(act, CloudAct::Wake | CloudAct::Sleep)
+    {
+        let wait = match &done {
+            Ok(()) => Some((ANSWERED_WAIT, None)),
+            Err(e @ cloud::Error::Unreachable(_)) => Some((UNANSWERED_WAIT, Some(e.to_string()))),
+            Err(_) => None,
+        };
+        if let Some((wait, error)) = wait {
+            pending.push(Pending {
+                label: label.clone(),
+                act: *act,
+                until: now + wait,
+                error,
+            });
+            return;
+        }
+    }
+    row.calls.retain(|c| *c != call);
+    if let Err(e) = done {
+        row.error = Some(e.to_string());
+    }
+}
+
+/// Drops the wakes and stops the list now shows done, and those waited for
+/// too long, whose error then shows. Their cards take calls again. Says
+/// whether a wake is now shown done: the environment joins the list of
+/// servers, which is then asked again.
+fn settle(row: &mut CloudRow, pending: &mut Vec<Pending>, now: Instant) -> bool {
+    let mut woke = false;
+    pending.retain(|p| {
+        let done = shown(&row.state, &p.label, p.act);
+        if !done && now < p.until {
+            return true;
+        }
+        woke |= done && p.act == CloudAct::Wake;
+        row.calls.retain(
+            |c| !matches!(c, CloudCall::Act { label, act } if *label == p.label && *act == p.act),
+        );
+        if !done && let Some(e) = &p.error {
+            row.error = Some(e.clone());
+        }
+        false
+    });
+    woke
 }
 
 /// The relay labels of the account's cloud environments, once known.
@@ -154,6 +250,7 @@ impl Shell {
         let cloud = &mut link.cloud;
         if cloud.asked != session {
             cloud.row = CloudRow::default();
+            cloud.pending.clear();
         }
         cloud.asked = session.clone();
         cloud._poll = None;
@@ -199,7 +296,8 @@ impl Shell {
             // What was shown stays, under the reason it could not be asked.
             Err(e) => cloud.row.error = Some(e.to_string()),
         }
-        if starting(&cloud.row.state) {
+        let woke = settle(&mut cloud.row, &mut cloud.pending, Instant::now());
+        if starting(&cloud.row.state) || !cloud.pending.is_empty() {
             cloud._poll = Some(cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(STARTING_POLL).await;
                 let _ = this.update_in(cx, |this, window, cx| {
@@ -208,6 +306,9 @@ impl Shell {
                     this.servers_list_machines(window, cx);
                 });
             }));
+        }
+        if woke {
+            self.servers_list_machines(window, cx);
         }
         self.sync_servers_view(cx);
     }
@@ -226,23 +327,14 @@ impl Shell {
         let Some(link) = &mut self.servers else {
             return;
         };
-        if link.cloud.row.busy {
-            return;
-        }
         if let ServersEvent::CloudRunLimit { label, minutes } = ev {
-            self.servers_cloud_run_limit(base, token, label.clone(), *minutes, window, cx);
+            if !link.cloud.row.taken(&CloudCall::RunLimit(label.clone())) {
+                self.servers_cloud_run_limit(base, token, label.clone(), *minutes, window, cx);
+            }
             return;
         }
-        // Whether the list of servers changes with it.
-        let listed = matches!(
-            ev,
-            ServersEvent::CloudMake
-                | ServersEvent::Cloud {
-                    act: CloudAct::Remove,
-                    ..
-                }
-        );
-        let call: Box<dyn FnOnce() -> Result<(), cloud::Error> + Send> = match ev {
+        type Run = Box<dyn FnOnce() -> Result<(), cloud::Error> + Send>;
+        let (call, run): (CloudCall, Run) = match ev {
             ServersEvent::CloudAsk(reason) => {
                 let reason = reason.clone();
                 // The version of the terms the card linked to, as the service named it.
@@ -250,40 +342,63 @@ impl Shell {
                     CloudState::Ask(access) => access.terms.clone(),
                     _ => None,
                 };
-                Box::new(move || {
-                    cloud::ask_cloud_access(&base, &token, &reason, terms.as_deref()).map(|_| ())
-                })
+                (
+                    CloudCall::Ask,
+                    Box::new(move || {
+                        cloud::ask_cloud_access(&base, &token, &reason, terms.as_deref())
+                            .map(|_| ())
+                    }),
+                )
             }
-            ServersEvent::CloudMake => {
-                Box::new(move || cloud::make_cloud_machine(&base, &token).map(|_| ()))
-            }
+            ServersEvent::CloudMake => (
+                CloudCall::Make,
+                Box::new(move || cloud::make_cloud_machine(&base, &token).map(|_| ())),
+            ),
             ServersEvent::Cloud { label, act } => {
                 let (label, act) = (label.clone(), *act);
-                Box::new(move || cloud::cloud_machine_act(&base, &token, &label, act))
+                (
+                    CloudCall::Act {
+                        label: label.clone(),
+                        act,
+                    },
+                    Box::new(move || cloud::cloud_machine_act(&base, &token, &label, act)),
+                )
             }
             _ => return,
         };
-        link.cloud.row.busy = true;
+        // Only the same call on the same environment waits: the other cards
+        // stay usable.
+        if link.cloud.row.taken(&call) {
+            return;
+        }
+        // The list of servers changes with any but a request for access: an
+        // environment joins it once it runs, and leaves it once removed.
+        let listed = call != CloudCall::Ask;
+        let asked = link.cloud.asked.clone();
+        link.cloud.row.calls.push(call.clone());
         link.cloud.row.error = None;
         self.sync_servers_view(cx);
         cx.spawn_in(window, async move |this, cx| {
             let done = if crate::arakun_teams::fixture().is_some() {
                 Ok(())
             } else {
-                cx.background_spawn(async move { call() }).await
+                cx.background_spawn(async move { run() }).await
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(link) = &mut this.servers {
-                    link.cloud.row.busy = false;
-                    match done {
-                        Err(cloud::Error::SignedOut) => {
-                            this.teams.update(cx, |t, cx| t.session_ended(cx));
-                            return;
-                        }
-                        Err(e) => link.cloud.row.error = Some(e.to_string()),
-                        Ok(()) => {}
-                    }
+                let Some(link) = &mut this.servers else {
+                    return;
+                };
+                // Signed in again as someone else meanwhile: not their card.
+                if link.cloud.asked != asked {
+                    return;
                 }
+                let Cloud { row, pending, .. } = &mut link.cloud;
+                if done == Err(cloud::Error::SignedOut) {
+                    row.calls.retain(|c| *c != call);
+                    this.teams.update(cx, |t, cx| t.session_ended(cx));
+                    return;
+                }
+                called(row, pending, call, done, Instant::now());
                 this.servers_ask_cloud(window, cx);
                 if listed {
                     this.servers_list_machines(window, cx);
@@ -309,7 +424,8 @@ impl Shell {
         let Some(link) = &mut self.servers else {
             return;
         };
-        link.cloud.row.busy = true;
+        let call = CloudCall::RunLimit(label.clone());
+        link.cloud.row.calls.push(call.clone());
         link.cloud.row.error = None;
         let asked = link.cloud.asked.clone();
         // The fixture answers with the environment asked about, as the service does.
@@ -337,7 +453,7 @@ impl Shell {
                 if link.cloud.asked != asked {
                     return;
                 }
-                link.cloud.row.busy = false;
+                link.cloud.row.calls.retain(|c| *c != call);
                 match done {
                     Ok(machine) => answered(&mut link.cloud.row.state, machine),
                     Err(cloud::Error::SignedOut) => {
@@ -443,6 +559,146 @@ mod tests {
         assert!(!answer.run_limit_default);
         assert!(answer.running);
         assert_eq!(fixture_answer(None, None).label, "cloudcloudcloud2");
+    }
+
+    const LABEL: &str = "abcdefghijklmnop";
+
+    fn acting(act: CloudAct) -> CloudCall {
+        CloudCall::Act {
+            label: LABEL.into(),
+            act,
+        }
+    }
+
+    /// The row while `act` is under way on an environment shown `running`.
+    fn row_acting(act: CloudAct, running: bool) -> CloudRow {
+        CloudRow {
+            state: machine(running, true, None),
+            calls: vec![acting(act)],
+            error: None,
+        }
+    }
+
+    #[test]
+    fn a_wake_that_gave_up_waits_for_the_list_and_says_nothing_once_it_runs() {
+        let now = Instant::now();
+        let mut row = row_acting(CloudAct::Wake, false);
+        let mut pending = Vec::new();
+        let gave_up = cloud::Error::Unreachable("timeout: global".into());
+        called(
+            &mut row,
+            &mut pending,
+            acting(CloudAct::Wake),
+            Err(gave_up),
+            now,
+        );
+        // The card still says Waking…, without an error yet.
+        assert_eq!(row.calls, [acting(CloudAct::Wake)]);
+        assert_eq!(row.error, None);
+        assert_eq!(pending.len(), 1);
+
+        // Still asleep in the list a little later: it keeps waiting.
+        assert!(!settle(&mut row, &mut pending, now + STARTING_POLL));
+        assert_eq!(pending.len(), 1);
+        assert_eq!(row.calls, [acting(CloudAct::Wake)]);
+
+        // Awake: done, the list of servers is asked again, and nothing went
+        // wrong after all.
+        row.state = machine(true, true, None);
+        assert!(settle(&mut row, &mut pending, now + STARTING_POLL * 2));
+        assert!(pending.is_empty());
+        assert!(row.calls.is_empty());
+        assert_eq!(row.error, None);
+    }
+
+    #[test]
+    fn a_wake_the_list_never_shows_says_why_once_waited_for() {
+        let now = Instant::now();
+        let mut row = row_acting(CloudAct::Wake, false);
+        let mut pending = Vec::new();
+        let gave_up = cloud::Error::Unreachable("timeout: global".into());
+        called(
+            &mut row,
+            &mut pending,
+            acting(CloudAct::Wake),
+            Err(gave_up.clone()),
+            now,
+        );
+        // Not a wake done: the list of servers has nothing new.
+        assert!(!settle(&mut row, &mut pending, now + UNANSWERED_WAIT));
+        assert!(pending.is_empty());
+        assert!(row.calls.is_empty());
+        assert_eq!(row.error, Some(gave_up.to_string()));
+    }
+
+    #[test]
+    fn a_stop_the_service_answered_is_done_once_the_list_shows_it_asleep() {
+        let now = Instant::now();
+        let mut row = row_acting(CloudAct::Sleep, true);
+        let mut pending = Vec::new();
+        called(&mut row, &mut pending, acting(CloudAct::Sleep), Ok(()), now);
+        assert_eq!(row.calls, [acting(CloudAct::Sleep)]);
+        row.state = machine(false, true, None);
+        assert!(!settle(&mut row, &mut pending, now));
+        assert!(pending.is_empty() && row.calls.is_empty());
+        assert_eq!(row.error, None);
+
+        // One the list never shows asleep stops waiting quietly: the service
+        // said it was done.
+        let mut row = row_acting(CloudAct::Sleep, true);
+        called(&mut row, &mut pending, acting(CloudAct::Sleep), Ok(()), now);
+        assert!(!settle(&mut row, &mut pending, now + ANSWERED_WAIT));
+        assert!(pending.is_empty() && row.calls.is_empty());
+        assert_eq!(row.error, None);
+    }
+
+    #[test]
+    fn a_refused_wake_or_any_other_call_ends_at_once_with_its_reason() {
+        let now = Instant::now();
+        let said = "This account used its 20 hours of cloud time for this month.";
+        let refused = cloud::Error::Refused(said.into());
+        let mut row = row_acting(CloudAct::Wake, false);
+        let mut pending = Vec::new();
+        called(
+            &mut row,
+            &mut pending,
+            acting(CloudAct::Wake),
+            Err(refused.clone()),
+            now,
+        );
+        assert!(pending.is_empty() && row.calls.is_empty());
+        assert_eq!(row.error, Some(refused.to_string()));
+
+        // A removal is not waited for, answered or not.
+        let mut row = row_acting(CloudAct::Remove, false);
+        called(
+            &mut row,
+            &mut pending,
+            acting(CloudAct::Remove),
+            Ok(()),
+            now,
+        );
+        assert!(pending.is_empty() && row.calls.is_empty());
+
+        // Nor is a new environment; another call under way stays.
+        let mut row = CloudRow {
+            calls: vec![CloudCall::Make, acting(CloudAct::Wake)],
+            ..Default::default()
+        };
+        called(&mut row, &mut pending, CloudCall::Make, Ok(()), now);
+        assert!(pending.is_empty());
+        assert_eq!(row.calls, [acting(CloudAct::Wake)]);
+    }
+
+    #[test]
+    fn a_wake_or_a_stop_is_shown_done_by_the_list() {
+        assert!(shown(&machine(true, true, None), LABEL, CloudAct::Wake));
+        assert!(!shown(&machine(false, true, None), LABEL, CloudAct::Wake));
+        assert!(shown(&machine(false, true, None), LABEL, CloudAct::Sleep));
+        assert!(!shown(&machine(true, true, None), LABEL, CloudAct::Sleep));
+        // Gone from the list, or no list at all: nothing left to wait for.
+        assert!(shown(&ready(Vec::new()), LABEL, CloudAct::Wake));
+        assert!(shown(&CloudState::Hidden, LABEL, CloudAct::Sleep));
     }
 
     #[test]

@@ -939,10 +939,36 @@ pub fn cloud_machine_act(
     act_on: CloudAct,
 ) -> Result<(), Error> {
     let path = format!("/cloud/machines/{}", path_part(label)?);
+    let (method, path) = match act_on {
+        CloudAct::Wake => ("POST", format!("{path}/wake")),
+        CloudAct::Sleep => ("POST", format!("{path}/sleep")),
+        CloudAct::Remove => ("DELETE", path),
+    };
+    let (status, body) = send_within(
+        base,
+        method,
+        &path,
+        Some(session),
+        None,
+        SMALL_LIMIT,
+        act_wait(act_on),
+    )?;
+    match status {
+        200..=299 => Ok(()),
+        _ => Err(refusal(status, &body)),
+    }
+}
+
+/// How long a wake or a sleep may take to answer. The service answers a
+/// wake once the container is up (a snapshot restored, then an update of up
+/// to two minutes) and a sleep once the disk is saved, so the usual 20 s
+/// gives up on one that works. A removal answers at once.
+pub const CLOUD_ACT_WAIT: Duration = Duration::from_secs(5 * 60);
+
+fn act_wait(act_on: CloudAct) -> Option<Duration> {
     match act_on {
-        CloudAct::Wake => act(base, session, "POST", &format!("{path}/wake")),
-        CloudAct::Sleep => act(base, session, "POST", &format!("{path}/sleep")),
-        CloudAct::Remove => act(base, session, "DELETE", &path),
+        CloudAct::Wake | CloudAct::Sleep => Some(CLOUD_ACT_WAIT),
+        CloudAct::Remove => None,
     }
 }
 
@@ -1390,23 +1416,55 @@ fn send(
     body: Option<serde_json::Value>,
     limit: u64,
 ) -> Result<(u16, String), Error> {
+    send_within(base, method, path, session, body, limit, None)
+}
+
+/// [`send`], giving up after `wait` instead of the agent's 20 s.
+fn send_within(
+    base: &str,
+    method: &str,
+    path: &str,
+    session: Option<&str>,
+    body: Option<serde_json::Value>,
+    limit: u64,
+    wait: Option<Duration>,
+) -> Result<(u16, String), Error> {
     let req = request(base, method, path, session)?;
     let built = |e: ureq::http::Error| Error::Unreachable(e.to_string());
+    let agent = http_for(base);
     let sent = match body {
-        Some(body) => http_for(base).run(
+        Some(body) => run_within(
+            agent,
             req.header("Content-Type", "application/json")
                 .body(body.to_string())
                 .map_err(built)?,
+            wait,
         ),
         // ureq sends `()` on a POST as a chunked body, and a server that answers before
         // reading its end marker resets the connection. An empty slice sends
         // `Content-Length: 0` instead; GET and DELETE carry no length at all.
         None if matches!(method, "POST" | "PUT" | "PATCH") => {
-            http_for(base).run(req.body(&[][..]).map_err(built)?)
+            run_within(agent, req.body(&[][..]).map_err(built)?, wait)
         }
-        None => http_for(base).run(req.body(()).map_err(built)?),
+        None => run_within(agent, req.body(()).map_err(built)?, wait),
     };
     read(sent, limit)
+}
+
+fn run_within(
+    agent: &ureq::Agent,
+    req: ureq::http::Request<impl ureq::AsSendBody>,
+    wait: Option<Duration>,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    match wait {
+        Some(wait) => agent.run(
+            agent
+                .configure_request(req)
+                .timeout_global(Some(wait))
+                .build(),
+        ),
+        None => agent.run(req),
+    }
 }
 
 fn read(
@@ -2141,6 +2199,51 @@ mod tests {
             ))
         );
         assert!(cloud_machine_act(&base, "s", "../admin", CloudAct::Remove).is_err());
+    }
+
+    #[test]
+    fn a_wake_or_a_sleep_waits_for_the_service_longer_than_other_calls() {
+        // The service answers a wake once the container is up, which takes
+        // minutes: the agent's 20 s gave up on a wake that worked.
+        assert_eq!(act_wait(CloudAct::Wake), Some(CLOUD_ACT_WAIT));
+        assert_eq!(act_wait(CloudAct::Sleep), Some(CLOUD_ACT_WAIT));
+        assert!(CLOUD_ACT_WAIT >= Duration::from_secs(120));
+        assert_eq!(act_wait(CloudAct::Remove), None);
+
+        // The longer wait is the request's own: an answer still comes back.
+        let (base, rx) = serve(204, "");
+        let sent = send_within(
+            &base,
+            "POST",
+            "/x",
+            Some("s"),
+            None,
+            SMALL_LIMIT,
+            Some(Duration::from_secs(1)),
+        );
+        assert_eq!(sent, Ok((204, String::new())));
+        assert!(rx.recv().unwrap().starts_with("POST /x "));
+        // A wait shorter than the answer gives up.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let silent = std::thread::spawn(move || {
+            let (s, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            drop(s);
+        });
+        let started = Instant::now();
+        let sent = send_within(
+            &base,
+            "POST",
+            "/x",
+            Some("s"),
+            None,
+            SMALL_LIMIT,
+            Some(Duration::from_millis(300)),
+        );
+        assert!(matches!(sent, Err(Error::Unreachable(_))), "{sent:?}");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        silent.join().unwrap();
     }
 
     #[test]

@@ -3032,13 +3032,25 @@
   "@computers-cloud-remove-note": {
     "description": "Computers tab › Cloud: under a cloud environment once its Remove was pressed, asking to confirm."
   },
+  "computers-cloud-removing": "Removing…",
+  "@computers-cloud-removing": {
+    "description": "Computers tab › Cloud: a cloud environment's Remove button while it is removed."
+  },
   "computers-cloud-stop": "Stop",
   "@computers-cloud-stop": {
     "description": "Computers tab › Cloud: the button that puts the running cloud environment to sleep."
   },
+  "computers-cloud-stopping": "Stopping…",
+  "@computers-cloud-stopping": {
+    "description": "Computers tab › Cloud: a cloud environment's Stop button until the account shows it asleep."
+  },
   "computers-cloud-wake": "Wake",
   "@computers-cloud-wake": {
     "description": "Computers tab › Cloud: the button that wakes the cloud environment."
+  },
+  "computers-cloud-waking": "Waking…",
+  "@computers-cloud-waking": {
+    "description": "Computers tab › Cloud: a cloud environment's Wake button until the account shows it running."
   },
   "computers-cloud-hours-left": "{left} of {allowance} left this month",
   "@computers-cloud-hours-left": {
