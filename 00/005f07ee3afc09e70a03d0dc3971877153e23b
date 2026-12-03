@@ -1,0 +1,32 @@
+.github/workflows/cloud-health.yml
+  s_b010aac8e7034c::t_b8c531b017a295 15,17
+  s_b010aac8e7034c::t_4bf46787e2979e 40,42
+.github/workflows/cloud-deploy.yml
+  s_b010aac8e7034c::t_62753cc74f328a 382,385,392
+  s_b010aac8e7034c::t_8f0700af64c3b2 424
+cloud/README.md
+  s_b010aac8e7034c::t_164057aed4b180 676
+  s_b010aac8e7034c::t_f76b61debbacbf 652-662,667-668
+.github/workflows/release.yml
+  s_b010aac8e7034c::t_fc1da17b6815f4 1175-1176
+.github/workflows/cloud-check.yml
+  s_b010aac8e7034c::t_fc2d3b25bbaeba 77
+  s_b010aac8e7034c::t_a2ffef51fdaaf5 18,20-22
+  s_b010aac8e7034c::t_8266f2c65046bc 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "00005f07ee3afc09e70a03d0dc3971877153e23b",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
