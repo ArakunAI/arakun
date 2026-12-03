@@ -80,7 +80,7 @@ src/profile_dialog.rs 4
 src/runs_view/detail.rs 21
 src/runs_view/graph.rs 9
 src/runs_view/mod.rs 4
-src/servers_view.rs 35
+src/servers_view.rs 38
 src/settings_view.rs 56
 src/shell.rs 2
 src/shell/active.rs 2
@@ -98,10 +98,14 @@ src/shell/home.rs 6
 src/shell/inbox.rs 4
 src/shell/menus.rs 47
 src/shell/new_dialog.rs 3
+src/shell/next_step.rs 1
 src/shell/notes.rs 1
 src/shell/onboarding.rs 22
 src/shell/palette.rs 1
 src/shell/panel.rs 11
+src/shell/panel_artifacts.rs 3
+src/shell/panel_issue.rs 7
+src/shell/panel_pr.rs 8
 src/shell/panes.rs 10
 src/shell/pinned.rs 6
 src/shell/project_icon.rs 9
@@ -113,7 +117,7 @@ src/shell/session_actions.rs 17
 src/shell/session_tree.rs 15
 src/shell/session_tree/folded.rs 4
 src/shell/sidebar_builder.rs 5
-src/shell/subagents.rs 5
+src/shell/subagents.rs 6
 src/shell/survey_card.rs 2
 src/shell/titlebar.rs 8
 src/subnav.rs 1
