@@ -8,7 +8,7 @@ import { ActivityList } from "../components/ActivityList";
 import { Avatar } from "../components/Avatar";
 import { Confirm } from "../components/Confirm";
 import { NoticeForm } from "../components/NoticeForm";
-import { Block, Failure, Flags, Plan, SignOut } from "../components/UserControls";
+import { Block, Failure, Flags, Hold, Plan, SignOut } from "../components/UserControls";
 import { Time } from "../components/Time";
 import { githubUrl, parseId } from "../format";
 import {
@@ -181,6 +181,9 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
           </ul>
         )}
       </Section>
+
+      {/* An account without cloud access has no cloud machines to stop. An older Worker sends no cloud_hold. */}
+      {(user.flags.includes("cloud") || detail.cloud_hold != null) && <Hold id={id} hold={detail.cloud_hold ?? null} />}
 
       {cloud_request && <Request title="Cloud access request" request={cloud_request} />}
       {teams_request && <Request title="Teams access request" request={teams_request} />}

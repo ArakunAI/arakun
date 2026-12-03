@@ -10,6 +10,8 @@ import type {
   BetaPlatform,
   BetaSignup,
   ClosedAnswer,
+  CloudMachineRow,
+  CloudStop,
   AccessKind,
   AccessRequest,
   FlagsAnswer,
@@ -21,6 +23,7 @@ import type {
   NoticeCreated,
   NoticeRow,
   Plans,
+  StoppedAnswer,
   UserDetail,
   UserPage,
 } from "./types";
@@ -69,6 +72,16 @@ export const userQuery = (accountId: number) =>
 export const machinesQuery = queryOptions({
   queryKey: ["machines"],
   queryFn: () => api<MachineRow[]>("GET", "machines"),
+});
+
+export const cloudMachinesQuery = queryOptions({
+  queryKey: ["cloud-machines"],
+  queryFn: () => api<CloudMachineRow[]>("GET", "cloud/machines"),
+});
+
+export const cloudStopQuery = queryOptions({
+  queryKey: ["cloud-stop"],
+  queryFn: () => api<CloudStop>("GET", "cloud/stop"),
 });
 
 export const noticesQuery = queryOptions({
@@ -127,6 +140,8 @@ const SIGNUPS: QueryKey = ["signups"];
 const USERS: QueryKey = ["users"];
 const ANY_USER: QueryKey = ["user"];
 const NOTICES: QueryKey = ["notices"];
+const CLOUD_MACHINES: QueryKey = ["cloud-machines"];
+const CLOUD_STOP: QueryKey = ["cloud-stop"];
 const LOG: QueryKey = ["log"];
 
 /// Awaited, so the button stays busy until the lists show the change.
@@ -243,6 +258,61 @@ export function useCloseSessions() {
     (accountId: number) => api<ClosedAnswer>("DELETE", `users/${accountId}/sessions`),
     (accountId) => accountId,
     [],
+  );
+}
+
+/// Puts one cloud machine to sleep now. It may wake again at its owner's
+/// next knock: a hold keeps an account's machines down.
+export function useSleepMachine() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ label }: { label: string; accountId: number }) => api<void>("POST", `cloud/machines/${encodeURIComponent(label)}/sleep`),
+    onSuccess: async (_data, v) => {
+      await invalidate(client, [CLOUD_MACHINES, userQuery(v.accountId).queryKey]);
+      toast("Put the cloud environment to sleep");
+    },
+  });
+}
+
+/// Stops every cloud machine and keeps them down until useResumeAll.
+export function useStopAll() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (reason?: string) => api<StoppedAnswer>("PUT", "cloud/stop", { reason }),
+    onSuccess: async () => {
+      await invalidate(client, [CLOUD_MACHINES, CLOUD_STOP]);
+      toast("Stopped every cloud environment");
+    },
+  });
+}
+
+export function useResumeAll() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>("DELETE", "cloud/stop"),
+    onSuccess: async () => {
+      await invalidate(client, [CLOUD_MACHINES, CLOUD_STOP]);
+      toast("Cloud environments may run again");
+    },
+  });
+}
+
+/// Stops one account's cloud machines and keeps them down; its flag stays.
+export function useHold() {
+  return useAccountChange(
+    ({ accountId, reason }: { accountId: number; reason?: string }) => api<StoppedAnswer>("PUT", `users/${accountId}/cloud/stop`, { reason }),
+    (v) => v.accountId,
+    [CLOUD_MACHINES],
+    () => "Stopped the account's cloud environments",
+  );
+}
+
+export function useRelease() {
+  return useAccountChange(
+    (accountId: number) => api<void>("DELETE", `users/${accountId}/cloud/stop`),
+    (accountId) => accountId,
+    [CLOUD_MACHINES],
+    () => "The account's cloud environments may run again",
   );
 }
 

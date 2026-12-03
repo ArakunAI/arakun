@@ -27,6 +27,7 @@
 //   DELETE /admin/artifacts/shares/<id>           → removes one: its link stops working
 //   GET    /admin/cloud/machines                  → every cloud machine, its owner and whether it runs (cloud_machines.ts)
 //   POST   /admin/cloud/machines/<label>/sleep    → stops one now, after a snapshot
+//   GET    /admin/cloud/stop                      → whether every cloud machine is stopped, { stopped, reason }
 //   PUT    /admin/cloud/stop                      → stops every cloud machine until DELETE, { reason? } (cloud_machines.ts)
 //   DELETE /admin/cloud/stop                      → lets them run again
 //   PUT    /admin/users/<account_id>/cloud/stop   → stops one account's cloud machines until DELETE, { reason? }
@@ -56,7 +57,7 @@ import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
 import { decideSignup, listSignups } from "./beta";
 import { KIND_KEYS, decideRequest, kindOf, listRequests } from "./access_requests";
 import { adminShares } from "./artifact_shares";
-import { holdAccount, listAllMachines, releaseAccount, resumeEveryone, sleepMachine, stopEveryone } from "./cloud_machines";
+import { holdAccount, listAllMachines, releaseAccount, resumeEveryone, sleepMachine, stopEveryone, stopState } from "./cloud_machines";
 import { accountFor, GITHUB_ACCOUNT } from "./auth";
 import { recheckAccount } from "./machines";
 import { createNotice, deleteNotice } from "./notices";
@@ -103,6 +104,7 @@ export async function admin(request: Request, env: Env, url: URL, ctx: Execution
   if (path === "/admin/cloud/machines" && request.method === "GET") return listAllMachines(env);
   const cloudMachine = /^\/admin\/cloud\/machines\/([a-z2-7]{16})\/sleep$/.exec(path);
   if (cloudMachine && request.method === "POST") return sleepMachine(env, ctx, op, cloudMachine[1]!);
+  if (path === "/admin/cloud/stop" && request.method === "GET") return stopState(env);
   if (path === "/admin/cloud/stop" && request.method === "PUT") return stopEveryone(request, env, ctx, op);
   if (path === "/admin/cloud/stop" && request.method === "DELETE") return resumeEveryone(env, ctx, op);
   const hold = /^\/admin\/users\/([^/]+)\/cloud\/stop$/.exec(path);

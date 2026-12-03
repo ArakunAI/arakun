@@ -37,6 +37,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: "/machines", label: "Machines" },
     ],
   },
+  { title: "Cloud", items: [{ to: "/cloud-environments", label: "Cloud environments" }] },
   { title: "Messages", items: [{ to: "/notices", label: "Notices" }] },
   { title: "Log", items: [{ to: "/activity", label: "Activity" }] },
 ];
