@@ -22,8 +22,6 @@ struct Bind {
     make: Option<Make>,
     /// The entry of `crate::actions` the key runs; `None` for a local key,
     /// which only moves focus, the selection or the text cursor in its view.
-    // The tests read it, to keep every key that acts on the list.
-    #[allow(dead_code)]
     action: Option<&'static str>,
 }
 
@@ -627,6 +625,31 @@ pub fn key_labels(keys: &[&str], arrows: bool) -> Vec<String> {
         return vec![label(mods, "arrows", arrows)];
     }
     split.iter().map(|(m, k)| label(m, k, arrows)).collect()
+}
+
+/// The first key the window binds to `action`, as the palette's key caps:
+/// `["Ctrl", "⇧", "T"]`. `None` when no key runs it.
+pub fn caps_for(action: &str) -> Option<Vec<&'static str>> {
+    let keys = SHORTCUTS
+        .iter()
+        .filter(|sc| !sc.context.is_empty())
+        .find_map(|sc| {
+            let at = sc.binds.iter().position(|b| b.action == Some(action))?;
+            sc.keys.get(if sc.binds.len() == 1 { 0 } else { at })
+        })?;
+    let (mods, key) = split_mods(keys);
+    let mut caps: Vec<&'static str> = mods
+        .split('-')
+        .filter(|m| !m.is_empty())
+        .map(|m| match m {
+            "ctrl" => "Ctrl",
+            "alt" => "Alt",
+            "shift" => "⇧",
+            _ => "Cmd",
+        })
+        .collect();
+    caps.push(platform::static_keys(&label("", key, true)));
+    Some(caps)
 }
 
 /// "ctrl-shift-t" as ("ctrl-shift-", "t"); "ctrl--" as ("ctrl-", "-").

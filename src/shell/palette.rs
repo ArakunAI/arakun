@@ -242,7 +242,12 @@ impl Shell {
                         }
                     }
                     _ => {
-                        for t in targets {
+                        // Open all leaves marked to-dos as they are; Enter on
+                        // one in the palette ticks it off.
+                        for t in targets
+                            .into_iter()
+                            .filter(|t| !matches!(t, Target::Todo(_)))
+                        {
                             self.run_palette_target(t, window, cx);
                         }
                     }
@@ -312,14 +317,10 @@ impl Shell {
                 self.check_rules(window, cx);
                 self.refresh_automations(cx);
             }
+            // The result shows in the palette, which is still open on its confirm.
             PaletteEvent::Merge { item, head } => {
-                self.merge_pull(
-                    item.clone(),
-                    head.clone(),
-                    Some(palette.downgrade()),
-                    window,
-                    cx,
-                );
+                let act = confirmed_merge(item, head);
+                let _ = self.run_action(act, Caller::Person, None, window, cx);
             }
             PaletteEvent::CloudTask(req) => {
                 let req = req.clone();
@@ -1236,33 +1237,51 @@ impl Shell {
     }
 
     fn palette_commands(&self, items: &mut Vec<Item>, cx: &App) {
+        Self::command_rows(self.has_projects(), items);
+        // The settings pilot read last (every minute, off this thread's
+        // drawing): the palette never waits on the disk.
+        let p = self.pilot.read(cx);
+        let pilot = p.config();
+        // A settings file that can't be used is still one to fix or remove:
+        // the form opens on it with Disconnect, as the tab's menu does.
+        items.push(pilot_command(
+            pilot.is_some() || p.config_problem().is_some(),
+        ));
+        items.extend(cloud_command(pilot));
+    }
+
+    /// The palette's command rows, keyed `command:<action>` as `pins.json`
+    /// saves them. Their keys come from the keymap; `menu_keys` are the ones
+    /// the macOS menu binds, which the keymap does not hold.
+    fn command_rows(has_projects: bool, items: &mut Vec<Item>) {
         let mut add = |key: &str,
                        icon: &'static str,
                        label: Text,
-                       keys: &[&'static str],
+                       menu_keys: &[&'static str],
                        blurb: Text,
                        target: Target| {
+            let keys = crate::keymap::caps_for(key).unwrap_or_else(|| menu_keys.to_vec());
             items.push(
                 Item::new(format!("command:{key}"), Kind::Command, label.get(), target)
                     .icon(icon, Tint::Amber)
-                    .keys(keys)
+                    .keys(&keys)
                     .section("Commands")
                     .boost(-5)
                     // Typing the English title finds it in every language.
                     .extra(label.english().to_string())
                     .preview(Preview::Command {
                         blurb: blurb.get().to_string(),
-                        keys: keys.to_vec(),
+                        keys,
                         cli: None,
                     }),
             );
         };
-        if self.has_projects() {
+        if has_projects {
             add(
                 "new-session",
                 "comment-add01",
                 Text::Key("palette-cmd-new-session"),
-                &["Ctrl", "T"],
+                &[],
                 Text::Key("palette-cmd-new-session-blurb"),
                 Target::NewSession,
             );
@@ -1270,7 +1289,7 @@ impl Shell {
                 "new-env",
                 "git-branch",
                 Text::Key("palette-cmd-new-env"),
-                &["Ctrl", "⇧", "N"],
+                &[],
                 Text::Key("palette-cmd-new-env-blurb"),
                 Target::NewEnvironment,
             );
@@ -1278,7 +1297,7 @@ impl Shell {
                 "new-env-options",
                 "git-branch",
                 Text::Key("palette-cmd-new-env-options"),
-                &["Ctrl", "Alt", "N"],
+                &[],
                 Text::Key("palette-cmd-new-env-options-blurb"),
                 Target::NewEnvironmentWithOptions,
             );
@@ -1286,7 +1305,7 @@ impl Shell {
                 "new-terminal",
                 "computer-terminal01",
                 Text::Key("palette-cmd-new-terminal"),
-                &["Ctrl", "⇧", "T"],
+                &[],
                 Text::Key("palette-cmd-new-terminal-blurb"),
                 Target::NewTerminal,
             );
@@ -1294,7 +1313,7 @@ impl Shell {
                 "new-browser",
                 "globe",
                 Text::Key("palette-cmd-new-browser"),
-                &["Ctrl", "⇧", "B"],
+                &[],
                 Text::Key("palette-cmd-new-browser-blurb"),
                 Target::NewBrowserTab,
             );
@@ -1302,7 +1321,7 @@ impl Shell {
                 "toggle-dock",
                 "layout-bottom",
                 Text::Key("palette-cmd-toggle-dock"),
-                &["Ctrl", "J"],
+                &[],
                 Text::Key("palette-cmd-toggle-dock-blurb"),
                 Target::ToggleDock,
             );
@@ -1310,7 +1329,7 @@ impl Shell {
                 "toggle-sidebar",
                 "sidebar-left",
                 Text::Key("palette-cmd-toggle-sidebar"),
-                &["Ctrl", "B"],
+                &[],
                 Text::Key("palette-cmd-toggle-sidebar-blurb"),
                 Target::ToggleSidebar,
             );
@@ -1318,7 +1337,7 @@ impl Shell {
                 "toggle-panel",
                 "layout-align-right",
                 Text::Key("palette-cmd-toggle-panel"),
-                &["Ctrl", "Alt", "B"],
+                &[],
                 Text::Key("palette-cmd-toggle-panel-blurb"),
                 Target::TogglePanel,
             );
@@ -1326,7 +1345,7 @@ impl Shell {
                 "toggle-subagents",
                 "bot",
                 Text::Key("palette-cmd-toggle-subagents"),
-                &["Ctrl", "Alt", "S"],
+                &[],
                 Text::Key("palette-cmd-toggle-subagents-blurb"),
                 Target::ToggleSubagents,
             );
@@ -1334,7 +1353,7 @@ impl Shell {
                 "close-tab",
                 "cancel01",
                 Text::Key("palette-cmd-close-tab"),
-                &["Ctrl", "W"],
+                &[],
                 Text::Key("palette-cmd-close-tab-blurb"),
                 Target::CloseTab,
             );
@@ -1342,7 +1361,7 @@ impl Shell {
                 "reopen-tab",
                 "arrow-turn-backward",
                 Text::Key("palette-cmd-reopen-tab"),
-                &["Ctrl", "Alt", "T"],
+                &[],
                 Text::Key("palette-cmd-reopen-tab-blurb"),
                 Target::ReopenClosedTab,
             );
@@ -1351,7 +1370,7 @@ impl Shell {
             "add-project",
             "folder-add",
             Text::Key("palette-cmd-add-project"),
-            &["Ctrl", "O"],
+            &[],
             Text::Key("palette-cmd-add-project-blurb"),
             Target::AddProject,
         );
@@ -1403,7 +1422,7 @@ impl Shell {
             "zoom-in",
             "add-square",
             Text::Key("palette-cmd-zoom-in"),
-            &["Ctrl", "="],
+            &[],
             Text::Key("palette-cmd-zoom-in-blurb"),
             Target::ZoomIn,
         );
@@ -1411,7 +1430,7 @@ impl Shell {
             "zoom-out",
             "minus-sign",
             Text::Key("palette-cmd-zoom-out"),
-            &["Ctrl", "-"],
+            &[],
             Text::Key("palette-cmd-zoom-out-blurb"),
             Target::ZoomOut,
         );
@@ -1419,7 +1438,7 @@ impl Shell {
             "zoom-reset",
             "square",
             Text::Key("palette-cmd-zoom-reset"),
-            &["Ctrl", "0"],
+            &[],
             Text::Key("palette-cmd-zoom-reset-blurb"),
             Target::ZoomReset,
         );
@@ -1459,7 +1478,7 @@ impl Shell {
             "settings",
             "settings01",
             Text::Key("palette-cmd-settings"),
-            &["Ctrl", ","],
+            &[],
             Text::Key("palette-cmd-settings-blurb"),
             Target::Settings,
         );
@@ -1539,16 +1558,6 @@ impl Shell {
             Text::Key("palette-cmd-quit-blurb"),
             Target::Quit,
         );
-        // The settings pilot read last (every minute, off this thread's
-        // drawing): the palette never waits on the disk.
-        let p = self.pilot.read(cx);
-        let pilot = p.config();
-        // A settings file that can't be used is still one to fix or remove:
-        // the form opens on it with Disconnect, as the tab's menu does.
-        items.push(pilot_command(
-            pilot.is_some() || p.config_problem().is_some(),
-        ));
-        items.extend(cloud_command(pilot));
     }
 
     /// Every row of Settings under its name and place there, from the same
@@ -1613,131 +1622,33 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         match target {
-            Target::Project(pi) if pi < self.projects.len() => self.select_project(pi, window, cx),
-            Target::Project(_) | Target::Todo(_) => {}
-            Target::Env(pi, ei) => self.select_env(pi, ei, window, cx),
-            Target::Session(pi, ei, id) => self.open_session_at(pi, ei, id, window, cx),
-            Target::NewSession => self.new_session(window, cx),
-            Target::NewEnvironment => self.quick_create_env(self.active_project, window, cx),
-            Target::NewEnvironmentWithOptions => {
-                if self.has_projects() {
-                    self.open_create_env(self.active_project, window, cx)
-                }
-            }
-            Target::NewTerminal => self.new_terminal(window, cx),
-            Target::NewBrowserTab => self.open_browser_tab(String::new(), window, cx),
-            Target::AddProject => self.open_picker(window, cx),
-            Target::Onboarding => self.start_onboarding(window, cx),
-            Target::ToggleDock => self.toggle_dock(window, cx),
-            Target::ToggleSidebar => self.toggle_rail(cx),
-            Target::TogglePanel => self.toggle_panel(cx),
-            Target::Customize => self.open_customize(CustomizeTab::Colors, window, cx),
-            Target::CustomizeSidebar => self.open_customize(CustomizeTab::Sidebar, window, cx),
-            Target::CloseTab => {
-                if self.has_projects() {
-                    self.close_tab(self.strip.active_tab, window, cx)
-                }
-            }
-            Target::ReopenClosedTab => self.reopen_closed_tab(window, cx),
-            Target::ZoomIn => {
-                self.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), 1), window, cx)
-            }
-            Target::ZoomOut => {
-                self.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), -1), window, cx)
-            }
-            Target::ZoomReset => self.zoom_to(100, window, cx),
-            Target::MinimizeWindow => window.minimize_window(),
-            Target::MaximizeWindow => window.zoom_window(),
-            Target::ToggleFullScreen => window.toggle_fullscreen(),
-            Target::Quit => cx.quit(),
-            Target::ToggleSubagents => self.toggle_subagents(cx),
-            Target::Settings => self.open_settings(window, cx),
-            Target::SendFeedback => self.send_feedback(window, cx),
+            // Exempt from the action list: `act_for` says why.
+            Target::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            Target::Nothing => {}
             #[cfg(feature = "coderlabs")]
             Target::Tasks => self.open_tasks_tab(window, cx),
-            Target::Runs => self.open_runs_tab(None, window, cx),
-            Target::Branches => self.open_branches_tab(window, cx),
-            Target::GitHub => self.open_github_tab(window, cx),
-            #[cfg(feature = "canvas")]
-            Target::Canvas => self.open_canvas_tab(None, window, cx),
-            #[cfg(feature = "canvas")]
-            Target::CanvasOpen => {
-                self.open_canvas_tab(None, window, cx);
-                self.canvas_view.update(cx, |v, cx| v.open_dialog(cx));
-            }
-            Target::Branch(name) => self.reveal_branch(name, window, cx),
             #[cfg(feature = "coderlabs")]
             Target::Task(id) => {
                 self.open_tasks_tab(window, cx);
                 self.tasks_view.update(cx, |v, cx| v.select_task(&id, cx));
             }
-            Target::SignIn(kind) => self.sign_in(kind, window, cx),
-            Target::View(View::Automations) => self.open_automations(false, window, cx),
-            Target::View(v) => {
-                self.open_view(v, gpui::point(gpui::px(0.), gpui::px(0.)), window, cx)
-            }
-            Target::Pull(item) => {
-                self.open_github_tab(window, cx);
-                let item2 = item.clone();
-                self.views.github.update(cx, |v, cx| v.reveal(&item2, cx));
-            }
-            Target::Run { id, .. } => self.open_runs_tab(Some(id), window, cx),
-            Target::Rerun { root, id } => self.ci.update(cx, |ci, cx| ci.act(&root, id, false, cx)),
-            Target::FixRun { root, id } => self.fix_run(&root, id, window, cx),
-            Target::File { path, line } => {
-                if !self.has_projects() {
-                    return;
-                }
-                let env_path = self.env().path.clone();
-                let id = self.open_doc_in(&env_path, TabKind::File { path }, true, cx);
-                if let (Some(id), Some(line)) = (id, line) {
-                    self.reveal_line(&env_path, id, line as usize, cx);
-                }
-                self.save(cx);
-            }
-            Target::Url(url) => self.open_url(url, window, cx),
-            // A terminal needs an environment to run in.
-            Target::Shell(_) if !self.has_projects() => self.open_picker(window, cx),
-            Target::Shell(command) => self.spawn_terminal_command(
-                Some(crate::platform::run_then_shell(&command)),
-                true,
-                window,
-                cx,
-            ),
-            Target::Setting(s) => self.flip_setting(s, window, cx),
-            Target::OpenSetting(id) => {
-                crate::settings_view::start_on_setting(id);
-                self.open_settings(window, cx);
-            }
-            Target::Memory => self.open_memory_tab(window, cx),
-            Target::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            Target::Ask {
-                prompt,
-                model,
-                branch,
-            } => self.palette_ask(prompt, model, branch, window, cx),
-            Target::FixError(e) => {
-                let mut prompt = format!(
-                    // l10n: a prompt for the agent
-                    "Fix this {}:\n\n```\n{}\n```",
-                    e.language.trim_start_matches("a "),
-                    e.text
+            target => {
+                let projects = &self.projects;
+                let act = act_for(
+                    target,
+                    |pi| projects.get(pi).map(|p| p.path.clone()),
+                    |pi, ei| {
+                        projects
+                            .get(pi)
+                            .and_then(|p| p.environments.get(ei))
+                            .map(|e| e.path.clone())
+                    },
                 );
-                if let Some((p, l)) = &e.location {
-                    // l10n: a prompt for the agent
-                    prompt.push_str(&format!("\n\nIt points at {p}:{l}."));
-                }
-                self.palette_ask(prompt, None, None, window, cx);
-            }
-            // A pin of "Send to the cloud agent…": the palette, at its form.
-            Target::CloudTask => {
-                self.open_palette(window, cx);
-                if let Some((Modal::Palette(p), _)) = &self.modal {
-                    p.clone().update(cx, |p, cx| p.start_cloud(cx));
+                // A person sees the result in the window; the reply is for commands.
+                if let Some(act) = act {
+                    let _ = self.run_action(act, Caller::Person, None, window, cx);
                 }
             }
-            Target::PilotConnect => self.open_pilot_connect(window, cx),
-            Target::Merge(_) | Target::Nothing => {}
         }
     }
 
@@ -2406,9 +2317,458 @@ fn cloud_command(config: Option<&pilot::Config>) -> Option<Item> {
     )
 }
 
+/// The action a palette target runs. The window's positions in it
+/// (`Project(0)`) are read here as the folders they name, through `project`
+/// and `env`, as an action names things by what stays put. `None` for a
+/// target whose place is gone, and for the exempt ones in `EXEMPT`, which
+/// `run_palette_target` keeps on their own path. No wildcard: a new target
+/// fails to compile until it runs an action or is exempt.
+fn act_for(
+    target: Target,
+    project: impl Fn(usize) -> Option<PathBuf>,
+    env: impl Fn(usize, usize) -> Option<PathBuf>,
+) -> Option<Act> {
+    Some(match target {
+        Target::Project(pi) => Act::SelectProject { path: project(pi)? },
+        Target::Env(pi, ei) => Act::SelectEnv { env: env(pi, ei)? },
+        Target::Session(pi, ei, id) => Act::OpenSession {
+            env: env(pi, ei)?,
+            id,
+        },
+        Target::NewSession => Act::NewSession,
+        Target::NewEnvironment => Act::NewEnv,
+        Target::NewEnvironmentWithOptions => Act::NewEnvOptions,
+        Target::NewTerminal => Act::NewTerminal,
+        Target::NewBrowserTab => Act::NewBrowser,
+        Target::AddProject => Act::AddProject,
+        Target::Onboarding => Act::Onboarding,
+        Target::ToggleDock => Act::ToggleDock,
+        Target::ToggleSidebar => Act::ToggleSidebar,
+        Target::TogglePanel => Act::TogglePanel,
+        Target::Customize => Act::Customize,
+        Target::CustomizeSidebar => Act::CustomizeSidebar,
+        Target::ToggleSubagents => Act::ToggleSubagents,
+        Target::CloseTab => Act::CloseTab,
+        Target::ReopenClosedTab => Act::ReopenTab,
+        Target::ZoomIn => Act::ZoomIn,
+        Target::ZoomOut => Act::ZoomOut,
+        Target::ZoomReset => Act::ZoomReset,
+        Target::MinimizeWindow => Act::MinimizeWindow,
+        Target::MaximizeWindow => Act::MaximizeWindow,
+        Target::ToggleFullScreen => Act::FullScreen,
+        Target::Quit => Act::Quit,
+        Target::Settings => Act::Settings,
+        Target::SendFeedback => Act::SendFeedback,
+        Target::Runs => Act::OpenRuns { id: None },
+        Target::Branches => Act::OpenBranches,
+        Target::GitHub => Act::OpenGitHub,
+        #[cfg(feature = "canvas")]
+        Target::Canvas => Act::OpenCanvas,
+        #[cfg(feature = "canvas")]
+        Target::CanvasOpen => Act::CanvasOpen,
+        Target::Branch(name) => Act::RevealBranch(name),
+        Target::SignIn(kind) => Act::SignIn(kind),
+        Target::View(v) => Act::OpenView(v),
+        Target::Pull(item) => Act::OpenPull(item),
+        Target::Todo(id) => Act::ToggleTodo(id),
+        // The Runs tab lists every project's runs: the root only says whose.
+        Target::Run { id, .. } => Act::OpenRuns { id: Some(id) },
+        Target::File { path, line } => Act::OpenFile { path, line },
+        Target::Url(url) => Act::OpenUrl(url),
+        Target::Shell(command) => Act::RunInTerminal(command),
+        Target::Setting(s) => Act::ToggleSetting(s),
+        Target::OpenSetting(id) => Act::OpenSetting(id),
+        Target::Memory => Act::OpenMemory,
+        Target::Rerun { root, id } => Act::RerunCi { root, id },
+        Target::FixRun { root, id } => Act::FixRun { root, id },
+        Target::Ask {
+            prompt,
+            model,
+            branch,
+        } => Act::Ask {
+            prompt,
+            model,
+            branch,
+        },
+        Target::FixError(e) => Act::Ask {
+            prompt: fix_prompt(&e),
+            model: None,
+            branch: None,
+        },
+        // The palette asks first and sends the head it showed as
+        // `PaletteEvent::Merge`. Unconfirmed there is no head, and
+        // `merge_pull` merges nothing without one.
+        Target::Merge(pull) => Act::MergePull {
+            pull,
+            head: String::new(),
+        },
+        Target::CloudTask => Act::CloudTask,
+        Target::PilotConnect => Act::PilotConnect,
+        Target::Copy(_) | Target::Nothing => return None,
+        #[cfg(feature = "coderlabs")]
+        Target::Tasks | Target::Task(_) => return None,
+    })
+}
+
+/// The targets that run no action: the palette's row helpers (`Copy`, and
+/// `Nothing` for rows that only show something) and the private features'
+/// targets, which stay on their own path.
+#[cfg(test)]
+const EXEMPT: &[&str] = &["Copy", "Nothing", "Tasks", "Task"];
+
+/// The merge the palette's confirm showed, at the head it showed.
+fn confirmed_merge(item: &ItemRef, head: &str) -> Act {
+    Act::MergePull {
+        pull: item.clone(),
+        head: head.to_string(),
+    }
+}
+
+/// The prompt that asks an agent to fix an error from the clipboard.
+fn fix_prompt(e: &palette::clip::ErrorText) -> String {
+    let mut prompt = format!(
+        // l10n: a prompt for the agent
+        "Fix this {}:\n\n```\n{}\n```",
+        e.language.trim_start_matches("a "),
+        e.text
+    );
+    if let Some((p, l)) = &e.location {
+        // l10n: a prompt for the agent
+        prompt.push_str(&format!("\n\nIt points at {p}:{l}."));
+    }
+    prompt
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pull() -> ItemRef {
+        ItemRef {
+            repo: "o/r".into(),
+            number: 7,
+            kind: pr::ItemKind::Pull,
+        }
+    }
+
+    /// Position 0 of the window's lists, at fixed folders.
+    fn act(target: Target) -> Option<Act> {
+        act_for(
+            target,
+            |pi| (pi == 0).then(|| PathBuf::from("/p")),
+            |pi, ei| (pi == 0 && ei == 0).then(|| PathBuf::from("/p/env")),
+        )
+    }
+
+    /// One of each target, with its variant's name. The match has no
+    /// wildcard, so a new target fails to compile here too.
+    fn every_target() -> Vec<(Target, &'static str)> {
+        let error = palette::clip::ErrorText {
+            language: "a Rust error",
+            title: Text::Plain("e"),
+            headline: "e".into(),
+            location: Some(("src/a.rs".into(), 3)),
+            text: "boom".into(),
+        };
+        let all = vec![
+            Target::Project(0),
+            Target::Env(0, 0),
+            Target::Session(0, 0, "s".into()),
+            Target::NewSession,
+            Target::NewEnvironment,
+            Target::NewEnvironmentWithOptions,
+            Target::NewTerminal,
+            Target::NewBrowserTab,
+            Target::AddProject,
+            Target::Onboarding,
+            Target::ToggleDock,
+            Target::ToggleSidebar,
+            Target::TogglePanel,
+            Target::Customize,
+            Target::CustomizeSidebar,
+            Target::ToggleSubagents,
+            Target::CloseTab,
+            Target::ReopenClosedTab,
+            Target::ZoomIn,
+            Target::ZoomOut,
+            Target::ZoomReset,
+            Target::MinimizeWindow,
+            Target::MaximizeWindow,
+            Target::ToggleFullScreen,
+            Target::Quit,
+            Target::Settings,
+            Target::SendFeedback,
+            #[cfg(feature = "coderlabs")]
+            Target::Tasks,
+            Target::Runs,
+            Target::Branches,
+            Target::GitHub,
+            #[cfg(feature = "canvas")]
+            Target::Canvas,
+            #[cfg(feature = "canvas")]
+            Target::CanvasOpen,
+            Target::Branch("b".into()),
+            #[cfg(feature = "coderlabs")]
+            Target::Task("t".into()),
+            Target::SignIn(AgentKind::Claude),
+            Target::View(View::Inbox),
+            Target::Pull(pull()),
+            Target::Todo(1),
+            Target::Run {
+                root: "/p".into(),
+                id: 1,
+            },
+            Target::File {
+                path: "/p/a.rs".into(),
+                line: Some(2),
+            },
+            Target::Url("https://example.com".into()),
+            Target::Shell("ls".into()),
+            Target::Setting(Setting::Glass),
+            Target::OpenSetting(crate::settings_registry::Id::Language),
+            Target::Memory,
+            Target::Rerun {
+                root: "/p".into(),
+                id: 1,
+            },
+            Target::FixRun {
+                root: "/p".into(),
+                id: 1,
+            },
+            Target::Copy("x".into()),
+            Target::Ask {
+                prompt: "p".into(),
+                model: None,
+                branch: None,
+            },
+            Target::FixError(error),
+            Target::Merge(pull()),
+            Target::CloudTask,
+            Target::PilotConnect,
+            Target::Nothing,
+        ];
+        all.into_iter()
+            .map(|t| {
+                let name = match &t {
+                    Target::Project(..) => "Project",
+                    Target::Env(..) => "Env",
+                    Target::Session(..) => "Session",
+                    Target::NewSession => "NewSession",
+                    Target::NewEnvironment => "NewEnvironment",
+                    Target::NewEnvironmentWithOptions => "NewEnvironmentWithOptions",
+                    Target::NewTerminal => "NewTerminal",
+                    Target::NewBrowserTab => "NewBrowserTab",
+                    Target::AddProject => "AddProject",
+                    Target::Onboarding => "Onboarding",
+                    Target::ToggleDock => "ToggleDock",
+                    Target::ToggleSidebar => "ToggleSidebar",
+                    Target::TogglePanel => "TogglePanel",
+                    Target::Customize => "Customize",
+                    Target::CustomizeSidebar => "CustomizeSidebar",
+                    Target::ToggleSubagents => "ToggleSubagents",
+                    Target::CloseTab => "CloseTab",
+                    Target::ReopenClosedTab => "ReopenClosedTab",
+                    Target::ZoomIn => "ZoomIn",
+                    Target::ZoomOut => "ZoomOut",
+                    Target::ZoomReset => "ZoomReset",
+                    Target::MinimizeWindow => "MinimizeWindow",
+                    Target::MaximizeWindow => "MaximizeWindow",
+                    Target::ToggleFullScreen => "ToggleFullScreen",
+                    Target::Quit => "Quit",
+                    Target::Settings => "Settings",
+                    Target::SendFeedback => "SendFeedback",
+                    #[cfg(feature = "coderlabs")]
+                    Target::Tasks => "Tasks",
+                    Target::Runs => "Runs",
+                    Target::Branches => "Branches",
+                    Target::GitHub => "GitHub",
+                    #[cfg(feature = "canvas")]
+                    Target::Canvas => "Canvas",
+                    #[cfg(feature = "canvas")]
+                    Target::CanvasOpen => "CanvasOpen",
+                    Target::Branch(_) => "Branch",
+                    #[cfg(feature = "coderlabs")]
+                    Target::Task(_) => "Task",
+                    Target::SignIn(_) => "SignIn",
+                    Target::View(_) => "View",
+                    Target::Pull(_) => "Pull",
+                    Target::Todo(_) => "Todo",
+                    Target::Run { .. } => "Run",
+                    Target::File { .. } => "File",
+                    Target::Url(_) => "Url",
+                    Target::Shell(_) => "Shell",
+                    Target::Setting(_) => "Setting",
+                    Target::OpenSetting(_) => "OpenSetting",
+                    Target::Memory => "Memory",
+                    Target::Rerun { .. } => "Rerun",
+                    Target::FixRun { .. } => "FixRun",
+                    Target::Copy(_) => "Copy",
+                    Target::Ask { .. } => "Ask",
+                    Target::FixError(_) => "FixError",
+                    Target::Merge(_) => "Merge",
+                    Target::CloudTask => "CloudTask",
+                    Target::PilotConnect => "PilotConnect",
+                    Target::Nothing => "Nothing",
+                };
+                (t, name)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_target_runs_a_listed_action_unless_exempt() {
+        for (target, name) in every_target() {
+            let mapped = act(target);
+            if EXEMPT.contains(&name) {
+                assert_eq!(mapped, None, "{name} is exempt but runs an action");
+                continue;
+            }
+            let act = mapped.unwrap_or_else(|| panic!("{name} runs no action"));
+            assert!(
+                crate::actions::ACTIONS.iter().any(|d| d.name == act.name()),
+                "{name} runs {}, which is not listed",
+                act.name()
+            );
+        }
+    }
+
+    #[test]
+    fn only_row_helpers_and_private_features_are_exempt() {
+        assert_eq!(EXEMPT, ["Copy", "Nothing", "Tasks", "Task"]);
+    }
+
+    #[test]
+    fn window_positions_become_folders_and_ids() {
+        assert_eq!(
+            act(Target::Project(0)),
+            Some(Act::SelectProject { path: "/p".into() })
+        );
+        assert_eq!(
+            act(Target::Env(0, 0)),
+            Some(Act::SelectEnv {
+                env: "/p/env".into()
+            })
+        );
+        assert_eq!(
+            act(Target::Session(0, 0, "s1".into())),
+            Some(Act::OpenSession {
+                env: "/p/env".into(),
+                id: "s1".into()
+            })
+        );
+        // Gone since the palette listed it: nothing runs.
+        assert_eq!(act(Target::Project(3)), None);
+        assert_eq!(act(Target::Env(0, 4)), None);
+        assert_eq!(act(Target::Session(1, 0, "s1".into())), None);
+    }
+
+    #[test]
+    fn targets_carry_their_arguments_over() {
+        assert_eq!(
+            act(Target::Run {
+                root: "/p".into(),
+                id: 4
+            }),
+            Some(Act::OpenRuns { id: Some(4) })
+        );
+        assert_eq!(act(Target::Runs), Some(Act::OpenRuns { id: None }));
+        assert_eq!(act(Target::Todo(9)), Some(Act::ToggleTodo(9)));
+        let Some(Act::Ask {
+            prompt,
+            model: None,
+            branch: None,
+        }) = act(Target::FixError(palette::clip::ErrorText {
+            language: "a Rust error",
+            title: Text::Plain("e"),
+            headline: "e".into(),
+            location: Some(("src/a.rs".into(), 3)),
+            text: "boom".into(),
+        }))
+        else {
+            panic!("a clipboard error asks an agent");
+        };
+        assert!(prompt.starts_with("Fix this Rust error:"), "{prompt}");
+        assert!(prompt.contains("boom") && prompt.ends_with("It points at src/a.rs:3."));
+    }
+
+    #[test]
+    fn a_pinned_command_still_runs_its_action() {
+        let mut rows = Vec::new();
+        Shell::command_rows(true, &mut rows);
+        let pin = palette::pins::Pin {
+            kind: "command".into(),
+            id: "new-session".into(),
+            label: "New session".into(),
+        };
+        let row = rows.into_iter().find(|i| i.key == pin.key()).unwrap();
+        assert_eq!(act(row.target).map(|a| a.name()), Some("new-session"));
+    }
+
+    #[test]
+    fn a_merge_runs_at_the_head_the_confirm_showed() {
+        assert_eq!(
+            confirmed_merge(&pull(), "abc123"),
+            Act::MergePull {
+                pull: pull(),
+                head: "abc123".into()
+            }
+        );
+        // Unconfirmed, it has no head, which never merges.
+        assert_eq!(
+            act(Target::Merge(pull())),
+            Some(Act::MergePull {
+                pull: pull(),
+                head: String::new()
+            })
+        );
+    }
+
+    #[test]
+    fn command_rows_show_the_keymaps_keys() {
+        let mut rows = Vec::new();
+        Shell::command_rows(true, &mut rows);
+        let mut keyed = 0;
+        for row in &rows {
+            let action = row.key.trim_start_matches("command:");
+            if let Some(caps) = crate::keymap::caps_for(action) {
+                keyed += 1;
+                assert_eq!(row.keys, caps, "{action}");
+                assert!(
+                    matches!(&row.preview, Preview::Command { keys, .. } if *keys == caps),
+                    "{action}"
+                );
+            }
+        }
+        assert!(keyed >= 16, "only {keyed} rows have keys");
+        // What the rows showed before their keys came from the keymap.
+        let before: &[(&str, &[&str])] = &[
+            ("new-session", &["Ctrl", "T"]),
+            ("new-env", &["Ctrl", "⇧", "N"]),
+            ("new-env-options", &["Ctrl", "Alt", "N"]),
+            ("new-terminal", &["Ctrl", "⇧", "T"]),
+            ("new-browser", &["Ctrl", "⇧", "B"]),
+            ("toggle-dock", &["Ctrl", "J"]),
+            ("toggle-sidebar", &["Ctrl", "B"]),
+            ("toggle-panel", &["Ctrl", "Alt", "B"]),
+            ("toggle-subagents", &["Ctrl", "Alt", "S"]),
+            ("close-tab", &["Ctrl", "W"]),
+            ("reopen-tab", &["Ctrl", "Alt", "T"]),
+            ("add-project", &["Ctrl", "O"]),
+            ("zoom-in", &["Ctrl", "="]),
+            ("zoom-out", &["Ctrl", "-"]),
+            ("zoom-reset", &["Ctrl", "0"]),
+            ("settings", &["Ctrl", ","]),
+            ("onboarding", &[]),
+            ("full-screen", &[]),
+        ];
+        for (key, keys) in before {
+            let row = rows
+                .iter()
+                .find(|r| r.key == format!("command:{key}"))
+                .unwrap();
+            assert_eq!(row.keys, *keys, "{key}");
+        }
+    }
 
     #[test]
     fn the_cloud_command_needs_pilot_set_up() {
