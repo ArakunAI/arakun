@@ -130,6 +130,17 @@ describe("CloudGroup", () => {
     await screen.findByText(/the most it may have/);
   });
 
+  it("asks for the list again after a refusal, so one made elsewhere shows", async () => {
+    machines = [cloud()];
+    usage = { ...usage, max_machines: 2 };
+    answer = Response.json({ error: "This account has 2 cloud environments, the most it may have. Remove one to make another.", max_machines: 2 }, { status: 403 });
+    mount(true);
+    fireEvent.click(await screen.findByText("Make another"));
+    machines = [cloud(), cloud({ label: "bbbbbbbbbbbbbbbb", name: "Cloud 2" })];
+    await screen.findByText("Cloud 2");
+    expect(screen.queryByText("Make another")).toBeNull();
+  });
+
   it("wakes an environment stopped at the task cap, and says why it stopped", async () => {
     machines = [cloud({ stopped: "task_cap" })];
     mount(true);

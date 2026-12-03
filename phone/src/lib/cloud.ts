@@ -234,6 +234,8 @@ export function useMakeMachine() {
       qc.setQueryData<CloudMachine[] | null>(["cloud", "machines"], (list) => [...(list ?? []), m]);
       void qc.invalidateQueries({ queryKey: ["machines"] });
     },
+    // Refused: another device may have made one meanwhile, so ask for the list again.
+    onError: () => void qc.invalidateQueries({ queryKey: ["cloud", "machines"] }),
   });
 }
 
