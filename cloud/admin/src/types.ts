@@ -68,7 +68,41 @@ export interface UserDetail {
   cloud_request: AccessRequest | null;
   teams_request: AccessRequest | null;
   artifacts_request: AccessRequest | null;
+  /// Set while an operator keeps the account's cloud machines stopped.
+  cloud_hold: CloudHold | null;
   notices: NoticeRow[];
+}
+
+export interface CloudHold {
+  reason: string | null;
+  held_at: number;
+}
+
+/// A row of GET /admin/cloud/machines: `listAllMachines` in cloud/src/cloud_machines.ts.
+export interface CloudMachineRow {
+  label: string;
+  account_id: number;
+  login: string;
+  name: string;
+  created_at: number;
+  /// How long the owner's cloud machines were awake this UTC month, in milliseconds.
+  month_ms: number;
+  running: boolean;
+  /// Whether its disk is saved, so it can wake where it left off.
+  snapshot: boolean;
+  /// Why it may not run (`held`, `stopped_all`, a budget limit), or null.
+  stopped: string | null;
+}
+
+/// GET /admin/cloud/stop: the switch that stops every cloud machine.
+export interface CloudStop {
+  stopped: boolean;
+  reason: string | null;
+}
+
+/// PUT /admin/cloud/stop and PUT /admin/users/<id>/cloud/stop: how many stopped at once.
+export interface StoppedAnswer {
+  machines: number;
 }
 
 /// What an account can ask for: the first segment of its admin paths.

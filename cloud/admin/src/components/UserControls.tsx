@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Confirm } from "./Confirm";
 import { Failure, Section } from "./ui";
 import { Time } from "./Time";
-import { plansQuery, useAddFlag, useBlock, useCloseSessions, useRemoveFlag, useSetPlan, useUnblock } from "../queries";
+import { plansQuery, useAddFlag, useBlock, useCloseSessions, useHold, useRelease, useRemoveFlag, useSetPlan, useUnblock } from "../queries";
+import type { CloudHold } from "../types";
 
 const FLAG = /^[a-z][a-z0-9_]{0,31}$/;
 const MAX_REASON = 500;
@@ -170,6 +171,63 @@ export function Block({ id, blockedAt, reason }: { id: number; blockedAt: number
         </div>
       )}
       <Failure error={error} />
+    </Section>
+  );
+}
+
+/// The hold on an account's cloud machines: they sleep and do not wake until
+/// it is lifted. The `cloud` flag stays, so lifting it gives everything back.
+export function Hold({ id, hold }: { id: number; hold: CloudHold | null }) {
+  const stop = useHold();
+  const release = useRelease();
+  const [why, setWhy] = useState("");
+  const busy = stop.isPending || release.isPending;
+  return (
+    <Section title="Cloud environments">
+      {hold !== null ? (
+        <>
+          <p>
+            Stopped <Time at={hold.held_at} />
+            {hold.reason ? `: ${hold.reason}` : ""}
+          </p>
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => {
+              stop.reset();
+              release.mutate(id);
+            }}
+          >
+            Let them run again
+          </button>
+        </>
+      ) : (
+        <div className="form-inline">
+          <input
+            className="input"
+            aria-label="Reason for stopping"
+            placeholder="Reason (the owner reads it)"
+            maxLength={MAX_REASON}
+            value={why}
+            onChange={(e) => setWhy(e.target.value)}
+          />
+          <Confirm
+            title="Stop this account's cloud environments?"
+            body={<p>They go to sleep now, with their disks saved, and do not wake until you let them run again. The account keeps cloud access.</p>}
+            confirmLabel="Stop"
+            danger
+            disabled={busy}
+            onConfirm={() => {
+              release.reset();
+              stop.mutate({ accountId: id, reason: why.trim() || undefined }, { onSuccess: () => setWhy("") });
+            }}
+          >
+            Stop cloud environments
+          </Confirm>
+        </div>
+      )}
+      <Failure error={stop.error ?? release.error} />
     </Section>
   );
 }

@@ -13,6 +13,7 @@ import {
   monthOf,
   msLeft,
   nextMonthStart,
+  readStoppedAll,
   RUN_LIMITS,
   STOP_ALL_KEY,
   stoppedAll,
@@ -121,6 +122,12 @@ describe("the switch for everyone", () => {
     expect(await stoppedAll(env.CONFIG)).toBe("a provider outage");
     await env.CONFIG.put(STOP_ALL_KEY, "false");
     expect(await stoppedAll(env.CONFIG)).toBeNull();
+  });
+
+  it("lets machines run when KV fails, but tells the admin panel", async () => {
+    const broken = { get: () => Promise.reject(new Error("KV is down")) } as unknown as KVNamespace;
+    expect(await stoppedAll(broken)).toBeNull();
+    await expect(readStoppedAll(broken)).rejects.toThrow("KV is down");
   });
 });
 

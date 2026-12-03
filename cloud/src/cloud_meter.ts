@@ -193,3 +193,9 @@ export async function addNotice(env: Env, accountId: number, text: string): Prom
     .bind(hex(crypto.getRandomValues(new Uint8Array(16))), accountId, text, t, t + NOTICE_DAYS * 86_400)
     .run();
 }
+
+/// Like `stoppedAll`, but a failed KV read throws rather than counting as no
+/// stop: the admin panel must not show an unknown state as off.
+export async function readStoppedAll(kv: KVNamespace): Promise<string | null> {
+  return stopReason(await kv.get(STOP_ALL_KEY));
+}

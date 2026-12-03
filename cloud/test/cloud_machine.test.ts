@@ -1017,8 +1017,13 @@ describe("the operator's switches", () => {
     expect(await (await call("GET", "/cloud/usage", as(me.session))).json()).toMatchObject({ stopped: "held" });
     expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ stopped: "held" }]);
 
+    const held = (await (await call("GET", `/admin/users/${me.account_id}`, ADMIN)).json()) as { cloud_hold: { reason: string | null; held_at: number } | null };
+    expect(held.cloud_hold).toMatchObject({ reason: "abuse report 12" });
+    expect(held.cloud_hold!.held_at).toBeGreaterThan(0);
+
     expect((await call("DELETE", `/admin/users/${me.account_id}/cloud/stop`, ADMIN)).status).toBe(204);
     expect((await call("DELETE", `/admin/users/${me.account_id}/cloud/stop`, ADMIN)).status).toBe(404);
+    expect(await (await call("GET", `/admin/users/${me.account_id}`, ADMIN)).json()).toMatchObject({ cloud_hold: null });
     // No container in the tests: past the hold, the wake gets as far as that.
     expect((await post(`/cloud/machines/${made.label}/wake`, me.session)).status).toBe(503);
     const log = await env.DB.prepare("SELECT action FROM admin_log WHERE account_id = ? ORDER BY id").bind(me.account_id).all<{ action: string }>();
@@ -1034,6 +1039,7 @@ describe("the operator's switches", () => {
     expect(stop.status).toBe(200);
     expect(await stop.json()).toEqual({ machines: 2 });
     expect(await env.CONFIG.get(STOP_ALL_KEY)).toBe("a provider outage");
+    expect(await (await call("GET", "/admin/cloud/stop", ADMIN)).json()).toEqual({ stopped: true, reason: "a provider outage" });
 
     const woke = await post(`/cloud/machines/${made.label}/wake`, a.session);
     expect(woke.status).toBe(403);
@@ -1042,12 +1048,18 @@ describe("the operator's switches", () => {
 
     expect((await call("DELETE", "/admin/cloud/stop", ADMIN)).status).toBe(204);
     expect(await env.CONFIG.get(STOP_ALL_KEY)).toBeNull();
+    expect(await (await call("GET", "/admin/cloud/stop", ADMIN)).json()).toEqual({ stopped: false, reason: null });
     const log = await env.DB.prepare("SELECT action FROM admin_log WHERE action LIKE 'cloud.%' ORDER BY id").all<{ action: string }>();
     expect(log.results.map((r) => r.action)).toEqual(["cloud.stop_all", "cloud.resume_all"]);
+    // Stopped with no reason: still stopped, and no reason to show.
+    await call("PUT", "/admin/cloud/stop", ADMIN);
+    expect(await (await call("GET", "/admin/cloud/stop", ADMIN)).json()).toEqual({ stopped: true, reason: null });
+    await call("DELETE", "/admin/cloud/stop", ADMIN);
   });
 
   it("need the admin secret, and an account that exists", async () => {
     expect((await call("PUT", "/admin/cloud/stop")).status).toBe(401);
+    expect((await call("GET", "/admin/cloud/stop")).status).toBe(401);
     expect((await call("PUT", "/admin/users/999999/cloud/stop", ADMIN)).status).toBe(404);
     expect((await call("PUT", "/admin/users/abc/cloud/stop", ADMIN)).status).toBe(400);
   });

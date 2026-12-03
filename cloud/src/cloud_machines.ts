@@ -41,7 +41,7 @@ import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
 import { CLOUD_FLAG, githubRequired, hasGitHub } from "./access_requests";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
-import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, type Limit } from "./cloud_meter";
+import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, readStoppedAll, type Limit } from "./cloud_meter";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -358,6 +358,18 @@ export async function stopEveryone(request: Request, env: Env, ctx: ExecutionCon
   );
   await record(env, ctx, op, "cloud.stop_all", null, { reason, machines });
   return Response.json({ machines });
+}
+
+/// GET /admin/cloud/stop: whether the switch for everyone is on, and why.
+/// `reason` is null when the operator gave none.
+export async function stopState(env: Env): Promise<Response> {
+  const reason = await readStoppedAll(env.CONFIG);
+  return Response.json({ stopped: reason !== null, reason: reason || null });
+}
+
+/// The hold on one account's cloud machines, or null: for GET /admin/users/<id>.
+export async function holdOf(env: Env, accountId: number): Promise<{ reason: string | null; held_at: number } | null> {
+  return env.DB.prepare("SELECT reason, held_at FROM cloud_holds WHERE account_id = ?").bind(accountId).first<{ reason: string | null; held_at: number }>();
 }
 
 /// DELETE /admin/cloud/stop: lifts the switch. Machines wake as before, at a
