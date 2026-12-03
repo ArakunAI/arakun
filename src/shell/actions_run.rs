@@ -323,8 +323,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_github_tab(window, cx);
-        self.views.github.update(cx, |v, cx| v.reveal(item, cx));
+        self.float_github_item(item, window, cx);
     }
 
     fn shows_env(&self, env: &Path) -> bool {

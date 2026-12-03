@@ -164,6 +164,15 @@ impl GitHubView {
         true
     }
 
+    /// A pull request or issue's sheet over the window, without the tab: for
+    /// links from the Session tab, chats, the palette and notices.
+    pub fn float_item(&mut self, item: &ItemRef, cx: &mut Context<Self>) {
+        self.floating = true;
+        // "Mark ready", "Ask pilot" and the like need to know whose it is.
+        self.github.update(cx, |g, cx| g.want_me(cx));
+        self.reveal(item, cx);
+    }
+
     /// The corners of the main card the view fills: all of them in a
     /// project's tab, two in a split, none on the window with no project.
     pub fn set_card_corners(&mut self, corners: gpui::Corners<bool>, cx: &mut Context<Self>) {

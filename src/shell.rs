@@ -3012,8 +3012,7 @@ impl Shell {
     /// the page as `open_page` opens it.
     fn open_url(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(item) = self.github_item(&url, cx) {
-            self.open_github_tab(window, cx);
-            self.views.github.update(cx, |v, cx| v.reveal(&item, cx));
+            self.float_github_item(&item, window, cx);
         } else {
             self.open_page(url, window, cx);
         }
