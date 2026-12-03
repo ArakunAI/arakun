@@ -80,10 +80,12 @@ ARTIFACTS_ORIGIN = "http://localhost:8789"
 # GITHUB_APP_SLUG = ""
 
 # Once a day, the Worker refreshes the Linear tokens of quiet workspaces
-# (src/linear_keep.ts). Set again under [env.production]: an environment
+# (src/linear_keep.ts) and posts the summary of cloud time; every 15 minutes
+# it watches cloud time against the operator's alerts (src/cloud_watch.ts,
+# which names both). Set again under [env.production]: an environment
 # inherits no triggers.
 [triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/15 * * * *"]
 
 # Sign-in calls GitHub and writes to D1, so each client IP gets a few a minute.
 # Rate limits with the same namespace_id in one account share their counters,
@@ -448,7 +450,7 @@ binding = "ASSETS"
 run_worker_first = true
 
 [env.production.triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/15 * * * *"]
 
 [env.production.vars]
 GITHUB_CLIENT_ID = "Ov23lipgmMeATCa5aTr3"

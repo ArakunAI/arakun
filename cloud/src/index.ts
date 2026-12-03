@@ -8,8 +8,11 @@
 // workers.dev, the tests), every other host is the account host.
 //
 // The cron triggers of wrangler.toml run `scheduled`: once a day, it keeps
-// the Linear installs of quiet workspaces working.
+// the Linear installs of quiet workspaces working and posts the summary of
+// cloud time; every 15 minutes, it watches cloud time against the
+// operator's alerts (cloud_watch.ts).
 
+import { summary, watch, WATCH_CRON } from "./cloud_watch";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { teamsFetch } from "./teams-router";
@@ -33,8 +36,13 @@ export default {
     if (env.ACCOUNT_HOST && url.hostname !== env.ACCOUNT_HOST.toLowerCase()) return error(404, "not found");
     return teamsFetch(request, env, ctx);
   },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (controller.cron === WATCH_CRON) {
+      ctx.waitUntil(watch(env, controller.scheduledTime));
+      return;
+    }
     ctx.waitUntil(keepWorkspaces(env));
+    ctx.waitUntil(summary(env, controller.scheduledTime));
   },
 } satisfies ExportedHandler<Env>;
 
