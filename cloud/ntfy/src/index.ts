@@ -5,7 +5,7 @@
 // to it, and a cron keeps it up so subscribers stay connected.
 
 import { DurableObject } from "cloudflare:workers";
-import { BACKSTOP_MS, NtfyLife, type NtfyEnv } from "./life";
+import { BACKSTOP_MS, NtfyLife, forwarded, type NtfyEnv } from "./life";
 
 export interface Env extends NtfyEnv {
   NTFY: DurableObjectNamespace<NtfyServer>;
@@ -37,7 +37,8 @@ export class NtfyServer extends DurableObject<Env> {
 
 export default {
   fetch(req, env) {
-    return env.NTFY.getByName(SERVER).fetch(req);
+    // Rewritten here already: the stub refuses an https URL.
+    return env.NTFY.getByName(SERVER).fetch(forwarded(req));
   },
 
   async scheduled(_event, env) {

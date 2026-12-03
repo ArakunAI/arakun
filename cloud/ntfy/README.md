@@ -65,7 +65,12 @@ npm ci
 CLOUDFLARE_ACCOUNT_ID=ccb9d669cdd3197f708762cd21c4acfa npm run deploy
 ```
 
-The build needs Docker with buildx. Containers need the Workers Paid plan.
+The build needs Docker with buildx (Homebrew's `docker-buildx` needs a link in
+`~/.docker/cli-plugins`). Containers need the Workers Paid plan.
+
+For the first deploy, `--secrets-file secrets.json` (a JSON object of the
+secrets above) uploads them with the Worker, so the container never starts
+without users. JSON keeps the `$` in a hash as it is; a dotenv file would expand it.
 
 ## Use it
 

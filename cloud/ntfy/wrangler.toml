@@ -49,7 +49,12 @@ new_sqlite_classes = ["NtfyServer"]
 [env.production]
 name = "arakun-ntfy"
 workers_dev = false
-routes = [{ pattern = "ntfy.arakun.dev", custom_domain = true }]
+# The cloud Worker's route `*.arakun.dev/*` would take this host too; a more
+# specific route wins, so the custom domain gets one of its own, as canvas does.
+routes = [
+  { pattern = "ntfy.arakun.dev", custom_domain = true },
+  { pattern = "ntfy.arakun.dev/*", zone_name = "arakun.dev" },
+]
 
 [env.production.vars]
 NTFY_BASE_URL = "https://ntfy.arakun.dev"

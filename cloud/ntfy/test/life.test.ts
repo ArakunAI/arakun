@@ -57,6 +57,18 @@ describe("forwarded", () => {
     expect(forwarded(req).headers.get("X-Forwarded-For")).toBe("1.2.3.4");
   });
 
+  it("goes to the container over plain HTTP", () => {
+    const req = new Request("https://ntfy.example/alerts/json?poll=1", {
+      method: "POST",
+      body: "hi",
+      headers: { "X-Forwarded-Proto": "https", "CF-Visitor": '{"scheme":"https"}' },
+    });
+    const out = forwarded(req);
+    expect(out.url).toBe("http://ntfy.example/alerts/json?poll=1");
+    expect(out.method).toBe("POST");
+    expect(out.headers.has("X-Forwarded-Proto")).toBe(false);
+  });
+
   it("drops it when there is no client IP", () => {
     const req = new Request("https://ntfy.example/alerts", { headers: { "X-Forwarded-For": "6.6.6.6" } });
     expect(forwarded(req).headers.has("X-Forwarded-For")).toBe(false);
