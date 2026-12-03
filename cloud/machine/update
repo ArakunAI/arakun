@@ -112,7 +112,11 @@ signed() {
   tail -c 64 "$3/sig" >"$3/sig.ed25519"
   openssl dgst -blake2b512 -binary "$1" >"$3/hash" || return 1
   sig_id=$(dd if="$3/sig" bs=1 skip=2 count=8 2>/dev/null | od -An -tx1)
-  for key in $(grep -E '^RW' "$keys"); do
+  while IFS= read -r key; do
+    case $key in
+      RW*) ;;
+      *) continue ;;
+    esac
     printf '%s' "$key" | base64 -d >"$3/key" 2>/dev/null || continue
     [ "$(wc -c <"$3/key")" -eq 42 ] || continue
     [ "$(dd if="$3/key" bs=1 skip=2 count=8 2>/dev/null | od -An -tx1)" = "$sig_id" ] || continue
@@ -120,7 +124,7 @@ signed() {
     if openssl pkeyutl -verify -pubin -keyform DER -inkey "$3/key.der" -rawin -in "$3/hash" -sigfile "$3/sig.ed25519" >/dev/null 2>&1; then
       return 0
     fi
-  done
+  done <"$keys"
   return 1
 }
 
@@ -235,10 +239,10 @@ adapter_ready() {
 }
 
 for d in "$root" "$root/server" "$root/claude" "$root/codex"; do
-  install -d -o root -g root -m 755 "$d" && chown root:root "$d" && chmod 755 "$d" || {
+  if ! install -d -o root -g root -m 755 "$d" || ! chown root:root "$d" || ! chmod 755 "$d"; then
     echo "update: cannot make $d" >&2
     exit 1
-  }
+  fi
 done
 
 # Said now, in case the time limit stops this before the end. Then every
