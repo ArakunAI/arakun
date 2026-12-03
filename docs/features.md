@@ -1151,6 +1151,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   [cloud/PROTOCOL.md](../cloud/PROTOCOL.md)). With no team yet it offers **Start a team**,
   which makes one with a `general` channel. A channel shows the team's channels
   (**+** adds one) and people on the left, and the chat with a composer at the bottom.
+  An owner or admin renames the open channel with the pencil on its row: Enter saves
+  the name, Esc keeps the old one.
   A channel's row counts the messages from others you have not read there, up to
   "99+"; a message counts as read once its channel is on screen. On a new device the
   count starts at the newest message of each channel. Under **Here now**
