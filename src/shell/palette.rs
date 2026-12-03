@@ -313,45 +313,13 @@ impl Shell {
                 self.refresh_automations(cx);
             }
             PaletteEvent::Merge { item, head } => {
-                let item = item.clone();
-                // The head the confirmation showed, not the one GitHub shows now:
-                // a push since the person said yes is not merged unseen.
-                let head = head.clone();
-                let weak = palette.downgrade();
-                cx.spawn_in(window, async move |this, cx| {
-                    let it = item.clone();
-                    let result = if head.is_empty() {
-                        Err(crate::github::Problem::Other(
-                            t!("palette-cmd-merge-not-loaded").to_string(),
-                        ))
-                    } else {
-                        cx.background_spawn(crate::guard::task(async move {
-                            pr::merge(&it, pr::MergeMethod::Squash, &head)
-                        }))
-                        .await
-                    };
-                    let (text, ok) = match result {
-                        Ok(()) => (
-                            t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
-                            true,
-                        ),
-                        Err(p) if pr::refused_read_only(&p) => {
-                            (t!("palette-cmd-merge-read-only").to_string(), false)
-                        }
-                        Err(p) => (
-                            t!("palette-cmd-merge-failed", reason = p.text()).to_string(),
-                            false,
-                        ),
-                    };
-                    let _ = weak.update(cx, |p, cx| p.show_note(text.clone(), ok, cx));
-                    let _ = this.update(cx, |this, cx| {
-                        if ok {
-                            this.github
-                                .update(cx, |g, cx| g.fetch_item(item.clone(), cx));
-                        }
-                    });
-                })
-                .detach();
+                self.merge_pull(
+                    item.clone(),
+                    head.clone(),
+                    Some(palette.downgrade()),
+                    window,
+                    cx,
+                );
             }
             PaletteEvent::CloudTask(req) => {
                 let req = req.clone();
@@ -401,6 +369,68 @@ impl Shell {
                 self.modal = None;
             }
         }
+    }
+
+    /// Squash-merges `item` at `head`, the head the person confirmed, not
+    /// the one GitHub shows now: a push since they said yes is not merged
+    /// unseen. The result shows in `palette` when it came from there, and in
+    /// the island otherwise.
+    pub(super) fn merge_pull(
+        &mut self,
+        item: ItemRef,
+        head: String,
+        palette: Option<gpui::WeakEntity<Palette>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
+            let it = item.clone();
+            let result = if head.is_empty() {
+                Err(crate::github::Problem::Other(
+                    t!("palette-cmd-merge-not-loaded").to_string(),
+                ))
+            } else {
+                cx.background_spawn(crate::guard::task(async move {
+                    pr::merge(&it, pr::MergeMethod::Squash, &head)
+                }))
+                .await
+            };
+            let (text, ok) = match result {
+                Ok(()) => (
+                    t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
+                    true,
+                ),
+                Err(p) if pr::refused_read_only(&p) => {
+                    (t!("palette-cmd-merge-read-only").to_string(), false)
+                }
+                Err(p) => (
+                    t!("palette-cmd-merge-failed", reason = p.text()).to_string(),
+                    false,
+                ),
+            };
+            match &palette {
+                Some(weak) => {
+                    let _ = weak.update(cx, |p, cx| p.show_note(text.clone(), ok, cx));
+                }
+                None => {
+                    let _ = this.update(cx, |this, cx| {
+                        let kind = if ok {
+                            AlertKind::Info
+                        } else {
+                            AlertKind::Warning
+                        };
+                        this.notify_from(kind, "GitHub", &text, None, None, "github", cx);
+                    });
+                }
+            }
+            let _ = this.update(cx, |this, cx| {
+                if ok {
+                    this.github
+                        .update(cx, |g, cx| g.fetch_item(item.clone(), cx));
+                }
+            });
+        })
+        .detach();
     }
 
     /// Opens pin `n` (0-based) from anywhere: the sidebar, Ctrl+Alt+1..9.
@@ -1711,7 +1741,7 @@ impl Shell {
         }
     }
 
-    fn palette_ask(
+    pub(super) fn palette_ask(
         &mut self,
         prompt: String,
         model: Option<String>,
@@ -1752,7 +1782,7 @@ impl Shell {
         self.start_session_with(&path, agent, title, prompt, true, extra, window, cx);
     }
 
-    fn flip_setting(&mut self, s: Setting, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn flip_setting(&mut self, s: Setting, window: &mut Window, cx: &mut Context<Self>) {
         match s {
             Setting::Row(id) => {
                 let on = !crate::settings_registry::entry(id).on().unwrap_or(false);

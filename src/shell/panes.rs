@@ -101,7 +101,7 @@ impl Shell {
             })
     }
 
-    fn cycle_tab(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn cycle_tab(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
             return;
         }
@@ -121,7 +121,12 @@ impl Shell {
     }
 
     /// Ctrl+1…8 pick that tab; `usize::MAX` (Ctrl+9) picks the last one.
-    fn select_tab_number(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn select_tab_number(
+        &mut self,
+        n: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_projects() {
             return;
         }
@@ -180,7 +185,12 @@ impl Shell {
     /// Ctrl+D / Ctrl+Shift+D: splits, turns an existing split the other way,
     /// adds a pane when it already goes that way, or unsplits when it has no
     /// room for one more.
-    fn toggle_split(&mut self, dir: SplitDir, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_split(
+        &mut self,
+        dir: SplitDir,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_projects() {
             return;
         }
@@ -442,7 +452,12 @@ impl Shell {
 
     /// Ctrl+Alt+arrows: moves the focus to the previous (`-1`) or next (`1`)
     /// pane, the last one going around to the first.
-    fn focus_next_pane(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus_next_pane(
+        &mut self,
+        delta: isize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_projects() || self.split_other().is_none() {
             return;
         }
@@ -625,7 +640,7 @@ impl Shell {
     }
 
     /// Moves the active tab one place left (`-1`) or right (`1`).
-    fn move_active_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
+    pub(super) fn move_active_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
         if !self.has_projects() {
             return;
         }

@@ -51,6 +51,13 @@ A **cloud machine** stopping with its disk saved, to wake later where it left of
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
+**Action**:
+One thing a person can do in the window, such as splitting the tab area or closing a
+tab, declared once with a stable name. A shortcut, the palette, a button or
+`arakun action` runs it. The command line's own verbs, such as `arakun run`, stay
+"commands".
+_Avoid_: command (for an action), operation, intent
+
 ## Localization
 
 **Locale**:

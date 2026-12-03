@@ -14,6 +14,9 @@ use arakun_core::t;
 use arakun_core::when;
 #[cfg(test)]
 mod a11y_lint;
+// The keys, the palette and the command line route through it next.
+#[allow(dead_code)]
+mod actions;
 mod app_menu;
 mod arakun_teams;
 mod artifacts;

@@ -88,7 +88,12 @@ impl Shell {
     /// Alt+N: project `pi`'s sessions, in its flyout when the sidebar is
     /// folded and in the tree when it is open. A hidden sidebar opens first.
     /// Without the tree, the keys switch to the project.
-    fn project_keys(&mut self, pi: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::shell) fn project_keys(
+        &mut self,
+        pi: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = None;
         self.drop_pick();
         let Some(name) = self.projects.get(pi).map(|p| p.name.clone()) else {

@@ -19,6 +19,7 @@ use gpui::{
     div, fill, img, point, px, relative, size, uniform_list,
 };
 
+mod actions_run;
 mod active;
 pub(crate) mod agent_cli;
 mod arrange;

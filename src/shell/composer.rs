@@ -997,7 +997,7 @@ impl Shell {
 
     /// Sends the draft; with `now`, a running turn is stopped for it instead of
     /// the draft waiting in the queue.
-    fn submit_with(&mut self, now: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn submit_with(&mut self, now: bool, window: &mut Window, cx: &mut Context<Self>) {
         let env_path = self.env().path.clone();
         // A dropped session still being read would miss this prompt.
         if self.dropping.contains_key(&env_path) {

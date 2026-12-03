@@ -25239,5 +25239,177 @@
   "sheet-no-sheets": "The workbook has no sheets",
   "@sheet-no-sheets": {
     "description": "File tab: shown in place of a spreadsheet file with no sheets in it."
+  },
+  "action-next-env": "Shows the next environment.",
+  "@action-next-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-prev-env": "Shows the previous environment.",
+  "@action-prev-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-tab-back": "Goes back to the tab shown before.",
+  "@action-tab-back": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-tab-forward": "Goes forward again to the tab left with Back.",
+  "@action-tab-forward": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-setting": "Opens Settings at one of its rows.",
+  "@action-open-setting": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-select-project": "Shows a project.",
+  "@action-select-project": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-select-env": "Shows an environment.",
+  "@action-select-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-session": "Opens a session in its environment.",
+  "@action-open-session": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-project-sessions": "Shows the sessions of project 1–9 in the sidebar.",
+  "@action-project-sessions": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-ask": "Starts an agent session on a prompt, with a model or on a branch when given.",
+  "@action-ask": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-sign-in": "Opens a terminal with an agent's login.",
+  "@action-sign-in": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-next-tab": "Shows the next tab, across environments.",
+  "@action-next-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-prev-tab": "Shows the previous tab, across environments.",
+  "@action-prev-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-move-tab-left": "Moves the tab in front one place left.",
+  "@action-move-tab-left": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-move-tab-right": "Moves the tab in front one place right.",
+  "@action-move-tab-right": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-split-right": "Splits the tab area into panes side by side; again for a third pane, then to unsplit.",
+  "@action-split-right": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-split-down": "Splits the tab area into panes one above the other; again for a third pane, then to unsplit.",
+  "@action-split-down": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-focus-prev-pane": "Moves the focus to the previous pane.",
+  "@action-focus-prev-pane": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-focus-next-pane": "Moves the focus to the next pane.",
+  "@action-focus-next-pane": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-run-in-terminal": "Runs a shell command in a new terminal of the environment.",
+  "@action-run-in-terminal": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-file": "Opens a file in a tab, at a line when given.",
+  "@action-open-file": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-url": "Opens a link: in a browser tab, or where it belongs.",
+  "@action-open-url": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-view": "Opens a view of the sidebar, such as Inbox or Usage.",
+  "@action-open-view": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-runs": "Opens the Runs tab, at a run when given.",
+  "@action-open-runs": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-branches": "Opens the Branches tab.",
+  "@action-open-branches": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-reveal-branch": "Shows a branch in the Branches tab.",
+  "@action-reveal-branch": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-github": "Opens the GitHub tab.",
+  "@action-open-github": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-memory": "Opens the Memory tab.",
+  "@action-open-memory": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-canvas": "Opens the Canvas tab.",
+  "@action-open-canvas": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-todo": "Ticks a to-do off, or opens it again.",
+  "@action-toggle-todo": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-rerun-ci": "Runs a CI run again.",
+  "@action-rerun-ci": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-fix-run": "Starts an agent session on a failed CI run.",
+  "@action-fix-run": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-pull": "Shows a pull request or issue in the GitHub tab.",
+  "@action-open-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-merge-pull": "Merges a pull request at the head that was confirmed.",
+  "@action-merge-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-approve-pull": "Approves a pull request, after the confirmation in its sheet.",
+  "@action-approve-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-comment-pull": "Opens the comment box of a pull request or issue.",
+  "@action-comment-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-catch-up": "Has an agent say what changed on a pull request or issue since you last looked.",
+  "@action-catch-up": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-summarize": "Has an agent summarize a pull request or issue.",
+  "@action-summarize": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-cloud-task": "Opens the form that hands a task to arakun-pilot.",
+  "@action-cloud-task": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-pilot-connect": "Connects arakun-pilot, your pull request agent, or changes its settings.",
+  "@action-pilot-connect": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-setting": "Turns a setting on or off.",
+  "@action-toggle-setting": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-hide": "Hides Arakun until you come back to it.",
+  "@action-hide": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-hide-others": "Hides the other apps.",
+  "@action-hide-others": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   }
 }
