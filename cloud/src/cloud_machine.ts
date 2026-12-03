@@ -104,6 +104,13 @@ export const UPDATE_SECONDS = 120;
 /// Where machine/update says what the disk runs, what it staged for the next
 /// start, and why an update failed.
 export const UPDATE_STATUS = "/var/opt/arakun/update.json";
+/// After a start from the image the alarm comes this often, so a container
+/// that stopped during the install, or the install's result, is known while
+/// the owner waits rather than up to a check late.
+export const FIRST_START_CHECK_MS = 20 * 1000;
+/// How long those early checks go on with no server answering: the update's
+/// limit, and a minute for the container and the server's own start.
+export const FIRST_START_MS = UPDATE_SECONDS * 1000 + 60 * 1000;
 /// How long one `arakun-server status` may take.
 const STATUS_TIMEOUT_MS = 10_000;
 /// The soonest the alarm comes back, so a machine at its limit does not spin.
@@ -165,6 +172,17 @@ export function parseUpdate(text: string): { version: string | null; error: stri
   return { version: server, error: error === null ? null : error.replace(/[^\x20-\x7e]/g, "").slice(0, MAX_UPDATE_ERROR) };
 }
 
+/// Where a start stopped: `start`, before the container came up, or
+/// `install`, after it came up and before the server ran. `reason` is a short
+/// code: `not_up` (the container never came up), `exited` (it stopped during
+/// the install), `error`, or why the start was refused (`Refused`).
+export interface StartFailed {
+  step: "start" | "install";
+  reason: string;
+  /// Unix milliseconds.
+  at: number;
+}
+
 /// What `arakun-server status` says about work and devices.
 export interface ServerStatus {
   working: number;
@@ -200,6 +218,9 @@ export interface MachineState {
   /// Why the last update at start failed, so it runs what its disk had; null
   /// when it did not.
   update_error: string | null;
+  /// The last start the owner asked for that failed, until the next start;
+  /// null when it did not.
+  start_failed: StartFailed | null;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -494,7 +515,7 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -502,6 +523,7 @@ export class MachineLife {
       this.runLimit(),
       allowedOwner(this.env, m.githubId),
       this.storage.get<ServerRecord>("server"),
+      this.storage.get<StartFailed>("start_failed"),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -519,6 +541,7 @@ export class MachineLife {
       run_limit_default: chosen === undefined,
       server_version: server?.version ?? null,
       update_error: server?.error ?? null,
+      start_failed: failed ?? null,
     };
   }
 
@@ -573,8 +596,26 @@ export class MachineLife {
   async wake(origin: Origin = "door"): Promise<"running" | Refused> {
     await this.storage.put("last_active", Date.now());
     if (this.box?.running) return "running";
-    this.starting ??= this.boot(origin).finally(() => (this.starting = null));
+    this.starting ??= this.boot(origin)
+      .then(
+        async (woke) => {
+          // The make route does not wait for its start, so a refusal the owner
+          // asked for is kept for the list to show. A device's is not theirs.
+          if (woke !== "running" && origin === "owner") await this.failed("start", woke);
+          return woke;
+        },
+        async (e: unknown) => {
+          if (!(await this.storage.get<StartFailed>("start_failed"))) await this.failed("start", "error");
+          throw e;
+        },
+      )
+      .finally(() => (this.starting = null));
     return this.starting;
+  }
+
+  /// Keeps where a start stopped, for `state()`.
+  private async failed(step: StartFailed["step"], reason: string): Promise<void> {
+    await this.storage.put("start_failed", { step, reason, at: Date.now() } satisfies StartFailed);
   }
 
   private async boot(origin: Origin): Promise<"running" | Refused> {
@@ -603,7 +644,7 @@ export class MachineLife {
     // knock in a loop cannot start it over and over. The owner's wake route
     // counts its own; a limit that cannot be asked lets the device in.
     if (origin === "door" && (await countStart(this.env, m.githubId)) === false) return "too_often";
-    await this.storage.delete("task_capped");
+    await this.storage.delete(["task_capped", "start_failed", "first_start"]);
     let snap = await this.storage.get<Snap>("snap");
     if (snap && diskGone(snap.at, Date.now())) {
       await this.storage.delete("snap");
@@ -636,16 +677,23 @@ export class MachineLife {
     const vars = await startEnv(this.env, m, true, stored, owner);
     if (!vars) return "not_allowed";
     await this.intercept(box, m);
+    // A new disk: what the update said about the one before is not about it.
+    await this.storage.delete("server");
     const t0 = Date.now();
     box.start({ image, instance: INSTANCE, enableInternet: true, env: vars });
     try {
       await this.started(box, image, t0, msLeft(budget, 0));
     } catch (e) {
       // Half started is worse than stopped: the next wake tries again.
+      await this.failed("start", "not_up");
       await endCloudSession(this.env, m.label);
       if (box.running) await box.destroy("start failed");
       throw e;
     }
+    // An empty disk waits for the install before the server starts: check on
+    // it soon, while the owner watches.
+    await this.storage.put("first_start", t0);
+    await this.storage.setAlarm(Math.min(nextCheck(Date.now(), msLeft(budget, 0)), Date.now() + FIRST_START_CHECK_MS));
     return "running";
   }
 
@@ -716,8 +764,11 @@ export class MachineLife {
     // Stopped without a sleep (a crash, or the backstop): its session goes
     // too, and its clock stops at the last check, as when it stopped is unknown.
     if (!box?.running) {
+      // Up, then gone before its first start was over: the install, or the
+      // server it would start, failed.
+      if ((await this.storage.get<number>("first_start")) !== undefined) await this.failed("install", "exited");
       await endCloudSession(this.env, m.label);
-      await this.storage.delete(["metered_at", "turns"]);
+      await this.storage.delete(["metered_at", "turns", "first_start"]);
       return;
     }
     // A flag taken away or a block stops the machine at the next check.
@@ -735,8 +786,19 @@ export class MachineLife {
       return;
     }
     const last = (await this.storage.get<number>("last_active")) ?? 0;
-    await this.readUpdate(box);
     const read = await this.status(box);
+    const first = await this.storage.get<number>("first_start");
+    if (first !== undefined) {
+      // The entrypoint starts the server after the install, so until it
+      // answers, the update's status is the one it writes as it begins.
+      if (read === null && now - first < FIRST_START_MS) {
+        await box.setInactivityTimeout(BACKSTOP_MS);
+        await this.storage.setAlarm(Math.min(nextCheck(now, msLeft(budget, task)), now + FIRST_START_CHECK_MS));
+        return;
+      }
+      await this.storage.delete("first_start");
+    }
+    await this.readUpdate(box);
     let step: Step;
     if (read !== null && "turns" in read) {
       step = judge(now, last, read, (await this.storage.get<Turns>("turns")) ?? {});
@@ -882,7 +944,7 @@ export class MachineLife {
     if (!m) return false;
     await endCloudSession(this.env, m.label);
     this.tokens.clear();
-    await this.storage.delete("turns");
+    await this.storage.delete(["turns", "first_start"]);
     if (!box?.running) {
       await this.storage.delete("metered_at");
       return false;

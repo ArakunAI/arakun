@@ -1315,6 +1315,17 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   activity to Cloudflare. After 15 minutes of neither, it snapshots the disk and
   stops the container. Taking the `cloud` flag or blocking the account stops the
   machine at the next check and refuses the next wake.
+- **A failed start.** A start from the image (a new machine, or a disk that is
+  gone) waits for the install before the server runs, so its alarm comes every 20
+  seconds until the server answers or 3 minutes have passed. A container that
+  stopped by then failed in the install; `update_error` is read once the server
+  answers, never from the status the update writes while it runs, and a start from
+  the image forgets the one before's. A start that never came up, one that stopped
+  in the install, and a start the owner asked for that was refused (the make
+  route does not wait for its start) are kept until the next start:
+  `start_failed` in `GET /cloud/machines` is `{step, reason, at}`, `step` being
+  `start` or `install`, `reason` `not_up`, `exited`, `error` or the refusal, such as
+  `allowance_used`; `null` otherwise.
 - **Disk** (`src/cloud_disk.ts`). Cloudflare removes a snapshot 30 days after it
   was made or last restored, and cannot be asked whether one still exists. The
   object times each snapshot from just before it asked for it or for its
