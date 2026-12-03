@@ -78,8 +78,11 @@ cloud/
                         with AES-GCM under CLOUD_MODEL_KEY
   src/cloud_meter.ts    awake time of cloud machines: the monthly allowance, the
                         task cap and the operator's switches
-  machine/              the cloud machine's image: Dockerfile, entrypoint and the
-                        wrapper that runs agents as their own user
+  machine/              the cloud machine's image: Dockerfile, entrypoint, the
+                        update at start and the wrapper that runs agents as their
+                        own user
+  scripts/deploy.mjs    deploys the Worker with the machine image of machine/'s
+                        content, and names the release machines update to
   src/feedback.ts       feedback from the app as Linear customer requests: POST /feedback
   src/widgets.ts        the community widget index, reports and install counts: GET /widgets, POST /widgets/report, POST /widgets/installed; the operator's /admin/widgets routes
   src/cf_metrics.ts     every five minutes, the account's Workers metrics from
@@ -394,8 +397,12 @@ has no `cloud-deploy.yml`. Until then, deploy by hand with
 
 A published release deploys the production Worker by itself:
 `.github/workflows/cloud-deploy.yml` applies the D1 migrations and runs
-`npx wrangler deploy --env production` from the release's tag, so a change on `main`
-waits for the next version. A hotfix without a new version goes on a
+`node scripts/deploy.mjs --env production --release <tag>` from the release's tag, so
+a change on `main` waits for the next version. The script, not `wrangler deploy` on
+its own, deploys the Worker, by hand too: it keeps the cloud machines' image as it is
+unless `machine/` changed, and names the release the machines update to (see Cloud
+machines, "The image and what runs on the disk"). A plain `wrangler deploy` builds a
+new image and starts every cloud machine from an empty disk. A hotfix without a new version goes on a
 `cloud-hotfix/v<version>` branch made from the latest release's tag; the steps are at
 the top of that workflow. To ship what is on `main` without a new version, run the
 workflow by hand on `main`:
@@ -517,7 +524,7 @@ admin secret cannot grant flags or make sessions in production.
 4. Deploy:
 
    ```sh
-   npx wrangler deploy --env production
+   node scripts/deploy.mjs --env production --release v1.2.3   # the latest release
    ```
 
    The first deploy creates the `Relay` and `Channel` Durable Object classes from the
@@ -562,11 +569,15 @@ minutes, and the machine check removes what it makes.
 ```sh
 cd cloud
 npx wrangler d1 migrations apply arakun-cloud-dev --remote --env=""
-npx wrangler deploy --env=""
+node scripts/deploy.mjs --env ""                  # GitHub's latest release
+node scripts/deploy.mjs --env "" --release v1.2.3 # or another one
 ```
 
 `--env=""` names the top level; without it wrangler warns and deploys the same Worker.
-The deploy builds the image with Docker for `linux/amd64` and needs `docker buildx`.
+A deploy that finds `machine/`'s image in the registry builds nothing. One that does
+not builds it with Docker for `linux/amd64`, so it needs `docker buildx`; with
+Homebrew's, set `DOCKER_CONFIG` to a folder whose `config.json` has
+`"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`.
 The Worker it replaces is whatever was tried last: deploy `main` again when you are
 done, so the next person starts from it.
 
@@ -1288,13 +1299,17 @@ access there.
   environment gets no model credentials; `claude` and `codex` there use the plan
   sign-in. It runs as `agent`, though, so it can read the environment of an
   agent's processes, as any agent can: the key stays as safe as what the owner
-  lets an agent do. Tried on a Cloudflare container:
+  lets an agent do. The server and the adapters live under `/var/opt/arakun`, root's alone, and the
+  scripts that start them in the image's `/opt/arakun/bin`: neither user can replace
+  them, between starts either. Tried on a Cloudflare container as `agent`, from a
+  terminal: writing the server, its `current` link, Claude Code, the entrypoint, the
+  update script or its status is refused, and so is `sudo`. Also tried there:
   the server runs without capabilities, and a process started the way
   `machine/as-agent` starts the adapter has none, cannot get them back and cannot
   read the server's sign-in or key. Only what the object starts with `exec` has
   root's capabilities whatever its user, as Cloudflare says of the
-  `durable_object` policy; the object runs `arakun-server status`, `rm` and
-  `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  `durable_object` policy; the object runs `arakun-server status`, `rm`, `cat` of
+  the update status and `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
   Agents run at a lower CPU priority (`nice` 10) and with an OOM score of 500,
   so a build cannot stall the server and the kernel kills an agent, not the
   server, when memory runs out.
@@ -1331,10 +1346,83 @@ access there.
 
 The test Worker (the top level of `wrangler.toml`) and production both have the
 container and the `CLOUD_MACHINE` binding. Production needs `CLOUD_MODEL_KEY` and
-`GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy pushes the container
-image, so the deploy token must be able to edit containers. `wrangler deploy`
-builds the image with Docker, from the repository (`/.dockerignore` lets in what
-it needs); the tests and `wrangler dev` run without it.
+`GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy may push the container
+image, so the deploy token must be able to edit containers. The tests and
+`wrangler dev` run without the image.
+
+### The image and what runs on the disk
+
+A snapshot restores only on the image it was taken from
+(`docs/adr/0005-a-cloud-machines-image-does-not-follow-releases.md`). So
+the image holds the system, the tools and the scripts that start a machine, and
+changes only when `machine/` does; `arakun-server` and the agents' ACP adapters (with
+Claude Code and Codex) live on each machine's own disk and update there.
+
+- **What the Worker names.** `scripts/deploy.mjs` sets three Worker variables: the
+  release (`CLOUD_SERVER_VERSION`, `v1.2.3`), and the adapters its
+  `core/src/agent/launch.rs` pins (`CLOUD_CLAUDE_ACP`, `CLOUD_CODEX_ACP`). Each start
+  hands them to the machine.
+- **The update at start.** Before the server starts, `machine/update` (as root) brings
+  each part that differs from what the disk has to the version named: the server from
+  the release on GitHub, its `SHA256SUMS` checked against Arakun's release keys
+  (`machine/release-keys`) and the archive against its checksum, as
+  `tools/install-release.sh` does; the adapters with `npm install --ignore-scripts`,
+  then `npm audit signatures`, so no package's script runs as root and each package
+  matches the registry's signature. A part that is already right costs nothing; a
+  new release takes about 40 seconds on the first wake after it. The three parts
+  update at once, each next to the one in use, which it replaces in one rename once
+  checked. Only the versions go to the update, never the session or a key.
+- **When it fails.** Past `UPDATE_SECONDS` (`src/cloud_machine.ts`, 2 minutes) or
+  when a part fails (a download, the signature, a checksum, a program that does not
+  start), the machine starts what its disk has. A version that failed is tried
+  again after an hour, not at every wake, since each try costs the owner awake time;
+  one cut short by the time limit is tried at the next wake. Without a server on the disk, as on
+  a first start with GitHub down, it does not start, and the next wake tries again.
+- **What it runs.** `machine/update` writes `/var/opt/arakun/update.json`: the server
+  release and the adapters on the disk, and why the update failed, or `null`. The
+  machine's object reads it at each check and before each snapshot, and keeps it:
+  `server_version` and `update_error` in `GET /cloud/machines` and in the operator's
+  `GET /admin/cloud/machines`.
+- **The image.** `scripts/deploy.mjs` tags it with a hash of the files in `machine/`
+  and asks the registry for that tag. When it is there, the deploy pins its digest and
+  builds nothing, so the machines keep their disks; otherwise it builds the image,
+  pushes it under the tag and pins that. The base is pinned by digest in the
+  Dockerfile. What Cloudflare tells apart is the digest: `wrangler deploy` with a
+  Dockerfile tags each build anew and pushes whatever digest it built, and a build on
+  a fresh runner never has the same digest (layer times, `apt-get` and `npm` fetch
+  what is newest), so every release used to be a new image. Tried on the test Worker:
+  a deploy with no change in `machine/` and a new release kept the file a machine
+  wrote, and updated its server; a changed file copied into the image gave a new
+  digest, and the machine woke from an empty disk. (A comment changed in the
+  Dockerfile gave a new tag but, from a laptop's build cache, the same digest; do not
+  count on that: on the deploy's fresh runner it is a new image.)
+
+#### Changing the image
+
+Any change in `machine/`, a comment included, is a new image to the production deploy,
+and starts every cloud machine from an empty disk on its first wake after it: the
+clones, the commits not pushed and the plan sign-ins are gone. So:
+
+1. Gather image changes and ship them together, so disks reset once.
+2. Try it on the test Worker: `node scripts/machine-check.mjs --before-deploy` on the
+   old image, deploy the branch, then `--after-new-image` (the disk is new) and the
+   whole check (the new image works).
+3. At least 7 days before the production deploy, send every owner of a cloud machine
+   a notice with the day, and what to do: push their work and expect to sign in to
+   their plan again. The owners are the `account_id`s of the operator's list:
+
+   ```sh
+   auth | curl -fsS -H @- "https://<host>/admin/cloud/machines" | jq -r '[.[].account_id] | unique | .[]' |
+     while read -r id; do
+       auth | curl -fsS -X POST -H @- -H "Content-Type: application/json" \
+         -d "{\"account_id\": $id, \"text\": \"On 12 January your cloud environment gets a new system. Its files start empty: push your work before then. You will sign in to your plan again.\", \"expires_at\": <a week after the day, Unix seconds>}" \
+         "https://<host>/admin/notices"
+     done
+   ```
+
+4. Deploy it on the day. The release's deploy stops at a new image, so run the
+   workflow by hand on the release's tag with "new machine image" ticked, or
+   `node scripts/deploy.mjs --env production --release <tag> --new-image`.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write) and Metadata (read), no webhook, installable by any account. Put
@@ -1396,8 +1484,14 @@ file back, and removes the machine. It prints each step with its time and exits 
 at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
 included. A run that was killed leaves one, named `Machine check`, that the next run
 removes first once it sleeps; while it is awake the next run fails at its first step,
-since it may be another check's still running. A run keeps a machine awake for under
-a minute; the first after a deploy waits longer for the image.
+since it may be another check's still running. A run keeps a machine awake for about
+a minute; the first wake after a deploy waits longer for the image, and one after a new
+release for the update. It prints the server the machine runs and its update status.
+
+Across a deploy, in two runs, it shows that the deploy kept the disks:
+`--before-deploy` stops after the sleep and keeps the machine, and prints the nonce for
+`--after-deploy <nonce>`, which wakes it on the new deploy, finds the file and removes
+the machine. After an image change, `--after-new-image` expects the file gone.
 
 ```sh
 cd cloud
@@ -1853,7 +1947,7 @@ after 3 seconds.
 
    ```sh
    npx wrangler d1 migrations apply prod-arakun-cloud --env production --remote
-   npx wrangler deploy --env production
+   node scripts/deploy.mjs --env production --release <the latest release>
    ```
 
 A workspace admin installs the app by opening `https://app.arakun.dev/linear/install`

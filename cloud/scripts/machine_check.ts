@@ -4,6 +4,11 @@
 // sleep, wake it from the snapshot, find the file the command wrote, and
 // remove it. The machine is removed however the check ends.
 //
+// Across a deploy, in two runs: `before` stops after the sleep and keeps the
+// machine; `after` wakes it from its snapshot on the new deploy, finds the
+// file (or, after a new image, finds it gone) and removes the machine. That is
+// how a deploy is shown to keep the disks (cloud/README.md, "Cloud machines").
+//
 // It reaches the machine as a device of the account does: through the relay's
 // door, /machines/<label>/ws, with the end-to-end handshake of
 // core/src/phone/e2e.rs, written here again from the protocol (this side of
@@ -173,6 +178,10 @@ export interface Link {
 
 type Message = Record<string, unknown>;
 
+/// The server answered that it could not read a file (it is missing, say),
+/// as opposed to a link that failed.
+export class NoFile extends Error {}
+
 /// How long one answer from the server may take.
 const ANSWER_MS = 60_000;
 
@@ -309,7 +318,7 @@ export async function openLink(base: string, label: string, session: string, WS:
       await send({ type: "read_file", place, path });
       return answer((m) => {
         if (m["type"] !== "file" || m["path"] !== path) return undefined;
-        if (typeof m["error"] === "string") throw new Error(`the server could not read ${path}: ${m["error"]}`);
+        if (typeof m["error"] === "string") throw new NoFile(`the server could not read ${path}: ${m["error"]}`);
         return typeof m["text"] === "string" ? m["text"] : undefined;
       });
     },
@@ -436,7 +445,13 @@ function pause(ms: number): Promise<void> {
 
 // ---- the check -------------------------------------------------------------
 
-export type Result = { ok: true } | { ok: false; step: string; error: string };
+export type Result = { ok: true; kept?: { label: string; nonce: string } } | { ok: false; step: string; error: string };
+
+/// What the server prints for the check: its version and machine/update's
+/// status. The end mark is printed in two halves, so the terminal's echo of
+/// the command never passes for it.
+const VERSIONS =
+  `printf 'server %s\\n' "$(arakun-server --version)"; printf 'update %s\\n' "$(cat /var/opt/arakun/update.json 2>/dev/null || echo none)"; printf '%s-%s\\n' end versions`;
 
 export interface Deps {
   api: Api;
@@ -447,6 +462,10 @@ export interface Deps {
   pollMs?: number;
   /// Aborted when the check is stopped from outside; the machine still goes.
   signal?: AbortSignal;
+  /// Half of a check across a deploy: `before` keeps the machine asleep with
+  /// the file; `after` wakes the kept one and expects the file to hold the
+  /// nonce `before` wrote, or, when null, the disk to have started empty.
+  across?: "before" | { after: string | null };
 }
 
 /// How long the server may take to dial the relay after a start.
@@ -461,6 +480,8 @@ export async function check(deps: Deps): Promise<Result> {
   let failed: { step: string; error: string } | null = null;
   let label: string | null = null;
   let makeError: unknown = null;
+  let kept = false;
+  const across = deps.across;
 
   /// `stoppable` false lets the step finish after a stop, for one whose
   /// result the cleanup needs.
@@ -494,6 +515,65 @@ export async function check(deps: Deps): Promise<Result> {
     }
   };
 
+  const server = (l: string) =>
+    step("the server", () =>
+      linked(l, async (link) => {
+        const out = await link.run(PLACE, VERSIONS, (o) => o.includes("end-versions"));
+        for (const line of out.split(/\r?\n/)) if (/^(server|update) /.test(line)) log(`     ${line}`);
+      }),
+    );
+
+  if (across !== undefined && across !== "before") {
+    try {
+      label = await step("find the kept machine", async () => {
+        const found = (await api.list()).filter((m) => m.name === CHECK_NAME);
+        if (found.length !== 1) throw new Error(`${found.length} machines are named ${CHECK_NAME}; run the check with --before-deploy first`);
+        if (found[0]!.running) throw new Error(`${found[0]!.label} is awake: it may be another check's`);
+        return found[0]!.label;
+      });
+      const l = label;
+      await step("wake from the snapshot", async () => {
+        await api.wake(l);
+        await online(l);
+      });
+      await server(l);
+      if (across.after === null) {
+        await step("find the file gone", () =>
+          linked(l, async (link) => {
+            const text = await link.readFile(PLACE, FILE).catch((e: unknown) => {
+              if (e instanceof NoFile) return null;
+              throw e;
+            });
+            if (text !== null) throw new Error(`${FILE} is still there: the disk was kept`);
+          }),
+        );
+      } else {
+        const nonce = across.after;
+        await step("find the file", () =>
+          linked(l, async (link) => {
+            const text = await link.readFile(PLACE, FILE);
+            if (text.trim() !== nonce) throw new Error(`${FILE} holds ${JSON.stringify(text.slice(0, 100))}, not ${nonce}`);
+          }),
+        );
+      }
+    } catch {
+      // Named in `failed` by the step; the machine goes below.
+    } finally {
+      const t0 = Date.now();
+      try {
+        if (label !== null) {
+          await api.remove(label);
+          log(`ok   remove  (${Math.round((Date.now() - t0) / 1000)} s)`);
+        }
+      } catch (e) {
+        log(`FAIL remove: ${message(e)}`);
+        failed ??= { step: "remove", error: message(e) };
+      }
+    }
+    const f = failed as { step: string; error: string } | null;
+    return f ? { ok: false, ...f } : { ok: true };
+  }
+
   try {
     await step("remove an earlier check's machine", async () => {
       for (const m of await api.list()) {
@@ -512,6 +592,7 @@ export async function check(deps: Deps): Promise<Result> {
       await api.wake(l);
       await online(l);
     });
+    await server(l);
     await step("run a command", () =>
       linked(l, async (link) => {
         const place = await link.addPlace(PLACE);
@@ -528,6 +609,10 @@ export async function check(deps: Deps): Promise<Result> {
       if (s.running) throw new Error("it still runs");
       if (!s.snapshot) throw new Error("it has no snapshot");
     });
+    if (across === "before") {
+      kept = true;
+      return { ok: true, kept: { label: l, nonce } };
+    }
     await step("wake from the snapshot", async () => {
       await api.wake(l);
       await online(l);
@@ -547,7 +632,7 @@ export async function check(deps: Deps): Promise<Result> {
     // and a machine of that name is then another run's.
     const t0 = Date.now();
     try {
-      const made = label !== null ? [label] : failedAt(failed) === "make" && !(makeError instanceof Answered && makeError.status < 500) ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
+      const made = kept ? [] : label !== null ? [label] : failedAt(failed) === "make" && !(makeError instanceof Answered && makeError.status < 500) ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
       for (const l of made) await api.remove(l);
       if (made.length) log(`ok   remove  (${Math.round((Date.now() - t0) / 1000)} s)`);
     } catch (e) {

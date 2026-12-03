@@ -278,7 +278,8 @@ export async function wakeForWork(env: Env, label: string): Promise<string | nul
 const COULD_NOT_START = "The cloud environment could not start.";
 
 /// GET /admin/cloud/machines: every cloud machine, with its owner, its
-/// state, why it is stopped and the owner's awake time this UTC month.
+/// state, why it is stopped, the server it runs, why its last update failed,
+/// and the owner's awake time this UTC month.
 export async function listAllMachines(env: Env): Promise<Response> {
   const rows = await env.DB.prepare(
     `SELECT c.label, c.account_id, u.login, c.name, c.created_at, COALESCE(g.awake_ms, 0) AS month_ms
@@ -296,6 +297,8 @@ export async function listAllMachines(env: Env): Promise<Response> {
       running: states[i]?.running ?? false,
       snapshot: states[i]?.snapshot ?? false,
       stopped: states[i]?.stopped ?? null,
+      server_version: states[i]?.server_version ?? null,
+      update_error: states[i]?.update_error ?? null,
     })),
   );
 }

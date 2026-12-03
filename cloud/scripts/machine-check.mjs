@@ -12,7 +12,14 @@
 // step prints `ok` or `FAIL` with its time; the exit code is 1 at the first
 // failure, whose step the last line names. The machine is removed however the
 // check ends, Ctrl-C included. Node 24 or newer: the script imports .ts files.
+//
+// Across a deploy (cloud/README.md, "Checking a cloud machine"):
+//
+//   node scripts/machine-check.mjs --before-deploy        # keeps the machine asleep, prints a nonce
+//   node scripts/machine-check.mjs --after-deploy <nonce> # the file is still there
+//   node scripts/machine-check.mjs --after-new-image      # the disk started empty
 
+import { parseArgs } from "node:util";
 import { check, openLink, workerApi } from "./machine_check.ts";
 
 /// Tries to reach the machine's server for this long: the relay may still be
@@ -25,6 +32,22 @@ if (!/^https?:\/\/[^/]+$/.test(base) || !session) {
   console.error("Set ARAKUN_CHECK_BASE to the Worker's origin (https://<host>) and ARAKUN_CHECK_SESSION to the check account's session.");
   process.exit(2);
 }
+
+const { values: flags } = parseArgs({
+  options: { "before-deploy": { type: "boolean" }, "after-deploy": { type: "string" }, "after-new-image": { type: "boolean" } },
+});
+const halves = [flags["before-deploy"], flags["after-deploy"] !== undefined, flags["after-new-image"]].filter(Boolean).length;
+if (halves > 1) {
+  console.error("Give one of --before-deploy, --after-deploy <nonce> and --after-new-image.");
+  process.exit(2);
+}
+const across = flags["before-deploy"]
+  ? "before"
+  : flags["after-deploy"] !== undefined
+    ? { after: flags["after-deploy"] }
+    : flags["after-new-image"]
+      ? { after: null }
+      : undefined;
 
 const stop = new AbortController();
 for (const sig of ["SIGINT", "SIGTERM"]) {
@@ -48,8 +71,10 @@ async function connect(label) {
 }
 
 console.log(`checking a cloud machine on ${base}`);
-const result = await check({ api: workerApi(base, session), connect, log: (line) => console.log(line), signal: stop.signal });
-if (result.ok) {
+const result = await check({ api: workerApi(base, session), connect, log: (line) => console.log(line), signal: stop.signal, across });
+if (result.ok && result.kept) {
+  console.log(`\nkept ${result.kept.label} asleep; after the deploy: node scripts/machine-check.mjs --after-deploy ${result.kept.nonce}`);
+} else if (result.ok) {
   console.log("\nthe check passed");
 } else {
   console.error(`\nthe check failed at: ${result.step}`);

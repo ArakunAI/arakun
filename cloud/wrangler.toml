@@ -231,8 +231,12 @@ class_name = "CloudMachine"
 
 # The container behind CloudMachine. Under the `durable_object` policy the
 # object picks the image and the size at each start, and can snapshot the disk.
-# The build context is the repository, so the image can take the release
-# installer from tools/; machine/Dockerfile.dockerignore keeps the rest out.
+# A snapshot restores only on the image it was taken from, so never deploy
+# this file with `wrangler deploy`: it would build and push a new image and
+# every machine would start from an empty disk. scripts/deploy.mjs deploys it
+# with the image of machine/'s content, pinned by digest, pushed only when
+# that content is new ("Cloud machines" in README.md). The Dockerfile here is
+# for `wrangler dev --enable-containers`.
 [[containers]]
 name = "arakun-cloud-dev-machine"
 class_name = "CloudMachine"
@@ -240,7 +244,7 @@ scheduling_policy = "durable_object"
 
   [containers.images.server]
   dockerfile = "./machine/Dockerfile"
-  build_context = ".."
+  build_context = "./machine"
 
 # The relay's history comes first: a Worker deployed from the old relay/ is at
 # `v1` with `Relay`, so deploying this one over it only adds `Channel`. Never
@@ -404,7 +408,7 @@ scheduling_policy = "durable_object"
 
   [env.production.containers.images.server]
   dockerfile = "./machine/Dockerfile"
-  build_context = ".."
+  build_context = "./machine"
 
 # The same tags in the same order as the top-level list.
 [[env.production.migrations]]
