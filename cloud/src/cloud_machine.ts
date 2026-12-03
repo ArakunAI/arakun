@@ -838,12 +838,6 @@ export class CloudMachine extends DurableObject<Env> {
     return this.life.state();
   }
 
-  /// Whether the container runs, without the reads `state` makes: the
-  /// watch on awake machines (cloud_watch.ts) asks every machine.
-  awake(): boolean {
-    return this.ctx.container?.running ?? false;
-  }
-
   wake(origin: Origin = "door"): Promise<"running" | Refused> {
     return this.life.wake(origin);
   }

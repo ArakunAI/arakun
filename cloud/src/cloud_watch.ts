@@ -48,11 +48,10 @@ interface Memory {
   summary?: { month: string; ms: number };
 }
 
-/// How many cloud machines run now. Asks each machine's object, so it is
-/// called only when an answer is needed.
+/// How many cloud machines run now.
 export type AwakeCount = () => Promise<number>;
 
-export async function summary(env: Env, now: number, awake: AwakeCount = () => awakeMachines(env)): Promise<void> {
+export async function summary(env: Env, now: number, awake: AwakeCount = () => awakeMachines(env, now)): Promise<void> {
   const webhook = env.STAFF_WEBHOOK;
   if (!webhook) return;
   const month = monthOf(now);
@@ -73,6 +72,12 @@ export async function summary(env: Env, now: number, awake: AwakeCount = () => a
   const lines = [
     `**Cloud time, ${month} so far:** ${hours(total)} awake hours${since} on ${count(rows.results.length, "account")}. ${count(machines ?? 0, "cloud machine")}, ${awakeNow} awake now.`,
   ];
+  // The first summary of a month has the last hours of the one before.
+  const before = memory.summary;
+  if (before && before.month !== month) {
+    const ended = (await env.DB.prepare("SELECT COALESCE(SUM(awake_ms), 0) AS ms FROM cloud_usage WHERE month = ?").bind(before.month).first<number>("ms")) ?? 0;
+    lines.push(`${before.month} ended at ${hours(ended)} awake hours (+${hours(ended - before.ms)} after the last summary).`);
+  }
   const top = rows.results.slice(0, TOP).map((r) => `${r.login !== null && GITHUB_LOGIN.test(r.login) ? `\`${r.login}\`` : `account ${r.account_id}`} ${hours(r.awake_ms)} h`);
   if (top.length) lines.push(`Most this month: ${top.join(", ")}.`);
   lines.push(alertsText(alerts));
@@ -80,7 +85,7 @@ export async function summary(env: Env, now: number, awake: AwakeCount = () => a
   await env.CONFIG.put(WATCH_KEY, JSON.stringify({ ...memory, summary: { month, ms: total } } satisfies Memory));
 }
 
-export async function watch(env: Env, now: number, awake: AwakeCount = () => awakeMachines(env)): Promise<void> {
+export async function watch(env: Env, now: number, awake: AwakeCount = () => awakeMachines(env, now)): Promise<void> {
   const webhook = env.STAFF_WEBHOOK;
   if (!webhook) return;
   const alerts = await alertsOf(env.CONFIG);
@@ -120,14 +125,17 @@ export async function watch(env: Env, now: number, awake: AwakeCount = () => awa
   for (const line of lines) await postToWebhook(webhook, "staff", [line]);
 }
 
-/// Asks every cloud machine's object whether its container runs. One
-/// request each, so only the summary and an `awake` alert do it.
-export async function awakeMachines(env: Env): Promise<number> {
-  const ns = env.CLOUD_MACHINE;
-  if (!ns) return 0;
-  const labels = await env.DB.prepare("SELECT label FROM cloud_machines").raw<[string]>();
-  const states = await Promise.all(labels.map(([label]) => ns.get(ns.idFromName(label)).awake().catch(() => false)));
-  return states.filter(Boolean).length;
+/// The machines with a live cloud session: each start makes one and each
+/// sleep ends it (cloud_machine.ts), and a machine that stopped by itself
+/// loses it at its next check, within 5 minutes. Read from D1 rather than by
+/// asking each machine's object: a call to the object counts as activity and
+/// would keep putting off Cloudflare's backstop stop (BACKSTOP_MS).
+export async function awakeMachines(env: Env, now = Date.now()): Promise<number> {
+  return (
+    (await env.DB.prepare("SELECT COUNT(DISTINCT machine_label) AS n FROM sessions WHERE kind = 'cloud' AND expires_at > ?")
+      .bind(Math.floor(now / 1000))
+      .first<number>("n")) ?? 0
+  );
 }
 
 async function alertsOf(kv: KVNamespace): Promise<Alerts> {
@@ -154,7 +162,7 @@ async function memoryOf(kv: KVNamespace): Promise<Memory> {
 }
 
 function alertsText(a: Alerts): string {
-  const parts = [a.monthHours !== null ? `${a.monthHours} hours this month` : null, a.awake !== null ? `${a.awake} machines awake at once` : null].filter((p) => p !== null);
+  const parts = [a.monthHours !== null ? `${count(a.monthHours, "hour")} this month` : null, a.awake !== null ? `${count(a.awake, "machine")} awake at once` : null].filter((p) => p !== null);
   return parts.length ? `Alerts at ${parts.join(" and ")}.` : `No alerts are set (KV \`${ALERTS_KEY}\`).`;
 }
 

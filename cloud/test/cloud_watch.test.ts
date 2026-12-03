@@ -4,7 +4,7 @@
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
-import { ALERTS_KEY, SUMMARY_CRON, WATCH_CRON, WATCH_KEY, summary, watch } from "../src/cloud_watch";
+import { ALERTS_KEY, SUMMARY_CRON, WATCH_CRON, WATCH_KEY, awakeMachines, summary, watch } from "../src/cloud_watch";
 import { webhook } from "./helpers";
 
 const HOUR = 3_600_000;
@@ -76,15 +76,41 @@ describe("the daily summary", () => {
     expect(second).toContain("Alerts at 300 hours this month and 10 machines awake at once.");
   });
 
-  it("starts the count again in a new month", async () => {
+  it("starts the count again in a new month, and says how the month before ended", async () => {
     await account(1, "alice");
     await used(1, "2026-11", 30);
     await summary(hooked, Date.UTC(2026, 10, 30, 4, 17), awakeAt(0));
+    await used(1, "2026-11", 33.5);
     await used(1, "2026-12", 2);
     await summary(hooked, Date.UTC(2026, 11, 1, 4, 17), awakeAt(0));
     const second = posts()[1]!;
     expect(second).toContain("2026-12");
     expect(second).toContain("2.0 awake hours on 1 account.");
+    expect(second).toContain("2026-11 ended at 33.5 awake hours (+3.5 after the last summary).");
+  });
+
+  it("says one hour and one machine, not ones", async () => {
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ month_hours: 1, awake: 1 }));
+    await summary(hooked, DEC, awakeAt(0));
+    expect(posts()[0]).toContain("Alerts at 1 hour this month and 1 machine awake at once.");
+  });
+
+  it("counts the machines with a live cloud session as awake", async () => {
+    await account(1, "alice");
+    await machine("aaaa", 1);
+    await machine("bbbb", 1);
+    await machine("cccc", 1);
+    const t = Math.floor(DEC / 1000);
+    const session = (label: string, expires: number) =>
+      env.DB.prepare(
+        "INSERT INTO sessions (token_hash, id, name, kind, machine_label, account_id, created_at, expires_at, last_used_at) VALUES (?, ?, 'Cloud', 'cloud', ?, 1, ?, ?, ?)",
+      )
+        .bind(`hash-${label}`, `id-${label}`, label, t, expires, t)
+        .run();
+    await session("aaaa", t + 3600);
+    await session("bbbb", t + 3600);
+    await session("cccc", t - 1);
+    expect(await awakeMachines(env, DEC)).toBe(2);
   });
 
   it("says so when nothing ran", async () => {
@@ -181,7 +207,7 @@ describe("the cron triggers", () => {
     expect(posts()[0]).toContain("past the alert at 1");
     await run(SUMMARY_CRON);
     expect(posts()).toHaveLength(2);
-    // The machine has no container in the tests, so it is asleep.
+    // The machine has no cloud session, so it is asleep.
     expect(posts()[1]).toContain("1 cloud machine, 0 awake now");
   });
 });
