@@ -5,11 +5,13 @@
 //! another while the plan has room (3 on the free plan), wakes, stops and
 //! removes each, and says how many hours they have left this month together
 //! and why one stopped. Once one runs, it is in the list as one of the
-//! account's servers, and is reached like any other.
+//! account's servers, and is reached like any other. One made in this app
+//! session shows the steps of its setup until this app is connected to it.
 
 use super::*;
 use crate::cloud::{self, CloudAct};
-use crate::servers_view::{CloudCall, CloudRow, CloudState};
+use crate::servers_view::{CloudCall, CloudRow, CloudState, ServersState, Setup};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// How soon to ask again while a new environment starts, or a wake or a
@@ -34,6 +36,8 @@ pub(in crate::shell) struct Cloud {
     /// Wakes and stops whose call is over but which the list does not show
     /// yet.
     pending: Vec<Pending>,
+    /// A setup still has a step under way, as last drawn.
+    setting_up: bool,
     _task: Option<Task<()>>,
     _poll: Option<Task<()>>,
 }
@@ -101,8 +105,18 @@ fn called(
         }
     }
     row.calls.retain(|c| *c != call);
-    if let Err(e) = done {
-        row.error = Some(e.to_string());
+    match done {
+        // Its setup goes with it.
+        Ok(()) => {
+            if let CloudCall::Act {
+                label,
+                act: CloudAct::Remove,
+            } = &call
+            {
+                row.setups.retain(|s| s.label.as_ref() != Some(label));
+            }
+        }
+        Err(e) => row.error = Some(e.to_string()),
     }
 }
 
@@ -127,6 +141,44 @@ fn settle(row: &mut CloudRow, pending: &mut Vec<Pending>, now: Instant) -> bool 
         false
     });
     woke
+}
+
+/// Takes in the answer to a request to make an environment: the setup that
+/// waited on it follows the environment it made, or says why none was.
+fn made(row: &mut CloudRow, done: Result<Option<String>, cloud::Error>) {
+    row.calls.retain(|c| *c != CloudCall::Make);
+    let Some(setup) = row
+        .setups
+        .iter_mut()
+        .find(|s| s.label.is_none() && s.error.is_none())
+    else {
+        return;
+    };
+    match done {
+        Ok(label) => setup.label = label,
+        Err(e) => setup.error = Some(e.to_string()),
+    }
+}
+
+/// Starts following a request to make an environment, in place of one
+/// that failed.
+fn make_asked(row: &mut CloudRow, now: Instant) {
+    row.setups.retain(|s| s.label.is_some());
+    row.setups.push(Setup::making(now));
+}
+
+/// Starts the setup of `label` over, for a wake that tries its start again.
+fn wake_asked(row: &mut CloudRow, label: &str, now: Instant) {
+    if let Some(setup) = row
+        .setups
+        .iter_mut()
+        .find(|s| !s.over && s.label.as_deref() == Some(label))
+    {
+        *setup = Setup {
+            label: setup.label.take(),
+            ..Setup::making(now)
+        };
+    }
 }
 
 /// The relay labels of the account's cloud environments, once known.
@@ -162,11 +214,42 @@ fn read(base: &str, token: &str) -> Result<CloudState, cloud::Error> {
     })
 }
 
+/// The label of the environment the fixture's account makes.
+pub(super) const FIXTURE_LABEL: &str = "cloudcloudcloud4";
+
+/// How long after it was made the fixture's new environment runs, and its
+/// server is online, so each step of its setup can be seen.
+const FIXTURE_RUNNING: Duration = Duration::from_secs(20);
+pub(super) const FIXTURE_ONLINE: Duration = Duration::from_secs(40);
+
+/// When the fixture's account made its third environment, in milliseconds
+/// since this run's fixture clock started; 0 before it did.
+static FIXTURE_MADE: AtomicU64 = AtomicU64::new(0);
+
+fn fixture_clock() -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
+}
+
+/// How long ago the fixture's account made its third environment.
+pub(super) fn fixture_made_for() -> Option<Duration> {
+    let at = FIXTURE_MADE.load(Ordering::Relaxed);
+    (at > 0).then(|| Duration::from_millis(fixture_clock().saturating_sub(at)))
+}
+
 /// Made-up environments for the test fixture: one stopped at the task cap
-/// and one awake, of the free plan's three.
+/// and one awake, of the free plan's three, and the third once made.
 fn fixture() -> CloudState {
+    let made = fixture_made_for().map(|t| cloud::CloudMachine {
+        label: FIXTURE_LABEL.into(),
+        name: "Cloud 3".into(),
+        running: t >= FIXTURE_RUNNING,
+        snapshot: false,
+        stopped: None,
+        ..fixture_machine(Some(120), true)
+    });
     CloudState::Ready {
-        machines: vec![
+        machines: [
             fixture_machine(Some(120), true),
             cloud::CloudMachine {
                 label: "cloudcloudcloud3".into(),
@@ -175,7 +258,10 @@ fn fixture() -> CloudState {
                 stopped: None,
                 ..fixture_machine(Some(240), false)
             },
-        ],
+        ]
+        .into_iter()
+        .chain(made)
+        .collect(),
         usage: Some(cloud::CloudUsage {
             allowance_ms: 20 * 3_600_000,
             left_ms: 13 * 3_600_000 + 1_800_000,
@@ -198,6 +284,8 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
         stopped: Some("task_cap".into()),
         run_limit_minutes: Some(minutes),
         run_limit_default: plan,
+        update_error: None,
+        start_failed: None,
     }
 }
 
@@ -297,7 +385,15 @@ impl Shell {
             Err(e) => cloud.row.error = Some(e.to_string()),
         }
         let woke = settle(&mut cloud.row, &mut cloud.pending, Instant::now());
-        if starting(&cloud.row.state) || !cloud.pending.is_empty() {
+        let again = starting(&cloud.row.state) || !cloud.pending.is_empty();
+        // Drawn first: that is where the setups learn where they stand.
+        self.sync_servers_view(cx);
+        let Some(cloud) = self.servers.as_mut().map(|l| &mut l.cloud) else {
+            return;
+        };
+        // A setup is followed until this app is connected to its server, not
+        // only until it runs.
+        if again || cloud.setting_up {
             cloud._poll = Some(cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(STARTING_POLL).await;
                 let _ = this.update_in(cx, |this, window, cx| {
@@ -310,7 +406,16 @@ impl Shell {
         if woke {
             self.servers_list_machines(window, cx);
         }
-        self.sync_servers_view(cx);
+    }
+
+    /// Brings the setups of the environments made in this session up to
+    /// what the Computers tab is about to show.
+    pub(in crate::shell) fn servers_cloud_track(&mut self, state: &mut ServersState) {
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        link.cloud.setting_up = crate::servers_view::track_setups(state, Instant::now());
+        link.cloud.row.setups = state.cloud.setups.clone();
     }
 
     /// Asks for access, makes an environment, or wakes, stops or removes
@@ -333,7 +438,13 @@ impl Shell {
             }
             return;
         }
-        type Run = Box<dyn FnOnce() -> Result<(), cloud::Error> + Send>;
+        // A new list dials a server whose connection gave up.
+        if let ServersEvent::CloudReconnect = ev {
+            self.servers_list_machines(window, cx);
+            return;
+        }
+        // The label of a new environment, from the service's answer.
+        type Run = Box<dyn FnOnce() -> Result<Option<String>, cloud::Error> + Send>;
         let (call, run): (CloudCall, Run) = match ev {
             ServersEvent::CloudAsk(reason) => {
                 let reason = reason.clone();
@@ -346,13 +457,13 @@ impl Shell {
                     CloudCall::Ask,
                     Box::new(move || {
                         cloud::ask_cloud_access(&base, &token, &reason, terms.as_deref())
-                            .map(|_| ())
+                            .map(|_| None)
                     }),
                 )
             }
             ServersEvent::CloudMake => (
                 CloudCall::Make,
-                Box::new(move || cloud::make_cloud_machine(&base, &token).map(|_| ())),
+                Box::new(move || cloud::make_cloud_machine(&base, &token).map(|m| Some(m.label))),
             ),
             ServersEvent::Cloud { label, act } => {
                 let (label, act) = (label.clone(), *act);
@@ -361,7 +472,9 @@ impl Shell {
                         label: label.clone(),
                         act,
                     },
-                    Box::new(move || cloud::cloud_machine_act(&base, &token, &label, act)),
+                    Box::new(move || {
+                        cloud::cloud_machine_act(&base, &token, &label, act).map(|()| None)
+                    }),
                 )
             }
             _ => return,
@@ -377,10 +490,24 @@ impl Shell {
         let asked = link.cloud.asked.clone();
         link.cloud.row.calls.push(call.clone());
         link.cloud.row.error = None;
+        match &call {
+            CloudCall::Make => make_asked(&mut link.cloud.row, Instant::now()),
+            CloudCall::Act {
+                label,
+                act: CloudAct::Wake,
+            } => wake_asked(&mut link.cloud.row, label, Instant::now()),
+            _ => {}
+        }
         self.sync_servers_view(cx);
         cx.spawn_in(window, async move |this, cx| {
             let done = if crate::arakun_teams::fixture().is_some() {
-                Ok(())
+                // The fixture's account makes its third, which then starts.
+                if call == CloudCall::Make {
+                    FIXTURE_MADE.store(fixture_clock(), Ordering::Relaxed);
+                    Ok(Some(FIXTURE_LABEL.to_string()))
+                } else {
+                    Ok(None)
+                }
             } else {
                 cx.background_spawn(async move { run() }).await
             };
@@ -398,7 +525,11 @@ impl Shell {
                     this.teams.update(cx, |t, cx| t.session_ended(cx));
                     return;
                 }
-                called(row, pending, call, done, Instant::now());
+                if call == CloudCall::Make {
+                    made(row, done);
+                } else {
+                    called(row, pending, call, done.map(|_| ()), Instant::now());
+                }
                 this.servers_ask_cloud(window, cx);
                 if listed {
                     this.servers_list_machines(window, cx);
@@ -488,6 +619,8 @@ mod tests {
             stopped: stopped.map(str::to_string),
             run_limit_minutes: Some(Some(120)),
             run_limit_default: true,
+            update_error: None,
+            start_failed: None,
         }
     }
 
@@ -576,6 +709,7 @@ mod tests {
             state: machine(running, true, None),
             calls: vec![acting(act)],
             error: None,
+            setups: Vec::new(),
         }
     }
 
@@ -709,5 +843,65 @@ mod tests {
         ]);
         assert_eq!(labels(&state), ["aaaaaaaaaaaaaaaa", "abcdefghijklmnop"]);
         assert!(labels(&CloudState::Hidden).is_empty());
+    }
+
+    #[test]
+    fn a_made_environment_is_followed_by_its_label_or_says_why_it_was_not_made() {
+        let now = Instant::now();
+        let mut row = CloudRow {
+            calls: vec![CloudCall::Make],
+            ..Default::default()
+        };
+        make_asked(&mut row, now);
+        assert_eq!(row.setups, [Setup::making(now)]);
+        made(&mut row, Ok(Some(LABEL.into())));
+        assert!(row.calls.is_empty());
+        assert_eq!(row.setups[0].label.as_deref(), Some(LABEL));
+        assert_eq!(row.error, None);
+
+        // A refusal stays on its own card, not under the section.
+        let refused =
+            cloud::Error::Refused("the account has as many machines as its plan allows".into());
+        make_asked(&mut row, now);
+        made(&mut row, Err(refused.clone()));
+        assert_eq!(row.setups.len(), 2);
+        assert_eq!(row.setups[1].error, Some(refused.to_string()));
+        assert_eq!(row.error, None);
+        // Made again, the failed one goes; the made one stays.
+        make_asked(&mut row, now);
+        assert_eq!(row.setups.len(), 2);
+        assert_eq!(row.setups[0].label.as_deref(), Some(LABEL));
+        assert_eq!(row.setups[1], Setup::making(now));
+    }
+
+    #[test]
+    fn a_wake_starts_a_failed_setup_over_and_a_removal_ends_it() {
+        let t0 = Instant::now();
+        let later = t0 + STARTING_POLL;
+        let mut row = CloudRow {
+            setups: vec![Setup {
+                label: Some(LABEL.into()),
+                since: [Some(t0), Some(t0), None],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        wake_asked(&mut row, LABEL, later);
+        assert_eq!(row.setups[0].label.as_deref(), Some(LABEL));
+        assert_eq!(row.setups[0].since, [Some(later), None, None]);
+        // Another environment's wake leaves it be.
+        wake_asked(&mut row, "aaaaaaaaaaaaaaaa", t0);
+        assert_eq!(row.setups[0].since, [Some(later), None, None]);
+
+        let mut pending = Vec::new();
+        row.calls.push(acting(CloudAct::Remove));
+        called(
+            &mut row,
+            &mut pending,
+            acting(CloudAct::Remove),
+            Ok(()),
+            later,
+        );
+        assert!(row.setups.is_empty());
     }
 }

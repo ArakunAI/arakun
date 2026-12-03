@@ -254,6 +254,15 @@ pub(in crate::shell) fn fixture_machines() -> Vec<cloud::Machine> {
         "server",
         true,
     ));
+    // One made with the fixture's account, once its server would be online.
+    if super::cloud::fixture_made_for().is_some_and(|t| t >= super::cloud::FIXTURE_ONLINE) {
+        list.push(machine(
+            super::cloud::FIXTURE_LABEL.into(),
+            "Cloud 3",
+            "server",
+            true,
+        ));
+    }
     list
 }
 

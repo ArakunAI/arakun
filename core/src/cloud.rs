@@ -682,6 +682,26 @@ pub struct CloudMachine {
     /// The run limit is the plan's, because the owner has not chosen one.
     #[serde(default)]
     pub run_limit_default: bool,
+    /// Why the update at its last start failed, in the service's words.
+    /// Read once its server answers, so on a first start it is the
+    /// install's result. `None` when it did not, or from a service that
+    /// does not say.
+    #[serde(default)]
+    pub update_error: Option<String>,
+    /// Where the last start its owner asked for failed, until the next
+    /// start. `None` when it did not, or from a service that does not say.
+    #[serde(default)]
+    pub start_failed: Option<StartFailed>,
+}
+
+/// Where a cloud environment's start failed: `step` is "start", before the
+/// container came up, or "install", after. `reason` is a short code:
+/// "not_up", "exited", "error", or why the start was refused, such as
+/// "allowance_used".
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct StartFailed {
+    pub step: String,
+    pub reason: String,
 }
 
 /// The run limits an owner may choose for a cloud environment, in minutes,
@@ -2290,6 +2310,36 @@ mod tests {
         // A service from before the 30 days were told has lost no disk.
         assert!(!old.disk_gone);
         assert!(machine(r#", "snapshot": false, "disk_gone": true"#).disk_gone);
+    }
+
+    #[test]
+    fn a_cloud_machine_says_where_its_start_failed_and_why_its_install_did() {
+        let machine = |extra: &str| -> CloudMachine {
+            serde_json::from_str(&format!(
+                r#"{{"label": "abcdefghijklmnop", "name": "Cloud", "running": false{extra}}}"#
+            ))
+            .unwrap()
+        };
+        // A service from before says neither.
+        let old = machine("");
+        assert_eq!(old.start_failed, None);
+        assert_eq!(old.update_error, None);
+        let none = machine(r#", "start_failed": null, "update_error": null"#);
+        assert_eq!(none.start_failed, None);
+        let failed = machine(
+            r#", "start_failed": {"step": "install", "reason": "exited", "at": 1800000000000}, "update_error": "could not download arakun-server v1.2.3""#,
+        );
+        assert_eq!(
+            failed.start_failed,
+            Some(StartFailed {
+                step: "install".into(),
+                reason: "exited".into(),
+            })
+        );
+        assert_eq!(
+            failed.update_error.as_deref(),
+            Some("could not download arakun-server v1.2.3")
+        );
     }
 
     #[test]
