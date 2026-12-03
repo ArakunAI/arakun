@@ -42,15 +42,24 @@ export function startEnv(env: NtfyEnv): Record<string, string> {
   return vars;
 }
 
-/// The request as ntfy should see it: the client's IP in X-Forwarded-For,
-/// replacing whatever the client sent there, so nobody picks their own rate
-/// limit.
+/// The request as ntfy should see it: plain HTTP, which is all a container
+/// port takes, and all the object's own fetch takes once it has a container (ntfy builds its links from NTFY_BASE_URL), and the client's IP
+/// in X-Forwarded-For, replacing whatever the client sent there, so nobody
+/// picks their own rate limit.
 export function forwarded(req: Request): Request {
   const headers = new Headers(req.headers);
   const ip = req.headers.get("CF-Connecting-IP");
   if (ip) headers.set("X-Forwarded-For", ip);
   else headers.delete("X-Forwarded-For");
-  return new Request(req, { headers });
+  // The port refuses a request that says it came over HTTPS, by its URL or
+  // by these headers.
+  headers.delete("X-Forwarded-Proto");
+  headers.delete("CF-Visitor");
+  const url = new URL(req.url);
+  url.protocol = "http:";
+  // `duplex` is for Node's fetch in the tests; workerd ignores it.
+  const init = { method: req.method, headers, body: req.body, redirect: "manual", duplex: "half" } as RequestInit;
+  return new Request(url, init);
 }
 
 export class NoContainer extends Error {
