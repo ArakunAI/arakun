@@ -53,10 +53,13 @@ in and out, compact. Errors are `{"error":{"code","message",…}}`.
 | `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                             |
 | `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                  |
 | `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2; no body for no label                                             |
+| `GET /canvases/:id/access`                                            | owner only: who has a role: `{access:[{account, role, createdAt}]}`                               |
+| `PUT /canvases/:id/access` `{account, role}`                          | owner only: give a GitHub id `editor` or `viewer` (or change it); 409 `not_allowed` if not let in |
+| `DELETE /canvases/:id/access/:account`                                | owner only: take that account's role away; 409 `last_owner` for the only owner                    |
 | `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML; 409 `ambiguous` in several canvases       |
 | `POST /assets[?name=N]`                                               | upload the body with its `Content-Type`; `{hash, path, url, type, bytes, deduped}`                |
 | `GET /assets/:sha256[.ext]`                                           | the file; no session, immutable                                                                   |
-| `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` (with the canvases) while any canvas mentions the hash            |
+| `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` while any canvas mentions the hash (names only yours, `others` counts the rest)            |
 | `POST /import` `{bundle, replace?}` / `{append: id, bundle:{frames}}` | load a canvas (see `src/bundle.ts`); at most 32 MiB and 2000 frames a request                     |
 
 `POST /canvases/:id/ops` answers 409 on a conflict, 404 when an op names a frame, page or
@@ -64,6 +67,15 @@ component that is not there, 410 while the canvas is being deleted and 422 for a
 bad op, each with the op's `index`. A frame id is unique only within its canvas: without
 `?canvas=`, `GET /frames/:id` answers 409 `ambiguous`, with the canvases, when the caller
 has it in more than one. A bigger import goes in `append` parts.
+
+### Sharing
+
+Only the owner shares. `PUT /canvases/:id/access` takes the account's GitHub id (number or
+numeric string; the account Worker has no lookup by login) and `editor` or `viewer`. Owners are
+not made or demoted through the API. The account must already be let in: a row in this
+backend's allowlist, or the `canvas` flag, which only the account Worker knows, so the route
+checks the allowlist and answers 409 `not_allowed` when it is missing. Changing the role of an
+account that already has one skips that check. A canvas always keeps one owner.
 
 ### Deleting
 

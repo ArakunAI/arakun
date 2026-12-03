@@ -14,10 +14,14 @@
  *   GET  /canvases/:id/ops?since=N      the ops after N (or {reset:true})
  *   GET  /canvases/:id/ws               WebSocket (protocol.ts)
  *   POST /canvases/:id/versions         snapshot to R2 {label?}
+ *   GET  /canvases/:id/access           owner only: who has a role {access:[{account, role, createdAt}]}
+ *   PUT  /canvases/:id/access           owner only: give an account a role {account, role}
+ *   DELETE /canvases/:id/access/:acct   owner only: take an account's role away
  *   GET  /frames/:id[?canvas=C][&raw=1] a frame with its source (raw=1: just the source)
  *   POST /assets[?name=N]               upload the body (Content-Type required)
  *   GET  /assets/:hash[.ext]            an asset (no session needed; see assets.ts)
- *   DELETE /assets/:hash                its uploader only, and only when no canvas uses it
+ *   DELETE /assets/:hash                its uploader only, and only when no canvas uses it (the 409
+ *                                       names only the canvases the caller has a role on)
  *   POST /import                        load a canvas bundle (bundle.ts)
  */
 import { and, desc, eq } from "drizzle-orm";
@@ -181,6 +185,9 @@ const routes: [string, RegExp, (c: Ctx, m: string[]) => Promise<Response>][] = [
   ["GET", new RegExp(`^/canvases/${ID}/ops$`), getOps],
   ["GET", new RegExp(`^/canvases/${ID}/ws$`), socket],
   ["POST", new RegExp(`^/canvases/${ID}/versions$`), postVersion],
+  ["GET", new RegExp(`^/canvases/${ID}/access$`), listAccess],
+  ["PUT", new RegExp(`^/canvases/${ID}/access$`), putAccess],
+  ["DELETE", new RegExp(`^/canvases/${ID}/access/([0-9]{1,20})$`), deleteAccess],
   ["GET", new RegExp(`^/frames/${ID}$`), getFrame],
   ["POST", /^\/assets$/, postAsset],
   ["DELETE", /^\/assets\/([0-9a-f]{64})(?:\.[a-z0-9]{1,8})?$/, deleteAsset],
@@ -351,6 +358,93 @@ async function deleteCanvas({ env, db, account }: Ctx, [, id]: string[]) {
   return json({ deleted: canvasId, snapshot: { id: kept.id, seq: kept.seq, key: kept.key } });
 }
 
+/** Sharing is the owner's alone; anyone else with a role may not even see who else has one. */
+async function needOwner(db: Db, canvasId: string, account: string) {
+  if ((await need(db, canvasId, account, false)) !== "owner")
+    throw new HttpError(fail(403, "forbidden", "only the owner can share a canvas"));
+}
+
+async function listAccess({ db, account }: Ctx, [, id]: string[]) {
+  const canvasId = id as string;
+  await needOwner(db, canvasId, account.id);
+  const rows = await db
+    .select({
+      account: schema.permissions.accountId,
+      role: schema.permissions.role,
+      createdAt: schema.permissions.createdAt,
+    })
+    .from(schema.permissions)
+    .where(eq(schema.permissions.canvasId, canvasId))
+    .orderBy(schema.permissions.createdAt, schema.permissions.accountId);
+  return json({ access: rows });
+}
+
+const accessRequest = z.object({
+  // The GitHub id, as the account Worker's /me answers it; a number or a numeric string.
+  account: z.union([z.number().int().positive(), z.string().regex(/^[0-9]{1,20}$/)]),
+  role: z.enum(["editor", "viewer"]),
+});
+
+/**
+ * Gives an account editor or viewer on a canvas, or changes the role it has. Owners are not made
+ * or demoted here: the owner is whoever created the canvas.
+ */
+async function putAccess({ request, db, account }: Ctx, [, id]: string[]) {
+  const canvasId = id as string;
+  await needOwner(db, canvasId, account.id);
+  const input = await body(request, (v) => accessRequest.safeParse(v));
+  const target = String(input.account);
+  const current = await roleOn(db, canvasId, target);
+  if (current === "owner")
+    return fail(
+      409,
+      "invalid_role",
+      "that account owns the canvas; its role cannot be changed here",
+    );
+  // The account must be able to come in at all, or the role would be a dead letter. The `canvas`
+  // flag lives on the account Worker and cannot be read from here: only the allowlist is checked.
+  const allowed = await db
+    .select({ id: schema.allowlist.accountId })
+    .from(schema.allowlist)
+    .where(eq(schema.allowlist.accountId, target))
+    .get();
+  if (!allowed && !current)
+    return fail(
+      409,
+      "not_allowed",
+      `account ${target} is not on the canvas allowlist; ask an operator to let it in (allowlist row or the canvas flag), then share again`,
+    );
+  const now = Date.now();
+  await db
+    .insert(schema.permissions)
+    .values({ canvasId, accountId: target, role: input.role, createdAt: now })
+    .onConflictDoUpdate({
+      target: [schema.permissions.canvasId, schema.permissions.accountId],
+      set: { role: input.role },
+    });
+  return json({ account: target, role: input.role, previous: current }, current ? 200 : 201);
+}
+
+async function deleteAccess({ db, account }: Ctx, [, id, target]: string[]) {
+  const canvasId = id as string;
+  const who = target as string;
+  await needOwner(db, canvasId, account.id);
+  const role = await roleOn(db, canvasId, who);
+  if (!role) return fail(404, "not_found", `account ${who} has no role on canvas ${canvasId}`);
+  if (role === "owner") {
+    const owners = await db
+      .select({ id: schema.permissions.accountId })
+      .from(schema.permissions)
+      .where(and(eq(schema.permissions.canvasId, canvasId), eq(schema.permissions.role, "owner")));
+    if (owners.length <= 1)
+      return fail(409, "last_owner", "a canvas needs an owner: this is the last one");
+  }
+  await db
+    .delete(schema.permissions)
+    .where(and(eq(schema.permissions.canvasId, canvasId), eq(schema.permissions.accountId, who)));
+  return json({ removed: who, role });
+}
+
 const MAX_FRAMES_PER_READ = 100;
 
 async function getFrames({ url, env, db, account }: Ctx, [, id]: string[]) {
@@ -441,10 +535,24 @@ async function deleteAsset({ env, db, account }: Ctx, [, hash]: string[]) {
   const using = all
     .map((c, i) => ({ ...c, references: counts[i] ?? 0 }))
     .filter((c) => c.references > 0);
-  if (using.length)
+  if (using.length) {
+    // Name only the canvases the caller has a role on; the rest are a count, so a canvas
+    // someone else keeps private does not show up by id or name.
+    const mine = new Set(
+      (
+        await db
+          .select({ id: schema.permissions.canvasId })
+          .from(schema.permissions)
+          .where(eq(schema.permissions.accountId, account.id))
+      ).map((r) => r.id),
+    );
+    const visible = using.filter((c) => mine.has(c.id));
+    const others = using.length - visible.length;
     return fail(409, "in_use", `asset ${h} is still used by ${using.length} canvas(es)`, {
-      canvases: using,
+      canvases: visible,
+      ...(others > 0 ? { others } : {}),
     });
+  }
   await env.ASSETS.delete(r2Key(h));
   await db.delete(schema.assets).where(eq(schema.assets.hash, h));
   return json({ deleted: h });

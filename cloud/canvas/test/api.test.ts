@@ -416,4 +416,113 @@ describe("reads for clients and deletes", () => {
     expect((await api(up.body.path, { token: null })).status).toBe(404);
     expect((await api(`/assets/${hash}`, { method: "DELETE" })).status).toBe(404);
   });
+  it("names only the caller's canvases in the in_use answer and counts the rest", async () => {
+    const up = await apiJson("/assets", {
+      method: "POST",
+      body: "an asset two canvases use",
+      headers: { "content-type": "image/png" },
+    });
+    const html = `<img src="${up.body.path}">`;
+    const mine = await newCanvas("Mine");
+    const theirs = await newCanvas("Private to someone else", "flagged-token");
+    const frameOp = [{ op: "create_frame", id: "fx", name: "X", w: 10, h: 10, html }];
+    await ops(mine.id, frameOp);
+    await ops(theirs.id, frameOp, {}, "flagged-token");
+    const r = await apiJson(`/assets/${up.body.hash}`, { method: "DELETE" });
+    expect(r.status).toBe(409);
+    expect(r.body.error.canvases).toEqual([{ id: mine.id, name: "Mine", references: 1 }]);
+    expect(r.body.error.others).toBe(1);
+    expect(JSON.stringify(r.body)).not.toContain(theirs.id);
+    expect(JSON.stringify(r.body)).not.toContain("Private to someone else");
+  });
+});
+
+describe("sharing a canvas", () => {
+  const allow = (id: string) =>
+    env.DB.prepare("INSERT OR IGNORE INTO allowlist (account_id, created_at) VALUES (?, 0)")
+      .bind(id)
+      .run();
+  const put = (id: string, body: unknown, token = "owner-token") =>
+    apiJson(`/canvases/${id}/access`, { method: "PUT", body: JSON.stringify(body), token });
+  const page = (id: string) => ops(id, [{ op: "create_page", name: "x" }], {}, "viewer-token");
+
+  it("gives a viewer and an editor their roles, lists them and takes them away", async () => {
+    await allow("777");
+    const c = await newCanvas("Shared");
+    expect((await api(`/canvases/${c.id}`, { token: "viewer-token" })).status).toBe(404);
+
+    const given = await put(c.id, { account: 777, role: "viewer" });
+    expect(given.status).toBe(201);
+    expect(given.body).toEqual({ account: "777", role: "viewer", previous: null });
+    expect((await api(`/canvases/${c.id}`, { token: "viewer-token" })).status).toBe(200);
+    expect((await page(c.id)).status).toBe(403);
+
+    // A string id works too, and a second PUT changes the role.
+    const up = await put(c.id, { account: "777", role: "editor" });
+    expect(up.status).toBe(200);
+    expect(up.body.previous).toBe("viewer");
+    expect((await page(c.id)).status).toBe(200);
+
+    const list = await apiJson(`/canvases/${c.id}/access`);
+    expect(list.status).toBe(200);
+    expect(
+      list.body.access.map((a: { account: string; role: string }) => [a.account, a.role]).sort(),
+    ).toEqual([
+      ["1001", "owner"],
+      ["777", "editor"],
+    ]);
+    const mine = await apiJson("/canvases", { token: "viewer-token" });
+    expect(mine.body.canvases.find((x: { id: string }) => x.id === c.id).role).toBe("editor");
+
+    const gone = await apiJson(`/canvases/${c.id}/access/777`, { method: "DELETE" });
+    expect(gone.status).toBe(200);
+    expect(gone.body).toEqual({ removed: "777", role: "editor" });
+    expect((await api(`/canvases/${c.id}`, { token: "viewer-token" })).status).toBe(404);
+    expect((await api(`/canvases/${c.id}/access/777`, { method: "DELETE" })).status).toBe(404);
+  });
+
+  it("is for the owner alone", async () => {
+    await allow("777");
+    const c = await newCanvas("Owner only");
+    await put(c.id, { account: 777, role: "editor" });
+    const asEditor = (method: string, path = "") =>
+      api(`/canvases/${c.id}/access${path}`, {
+        method,
+        token: "viewer-token",
+        ...(method === "PUT" ? { body: JSON.stringify({ account: 4242, role: "viewer" }) } : {}),
+      });
+    expect((await asEditor("GET")).status).toBe(403);
+    expect((await asEditor("PUT")).status).toBe(403);
+    expect((await asEditor("DELETE", "/1001")).status).toBe(403);
+    // Without a role the canvas does not exist for the caller.
+    expect((await api(`/canvases/${c.id}/access`, { token: "flagged-token" })).status).toBe(404);
+  });
+
+  it("says when the account is not let in, and accepts it once it is", async () => {
+    const c = await newCanvas("Not let in");
+    const r = await put(c.id, { account: 55555, role: "viewer" });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe("not_allowed");
+    await allow("55555");
+    expect((await put(c.id, { account: 55555, role: "viewer" })).status).toBe(201);
+  });
+
+  it("refuses bad bodies, owner roles and removing the last owner", async () => {
+    await allow("777");
+    const c = await newCanvas("Owners");
+    expect((await put(c.id, { account: 777, role: "owner" })).status).toBe(400);
+    expect((await put(c.id, { account: "dani", role: "viewer" })).status).toBe(400);
+    expect((await put(c.id, { account: 1001, role: "viewer" })).status).toBe(409);
+    const last = await apiJson(`/canvases/${c.id}/access/1001`, { method: "DELETE" });
+    expect(last.status).toBe(409);
+    expect(last.body.error.code).toBe("last_owner");
+    // With a second owner (set by hand: owners are not made through the API) one may go.
+    await env.DB.prepare(
+      "INSERT INTO permissions (canvas_id, account_id, role, created_at) VALUES (?, '777', 'owner', 0)",
+    )
+      .bind(c.id)
+      .run();
+    expect((await apiJson(`/canvases/${c.id}/access/1001`, { method: "DELETE" })).status).toBe(200);
+    expect((await api(`/canvases/${c.id}`)).status).toBe(404);
+  });
 });
