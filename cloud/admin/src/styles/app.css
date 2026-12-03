@@ -66,23 +66,47 @@ kbd,
   outline-offset: var(--focus-ring);
 }
 
-/* The shell: one bar on top, the screen below. */
+/* The shell: the sidebar on the left, the screen beside it. */
 
 .shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
 }
 
-.bar {
+/* Shown only when the keyboard reaches it. */
+.skip {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  z-index: var(--layer-toast);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-6);
-  padding: var(--space-3) var(--space-6);
-  border-bottom: var(--line) solid var(--color-line);
+  flex-direction: column;
+  gap: var(--space-5);
+  height: 100vh;
+  padding: var(--space-5) var(--space-3);
+  overflow-y: auto;
+  border-right: var(--line) solid var(--color-line);
+  background: var(--color-deep);
 }
 
 .wordmark {
   margin: 0;
+  padding: 0 var(--space-3);
   color: var(--color-text);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
@@ -100,16 +124,30 @@ kbd,
 }
 
 .nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  display: grid;
+  gap: var(--space-5);
+}
+
+.nav-group {
+  display: grid;
+  gap: var(--line);
+}
+
+.nav-title {
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
 }
 
 .nav-item {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   color: var(--color-text-muted);
   font-weight: var(--weight-medium);
@@ -121,27 +159,51 @@ kbd,
   background: var(--color-raised);
 }
 
-/* The active screen: the text colour and the amber dot. */
+/* The active screen: the raised ground, the text colour and the amber dot. */
 .nav-item[data-status="active"] {
   color: var(--color-text);
+  background: var(--color-raised);
 }
 
 .nav-item[data-status="active"]::before {
   content: "";
+  flex: none;
   width: var(--dot);
   height: var(--dot);
   border-radius: var(--radius-round);
   background: var(--color-accent);
 }
 
-.operator {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+/* How many rows wait behind a link or a tab. */
+.count {
   margin-left: auto;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--color-line-strong);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.tab .count {
+  margin-left: var(--space-2);
+}
+
+.operator {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding: var(--space-3) var(--space-3) 0;
+  border-top: var(--line) solid var(--color-line);
+}
+
+.operator .button {
+  justify-content: flex-start;
+  padding: 0;
 }
 
 .avatar {
+  flex: none;
   width: var(--avatar);
   height: var(--avatar);
   border-radius: var(--radius-round);
@@ -149,15 +211,257 @@ kbd,
 }
 
 .operator-login {
+  overflow: hidden;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Left-aligned with the bar, so the title sits under the wordmark. */
 .main {
+  width: 100%;
   max-width: var(--content-width);
   padding: var(--space-6);
+}
+
+/* On a narrow screen the sidebar lies on top and its groups run in a row. */
+/* A media query cannot read a custom property, so the width is written here. */
+@media (max-width: 48em) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: var(--line) solid var(--color-line);
+  }
+
+  .nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+}
+
+/* The head of a screen: its title, a sentence and its actions. */
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.page-title h1,
+.page-title p {
+  margin: 0;
+}
+
+.page-title p {
+  flex-basis: 100%;
+}
+
+/* An avatar in a title sits on the text's middle line. */
+.page-title h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.page-actions,
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.section-head {
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+/* The three states of a list. */
+
+.state {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  border: var(--line) dashed var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.state p {
+  max-width: none;
+  margin: 0;
+}
+
+/* Tables: one line per account or machine. */
+
+/* The wrapper scrolls both ways, so the header sticks to its top: a sticky
+   cell holds to the nearest scrolling box, which a wide table needs anyway. */
+.table-wrap {
+  max-height: var(--table-height);
+  margin-bottom: var(--space-4);
+  overflow: auto;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-sticky);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-raised);
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-wide);
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--line) solid var(--color-line);
+  vertical-align: middle;
+}
+
+.table tbody tr:hover {
+  background: var(--color-raised);
+}
+
+/* A cell that holds more than text: an avatar and a name, or a few badges. */
+.cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.table .actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Badges: a word about a row's state. */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--line) solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.badge[data-tone="error"] {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.badge[data-tone="success"] {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.badge[data-tone="attention"] {
+  border-color: var(--color-attention);
+  color: var(--color-attention);
+}
+
+.badge[data-tone="accent"] {
+  border-color: var(--color-accent-ink);
+  color: var(--color-accent-ink);
+}
+
+/* Copy: a quiet button after a value. */
+
+.copy {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-faint);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--color-text);
+}
+
+/* Toasts: what just worked, in the corner. */
+
+.toasts {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: var(--layer-toast);
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: var(--toast-width);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: var(--line) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-raised);
+}
+
+.toast::before {
+  content: "";
+  flex: none;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: var(--radius-round);
+  background: var(--color-success);
+}
+
+.toast[data-tone="error"]::before {
+  background: var(--color-error);
+}
+
+.toast-text {
+  flex: 1;
+  overflow-wrap: anywhere;
 }
 
 /* Buttons: neutral by default, one amber primary per view, red only for a
@@ -353,14 +657,6 @@ time {
   font-size: var(--text-sm);
 }
 
-.chip {
-  padding: 0 var(--space-2);
-  border: var(--line) solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
 .signals {
   display: flex;
   flex-wrap: wrap;
@@ -368,12 +664,26 @@ time {
   margin: 0 0 var(--space-3);
 }
 
-.signal dt {
+/* The facts at the top of a page, in a card. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-raised);
+}
+
+.signal dt,
+.fact dt {
   color: var(--color-text-faint);
   font-size: var(--text-xs);
 }
 
-.signal dd {
+.signal dd,
+.fact dd {
   margin: 0;
 }
 
@@ -453,8 +763,7 @@ textarea.input {
 .form-inline,
 .form-actions,
 .toolbar,
-.pager,
-.page-head {
+.pager {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -464,10 +773,6 @@ textarea.input {
 
 .form-actions .message,
 .form-inline .message {
-  margin: 0;
-}
-
-.page-head h1 {
   margin: 0;
 }
 
@@ -524,12 +829,6 @@ textarea.input {
   list-style: none;
 }
 
-.chips .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .chips .button {
   min-height: 0;
   padding: 0 var(--space-1);
@@ -537,11 +836,6 @@ textarea.input {
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-}
-
-.chip[data-tone="error"] {
-  border-color: var(--color-error);
-  color: var(--color-error);
 }
 
 /* The log: time, operator, what was done, to whom. */

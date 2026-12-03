@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Badge, Empty, Failure, Loading, PageHead, Table } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -39,7 +40,7 @@ function Users() {
   const id = q === undefined ? null : parseId(q);
   return (
     <>
-      <h1>Users</h1>
+      <PageHead title="Users" lead="Every account that has signed in, last seen first." />
       <div className="toolbar">
         <input
           className="input"
@@ -56,19 +57,17 @@ function Users() {
         )}
       </div>
       {users.isPending ? (
-        <p className="muted">Loading users…</p>
+        <Loading>Loading users…</Loading>
       ) : users.isError ? (
-        <p className="message" data-tone="error" role="alert">
-          {users.error.message}
-        </p>
+        <Failure error={users.error} />
       ) : users.data.users.length === 0 ? (
-        <p className="muted">{q === undefined ? "No account has signed in yet." : "No account matches."}</p>
+        <Empty>{q === undefined ? "No account has signed in yet." : "No account matches."}</Empty>
       ) : (
-        <ul className="rows">
+        <Table label="Users" columns={["Account", "Plan", "Flags", "Machines", "Last seen"]}>
           {users.data.users.map((u) => (
             <UserItem key={u.account_id} user={u} />
           ))}
-        </ul>
+        </Table>
       )}
       <nav className="pager" aria-label="Pages">
         {after !== undefined && (
@@ -87,22 +86,32 @@ function Users() {
 }
 
 function UserItem({ user: u }: { user: UserRow }) {
+  const name = u.login || `Account ${u.account_id}`;
   return (
-    <li className="row" aria-label={u.login || `Account ${u.account_id}`}>
-      <Avatar githubId={u.github_id} size={64} />
-      <Link className="request-login" to="/users/$accountId" params={{ accountId: String(u.account_id) }}>
-        {u.login || `Account ${u.account_id}`}
-      </Link>
-      <span className="chip">{u.plan}</span>
-      {u.blocked_at !== null && <span className="chip" data-tone="error">blocked</span>}
-      {u.flags.map((f) => (
-        <span key={f} className="chip">
-          {f}
+    <tr aria-label={name}>
+      <td>
+        <span className="cell">
+          <Avatar githubId={u.github_id} size={64} />
+          <Link className="request-login" to="/users/$accountId" params={{ accountId: String(u.account_id) }}>
+            {name}
+          </Link>
+          {u.blocked_at !== null && <Badge tone="error">blocked</Badge>}
         </span>
-      ))}
-      <span className="muted row-meta">
-        {u.machines} {u.machines === 1 ? "machine" : "machines"} · seen <Time at={u.last_seen_at} />
-      </span>
-    </li>
+      </td>
+      <td>
+        <Badge>{u.plan}</Badge>
+      </td>
+      <td>
+        <span className="cell">
+          {u.flags.map((f) => (
+            <Badge key={f}>{f}</Badge>
+          ))}
+        </span>
+      </td>
+      <td>{u.machines}</td>
+      <td className="muted">
+        <Time at={u.last_seen_at} />
+      </td>
+    </tr>
   );
 }

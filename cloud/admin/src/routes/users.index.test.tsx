@@ -57,40 +57,40 @@ afterEach(() => {
 describe("Users", () => {
   it("lists accounts with plan, flags and a link to each", async () => {
     renderRoute("/users");
-    const octocat = within(await screen.findByRole("listitem", { name: "octocat" }));
+    const octocat = within(await screen.findByRole("row", { name: "octocat" }));
     expect(octocat.getByRole("link", { name: "octocat" }).getAttribute("href")).toBe("/users/1002");
     expect(octocat.getByText("cloud")).toBeTruthy();
     expect(octocat.getByText("pro")).toBeTruthy();
-    const unnamed = within(screen.getByRole("listitem", { name: "Account 1003" }));
+    const unnamed = within(screen.getByRole("row", { name: "Account 1003" }));
     expect(unnamed.getByText("blocked")).toBeTruthy();
   });
 
   it("search writes q to the URL and asks the server with it", async () => {
     const { router } = renderRoute("/users");
-    await screen.findByRole("listitem", { name: "octocat" });
+    await screen.findByRole("row", { name: "octocat" });
     await userEvent.type(screen.getByRole("searchbox", { name: "Search users" }), "octo");
     await waitFor(() => expect(router.state.location.search).toEqual({ q: "octo" }));
     expect(calls).toContain("GET /api/users?q=octo");
     // Typed in one go, so one search and not one per letter.
     expect(calls.filter((c) => c.startsWith("GET /api/users?q=")).length).toBe(1);
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Account 1003" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("row", { name: "Account 1003" })).toBeNull());
   });
 
   it("Next follows the cursor", async () => {
     const { router } = renderRoute("/users");
     await userEvent.click(await screen.findByRole("link", { name: "Next" }));
-    await screen.findByRole("listitem", { name: "second-page" });
+    await screen.findByRole("row", { name: "second-page" });
     expect(router.state.location.search).toEqual({ after: "100_1003" });
     expect(calls).toContain("GET /api/users?after=100_1003");
     expect(screen.queryByRole("link", { name: "Next" })).toBeNull();
     await userEvent.click(screen.getByRole("link", { name: "First page" }));
-    await screen.findByRole("listitem", { name: "octocat" });
+    await screen.findByRole("row", { name: "octocat" });
     expect(router.state.location.search).toEqual({});
   });
 
   it("changing q drops the cursor", async () => {
     const { router } = renderRoute("/users?after=100_1003");
-    await screen.findByRole("listitem", { name: "second-page" });
+    await screen.findByRole("row", { name: "second-page" });
     await userEvent.type(screen.getByRole("searchbox"), "octo");
     await waitFor(() => expect(router.state.location.search).toEqual({ q: "octo" }));
   });
@@ -112,7 +112,7 @@ describe("Users", () => {
     expect(link.getAttribute("href")).toBe("/users/1099");
     cleanup();
     renderRoute("/users?q=octo");
-    await screen.findByRole("listitem", { name: "octocat" });
+    await screen.findByRole("row", { name: "octocat" });
     expect(screen.queryByRole("link", { name: /Open account/ })).toBeNull();
   });
 
