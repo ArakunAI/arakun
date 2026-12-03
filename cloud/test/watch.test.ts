@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+// The scheduled watch's logic (scripts/watch.ts): the health probe, what the
+// staff channel reads after a check, the memory of the run before, and the
+// warning before the check's session runs out.
+import { describe, expect, it } from "vitest";
+import { MAX_SESSION_DAYS } from "../src/auth";
+import { checkFailure, message, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, SESSION_DAYS_MAX } from "../scripts/watch";
+
+const BASE = "https://app.example.test";
+const DAY = 86_400;
+
+/// A fetch that answers from a list, one per call, and remembers the requests.
+function fakeFetch(answers: (Response | Error)[]) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const f = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    const next = answers.shift();
+    if (!next) throw new Error("no more answers");
+    if (next instanceof Error) throw next;
+    return next;
+  }) as typeof fetch;
+  return { f, calls };
+}
+
+describe("the health probe", () => {
+  it("passes on a 200 that says ok, and says whether cloud machines are stopped", async () => {
+    const { f, calls } = fakeFetch([Response.json({ ok: true, database: true, cloud_stopped: true })]);
+    expect(await probeHealth(BASE, f, 0)).toEqual({ ok: true, stopped: true });
+    expect(calls[0]!.url).toBe(`${BASE}/healthz`);
+  });
+
+  it("tries three times before it fails, so one lost request does not alert", async () => {
+    const { f, calls } = fakeFetch([new TypeError("fetch failed"), Response.json({ ok: false, database: false, cloud_stopped: false }, { status: 503 }), Response.json({ ok: true, database: true, cloud_stopped: false })]);
+    expect(await probeHealth(BASE, f, 0)).toEqual({ ok: true, stopped: false });
+    expect(calls).toHaveLength(3);
+  });
+
+  it("names what failed the last time", async () => {
+    const down = () => Response.json({ ok: false, database: false, cloud_stopped: null }, { status: 503 });
+    expect(await probeHealth(BASE, fakeFetch([down(), down(), down()]).f, 0)).toEqual({
+      ok: false,
+      why: "it answered 503: the database does not answer, the stop switch cannot be read",
+    });
+    const kv = () => Response.json({ ok: false, database: true, cloud_stopped: null }, { status: 503 });
+    expect(await probeHealth(BASE, fakeFetch([kv(), kv(), kv()]).f, 0)).toEqual({ ok: false, why: "it answered 503: the stop switch cannot be read" });
+    const gone = new TypeError("fetch failed");
+    expect(await probeHealth(BASE, fakeFetch([gone, gone, gone]).f, 0)).toEqual({ ok: false, why: "no answer: fetch failed" });
+    const html = () => new Response("<html>Bad gateway</html>", { status: 502 });
+    expect(await probeHealth(BASE, fakeFetch([html(), html(), html()]).f, 0)).toEqual({ ok: false, why: "it answered 502" });
+  });
+});
+
+describe("a failed check's output", () => {
+  it("gives the step and its error", () => {
+    const out = [
+      "checking a cloud machine on https://app.arakun.dev",
+      "ok   remove an earlier check's machine  (0 s)",
+      "ok   make  (1 s)",
+      "FAIL wake: the wake answered 403: Cloud environments are stopped for now.",
+      "ok   remove  (1 s)",
+      "",
+      "the check failed at: wake",
+    ].join("\n");
+    expect(checkFailure(out)).toEqual({ step: "wake", error: "the wake answered 403: Cloud environments are stopped for now." });
+  });
+
+  it("says nothing for a check that passed, and has a step without its error", () => {
+    expect(checkFailure("ok   make  (1 s)\n\nthe check passed\n")).toBeNull();
+    expect(checkFailure("the check failed at: sleep\n")).toEqual({ step: "sleep", error: "" });
+  });
+});
+
+describe("what the staff channel reads", () => {
+  const run = "https://github.com/o/r/actions/runs/1";
+
+  it("posts a failure after a pass, or with no run before, and not again while it fails", () => {
+    const failed = { what: "health" as const, host: "app.arakun.dev", outcome: "failure" as const, detail: "it answered 503: the database does not answer", run };
+    expect(message({ ...failed, was: "success" })).toBe(`**Cloud health:** app.arakun.dev/healthz fails: it answered 503: the database does not answer. <${run}>`);
+    expect(message({ ...failed, was: undefined })).not.toBeNull();
+    expect(message({ ...failed, was: "failure" })).toBeNull();
+  });
+
+  it("posts when it works again, and nothing for a pass after a pass", () => {
+    expect(message({ what: "health", host: "app.arakun.dev", outcome: "success", was: "failure", run })).toBe(`**Cloud health:** app.arakun.dev/healthz works again. <${run}>`);
+    expect(message({ what: "health", host: "app.arakun.dev", outcome: "success", was: "success", run })).toBeNull();
+    expect(message({ what: "health", host: "app.arakun.dev", outcome: "success", run })).toBeNull();
+  });
+
+  it("names the check's step, what ran it, and a session that may have run out", () => {
+    expect(message({ what: "check", host: "app.arakun.dev", outcome: "failure", context: "after the deploy of release v1.2.3", detail: "wake: the wake answered 503: busy", run })).toBe(
+      `**Cloud machine check** failed (after the deploy of release v1.2.3) at wake: the wake answered 503: busy. <${run}>`,
+    );
+    expect(message({ what: "check", host: "app.arakun.dev", outcome: "failure", detail: "remove an earlier check's machine: GET /cloud/machines answered 401: not signed in" })).toContain(
+      'The check\'s session may have run out: see "Watching the cloud" in cloud/README.md.',
+    );
+    expect(message({ what: "check", host: "app.arakun.dev", outcome: "success", was: "failure", context: "daily" })).toBe("**Cloud machine check** works again (daily).");
+  });
+
+  it("keeps the detail to one short line", () => {
+    const text = message({ what: "check", host: "h", outcome: "failure", detail: `wake: ${"x".repeat(1000)}\nsecond line` })!;
+    expect(text).not.toContain("\n");
+    expect(text.length).toBeLessThan(400);
+  });
+});
+
+describe("the run before", () => {
+  const ghEnv = {
+    GITHUB_API_URL: "https://api.github.test",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_RUN_ID: "300",
+    GITHUB_TOKEN: "ghs_token",
+    GITHUB_WORKFLOW_REF: "o/r/.github/workflows/cloud-health.yml@refs/heads/main",
+  };
+
+  it("is the newest finished run of this workflow on main other than this one", async () => {
+    const { f, calls } = fakeFetch([
+      Response.json({
+        workflow_runs: [
+          { id: 300, conclusion: null },
+          { id: 299, conclusion: "cancelled" },
+          { id: 298, conclusion: "failure" },
+          { id: 297, conclusion: "success" },
+        ],
+      }),
+    ]);
+    expect(await previousOutcome(ghEnv, f)).toBe("failure");
+    expect(calls[0]!.url).toBe("https://api.github.test/repos/o/r/actions/workflows/cloud-health.yml/runs?branch=main&per_page=20");
+    expect(new Headers(calls[0]!.init?.headers).get("Authorization")).toBe("Bearer ghs_token");
+  });
+
+  it("is unknown without one, without GitHub, or when GitHub does not answer", async () => {
+    expect(await previousOutcome(ghEnv, fakeFetch([Response.json({ workflow_runs: [{ id: 300, conclusion: null }] })]).f)).toBeUndefined();
+    expect(await previousOutcome({}, fakeFetch([]).f)).toBeUndefined();
+    expect(await previousOutcome(ghEnv, fakeFetch([new Response("no", { status: 500 })]).f)).toBeUndefined();
+    expect(await previousOutcome(ghEnv, fakeFetch([new TypeError("fetch failed")]).f)).toBeUndefined();
+  });
+});
+
+describe("the check's session", () => {
+  const now = 1_800_000_000;
+
+  it("runs out at most 180 days after its sign-in, as auth.ts says", () => {
+    expect(SESSION_DAYS_MAX).toBe(MAX_SESSION_DAYS);
+  });
+
+  it("counts the days left from the current session's sign-in", async () => {
+    const created = now - 170 * DAY - 3600;
+    const { f, calls } = fakeFetch([
+      Response.json([
+        { id: "a", created_at: now - 10 * DAY, current: false },
+        { id: "b", created_at: created, current: true },
+      ]),
+    ]);
+    expect(await sessionDaysLeft(BASE, "tok", f, now)).toBe(9);
+    expect(calls[0]!.url).toBe(`${BASE}/sessions`);
+    expect(new Headers(calls[0]!.init?.headers).get("Authorization")).toBe("Bearer tok");
+  });
+
+  it("is unknown when the Worker refuses it", async () => {
+    expect(await sessionDaysLeft(BASE, "tok", fakeFetch([Response.json({ error: "not signed in" }, { status: 401 })]).f, now)).toBeNull();
+    expect(await sessionDaysLeft(BASE, "tok", fakeFetch([Response.json([{ id: "a", created_at: 1, current: false }])]).f, now)).toBeNull();
+  });
+
+  it("warns at 30 and 14 days, then every day from 7", () => {
+    const warned = Array.from({ length: 40 }, (_, d) => d).filter((d) => renewText(d, now) !== null);
+    expect(warned).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 14, 30]);
+    expect(renewText(7, now)).toBe(
+      `**Cloud machine check:** its session runs out in 7 days, on ${new Date((now + 7 * DAY) * 1000).toISOString().slice(0, 10)}. Make a new one: "Watching the cloud" in cloud/README.md.`,
+    );
+    expect(renewText(0, now)).toContain("runs out today");
+  });
+});
+
+describe("posting", () => {
+  it("sends the text with no mentions and no previews, and says whether Discord took it", async () => {
+    const { f, calls } = fakeFetch([new Response(null, { status: 204 }), new Response(null, { status: 404 }), new TypeError("fetch failed")]);
+    expect(await post("https://discord.test/hook", "hello @everyone", f)).toBe(true);
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ content: "hello @everyone", allowed_mentions: { parse: [] }, flags: 4 });
+    expect(await post("https://discord.test/hook", "x", f)).toBe(false);
+    expect(await post("https://discord.test/hook", "x", f)).toBe(false);
+  });
+});
