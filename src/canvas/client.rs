@@ -628,6 +628,34 @@ impl Client {
         self.call_json("DELETE", &format!("/canvases/{}", seg(canvas)), Body::None)
     }
 
+    /// Who has a role on a canvas (owner only): `{access:[{account, role, createdAt}]}`.
+    pub fn access(&self, canvas: &str) -> Result<Value> {
+        self.call_json(
+            "GET",
+            &format!("/canvases/{}/access", seg(canvas)),
+            Body::None,
+        )
+    }
+
+    /// Gives a GitHub account `editor` or `viewer` on a canvas (owner only).
+    pub fn share(&self, canvas: &str, account: &str, role: &str) -> Result<Value> {
+        let body = json!({"account": account, "role": role}).to_string();
+        self.call_json(
+            "PUT",
+            &format!("/canvases/{}/access", seg(canvas)),
+            Body::Json(body),
+        )
+    }
+
+    /// Takes an account's role away (owner only).
+    pub fn unshare(&self, canvas: &str, account: &str) -> Result<Value> {
+        self.call_json(
+            "DELETE",
+            &format!("/canvases/{}/access/{}", seg(canvas), seg(account)),
+            Body::None,
+        )
+    }
+
     /// Deletes an uploaded asset; refused while a canvas still uses it. Only the
     /// end-to-end test uses it so far.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1008,6 +1036,39 @@ mod tests {
         let req = got.lock().unwrap()[0].to_ascii_lowercase();
         assert!(req.starts_with("get /canvases "));
         assert!(req.contains("authorization: bearer sekrit-session-0000"));
+    }
+
+    #[test]
+    fn shares_lists_and_unshares_through_the_access_routes() {
+        let (url, got) = serve(vec![
+            reply(
+                201,
+                r#"{"account":"65110807","role":"editor","previous":null}"#,
+            ),
+            reply(
+                200,
+                r#"{"access":[{"account":"1","role":"owner","createdAt":0}]}"#,
+            ),
+            reply(200, r#"{"removed":"65110807","role":"editor"}"#),
+            reply(
+                409,
+                r#"{"error":{"code":"not_allowed","message":"account 9 is not on the canvas allowlist"}}"#,
+            ),
+        ]);
+        let c = client(&url);
+        assert_eq!(
+            c.share("cv", "65110807", "editor").unwrap()["role"],
+            "editor"
+        );
+        assert_eq!(c.access("cv").unwrap()["access"][0]["role"], "owner");
+        assert_eq!(c.unshare("cv", "65110807").unwrap()["removed"], "65110807");
+        let e = c.share("cv", "9", "viewer").err().unwrap();
+        assert!(e.to_string().contains("not on the canvas allowlist"));
+        let reqs = got.lock().unwrap();
+        assert!(reqs[0].starts_with("PUT /canvases/cv/access "));
+        assert!(reqs[0].contains(r#""account":"65110807""#));
+        assert!(reqs[1].starts_with("GET /canvases/cv/access "));
+        assert!(reqs[2].starts_with("DELETE /canvases/cv/access/65110807 "));
     }
 
     #[test]
