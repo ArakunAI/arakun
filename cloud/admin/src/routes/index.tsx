@@ -3,7 +3,7 @@
 import { Link, createFileRoute, type LinkProps } from "@tanstack/react-router";
 import { ActivityList } from "../components/ActivityList";
 import { PageHead, Section } from "../components/ui";
-import { usePending, type Pending } from "../queries";
+import { LIST_CAP, countText, usePending, type Pending } from "../queries";
 
 export const Route = createFileRoute("/")({
   component: Overview,
@@ -22,11 +22,13 @@ function Overview() {
   const counts = QUEUES.map((q) => pending[q.key]);
   const waiting = counts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
   const known = counts.every((n) => n !== null);
+  // A list that was cut off makes the sum a lower bound.
+  const atLeast = counts.some((n) => n !== null && n >= LIST_CAP);
   return (
     <>
       <PageHead
         title="Overview"
-        lead={!known ? "What waits for a decision." : waiting === 0 ? "Nothing waits for a decision." : `${waiting} waiting for a decision.`}
+        lead={!known ? "What waits for a decision." : waiting === 0 ? "Nothing waits for a decision." : `${atLeast ? "At least " : ""}${waiting} waiting for a decision.`}
       />
       <ul className="cards" aria-label="Queues">
         {QUEUES.map((q) => {
@@ -35,7 +37,7 @@ function Overview() {
             <li key={q.key}>
               <Link to={q.to} className="card" data-waiting={n ? true : undefined} aria-label={q.title}>
                 <span className="card-title">{q.title}</span>
-                <span className="card-number">{n ?? "–"}</span>
+                <span className="card-number">{n === null ? "–" : countText(n)}</span>
                 <span className="muted">{n === null ? "not loaded" : `pending ${n === 1 ? q.one : q.many}`}</span>
               </Link>
             </li>

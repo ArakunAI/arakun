@@ -2,7 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Link, Outlet, createRootRouteWithContext, useRouter, type ErrorComponentProps, type LinkProps } from "@tanstack/react-router";
 import { Toasts } from "../components/Toasts";
-import { meQuery, usePending, type Pending } from "../queries";
+import { countText, meQuery, usePending, type Pending } from "../queries";
 import type { Me } from "../types";
 
 export interface RouterContext {
@@ -104,8 +104,8 @@ function Shell() {
 function Count({ n }: { n: number | null }) {
   if (!n) return null;
   return (
-    <span className="count" aria-label={`${n} pending`}>
-      {n}
+    <span className="count" aria-label={`${countText(n)} pending`}>
+      {countText(n)}
     </span>
   );
 }

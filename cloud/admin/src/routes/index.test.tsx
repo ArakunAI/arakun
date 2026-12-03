@@ -77,4 +77,23 @@ describe("Overview", () => {
     expect(await screen.findByText("Nothing has been changed yet.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "All activity" }).getAttribute("href")).toBe("/activity");
   });
+
+  it("a list that was cut off counts as at least that many", async () => {
+    pending = { cloud: 500, teams: 0, artifacts: 0, beta: 1 };
+    renderRoute("/");
+    const queues = within(await screen.findByRole("list", { name: "Queues" }));
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("500+")).toBeTruthy());
+    expect(screen.getByText("At least 501 waiting for a decision.")).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Requests" })).getByLabelText("500+ pending")).toBeTruthy();
+  });
+
+  it("a count is dropped when its list can no longer be read", async () => {
+    const { queryClient } = renderRoute("/");
+    const queues = within(await screen.findByRole("list", { name: "Queues" }));
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("2")).toBeTruthy());
+    pending.cloud = null;
+    await queryClient.invalidateQueries({ queryKey: ["requests", "cloud"] });
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("not loaded")).toBeTruthy());
+    expect(screen.queryByText(/waiting for a decision/)).toBeNull();
+  });
 });

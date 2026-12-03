@@ -87,10 +87,15 @@ export const logQuery = ({ accountId, before }: { accountId?: number; before?: n
     queryFn: () => api<LogPage>("GET", `log${search({ account_id: accountId, before })}`),
   });
 
+/// The most rows a pending list answers with (`MAX_LIST` in the cloud
+/// Worker's access_requests.ts and beta.ts). A count that reaches it means
+/// "at least this many".
+export const LIST_CAP = 500;
+
 /// What waits for a decision, by screen: the counts in the sidebar and on
 /// the Overview. They read the same lists as the screens, so a grant or a
-/// decline moves the count with the list. Null while a list loads or when it
-/// failed: the screen itself says why.
+/// decline moves the count with the list. Null while a list loads or when its
+/// last read failed: the screen itself says why.
 export interface Pending {
   cloud: number | null;
   teams: number | null;
@@ -98,16 +103,22 @@ export interface Pending {
   beta: number | null;
 }
 
+/// The count of a list. Query keeps the last answer when a refresh fails, and
+/// a count from before the failure would look current, so a failed read has none.
+function countOf(query: { isError: boolean; data: unknown[] | undefined }): number | null {
+  return query.isError ? null : (query.data?.length ?? null);
+}
+
+/// A count as the panel shows it: "500+" for a list that was cut off.
+export function countText(n: number): string {
+  return n >= LIST_CAP ? `${LIST_CAP}+` : String(n);
+}
+
 export function usePending(): Pending {
   const [cloud, teams, artifacts, beta] = useQueries({
     queries: [requestsQuery("cloud", "pending"), requestsQuery("teams", "pending"), requestsQuery("artifacts", "pending"), signupsQuery({ status: "pending" })],
   });
-  return {
-    cloud: cloud.data?.length ?? null,
-    teams: teams.data?.length ?? null,
-    artifacts: artifacts.data?.length ?? null,
-    beta: beta.data?.length ?? null,
-  };
+  return { cloud: countOf(cloud), teams: countOf(teams), artifacts: countOf(artifacts), beta: countOf(beta) };
 }
 
 // The prefixes that invalidate every page or filter of a list.
