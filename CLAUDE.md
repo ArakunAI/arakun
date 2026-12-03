@@ -3,9 +3,8 @@
 ## Claude Code
 
 - **Skills** in `.claude/skills` carry the steps for the common tasks; use them:
-  `ship-pr` (checks, draft, wait, ready), `stack-pr` (stacked pull requests),
-  `triage-ci` (a red check), `release-notes` (a version bump), `ui-change` and
-  `ui-copy` (the interface and its words), `bench`, `arakun-artifacts`, `arakun-brand`.
+  `release-notes` (a version bump), `ui-change` and `ui-copy` (the interface and
+  its words), `bench`, `arakun-artifacts`, `arakun-brand`.
 - **On the web**, `.claude/settings.json` runs `tools/setup-dev.sh` when the session
   starts; its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
 - **A hook** blocks the commands AGENTS.md bans for the shared checkout (bare
