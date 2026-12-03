@@ -1,0 +1,21 @@
+cloud/wrangler.toml
+  s_b010aac8e7034c::t_fd3a4ae24b7b42 17-27
+  s_b010aac8e7034c::t_f4294e1293193c 285-289
+  s_b010aac8e7034c::t_6cdcca9f856c54 290
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a1bc6009158d74cd5cf0b50e05861cabd503a7f",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
