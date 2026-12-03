@@ -923,6 +923,32 @@ mod tests {
     }
 
     #[test]
+    fn filter_blur_softens_the_edges_and_spills_past_the_box() {
+        let page = |filter: &str| {
+            let html = format!(
+                "<body style='margin:0'><div style='position:absolute;left:30px;top:30px;width:40px;height:40px;background:#000;filter:{filter}'></div>"
+            );
+            render_html(&html, 100, 100, &Options::default())
+        };
+        let at = |r: &Rendered, x: u32, y: u32| r.pixels[(y * 100 + x) as usize] & 0xFF;
+        let sharp = page("none");
+        assert_eq!(ink(&sharp), Some((30, 30, 70, 70)));
+        let blurred = page("blur(5px)");
+        let (l, t, r, b) = ink(&blurred).unwrap();
+        // the blur spills past the box, by at most 3 sigma, on every side
+        for (v, w) in [(l, 30), (t, 30), (100 - r, 30), (100 - b, 30)] {
+            assert!((w - 15..w - 5).contains(&v), "{:?}", (l, t, r, b));
+        }
+        // the box's own edge is about half covered, its middle still black, the outside lighter
+        let edge = at(&blurred, 30, 50);
+        assert!((100..160).contains(&edge), "{edge}");
+        assert_eq!(at(&blurred, 50, 50), 0);
+        assert!(at(&blurred, 24, 50) > edge);
+        // a zero radius changes nothing
+        assert_eq!(page("blur(0px)").pixels, sharp.pixels);
+    }
+
+    #[test]
     fn images_draw_at_the_device_size() {
         // a 2×2 PNG (red, green / blue, white) shown at 20×20 CSS px
         let png = {

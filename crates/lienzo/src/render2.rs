@@ -3260,6 +3260,26 @@ fn parse_filter(f: &str, font_size: f32) -> Option<FilterKind> {
             only: false,
         });
     }
+    // blur(radius): the radius is the standard deviation, with no crop; it stands alone
+    // (a chain with a blur in it is not supported)
+    if let Some(args) = f.strip_prefix("blur(").and_then(|a| a.strip_suffix(')'))
+        && !args.contains(')')
+    {
+        let sigma = match value::parse_len(args.trim(), font_size).and_then(plen)? {
+            Len::Px(p) if p >= 0. => p,
+            _ => return None,
+        };
+        let far = 1e7;
+        return Some(FilterKind::Blur {
+            sigma,
+            crop: Rect {
+                left: -far,
+                top: -far,
+                right: far,
+                bottom: far,
+            },
+        });
+    }
     let mut ms = Vec::new();
     for part in f.split(')') {
         let Some((name, arg)) = part.trim().split_once('(') else {
