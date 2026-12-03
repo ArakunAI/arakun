@@ -41,13 +41,14 @@ interface Alerts {
 /// What was posted, kept between runs. An alert keeps the number it was at,
 /// so a new number from the operator alerts again.
 interface Memory {
-  /// The month `month_alerted_at` is about.
+  /// The month `month_alerted_over` is about.
   month?: string;
-  month_alerted_at?: number;
+  /// The operator's number of hours the month's total passed, once posted.
+  month_alerted_over?: number;
   /// Set while more machines than this number are awake and that was posted.
-  awake_alerted_at?: number;
-  /// The month's total at the last summary.
-  summary?: { month: string; ms: number };
+  awake_alerted_over?: number;
+  /// The month's total at the last summary that went out, and its UTC day.
+  summary?: { month: string; ms: number; day?: string };
 }
 
 /// How many cloud machines run now.
@@ -70,7 +71,11 @@ export async function summary(env: Env, now: number, awake: AwakeCount = () => a
     awake(),
   ]);
   const total = rows.results.reduce((sum, r) => sum + r.awake_ms, 0);
-  const since = memory.summary?.month === month ? ` (+${hours(total - memory.summary.ms)} since yesterday)` : "";
+  const day = new Date(now).toISOString().slice(0, 10);
+  const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
+  // Named by its day when a dropped summary came between.
+  const last = memory.summary;
+  const since = last?.month === month ? ` (+${hours(total - last.ms)} since ${!last.day || last.day === yesterday ? "yesterday" : last.day})` : "";
   const lines = [
     `**Cloud time, ${month} so far:** ${hours(total)} awake hours${since} on ${count(rows.results.length, "account")}. ${count(machines ?? 0, "cloud machine")}, ${awakeNow} awake now.`,
   ];
@@ -85,7 +90,7 @@ export async function summary(env: Env, now: number, awake: AwakeCount = () => a
   lines.push(alertsText(alerts));
   // The total is kept only once a summary with it went out, so a dropped one
   // loses no hours from the next.
-  if (await postToWebhook(webhook, "staff", lines)) await env.CONFIG.put(WATCH_KEY, JSON.stringify({ ...memory, summary: { month, ms: total } } satisfies Memory));
+  if (await postToWebhook(webhook, "staff", lines)) await env.CONFIG.put(WATCH_KEY, JSON.stringify({ ...memory, summary: { month, ms: total, day } } satisfies Memory));
 }
 
 export async function watch(env: Env, now: number, awake: AwakeCount = () => awakeMachines(env, now)): Promise<void> {
@@ -103,25 +108,28 @@ export async function watch(env: Env, now: number, awake: AwakeCount = () => awa
     const month = monthOf(now);
     if (next.month !== month) {
       next.month = month;
-      delete next.month_alerted_at;
+      delete next.month_alerted_over;
     }
-    if (next.month_alerted_at !== alerts.monthHours) {
+    if (next.month_alerted_over !== alerts.monthHours) {
       const total = await monthTotal(env, month);
       if (total > alerts.monthHours * HOUR_MS && (await say(`**Cloud time:** ${hours(total)} awake hours in ${month}, past the alert at ${alerts.monthHours}. Nothing was stopped.`))) {
-        next.month_alerted_at = alerts.monthHours;
+        next.month_alerted_over = alerts.monthHours;
       }
     }
   }
 
   if (alerts.awake !== null) {
     const n = await awake();
-    if (n > alerts.awake && next.awake_alerted_at !== alerts.awake) {
-      if (await say(`**Cloud machines:** ${n} awake at once, past the alert at ${alerts.awake}. Nothing was stopped.`)) next.awake_alerted_at = alerts.awake;
-    } else if (n <= alerts.awake && next.awake_alerted_at !== undefined && next.awake_alerted_at !== alerts.awake) {
-      // The operator moved the number past the count: nothing went to sleep.
-      delete next.awake_alerted_at;
-    } else if (n <= alerts.awake && next.awake_alerted_at !== undefined) {
-      if (await say(`**Cloud machines:** ${n} awake now, back at or under the alert at ${alerts.awake}.`)) delete next.awake_alerted_at;
+    if (n > alerts.awake) {
+      if (next.awake_alerted_over !== alerts.awake && (await say(`**Cloud machines:** ${n} awake at once, past the alert at ${alerts.awake}. Nothing was stopped.`))) {
+        next.awake_alerted_over = alerts.awake;
+      }
+    } else if (next.awake_alerted_over !== undefined) {
+      // A number the operator moved past the count clears it quietly:
+      // nothing went to sleep.
+      if (next.awake_alerted_over !== alerts.awake || (await say(`**Cloud machines:** ${n} awake now, back at or under the alert at ${alerts.awake}.`))) {
+        delete next.awake_alerted_over;
+      }
     }
   }
 

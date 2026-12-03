@@ -91,25 +91,47 @@ export function skipCode(was: Outcome | undefined): number {
   return was === "failure" ? 1 : 0;
 }
 
-/// Whether cloud-deploy.yml has a run in progress; false when GitHub does
-/// not say.
+/// The workflows a deploy runs in: by hand, cloud-deploy.yml; for a release,
+/// release.yml, which calls it as its `Cloud` job.
+const DEPLOY_WORKFLOWS = ["cloud-deploy.yml", "release.yml"];
+/// The name of the deploy job of cloud-deploy.yml, after `Cloud / ` in a release.
+const DEPLOY_JOB = "Deploy the cloud";
+
+/// Whether a deploy job runs or waits to run now, in a run of either
+/// workflow in progress; false when GitHub does not say.
 export async function deployRunning(env: GitHubEnv, f: typeof fetch = fetch): Promise<boolean> {
-  const { GITHUB_API_URL: api, GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token } = env;
-  if (!api || !repo || !token) return false;
-  try {
-    const res = await f(`${api}/repos/${repo}/actions/workflows/cloud-deploy.yml/runs?status=in_progress&per_page=1`, {
-      headers: githubHeaders(token),
-      signal: AbortSignal.timeout(REQUEST_MS),
-    });
-    if (!res.ok) return false;
-    return (((await res.json()) as { total_count?: number }).total_count ?? 0) > 0;
-  } catch {
-    return false;
+  const gh = github(env, f);
+  if (!gh) return false;
+  for (const workflow of DEPLOY_WORKFLOWS) {
+    const runs = (await gh<{ workflow_runs?: { id: number }[] }>(`actions/workflows/${workflow}/runs?status=in_progress&per_page=10`))?.workflow_runs ?? [];
+    for (const run of runs) {
+      const jobs = (await gh<{ jobs?: { name: string; status: string }[] }>(`actions/runs/${run.id}/jobs?per_page=100`))?.jobs ?? [];
+      if (jobs.some((j) => j.name.replace(/^Cloud \/ /, "").startsWith(DEPLOY_JOB) && j.status !== "completed")) return true;
+    }
   }
+  return false;
 }
 
-function githubHeaders(token: string): Record<string, string> {
-  return { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "arakun-cloud-watch" };
+/// GET of a path under the repository in GitHub's API, as JSON; null for a
+/// refusal or no answer. Null itself without what GitHub Actions gives a step.
+function github(env: GitHubEnv, f: typeof fetch): (<T>(path: string) => Promise<T | null>) | null {
+  const { GITHUB_API_URL: api, GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token } = env;
+  if (!api || !repo || !token) return null;
+  return async <T>(path: string): Promise<T | null> => {
+    try {
+      const res = await f(`${api}/repos/${repo}/${path}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "arakun-cloud-watch" },
+        signal: AbortSignal.timeout(REQUEST_MS),
+      });
+      if (!res.ok) {
+        await res.body?.cancel();
+        return null;
+      }
+      return (await res.json()) as T;
+    } catch {
+      return null;
+    }
+  };
 }
 
 /// The step a failed check names on its last line, with the error its FAIL
@@ -174,29 +196,20 @@ export interface GitHubEnv {
 /// this one; undefined outside GitHub, without one, or when GitHub does not
 /// answer, which counts as a pass. A cancelled run says nothing either way.
 export async function previousOutcome(env: GitHubEnv, f: typeof fetch = fetch): Promise<Outcome | undefined> {
-  const { GITHUB_API_URL: api, GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: id, GITHUB_TOKEN: token, GITHUB_WORKFLOW_REF: ref } = env;
+  const { GITHUB_RUN_ID: id, GITHUB_WORKFLOW_REF: ref } = env;
   const file = ref?.match(/\/\.github\/workflows\/([^@/]+)@/)?.[1];
-  if (!api || !repo || !id || !token || !file) return undefined;
-  try {
-    // A re-run replaces its attempt's outcome in the list, so the run before
-    // a re-run is the attempt before it, when one finished.
-    for (let attempt = Number(env.GITHUB_RUN_ATTEMPT ?? 1) - 1; attempt >= 1; attempt--) {
-      const res = await f(`${api}/repos/${repo}/actions/runs/${id}/attempts/${attempt}`, { headers: githubHeaders(token), signal: AbortSignal.timeout(REQUEST_MS) });
-      if (!res.ok) break;
-      const conclusion = ((await res.json()) as { conclusion?: string | null }).conclusion;
-      if (conclusion === "success" || conclusion === "failure") return conclusion;
-    }
-    const res = await f(`${api}/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=20`, {
-      headers: githubHeaders(token),
-      signal: AbortSignal.timeout(REQUEST_MS),
-    });
-    if (!res.ok) return undefined;
-    const runs = ((await res.json()) as { workflow_runs?: { id: number; conclusion: string | null }[] }).workflow_runs ?? [];
-    const before = runs.find((r) => String(r.id) !== id && (r.conclusion === "success" || r.conclusion === "failure"));
-    return before?.conclusion as Outcome | undefined;
-  } catch {
-    return undefined;
+  const gh = github(env, f);
+  if (!gh || !id || !file) return undefined;
+  const finished = (c: string | null | undefined): c is Outcome => c === "success" || c === "failure";
+  // A re-run replaces its attempt's outcome in the list, so the run before
+  // a re-run is the attempt before it, when one finished.
+  for (let attempt = Number(env.GITHUB_RUN_ATTEMPT ?? 1) - 1; attempt >= 1; attempt--) {
+    const run = await gh<{ conclusion?: string | null }>(`actions/runs/${id}/attempts/${attempt}`);
+    if (!run) break;
+    if (finished(run.conclusion)) return run.conclusion;
   }
+  const runs = (await gh<{ workflow_runs?: { id: number; conclusion: string | null }[] }>(`actions/workflows/${file}/runs?branch=main&per_page=20`))?.workflow_runs ?? [];
+  return runs.find((r) => String(r.id) !== id && finished(r.conclusion))?.conclusion as Outcome | undefined;
 }
 
 /// Whole days until the session the token names runs out, counted from its

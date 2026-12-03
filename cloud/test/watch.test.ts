@@ -132,6 +132,12 @@ describe("the run before", () => {
     expect(calls.map((c) => c.url)).toEqual(["https://api.github.test/repos/o/r/actions/runs/300/attempts/2", "https://api.github.test/repos/o/r/actions/runs/300/attempts/1"]);
   });
 
+  it("falls back to the list of runs when GitHub refuses the attempt before", async () => {
+    const { f, calls } = fakeFetch([new Response("no", { status: 500 }), Response.json({ workflow_runs: [{ id: 299, conclusion: "success" }] })]);
+    expect(await previousOutcome({ ...ghEnv, GITHUB_RUN_ATTEMPT: "2" }, f)).toBe("success");
+    expect(calls[1]!.url).toContain("/actions/workflows/cloud-health.yml/runs");
+  });
+
   it("is the newest finished run of this workflow on main other than this one", async () => {
     const { f, calls } = fakeFetch([
       Response.json({
@@ -247,12 +253,34 @@ describe("whether to check", () => {
     expect(skipCode(undefined)).toBe(0);
   });
 
-  it("asks GitHub whether the deploy workflow has a run in progress", async () => {
-    const { f, calls } = fakeFetch([Response.json({ total_count: 1, workflow_runs: [{ id: 5 }] })]);
+  const runs = (...ids: number[]) => Response.json({ workflow_runs: ids.map((id) => ({ id })) });
+  const jobs = (...list: [string, string][]) => Response.json({ jobs: list.map(([name, status]) => ({ name, status })) });
+
+  it("sees a deploy by hand: a deploy job of cloud-deploy.yml not yet done", async () => {
+    const { f, calls } = fakeFetch([runs(5), jobs(["Check the ref", "completed"], ["Deploy the cloud, admin and artifacts Workers", "in_progress"])]);
     expect(await deployRunning(ghEnv, f)).toBe(true);
-    expect(calls[0]!.url).toBe("https://api.github.test/repos/o/r/actions/workflows/cloud-deploy.yml/runs?status=in_progress&per_page=1");
-    expect(await deployRunning(ghEnv, fakeFetch([Response.json({ total_count: 0, workflow_runs: [] })]).f)).toBe(false);
-    expect(await deployRunning(ghEnv, fakeFetch([new Response("no", { status: 500 })]).f)).toBe(false);
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://api.github.test/repos/o/r/actions/workflows/cloud-deploy.yml/runs?status=in_progress&per_page=10",
+      "https://api.github.test/repos/o/r/actions/runs/5/jobs?per_page=100",
+    ]);
+  });
+
+  it("sees a release's deploy, which runs inside release.yml, and not its other jobs", async () => {
+    const { f, calls } = fakeFetch([
+      runs(),
+      runs(7, 8),
+      jobs(["Build (Linux x86_64)", "in_progress"], ["Cloud / Deploy the cloud, admin and artifacts Workers", "completed"], ["Cloud / Check a cloud machine", "queued"]),
+      jobs(["Cloud / Deploy the cloud, admin and artifacts Workers", "waiting"]),
+    ]);
+    expect(await deployRunning(ghEnv, f)).toBe(true);
+    expect(calls[1]!.url).toBe("https://api.github.test/repos/o/r/actions/workflows/release.yml/runs?status=in_progress&per_page=10");
+    const quiet = fakeFetch([runs(), runs(7), jobs(["Cloud / Deploy the cloud, admin and artifacts Workers", "completed"], ["Cloud / Check a cloud machine", "in_progress"])]);
+    expect(await deployRunning(ghEnv, quiet.f)).toBe(false);
+  });
+
+  it("says no deploy when GitHub does not say", async () => {
+    expect(await deployRunning(ghEnv, fakeFetch([runs(), runs()]).f)).toBe(false);
+    expect(await deployRunning(ghEnv, fakeFetch([new Response("no", { status: 500 }), new Response("no", { status: 500 })]).f)).toBe(false);
     expect(await deployRunning({}, fakeFetch([]).f)).toBe(false);
   });
 });

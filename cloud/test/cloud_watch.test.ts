@@ -101,6 +101,19 @@ describe("the daily summary", () => {
     expect(posts()[2]).toContain("2026-11 ended at 33.5 awake hours (+3.5 after the last summary).");
   });
 
+  it("names the day of the last summary that went out when it was not yesterday", async () => {
+    await account(1, "alice");
+    await used(1, "2026-12", 10);
+    await summary(hooked, DEC, awakeAt(0));
+    await used(1, "2026-12", 12);
+    webhook.outage = 503;
+    await summary(hooked, DEC + 24 * HOUR, awakeAt(0));
+    webhook.outage = null;
+    await used(1, "2026-12", 15);
+    await summary(hooked, DEC + 48 * HOUR, awakeAt(0));
+    expect(posts()[2]).toContain("15.0 awake hours (+5.0 since 2026-12-10)");
+  });
+
   it("says one hour and one machine, not ones", async () => {
     await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ month_hours: 1, awake: 1 }));
     await summary(hooked, DEC, awakeAt(0));
@@ -199,7 +212,7 @@ describe("the alerts", () => {
     expect(webhook.bodies).toEqual([]);
     expect(await env.CONFIG.get(WATCH_KEY)).toBeNull();
     await watch(hooked, DEC, awakeAt(5));
-    expect(JSON.parse((await env.CONFIG.get(WATCH_KEY))!)).toMatchObject({ awake_alerted_at: 1 });
+    expect(JSON.parse((await env.CONFIG.get(WATCH_KEY))!)).toMatchObject({ awake_alerted_over: 1 });
   });
 
   it("posts again on the next run when Discord did not take the alert", async () => {
