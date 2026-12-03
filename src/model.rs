@@ -294,9 +294,10 @@ pub struct Session {
     /// The pull request it opened, while arakun watches it for review
     /// comments and failed checks to send back (`shell/pr_watch.rs`).
     pub watch: Option<crate::github::pr::Watch>,
-    /// The identifier of the Linear issue it was started for (`ENG-412`).
-    /// Kept apart from the title, which the agent may replace.
-    pub linear: Option<SharedString>,
+    /// The issue it works on, and whether it was started from it or picked
+    /// by hand (`crate::issue_link`). Kept apart from the title, which the
+    /// agent may replace.
+    pub issue: Option<crate::issue_link::IssueLink>,
     /// Started by `arakun agent new`: the model it asked for.
     pub cli_model: Option<String>,
     /// Its agent's permission requests are allowed without asking.
@@ -347,7 +348,7 @@ impl Session {
             task: None,
             ci_run: None,
             watch: None,
-            linear: None,
+            issue: None,
             cli_model: None,
             auto_allow: false,
             continues: Vec::new(),
@@ -356,6 +357,11 @@ impl Session {
             unread: false,
             live: None,
         }
+    }
+
+    /// The saved issue's short name for its row (`ENG-412`, `#12`).
+    pub fn issue_key(&self) -> Option<SharedString> {
+        self.issue.as_ref()?.issue().map(|i| i.key())
     }
 
     /// Its state as the sidebar and the Inbox show it: a finished turn not
@@ -1680,7 +1686,7 @@ mod tests {
         assert_eq!(linear_mark(""), None);
         assert_eq!(linear_mark(" \n"), None);
         assert_eq!(
-            Session::new("s".into(), "t".into(), AgentKind::Claude).linear,
+            Session::new("s".into(), "t".into(), AgentKind::Claude).issue,
             None
         );
     }

@@ -190,11 +190,15 @@ impl Shell {
         identifier: &str,
         cx: &mut Context<Self>,
     ) {
-        let mark = model::linear_mark(identifier);
+        let link = model::linear_mark(identifier).map(|id| {
+            crate::issue_link::IssueLink::start(crate::issue_link::IssueRef::Linear {
+                id: id.to_string(),
+            })
+        });
         if let Some(s) = self.session_mut(env_path, session_id)
-            && s.linear != mark
+            && s.issue != link
         {
-            s.linear = mark;
+            s.issue = link;
             self.save(cx);
             cx.notify();
         }
@@ -1557,7 +1561,7 @@ impl Shell {
         (session.added, session.removed) = (old.added, old.removed);
         session.ci_run = old.ci_run;
         session.watch = old.watch.clone();
-        session.linear = old.linear.clone();
+        session.issue = old.issue.clone();
         #[cfg(feature = "coderlabs")]
         {
             session.task = old.task.clone();

@@ -28,7 +28,7 @@ impl Shell {
                             id: sess.id.clone(),
                             status,
                             title: sess.title.clone(),
-                            linear: sess.linear.clone(),
+                            linear: sess.issue_key(),
                             place: format!("{}/{}", p.name, e.name).into(),
                             updated: sess.updated,
                         });
