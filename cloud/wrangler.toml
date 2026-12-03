@@ -264,7 +264,7 @@ new_sqlite_classes = ["Events"]
 # The hosted Worker (`npx wrangler deploy --env production`), which
 # .github/workflows/cloud-deploy.yml deploys with each release. ADMIN_SECRET,
 # GITHUB_CLIENT_SECRET, CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK,
-# STAFF_WEBHOOK, NTFY_TOKEN, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
+# STAFF_WEBHOOK, PUSHOVER_TOKEN, PUSHOVER_USER, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
 # secrets. An
 # environment inherits no bindings, so they are all here again. The one route covers the account host
 # app.arakun.dev and the old label hosts, which tell old apps to update.
@@ -468,11 +468,8 @@ LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
 # `wrangler secret put GITHUB_APP_PRIVATE_KEY --env production`.
 GITHUB_APP_ID = "5915702"
 GITHUB_APP_SLUG = "arakun-cloud"
-# Arakun's ntfy server (cloud/ntfy), where the cloud alerts go (src/alerts.ts).
-# A token that may write the topic is `wrangler secret put NTFY_TOKEN --env
-# production`; without it, no alerts are sent.
-NTFY_URL = "https://ntfy.arakun.dev"
-NTFY_TOPIC = "arakun-alerts"
-# A tap on an alert opens the admin panel, behind Cloudflare Access: the
+# The cloud alerts go through Pushover (src/alerts.ts): `wrangler secret put
+# PUSHOVER_TOKEN` and `PUSHOVER_USER --env production`; without them, no alerts
+# are sent. The link in an alert opens the admin panel, behind Cloudflare Access: the
 # alerts carry totals only, and the detail needs a sign-in.
 ADMIN_URL = "https://admin.arakun.dev"

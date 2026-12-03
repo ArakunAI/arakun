@@ -476,7 +476,6 @@ jobs:
             cloud/admin/package-lock.json
             cloud/artifacts/package-lock.json
             cloud/canvas/package-lock.json
-            cloud/ntfy/package-lock.json
             phone/package-lock.json
             artifacts-kit/package-lock.json
 
@@ -525,18 +524,6 @@ jobs:
         run: npm run check
       - name: canvas tests
         working-directory: cloud/canvas
-        run: npm test
-
-      # The ntfy server (cloud/ntfy), its own package too: the Worker that runs
-      # ntfy in a container.
-      - name: ntfy npm ci
-        working-directory: cloud/ntfy
-        run: npm ci
-      - name: ntfy types
-        working-directory: cloud/ntfy
-        run: npm run check
-      - name: ntfy tests
-        working-directory: cloud/ntfy
         run: npm test
 
       # The phone's encryption against the vectors the Rust side wrote, and
