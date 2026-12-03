@@ -47,9 +47,9 @@ impl Cut {
 /// A restart waiting for the other sessions.
 pub(super) struct Pending {
     deadline: Instant,
-    /// The session that asked, which does not wait for itself. Found when it
-    /// asks: the `arakun` process that asked is gone by the next look.
-    caller: Option<SharedString>,
+    /// The sessions that asked, which do not wait for themselves. Found when
+    /// each asks: the `arakun` process that asked is gone by the next look.
+    callers: Vec<SharedString>,
     _poll: Task<()>,
 }
 
@@ -87,6 +87,13 @@ fn working(t: &Thread) -> bool {
     }
 }
 
+/// The sessions that asked so far, with `asking` once.
+fn join(earlier: &[SharedString], asking: Option<SharedString>) -> Vec<SharedString> {
+    let mut callers = earlier.to_vec();
+    callers.extend(asking.filter(|s| !earlier.contains(s)));
+    callers
+}
+
 /// `arakun restart` sends `[now|wait, pid]`; an older one sends nothing.
 fn parse(args: &[String]) -> (bool, Option<u32>) {
     let now = args.first().is_some_and(|a| a == "now");
@@ -103,24 +110,30 @@ impl Shell {
         }
         let (now, pid) = parse(args);
         let asking = pid.and_then(|pid| self.session_running(pid, cx));
-        // A second request keeps the first one's deadline and caller.
-        let (caller, late) = match &self.pending_restart {
-            Some(p) => (p.caller.clone().or(asking), Instant::now() >= p.deadline),
-            None => (asking, false),
-        };
-        match step(now, self.working_sessions(caller.as_ref(), cx), late) {
+        // A later request joins the first one: its deadline stands, and the
+        // session that asked does not wait for itself either.
+        let earlier = self.pending_restart.as_ref().map(|p| p.callers.as_slice());
+        let callers = join(earlier.unwrap_or_default(), asking);
+        let late = self
+            .pending_restart
+            .as_ref()
+            .is_some_and(|p| Instant::now() >= p.deadline);
+        match step(now, self.working_sessions(&callers, cx), late) {
             Step::Now(cut) => {
                 self.restart_now(cut, cx);
                 // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 Reply::ok("restarting arakun; turns running now go on after it is back")
             }
             Step::Wait(names) => {
-                if self.pending_restart.is_none() {
-                    self.pending_restart = Some(Pending {
-                        deadline: Instant::now() + WAIT,
-                        caller,
-                        _poll: self.poll_restart(cx),
-                    });
+                match &mut self.pending_restart {
+                    Some(p) => p.callers = callers,
+                    None => {
+                        self.pending_restart = Some(Pending {
+                            deadline: Instant::now() + WAIT,
+                            callers,
+                            _poll: self.poll_restart(cx),
+                        })
+                    }
                 }
                 let left = self.pending_restart.as_ref().map_or(WAIT, |p| {
                     p.deadline.saturating_duration_since(Instant::now())
@@ -152,7 +165,7 @@ impl Shell {
                         return true;
                     };
                     let late = Instant::now() >= p.deadline;
-                    match step(false, this.working_sessions(p.caller.as_ref(), cx), late) {
+                    match step(false, this.working_sessions(&p.callers, cx), late) {
                         Step::Now(cut) => {
                             this.restart_now(cut, cx);
                             true
@@ -191,9 +204,9 @@ impl Shell {
             .map(|s| s.id.clone())
     }
 
-    /// The local sessions with a turn running, but `caller`, named as the
+    /// The local sessions with a turn running, but `callers`, named as the
     /// sidebar shows them.
-    fn working_sessions(&self, caller: Option<&SharedString>, cx: &App) -> Vec<String> {
+    fn working_sessions(&self, callers: &[SharedString], cx: &App) -> Vec<String> {
         let mut names = Vec::new();
         for p in &self.projects {
             for e in &p.environments {
@@ -204,7 +217,7 @@ impl Shell {
                 for s in &e.sessions {
                     let Some(live) = &s.live else { continue };
                     let t = live.thread.read(cx);
-                    if !working(t) || caller == Some(&s.id) {
+                    if !working(t) || callers.contains(&s.id) {
                         continue;
                     }
                     names.push(if e.name == p.name {
@@ -263,6 +276,24 @@ mod tests {
         assert_eq!(parse(&names(&["wait", "42"])), (false, Some(42)));
         // An older `arakun restart` sends no arguments.
         assert_eq!(parse(&[]), (false, None));
+    }
+
+    #[test]
+    fn every_session_that_asks_is_left_out_of_the_wait() {
+        let a = SharedString::from("a");
+        let b = SharedString::from("b");
+        assert_eq!(join(&[], Some(a.clone())), vec![a.clone()]);
+        // A second asker joins the first; asking twice counts once.
+        assert_eq!(
+            join(std::slice::from_ref(&a), Some(b.clone())),
+            vec![a.clone(), b]
+        );
+        assert_eq!(
+            join(std::slice::from_ref(&a), Some(a.clone())),
+            vec![a.clone()]
+        );
+        // A request from outside any session leaves the list as it was.
+        assert_eq!(join(std::slice::from_ref(&a), None), vec![a]);
     }
 
     #[test]
