@@ -1,6 +1,7 @@
 cloud/src/cloud_machines.ts
   s_b010aac8e7034c::t_ff003dba20c9a7 182-184
   s_b010aac8e7034c::t_ec8dded9a10df2 22-24,161-163,181,223-224,226-228,246-247,338
+  s_b16ace979dd267::t_f61f39cf98ca81 52
 cloud/test/cloud_machine.test.ts
   s_b010aac8e7034c::t_ec8dded9a10df2 285,291,297,299,301,341,1094-1109
   s_b010aac8e7034c::t_79af1712501b44 1110-1112
@@ -24,6 +25,14 @@ cloud/src/cloud_machine.ts
       "agent_id": {
         "tool": "claude",
         "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    },
+    "s_b16ace979dd267": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ab02222-61b1-4488-89f2-eb9c6c10b565",
         "model": "claude-fable-5-2"
       },
       "human_author": "Rik Visser <rik@rivi.software>"
