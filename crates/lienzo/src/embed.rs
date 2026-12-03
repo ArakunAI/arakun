@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::Resources;
 use crate::render2::{self, DiskCache, Timings};
 
-mod dirty;
+pub(crate) mod dirty;
 mod inspect;
 pub mod source;
 
@@ -793,6 +793,33 @@ mod tests {
         assert_eq!(f1.pixels, full.pixels);
         assert_eq!(a1.regions[0].rect[0], 74);
         assert_eq!(f1.pixels[10 * 400 + 80], 0xFF00_88FF);
+    }
+
+    #[test]
+    fn an_animated_blurred_box_updates_its_halo() {
+        // the box sits in the second 512 px tile; its blur reaches into the first
+        let html = "<style>@keyframes f{to{opacity:.2}}div{position:absolute;left:520px;top:30px;width:40px;height:40px;background:#08f;filter:blur(5px);animation:f 1s linear infinite}</style><body style='margin:0'><div></div>";
+        let mut page = Page::new(html, &Options::default());
+        let (f0, a0) = page.render(700, 100, 0.);
+        let dirty: Vec<[i32; 4]> = a0.regions.iter().map(|r| r.rect).collect();
+        let (f1, _) = page.update(f0, 500., &dirty);
+        let (full, _) = Page::new(html, &Options::default()).render(700, 100, 500.);
+        assert_eq!(f1.pixels, full.pixels);
+    }
+
+    #[test]
+    fn filter_blur_takes_a_calc_length() {
+        let page = |filter: &str| {
+            let html = format!(
+                "<body style='margin:0'><div style='position:absolute;left:30px;top:30px;width:40px;height:40px;background:#000;filter:{filter}'></div>"
+            );
+            render_html(&html, 100, 100, &Options::default())
+        };
+        assert_eq!(
+            page("blur(calc(2px + 3px))").pixels,
+            page("blur(5px)").pixels
+        );
+        assert_ne!(page("blur(calc(2px + 3px))").pixels, page("none").pixels);
     }
 
     /// The count of channels that differ between `region` and the same crop of `full`, and

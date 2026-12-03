@@ -1269,14 +1269,39 @@ impl<'a> Painter<'a> {
             );
             return;
         }
-        fn walk(p: &mut Painter, f: &Frag, m: transform2::Affine, nodes: &HashMap<usize, bool>) {
+        // `reach`: how far the filters on this box and its ancestors move pixels
+        fn walk(
+            p: &mut Painter,
+            f: &Frag,
+            m: transform2::Affine,
+            nodes: &HashMap<usize, bool>,
+            reach: f32,
+        ) {
+            let reach = if f.node != usize::MAX && f.kind == FragKind::Box {
+                let s = p.style(f.node);
+                reach
+                    + s.filter
+                        .as_deref()
+                        .map_or(0., |fl| crate::embed::dirty::filter_reach(fl, s.font_size))
+            } else {
+                reach
+            };
             if f.node != usize::MAX
                 && f.kind == FragKind::Box
                 && nodes.contains_key(&f.node)
                 && let Some(b) = p.bounds(f, 0., 0., None)
             {
                 p.xform = m;
-                p.mark(b, crate::anim::RegionKind::Element);
+                let g = reach.ceil();
+                p.mark(
+                    Rect {
+                        left: b.left - g,
+                        top: b.top - g,
+                        right: b.right + g,
+                        bottom: b.bottom + g,
+                    },
+                    crate::anim::RegionKind::Element,
+                );
             }
             for k in &f.kids {
                 let mut km = m.then(&transform2::Affine::translate(
@@ -1289,10 +1314,10 @@ impl<'a> Painter<'a> {
                 {
                     km = km.then(&t);
                 }
-                walk(p, &k.frag, km, nodes);
+                walk(p, &k.frag, km, nodes, reach);
             }
         }
-        walk(self, f, transform2::Affine::I, nodes);
+        walk(self, f, transform2::Affine::I, nodes, 0.);
         self.xform = transform2::Affine::I;
         // the animations' own activity was merged in render_frame
         self.next_change = Some(
@@ -3228,6 +3253,22 @@ fn decode_any_at(bytes: &[u8], size: Option<(u32, u32)>, time_ms: f64) -> Option
 }
 
 /// `filter`: one drop-shadow, or color-matrix functions.
+/// Whether every `(` in `s` closes inside it and no `)` closes one that is not.
+fn balanced(s: &str) -> bool {
+    let mut depth = 0i32;
+    for c in s.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+    }
+    depth == 0
+}
+
 fn parse_filter(f: &str, font_size: f32) -> Option<FilterKind> {
     let f = f.trim();
     if f == "none" {
@@ -3263,7 +3304,7 @@ fn parse_filter(f: &str, font_size: f32) -> Option<FilterKind> {
     // blur(radius): the radius is the standard deviation, with no crop; it stands alone
     // (a chain with a blur in it is not supported)
     if let Some(args) = f.strip_prefix("blur(").and_then(|a| a.strip_suffix(')'))
-        && !args.contains(')')
+        && balanced(args)
     {
         let sigma = match value::parse_len(args.trim(), font_size).and_then(plen)? {
             Len::Px(p) if p >= 0. => p,
