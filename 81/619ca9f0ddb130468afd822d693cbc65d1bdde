@@ -1,0 +1,25 @@
+phone/src/components/CloudGroup.test.tsx
+  s_b010aac8e7034c::t_4eb004009d4a40 91-92,94-96
+  s_b010aac8e7034c::t_8e39408cb36f29 100,102
+  s_b010aac8e7034c::t_0d96fca255b329 88-90,93,97-99,101,103-104
+phone/src/lib/cloud.ts
+  s_b010aac8e7034c::t_718b08a9aeab27 210-211
+phone/dist/assets/app.js
+  s_b010aac8e7034c::t_dc0921fbdbae14 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81619ca9f0ddb130468afd822d693cbc65d1bdde",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "unknown"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
