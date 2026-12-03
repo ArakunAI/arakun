@@ -24935,5 +24935,249 @@
   "sheet-no-sheets": "El libro no tiene hojas",
   "@sheet-no-sheets": {
     "description": "File tab: shown in place of a spreadsheet file with no sheets in it."
+  },
+  "computers-cloud-terms-note": "Al preguntar, aceptas las condiciones de los entornos en la nube y lo que se guarda sobre ellos.",
+  "@computers-cloud-terms-note": {
+    "description": "Computers tab › Cloud: the line over the links to the terms and the privacy text, under the field for the reason, before Ask for access."
+  },
+  "computers-cloud-terms": "Leer las condiciones",
+  "@computers-cloud-terms": {
+    "description": "Computers tab › Cloud: opens the terms for cloud environments in the browser."
+  },
+  "computers-cloud-privacy": "Leer qué se guarda",
+  "@computers-cloud-privacy": {
+    "description": "Computers tab › Cloud: opens the privacy text for cloud environments (what is stored, and for how long) in the browser."
+  },
+  "computers-cloud-made-of": "{made} de {max} creados. Comparten las horas de este mes.",
+  "@computers-cloud-made-of": {
+    "description": "Computers tab › Cloud: over New cloud environment once the account has one or more. $made is how many cloud environments it has, $max how many its plan gives."
+  },
+  "computers-cloud-removing": "Eliminando…",
+  "@computers-cloud-removing": {
+    "description": "Computers tab › Cloud: a cloud environment's Remove button while it is removed."
+  },
+  "computers-cloud-stopping": "Deteniendo…",
+  "@computers-cloud-stopping": {
+    "description": "Computers tab › Cloud: a cloud environment's Stop button until the account shows it asleep."
+  },
+  "computers-cloud-waking": "Activando…",
+  "@computers-cloud-waking": {
+    "description": "Computers tab › Cloud: a cloud environment's Wake button until the account shows it running."
+  },
+  "computers-cloud-disk-kept": "Su disco se conserva 30 días mientras está en reposo. Cada activación reinicia los 30 días.",
+  "@computers-cloud-disk-kept": {
+    "description": "Computers tab › Cloud: under the state of a sleeping cloud environment. Cloudflare removes a sleeping disk after 30 days; any wake resets the count."
+  },
+  "computers-cloud-disk-gone": "Estuvo en reposo 30 días, así que se eliminó su disco. La próxima activación empieza desde cero.",
+  "@computers-cloud-disk-gone": {
+    "description": "Computers tab › Cloud: under the state of a cloud environment that slept past the 30 days its disk is kept. Its files are gone."
+  },
+  "servers-files-images-too-old": "Este servidor todavía no puede enviar sus imágenes. Actualiza arakun-server en él.",
+  "@servers-files-images-too-old": {
+    "description": "Image tab of a server's environment: the server is too old to send images; its text files still open."
+  },
+  "servers-files-image-unreadable": "No se pudo mostrar esta imagen.",
+  "@servers-files-image-unreadable": {
+    "description": "Image tab of a server's environment: the image the server sent could not be read."
+  },
+  "terminal-ended": "La shell terminó con el código de salida {code}.",
+  "@terminal-ended": {
+    "description": "Terminal: written under a shell's output when it ended before anything was typed, so the tab stays to show why. {code} is the exit code."
+  },
+  "terminal-ended-no-status": "La shell terminó sin un estado de salida.",
+  "@terminal-ended-no-status": {
+    "description": "Terminal: written under a server shell's output when it ended before anything was typed and the server sent no exit code."
+  },
+  "dock-command-not-on-server": "Esto se ejecuta en este equipo, no en {machine}. Ábrelo desde un entorno de este equipo.",
+  "@dock-command-not-on-server": {
+    "description": "Notice body: a command meant for this computer, such as a sign-in, was opened while a server's environment was in front. {machine} is the server's name."
+  },
+  "servers-session-failed": "La sesión se detuvo por un error.",
+  "@servers-session-failed": {
+    "description": "Chat › error: a session on a server failed, shown until the server says why."
+  },
+  "servers-session-failed-unsaid": "La sesión se detuvo por un error en {machine}. Actualiza arakun-server allí para ver el motivo desde aquí.",
+  "@servers-session-failed-unsaid": {
+    "description": "Chat › error: a session on a server failed, and the server is too old to send the reason. {machine} is the server's name."
+  },
+  "session-issue-title": "incidencia",
+  "@session-issue-title": {
+    "description": "Workspace panel › Session tab: title of the section with the issue the session works on, shown in capitals."
+  },
+  "session-issue-open": "abierto",
+  "@session-issue-open": {
+    "description": "Workspace panel › Session tab › Issue: state of an open GitHub issue."
+  },
+  "session-issue-closed": "cerrada",
+  "@session-issue-closed": {
+    "description": "Workspace panel › Session tab › Issue: state of a closed GitHub issue."
+  },
+  "session-issue-search": "Buscar incidencias",
+  "@session-issue-search": {
+    "description": "Workspace panel › Session tab › Issue: placeholder of the box that searches Linear and GitHub issues to link."
+  },
+  "session-issue-link": "Vincular incidencia",
+  "@session-issue-link": {
+    "description": "Workspace panel › Session tab › Issue: button that opens the picker to link an issue to the session."
+  },
+  "session-issue-loading": "Leyendo…",
+  "@session-issue-loading": {
+    "description": "Workspace panel › Session tab › Issue: shown while the issue is read from Linear or GitHub."
+  },
+  "session-issue-not-found": "Incidencia no encontrada",
+  "@session-issue-not-found": {
+    "description": "Workspace panel › Session tab › Issue: the tracker has no issue with this key."
+  },
+  "session-issue-failed": "No se pudo leer",
+  "@session-issue-failed": {
+    "description": "Workspace panel › Session tab › Issue: reading the issue failed; a Retry button follows."
+  },
+  "session-issue-open-tip": "Abrir la incidencia",
+  "@session-issue-open-tip": {
+    "description": "Workspace panel › Session tab › Issue: tooltip and name of the issue card, which opens the issue."
+  },
+  "session-issue-connect-linear": "Conectar Linear",
+  "@session-issue-connect-linear": {
+    "description": "Workspace panel › Session tab › Issue: button shown when no Linear account is signed in; opens Linear sign-in."
+  },
+  "session-issue-retry": "Reintentar",
+  "@session-issue-retry": {
+    "description": "Workspace panel › Session tab › Issue: reads the issue again after a failed read."
+  },
+  "session-issue-change": "Cambiar",
+  "@session-issue-change": {
+    "description": "Workspace panel › Session tab › Issue: opens the picker to link another issue."
+  },
+  "session-issue-unlink": "Desvincular",
+  "@session-issue-unlink": {
+    "description": "Workspace panel › Session tab › Issue: removes the issue from the session."
+  },
+  "session-issue-source-linear": "Linear",
+  "@session-issue-source-linear": {
+    "description": "Workspace panel › Session tab › Issue picker: badge on a Linear issue. Keep Linear as it is."
+  },
+  "session-issue-source-github": "GitHub",
+  "@session-issue-source-github": {
+    "description": "Workspace panel › Session tab › Issue picker: badge on a GitHub issue. Keep GitHub as it is."
+  },
+  "session-issue-searching": "Buscando…",
+  "@session-issue-searching": {
+    "description": "Workspace panel › Session tab › Issue picker: shown while issues are searched."
+  },
+  "session-issue-no-match": "Ninguna incidencia coincide.",
+  "@session-issue-no-match": {
+    "description": "Workspace panel › Session tab › Issue picker: the search found nothing."
+  },
+  "session-pr-connect-github": "Conectar GitHub",
+  "@session-pr-connect-github": {
+    "description": "Workspace panel › Session tab › Pull request: button shown when gh is signed out; runs gh auth login in a terminal."
+  },
+  "session-pr-read-failed": "No se pudo leer la pull request: {error}",
+  "@session-pr-read-failed": {
+    "description": "Workspace panel › Session tab › Pull request: reading the pull request with gh failed; Retry follows. {error} is what gh said."
+  },
+  "session-pr-rerun": "Volver a ejecutar fallidos",
+  "@session-pr-rerun": {
+    "description": "Workspace panel › Session tab › Pull request: runs the failed GitHub Actions jobs again."
+  },
+  "session-pr-rerun-failed": "No se pudieron volver a ejecutar las comprobaciones fallidas",
+  "@session-pr-rerun-failed": {
+    "description": "Workspace panel › Session tab: notice title when re-running failed checks did not start."
+  },
+  "session-pr-fix-checks": "Corregir con agente",
+  "@session-pr-fix-checks": {
+    "description": "Workspace panel › Session tab › Pull request: sends the failed checks to the session's agent to fix."
+  },
+  "session-pr-fix-conflicts": "Fix conflicts",
+  "@session-pr-fix-conflicts": {
+    "description": "Workspace panel › Session tab › Pull request: asks the session's agent to merge the base branch in and settle the conflicts."
+  },
+  "session-pr-address": "{count, plural, one {Address # comment} other {Address # comments}}",
+  "@session-pr-address": {
+    "description": "Workspace panel › Session tab › Pull request: sends the open review threads to the session's agent. {count} is how many threads are open."
+  },
+  "session-pr-mark-ready": "Marcar como lista",
+  "@session-pr-mark-ready": {
+    "description": "Workspace panel › Session tab › Pull request: marks the draft pull request ready for review."
+  },
+  "session-pr-marking-ready": "Marcando como lista…",
+  "@session-pr-marking-ready": {
+    "description": "Workspace panel › Session tab › Pull request: shown on the Mark ready button while it runs."
+  },
+  "session-pr-mark-ready-failed": "No se pudo marcar como lista: {error}",
+  "@session-pr-mark-ready-failed": {
+    "description": "Workspace panel › Session tab › Pull request: Mark ready failed. {error} is what gh said."
+  },
+  "session-pr-review": "Review with agent",
+  "@session-pr-review": {
+    "description": "Workspace panel › Session tab › Pull request: someone else's pull request; asks the session's agent to review it."
+  },
+  "session-artifacts-title": "Artefactos",
+  "@session-artifacts-title": {
+    "description": "Workspace panel › Session tab: title of the section with the pages the session made, shown in capitals."
+  },
+  "session-artifact-open": "Abrir {name}",
+  "@session-artifact-open": {
+    "description": "Workspace panel › Session tab › Artifacts: name of a row that opens the page. {name} is the file name."
+  },
+  "session-artifacts-show-all": "Mostrar todos ({count})",
+  "@session-artifacts-show-all": {
+    "description": "Workspace panel › Session tab › Artifacts: shows every page the session made. {count} is how many."
+  },
+  "session-artifacts-fewer": "Mostrar menos",
+  "@session-artifacts-fewer": {
+    "description": "Workspace panel › Session tab › Artifacts: goes back to the newest few pages."
+  },
+  "session-artifacts-all": "Todos los artefactos",
+  "@session-artifacts-all": {
+    "description": "Workspace panel › Session tab › Artifacts: opens the Artifacts viewer with every page of the project."
+  },
+  "session-next-merged": "fusionada",
+  "@session-next-merged": {
+    "description": "Workspace panel › Session tab: the next-step line once the session's pull request is merged."
+  },
+  "session-next-closed": "Cerrada sin fusionar",
+  "@session-next-closed": {
+    "description": "Workspace panel › Session tab: the next-step line once the session's pull request was closed without a merge."
+  },
+  "session-next-conflicts": "Conflictos · Resolver conflictos",
+  "@session-next-conflicts": {
+    "description": "Workspace panel › Session tab: next-step button when the pull request conflicts with its base branch; asks the agent to settle them."
+  },
+  "session-next-checks": "{count, plural, one {# comprobación fallida} other {# comprobaciones fallidas}} · Corregir con agente",
+  "@session-next-checks": {
+    "description": "Workspace panel › Session tab: next-step button when checks failed; sends them to the agent. {count} is how many failed."
+  },
+  "session-next-comments": "{count, plural, one {# comentario} other {# comentarios}} · Responder a comentarios",
+  "@session-next-comments": {
+    "description": "Workspace panel › Session tab: next-step button for open review threads; sends them to the agent. {count} is how many are open."
+  },
+  "session-next-checks-running": "Comprobaciones en curso",
+  "@session-next-checks-running": {
+    "description": "Workspace panel › Session tab: the next-step line while the pull request's checks run; nothing to do."
+  },
+  "session-next-ready": "Lista para revisión",
+  "@session-next-ready": {
+    "description": "Workspace panel › Session tab: the next-step line when the pull request is open and clean; nothing to do."
+  },
+  "session-next-open-pr": "Abrir una pull request",
+  "@session-next-open-pr": {
+    "description": "Workspace panel › Session tab: next-step button when the branch has changes and no pull request; opens the pull request dialog."
+  },
+  "session-pr-none": "Aún no hay pull request.",
+  "@session-pr-none": {
+    "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."
+  },
+  "teams-channel-rename": "Renombrar canal",
+  "@teams-channel-rename": {
+    "description": "Team tab › channel column: the screen reader name and tooltip of the pencil on the open channel's row, for admins. It turns the row into a field with the channel's name."
+  },
+  "teams-hub-channel-rename-failed": "No se pudo renombrar el canal: {error}",
+  "@teams-hub-channel-rename-failed": {
+    "description": "Team tab › error line: after giving a channel a new name. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-channel-rename-wait": "Todavía no se puede renombrar el canal: su nombre se está cifrando con la nueva clave del equipo. Inténtalo de nuevo en un momento.",
+  "@teams-hub-channel-rename-wait": {
+    "description": "Team tab › error line: an admin renamed a channel while this device was sealing the channel names again with a new team key. The rename field stays open with the typed name."
   }
 }
