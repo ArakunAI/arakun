@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import { ALERTS_KEY, DEFAULT_NUMBERS, alertNumbers, cloudFacts, dailyCloud, summary, watchCloud, type CloudFacts } from "../src/alerts";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
 import worker, { DAILY } from "../src/index";
-import { call, ntfy } from "./helpers";
+import { call, pushover } from "./helpers";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 3, 12);
-const hooked = { ...env, NTFY_URL: ntfy.url, NTFY_TOKEN: "tk_test", ADMIN_URL: "https://admin.example/" } as typeof env;
+const hooked = { ...env, PUSHOVER_TOKEN: "app_test", PUSHOVER_USER: "group_test", ADMIN_URL: "https://admin.example/" } as typeof env;
 const MACHINES = "https://admin.example/machines";
-const titles = () => ntfy.sent.map((n) => n.body["title"]);
+const titles = () => pushover.sent.map((n) => n["title"]);
 
 function facts(extra: Partial<CloudFacts> = {}): CloudFacts {
   return { month: "2026-12", monthMs: 0, accounts: 0, machines: 0, awake: 0, ...extra };
@@ -53,15 +53,14 @@ describe("the facts", () => {
     expect(summary(hooked, f)).toEqual({
       title: "Cloud, 2026-12",
       message: "14.0 awake hours this month, by 4 accounts.\n2 cloud machines, 0 awake now.",
-      priority: 2,
-      tags: ["bar_chart"],
-      click: MACHINES,
+      priority: -1,
+      url: MACHINES,
     });
   });
 
   it("say so when the awake count is unknown, and have no link without ADMIN_URL", () => {
     const s = summary(env, facts({ accounts: 1, machines: 1, awake: null }));
-    expect(s.click).toBeUndefined();
+    expect(s.url).toBeUndefined();
     expect(summary(env, facts({ accounts: 1, machines: 1, awake: null })).message).toBe(
       "0.0 awake hours this month, by 1 account.\n1 cloud machine, unknown how many awake now.",
     );
@@ -74,56 +73,55 @@ describe("the alerts", () => {
     await watchCloud(hooked, facts({ awake: 7 }));
     await watchCloud(hooked, facts({ awake: 5 }));
     await watchCloud(hooked, facts({ awake: 2 }));
-    expect(ntfy.sent.map((n) => n.body)).toEqual([
+    expect(pushover.sent).toEqual([
       {
-        topic: "arakun-alerts",
+        token: "app_test",
+        user: "group_test",
         title: "Too many cloud machines awake",
         message: "6 are awake at once, more than 5. They keep running; stop them in the admin panel if this is wrong.",
-        priority: 4,
-        tags: ["warning"],
-        click: MACHINES,
+        priority: "1",
+        url: MACHINES,
       },
       {
-        topic: "arakun-alerts",
+        token: "app_test",
+        user: "group_test",
         title: "Cloud machines back under the limit",
         message: "5 are awake now, back under 5.",
-        priority: 3,
-        tags: ["white_check_mark"],
-        click: MACHINES,
+        priority: "0",
+        url: MACHINES,
       },
     ]);
-    for (const n of ntfy.sent) expect(n.auth).toBe("Bearer tk_test");
   });
 
   it("leave the awake alert as it is when the count is unknown", async () => {
     await watchCloud(hooked, facts({ awake: 6 }));
     await watchCloud(hooked, facts({ awake: null }));
-    expect(ntfy.sent).toHaveLength(1);
+    expect(pushover.sent).toHaveLength(1);
     await watchCloud(hooked, facts({ awake: 0 }));
-    expect(ntfy.sent).toHaveLength(2);
+    expect(pushover.sent).toHaveLength(2);
   });
 
   it("send the month's total once a month", async () => {
     const over = facts({ monthMs: 101 * HOUR, accounts: 3 });
     await watchCloud(hooked, over);
     await watchCloud(hooked, { ...over, monthMs: 150 * HOUR });
-    expect(ntfy.sent.map((n) => [n.body["title"], n.body["message"], n.body["priority"]])).toEqual([
-      ["Cloud awake hours over the month's limit", "101.0 hours in 2026-12, more than 100, by 3 accounts. Nothing was stopped.", 4],
+    expect(pushover.sent.map((n) => [n["title"], n["message"], n["priority"]])).toEqual([
+      ["Cloud awake hours over the month's limit", "101.0 hours in 2026-12, more than 100, by 3 accounts. Nothing was stopped.", "1"],
     ]);
     await watchCloud(hooked, { ...over, month: "2027-01" });
-    expect(ntfy.sent).toHaveLength(2);
+    expect(pushover.sent).toHaveLength(2);
   });
 
-  it("try again on the next run when ntfy did not take the notice", async () => {
-    ntfy.outage = 500;
+  it("try again on the next run when Pushover did not take the notice", async () => {
+    pushover.outage = 500;
     await watchCloud(hooked, facts({ awake: 6, monthMs: 101 * HOUR }));
-    ntfy.outage = "throw";
+    pushover.outage = "throw";
     await watchCloud(hooked, facts({ awake: 6, monthMs: 101 * HOUR }));
-    ntfy.outage = null;
+    pushover.outage = null;
     await watchCloud(hooked, facts({ awake: 6, monthMs: 101 * HOUR }));
     await watchCloud(hooked, facts({ awake: 6, monthMs: 101 * HOUR }));
     // Two tries of each failed, then one of each went through.
-    expect(ntfy.sent).toHaveLength(6);
+    expect(pushover.sent).toHaveLength(6);
   });
 
   it("follow the operator's numbers, and 0 turns one off", async () => {
@@ -132,11 +130,10 @@ describe("the alerts", () => {
     expect(titles()).toEqual(["Too many cloud machines awake"]);
   });
 
-  it("send nothing without the ntfy token, and go to the topic set", async () => {
-    await watchCloud({ ...hooked, NTFY_TOKEN: undefined } as typeof env, facts({ awake: 50, monthMs: 1000 * HOUR }));
-    expect(ntfy.sent).toHaveLength(0);
-    await watchCloud({ ...hooked, NTFY_TOPIC: "arakun-test", NTFY_URL: `${ntfy.url}/` } as typeof env, facts({ awake: 50 }));
-    expect(ntfy.sent.map((n) => n.body["topic"])).toEqual(["arakun-test"]);
+  it("send nothing without the Pushover token or the user key", async () => {
+    await watchCloud({ ...hooked, PUSHOVER_TOKEN: undefined } as typeof env, facts({ awake: 50, monthMs: 1000 * HOUR }));
+    await watchCloud({ ...hooked, PUSHOVER_USER: undefined } as typeof env, facts({ awake: 50, monthMs: 1000 * HOUR }));
+    expect(pushover.sent).toHaveLength(0);
   });
 });
 
@@ -153,8 +150,8 @@ describe("the cron triggers", () => {
     await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ monthHours: 1, awakeAtOnce: 5 }));
     await dailyCloud(hooked, NOW);
     expect(titles()).toEqual(["Cloud, 2026-12", "Cloud awake hours over the month's limit"]);
-    for (const n of ntfy.sent) {
-      const text = JSON.stringify(n.body);
+    for (const n of pushover.sent) {
+      const text = JSON.stringify(n);
       for (const secret of ["ada-lovelace", "someone", "example.com", "account 1", "account 2"]) expect(text).not.toContain(secret);
     }
   });
@@ -162,7 +159,7 @@ describe("the cron triggers", () => {
   it("send the summary once a day, and only alerts every 15 minutes", async () => {
     await account(1, "ada", 2);
     await run("*/15 * * * *");
-    expect(ntfy.sent).toHaveLength(0);
+    expect(pushover.sent).toHaveLength(0);
     await run(DAILY);
     expect(titles()).toEqual(["Cloud, 2026-12"]);
   });

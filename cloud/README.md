@@ -117,9 +117,6 @@ cloud/
   canvas/               the canvas backend: the design canvases of the Canvas tab at
                         canvas.arakun.dev (see canvas/README.md); its own package,
                         wrangler.toml and tests
-  ntfy/                 the staff's private ntfy server at ntfy.arakun.dev, in a
-                        container (see ntfy/README.md); its own package,
-                        wrangler.toml and tests
 ```
 
 
@@ -473,13 +470,13 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put STAFF_WEBHOOK --env production
    ```
 
-   Optionally, a token of an ntfy user that may write the `arakun-alerts` topic on
-   Arakun's ntfy server, for the alerts about cloud machines (see Alerts, and
-   `ntfy/README.md` for making the user and token). Without it, no alerts are
-   sent:
+   Optionally, for the alerts about cloud machines (see Alerts), the API token of a
+   Pushover application and the key of the Pushover user or group they go to.
+   Without both, no alerts are sent:
 
    ```sh
-   npx wrangler secret put NTFY_TOKEN --env production
+   npx wrangler secret put PUSHOVER_TOKEN --env production
+   npx wrangler secret put PUSHOVER_USER --env production
    ```
 
    Optionally, the keys that let the iOS and Android apps get notices (see Push to
@@ -1382,22 +1379,22 @@ npx wrangler d1 execute prod-arakun-cloud --env production --remote --command "
 
 ## Alerts
 
-With `NTFY_TOKEN` set, the Worker's cron triggers send notices about cloud machines
-to the staff's phones through Arakun's ntfy server (`ntfy/`, at `NTFY_URL`), on the
-topic `NTFY_TOPIC` (`arakun-alerts`; `src/alerts.ts`, `src/ntfy.ts`). Subscribe to it
-in the ntfy app. Nothing is stopped by them: an operator reads the alert and decides.
+With `PUSHOVER_TOKEN` and `PUSHOVER_USER` set, the Worker's cron triggers send
+notices about cloud machines to the staff's phones through Pushover (`src/alerts.ts`,
+`src/pushover.ts`). `PUSHOVER_TOKEN` is the token of a Pushover application made for
+Arakun's alerts, and `PUSHOVER_USER` the key of a Pushover delivery group with every
+staff member in it, so a person is added or removed in Pushover and not here. Nothing
+is stopped by them: an operator reads the alert and decides.
 
-- **Every 15 minutes**, an alert (high priority, so the phone buzzes) when more cloud
+- **Every 15 minutes**, an alert (high priority, so it sounds even in quiet hours) when more cloud
   machines are awake at once than the operator's number, and a notice when they are
   back under it. Each machine's object
   is asked whether it is awake; when one does not answer, that run leaves the alert
   as it is.
 - **Every 15 minutes**, an alert the first time in a UTC month that the awake hours
   of every account together pass the operator's number. Once per month.
-- **Once a day** (04:17 UTC), a summary at low priority: the month's awake hours, how many accounts
-  used them, how many machines exist and are awake, and the three accounts with the
-  most hours. An account is named by its GitHub login, or by its number when it
-  signed in by email.
+- **Once a day** (04:17 UTC), a quiet summary: the month's awake hours, how many
+  accounts used them, and how many machines exist and are awake.
 
 The numbers are the KV key `cloud_alerts`. Without it they are 100 hours a month and
 5 machines awake at once; 0 turns that alert off:
@@ -1408,12 +1405,10 @@ npx wrangler kv key put --binding CONFIG --env production --remote \
 ```
 
 An alert that is on is a KV key (`alert:awake_at_once`, `alert:month_hours:<month>`),
-so it is sent once and not every 15 minutes. The key is written only after ntfy took
-the notice, so one that failed is tried on the next run. A notice names accounts by
-GitHub login or number, never by email address.
-
-The token's user needs write access to the topic, such as `alerts:arakun-*:wo` in the
-ntfy Worker's `NTFY_AUTH_ACCESS` (`ntfy/README.md`).
+so it is sent once and not every 15 minutes. The key is written only after Pushover
+took the notice, so one that failed is tried on the next run. A notice shows on a lock
+screen, so it carries totals only and never names an account; its link opens the
+admin panel's machines page, behind its sign-in.
 
 Cloudflare's own bill is watched apart from this: in the dashboard, **Notifications**
 → **Add** → **Usage Based Billing**, for Containers and Workers, to the staff email.
