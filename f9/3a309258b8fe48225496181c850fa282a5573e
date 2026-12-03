@@ -1,0 +1,19 @@
+.github/workflows/cloud-deploy.yml
+  s_140209c523aa82::t_60891cc5b3f639 264-265,267-268,273-278,390-395
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f93a309258b8fe48225496181c850fa282a5573e",
+  "prompts": {},
+  "sessions": {
+    "s_140209c523aa82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "afff2edc-4a95-4b0e-ab18-8502dae196ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
