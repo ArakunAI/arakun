@@ -1525,6 +1525,8 @@ mod tests {
         );
     }
 
+    // bubblewrap and Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn the_seatbelt_profile_says_the_same() {
         let mut b = sb(&[]);
@@ -1569,6 +1571,8 @@ mod tests {
         );
     }
 
+    // bubblewrap and Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn the_git_metadata_stays_put() {
         let d = std::env::temp_dir().join(format!("arakun-hs-git-{}", std::process::id()));
@@ -1680,6 +1684,8 @@ mod tests {
         );
     }
 
+    // bubblewrap and Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn reads_refuse_secrets() {
         let d = std::env::temp_dir().join(format!("arakun-sbx-read-{}", std::process::id()));

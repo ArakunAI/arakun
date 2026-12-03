@@ -281,7 +281,10 @@ mod tests {
     /// with `ARAKUN_BLESS=1`.
     fn check_tables(doc: &str, want: String) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(doc);
-        let text = std::fs::read_to_string(&path).unwrap();
+        // A Windows checkout has CRLF (Git's core.autocrlf); the tables are LF.
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         let start = text
             .find(BEGIN)
             .unwrap_or_else(|| panic!("{doc} has no paths: begin marker"));

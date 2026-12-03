@@ -945,7 +945,7 @@ pub fn login_path_override() -> Option<&'static std::ffi::OsStr> {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn parse_login_path(stdout: &str) -> Option<String> {
     stdout
         .trim_end_matches(['\r', '\n'])
@@ -956,7 +956,7 @@ fn parse_login_path(stdout: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn fallback_macos_path(current: Option<&std::ffi::OsStr>, home: &Path) -> std::ffi::OsString {
     let mut dirs = vec![
         PathBuf::from("/opt/homebrew/bin"),
@@ -2491,6 +2491,8 @@ mod tests {
         assert!(most > 0.0, "no CPU seen");
     }
 
+    // macOS's login PATH, split with ':'.
+    #[cfg(unix)]
     #[test]
     fn login_path_parses_last_line_and_prepends_macos_defaults() {
         assert_eq!(
