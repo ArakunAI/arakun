@@ -1,0 +1,30 @@
+phone/src/demo.tsx
+  s_b010aac8e7034c::t_778ff54373b576 141
+phone/src/components/CloudGroup.test.tsx
+  s_b010aac8e7034c::t_7aaaf9820fa0a4 101,103-105,107-111,113-132
+  s_b010aac8e7034c::t_d2658aac897812 102,106,112
+phone/src/lib/cloud.ts
+  s_b010aac8e7034c::t_8f889e6b678faf 5-8,55-56,61-71,220
+phone/src/lib/cloud.test.ts
+  s_b010aac8e7034c::t_7aaaf9820fa0a4 2,27-41
+phone/src/components/CloudGroup.tsx
+  s_b010aac8e7034c::t_8f889e6b678faf 1-6,12,18,157,164,168
+phone/dist/assets/app.js
+  s_b010aac8e7034c::t_5fcabde0e57cd8 9-10,12-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cbff802bfb2d6d7efe97f2fe75e09dc7f334f188",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
