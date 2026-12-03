@@ -1,0 +1,52 @@
+cloud/ntfy/vitest.config.ts
+  s_67e73026cf4c52::t_e0aa473e130867 1-7
+cloud/ntfy/wrangler.toml
+  s_67e73026cf4c52::t_e0aa473e130867 1-74
+cloud/ntfy/src/life.ts
+  s_67e73026cf4c52::t_12d257de874d23 1-133
+cloud/ntfy/src/index.ts
+  s_67e73026cf4c52::t_12d257de874d23 1-46
+.github/workflows/ci.yml
+  s_67e73026cf4c52::t_e8066dbd56b124 479,530-539
+  s_67e73026cf4c52::t_7249a4d5248e73 540-541
+cloud/ntfy/README.md
+  s_67e73026cf4c52::t_e8066dbd56b124 1-43,45-52,57-89
+  s_67e73026cf4c52::t_4c0fdd5bef11f8 44,53-56
+cloud/README.md
+  s_67e73026cf4c52::t_d9ee0e90a98f9c 118-120
+AGENTS.md
+  s_67e73026cf4c52::t_d9ee0e90a98f9c 77
+cloud/ntfy/package.json
+  s_67e73026cf4c52::t_e0aa473e130867 1-22
+cloud/ntfy/server.yml
+  s_67e73026cf4c52::t_f6dacdb4364dc4 1-28
+cloud/ntfy/Dockerfile
+  s_67e73026cf4c52::t_12d257de874d23 8-9
+  s_67e73026cf4c52::t_f6dacdb4364dc4 1-7,10-13
+cloud/ntfy/test/life.test.ts
+  s_67e73026cf4c52::t_665f6a325c56a4 1-117
+cloud/ntfy/tsconfig.json
+  s_67e73026cf4c52::t_e0aa473e130867 1-17
+cloud/ntfy/.gitignore
+  s_67e73026cf4c52::t_e8066dbd56b124 1-4
+CONTRIBUTING.md
+  s_67e73026cf4c52::t_d9ee0e90a98f9c 190
+cloud/ntfy/package-lock.json
+  s_67e73026cf4c52::t_f753787f5665f8 1-3657
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfec2d97df095d4297cdc82b6199650d462e7dd0",
+  "prompts": {},
+  "sessions": {
+    "s_67e73026cf4c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f49a0255-04ac-4627-b94a-38db833abccf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
