@@ -826,6 +826,7 @@ fn fixture_request(asked: bool) -> cloud::CloudAccess {
         decided_at: None,
         retry_at: None,
         github: true,
+        terms: None,
     }
 }
 
@@ -1226,6 +1227,7 @@ mod tests {
             decided_at: None,
             retry_at,
             github: true,
+            terms: None,
         };
         assert_eq!(
             cooldown_left(&access("declined", Some(160)), 100),

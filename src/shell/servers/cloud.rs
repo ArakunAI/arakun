@@ -218,7 +218,14 @@ impl Shell {
         let call: Box<dyn FnOnce() -> Result<(), cloud::Error> + Send> = match ev {
             ServersEvent::CloudAsk(reason) => {
                 let reason = reason.clone();
-                Box::new(move || cloud::ask_cloud_access(&base, &token, &reason).map(|_| ()))
+                // The version of the terms the card linked to, as the service named it.
+                let terms = match &link.cloud.row.state {
+                    CloudState::Ask(access) => access.terms.clone(),
+                    _ => None,
+                };
+                Box::new(move || {
+                    cloud::ask_cloud_access(&base, &token, &reason, terms.as_deref()).map(|_| ())
+                })
             }
             ServersEvent::CloudMake => {
                 Box::new(move || cloud::make_cloud_machine(&base, &token).map(|_| ()))

@@ -334,6 +334,7 @@ fn fixture_access(asked: bool) -> CloudAccess {
         decided_at: None,
         retry_at: None,
         github: true,
+        terms: None,
     }
 }
 
@@ -1683,6 +1684,7 @@ mod tests {
             decided_at: None,
             retry_at,
             github,
+            terms: None,
         }
     }
 

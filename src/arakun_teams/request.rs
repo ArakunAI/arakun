@@ -87,6 +87,7 @@ mod tests {
                 decided_at: None,
                 retry_at,
                 github,
+                terms: None,
             }),
             busy: false,
             error: None,
