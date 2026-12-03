@@ -83,8 +83,9 @@ export async function summary(env: Env, now: number, awake: AwakeCount = () => a
   const top = rows.results.slice(0, TOP).map((r) => `${r.login !== null && GITHUB_LOGIN.test(r.login) ? `\`${r.login}\`` : `account ${r.account_id}`} ${hours(r.awake_ms)} h`);
   if (top.length) lines.push(`Most this month: ${top.join(", ")}.`);
   lines.push(alertsText(alerts));
-  await postToWebhook(webhook, "staff", lines);
-  await env.CONFIG.put(WATCH_KEY, JSON.stringify({ ...memory, summary: { month, ms: total } } satisfies Memory));
+  // The total is kept only once a summary with it went out, so a dropped one
+  // loses no hours from the next.
+  if (await postToWebhook(webhook, "staff", lines)) await env.CONFIG.put(WATCH_KEY, JSON.stringify({ ...memory, summary: { month, ms: total } } satisfies Memory));
 }
 
 export async function watch(env: Env, now: number, awake: AwakeCount = () => awakeMachines(env, now)): Promise<void> {

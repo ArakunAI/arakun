@@ -165,6 +165,7 @@ export interface GitHubEnv {
   GITHUB_API_URL?: string;
   GITHUB_REPOSITORY?: string;
   GITHUB_RUN_ID?: string;
+  GITHUB_RUN_ATTEMPT?: string;
   GITHUB_TOKEN?: string;
   GITHUB_WORKFLOW_REF?: string;
 }
@@ -177,6 +178,14 @@ export async function previousOutcome(env: GitHubEnv, f: typeof fetch = fetch): 
   const file = ref?.match(/\/\.github\/workflows\/([^@/]+)@/)?.[1];
   if (!api || !repo || !id || !token || !file) return undefined;
   try {
+    // A re-run replaces its attempt's outcome in the list, so the run before
+    // a re-run is the attempt before it, when one finished.
+    for (let attempt = Number(env.GITHUB_RUN_ATTEMPT ?? 1) - 1; attempt >= 1; attempt--) {
+      const res = await f(`${api}/repos/${repo}/actions/runs/${id}/attempts/${attempt}`, { headers: githubHeaders(token), signal: AbortSignal.timeout(REQUEST_MS) });
+      if (!res.ok) break;
+      const conclusion = ((await res.json()) as { conclusion?: string | null }).conclusion;
+      if (conclusion === "success" || conclusion === "failure") return conclusion;
+    }
     const res = await f(`${api}/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=20`, {
       headers: githubHeaders(token),
       signal: AbortSignal.timeout(REQUEST_MS),

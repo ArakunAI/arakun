@@ -89,6 +89,18 @@ describe("the daily summary", () => {
     expect(second).toContain("2026-11 ended at 33.5 awake hours (+3.5 after the last summary).");
   });
 
+  it("keeps the day before's total when Discord does not take the summary", async () => {
+    await account(1, "alice");
+    await used(1, "2026-11", 30);
+    await summary(hooked, Date.UTC(2026, 10, 30, 4, 17), awakeAt(0));
+    await used(1, "2026-11", 33.5);
+    webhook.outage = 503;
+    await summary(hooked, Date.UTC(2026, 11, 1, 4, 17), awakeAt(0));
+    webhook.outage = null;
+    await summary(hooked, Date.UTC(2026, 11, 2, 4, 17), awakeAt(0));
+    expect(posts()[2]).toContain("2026-11 ended at 33.5 awake hours (+3.5 after the last summary).");
+  });
+
   it("says one hour and one machine, not ones", async () => {
     await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ month_hours: 1, awake: 1 }));
     await summary(hooked, DEC, awakeAt(0));

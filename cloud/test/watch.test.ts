@@ -126,6 +126,12 @@ describe("the run before", () => {
     GITHUB_WORKFLOW_REF: "o/r/.github/workflows/cloud-health.yml@refs/heads/main",
   };
 
+  it("is the attempt before on a re-run, which replaces that attempt's outcome", async () => {
+    const { f, calls } = fakeFetch([Response.json({ id: 300, run_attempt: 2, conclusion: "cancelled" }), Response.json({ id: 300, run_attempt: 1, conclusion: "failure" })]);
+    expect(await previousOutcome({ ...ghEnv, GITHUB_RUN_ATTEMPT: "3" }, f)).toBe("failure");
+    expect(calls.map((c) => c.url)).toEqual(["https://api.github.test/repos/o/r/actions/runs/300/attempts/2", "https://api.github.test/repos/o/r/actions/runs/300/attempts/1"]);
+  });
+
   it("is the newest finished run of this workflow on main other than this one", async () => {
     const { f, calls } = fakeFetch([
       Response.json({
