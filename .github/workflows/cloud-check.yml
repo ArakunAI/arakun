@@ -12,8 +12,9 @@ name: Cloud machine check
 # cloud-health.yml. It also warns in the channel 30 and 14 days before the
 # check's session runs out, then each day from 7.
 #
-# While the operator has stopped every cloud machine (the stop switch), the
-# check is skipped and the run is green.
+# While the operator has stopped every cloud machine (the stop switch), or a
+# deploy runs (which checks after itself), the check is skipped and the run is
+# green. A deploy that starts during the check can still fail it once.
 #
 # The `cloud-watch` environment holds ARAKUN_CHECK_SESSION, the session of the
 # account kept for the check, and STAFF_WEBHOOK; a person sets both ("Watching
@@ -66,28 +67,20 @@ jobs:
         with:
           node-version: 24
 
-      # A stop the operator chose would fail the check at its wake; that is
-      # not news. A health route that does not answer runs the check anyway.
-      - name: Read the stop switch
-        id: switch
+      - name: Look for the session
+        id: session
         env:
           SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
         run: |
           if [ -z "$SESSION" ]; then
             echo "::notice::ARAKUN_CHECK_SESSION is not set in the cloud-watch environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          stopped=$(curl -fsS --max-time 20 https://app.arakun.dev/healthz | jq -r '.cloud_stopped' || echo unknown)
-          if [ "$stopped" = true ]; then
-            echo "::notice::Every cloud machine is stopped by the operator, so there is no check today."
-            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "set=false" >> "$GITHUB_OUTPUT"
           else
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "set=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Count the session's days
-        if: steps.switch.outputs.run == 'true'
+        if: steps.session.outputs.set == 'true'
         working-directory: cloud
         env:
           ARAKUN_CHECK_BASE: https://app.arakun.dev
@@ -95,8 +88,10 @@ jobs:
           STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
         run: node scripts/watch.mjs session
 
+      # The script skips the check while the stop switch is on or a deploy
+      # runs (scripts/watch.ts, skipReason).
       - name: Check a cloud machine
-        if: steps.switch.outputs.run == 'true'
+        if: steps.session.outputs.set == 'true'
         working-directory: cloud
         env:
           ARAKUN_CHECK_BASE: https://app.arakun.dev

@@ -4,7 +4,20 @@
 // warning before the check's session runs out.
 import { describe, expect, it } from "vitest";
 import { MAX_SESSION_DAYS } from "../src/auth";
-import { checkFailure, message, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, SESSION_DAYS_MAX } from "../scripts/watch.ts";
+import {
+  checkDetail,
+  checkFailure,
+  deployRunning,
+  message,
+  parseArgs,
+  post,
+  previousOutcome,
+  probeHealth,
+  renewText,
+  sessionDaysLeft,
+  skipReason,
+  SESSION_DAYS_MAX,
+} from "../scripts/watch.ts";
 
 const BASE = "https://app.example.test";
 const DAY = 86_400;
@@ -143,7 +156,8 @@ describe("the check's session", () => {
     expect(SESSION_DAYS_MAX).toBe(MAX_SESSION_DAYS);
   });
 
-  it("counts the days left from the current session's sign-in", async () => {
+  it("counts the UTC days left from the current session's sign-in", async () => {
+    // 1_800_000_000 is 08:00 UTC; the session ends at 07:00, ten days on.
     const created = now - 170 * DAY - 3600;
     const { f, calls } = fakeFetch([
       Response.json([
@@ -151,9 +165,18 @@ describe("the check's session", () => {
         { id: "b", created_at: created, current: true },
       ]),
     ]);
-    expect(await sessionDaysLeft(BASE, "tok", f, now)).toBe(9);
+    expect(await sessionDaysLeft(BASE, "tok", f, now)).toBe(10);
     expect(calls[0]!.url).toBe(`${BASE}/sessions`);
     expect(new Headers(calls[0]!.init?.headers).get("Authorization")).toBe("Bearer tok");
+  });
+
+  it("counts one day less each day, however late a daily run starts", async () => {
+    const created = now - 160 * DAY + 600;
+    const list = () => [Response.json([{ id: "b", created_at: created, current: true }])];
+    const days: number[] = [];
+    // A run on time, one 20 minutes late, then one on time again.
+    for (const [d, late] of [[0, 0], [1, 1200], [2, 0]] as const) days.push((await sessionDaysLeft(BASE, "tok", fakeFetch(list()).f, now + d * DAY + late))!);
+    expect(days).toEqual([20, 19, 18]);
   });
 
   it("is unknown when the Worker refuses it", async () => {
@@ -178,5 +201,45 @@ describe("posting", () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ content: "hello @everyone", allowed_mentions: { parse: [] }, flags: 4 });
     expect(await post("https://discord.test/hook", "x", f)).toBe(false);
     expect(await post("https://discord.test/hook", "x", f)).toBe(false);
+  });
+});
+
+describe("the command line", () => {
+  it("takes a command and the two flags, and refuses anything else", () => {
+    expect(parseArgs(["check", "--was", "github", "--context", "--was"])).toEqual({ command: "check", was: "github", context: "--was" });
+    expect(parseArgs(["health"])).toEqual({ command: "health" });
+    expect(parseArgs(["health", "--wass", "x"])).toEqual({ error: "no such flag: --wass" });
+    expect(parseArgs(["health", "--was", "maybe"])).toEqual({ error: "--was is success, failure or github, not maybe" });
+    expect(parseArgs(["check", "--was"])).toEqual({ error: "--was is success, failure or github, not " });
+    expect(parseArgs(["deploy"])).toEqual({ error: "no such command: deploy" });
+    expect(parseArgs([])).toEqual({ error: "no command" });
+  });
+
+  it("names what failed in a check from its output and exit code", () => {
+    expect(checkDetail("FAIL wake: refused\n\nthe check failed at: wake\n", 1)).toBe("wake: refused");
+    expect(checkDetail("the check failed at: sleep\n", 1)).toBe("sleep");
+    expect(checkDetail("Set ARAKUN_CHECK_BASE ...\n", 2)).toBe("the script ended with 2 before a step");
+    expect(checkDetail("the check passed\n", 0)).toBeUndefined();
+  });
+});
+
+describe("whether to check", () => {
+  const ghEnv = { GITHUB_API_URL: "https://api.github.test", GITHUB_REPOSITORY: "o/r", GITHUB_TOKEN: "ghs_token" };
+
+  it("skips while every cloud machine is stopped, and while a deploy runs", () => {
+    expect(skipReason({ ok: true, stopped: true }, false)).toContain("stopped by the operator");
+    expect(skipReason({ ok: true, stopped: false }, true)).toContain("a deploy is running");
+    expect(skipReason({ ok: true, stopped: false }, false)).toBeNull();
+    // A health route that fails is no reason to skip: the check says more.
+    expect(skipReason({ ok: false, why: "it answered 503" }, false)).toBeNull();
+  });
+
+  it("asks GitHub whether the deploy workflow has a run in progress", async () => {
+    const { f, calls } = fakeFetch([Response.json({ total_count: 1, workflow_runs: [{ id: 5 }] })]);
+    expect(await deployRunning(ghEnv, f)).toBe(true);
+    expect(calls[0]!.url).toBe("https://api.github.test/repos/o/r/actions/workflows/cloud-deploy.yml/runs?status=in_progress&per_page=1");
+    expect(await deployRunning(ghEnv, fakeFetch([Response.json({ total_count: 0, workflow_runs: [] })]).f)).toBe(false);
+    expect(await deployRunning(ghEnv, fakeFetch([new Response("no", { status: 500 })]).f)).toBe(false);
+    expect(await deployRunning({}, fakeFetch([]).f)).toBe(false);
   });
 });

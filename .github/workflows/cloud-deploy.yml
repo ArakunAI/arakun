@@ -411,6 +411,7 @@ jobs:
           node-version: 24
 
       # Each failure posts: a deploy is news on its own, whatever the run before.
+      # While the operator stops every cloud machine the script skips the check.
       - name: Check a cloud machine
         working-directory: cloud
         env:

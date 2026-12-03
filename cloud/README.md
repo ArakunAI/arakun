@@ -596,7 +596,8 @@ stops, restarts or rolls back anything: the operator reads and decides.
 
 - **After each deploy**, the `check` job of `cloud-deploy.yml` runs the machine check
   ("Checking a cloud machine") on `app.arakun.dev`. When it fails, the run is red and
-  the channel hears which step failed. Re-run that job alone to check again.
+  the channel hears which step failed. Re-run that job alone to check again. It skips
+  the check while the stop switch is on.
 - **Every 15 minutes**, `cloud-health.yml` calls `GET /healthz` (`src/health.ts`). It
   reads one row from the database and the stop switch from KV, and answers
   `200 {"ok": true, "database": true, "cloud_stopped": false}`, with `cloud_stopped`
@@ -604,14 +605,17 @@ stops, restarts or rolls back anything: the operator reads and decides.
   either does not answer (`cloud_stopped` is then null). Anyone may call it, so it
   says no more than that. A probe tries three times, 15 seconds apart, before it fails.
 - **Once a day**, `cloud-check.yml` runs the machine check, and skips it while the
-  stop switch is on.
+  stop switch is on or a deploy runs, which checks after itself. A deploy that starts
+  during the check can still fail it once.
 - **Once a day, at 04:17 UTC**, the Worker posts a summary of cloud time: the UTC
   month's awake hours so far, what was added since the day before, on how many
   accounts, how many cloud machines there are and how many are awake, and the three
   accounts that used most (by GitHub login, or account ID for one without).
 - **Every 15 minutes**, the Worker compares the month's total and the number of
   machines awake at once with the operator's numbers, and posts once when one passes
-  (the total once a month; the machines again once they are back under). The numbers
+  (the total once a month; the machines again once they are back under; either again
+  when the operator changes its number). A post Discord does not take goes again on
+  the next run. The numbers
   are the KV key `cloud_alerts`, either or both; without it the summary still posts
   and nothing alerts:
 
@@ -631,8 +635,10 @@ GitHub may start a scheduled run several minutes late.
 The deploy's check and the daily one share a concurrency group, so two checks never
 run at once with the one account. Because of that, the workflows run the check with
 `ARAKUN_CHECK_ALONE=1`, which removes an awake `Machine check` machine too: only a
-run that died can have left it. Everything the workflows run works by hand, and
-prints what it would post when `STAFF_WEBHOOK` is not set:
+run that died can have left it. So never run the check by hand with the workflows'
+session while one of their checks may run: each would remove the other's machine.
+Everything the workflows run works by hand, and prints what it would post when
+`STAFF_WEBHOOK` is not set:
 
 ```sh
 cd cloud

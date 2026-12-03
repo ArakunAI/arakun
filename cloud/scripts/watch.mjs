@@ -7,10 +7,11 @@
 //   ARAKUN_CHECK_BASE=... ARAKUN_CHECK_SESSION=... node scripts/watch.mjs check [--was ...] [--context "<what ran it>"]
 //   ARAKUN_CHECK_BASE=... ARAKUN_CHECK_SESSION=... node scripts/watch.mjs session
 //
-// - `health` calls the health route and exits 1 when it fails. On GitHub it
-//   writes `stopped=true|false` to the step's outputs.
+// - `health` calls the health route and exits 1 when it fails.
 // - `check` runs scripts/machine-check.mjs, printing what it prints, and
-//   exits with its code.
+//   exits with its code. It skips the check, and exits 0, while the operator
+//   stops every cloud machine, and with `--was github` (the daily run) while
+//   a deploy runs, which checks after itself.
 // - `session` says how many days the check's session has left. It never fails.
 //
 // With STAFF_WEBHOOK set, `health` and `check` post to that Discord webhook
@@ -21,18 +22,14 @@
 // failed run: the run's outcome is the memory the next run reads.
 
 import { spawn } from "node:child_process";
-import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkFailure, message, post, previousOutcome, probeHealth, renewText, sessionDaysLeft } from "./watch.ts";
+import { checkDetail, deployRunning, message, parseArgs, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, skipReason } from "./watch.ts";
 
-const [command, ...rest] = process.argv.slice(2);
-const flags = new Map();
-for (let i = 0; i < rest.length; i += 2) flags.set(rest[i], rest[i + 1] ?? "");
-
-const base = (process.env.ARAKUN_CHECK_BASE ?? "").replace(/\/$/, "");
-const session = process.env.ARAKUN_CHECK_SESSION ?? "";
-const webhook = process.env.STAFF_WEBHOOK ?? "";
 const env = process.env;
+const args = parseArgs(process.argv.slice(2));
+const base = (env.ARAKUN_CHECK_BASE ?? "").replace(/\/$/, "");
+const session = env.ARAKUN_CHECK_SESSION ?? "";
+const webhook = env.STAFF_WEBHOOK ?? "";
 const run = env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : undefined;
 
 function usage(why) {
@@ -40,15 +37,13 @@ function usage(why) {
   process.exit(2);
 }
 
-for (const name of flags.keys()) if (name !== "--was" && name !== "--context") usage(`no such flag: ${name}`);
+if ("error" in args) usage(args.error);
 if (!/^https?:\/\/[^/]+$/.test(base)) usage("Set ARAKUN_CHECK_BASE to the Worker's origin (https://<host>).");
-if ((command === "check" || command === "session") && !session) usage("Set ARAKUN_CHECK_SESSION to the check account's session.");
-const wasFlag = flags.get("--was");
-if (wasFlag !== undefined && !["success", "failure", "github"].includes(wasFlag)) usage(`--was is success, failure or github, not ${wasFlag}`);
+if ((args.command === "check" || args.command === "session") && !session) usage("Set ARAKUN_CHECK_SESSION to the check account's session.");
+const host = new URL(base).host;
 
 async function was() {
-  if (wasFlag === "github") return previousOutcome(env);
-  return wasFlag;
+  return args.was === "github" ? previousOutcome(env) : args.was;
 }
 
 async function say(text) {
@@ -61,16 +56,18 @@ async function say(text) {
   else console.log(`::warning::the staff webhook did not take the post: ${text}`);
 }
 
-const host = new URL(base || "http://unset").host;
-
-if (command === "health") {
+if (args.command === "health") {
   const [result, before] = await Promise.all([probeHealth(base), was()]);
   console.log(result.ok ? `${base}/healthz works${result.stopped ? "; every cloud machine is stopped" : ""}` : `${base}/healthz fails: ${result.why}`);
-  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `stopped=${result.ok && result.stopped}\n`);
   await say(message({ what: "health", host, outcome: result.ok ? "success" : "failure", was: before, detail: result.ok ? undefined : result.why, run }));
   process.exit(result.ok ? 0 : 1);
-} else if (command === "check") {
-  const before = await was();
+} else if (args.command === "check") {
+  const [health, deploying, before] = await Promise.all([probeHealth(base), args.was === "github" ? deployRunning(env) : false, was()]);
+  const skip = skipReason(health, deploying);
+  if (skip) {
+    console.log(`::notice::${skip}`);
+    process.exit(0);
+  }
   const script = fileURLToPath(new URL("./machine-check.mjs", import.meta.url));
   const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "pipe"], env });
   let output = "";
@@ -85,11 +82,9 @@ if (command === "health") {
   // A stop goes to the check, which removes its machine before it ends.
   for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
   const code = await new Promise((resolve) => child.on("close", (c) => resolve(c ?? 1)));
-  const failed = checkFailure(output);
-  const detail = failed ? `${failed.step}${failed.error ? `: ${failed.error}` : ""}` : code === 0 ? undefined : `the script ended with ${code} before a step`;
-  await say(message({ what: "check", host, outcome: code === 0 ? "success" : "failure", was: before, context: flags.get("--context"), detail, run }));
+  await say(message({ what: "check", host, outcome: code === 0 ? "success" : "failure", was: before, context: args.context, detail: checkDetail(output, code), run }));
   process.exit(code);
-} else if (command === "session") {
+} else {
   const days = await sessionDaysLeft(base, session);
   if (days === null) {
     console.log("the Worker did not say when the check's session runs out; the check itself will say if it no longer works");
@@ -97,6 +92,4 @@ if (command === "health") {
     console.log(`the check's session runs out in ${days} days`);
     await say(renewText(days));
   }
-} else {
-  usage(command ? `no such command: ${command}` : "no command");
 }

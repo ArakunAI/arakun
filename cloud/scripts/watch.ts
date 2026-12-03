@@ -44,6 +44,67 @@ export async function probeHealth(base: string, f: typeof fetch = fetch, retryMs
   return { ok: false, why };
 }
 
+export type Args = { command: "health" | "check" | "session"; was?: Outcome | "github"; context?: string } | { error: string };
+
+/// The command line of scripts/watch.mjs: a command, then `--was` and
+/// `--context`, each with a value.
+export function parseArgs(argv: string[]): Args {
+  const [command, ...rest] = argv;
+  if (!command) return { error: "no command" };
+  if (command !== "health" && command !== "check" && command !== "session") return { error: `no such command: ${command}` };
+  const out: { command: typeof command; was?: Outcome | "github"; context?: string } = { command };
+  for (let i = 0; i < rest.length; i += 2) {
+    const [name, value = ""] = [rest[i]!, rest[i + 1]];
+    if (name === "--was") {
+      if (value !== "success" && value !== "failure" && value !== "github") return { error: `--was is success, failure or github, not ${value}` };
+      out.was = value;
+    } else if (name === "--context") {
+      out.context = value;
+    } else {
+      return { error: `no such flag: ${name}` };
+    }
+  }
+  return out;
+}
+
+/// What a post names for a check that ended with `code`: the failed step and
+/// its error, or undefined for a pass.
+export function checkDetail(output: string, code: number): string | undefined {
+  const failed = checkFailure(output);
+  if (failed) return `${failed.step}${failed.error ? `: ${failed.error}` : ""}`;
+  return code === 0 ? undefined : `the script ended with ${code} before a step`;
+}
+
+/// Why a check should not run now, or null. While the operator stops every
+/// machine the wake is refused, which is no news. While a deploy runs, the
+/// Worker may change under the check, and the deploy checks after itself.
+export function skipReason(health: Health, deploying: boolean): string | null {
+  if (health.ok && health.stopped) return "every cloud machine is stopped by the operator, so there is no check";
+  if (deploying) return "a deploy is running and checks a cloud machine after itself, so there is no check now";
+  return null;
+}
+
+/// Whether cloud-deploy.yml has a run in progress; false when GitHub does
+/// not say.
+export async function deployRunning(env: GitHubEnv, f: typeof fetch = fetch): Promise<boolean> {
+  const { GITHUB_API_URL: api, GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token } = env;
+  if (!api || !repo || !token) return false;
+  try {
+    const res = await f(`${api}/repos/${repo}/actions/workflows/cloud-deploy.yml/runs?status=in_progress&per_page=1`, {
+      headers: githubHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_MS),
+    });
+    if (!res.ok) return false;
+    return (((await res.json()) as { total_count?: number }).total_count ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+function githubHeaders(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "arakun-cloud-watch" };
+}
+
 /// The step a failed check names on its last line, with the error its FAIL
 /// line gives; null for a check that did not fail (scripts/machine-check.mjs).
 export function checkFailure(output: string): { step: string; error: string } | null {
@@ -110,7 +171,7 @@ export async function previousOutcome(env: GitHubEnv, f: typeof fetch = fetch): 
   if (!api || !repo || !id || !token || !file) return undefined;
   try {
     const res = await f(`${api}/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=20`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "arakun-cloud-watch" },
+      headers: githubHeaders(token),
       signal: AbortSignal.timeout(REQUEST_MS),
     });
     if (!res.ok) return undefined;
@@ -131,7 +192,9 @@ export async function sessionDaysLeft(base: string, session: string, f: typeof f
     if (!res.ok) return null;
     const current = ((await res.json()) as { created_at: number; current: boolean }[]).find((s) => s.current);
     if (!current) return null;
-    return Math.floor((current.created_at + SESSION_DAYS_MAX * DAY - now) / DAY);
+    // UTC days, not 24-hour spans, so a run that starts late counts the
+    // same as one on time and each day's run counts one less.
+    return Math.floor((current.created_at + SESSION_DAYS_MAX * DAY) / DAY) - Math.floor(now / DAY);
   } catch {
     return null;
   }
