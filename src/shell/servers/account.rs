@@ -246,8 +246,14 @@ pub(in crate::shell) fn fixture_machines() -> Vec<cloud::Machine> {
         "server",
         true,
     ));
-    // The fixture's cloud environment (`servers::cloud`), on the list as a server.
+    // The fixture's cloud environments (`servers::cloud`), on the list as servers.
     list.push(machine("cloudcloudcloud2".into(), "Cloud", "server", false));
+    list.push(machine(
+        "cloudcloudcloud3".into(),
+        "Cloud 2",
+        "server",
+        true,
+    ));
     list
 }
 

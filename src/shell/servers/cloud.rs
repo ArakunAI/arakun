@@ -104,6 +104,16 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
     }
 }
 
+/// What the fixture answers to a new run limit: the environment asked about
+/// with the limit chosen, or the first one's when it is not shown.
+fn fixture_answer(shown: Option<cloud::CloudMachine>, minutes: Option<u32>) -> cloud::CloudMachine {
+    cloud::CloudMachine {
+        run_limit_minutes: Some(minutes),
+        run_limit_default: false,
+        ..shown.unwrap_or_else(|| fixture_machine(minutes, false))
+    }
+}
+
 /// Puts the environment the service answered in place of the one with its
 /// label, keeping the others and the hours: it has its new run limit.
 fn answered(state: &mut CloudState, answer: cloud::CloudMachine) {
@@ -294,10 +304,17 @@ impl Shell {
         link.cloud.row.busy = true;
         link.cloud.row.error = None;
         let asked = link.cloud.asked.clone();
+        // The fixture answers with the environment asked about, as the service does.
+        let shown = match &link.cloud.row.state {
+            CloudState::Ready { machines, .. } => {
+                machines.iter().find(|m| m.label == label).cloned()
+            }
+            _ => None,
+        };
         self.sync_servers_view(cx);
         cx.spawn_in(window, async move |this, cx| {
             let done = if crate::arakun_teams::fixture().is_some() {
-                Ok(fixture_machine(minutes, false))
+                Ok(fixture_answer(shown, minutes))
             } else {
                 cx.background_spawn(async move {
                     cloud::set_cloud_run_limit(&base, &token, &label, minutes)
@@ -401,6 +418,17 @@ mod tests {
             env("aaaaaaaaaaaaaaaa", true, true, None),
             env("abcdefghijklmnop", false, false, None),
         ])));
+    }
+
+    #[test]
+    fn the_fixture_answers_a_run_limit_for_the_environment_asked_about() {
+        let second = env("cloudcloudcloud3", true, true, None);
+        let answer = fixture_answer(Some(second.clone()), Some(60));
+        assert_eq!(answer.label, "cloudcloudcloud3");
+        assert_eq!(answer.run_limit_minutes, Some(Some(60)));
+        assert!(!answer.run_limit_default);
+        assert!(answer.running);
+        assert_eq!(fixture_answer(None, None).label, "cloudcloudcloud2");
     }
 
     #[test]
