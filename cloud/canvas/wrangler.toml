@@ -94,3 +94,10 @@ class_name = "CanvasDO"
 [[env.production.migrations]]
 tag = "v1"
 new_sqlite_classes = ["CanvasDO"]
+
+# Logs also go to PostHog Logs through the account's `posthog-logs` destination
+# (see ../wrangler.toml). Workers Logs was on here before, so Cloudflare keeps
+# its copy too.
+[env.production.observability.logs]
+enabled = true
+destinations = ["posthog-logs"]

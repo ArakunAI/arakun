@@ -8,8 +8,10 @@
 // workers.dev, the tests), every other host is the account host.
 //
 // The cron triggers of wrangler.toml run `scheduled`: once a day, it keeps
-// the Linear installs of quiet workspaces working.
+// the Linear installs of quiet workspaces working; every five minutes (in
+// production), it sends the account's Workers metrics to PostHog.
 
+import { sendWorkerMetrics } from "./cf_metrics";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { teamsFetch } from "./teams-router";
@@ -33,10 +35,14 @@ export default {
     if (env.ACCOUNT_HOST && url.hostname !== env.ACCOUNT_HOST.toLowerCase()) return error(404, "not found");
     return teamsFetch(request, env, ctx);
   },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(keepWorkspaces(env));
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (controller.cron === METRICS_CRON) ctx.waitUntil(sendWorkerMetrics(env, controller.scheduledTime));
+    else ctx.waitUntil(keepWorkspaces(env));
   },
 } satisfies ExportedHandler<Env>;
+
+/// The cron in wrangler.toml that sends metrics (cf_metrics.ts).
+export const METRICS_CRON = "*/5 * * * *";
 
 /// What /_transfer copies (transfer.ts): every Durable Object that can hold
 /// data, named as the code names them, and the shared artifacts.

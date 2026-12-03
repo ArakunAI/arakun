@@ -82,6 +82,8 @@ cloud/
                         wrapper that runs agents as their own user
   src/feedback.ts       feedback from the app as Linear customer requests: POST /feedback
   src/widgets.ts        the community widget index, reports and install counts: GET /widgets, POST /widgets/report, POST /widgets/installed; the operator's /admin/widgets routes
+  src/cf_metrics.ts     every five minutes, the account's Workers metrics from
+                        Cloudflare's analytics, sent to PostHog as OTLP
   src/notices.ts        notices: POST /notices/<id>/read, and what /me carries
   src/linear.ts         Linear delegation: the /linear gate (secrets, session and flag), the
                         install, the links, the routes, the delivery accept and the
@@ -488,6 +490,19 @@ admin secret cannot grant flags or make sessions in production.
 
    ```sh
    npx wrangler secret put LINEAR_API_KEY --env production
+   ```
+
+   Logs and metrics go to PostHog (project token and host in `wrangler.toml`).
+   Logs: every production Worker exports them to the account's `posthog-logs`
+   destination, which must exist before the deploy (Observability → Destinations →
+   Add destination: type Logs, endpoint `https://us.i.posthog.com/i/v1/logs`, header
+   `Authorization: Bearer <project token>`). Metrics: Cloudflare cannot export
+   Workers metrics, so `src/cf_metrics.ts` reads them from the GraphQL Analytics
+   API every five minutes. It needs a token with Account Analytics: Read; without
+   it, no metrics are sent:
+
+   ```sh
+   npx wrangler secret put CF_ANALYTICS_TOKEN --env production
    ```
 
 4. Deploy:
