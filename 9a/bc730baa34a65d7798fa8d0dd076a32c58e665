@@ -1,0 +1,21 @@
+docs/adr/0005-commands-change-settings-after-approval.md
+  s_609f3d5595e7cd::t_e78ce00e4505dd 1-44
+GLOSSARY.md
+  s_609f3d5595e7cd::t_30e48d40cca6e3 43-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9abc730baa34a65d7798fa8d0dd076a32c58e665",
+  "prompts": {},
+  "sessions": {
+    "s_609f3d5595e7cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7b85ae05-09ef-479e-8abc-2ccb5fb36196",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
