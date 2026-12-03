@@ -1,0 +1,102 @@
+CONTRIBUTING.md
+  s_13c679a1b66850::t_f2b095113a1d2e 190
+AGENTS.md
+  s_13c679a1b66850::t_f2b095113a1d2e 77
+core/src/phone/mod.rs
+  s_13c679a1b66850::t_f2b095113a1d2e 736-739,755,761-773,2433-2463
+cloud/test/router.test.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 18
+phone/src/routes/computers.tsx
+  s_13c679a1b66850::t_f2b095113a1d2e 111
+cloud/ntfy/test/life.test.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-161
+cloud/src/alerts.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-176
+cloud/ntfy/README.md
+  s_13c679a1b66850::t_f2b095113a1d2e 1-93
+cloud/src/teams-router.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 25,153,180-192
+  s_13c679a1b66850::t_023f5aa467581e 193
+cloud/ntfy/src/life.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-169
+cloud/ntfy/src/index.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-47
+cloud/ntfy/package.json
+  s_13c679a1b66850::t_f2b095113a1d2e 1-22
+cloud/README.md
+  s_13c679a1b66850::t_f2b095113a1d2e 88-89,123-125,483-491,514-526,1597-1638,2017
+cloud/test/auth.test.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 412
+cloud/admin/wrangler.toml
+  s_13c679a1b66850::t_f2b095113a1d2e 63-69
+cloud/ntfy/Dockerfile
+  s_13c679a1b66850::t_f2b095113a1d2e 1-13
+android/app/src/main/java/com/arakun/android/ui/MachinesScreen.kt
+  s_13c679a1b66850::t_f2b095113a1d2e 123
+cloud/src/env.d.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 66-73,108-118
+cloud/src/cloud_meter.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 104-109
+src/arakun_teams/mod.rs
+  s_13c679a1b66850::t_f2b095113a1d2e 210-213,258,287-291,760
+src/shell/phone.rs
+  s_13c679a1b66850::t_f2b095113a1d2e 338-340,356-379,939,947
+cloud/wrangler.toml
+  s_13c679a1b66850::t_f2b095113a1d2e 72-75,77,271,439-441,443-452,455-459,475-482
+cloud/ntfy/tsconfig.json
+  s_13c679a1b66850::t_f2b095113a1d2e 1-17
+ios/Arakun/Views/MachinesView.swift
+  s_13c679a1b66850::t_f2b095113a1d2e 101
+cloud/test/helpers.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 48-55,72-73,88-92
+src/shell.rs
+  s_13c679a1b66850::t_f2b095113a1d2e 572-574,1128
+cloud/src/cf_metrics.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-120
+docs/features.md
+  s_13c679a1b66850::t_f2b095113a1d2e 505-507
+cloud/ntfy/server.yml
+  s_13c679a1b66850::t_f2b095113a1d2e 1-28
+cloud/canvas/wrangler.toml
+  s_13c679a1b66850::t_f2b095113a1d2e 97-103
+cloud/artifacts/wrangler.toml
+  s_13c679a1b66850::t_f2b095113a1d2e 43-49
+cloud/src/ntfy.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-54
+cloud/src/index.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 11-13,15-16,29-31,43-51,55-56
+  s_13c679a1b66850::t_eaa02153c6f704 57
+cloud/ntfy/.gitignore
+  s_13c679a1b66850::t_f2b095113a1d2e 1-4
+.github/workflows/ci.yml
+  s_13c679a1b66850::t_f2b095113a1d2e 479,530-539
+  s_13c679a1b66850::t_99de7d971f9f37 540-541
+cloud/test/cf_metrics.test.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-89
+cloud/test/alerts.test.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-200
+cloud/ntfy/vitest.config.ts
+  s_13c679a1b66850::t_f2b095113a1d2e 1-7
+cloud/ntfy/wrangler.toml
+  s_13c679a1b66850::t_f2b095113a1d2e 1-79
+cloud/ntfy/package-lock.json
+  s_13c679a1b66850::t_bc3d86df463c1f 1-3657
+phone/dist/assets/app.js
+  s_13c679a1b66850::t_718eba1f5cc601 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9767e44b3fe403302845129d85d8307b6e48ea90",
+  "prompts": {},
+  "sessions": {
+    "s_13c679a1b66850": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bcf70abf-2631-4c20-8b47-5dbbfcbcb45f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
