@@ -276,7 +276,7 @@ impl Shell {
     /// would take its branch from the sessions working there, and git refuses
     /// a branch another worktree has. With no project of that repository
     /// here, the environment in front, whose agent then says so.
-    fn ask_on_pull(
+    pub(super) fn ask_on_pull(
         &mut self,
         on: github::pr::PullTarget,
         title: String,

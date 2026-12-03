@@ -44,6 +44,7 @@ pub use github::open_terminal_link;
 mod doop;
 mod headless;
 mod home;
+mod home_work;
 mod housekeep;
 mod hover;
 mod inbox;
@@ -60,6 +61,7 @@ mod linear_servers;
 mod linear_sync;
 mod menus;
 mod naming;
+mod needs_extras;
 mod new_dialog;
 mod next_step;
 mod notes;
@@ -519,6 +521,7 @@ pub struct Shell {
     subagents: subagents::Subagents,
     issues: panel_issue::Issues,
     pr_reads: panel_pr::PrReads,
+    home_work: home_work::HomeWork,
     /// The session on screen when its branch's pull request was last looked
     /// at, and whether it had one: a read that finds one counts as connecting
     /// it, a switch to a session that already has one does not.
@@ -1100,6 +1103,7 @@ impl Shell {
             subagents: Default::default(),
             issues: Default::default(),
             pr_reads: Default::default(),
+            home_work: Default::default(),
             branch_pr_seen: None,
             arcade: layout.arcade,
             pins,

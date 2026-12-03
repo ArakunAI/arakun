@@ -88,7 +88,9 @@ impl Shell {
             .map(|r| (r.session.shown_status(), r.session.updated))
             .collect();
         let groups = arrange(&keys);
-        if groups.is_empty() {
+        // Review requests and red default branches wait on the person too.
+        let mut extras = Some(self.needs_extras(cx)).filter(|e| !e.is_empty());
+        if groups.is_empty() && extras.is_none() {
             return None;
         }
         let open = self.active_session_id();
@@ -101,36 +103,57 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(2.));
+        let has_needs_you = groups.iter().any(|(g, _)| *g == Group::NeedsYou);
+        if !has_needs_you && let Some(extras) = extras.take() {
+            list = list.child(self.render_active_heading(Group::NeedsYou, extras.len()));
+            for (i, extra) in extras.into_iter().enumerate() {
+                list = list.child(self.render_needs_extra(i, extra, cx));
+            }
+        }
         for (group, ix) in groups {
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(crate::ui::sp(6.))
-                    .px(crate::ui::sp(8.))
-                    .pt(crate::ui::sp(6.))
-                    .pb(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if group == Group::NeedsYou {
-                        theme::needs_you()
-                    } else {
-                        theme::text_faint()
-                    })
-                    .child(group.title().to_uppercase())
-                    .child(ix.len().to_string()),
-            );
+            let extra_n = match (&extras, group) {
+                (Some(e), Group::NeedsYou) => e.len(),
+                _ => 0,
+            };
+            list = list.child(self.render_active_heading(group, ix.len() + extra_n));
             for i in ix {
                 let row = &rows[i];
                 let current = open_env == Some((row.project, row.env))
                     && open.as_ref() == Some(&row.session.id);
                 list = list.child(self.render_active_row(row, current, cx));
             }
+            if group == Group::NeedsYou
+                && let Some(extras) = extras.take()
+            {
+                for (i, extra) in extras.into_iter().enumerate() {
+                    list = list.child(self.render_needs_extra(i, extra, cx));
+                }
+            }
         }
         if self.pick_bar_under_active() {
             list = list.children(self.render_pick_bar(cx));
         }
         Some(list.into_any_element())
+    }
+
+    /// A group's title and how many it holds.
+    fn render_active_heading(&self, group: Group, n: usize) -> gpui::Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .px(crate::ui::sp(8.))
+            .pt(crate::ui::sp(6.))
+            .pb(crate::ui::sp(2.))
+            .text_size(px(ui::TEXT_XS))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if group == Group::NeedsYou {
+                theme::needs_you()
+            } else {
+                theme::text_faint()
+            })
+            .child(group.title().to_uppercase())
+            .child(n.to_string())
     }
 
     fn render_active_row(&self, row: &Row, current: bool, cx: &mut Context<Self>) -> AnyElement {

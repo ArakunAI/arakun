@@ -16248,6 +16248,46 @@
   "@session-next-open-pr": {
     "description": "Workspace panel › Session tab: next-step button when the branch has changes and no pull request; opens the pull request dialog."
   },
+  "needs-you-review-tip": "Review this pull request in a session",
+  "@needs-you-review-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a pull request whose review is asked of you."
+  },
+  "needs-you-red-branch": "Checks failed on {branch}",
+  "@needs-you-red-branch": {
+    "description": "Sidebar › Needs you: a row for a project whose default branch failed its checks. {branch} is the branch name."
+  },
+  "needs-you-red-branch-tip": "Open the failed run",
+  "@needs-you-red-branch-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a project whose default branch failed its checks."
+  },
+  "needs-you-review-failed": "Couldn’t open the pull request",
+  "@needs-you-review-failed": {
+    "description": "Notice title when reading a pull request to review failed."
+  },
+  "home-issues-title": "Assigned to you",
+  "@home-issues-title": {
+    "description": "Start screen: title of the list of Linear and GitHub issues assigned to you, shown in capitals."
+  },
+  "home-pulls-title": "Your open pull requests",
+  "@home-pulls-title": {
+    "description": "Start screen: title of the list of your open pull requests that no session works on, shown in capitals."
+  },
+  "home-issue-start-tip": "Start a session on this issue",
+  "@home-issue-start-tip": {
+    "description": "Start screen: tooltip of an assigned issue; a click starts a session on its own branch, linked to it."
+  },
+  "home-issue-start-failed": "Couldn’t start a session on the issue",
+  "@home-issue-start-failed": {
+    "description": "Notice title when starting a session from an assigned issue failed."
+  },
+  "needs-you-more-reviews": "{count, plural, one {# more review request} other {# more review requests}}",
+  "@needs-you-more-reviews": {
+    "description": "Sidebar › Needs you: a row that counts the review requests not listed one by one."
+  },
+  "needs-you-more-reviews-tip": "Open the GitHub tab",
+  "@needs-you-more-reviews-tip": {
+    "description": "Sidebar › Needs you: tooltip of the row that counts the other review requests."
+  },
   "session-pr-none": "No pull request yet.",
   "@session-pr-none": {
     "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."

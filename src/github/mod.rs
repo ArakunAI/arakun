@@ -384,9 +384,6 @@ pub struct Settings {
     /// everything. What is left out doesn't show, count or alert.
     #[serde(default)]
     pub focus: Vec<String>,
-    /// The GitHub tab was opened at least once: until then nothing polls gh.
-    #[serde(default)]
-    pub opened: bool,
     /// Conversations and their threads show the newest comment first.
     #[serde(default)]
     pub newest_first: bool,
@@ -490,13 +487,13 @@ pub fn gh_error(stderr: &[u8], status: impl std::fmt::Display) -> String {
     }
 }
 
-/// Whether to read GitHub in the background. Most people never open the
-/// GitHub tab, and starting gh every minute for them costs processes, battery
-/// and API quota for nothing; so the reads start once the tab was opened.
-/// Without gh, or signed out, the reads would only fail again: they wait
-/// until the tab is opened again, which reads once and resumes them on success.
-fn polls(opened: bool, problem: Option<&Problem>) -> bool {
-    opened && !matches!(problem, Some(Problem::NoGh | Problem::SignedOut))
+/// Whether to read GitHub in the background: review requests and assigned
+/// issues show in Needs you and on the start screen, not only in the GitHub
+/// tab. Without gh, or signed out, the reads would only fail again: they
+/// wait until something reads once more (the tab, a sign-in) and resume on
+/// success.
+fn polls(problem: Option<&Problem>) -> bool {
+    !matches!(problem, Some(Problem::NoGh | Problem::SignedOut))
 }
 
 /// What `gh` wrote on a failed call, as a problem.
@@ -1031,15 +1028,11 @@ impl GitHub {
 
     /// Whether the background reads run: the timer and the window coming back.
     fn polls(&self) -> bool {
-        polls(self.settings.opened, self.problem.as_ref())
+        polls(self.problem.as_ref())
     }
 
     /// The GitHub tab is in front: from now on the inbox is kept fresh.
     pub fn opened(&mut self, cx: &mut Context<Self>) {
-        if !self.settings.opened {
-            self.settings.opened = true;
-            store(&self.settings);
-        }
         self.refresh_if_stale(cx);
     }
 
@@ -1970,16 +1963,11 @@ mod tests {
     }
 
     #[test]
-    fn polls_only_after_the_tab_was_opened_and_gh_works() {
-        assert!(!polls(false, None));
-        assert!(polls(true, None));
-        assert!(!polls(true, Some(&Problem::NoGh)));
-        assert!(!polls(true, Some(&Problem::SignedOut)));
-        // A passing failure (the network) doesn't stop the reads.
-        assert!(polls(true, Some(&Problem::Other("timeout".into()))));
-        // Settings written before the flag existed read as never opened.
-        let old: Settings = serde_json::from_str(r#"{"watch": ["arakunhq"]}"#).unwrap();
-        assert!(!old.opened);
+    fn polls_while_gh_works() {
+        assert!(polls(None));
+        assert!(!polls(Some(&Problem::NoGh)));
+        assert!(!polls(Some(&Problem::SignedOut)));
+        assert!(polls(Some(&Problem::Other("timeout".into()))));
     }
 
     #[test]
