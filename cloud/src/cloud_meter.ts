@@ -101,7 +101,12 @@ export async function addAwake(env: Env, accountId: number, from: number, to: nu
 
 /// Why the operator stopped every cloud machine, or null while they may run.
 export async function stoppedAll(kv: KVNamespace): Promise<string | null> {
-  const text = await kv.get(STOP_ALL_KEY).catch(() => null);
+  return stopReason(await kv.get(STOP_ALL_KEY).catch(() => null));
+}
+
+/// The stop reason in the switch's KV text, "" for none given, or null while
+/// machines may run.
+export function stopReason(text: string | null): string | null {
   if (text === null || text === "" || text === "false") return null;
   return text === "true" ? "" : text;
 }
@@ -187,4 +192,10 @@ export async function addNotice(env: Env, accountId: number, text: string): Prom
   await env.DB.prepare("INSERT INTO notices (id, account_id, text, url, created_at, expires_at) VALUES (?, ?, ?, NULL, ?, ?)")
     .bind(hex(crypto.getRandomValues(new Uint8Array(16))), accountId, text, t, t + NOTICE_DAYS * 86_400)
     .run();
+}
+
+/// Like `stoppedAll`, but a failed KV read throws rather than counting as no
+/// stop: the admin panel must not show an unknown state as off.
+export async function readStoppedAll(kv: KVNamespace): Promise<string | null> {
+  return stopReason(await kv.get(STOP_ALL_KEY));
 }

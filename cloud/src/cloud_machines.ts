@@ -41,7 +41,7 @@ import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
 import { CLOUD_FLAG, githubRequired, hasGitHub } from "./access_requests";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
-import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, stoppedAll, type Limit } from "./cloud_meter";
+import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, readStoppedAll, type Limit } from "./cloud_meter";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -360,7 +360,7 @@ export async function stopEveryone(request: Request, env: Env, ctx: ExecutionCon
 /// GET /admin/cloud/stop: whether the switch for everyone is on, and why.
 /// `reason` is null when the operator gave none.
 export async function stopState(env: Env): Promise<Response> {
-  const reason = await stoppedAll(env.CONFIG);
+  const reason = await readStoppedAll(env.CONFIG);
   return Response.json({ stopped: reason !== null, reason: reason || null });
 }
 
