@@ -7,7 +7,7 @@
 // the one `linebreaks.rs` builds: one <span> per word, so a line starts at each word whose
 // top differs from the word before it. The fixtures list the word index of each line start.
 import { chromium } from "playwright";
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +32,9 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME || undefined,
   args: ["--allow-file-access-from-files"],
 });
+// one folder per run, so two runs never share the page file
+const work = mkdtempSync(resolve(tmpdir(), "lienzo-linebreaks-"));
+const file = resolve(work, "page.html");
 const tab = await browser.newPage({ viewport: { width: 800, height: 1200 } });
 const out = [
   `# text: ${TEXT}`,
@@ -42,7 +45,6 @@ for (const weight of WEIGHTS)
     for (const width of WIDTHS)
       for (const ls of SPACINGS) {
         // a file: page, so the file: font is same-origin
-        const file = resolve(tmpdir(), "lienzo-linebreaks.html");
         writeFileSync(file, page(weight, size, width, ls));
         await tab.goto(`file://${file}`);
         await tab.evaluate(() => document.fonts.ready);
@@ -55,5 +57,6 @@ for (const weight of WEIGHTS)
         out.push(`Geist|${weight}|${size}|${width}|${ls}|${starts.join(",")}`);
       }
 await browser.close();
+rmSync(work, { recursive: true });
 writeFileSync(resolve(here, "fixtures.txt"), out.join("\n") + "\n");
 console.log(`${out.length - 2} cases`);
