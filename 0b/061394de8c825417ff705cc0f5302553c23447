@@ -1,0 +1,30 @@
+cloud/test/deploy_image.test.ts
+  s_b010aac8e7034c::t_ef11c88b731c83 1-101
+cloud/package.json
+  s_b010aac8e7034c::t_d77b65fa0aac21 9
+cloud/scripts/deploy_image.ts
+  s_b010aac8e7034c::t_1755b902362f2d 2-12,14,18-42,45-49,52-61,63-66,68-75
+  s_b010aac8e7034c::t_2653682e8d4699 1,13,15-17,43-44,50-51,62,67,76
+cloud/wrangler.toml
+  s_b010aac8e7034c::t_20db58d3c70791 232-237,245,409
+cloud/scripts/deploy.mjs
+  s_b010aac8e7034c::t_775df8859536c7 1-134
+.gitignore
+  s_b010aac8e7034c::t_1ca0742726c078 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b061394de8c825417ff705cc0f5302553c23447",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
