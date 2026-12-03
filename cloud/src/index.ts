@@ -8,9 +8,11 @@
 // workers.dev, the tests), every other host is the account host.
 //
 // The cron triggers of wrangler.toml run `scheduled`: once a day, it keeps
-// the Linear installs of quiet workspaces working; every five minutes (in
-// production), it sends the account's Workers metrics to PostHog.
+// the Linear installs of quiet workspaces working and sends the cloud summary
+// (alerts.ts); every five minutes (in production), it sends the account's
+// Workers metrics to PostHog; every 15 minutes, it checks the cloud alerts.
 
+import { checkCloud, dailyCloud } from "./alerts";
 import { sendWorkerMetrics } from "./cf_metrics";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
@@ -24,6 +26,9 @@ export { CloudMachine } from "./cloud_machine";
 export { Events } from "./events";
 export { Relay } from "./relay/relay";
 
+/// The daily cron trigger in wrangler.toml; the other is every 15 minutes.
+export const DAILY = "17 4 * * *";
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -36,8 +41,14 @@ export default {
     return teamsFetch(request, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (controller.cron === METRICS_CRON) ctx.waitUntil(sendWorkerMetrics(env, controller.scheduledTime));
-    else ctx.waitUntil(keepWorkspaces(env));
+    if (controller.cron === METRICS_CRON) {
+      ctx.waitUntil(sendWorkerMetrics(env, controller.scheduledTime));
+    } else if (controller.cron === DAILY) {
+      ctx.waitUntil(keepWorkspaces(env));
+      ctx.waitUntil(dailyCloud(env, controller.scheduledTime));
+    } else {
+      ctx.waitUntil(checkCloud(env, controller.scheduledTime));
+    }
   },
 } satisfies ExportedHandler<Env>;
 

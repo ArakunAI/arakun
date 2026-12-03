@@ -467,7 +467,8 @@ admin secret cannot grant flags or make sessions in production.
    ```
 
    Optionally, a Discord webhook URL for the staff channel, which hears of each change
-   an operator makes (see the admin log). Without it, nothing is posted:
+   an operator makes (see the admin log) and the alerts about cloud machines (see
+   Alerts under Cloud machines). Without it, nothing is posted:
 
    ```sh
    npx wrangler secret put STAFF_WEBHOOK --env production
@@ -1322,6 +1323,42 @@ The switch for everyone is the KV key `cloud_stopped`, so it also works from
 wrangler when the Worker does not answer; a machine that missed the stop sleeps
 at its next check, within 5 minutes.
 
+### Alerts
+
+With `STAFF_WEBHOOK` set, the Worker's cron triggers post about cloud machines to
+the staff channel (`src/alerts.ts`). Nothing is stopped by them: an operator reads the
+post and decides.
+
+- **Every 15 minutes**, an alert when more cloud machines are awake at once than the
+  operator's number, and a post when they are back under it. Each machine's object
+  is asked whether it is awake; when one does not answer, that run leaves the alert
+  as it is.
+- **Every 15 minutes**, an alert the first time in a UTC month that the awake hours
+  of every account together pass the operator's number. Once per month.
+- **Once a day** (04:17 UTC), a summary: the month's awake hours, how many accounts
+  used them, how many machines exist and are awake, and the three accounts with the
+  most hours. An account is named by its GitHub login, or by its number when it
+  signed in by email.
+
+The numbers are the KV key `cloud_alerts`. Without it they are 100 hours a month and
+5 machines awake at once; 0 turns that alert off:
+
+```sh
+npx wrangler kv key put --binding CONFIG --env production --remote \
+  cloud_alerts '{"monthHours": 100, "awakeAtOnce": 5}'
+```
+
+An alert that is on is a KV key (`alert:awake_at_once`, `alert:month_hours:<month>`),
+so it is posted once and not every 15 minutes. The key is written only after Discord
+took the post, so one that failed is tried on the next run. The posts ping no one.
+
+Cloudflare's own bill is watched apart from this: in the dashboard, **Notifications**
+→ **Add** → **Usage Based Billing**, for Containers and Workers, to the staff email.
+
+`GET /healthz` reads the database and the `cloud_stopped` switch: `200 {"ok": true,
+"cloud_stopped": false}`, or `503 {"ok": false, "failed": ["database"]}` naming what
+did not answer (`database`, `config`). It never says why machines are stopped.
+
 ## Phone app betas
 
 The iOS app is tested through TestFlight and the Android app through a Play testing
@@ -1749,7 +1786,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `POST /push/v1/{apns,apns-sandbox,fcm}/<token>` with a Web Push request (`Content-Encoding: aes128gcm`, `Authorization: vapid t=..., k=...`, `TTL`, `Urgency`) | `201` once Apple or Google took it. `401` for a missing or bad VAPID token (wrong signature, audience or expiry), `404` for a token that is not one, `410` when Apple or Google say the token is gone, `413` for a body over 2800 bytes, `415` without `aes128gcm`, `429` after 30 a minute for one token or when the service is busy, `502` when it refuses or cannot be reached, `503` without its keys. |
 | `PUT /push/subscription` with a session of the iOS or Android app, `{endpoint, keys: {p256dh, auth}}` | Keeps the app's subscription for Teams notices: `204`. `endpoint` is this host's `/push/v1/<service>/<token>`; `p256dh` a P-256 key, uncompressed, and `auth` 16 bytes, both base64url. A second call from the session, or another session's call with the same token, replaces it. `400` for anything else, `401` without a session, `403` for a session that is not the app's. |
 | `DELETE /push/subscription` with the session | Forgets it: `204`, also when there was none. |
-| `GET /healthz` | `200 {"ok": true}` |
+| `GET /healthz` | `200 {"ok": true, "cloud_stopped": false}` while the database and KV answer (`cloud_stopped` is whether the operator stopped every cloud machine); `503 {"ok": false, "failed": [...]}` naming `database` or `config` otherwise. See Alerts under Cloud machines. |
 
 The admin endpoints answer `401` without the exact secret and `400` for a bad ID or
 flag. A flag name is a lower-case letter, then up to 31 of `a-z`, `0-9` and `_`.

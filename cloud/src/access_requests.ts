@@ -325,9 +325,10 @@ export function profileLines(login: string, signals: Signals, at: number): strin
   ];
 }
 
-/// Posts lines to a Discord webhook, with no mentions. Failures are logged by
-/// `name`, never with the URL, which is itself a secret.
-export async function postToWebhook(webhook: string, name: string, lines: string[]): Promise<void> {
+/// Posts lines to a Discord webhook, with no mentions, and says whether
+/// Discord took them. Failures are logged by `name`, never with the URL, which
+/// is itself a secret.
+export async function postToWebhook(webhook: string, name: string, lines: string[]): Promise<boolean> {
   try {
     const res = await fetch(webhook, {
       method: "POST",
@@ -339,8 +340,10 @@ export async function postToWebhook(webhook: string, name: string, lines: string
     });
     await discard(res);
     if (!res.ok) console.warn(`the ${name} webhook answered ${res.status}`);
+    return res.ok;
   } catch {
     console.warn(`the ${name} webhook could not be reached`);
+    return false;
   }
 }
 

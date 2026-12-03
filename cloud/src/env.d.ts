@@ -95,8 +95,8 @@ declare namespace Cloudflare {
     /// each new sign-up for a phone app beta is posted there. Unset = no post.
     BETA_REQUESTS_WEBHOOK?: string;
     /// A Discord webhook URL, from `wrangler secret put STAFF_WEBHOOK`: each
-    /// change an operator makes (each row of the admin log) is posted there.
-    /// Unset = no post.
+    /// change an operator makes (each row of the admin log) is posted there,
+    /// and the alerts about cloud machines (alerts.ts). Unset = no post.
     STAFF_WEBHOOK?: string;
     /// Counts the feedback each client IP sends (src/feedback.ts).
     FEEDBACK_LIMIT: RateLimit;

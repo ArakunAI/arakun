@@ -69,10 +69,12 @@ ARTIFACTS_ORIGIN = "http://localhost:8789"
 # GITHUB_APP_SLUG = ""
 
 # Once a day, the Worker refreshes the Linear tokens of quiet workspaces
-# (src/linear_keep.ts). Set again under [env.production]: an environment
-# inherits no triggers.
+# (src/linear_keep.ts) and posts the cloud summary; every 15 minutes it checks
+# the cloud alerts (src/alerts.ts). src/index.ts tells them apart by their
+# text. Set again under [env.production]: an environment inherits no
+# triggers.
 [triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/15 * * * *"]
 
 # Sign-in calls GitHub and writes to D1, so each client IP gets a few a minute.
 # Rate limits with the same namespace_id in one account share their counters,
@@ -432,8 +434,9 @@ run_worker_first = true
 
 # Also every five minutes: the account's Workers metrics go to PostHog
 # (src/cf_metrics.ts). Only here, so the test Worker does not send them twice.
+# Every 15 minutes: the cloud alerts, as on the test Worker.
 [env.production.triggers]
-crons = ["17 4 * * *", "*/5 * * * *"]
+crons = ["17 4 * * *", "*/5 * * * *", "*/15 * * * *"]
 
 # Logs go to PostHog Logs through the account's `posthog-logs` destination
 # (Observability > Destinations in the dashboard, OTLP to
