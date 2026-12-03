@@ -841,6 +841,15 @@ fn resume_prompt(note: Option<&str>) -> String {
     }
 }
 
+/// Whether the call runs `arakun restart`, the command that cut it off.
+fn runs_restart(tool: &ToolCall) -> bool {
+    let command = tool.raw_input.as_ref().and_then(|v| v["command"].as_str());
+    let words: Vec<&str> = command.unwrap_or(&tool.title).split_whitespace().collect();
+    words.windows(2).any(|w| {
+        w[0].trim_start_matches(['`', '(']).ends_with("arakun") && w[1].starts_with("restart")
+    })
+}
+
 /// A tool call in [`Thread::cut_off`]: its title, and the command it ran
 /// when the title does not already show it, on one line.
 fn cut_off_line(tool: &ToolCall) -> String {
@@ -1699,7 +1708,8 @@ impl Thread {
 
     /// The tool calls a restart would cut off now, one line each: those still
     /// running and those whose background task runs on. A subagent's own
-    /// calls go with the subagent's.
+    /// calls go with the subagent's, and the `arakun restart` that asked for
+    /// it is left out: told to run it again, the agent would restart again.
     pub fn cut_off(&self) -> Vec<String> {
         self.entries
             .iter()
@@ -1711,6 +1721,7 @@ impl Thread {
                 matches!(tool.status, ToolStatus::Pending | ToolStatus::InProgress)
                     || self.tasks.is_background_call(&tool.id)
             })
+            .filter(|tool| !runs_restart(tool))
             .map(cut_off_line)
             .collect()
     }
@@ -6416,6 +6427,38 @@ mod tests {
         assert!(t.restart_note.is_none());
         assert!(Thread::read_restored(&dir.join("missing.json")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_restart_that_asked_is_not_named_as_stopped() {
+        let call = |title: &str, command: Option<&str>| {
+            let mut tool = match write("1", Path::new("/p/a"), None, "") {
+                Entry::Tool(t) => t,
+                _ => unreachable!(),
+            };
+            tool.title = title.into();
+            tool.raw_input = command.map(|c| json!({ "command": c }));
+            tool
+        };
+        assert!(runs_restart(&call("Restart", Some("arakun restart"))));
+        assert!(runs_restart(&call(
+            "x",
+            Some("./target/debug/arakun restart --now")
+        )));
+        assert!(runs_restart(&call(
+            "x",
+            Some("cargo build && ~/bin/arakun restart")
+        )));
+        assert!(runs_restart(&call("`arakun restart`", None)));
+        assert!(!runs_restart(&call("x", Some("arakun ls"))));
+        assert!(!runs_restart(&call("x", Some("systemctl restart nginx"))));
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let mut asked = call("Restart Arakun", Some("arakun restart"));
+        asked.status = ToolStatus::InProgress;
+        let mut build = call("Build", Some("cargo build"));
+        build.status = ToolStatus::InProgress;
+        t.entries = vec![Arc::new(Entry::Tool(asked)), Arc::new(Entry::Tool(build))];
+        assert_eq!(t.cut_off(), q(&["Build: cargo build"]));
     }
 
     #[test]
