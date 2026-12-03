@@ -1,0 +1,23 @@
+docs/server.md
+  s_13c679a1b66850::t_600cd77544d5c0 20-23
+cloud/README.md
+  s_13c679a1b66850::t_9867c6455e01a1 1351-1353,1369-1372
+  s_13c679a1b66850::t_600cd77544d5c0 81-85,398-403,503,548-549,553-556,1278-1282,1287-1288,1325-1350,1354-1368,1373-1401,1463-1469
+  s_13c679a1b66850::t_d45f9ecac3f025 1470
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "500e739567821240e73b6070506db0089b022289",
+  "prompts": {},
+  "sessions": {
+    "s_13c679a1b66850": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bcf70abf-2631-4c20-8b47-5dbbfcbcb45f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
