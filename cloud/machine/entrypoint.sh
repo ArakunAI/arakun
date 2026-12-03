@@ -15,6 +15,10 @@
 #   ARAKUN_CLOUD_VERTEX          empty when the owner gave none
 #   ARAKUN_CLOUD_SIGNIN_KEY      opens the plan sign-ins sealed before the
 #                                snapshot, on a start from one
+#   ARAKUN_CLOUD_SERVER_VERSION  what machine/update brings the disk to,
+#   ARAKUN_CLOUD_CLAUDE_ACP      when the Worker names them, within
+#   ARAKUN_CLOUD_CODEX_ACP       ARAKUN_CLOUD_UPDATE_SECONDS
+#   ARAKUN_CLOUD_UPDATE_SECONDS
 #
 # It writes the sign-in where the server reads it (account.json), the relay key
 # into phone.json on the first start, and starts `arakun-server serve` as
@@ -87,8 +91,24 @@ else
 fi
 update-ca-certificates --fresh >/dev/null 2>&1
 
+# The server and the adapters, on this disk, at the versions the Worker
+# names. Only those go to the update: no session, key or credential, so none
+# can land in a file it writes. Past the time limit, or when a part fails, the
+# server starts with what the disk has, and the status says so.
+seconds=${ARAKUN_CLOUD_UPDATE_SECONDS:-}
+matches "$seconds" '[1-9][0-9]{0,3}' || seconds=120
+if ! env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
+  ARAKUN_CLOUD_SERVER_VERSION="${ARAKUN_CLOUD_SERVER_VERSION:-}" \
+  ARAKUN_CLOUD_CLAUDE_ACP="${ARAKUN_CLOUD_CLAUDE_ACP:-}" \
+  ARAKUN_CLOUD_CODEX_ACP="${ARAKUN_CLOUD_CODEX_ACP:-}" \
+  timeout -k 5 "$seconds" /opt/arakun/bin/update; then
+  echo "cloud machine: the update stopped after ${seconds}s; starting what the disk has" >&2
+fi
+[ -x /usr/local/bin/arakun-server ] || fail "no arakun-server on the disk, and the update could not install one"
+
 base=$ARAKUN_CLOUD_BASE
 name=$ARAKUN_CLOUD_NAME
+unset ARAKUN_CLOUD_SERVER_VERSION ARAKUN_CLOUD_CLAUDE_ACP ARAKUN_CLOUD_CODEX_ACP ARAKUN_CLOUD_UPDATE_SECONDS
 unset ARAKUN_CLOUD_MODEL ARAKUN_CLOUD_VERTEX ARAKUN_CLOUD_SIGNIN_KEY
 unset ARAKUN_CLOUD_SESSION ARAKUN_CLOUD_SESSION_ID ARAKUN_CLOUD_IDENTITY ARAKUN_CLOUD_IDENTITY_PUBLIC
 

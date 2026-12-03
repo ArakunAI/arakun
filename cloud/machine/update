@@ -1,0 +1,257 @@
+#!/bin/sh
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+# Brings `arakun-server` and the agents' ACP adapters on this machine's own
+# disk to the versions the Worker names, as root, before the server starts.
+# entrypoint.sh runs it on every start, under a time limit, with only these:
+#
+#   ARAKUN_CLOUD_SERVER_VERSION  a release, such as v1.2.3
+#   ARAKUN_CLOUD_CLAUDE_ACP      the npm packages of the adapters that release
+#   ARAKUN_CLOUD_CODEX_ACP       pins, such as @agentclientprotocol/codex-acp@2.6.0
+#
+# They live on the disk and not in the image because a snapshot restores only
+# on the image it was taken from: an image built for each release would start
+# every machine from an empty disk after each one (docs/adr/0005-a-cloud-machines-image-does-not-follow-releases.md).
+#
+# What it changes is only what differs from the disk, so most starts download
+# nothing. Each part is downloaded next to the one in use and switched to in one
+# rename once it is checked; a part that fails keeps the one the disk has, and
+# the reason goes to the status file (UPDATE_STATUS in cloud_machine.ts), which
+# the machine's object reads for the owner and the operator.
+#
+# Everything under /var/opt/arakun is root's and nobody else may write there:
+# `agent` and `arakun` can run the server and the adapters but never replace
+# them, on this start or the next.
+set -u
+umask 022
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+root=/var/opt/arakun
+status=$root/update.json
+keys=/opt/arakun/release-keys
+repo=ArakunHQ/arakun
+
+if [ "$(id -u)" != 0 ]; then
+  echo "update: only root updates the machine" >&2
+  exit 77
+fi
+
+matches() {
+  printf '%s\n' "$1" | grep -Eqx "$2"
+}
+
+# The parts update at once, each in its own process, and note a failure in a
+# file of its own here. Only our own words and checked versions go in: the
+# status ends up in a list an operator reads.
+notes=$(mktemp -d) || exit 1
+trap 'rm -rf "$notes"' EXIT
+failed() {
+  printf '%s\n' "$*" >>"$notes/$part"
+  echo "cloud machine update: $*" >&2
+}
+
+# The version folder a part runs from, or nothing.
+current() {
+  readlink "$root/$1/current" 2>/dev/null || true
+}
+
+# An adapter's folder name back to its package: @scope+name@1.2.3 is stored
+# as scope+name@1.2.3, so no folder name has a slash.
+package_of() {
+  if [ -n "$1" ]; then printf '@%s' "$1" | tr + /; fi
+}
+
+json() {
+  if [ -z "$1" ]; then
+    printf null
+  else
+    printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"]/\\&/g')"
+  fi
+}
+
+write_status() {
+  {
+    printf '{"server":%s,' "$(json "$(current server)")"
+    printf '"claude_acp":%s,' "$(json "$(package_of "$(current claude)")")"
+    printf '"codex_acp":%s,' "$(json "$(package_of "$(current codex)")")"
+    printf '"error":%s}\n' "$(json "$1")"
+  } >"$status.new" && mv -f "$status.new" "$status"
+}
+
+# Points a part at its version $2 in one rename, then removes the others and
+# whatever an update cut short left behind.
+switch() {
+  ln -sfn "$2" "$root/$1/.current" && mv -fT "$root/$1/.current" "$root/$1/current" || return 1
+  for old in "$root/$1"/* "$root/$1"/.new.*; do
+    case ${old##*/} in
+      current | "$2") ;;
+      *) rm -rf "$old" ;;
+    esac
+  done
+}
+
+fetch() {
+  curl -fsSL --proto '=https' --retry 2 --max-time 120 -o "$2" "$1"
+}
+
+# Runs a program just downloaded as `nobody`, with no capabilities and an
+# empty environment, to see that it starts before anything uses it.
+as_nobody() {
+  setpriv --reuid=nobody --regid=nogroup --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs -- \
+    env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp "$@"
+}
+
+# Whether SHA256SUMS ($1) is signed by one of the release keys, by its
+# minisign signature ($2), with work files in $3. A minisign key is base64 of
+# "Ed", an 8-byte key ID and the 32-byte Ed25519 public key. The signature's
+# second line is base64 of "ED" (the file's BLAKE2b-512 hash was signed), the
+# key ID and the 64-byte signature. OpenSSL takes the key as an Ed25519
+# SubjectPublicKeyInfo: the fixed 12-byte DER header of that type, then the key.
+signed() {
+  sed -n 2p "$2" | base64 -d >"$3/sig" 2>/dev/null || return 1
+  [ "$(wc -c <"$3/sig")" -eq 74 ] && [ "$(head -c 2 "$3/sig")" = ED ] || return 1
+  tail -c 64 "$3/sig" >"$3/sig.ed25519"
+  openssl dgst -blake2b512 -binary "$1" >"$3/hash" || return 1
+  sig_id=$(dd if="$3/sig" bs=1 skip=2 count=8 2>/dev/null | od -An -tx1)
+  for key in $(grep -E '^RW' "$keys"); do
+    printf '%s' "$key" | base64 -d >"$3/key" 2>/dev/null || continue
+    [ "$(wc -c <"$3/key")" -eq 42 ] || continue
+    [ "$(dd if="$3/key" bs=1 skip=2 count=8 2>/dev/null | od -An -tx1)" = "$sig_id" ] || continue
+    { printf '\060\052\060\005\006\003\053\145\160\003\041\000' && tail -c 32 "$3/key"; } >"$3/key.der"
+    if openssl pkeyutl -verify -pubin -keyform DER -inkey "$3/key.der" -rawin -in "$3/hash" -sigfile "$3/sig.ed25519" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The server at release $1, from GitHub, checked as tools/install-release.sh
+# checks a release: SHA256SUMS signed with Arakun's release key, then the
+# archive's checksum in it.
+update_server() {
+  part=server want=$1
+  [ -n "$want" ] || return 0
+  if ! matches "$want" 'v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}'; then
+    failed "the server version named is not a release"
+    return
+  fi
+  if [ "$(current server)" = "$want" ] && [ -x "$root/server/$want/arakun-server" ]; then
+    return 0
+  fi
+  case $(uname -m) in
+    x86_64) platform=linux-x86_64 ;;
+    aarch64) platform=linux-arm64 ;;
+    *)
+      failed "no arakun-server build for $(uname -m)"
+      return
+      ;;
+  esac
+  name=arakun-server-$want-$platform
+  base=https://github.com/$repo/releases/download/$want
+  tmp=$(mktemp -d "$root/server/.new.XXXXXX") || {
+    failed "no room for arakun-server $want"
+    return
+  }
+  if ! fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || ! fetch "$base/SHA256SUMS.minisig" "$tmp/SHA256SUMS.minisig"; then
+    failed "could not download the checksums of arakun-server $want"
+  elif ! signed "$tmp/SHA256SUMS" "$tmp/SHA256SUMS.minisig" "$tmp"; then
+    failed "the checksums of arakun-server $want are not signed with Arakun's release key"
+  elif ! sum=$(awk -v f="$name.tar.gz" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS") || [ -z "$sum" ]; then
+    failed "release $want has no arakun-server for $platform"
+  elif ! fetch "$base/$name.tar.gz" "$tmp/server.tar.gz"; then
+    failed "could not download arakun-server $want"
+  elif [ "$(sha256sum "$tmp/server.tar.gz" | cut -d' ' -f1)" != "$sum" ]; then
+    failed "arakun-server $want does not match its checksum"
+  elif ! mkdir -m 755 "$tmp/x" || ! tar -C "$tmp/x" --no-same-owner --no-same-permissions -xzf "$tmp/server.tar.gz" "$name/arakun-server" ||
+    [ ! -f "$tmp/x/$name/arakun-server" ] || [ -L "$tmp/x/$name/arakun-server" ]; then
+    failed "the archive of arakun-server $want has no server in it"
+  else
+    bin=$tmp/x/$name/arakun-server
+    chown root:root "$bin" && chmod 755 "$tmp" "$tmp/x" "$tmp/x/$name" "$bin"
+    if ! as_nobody "$bin" --version >/dev/null 2>&1; then
+      failed "arakun-server $want does not run here"
+    elif ! rm -rf "${root:?}/server/$want" || ! mkdir -m 755 "$root/server/$want" ||
+      ! mv "$bin" "$root/server/$want/arakun-server" || ! switch server "$want"; then
+      failed "could not put arakun-server $want in place"
+    fi
+  fi
+  rm -rf "$tmp"
+}
+
+# An adapter ($1: claude or codex) at the npm package $2, with the CLI it
+# brings. npm checks each package against the registry's checksum and
+# `npm audit signatures` against the registry's signatures. No install script
+# runs: nothing of a package runs as root.
+update_adapter() {
+  part=$1 package=$2
+  [ -n "$package" ] || return 0
+  if ! matches "$package" '@[a-z0-9-]{1,64}/[a-z0-9._-]{1,64}@[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}'; then
+    failed "the $part adapter named is not a package at a version"
+    return
+  fi
+  dir=$(printf '%s' "${package#@}" | tr / +)
+  if [ "$(current "$part")" = "$dir" ]; then
+    return 0
+  fi
+  tmp=$(mktemp -d "$root/$part/.new.XXXXXX") || {
+    failed "no room for $package"
+    return
+  }
+  chmod 755 "$tmp"
+  in_tmp() {
+    HOME=$tmp/.home npm --prefix "$tmp/pkg" --cache "$tmp/.npm" --no-update-notifier --no-fund --loglevel=error "$@" >/dev/null 2>&1
+  }
+  if ! mkdir -p "$tmp/pkg" "$tmp/.home" || ! in_tmp install --ignore-scripts --include=optional --no-audit "$package"; then
+    failed "could not install $package"
+  elif ! in_tmp audit signatures; then
+    failed "the registry's signatures of $package do not check"
+  elif ! adapter_ready "$part" "$tmp/pkg"; then
+    failed "$package does not run here"
+  elif ! chown -R root:root "$tmp/pkg" || ! chmod -R go-w "$tmp/pkg" || ! rm -rf "${root:?}/$part/$dir" ||
+    ! mv "$tmp/pkg" "$root/$part/$dir" || ! switch "$part" "$dir"; then
+    failed "could not put $package in place"
+  fi
+  rm -rf "$tmp"
+}
+
+# Whether the adapter in $2 has its programs, and its CLI starts. Claude Code
+# comes as one binary per libc (glibc, musl) in the SDK's optional packages:
+# `claude` links to the one that runs here, as as-agent expects.
+adapter_ready() {
+  case $1 in
+    claude)
+      [ -x "$2/node_modules/.bin/claude-agent-acp" ] || return 1
+      for bin in "$2"/node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude; do
+        if [ -f "$bin" ] && as_nobody "$bin" --version >/dev/null 2>&1; then
+          ln -s "${bin#"$2"/}" "$2/claude"
+          return 0
+        fi
+      done
+      return 1
+      ;;
+    codex)
+      [ -x "$2/node_modules/.bin/codex-acp" ] && as_nobody "$2/node_modules/.bin/codex" --version >/dev/null 2>&1
+      ;;
+  esac
+}
+
+for d in "$root" "$root/server" "$root/claude" "$root/codex"; do
+  install -d -o root -g root -m 755 "$d" && chown root:root "$d" && chmod 755 "$d" || {
+    echo "update: cannot make $d" >&2
+    exit 1
+  }
+done
+
+# Said now, in case the time limit stops this before the end. Then every
+# download and npm goes with it: `timeout` made a process group of its own
+# for this, and npm outlives a TERM.
+write_status "the update did not finish in time"
+trap 'kill -KILL 0' TERM INT
+update_server "${ARAKUN_CLOUD_SERVER_VERSION:-}" &
+update_adapter claude "${ARAKUN_CLOUD_CLAUDE_ACP:-}" &
+update_adapter codex "${ARAKUN_CLOUD_CODEX_ACP:-}" &
+wait
+errors=$(cat "$notes"/server "$notes"/claude "$notes"/codex 2>/dev/null | paste -sd ';' - | sed 's/;/; /g')
+if [ -n "$errors" ]; then
+  errors="$errors; started what the disk has"
+fi
+write_status "$errors"
