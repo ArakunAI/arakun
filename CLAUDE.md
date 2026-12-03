@@ -6,13 +6,6 @@
   `ship-pr` (checks, draft, wait, ready), `stack-pr` (stacked pull requests),
   `triage-ci` (a red check), `release-notes` (a version bump), `ui-change` and
   `ui-copy` (the interface and its words), `bench`, `arakun-artifacts`, `arakun-brand`.
-- **Superpowers** (`obra/superpowers`, pinned in `.claude/settings.json`) adds the
-  engineering skills as `superpowers:<name>` (brainstorming, plans, TDD, debugging,
-  code review); its `using-superpowers` skill says when to use each. Accept the
-  plugin when Claude Code offers it, and update it by bumping the `ref` in a pull
-  request. Where a Superpowers skill and a skill in `.claude/skills` do the same job,
-  use ours: `ship-pr`, not `finishing-a-development-branch`, which would merge
-  locally. Stay in your environment's checkout rather than adding worktrees.
 - **On the web**, `.claude/settings.json` runs `tools/setup-dev.sh` when the session
   starts; its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
 - **A hook** blocks the commands AGENTS.md bans for the shared checkout (bare
