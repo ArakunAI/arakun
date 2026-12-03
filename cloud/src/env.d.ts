@@ -63,6 +63,14 @@ declare namespace Cloudflare {
     /// GITHUB_APP_PRIVATE_KEY`. Without all three, machines reach github.com
     /// with no credentials.
     GITHUB_APP_ID?: string;
+    /// Workers metrics in PostHog (cf_metrics.ts): a Cloudflare API token with
+    /// Account Analytics: Read (`wrangler secret put CF_ANALYTICS_TOKEN`), the
+    /// account it reads, and the PostHog project token and host it posts to.
+    /// Without the first three, the metrics cron does nothing.
+    CF_ANALYTICS_TOKEN?: string;
+    CF_ACCOUNT_ID?: string;
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
     GITHUB_APP_SLUG?: string;
     GITHUB_APP_PRIVATE_KEY?: string;
     /// One object per channel: its messages and live sockets.

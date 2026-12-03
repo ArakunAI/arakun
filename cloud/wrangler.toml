@@ -430,10 +430,26 @@ directory = "../phone/dist"
 binding = "ASSETS"
 run_worker_first = true
 
+# Also every five minutes: the account's Workers metrics go to PostHog
+# (src/cf_metrics.ts). Only here, so the test Worker does not send them twice.
 [env.production.triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/5 * * * *"]
+
+# Logs go to PostHog Logs through the account's `posthog-logs` destination
+# (Observability > Destinations in the dashboard, OTLP to
+# https://us.i.posthog.com/i/v1/logs). Not kept in Cloudflare as well, which
+# would be billed.
+[env.production.observability.logs]
+enabled = true
+destinations = ["posthog-logs"]
+persist = false
 
 [env.production.vars]
+# Workers metrics in PostHog (src/cf_metrics.ts); the Cloudflare token is
+# `wrangler secret put CF_ANALYTICS_TOKEN`. The PostHog project token is public.
+CF_ACCOUNT_ID = "ccb9d669cdd3197f708762cd21c4acfa"
+POSTHOG_TOKEN = "phc_kXKrLfaWumKa3mfXcFVBCRpyKa6DZiUv7hCkQW2epLQZ"
+POSTHOG_HOST = "https://us.i.posthog.com"
 GITHUB_CLIENT_ID = "Ov23lipgmMeATCa5aTr3"
 BASE_DOMAIN = "arakun.dev"
 # The route takes every host under arakun.dev; only this one is the account's.
