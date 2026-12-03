@@ -13,13 +13,17 @@
 // `{"monthHours": 100, "awakeAtOnce": 5}`; a missing or bad one is the default
 // below. 0 turns that alert off.
 //
+// A notice shows on a lock screen and stays on the phone, so it carries totals
+// only, never an account: the detail is behind the link to the admin panel,
+// which needs a sign-in.
+//
 // An alert that is still on is a KV key, so it is sent once, not every run.
 // The key is written only after ntfy took the notice: a failed one is tried
 // again on the next run.
 
 import { monthOf } from "./cloud_meter";
 import { ntfyConfigured, publish, type Notice } from "./ntfy";
-import { GITHUB_LOGIN, type Env } from "./util";
+import type { Env } from "./util";
 
 export const ALERTS_KEY = "cloud_alerts";
 const AWAKE_KEY = "alert:awake_at_once";
@@ -37,8 +41,8 @@ export interface AlertNumbers {
 export const DEFAULT_NUMBERS: AlertNumbers = { monthHours: 100, awakeAtOnce: 5 };
 
 const HOUR_MS = 3_600_000;
-/// How many accounts the summary names.
-const TOP = 3;
+/// The admin panel's page that shows each machine and its account.
+const MACHINES_PAGE = "/machines";
 
 /// What the alerts and the summary read, at one time.
 export interface CloudFacts {
@@ -52,8 +56,6 @@ export interface CloudFacts {
   machines: number;
   /// Of those, awake now; null when their objects could not all be asked.
   awake: number | null;
-  /// The accounts with the most awake time this month, most first.
-  top: { name: string; ms: number }[];
 }
 
 export async function alertNumbers(kv: KVNamespace): Promise<AlertNumbers> {
@@ -69,16 +71,10 @@ export async function alertNumbers(kv: KVNamespace): Promise<AlertNumbers> {
 /// awake: the database does not know.
 export async function cloudFacts(env: Env, nowMs: number): Promise<CloudFacts> {
   const month = monthOf(nowMs);
-  const [total, top, labels] = await Promise.all([
+  const [total, labels] = await Promise.all([
     env.DB.prepare("SELECT COALESCE(SUM(awake_ms), 0) AS ms, COUNT(*) AS accounts FROM cloud_usage WHERE month = ? AND awake_ms > 0")
       .bind(month)
       .first<{ ms: number; accounts: number }>(),
-    env.DB.prepare(
-      `SELECT g.account_id, u.login, g.awake_ms FROM cloud_usage g LEFT JOIN accounts u ON u.id = g.account_id
-       WHERE g.month = ? AND g.awake_ms > 0 ORDER BY g.awake_ms DESC, g.account_id LIMIT ${TOP}`,
-    )
-      .bind(month)
-      .all<{ account_id: number; login: string | null; awake_ms: number }>(),
     env.DB.prepare("SELECT label FROM cloud_machines ORDER BY label").raw<[string]>(),
   ]);
   return {
@@ -87,7 +83,6 @@ export async function cloudFacts(env: Env, nowMs: number): Promise<CloudFacts> {
     accounts: total?.accounts ?? 0,
     machines: labels.length,
     awake: await awakeCount(env, labels.map((r) => r[0])),
-    top: top.results.map((r) => ({ name: accountName(r.account_id, r.login), ms: r.awake_ms })),
   };
 }
 
@@ -99,10 +94,10 @@ async function awakeCount(env: Env, labels: string[]): Promise<number | null> {
   return states.filter((s) => s?.running).length;
 }
 
-/// A GitHub login, or the account's number: an email sign-in has its address
-/// for a login, and a notice never carries one.
-function accountName(id: number, login: string | null): string {
-  return login !== null && GITHUB_LOGIN.test(login) ? login : `account ${id}`;
+/// Where a notice's tap goes: the admin panel, behind its sign-in. Without
+/// ADMIN_URL the notice has no link.
+function detailLink(env: Env): { click?: string } {
+  return env.ADMIN_URL ? { click: env.ADMIN_URL.replace(/\/+$/, "") + MACHINES_PAGE } : {};
 }
 
 export function hours(ms: number): string {
@@ -123,6 +118,7 @@ export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
         message: `${facts.awake} are awake at once, more than ${numbers.awakeAtOnce}. They keep running; stop them in the admin panel if this is wrong.`,
         priority: 4,
         tags: ["warning"],
+        ...detailLink(env),
       });
       if (sent) await env.CONFIG.put(AWAKE_KEY, String(facts.awake));
     } else if (!over && raised) {
@@ -131,6 +127,7 @@ export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
         message: `${facts.awake} are awake now, back under ${numbers.awakeAtOnce}.`,
         priority: 3,
         tags: ["white_check_mark"],
+        ...detailLink(env),
       });
       if (sent) await env.CONFIG.delete(AWAKE_KEY);
     }
@@ -140,9 +137,10 @@ export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
   if (limitMs > 0 && facts.monthMs > limitMs && (await env.CONFIG.get(monthKey(facts.month))) === null) {
     const sent = await publish(env, {
       title: "Cloud awake hours over the month's limit",
-      message: `${hours(facts.monthMs)} hours in ${facts.month}, more than ${numbers.monthHours}. Most: ${topText(facts)}. Nothing was stopped.`,
+      message: `${hours(facts.monthMs)} hours in ${facts.month}, more than ${numbers.monthHours}, by ${accountsText(facts.accounts)}. Nothing was stopped.`,
       priority: 4,
       tags: ["warning"],
+      ...detailLink(env),
     });
     // Kept past the month's end, then gone with it.
     if (sent) await env.CONFIG.put(monthKey(facts.month), "1", { expirationTtl: 40 * 86_400 });
@@ -150,25 +148,24 @@ export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
 }
 
 /// The daily summary.
-export function summary(facts: CloudFacts): Notice {
+export function summary(env: Env, facts: CloudFacts): Notice {
   const awake = facts.awake === null ? "unknown how many" : String(facts.awake);
   const lines = [
-    `${hours(facts.monthMs)} awake hours this month, by ${facts.accounts} ${facts.accounts === 1 ? "account" : "accounts"}.`,
+    `${hours(facts.monthMs)} awake hours this month, by ${accountsText(facts.accounts)}.`,
     `${facts.machines} cloud ${facts.machines === 1 ? "machine" : "machines"}, ${awake} awake now.`,
   ];
-  if (facts.top.length > 0) lines.push(`Most: ${topText(facts)}.`);
-  return { title: `Cloud, ${facts.month}`, message: lines.join("\n"), priority: 2, tags: ["bar_chart"] };
+  return { title: `Cloud, ${facts.month}`, message: lines.join("\n"), priority: 2, tags: ["bar_chart"], ...detailLink(env) };
 }
 
-function topText(facts: CloudFacts): string {
-  return facts.top.length === 0 ? "none" : facts.top.map((t) => `${t.name} ${hours(t.ms)} h`).join(", ");
+function accountsText(n: number): string {
+  return `${n} ${n === 1 ? "account" : "accounts"}`;
 }
 
 /// The daily run: the summary, then the alerts.
 export async function dailyCloud(env: Env, nowMs: number): Promise<void> {
   if (!ntfyConfigured(env)) return;
   const facts = await cloudFacts(env, nowMs);
-  await publish(env, summary(facts));
+  await publish(env, summary(env, facts));
   await watchCloud(env, facts);
 }
 

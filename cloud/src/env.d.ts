@@ -101,6 +101,9 @@ declare namespace Cloudflare {
     /// Arakun's ntfy server (cloud/ntfy), such as `https://ntfy.arakun.dev`
     /// (public, in wrangler.toml), where the cloud alerts go (alerts.ts).
     NTFY_URL?: string;
+    /// The admin panel, such as `https://admin.arakun.dev`: a tap on an alert
+    /// opens it, behind its sign-in. Unset = alerts have no link.
+    ADMIN_URL?: string;
     /// The topic they go to; unset = `arakun-alerts`.
     NTFY_TOPIC?: string;
     /// A token of an ntfy user that may write that topic, from `wrangler secret

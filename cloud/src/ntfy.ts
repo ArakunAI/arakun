@@ -20,6 +20,8 @@ export interface Notice {
   priority: Priority;
   /// ntfy tags; a tag that is an emoji name shows as that emoji.
   tags?: string[];
+  /// Opened when the notice is tapped.
+  click?: string;
 }
 
 export function ntfyConfigured(env: Env): boolean {
@@ -34,7 +36,7 @@ export async function publish(env: Env, notice: Notice): Promise<boolean> {
   if (!url || !token) return false;
   try {
     // JSON to the root, not headers to the topic: a title in a header must be
-    // ASCII, and an account name may not be.
+    // ASCII.
     const res = await fetch(url.replace(/\/+$/, "") + "/", {
       method: "POST",
       redirect: "manual",

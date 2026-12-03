@@ -473,3 +473,6 @@ GITHUB_APP_SLUG = "arakun-cloud"
 # production`; without it, no alerts are sent.
 NTFY_URL = "https://ntfy.arakun.dev"
 NTFY_TOPIC = "arakun-alerts"
+# A tap on an alert opens the admin panel, behind Cloudflare Access: the
+# alerts carry totals only, and the detail needs a sign-in.
+ADMIN_URL = "https://admin.arakun.dev"
