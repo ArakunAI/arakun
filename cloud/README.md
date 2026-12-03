@@ -599,14 +599,16 @@ machine).
 replication on, so reads go to a copy of the database near the person, and only
 writes travel to the primary. Each request of the cloud and the canvas Workers runs
 in one D1 session ([src/d1_replicas.ts](src/d1_replicas.ts)), which keeps its own
-reads in order. Between requests:
+reads in order. GETs, most of the traffic, read from the replica; so that nobody
+reads old data where it matters:
 
-- Every API answer carries an `x-d1-bookmark` header. A client that sends it back
-  reads at least what that answer saw. The apps do not; they need not.
-- After a request that is not a GET, the Worker keeps its bookmark for that
-  session token for two minutes, in the Cache API of the location that served it,
-  and starts the token's next requests from it. That is how a client reads what it
-  just wrote.
+- A request that is not a GET starts on the primary. Its writes go there anyway,
+  and the checks it makes before them must see everyone's writes.
+- After such a request, its session token is marked for 30 seconds in the Cache API
+  of the location that served it, and the token's GETs read from the primary while
+  the mark lasts. That is how a client reads what it just wrote.
+- Every API answer carries an `x-d1-bookmark` header. A GET that sends it back reads
+  at least what that answer saw. The apps do not; they need not.
 - A session check that finds no session asks the primary before it answers 401, so
   the first request after a sign-in always finds the new session.
 

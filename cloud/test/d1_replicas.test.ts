@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // D1 sessions on read replicas (src/d1_replicas.ts) and the cached session
 // check (src/auth.ts). The local D1 has no replicas, so these check the
-// plumbing: bookmarks in and out, the kept bookmark and the cache.
+// plumbing: bookmarks in and out, the write mark and the cache.
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { logout, session } from "../src/auth";
@@ -37,15 +37,16 @@ describe("D1 sessions", () => {
     expect(res.status).toBe(200);
   });
 
-  it("keeps a write's bookmark for the token, and not a read's", async () => {
+  it("marks a token after a write, and not after a read", async () => {
     const token = "replica-token";
-    const key = `https://d1-bookmark.invalid/${hex(await sha256(token))}`;
+    const key = `https://d1-wrote.invalid/${hex(await sha256(token))}`;
     await caches.default.delete(key);
 
-    const read = await openReplicas(new Request("https://teams.test/me"), env.DB, token);
+    const get = new Request("https://teams.test/me");
+    const read = await openReplicas(get, env.DB, token);
     await read.db.prepare("SELECT 1").run();
     const readCtx = context();
-    read.finish(new Request("https://teams.test/me"), new Response("ok"), readCtx);
+    read.finish(get, new Response("ok"), readCtx);
     await readCtx.done();
     expect(await caches.default.match(key)).toBeUndefined();
 
@@ -53,10 +54,13 @@ describe("D1 sessions", () => {
     const write = await openReplicas(post, env.DB, token);
     await write.db.prepare("UPDATE accounts SET plan = plan WHERE id = -1").run();
     const writeCtx = context();
-    const res = write.finish(post, new Response("ok"), writeCtx);
+    write.finish(post, new Response("ok"), writeCtx);
     await writeCtx.done();
-    const kept = await caches.default.match(key);
-    expect(await kept?.text()).toBe(res.headers.get(BOOKMARK_HEADER));
+    expect(await caches.default.match(key)).toBeDefined();
+
+    // The marked token's next GET still answers, from the primary.
+    const after = await openReplicas(get, env.DB, token);
+    expect(await after.db.prepare("SELECT 1 AS one").first("one")).toBe(1);
   });
 
   it("leaves a socket's answer as it is", async () => {
