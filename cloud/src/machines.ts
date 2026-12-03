@@ -71,7 +71,7 @@ async function forget(request: Request, env: Env, label: string): Promise<Respon
   // again at its next start: DELETE /cloud/machines/<label> removes it. An
   // app from before several cloud machines knows only the first as one.
   const cloud = await env.DB.prepare("SELECT 1 FROM cloud_machines WHERE label = ? AND account_id = ?").bind(label, s.accountId).first();
-  if (cloud) return error(409, "This is a cloud environment. Remove it under Cloud, so its container and files go too.");
+  if (cloud) return error(409, "This is a cloud environment. Remove it under Cloud, on your phone or in Arakun, so its files go too.");
   const result = await env.DB.prepare("DELETE FROM machines WHERE label = ? AND account_id = ?").bind(label, s.accountId).run();
   if (result.meta.changes === 0) return error(404, "no such machine");
   await recheckMachine(env, label);

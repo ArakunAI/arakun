@@ -55,7 +55,7 @@ import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
-import { addAwake, addNotice, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
+import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
@@ -218,8 +218,9 @@ interface StoredRunLimit {
 
 /// Why a start was refused.
 /// `no_github`: the owner has no GitHub account linked (see
-/// access_requests.ts), which starting a machine needs.
-export type Refused = "no_machine" | "not_allowed" | "no_github" | "no_container" | Limit;
+/// access_requests.ts), which starting a machine needs. `too_often`: a
+/// device's wake past the account's rate limit (cloud_meter.ts `countStart`).
+export type Refused = "no_machine" | "not_allowed" | "no_github" | "no_container" | "too_often" | Limit;
 
 /// Who wakes the machine: a device at its door, or its owner asking for it.
 /// Only the owner starts a new task after the task cap.
@@ -572,6 +573,10 @@ export class MachineLife {
     if (box.running) return "running";
     const image = box.images[IMAGE];
     if (!image) return "no_container";
+    // A device's start counts on the account's rate limit, so a stop and a
+    // knock in a loop cannot start it over and over. The owner's wake route
+    // counts its own; a limit that cannot be asked lets the device in.
+    if (origin === "door" && (await countStart(this.env, m.githubId)) === false) return "too_often";
     await this.storage.delete("task_capped");
     const snap = await this.storage.get<Snap>("snap");
     const stored = await this.stored();

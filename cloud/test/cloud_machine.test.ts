@@ -282,25 +282,23 @@ describe("the cloud machine routes", () => {
     expect((await (await post("/cloud/machines", me.session)).json<{ name: string }>()).name).toBe("Cloud");
   });
 
-  it("limit how often an account makes, wakes and stops machines", async () => {
+  it("limit how often an account makes and wakes machines, and never refuse a stop", async () => {
     const me = await owner();
     const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
     // The limiter counts in windows of a minute: a window that ends between
     // two requests starts the count again, so try again in the next one.
     let make = 0;
-    let sleep = 0;
-    for (let tries = 0; tries < 3 && (make !== 429 || sleep !== 429); tries++) {
+    for (let tries = 0; tries < 3 && make !== 429; tries++) {
       let last = 0;
       for (let i = 0; i < 40 && last !== 429; i++) last = (await post(`/cloud/machines/${made.label}/wake`, me.session)).status;
       expect(last).toBe(429);
       const res = await post("/cloud/machines", me.session);
       make = res.status;
-      sleep = (await post(`/cloud/machines/${made.label}/sleep`, me.session)).status;
-      if (make === 429) expect(await res.json()).toEqual({ error: "Too many starts and stops of cloud environments this minute. Try again in a minute." });
+      if (make === 429) expect(await res.json()).toEqual({ error: "Too many starts of cloud environments this minute. Try again in a minute." });
     }
-    // Making and stopping count on the same limit.
+    // Making counts on the same limit; a stop is never refused by it.
     expect(make).toBe(429);
-    expect(sleep).toBe(429);
+    expect((await post(`/cloud/machines/${made.label}/sleep`, me.session)).status).toBe(204);
     // Another account has its own.
     const other = await owner();
     expect((await post("/cloud/machines", other.session)).status).toBe(201);
@@ -340,7 +338,7 @@ describe("the cloud machine routes", () => {
       .run();
     const res = await call("DELETE", `/machines/${made.label}`, as(me.session));
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "This is a cloud environment. Remove it under Cloud, so its container and files go too." });
+    expect(await res.json()).toEqual({ error: "This is a cloud environment. Remove it under Cloud, on your phone or in Arakun, so its files go too." });
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE label = ?").bind(made.label).first<number>("n")).toBe(1);
   });
 
@@ -1090,6 +1088,25 @@ describe("a machine's clock", () => {
       await life.check();
       expect(await noticesOf(me.account_id)).toEqual(["Cloud 3 stopped after 1 minute, the most one task may run. Wake it to go on."]);
       expect(await life.limitText("task_cap")).toMatch(/^Cloud 3 stopped/);
+    });
+  });
+
+  it("counts a device's starts on the account's rate limit, but not a knock on a running machine", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      expect(await life.wake()).toBe("running");
+      // A running machine starts nothing, so knocks are free.
+      for (let i = 0; i < 20; i++) expect(await life.wake()).toBe("running");
+      // Stopped and knocked again and again: each is a start.
+      let last: string = "running";
+      for (let i = 0; i < 40 && last === "running"; i++) {
+        box.running = false;
+        last = await life.wake();
+      }
+      expect(last).toBe("too_often");
+      // The owner's wake is counted at its route, not here.
+      expect(await life.wake("owner")).toBe("running");
     });
   });
 

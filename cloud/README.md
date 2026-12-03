@@ -1220,8 +1220,9 @@ A machine made without a name gets the first of `Cloud`, `Cloud 2`, `Cloud 3`, �
 the account does not use. The phone's Computers screen and the desktop app's
 Computers tab list them, make another, wake, stop and remove each, and show the
 hours left this month and why one stopped; an account without the flag asks for
-access there. Making, waking and stopping count on `CLOUD_MACHINE_LIMIT` (`namespace_id`
-1009 at the top level and 1010 in `[env.production]`), 10 a minute per account.
+access there. Making and waking, a device's wake of a sleeping machine included, count
+on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
+`[env.production]`), 10 a minute per account; a stop is never refused.
 
 - **Identity.** The machine's object makes its relay key when the machine is
   made, so the label is known before the container first runs. The key goes in
@@ -1992,10 +1993,10 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET` | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500. |
 | `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET` | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none. |
 | `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
-| `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, `429` after 10 makes, wakes and stops a minute. |
-| `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `429` after 10 makes, wakes and stops a minute, `503` without containers. |
+| `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, `429` after 10 makes and wakes a minute. |
+| `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `429` after 10 makes and wakes a minute, `503` without containers. |
 | `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, max_machines, stopped, message}`: this UTC month's awake time of all the account's machines, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. `max_machines` is how many cloud machines the plan gives. |
-| `POST /cloud/machines/<label>/sleep` | Snapshots it and stops it: `204`. `429` after 10 makes, wakes and stops a minute. |
+| `POST /cloud/machines/<label>/sleep` | Snapshots it and stops it: `204`. |
 | `PUT /cloud/machines/<label>/run-limit`, `{"minutes": 60 \| 120 \| 240 \| 480 \| null}` | Keeps how long one task may run, `null` for no limit: `200` with its state. `400` for any other value, `404` for another account's. |
 | `DELETE /cloud/machines/<label>` | Stops it and forgets it, with its key, snapshot, registration and session: `204`. |
 | `GET /cloud/machines/<label>/model` | The providers the machine has credentials for, never the credentials: `200 [{provider, set_at}]`. |

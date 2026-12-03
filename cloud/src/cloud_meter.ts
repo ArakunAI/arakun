@@ -39,6 +39,22 @@ export function isRunLimit(v: unknown): v is number | null {
   return v === null || (typeof v === "number" && RUN_LIMITS.includes(v));
 }
 
+/// What the owner reads when the account starts cloud machines too often.
+export const TOO_OFTEN_TEXT = "Too many starts of cloud environments this minute. Try again in a minute.";
+
+/// Counts one start of a cloud machine of the account on CLOUD_MACHINE_LIMIT:
+/// true while under it, false past it, and "error" when it cannot be asked.
+/// Each start costs a container's boot and a snapshot's restore, so a script
+/// that loops on them is stopped here rather than by the allowance.
+export async function countStart(env: Env, accountId: number): Promise<boolean | "error"> {
+  try {
+    return (await env.CLOUD_MACHINE_LIMIT.limit({ key: String(accountId) })).success;
+  } catch (e) {
+    console.error("cloud machine limit failed:", e);
+    return "error";
+  }
+}
+
 /// The KV key of the switch for everyone: any text stops every cloud machine
 /// and is the reason shown; `true` stops them with none.
 export const STOP_ALL_KEY = "cloud_stopped";
