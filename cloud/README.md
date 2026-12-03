@@ -996,7 +996,7 @@ Asking agrees to the [terms for cloud environments](../docs/cloud-terms.md) and 
 the phone page link to. `GET /cloud/access` says which version is in force
 (`"terms": "2026-12-03"`, `CLOUD_TERMS` in `src/access_requests.ts`, the date at the
 top of the terms page), and `POST /cloud/access` must send it back as `terms`. The
-request keeps it as `terms_version`, and the operator's list shows it as `terms`.
+request keeps it as `terms_version` (only cloud requests have the column), and the operator's list shows it as `terms`.
 Without `terms` (an app from before them) the answer is `400`; with another version
 (the terms changed after the app asked) it is `409` with the version in force. A
 request made before the terms, or a `cloud` flag granted by hand, has none: that

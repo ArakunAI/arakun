@@ -75,6 +75,17 @@ describe("asking for Teams", () => {
 });
 
 describe("the operator", () => {
+  it("keeps no terms for Teams or artifact sharing, which have none", async () => {
+    for (const table of ["teams_access_requests", "artifact_access_requests"]) {
+      const cols = await env.DB.prepare(`SELECT name FROM pragma_table_info('${table}')`).all<{ name: string }>();
+      expect(cols.results.map((c) => c.name)).not.toContain("terms_version");
+    }
+    const me = await user(3005, "termless");
+    expect((await ask(me.session)).status).toBe(201);
+    const list = await (await call("GET", "/admin/teams/requests", ADMIN)).json<{ terms: string | null }[]>();
+    expect(list[0]!.terms).toBeNull();
+  });
+
   it("lists Teams requests apart, and a grant sets the teams flag", async () => {
     const me = await user(3003, "granted");
     const other = await user(3004, "cloudy");

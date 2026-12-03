@@ -51,7 +51,8 @@ export interface AccessKind {
   /// The first segment of its paths (/<key>/access, /admin/<key>/requests)
   /// and of its log actions (<key>.grant).
   key: "cloud" | "teams" | "artifacts";
-  /// Its requests, one row per account; the tables have the same columns.
+  /// Its requests, one row per account; the tables have the same columns,
+  /// and `terms_version` for a kind with terms.
   table: "cloud_access_requests" | "teams_access_requests" | "artifact_access_requests";
   /// The flag a grant sets.
   flag: string;
@@ -192,16 +193,18 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
   const signals = await githubSignals(await githubIdOf(env, s.accountId), env);
   const login = signals.login ?? s.login;
   const text = typeof reason === "string" && reason.trim().length > 0 ? reason.trim() : null;
+  // Only a kind with terms has the column for them.
+  const terms = kind.terms === undefined ? { column: "", value: "", set: "" } : { column: ", terms_version", value: ", ?10", set: ", terms_version = excluded.terms_version" };
   // The conditions are those checked above, again in the one statement that
   // writes, so two requests at once make one request and one notification.
   const result = await env.DB.prepare(
     `INSERT INTO ${kind.table}
-       (account_id, status, requested_at, decided_at, decided_by, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following, terms_version)
-     VALUES (?1, 'pending', ?2, NULL, NULL, ?3, ?4, ?5, ?6, ?7, ?8, ?10)
+       (account_id, status, requested_at, decided_at, decided_by, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following${terms.column})
+     VALUES (?1, 'pending', ?2, NULL, NULL, ?3, ?4, ?5, ?6, ?7, ?8${terms.value})
      ON CONFLICT (account_id) DO UPDATE SET
        status = 'pending', requested_at = excluded.requested_at, decided_at = NULL, decided_by = NULL, reason = excluded.reason,
        gh_login = excluded.gh_login, gh_created_at = excluded.gh_created_at, gh_public_repos = excluded.gh_public_repos,
-       gh_followers = excluded.gh_followers, gh_following = excluded.gh_following, terms_version = excluded.terms_version
+       gh_followers = excluded.gh_followers, gh_following = excluded.gh_following${terms.set}
      WHERE NOT ${kind.access("?1")}
        AND (${kind.table}.status = 'granted'
          OR (${kind.table}.status = 'declined' AND ${kind.table}.decided_at <= ?9))`,
@@ -216,7 +219,7 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
       signals.followers,
       signals.following,
       t - DECLINE_COOLDOWN_DAYS * DAY,
-      kind.terms ?? null,
+      ...(kind.terms === undefined ? [] : [kind.terms]),
     )
     .run();
   if (result.meta.changes === 0) {
@@ -404,7 +407,7 @@ export async function postToWebhook(webhook: string, name: string, lines: string
 /// `access` whether the account has access by any way.
 function requestColumns(kind: AccessKind): string {
   return `req.account_id, ${GITHUB_ID_OF("req.account_id")} AS github_id, u.login, req.status, req.reason, req.requested_at, req.decided_at, req.decided_by,
-  req.gh_login, req.gh_created_at, req.gh_public_repos, req.gh_followers, req.gh_following, req.terms_version,
+  req.gh_login, req.gh_created_at, req.gh_public_repos, req.gh_followers, req.gh_following, ${kind.terms === undefined ? "NULL" : "req.terms_version"} AS terms_version,
   ${hasFlag(kind.flag)("req.account_id")} AS flagged,
   ${kind.access("req.account_id")} AS access,
   u.blocked_at IS NOT NULL AS blocked
