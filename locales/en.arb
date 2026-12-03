@@ -15972,6 +15972,74 @@
   "@subagents-pull-request": {
     "description": "Workspace panel › Session tab: title of the pull request section, shown in capitals."
   },
+  "session-issue-title": "Issue",
+  "@session-issue-title": {
+    "description": "Workspace panel › Session tab: title of the section with the issue the session works on, shown in capitals."
+  },
+  "session-issue-open": "Open",
+  "@session-issue-open": {
+    "description": "Workspace panel › Session tab › Issue: state of an open GitHub issue."
+  },
+  "session-issue-closed": "Closed",
+  "@session-issue-closed": {
+    "description": "Workspace panel › Session tab › Issue: state of a closed GitHub issue."
+  },
+  "session-issue-search": "Search issues",
+  "@session-issue-search": {
+    "description": "Workspace panel › Session tab › Issue: placeholder of the box that searches Linear and GitHub issues to link."
+  },
+  "session-issue-link": "Link issue",
+  "@session-issue-link": {
+    "description": "Workspace panel › Session tab › Issue: button that opens the picker to link an issue to the session."
+  },
+  "session-issue-loading": "Reading…",
+  "@session-issue-loading": {
+    "description": "Workspace panel › Session tab › Issue: shown while the issue is read from Linear or GitHub."
+  },
+  "session-issue-not-found": "Issue not found",
+  "@session-issue-not-found": {
+    "description": "Workspace panel › Session tab › Issue: the tracker has no issue with this key."
+  },
+  "session-issue-failed": "Couldn’t read",
+  "@session-issue-failed": {
+    "description": "Workspace panel › Session tab › Issue: reading the issue failed; a Retry button follows."
+  },
+  "session-issue-open-tip": "Open the issue",
+  "@session-issue-open-tip": {
+    "description": "Workspace panel › Session tab › Issue: tooltip and name of the issue card, which opens the issue."
+  },
+  "session-issue-connect-linear": "Connect Linear",
+  "@session-issue-connect-linear": {
+    "description": "Workspace panel › Session tab › Issue: button shown when no Linear account is signed in; opens Linear sign-in."
+  },
+  "session-issue-retry": "Retry",
+  "@session-issue-retry": {
+    "description": "Workspace panel › Session tab › Issue: reads the issue again after a failed read."
+  },
+  "session-issue-change": "Change",
+  "@session-issue-change": {
+    "description": "Workspace panel › Session tab › Issue: opens the picker to link another issue."
+  },
+  "session-issue-unlink": "Unlink",
+  "@session-issue-unlink": {
+    "description": "Workspace panel › Session tab › Issue: removes the issue from the session."
+  },
+  "session-issue-source-linear": "Linear",
+  "@session-issue-source-linear": {
+    "description": "Workspace panel › Session tab › Issue picker: badge on a Linear issue. Keep Linear as it is."
+  },
+  "session-issue-source-github": "GitHub",
+  "@session-issue-source-github": {
+    "description": "Workspace panel › Session tab › Issue picker: badge on a GitHub issue. Keep GitHub as it is."
+  },
+  "session-issue-searching": "Searching…",
+  "@session-issue-searching": {
+    "description": "Workspace panel › Session tab › Issue picker: shown while issues are searched."
+  },
+  "session-issue-no-match": "No issues match.",
+  "@session-issue-no-match": {
+    "description": "Workspace panel › Session tab › Issue picker: the search found nothing."
+  },
   "session-pr-none": "No pull request yet.",
   "@session-pr-none": {
     "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."

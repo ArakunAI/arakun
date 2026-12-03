@@ -540,6 +540,7 @@ impl Shell {
                     .collect();
                 let sid = session.clone().unwrap_or_default();
                 let count = rows.len();
+                let issue_body = self.render_issue_section(&sid, cx);
                 let pr_body = match pr {
                     Some(pr) => self.pr_section(pr, session.as_ref(), cx),
                     None => section_note(t!("session-pr-none")),
@@ -553,6 +554,15 @@ impl Shell {
                     .gap(crate::ui::sp(2.))
                     .p(crate::ui::sp(6.))
                     .overflow_y_scroll()
+                    .child(self.fold_title(
+                        SessionSection::Issue,
+                        t!("session-issue-title"),
+                        None,
+                        cx,
+                    ))
+                    .when(self.section_open(SessionSection::Issue), |d| {
+                        d.child(issue_body)
+                    })
                     .child(self.fold_title(
                         SessionSection::PullRequest,
                         t!("subagents-pull-request"),
