@@ -10,6 +10,8 @@
 # scripts/migrate-account.mjs: its state, the D1 exports and the new account's configs.
 /cloud/.migrate
 cloud/**/wrangler.migrate.toml
+# scripts/deploy.mjs: wrangler.toml with the machine image pinned, while it deploys.
+/cloud/wrangler.deploy.toml
 /cloud/bun.lock
 __pycache__/
 /shots
