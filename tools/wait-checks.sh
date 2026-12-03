@@ -34,7 +34,6 @@ die() {
 
 pr=${1:-}
 command -v gh > /dev/null || die "needs the GitHub CLI (gh)"
-command -v jq > /dev/null || die "needs jq"
 # Pin the pull request now: without a number, each gh call would pick the
 # pull request of whatever branch is checked out at that moment.
 if [ -z "$pr" ]; then
@@ -131,14 +130,14 @@ while :; do
     classified=${sha:-unknown}
     last=""
   fi
-  # gh exits 8 while checks are pending, so read the JSON, not the exit code.
-  checks=$(gh pr checks "$pr" --json name,bucket 2> /dev/null || true)
-  jq -e 'type == "array"' > /dev/null 2>&1 <<< "$checks" || checks='[]'
+  # gh exits 8 while checks are pending, so read the output, not the exit code.
+  # One "name<TAB>bucket" line per check: gh's own --jq, so no jq to install.
+  checks=$(gh pr checks "$pr" --json name,bucket --jq '.[] | "\(.name)\t\(.bucket)"' 2> /dev/null || true)
 
   pending=() failed=()
   while IFS= read -r name; do
     # A check can report more than once; any failure fails it.
-    buckets=$(jq -r --arg n "$name" '.[] | select(.name == $n) | .bucket' <<< "$checks")
+    buckets=$(awk -F '\t' -v n="$name" '$1 == n { print $2 }' <<< "$checks")
     if grep -qxE 'fail|cancel' <<< "$buckets"; then
       failed+=("$name")
     elif [ -z "$buckets" ] || grep -qx pending <<< "$buckets"; then
