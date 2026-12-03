@@ -1401,6 +1401,29 @@ check's session must be made again within 180 days.
   grants it the `cloud` flag and the `internal` plan in the admin panel. The script
   never writes to production's database.
 
+### Watching production
+
+Two workflows watch the hosted Worker from outside and tell the staff's phones
+through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when a check fails and
+when it works again: `cloud-health.yml` asks `GET /healthz` every 15 minutes, and
+`cloud-check.yml` runs the machine check above once a day and after each production
+deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back. A notice ntfy
+did not take is sent again by the next run.
+
+It needs the GitHub environment `cloud-watch`, made once by a person: deployment
+branches `main` only, no reviewer (the `production` one waits for a reviewer, and
+these runs must not), and two secrets:
+
+- `NTFY_TOKEN`: a token of an ntfy user that may write `arakun-alerts`, such as the
+  Worker's (see Alerts).
+- `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
+  within 180 days.
+
+```sh
+gh workflow run cloud-health.yml
+gh workflow run cloud-check.yml
+```
+
 ## Phone app betas
 
 The iOS app is tested through TestFlight and the Android app through a Play testing
