@@ -83,6 +83,17 @@ impl Shell {
         }
     }
 
+    /// Quits a moment later, once the answer to the command is on its way.
+    pub(super) fn quit_soon(cx: &mut Context<Self>) {
+        cx.spawn(async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    }
+
     fn run_command(&mut self, req: Request, window: &mut Window, cx: &mut Context<Self>) -> Reply {
         let arg = req.args.first().cloned().unwrap_or_default();
         // A handle is not the value it stands for; typed, it would fail or leak.
@@ -99,14 +110,7 @@ impl Shell {
             return Reply::ok("");
         }
         if req.cmd == "quit" {
-            // A moment later, once this answer is on its way.
-            cx.spawn(async move |_, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(300))
-                    .await;
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
+            Self::quit_soon(cx);
             return Reply::ok("");
         }
         if req.cmd == "ls" {

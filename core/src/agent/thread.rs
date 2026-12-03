@@ -845,8 +845,8 @@ fn resume_prompt(note: Option<&str>) -> String {
 /// when the title does not already show it, on one line.
 fn cut_off_line(tool: &ToolCall) -> String {
     let command = tool.raw_input.as_ref().and_then(|v| v["command"].as_str());
-    let line = match command {
-        Some(c) if !tool.title.contains(c.trim()) => format!("{}: {}", tool.title, c.trim()),
+    let line = match command.map(str::trim) {
+        Some(c) if !tool.title.contains(c) => format!("{}: {c}", tool.title),
         _ => tool.title.clone(),
     };
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");

@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{App, Context, Task};
+use gpui::{App, Context, SharedString, Task};
 
 use super::Shell;
 use crate::agent::{Thread, ThreadStatus};
@@ -47,8 +47,9 @@ impl Cut {
 /// A restart waiting for the other sessions.
 pub(super) struct Pending {
     deadline: Instant,
-    /// The `arakun` process that asked, whose own session does not count.
-    caller: Option<u32>,
+    /// The session that asked, which does not wait for itself. Found when it
+    /// asks: the `arakun` process that asked is gone by the next look.
+    caller: Option<SharedString>,
     _poll: Task<()>,
 }
 
@@ -95,13 +96,19 @@ fn parse(args: &[String]) -> (bool, Option<u32>) {
 impl Shell {
     /// Answers `arakun restart`.
     pub(super) fn restart_command(&mut self, args: &[String], cx: &mut Context<Self>) -> Reply {
-        let (now, caller) = parse(args);
+        // Already on its way out: why it restarts was decided, and stands.
+        if self.restarting {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
+            return Reply::ok("restarting arakun; turns running now go on after it is back");
+        }
+        let (now, pid) = parse(args);
+        let asking = pid.and_then(|pid| self.session_running(pid, cx));
         // A second request keeps the first one's deadline and caller.
         let (caller, late) = match &self.pending_restart {
-            Some(p) => (p.caller.or(caller), Instant::now() >= p.deadline),
-            None => (caller, false),
+            Some(p) => (p.caller.clone().or(asking), Instant::now() >= p.deadline),
+            None => (asking, false),
         };
-        match step(now, self.working_sessions(caller, cx), late) {
+        match step(now, self.working_sessions(caller.as_ref(), cx), late) {
             Step::Now(cut) => {
                 self.restart_now(cut, cx);
                 // l10n: CLI reply to `arakun <command>`, printed in a terminal.
@@ -141,11 +148,11 @@ impl Shell {
             loop {
                 cx.background_executor().timer(EVERY).await;
                 let Ok(done) = this.update(cx, |this, cx| {
-                    let Some(p) = &this.pending_restart else {
+                    let Some(p) = this.pending_restart.as_ref().filter(|_| !this.restarting) else {
                         return true;
                     };
                     let late = Instant::now() >= p.deadline;
-                    match step(false, this.working_sessions(p.caller, cx), late) {
+                    match step(false, this.working_sessions(p.caller.as_ref(), cx), late) {
                         Step::Now(cut) => {
                             this.restart_now(cut, cx);
                             true
@@ -166,22 +173,27 @@ impl Shell {
     fn restart_now(&mut self, cut: Option<Cut>, cx: &mut Context<Self>) {
         self.restarting = true;
         self.restart_cut = cut;
-        // Dropping it would end the task that may be calling this.
-        if let Some(p) = &mut self.pending_restart {
-            p.deadline = Instant::now();
-        }
-        cx.spawn(async move |_, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(300))
-                .await;
-            cx.update(|cx| cx.quit());
-        })
-        .detach();
+        Self::quit_soon(cx);
     }
 
-    /// The local sessions with a turn running, but the one whose agent is
-    /// `caller` or started it, named as the sidebar shows them.
-    fn working_sessions(&self, caller: Option<u32>, cx: &App) -> Vec<String> {
+    /// The local session whose agent runs process `pid`.
+    fn session_running(&self, pid: u32, cx: &App) -> Option<SharedString> {
+        self.projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .filter(|e| e.remote.is_none())
+            .flat_map(|e| &e.sessions)
+            .find(|s| {
+                s.live
+                    .as_ref()
+                    .is_some_and(|live| live.thread.read(cx).runs_process(pid))
+            })
+            .map(|s| s.id.clone())
+    }
+
+    /// The local sessions with a turn running, but `caller`, named as the
+    /// sidebar shows them.
+    fn working_sessions(&self, caller: Option<&SharedString>, cx: &App) -> Vec<String> {
         let mut names = Vec::new();
         for p in &self.projects {
             for e in &p.environments {
@@ -192,7 +204,7 @@ impl Shell {
                 for s in &e.sessions {
                     let Some(live) = &s.live else { continue };
                     let t = live.thread.read(cx);
-                    if !working(t) || caller.is_some_and(|pid| t.runs_process(pid)) {
+                    if !working(t) || caller == Some(&s.id) {
                         continue;
                     }
                     names.push(if e.name == p.name {
