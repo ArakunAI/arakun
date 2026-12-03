@@ -23,3 +23,14 @@ when there is something to resolve them against: the page's URL, given with `--b
 the page. Without one they are left out.
 
     cargo test -p lienzo
+
+## Where lienzo lives
+
+This crate on `main` is the source of truth for the engine. Fix and change it here,
+in a pull request, and nowhere else first. The private lienzo repository stays
+for experiments and for lumbre, the JavaScript engine, which is not part of this
+repository. Work that proves out there comes back as a pull request on `main`; the
+private repository takes `crates/lienzo` from here, never the other way around.
+What still lives only there (the navigation layer, page scripts, the Chrome
+comparison harness) is moving in step by step: see
+[#2258](https://github.com/ArakunHQ/arakun/issues/2258).
