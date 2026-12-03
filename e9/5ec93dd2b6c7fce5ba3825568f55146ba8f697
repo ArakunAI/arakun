@@ -1,0 +1,25 @@
+crates/lienzo/src/embed.rs
+  s_2bb5dba5886f8d::t_3ffd7639693eb1 960-1000,1012
+crates/lienzo/src/render2.rs
+  s_2bb5dba5886f8d::t_3ffd7639693eb1 2672
+crates/lienzo/src/paint2.rs
+  s_2bb5dba5886f8d::t_3ffd7639693eb1 3344-3352
+crates/lienzo/src/paint2/bitmap.rs
+  s_2bb5dba5886f8d::t_3ffd7639693eb1 774,811-812
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e95ec93dd2b6c7fce5ba3825568f55146ba8f697",
+  "prompts": {},
+  "sessions": {
+    "s_2bb5dba5886f8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "032d1131-9203-4db6-86cc-20053851b772",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
