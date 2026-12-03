@@ -50,10 +50,9 @@ npx wrangler secret put NTFY_AUTH_ACCESS --env production
 npx wrangler secret put NTFY_AUTH_TOKENS --env production
 ```
 
-ntfy reads them only when the container starts, and a new secret or a deploy
-keeps the running container. To apply a change, stop the container in the
-dashboard (Workers & Pages, Containers); the next request or the cron within
-5 minutes starts it with the new values.
+ntfy reads them only when the container starts. The cron notices changed
+secrets (it keeps a digest of what the container started with) and restarts
+ntfy within 5 minutes; subscribers reconnect by themselves.
 
 ## Deploy
 

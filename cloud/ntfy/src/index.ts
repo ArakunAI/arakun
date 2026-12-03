@@ -19,7 +19,7 @@ export class NtfyServer extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.life = new NtfyLife(ctx.container, env);
+    this.life = new NtfyLife(ctx.container, env, ctx.storage);
     // The timeout does not outlive the object: after a deploy it restarts
     // without one, and the container would stop shortly after.
     const c = ctx.container;

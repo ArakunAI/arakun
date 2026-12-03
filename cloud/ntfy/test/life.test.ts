@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { BACKSTOP_MS, INSTANCE, NtfyLife, forwarded, startEnv, type Box } from "../src/life";
+import { BACKSTOP_MS, INSTANCE, NtfyLife, forwarded, startEnv, type Box, type Store } from "../src/life";
 
 /// A container that is up after `failures` refused health checks.
 function fakeBox(failures = 0) {
@@ -38,6 +38,17 @@ function fakeBox(failures = 0) {
     },
   };
   return { box, calls };
+}
+
+/// The object's storage, in memory.
+function memStore(): Store {
+  const m = new Map<string, unknown>();
+  return {
+    get: (async (k: string) => m.get(k)) as Store["get"],
+    put: (async (k: string, v: unknown) => {
+      m.set(k, v);
+    }) as Store["put"],
+  };
 }
 
 const env = { NTFY_BASE_URL: "https://ntfy.example", NTFY_AUTH_USERS: "rik:$2a$10$hash:admin", NTFY_AUTH_ACCESS: " " };
@@ -78,7 +89,7 @@ describe("forwarded", () => {
 describe("NtfyLife", () => {
   it("starts the container on the first request and forwards it", async () => {
     const { box, calls } = fakeBox(2);
-    const life = new NtfyLife(box, env, noSleep);
+    const life = new NtfyLife(box, env, memStore(), noSleep);
     const res = await life.fetch(new Request("https://ntfy.example/alerts", { method: "POST", body: "hi" }));
     expect(await res.text()).toBe("ok");
     expect(calls.starts).toHaveLength(1);
@@ -89,7 +100,7 @@ describe("NtfyLife", () => {
 
   it("starts once for requests that come during a start", async () => {
     const { box, calls } = fakeBox(3);
-    const life = new NtfyLife(box, env, noSleep);
+    const life = new NtfyLife(box, env, memStore(), noSleep);
     await Promise.all([life.fetch(new Request("https://ntfy.example/a")), life.fetch(new Request("https://ntfy.example/b"))]);
     expect(calls.starts).toHaveLength(1);
     expect(calls.forwarded).toHaveLength(2);
@@ -97,11 +108,32 @@ describe("NtfyLife", () => {
 
   it("keepUp renews the timeout of a running container without a new start", async () => {
     const { box, calls } = fakeBox();
-    const life = new NtfyLife(box, env, noSleep);
+    const life = new NtfyLife(box, env, memStore(), noSleep);
     await life.keepUp();
     await life.keepUp();
     expect(calls.starts).toHaveLength(1);
     expect(calls.timeouts).toEqual([BACKSTOP_MS, BACKSTOP_MS, BACKSTOP_MS]);
+  });
+
+  it("keepUp restarts ntfy once when the auth secrets changed", async () => {
+    const { box, calls } = fakeBox();
+    const store = memStore();
+    await new NtfyLife(box, env, store, noSleep).keepUp();
+    const changed = { ...env, NTFY_AUTH_TOKENS: "alerts:tk_new:Alerts" };
+    const life = new NtfyLife(box, changed, store, noSleep);
+    await life.keepUp();
+    await life.keepUp();
+    expect(calls.destroyed).toBe(1);
+    expect(calls.starts).toHaveLength(2);
+    expect(calls.starts[1]?.env).toMatchObject({ NTFY_AUTH_TOKENS: "alerts:tk_new:Alerts" });
+  });
+
+  it("restarts a container started before fingerprints were kept", async () => {
+    const { box, calls } = fakeBox();
+    box.start({ image: "old" });
+    await new NtfyLife(box, env, memStore(), noSleep).keepUp();
+    expect(calls.destroyed).toBe(1);
+    expect(calls.starts).toHaveLength(2);
   });
 
   it("answers 503 and stops a container that never gets healthy", async () => {
@@ -110,7 +142,7 @@ describe("NtfyLife", () => {
     const realNow = Date.now;
     Date.now = () => now;
     try {
-      const life = new NtfyLife(box, env, async (ms) => {
+      const life = new NtfyLife(box, env, memStore(), async (ms) => {
         now += ms;
       });
       const res = await life.fetch(new Request("https://ntfy.example/alerts"));
@@ -123,7 +155,7 @@ describe("NtfyLife", () => {
   });
 
   it("answers 503 without a container", async () => {
-    const life = new NtfyLife(undefined, env, noSleep);
+    const life = new NtfyLife(undefined, env, memStore(), noSleep);
     expect((await life.fetch(new Request("https://ntfy.example/alerts"))).status).toBe(503);
   });
 });
