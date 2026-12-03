@@ -79,9 +79,24 @@ response body is larger than request limit", fetch the archive with
 
 ## MSVC environment
 
-Build from a terminal that has the MSVC environment loaded: **Developer PowerShell for
-VS 2022**, or any terminal after running `vcvars64.bat`. In a terminal without it, `cc`
-cannot find `cl`/`link` and the build fails on the first C dependency.
+rustc and the `cc` crate find the Build Tools by themselves, so a build without the
+browser works from any terminal, Git Bash included, with no `vcvars64.bat`. The browser
+build also needs CMake and Ninja on the `PATH`: use the **Developer PowerShell for VS
+2022**, or run `vcvars64.bat` first.
+
+## From Git Bash
+
+- **`cargo` not found:** rustup puts `%USERPROFILE%\.cargo\bin` on your user `PATH`, which
+  a terminal (or an Arakun) started before the install does not see. Open a new one, or
+  add `export PATH="$HOME/.cargo/bin:$PATH"` to `~/.bashrc`.
+- **`.bat` scripts:** run them as `./script.bat`. Git Bash turns the `/c` of
+  `cmd /c script.bat` into a path, so cmd starts empty, runs nothing and exits 0; write
+  `cmd //c '.\script.bat'` instead (without the `.\` cmd does not look in the current
+  folder). A pipe (`./script.bat | tail`) gives the exit code of `tail`: read
+  `${PIPESTATUS[0]}`.
+- **Line endings:** with Git's default `core.autocrlf=true`, files are checked out with
+  CRLF. A script that edits them and looks for `\n` finds nothing: read them in text
+  mode, or use an editor.
 
 ## Build and run
 
@@ -398,7 +413,8 @@ starts without the island. `arakun dev text` and clicking by text need tesseract
   be used. Started from the Start menu or Explorer, this shows as a notification too, and
   the whole error is in `arakun.log`. Update the graphics driver, or turn on 3D acceleration in a VM. If the error
   names DirectComposition, set `GPUI_DISABLE_DIRECT_COMPOSITION=1`.
-- **The build fails on a C dependency:** the MSVC environment is missing (see above).
+- **The build fails on a C dependency:** the Build Tools or their *Desktop development
+  with C++* workload are missing (see Requirements).
 - **`Failed to find fxc.exe`:** the Windows SDK is missing, or set `GPUI_FXC_PATH`.
 - **The build fails in `cef-dll-sys`:** CMake or Ninja is missing (see above), or CEF
   could not be downloaded. Without the browser, build with
