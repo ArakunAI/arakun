@@ -60,6 +60,7 @@ mod linear_servers;
 mod linear_sync;
 mod menus;
 mod naming;
+mod needs_extras;
 mod new_dialog;
 mod next_step;
 mod notes;

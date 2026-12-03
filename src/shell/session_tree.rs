@@ -1149,12 +1149,13 @@ impl Shell {
     /// failed, the worst first, with their count. Nothing while none does.
     pub(super) fn render_needs_you(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let rows = self.needs_rows(cx);
-        if rows.is_empty() {
+        let extras = self.needs_extras(cx);
+        if rows.is_empty() && extras.is_empty() {
             return None;
         }
         let layout = crate::tab_layout::current();
         let open_id = self.active_session_id();
-        let n = rows.len();
+        let n = rows.len() + extras.len();
         let mut list = div()
             .id("needs-you")
             .role(gpui::Role::Tree)
@@ -1183,6 +1184,9 @@ impl Shell {
         for row in rows {
             let selected = open_id.as_ref() == Some(&row.id);
             list = list.child(self.render_tree_row(row, selected, true, &layout, cx));
+        }
+        for (i, extra) in extras.into_iter().enumerate() {
+            list = list.child(self.render_needs_extra(i, extra, cx));
         }
         Some(list.into_any_element())
     }
