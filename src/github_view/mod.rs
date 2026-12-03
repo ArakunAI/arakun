@@ -1030,7 +1030,7 @@ impl GitHubView {
         }
     }
 
-    fn review_with_agent(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn review_with_agent(&mut self, cx: &mut Context<Self>) {
         let Some(item) = self.item().filter(|i| i.kind == ItemKind::Pull) else {
             return;
         };
@@ -1117,7 +1117,7 @@ impl GitHubView {
         );
     }
 
-    fn catch_up(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn catch_up(&mut self, cx: &mut Context<Self>) {
         let Some(item) = self.item() else { return };
         let title = self.title(cx);
         let prompt = match self.github.read(cx).details(&item) {
@@ -1145,7 +1145,7 @@ impl GitHubView {
         );
     }
 
-    fn summarize(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn summarize(&mut self, cx: &mut Context<Self>) {
         let Some(item) = self.item() else { return };
         let title = self.title(cx);
         self.ask(
@@ -1623,13 +1623,10 @@ impl GitHubView {
             // Both act in the sheet, so it opens first: the confirmation and
             // the comment box are not on the list.
             "a" if pull && !mine => {
-                self.sheet_open = true;
-                self.ask_confirm(Confirm::Approve, cx);
+                self.start_approve(cx);
             }
             "c" if self.item().is_some() => {
-                self.sheet_open = true;
-                window.focus(&self.comment.focus_handle(cx), cx);
-                cx.notify();
+                self.start_comment(window, cx);
             }
             "r" if pull => self.review_with_agent(cx),
             "u" if self.item().is_some() => self.catch_up(cx),
@@ -1656,6 +1653,31 @@ impl GitHubView {
             _ => return,
         }
         cx.stop_propagation();
+    }
+
+    /// Approves the picked pull request, someone else's, behind the
+    /// confirmation in the sheet. False when there is none to approve.
+    pub(crate) fn start_approve(&mut self, cx: &mut Context<Self>) -> bool {
+        let pull = self.item().is_some_and(|i| i.kind == ItemKind::Pull);
+        if !pull || self.is_mine(cx) {
+            return false;
+        }
+        // The confirmation is in the sheet, so it opens first.
+        self.sheet_open = true;
+        self.ask_confirm(Confirm::Approve, cx);
+        true
+    }
+
+    /// Opens the sheet of the picked item at its comment box. False with
+    /// nothing picked.
+    pub(crate) fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.item().is_none() {
+            return false;
+        }
+        self.sheet_open = true;
+        window.focus(&self.comment.focus_handle(cx), cx);
+        cx.notify();
+        true
     }
 
     /// Whether the open pull request is the user's own.

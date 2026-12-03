@@ -4,8 +4,10 @@
 //! Cmd+Q, Cmd+H and Cmd+M only exist through it. Ctrl+Cmd+F, the older full
 //! screen chord, is bound here too, so it works over the terminal.
 
-use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window};
+use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 
+use crate::actions::Act;
+use crate::actions::{run_app_act, run_window_act};
 use crate::{input, shell, t};
 
 gpui::actions!(
@@ -32,13 +34,16 @@ pub fn install(cx: &mut App) {
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
     ]);
-    cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.on_action(|_: &Hide, cx| cx.hide());
-    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    // These run with no window open too, so they take the list's app and
+    // window actions without going through a window's `Shell`.
+    cx.on_action(|_: &Quit, cx| run_app_act(&Act::Quit, cx));
+    cx.on_action(|_: &Hide, cx| run_app_act(&Act::Hide, cx));
+    cx.on_action(|_: &HideOthers, cx| run_app_act(&Act::HideOthers, cx));
+    // The list has no "show all": it undoes Hide Others, which only macOS has.
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &Minimize, cx| on_active_window(cx, Window::minimize_window));
-    cx.on_action(|_: &Zoom, cx| on_active_window(cx, Window::zoom_window));
-    cx.on_action(|_: &ToggleFullScreen, cx| on_active_window(cx, Window::toggle_fullscreen));
+    cx.on_action(|_: &Minimize, cx| on_active_window(cx, Act::MinimizeWindow));
+    cx.on_action(|_: &Zoom, cx| on_active_window(cx, Act::MaximizeWindow));
+    cx.on_action(|_: &ToggleFullScreen, cx| on_active_window(cx, Act::FullScreen));
     cx.set_menus([
         Menu {
             name: "Arakun".into(),
@@ -133,15 +138,15 @@ pub fn install(cx: &mut App) {
     ]);
 }
 
-/// Runs `f` on the front window once the current update is over. A key press
-/// or menu click reaches these actions while gpui is still updating that
-/// window, and updating it again from here would fail without a word. If the
-/// window closes before the deferred update runs, there is nothing left to do,
-/// so that error is ignored.
-fn on_active_window(cx: &mut App, f: fn(&Window)) {
+/// Runs window action `act` on the front window once the current update is
+/// over. A key press or menu click reaches these actions while gpui is still
+/// updating that window, and updating it again from here would fail without a
+/// word. If the window closes before the deferred update runs, there is
+/// nothing left to do, so that error is ignored.
+fn on_active_window(cx: &mut App, act: Act) {
     if let Some(handle) = cx.active_window() {
         cx.defer(move |cx| {
-            let _ = handle.update(cx, |_, window, _| f(window));
+            let _ = handle.update(cx, |_, window, _| run_window_act(&act, window));
         });
     }
 }

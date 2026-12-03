@@ -19,6 +19,7 @@ use gpui::{
     div, fill, img, point, px, relative, size, uniform_list,
 };
 
+mod actions_run;
 mod active;
 pub(crate) mod agent_cli;
 mod arrange;
@@ -116,6 +117,7 @@ use rail::*;
 use titlebar::*;
 
 use crate::account::Account;
+use crate::actions::{Act, Caller};
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci};
 #[cfg(feature = "coderlabs")]
@@ -1424,12 +1426,7 @@ impl Shell {
         if self.env().path == path {
             return;
         }
-        let Some((pi, ei)) = self
-            .projects
-            .iter()
-            .enumerate()
-            .find_map(|(pi, p)| Some((pi, p.env_index(&path)?)))
-        else {
+        let Some((pi, ei)) = self.env_position(&path) else {
             return;
         };
         self.active_project = pi;
@@ -5065,115 +5062,139 @@ impl Render for Shell {
             .on_mouse_down(MouseButton::Left, |ev, window, _| {
                 crate::ui::drag_window(ev, window)
             })
-            .on_action(cx.listener(|this, _: &ToggleDock, window, cx| this.toggle_dock(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleDock, window, cx| {
+                let _ = this.run_action(Act::ToggleDock, Caller::Person, None, window, cx);
+            }))
             .on_action(
                 cx.listener(|this, _: &crate::github_view::SignInToGitHub, window, cx| {
                     this.sign_in_to_github(window, cx)
                 }),
             )
             .on_action(cx.listener(|this, _: &CustomizeSidebar, window, cx| {
-                this.open_customize(CustomizeTab::Sidebar, window, cx)
+                let _ = this.run_action(Act::CustomizeSidebar, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenCustomize, window, cx| {
-                this.open_customize(CustomizeTab::Colors, window, cx)
+                let _ = this.run_action(Act::Customize, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| {
-                this.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), 1), window, cx)
+                let _ = this.run_action(Act::ZoomIn, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ZoomOut, window, cx| {
-                this.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), -1), window, cx)
+                let _ = this.run_action(Act::ZoomOut, Caller::Person, None, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom_to(100, window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| {
+                let _ = this.run_action(Act::ZoomReset, Caller::Person, None, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &FindInChat, window, cx| {
-                if let Some(view) = this.active_thread_view() {
-                    view.update(cx, |v, cx| v.open_search(window, cx));
-                }
+                let _ = this.run_action(Act::SearchSession, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(
                 |this, link: &crate::agent::markdown::OpenLink, window, cx| {
-                    this.open_url(link.url.clone(), window, cx)
+                    let act = Act::OpenUrl(link.url.clone());
+                    let _ = this.run_action(act, Caller::Person, None, window, cx);
                 },
             ))
-            .on_action(
-                cx.listener(|this, _: &NewTerminal, window, cx| this.new_terminal(window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &NewBrowserTab, window, cx| {
-                this.open_browser_tab(String::new(), window, cx)
+            .on_action(cx.listener(|this, _: &NewTerminal, window, cx| {
+                let _ = this.run_action(Act::NewTerminal, Caller::Person, None, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &AddProject, window, cx| this.open_picker(window, cx)))
+            .on_action(cx.listener(|this, _: &NewBrowserTab, window, cx| {
+                let _ = this.run_action(Act::NewBrowser, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &AddProject, window, cx| {
+                let _ = this.run_action(Act::AddProject, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &QuickSwitch, window, cx| {
+                let _ = this.run_action(Act::OpenPalette, Caller::Person, None, window, cx);
+            }))
             .on_action(
-                cx.listener(|this, _: &QuickSwitch, window, cx| this.open_switcher(window, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned1, window, cx| {
+                    let _ = this.run_action(Act::Pinned(1), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned1, w, cx| this.open_pinned(0, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned2, window, cx| {
+                    let _ = this.run_action(Act::Pinned(2), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned2, w, cx| this.open_pinned(1, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned3, window, cx| {
+                    let _ = this.run_action(Act::Pinned(3), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned3, w, cx| this.open_pinned(2, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned4, window, cx| {
+                    let _ = this.run_action(Act::Pinned(4), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned4, w, cx| this.open_pinned(3, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned5, window, cx| {
+                    let _ = this.run_action(Act::Pinned(5), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned5, w, cx| this.open_pinned(4, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned6, window, cx| {
+                    let _ = this.run_action(Act::Pinned(6), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned6, w, cx| this.open_pinned(5, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned7, window, cx| {
+                    let _ = this.run_action(Act::Pinned(7), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned7, w, cx| this.open_pinned(6, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned8, window, cx| {
+                    let _ = this.run_action(Act::Pinned(8), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned8, w, cx| this.open_pinned(7, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned9, window, cx| {
+                    let _ = this.run_action(Act::Pinned(9), Caller::Person, None, window, cx);
+                }),
             )
-            .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned9, w, cx| this.open_pinned(8, w, cx)),
-            )
-            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_rail(cx)))
-            .on_action(cx.listener(|this, _: &TogglePanel, _, cx| this.toggle_panel(cx)))
-            .on_action(cx.listener(|this, _: &ToggleSubagents, _, cx| this.toggle_subagents(cx)))
-            .on_action(
-                cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &SendFeedback, window, cx| this.send_feedback(window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &ToggleRedacted, _, cx| this.toggle_redacted(cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                let _ = this.run_action(Act::ToggleSidebar, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &TogglePanel, window, cx| {
+                let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSubagents, window, cx| {
+                let _ = this.run_action(Act::ToggleSubagents, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                let _ = this.run_action(Act::Settings, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SendFeedback, window, cx| {
+                let _ = this.run_action(Act::SendFeedback, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleRedacted, window, cx| {
+                let _ = this.run_action(Act::ToggleRedacted, Caller::Person, None, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &NewEnvironment, window, cx| {
-                if this.has_projects() {
-                    this.quick_create_env(this.active_project, window, cx)
-                }
+                let _ = this.run_action(Act::NewEnv, Caller::Person, None, window, cx);
             }))
             .on_action(
                 cx.listener(|this, _: &NewEnvironmentWithOptions, window, cx| {
-                    if this.has_projects() {
-                        this.open_create_env(this.active_project, window, cx)
-                    }
+                    let _ = this.run_action(Act::NewEnvOptions, Caller::Person, None, window, cx);
                 }),
             )
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                if this.has_projects() {
-                    let i = this.strip.active_tab;
-                    this.close_tab(i, window, cx)
-                }
+                let _ = this.run_action(Act::CloseTab, Caller::Person, None, window, cx);
             }))
-            .on_action(
-                cx.listener(|this, _: &NextEnvironment, window, cx| this.cycle_env(1, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &PrevEnvironment, window, cx| this.cycle_env(-1, window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &NewSession, window, cx| this.new_session(window, cx)))
-            .on_action(
-                cx.listener(|this, _: &GoBackTab, window, cx| this.tab_history(true, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &GoForwardTab, window, cx| {
-                    this.tab_history(false, window, cx)
-                }),
-            )
+            .on_action(cx.listener(|this, _: &NextEnvironment, window, cx| {
+                let _ = this.run_action(Act::NextEnv, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PrevEnvironment, window, cx| {
+                let _ = this.run_action(Act::PrevEnv, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewSession, window, cx| {
+                let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoBackTab, window, cx| {
+                let _ = this.run_action(Act::TabBack, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoForwardTab, window, cx| {
+                let _ = this.run_action(Act::TabForward, Caller::Person, None, window, cx);
+            }))
             .map(|d| self.pane_handlers(d, cx))
             .map(|d| self.project_key_handlers(d, cx))
             .on_key_down(cx.listener(Self::tab_key))

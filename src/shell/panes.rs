@@ -5,6 +5,7 @@
 use gpui::{AnyElement, Context, IntoElement, MouseButton, Window, canvas, div, px, relative};
 
 use super::*;
+use crate::actions::{Act, Caller};
 use crate::model::{MAX_PANES, Split, SplitDir};
 use crate::t;
 
@@ -34,53 +35,63 @@ impl Shell {
                     }),
                 )
         })
-        .on_action(cx.listener(|this, _: &NextTab, window, cx| this.cycle_tab(1, window, cx)))
-        .on_action(cx.listener(|this, _: &PrevTab, window, cx| this.cycle_tab(-1, window, cx)))
-        .on_action(
-            cx.listener(|this, _: &SelectTab1, window, cx| this.select_tab_number(0, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab2, window, cx| this.select_tab_number(1, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab3, window, cx| this.select_tab_number(2, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab4, window, cx| this.select_tab_number(3, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab5, window, cx| this.select_tab_number(4, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab6, window, cx| this.select_tab_number(5, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab7, window, cx| this.select_tab_number(6, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &SelectTab8, window, cx| this.select_tab_number(7, window, cx)),
-        )
+        .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+            let _ = this.run_action(Act::NextTab, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &PrevTab, window, cx| {
+            let _ = this.run_action(Act::PrevTab, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab1, window, cx| {
+            let _ = this.run_action(Act::SelectTab(1), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab2, window, cx| {
+            let _ = this.run_action(Act::SelectTab(2), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab3, window, cx| {
+            let _ = this.run_action(Act::SelectTab(3), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab4, window, cx| {
+            let _ = this.run_action(Act::SelectTab(4), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab5, window, cx| {
+            let _ = this.run_action(Act::SelectTab(5), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab6, window, cx| {
+            let _ = this.run_action(Act::SelectTab(6), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab7, window, cx| {
+            let _ = this.run_action(Act::SelectTab(7), Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SelectTab8, window, cx| {
+            let _ = this.run_action(Act::SelectTab(8), Caller::Person, None, window, cx);
+        }))
         .on_action(cx.listener(|this, _: &SelectLastTab, window, cx| {
-            this.select_tab_number(usize::MAX, window, cx)
+            let _ = this.run_action(Act::SelectTab(9), Caller::Person, None, window, cx);
         }))
         .on_action(cx.listener(|this, _: &SplitRight, window, cx| {
-            this.toggle_split(SplitDir::Right, window, cx)
+            let _ = this.run_action(Act::SplitRight, Caller::Person, None, window, cx);
         }))
         .on_action(cx.listener(|this, _: &SplitDown, window, cx| {
-            this.toggle_split(SplitDir::Down, window, cx)
+            let _ = this.run_action(Act::SplitDown, Caller::Person, None, window, cx);
         }))
-        .on_action(
-            cx.listener(|this, _: &FocusPrevPane, window, cx| this.focus_next_pane(-1, window, cx)),
-        )
-        .on_action(
-            cx.listener(|this, _: &FocusNextPane, window, cx| this.focus_next_pane(1, window, cx)),
-        )
-        .on_action(cx.listener(|this, _: &SwapPanes, _, cx| this.swap_panes(cx)))
-        .on_action(
-            cx.listener(|this, _: &ReopenClosedTab, window, cx| this.reopen_closed_tab(window, cx)),
-        )
-        .on_action(cx.listener(|this, _: &MoveTabLeft, _, cx| this.move_active_tab(-1, cx)))
-        .on_action(cx.listener(|this, _: &MoveTabRight, _, cx| this.move_active_tab(1, cx)))
+        .on_action(cx.listener(|this, _: &FocusPrevPane, window, cx| {
+            let _ = this.run_action(Act::FocusPrevPane, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &FocusNextPane, window, cx| {
+            let _ = this.run_action(Act::FocusNextPane, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SwapPanes, window, cx| {
+            let _ = this.run_action(Act::SwapPanes, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ReopenClosedTab, window, cx| {
+            let _ = this.run_action(Act::ReopenTab, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &MoveTabLeft, window, cx| {
+            let _ = this.run_action(Act::MoveTabLeft, Caller::Person, None, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &MoveTabRight, window, cx| {
+            let _ = this.run_action(Act::MoveTabRight, Caller::Person, None, window, cx);
+        }))
         .on_action(cx.listener(|this, _: &TogglePin, window, cx| {
             // In the composer, with no tree row under the pointer, the key is
             // the composer's: on macOS Option+P types π.
@@ -88,7 +99,7 @@ impl Shell {
                 cx.propagate();
                 return;
             }
-            this.toggle_pin_here(cx)
+            let _ = this.run_action(Act::PinTab, Caller::Person, None, window, cx);
         }))
     }
 
@@ -101,7 +112,7 @@ impl Shell {
             })
     }
 
-    fn cycle_tab(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn cycle_tab(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
             return;
         }
@@ -121,7 +132,12 @@ impl Shell {
     }
 
     /// Ctrl+1…8 pick that tab; `usize::MAX` (Ctrl+9) picks the last one.
-    fn select_tab_number(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn select_tab_number(
+        &mut self,
+        n: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_projects() {
             return;
         }
@@ -180,7 +196,12 @@ impl Shell {
     /// Ctrl+D / Ctrl+Shift+D: splits, turns an existing split the other way,
     /// adds a pane when it already goes that way, or unsplits when it has no
     /// room for one more.
-    fn toggle_split(&mut self, dir: SplitDir, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_split(
+        &mut self,
+        dir: SplitDir,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_projects() {
             return;
         }
@@ -442,7 +463,12 @@ impl Shell {
 
     /// Ctrl+Alt+arrows: moves the focus to the previous (`-1`) or next (`1`)
     /// pane, the last one going around to the first.
-    fn focus_next_pane(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus_next_pane(
+        &mut self,
+        delta: isize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_projects() || self.split_other().is_none() {
             return;
         }
@@ -625,7 +651,7 @@ impl Shell {
     }
 
     /// Moves the active tab one place left (`-1`) or right (`1`).
-    fn move_active_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
+    pub(super) fn move_active_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
         if !self.has_projects() {
             return;
         }

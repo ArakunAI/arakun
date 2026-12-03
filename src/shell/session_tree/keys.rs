@@ -9,6 +9,7 @@
 //! to it. Screen readers hear each row as the cursor comes to it.
 
 use super::*;
+use crate::actions::{Act, Caller};
 use crate::t;
 
 /// A row the keys can be on.
@@ -62,21 +63,22 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         macro_rules! on {
-            ($root:expr, $action:ident, $i:expr) => {
-                $root.on_action(
-                    cx.listener(|this, _: &$action, window, cx| this.project_keys($i, window, cx)),
-                )
+            ($root:expr, $action:ident, $n:expr) => {
+                $root.on_action(cx.listener(|this, _: &$action, window, cx| {
+                    let act = Act::ProjectSessions($n);
+                    let _ = this.run_action(act, Caller::Person, None, window, cx);
+                }))
             };
         }
-        let root = on!(root, ProjectSessions1, 0);
-        let root = on!(root, ProjectSessions2, 1);
-        let root = on!(root, ProjectSessions3, 2);
-        let root = on!(root, ProjectSessions4, 3);
-        let root = on!(root, ProjectSessions5, 4);
-        let root = on!(root, ProjectSessions6, 5);
-        let root = on!(root, ProjectSessions7, 6);
-        let root = on!(root, ProjectSessions8, 7);
-        let root = on!(root, ProjectSessions9, 8);
+        let root = on!(root, ProjectSessions1, 1);
+        let root = on!(root, ProjectSessions2, 2);
+        let root = on!(root, ProjectSessions3, 3);
+        let root = on!(root, ProjectSessions4, 4);
+        let root = on!(root, ProjectSessions5, 5);
+        let root = on!(root, ProjectSessions6, 6);
+        let root = on!(root, ProjectSessions7, 7);
+        let root = on!(root, ProjectSessions8, 8);
+        let root = on!(root, ProjectSessions9, 9);
         // A click anywhere takes over from the keys.
         root.capture_any_mouse_down(cx.listener(|this, _, _, cx| {
             if this.rail.keys.take().is_some() {
@@ -88,7 +90,12 @@ impl Shell {
     /// Alt+N: project `pi`'s sessions, in its flyout when the sidebar is
     /// folded and in the tree when it is open. A hidden sidebar opens first.
     /// Without the tree, the keys switch to the project.
-    fn project_keys(&mut self, pi: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::shell) fn project_keys(
+        &mut self,
+        pi: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = None;
         self.drop_pick();
         let Some(name) = self.projects.get(pi).map(|p| p.name.clone()) else {
