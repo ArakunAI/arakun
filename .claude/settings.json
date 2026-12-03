@@ -23,17 +23,5 @@
         ]
       }
     ]
-  },
-  "extraKnownMarketplaces": {
-    "supermatt": {
-      "source": {
-        "source": "github",
-        "repo": "svyatov/supermatt",
-        "ref": "v0.25.1"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "supermatt@supermatt": true
   }
 }
