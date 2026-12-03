@@ -1,0 +1,66 @@
+cloud/admin/src/routes/machines.test.tsx
+  s_72eb3004769fef::t_20253db85b26f0 41-46,51,53,59
+cloud/admin/src/routes/machines.tsx
+  s_72eb3004769fef::t_ac32c42dbda1d6 2,40,58,60-80,82
+  s_72eb3004769fef::t_3935592e533b55 52,54,56
+cloud/admin/src/routes/beta.tsx
+  s_72eb3004769fef::t_ac32c42dbda1d6 2,56-67
+  s_72eb3004769fef::t_3935592e533b55 69,71,73,146-147,208
+cloud/admin/src/components/UserControls.tsx
+  s_72eb3004769fef::t_c8cdd213092ef1 5,21,79,93,117,128,173
+  s_72eb3004769fef::t_3935592e533b55 27
+  s_72eb3004769fef::t_ac32c42dbda1d6 200-201
+cloud/admin/src/routes/users.$accountId.tsx
+  s_72eb3004769fef::t_3935592e533b55 60,152,157-158,170,175,190
+  s_72eb3004769fef::t_c8cdd213092ef1 2,37-38,65,81,105-145,151,167,169,183,189,198,200,202,231,237
+cloud/admin/src/routes/users.index.tsx
+  s_72eb3004769fef::t_3935592e533b55 60,62,64
+  s_72eb3004769fef::t_ac32c42dbda1d6 2,43,66,70,89,91-108,110-115
+cloud/admin/src/routes/notices.tsx
+  s_72eb3004769fef::t_ac32c42dbda1d6 2,19,33,35
+  s_72eb3004769fef::t_3935592e533b55 21,23,25,48,79
+cloud/admin/src/queries.ts
+  s_72eb3004769fef::t_20253db85b26f0 8,103-105,110,115-118,122-124,131,140,153,165,174,183,193,202,239-242
+cloud/admin/src/components/AccessRequests.tsx
+  s_72eb3004769fef::t_ac32c42dbda1d6 5,43-52,155
+  s_72eb3004769fef::t_3935592e533b55 54,56,58,102-103
+cloud/admin/src/components/ui.test.tsx
+  s_72eb3004769fef::t_20253db85b26f0 1-137
+cloud/admin/src/components/NoticeForm.tsx
+  s_72eb3004769fef::t_3935592e533b55 2,145
+cloud/admin/src/components/ActivityList.tsx
+  s_72eb3004769fef::t_3935592e533b55 2,109,112
+cloud/admin/src/components/ui.tsx
+  s_72eb3004769fef::t_063441a271de6f 51
+  s_72eb3004769fef::t_e604b907d859f1 65-66
+  s_72eb3004769fef::t_e4ede1905a59cc 1-50,52-64,67-157
+cloud/admin/src/routes/activity.tsx
+  s_72eb3004769fef::t_ac32c42dbda1d6 2,13
+cloud/admin/src/routes/users.index.test.tsx
+  s_72eb3004769fef::t_20253db85b26f0 60,64,70,76,82,87,93,115
+cloud/admin/src/components/Toasts.tsx
+  s_72eb3004769fef::t_e39e12aa7d8f6e 1-64
+cloud/admin/src/styles/app.css
+  s_72eb3004769fef::t_8f012b69e9a6b1 278-284
+  s_72eb3004769fef::t_edcc9eca89a732 69,72-73,77-96,98-104,109,127-142,146,149-150,162,165,170,177-178,180-202,206,214,216,218-219,223,228-277,285-463,664-677,682-683,763
+cloud/admin/src/styles/tokens.css
+  s_72eb3004769fef::t_edcc9eca89a732 109-112
+cloud/admin/src/routes/__root.tsx
+  s_72eb3004769fef::t_91941cd70cd44e 4,12-38,58-61,66-76,80-82,88-89,92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa5445ccf72eeba7eb48af67d686a66aaa551704",
+  "prompts": {},
+  "sessions": {
+    "s_72eb3004769fef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b31322c-3e28-4c99-aa8e-d164687c8d62",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
