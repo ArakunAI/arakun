@@ -1422,12 +1422,7 @@ impl Shell {
         if self.env().path == path {
             return;
         }
-        let Some((pi, ei)) = self
-            .projects
-            .iter()
-            .enumerate()
-            .find_map(|(pi, p)| Some((pi, p.env_index(&path)?)))
-        else {
+        let Some((pi, ei)) = self.env_position(&path) else {
             return;
         };
         self.active_project = pi;

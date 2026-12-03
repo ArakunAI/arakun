@@ -290,7 +290,7 @@ impl Shell {
     }
 
     /// Where environment `env` is in the window's lists.
-    fn env_position(&self, env: &Path) -> Option<(usize, usize)> {
+    pub(super) fn env_position(&self, env: &Path) -> Option<(usize, usize)> {
         self.projects
             .iter()
             .enumerate()
