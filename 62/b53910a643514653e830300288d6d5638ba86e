@@ -1,0 +1,26 @@
+cloud/src/access_requests.ts
+  s_b010aac8e7034c::t_99dd97922470f8 348-351
+  s_b010aac8e7034c::t_718b08a9aeab27 179
+cloud/test/cloud_access.test.ts
+  s_b010aac8e7034c::t_75c97adea4ed85 353-361
+docs/privacy.md
+  s_b010aac8e7034c::t_718b08a9aeab27 126-128,141
+cloud/README.md
+  s_b010aac8e7034c::t_718b08a9aeab27 1712-1713,1735
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62b53910a643514653e830300288d6d5638ba86e",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "unknown"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
