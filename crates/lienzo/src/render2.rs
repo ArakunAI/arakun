@@ -2722,8 +2722,9 @@ impl Painter<'_> {
             .collect();
         // the run at its own origin, then at each shadow's (TextShadow::origin)
         let mut runs: Vec<Vec<GlyphMask>> = vec![Vec::new(); 1 + shadows.len()];
-        if glyphs.iter().any(|g| g.face.size * sc > 256.) {
-            // recorded in the layer's own space: the transform op moves the path
+        // glyph masks are rasterized for a translate; under a scale, rotation or skew the
+        // outlines go in as paths in the layer's own space and the transform op maps them
+        if !self.xform.is_translate() || glyphs.iter().any(|g| g.face.size * sc > 256.) {
             return self.path_text(f, (x - cx) / sc, (baseline - cy) / sc, c);
         }
         let mut pen: i64 = 0;
