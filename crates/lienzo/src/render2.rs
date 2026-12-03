@@ -2723,8 +2723,17 @@ impl Painter<'_> {
         // the run at its own origin, then at each shadow's (TextShadow::origin)
         let mut runs: Vec<Vec<GlyphMask>> = vec![Vec::new(); 1 + shadows.len()];
         // glyph masks are rasterized for a translate; under a scale, rotation or skew the
-        // outlines go in as paths in the layer's own space and the transform op maps them
-        if !self.xform.is_translate() || glyphs.iter().any(|g| g.face.size * sc > 256.) {
+        // outlines go in as paths in the layer's own space and the transform op maps them.
+        // Color bitmap glyphs (emoji) have no outline: under a plain scale a run with one
+        // keeps its masks and bitmaps (the scale does not reach them) rather than lose them
+        let xf = &self.xform;
+        let scale_only = xf.b == 0. && xf.c == 0. && xf.a > 0. && xf.d > 0.;
+        let transformed = !xf.is_translate()
+            && !(scale_only
+                && glyphs
+                    .iter()
+                    .any(|g| self.fonts.color_bitmap(g.face, g.id).is_some()));
+        if transformed || glyphs.iter().any(|g| g.face.size * sc > 256.) {
             return self.path_text(f, (x - cx) / sc, (baseline - cy) / sc, c);
         }
         let mut pen: i64 = 0;
