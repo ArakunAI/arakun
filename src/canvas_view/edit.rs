@@ -335,6 +335,11 @@ impl CanvasView {
 
     /// Opens canvas `id` from the backend: its index now, sources as they come into view.
     pub fn open_remote(&mut self, id: String, cx: &mut Context<Self>) {
+        self.open_remote_at(id, None, cx);
+    }
+
+    /// Opens canvas `id` on the page with id `page`, when it has one.
+    pub fn open_remote_at(&mut self, id: String, page: Option<String>, cx: &mut Context<Self>) {
         self.close_remote();
         self.opens += 1;
         let open = self.opens;
@@ -358,7 +363,14 @@ impl CanvasView {
                 }
                 v.loading = None;
                 match r {
-                    Ok((c, state)) => v.start_remote(c, &state, cx),
+                    Ok((c, state)) => {
+                        v.start_remote(c, &state, cx);
+                        let at =
+                            page.and_then(|p| v.doc.as_ref()?.pages.iter().position(|d| d.id == p));
+                        if let Some(i) = at {
+                            v.set_page(i);
+                        }
+                    }
                     Err(e) => v.error = Some(e),
                 }
                 cx.notify();

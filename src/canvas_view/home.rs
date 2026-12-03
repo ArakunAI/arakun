@@ -22,12 +22,10 @@ use super::edit::{Home, ago, now_ms};
 use crate::canvas::{client, cover, raster};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Type};
+use crate::ui::{self, Type};
 
-/// Page covers in the strip; more pages show as a "+N" tile.
-const MAX_PAGES: usize = 5;
-/// The left pane's width.
-const LIST_W: f32 = 600.;
+/// Page covers in the strip; more pages show as a "+N" tile at its end.
+const MAX_PAGES: usize = 8;
 
 /// What the home remembers between frames.
 #[derive(Default)]
@@ -38,6 +36,10 @@ pub(super) struct Index {
     pub page: usize,
     cards: HashMap<(String, u64), Card>,
     scroll: ScrollHandle,
+    /// The page strip scrolls sideways; it follows the selected page.
+    strip: ScrollHandle,
+    /// Set when the selected page changed: the strip scrolls to it at the next paint.
+    strip_to: bool,
     /// Set when the active row moved: the list scrolls to it at the next paint.
     scroll_to: bool,
 }
@@ -166,6 +168,7 @@ impl CanvasView {
         if pos != self.index.active {
             self.index.active = pos;
             self.index.page = 0;
+            self.index.strip_to = true;
             self.index.scroll_to = scroll;
             cx.notify();
         }
@@ -327,11 +330,14 @@ impl CanvasView {
                 } else {
                     (self.index.page + 1).min(n.saturating_sub(1))
                 };
+                self.index.strip_to = true;
                 self.want_page_covers(cx);
+                cx.notify();
             }
             "enter" if plain => {
                 if let Some(id) = self.home_at(pos).map(|c| c.id.clone()) {
-                    self.open_remote(id, cx);
+                    let page = self.selected_page_id();
+                    self.open_remote_at(id, page, cx);
                 }
             }
             "c" if k.modifiers.platform || k.modifiers.control => {
@@ -342,6 +348,15 @@ impl CanvasView {
             _ => return false,
         }
         true
+    }
+
+    /// The id of the page selected in the strip, once the canvas's index is here.
+    fn selected_page_id(&self) -> Option<String> {
+        let c = self.home_at(self.index.active)?;
+        match self.card(c).map(|c| &c.meta) {
+            Some(Meta::Ready(r)) => r.pages.get(self.index.page).map(|p| p.id.clone()),
+            _ => None,
+        }
     }
 
     /// Pages in the strip for the active canvas.
@@ -383,12 +398,11 @@ impl CanvasView {
                 .on_click(cx.listener(|this, _, _, cx| this.load_home(cx))),
             )
             .child(
-                ui::button_with(
+                ui::icon_button(
                     "canvas-open-empty",
-                    Some("folder-open"),
+                    "folder-open",
+                    14.,
                     t!("canvas-view-open-folder"),
-                    ButtonKind::Outline,
-                    true,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
             );
@@ -409,18 +423,39 @@ impl CanvasView {
             ),
             Home::Loaded(_) => None,
         };
+        // The same left column holds the header whatever the state, so the buttons
+        // do not move between the index and its empty, loading and error states.
+        let left = |body: gpui::AnyElement| {
+            div()
+                .w(px(ui::CANVAS_LIST_W))
+                .flex_none()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .pt(ui::sp(26.))
+                .pl(ui::sp(36.))
+                .pr(ui::sp(26.))
+                .gap(ui::sp(14.))
+                .child(header)
+                .when_some(error, |d, e| d.child(e))
+                .child(body)
+        };
         if let Some(body) = state {
             return div()
                 .id("canvas-home")
                 .flex_1()
+                .min_h_0()
                 .flex()
-                .flex_col()
-                .gap(ui::sp(12.))
-                .px(ui::sp(36.))
-                .pt(ui::sp(26.))
-                .child(header)
-                .when_some(error, |d, e| d.child(e))
-                .child(body)
+                .child(left(body))
+                .child(
+                    div()
+                        .id("canvas-home-preview")
+                        .flex_1()
+                        .min_w_0()
+                        .bg(theme::fill_raised())
+                        .border_l_1()
+                        .border_color(theme::border_subtle()),
+                )
                 .into_any_element();
         }
         if self.index.cards.is_empty() {
@@ -444,21 +479,7 @@ impl CanvasView {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(
-                        div()
-                            .w(px(LIST_W))
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .min_h_0()
-                            .pt(ui::sp(26.))
-                            .pl(ui::sp(36.))
-                            .pr(ui::sp(26.))
-                            .gap(ui::sp(14.))
-                            .child(header)
-                            .when_some(error, |d, e| d.child(e))
-                            .child(list),
-                    )
+                    .child(left(list.into_any_element()))
                     .child(preview),
             )
             .child(
@@ -592,7 +613,7 @@ impl CanvasView {
                             .child(
                                 div()
                                     .flex()
-                                    .items_baseline()
+                                    .items_center()
                                     .gap(ui::sp(12.))
                                     .child(ui::text(
                                         Type::Mono,
@@ -600,19 +621,22 @@ impl CanvasView {
                                         format!("{:02}", pos + 1),
                                     ))
                                     .child(
-                                        ui::text(
-                                            Type::Label,
-                                            if on {
-                                                theme::text()
-                                            } else {
-                                                theme::text_subtle()
-                                            },
-                                            name.clone(),
-                                        )
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .when(on, |d| d.font_weight(gpui::FontWeight::MEDIUM)),
+                                        // an ellipsis needs a row that is not
+                                        // baseline-aligned and a box that can shrink
+                                        div().flex_1().min_w_0().overflow_hidden().child(
+                                            ui::text(
+                                                Type::Label,
+                                                if on {
+                                                    theme::text()
+                                                } else {
+                                                    theme::text_subtle()
+                                                },
+                                                name.clone(),
+                                            )
+                                            .w_full()
+                                            .truncate()
+                                            .when(on, |d| d.font_weight(gpui::FontWeight::MEDIUM)),
+                                        ),
                                     )
                                     .child(ui::text(
                                         Type::Mono,
@@ -661,6 +685,9 @@ impl CanvasView {
             return pane.into_any_element();
         };
         let now = now_ms();
+        if std::mem::take(&mut self.index.strip_to) {
+            self.index.strip.scroll_to_item(self.index.page);
+        }
         let card = self.card(&c);
         let ready = match card.map(|c| &c.meta) {
             Some(Meta::Ready(r)) => Some(r.clone()),
@@ -714,7 +741,15 @@ impl CanvasView {
             ),
             None => surface(ui::spinner(16., theme::text_faint()).into_any_element()),
         };
-        let mut strip = div().flex().gap(ui::sp(12.)).items_start();
+        let mut strip = div()
+            .id("canvas-home-strip")
+            .w_full()
+            .flex_none()
+            .flex()
+            .gap(ui::sp(12.))
+            .items_start()
+            .overflow_x_scroll()
+            .track_scroll(&self.index.strip);
         if let Some(r) = &ready {
             for (i, p) in r.pages.iter().take(MAX_PAGES).enumerate() {
                 let thumb = card
@@ -774,6 +809,7 @@ impl CanvasView {
                         ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.index.page = i;
+                            this.index.strip_to = true;
                             this.want_page_covers(cx);
                             cx.notify();
                         })),
