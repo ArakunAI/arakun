@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Access, accessLine, canAsk, canMake, type CloudMachine, hours, limitLabel, machineLine, makeLine, type Usage, usageLine } from "./cloud";
+import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, limitLabel, machineLine, makeLine, type Usage, usageLine } from "./cloud";
 
 const access = (status: Access["status"], retry_at: number | null = null): Access => ({ status, requested_at: 1, decided_at: null, retry_at });
 const machine = (over: Partial<CloudMachine> = {}): CloudMachine => ({
@@ -65,6 +65,21 @@ describe("cloud", () => {
     const used = usage({ stopped: "allowance_used", message: "This account used its 20 hours of cloud time for this month." });
     expect(machineLine(machine({ stopped: "allowance_used" }), used)).toBe(used.message);
     expect(machineLine(machine({ stopped: "held" }), null)).toContain("Stopped");
+  });
+
+  it("says how long a sleeping environment's disk is kept, and when it was removed", () => {
+    const kept = "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.";
+    expect(diskLine(machine())).toBe(kept);
+    // Stopped at a limit, it keeps its disk the same way.
+    expect(diskLine(machine({ stopped: "allowance_used" }))).toBe(kept);
+    expect(diskLine(machine({ running: true }))).toBeNull();
+    expect(diskLine(machine({ snapshot: false }))).toBeNull();
+    const gone = machine({ snapshot: false, disk_gone: true });
+    expect(diskLine(gone)).toBe("It slept for 30 days, so its disk was removed. The next wake starts clean.");
+    // It sleeps; it is not making its first start.
+    expect(machineLine(gone, null)).toContain("Asleep");
+    expect(isStarting(gone)).toBe(false);
+    expect(isStarting(machine({ snapshot: false }))).toBe(true);
   });
 
   it("says a stop at the task cap with the machine's own run limit, not the plan's", () => {
