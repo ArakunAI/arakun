@@ -15,7 +15,7 @@ describe("the one Worker", () => {
   it("serves the teams API on a host that is not a label", async () => {
     const res = await SELF.fetch("https://app.arakun.dev/healthz");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, cloud_stopped: false });
   });
 
   it("keeps the relay's paths out of the teams host", async () => {

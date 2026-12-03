@@ -98,6 +98,14 @@ declare namespace Cloudflare {
     /// change an operator makes (each row of the admin log) is posted there.
     /// Unset = no post.
     STAFF_WEBHOOK?: string;
+    /// Arakun's ntfy server (cloud/ntfy), such as `https://ntfy.arakun.dev`
+    /// (public, in wrangler.toml), where the cloud alerts go (alerts.ts).
+    NTFY_URL?: string;
+    /// The topic they go to; unset = `arakun-alerts`.
+    NTFY_TOPIC?: string;
+    /// A token of an ntfy user that may write that topic, from `wrangler secret
+    /// put NTFY_TOKEN`. Without it or NTFY_URL, no alerts are sent.
+    NTFY_TOKEN?: string;
     /// Counts the feedback each client IP sends (src/feedback.ts).
     FEEDBACK_LIMIT: RateLimit;
     /// A Linear API key that may create issues and customer requests, from

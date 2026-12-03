@@ -22,6 +22,7 @@ import { push } from "./push";
 import { teams } from "./teams";
 import { webAuthCallback, webAuthStart } from "./web_auth";
 import { widgets } from "./widgets";
+import { STOP_ALL_KEY, stopReason } from "./cloud_meter";
 import { error, type Env } from "./util";
 
 /// The API's paths: the first segment of each route, so an unknown path under
@@ -149,7 +150,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (methods) return methods;
     switch (`${request.method} ${pathname}`) {
       case "GET /healthz":
-        return Response.json({ ok: true });
+        return await health(env);
       case "POST /auth/github":
         return await signIn(request, env);
       case "GET /auth/github/start":
@@ -175,4 +176,18 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     console.error(`${request.method} ${pathname}:`, e);
     return error(500, "internal error");
   }
+}
+
+/// GET /healthz, which .github/workflows/cloud-watch.yml calls: whether the
+/// database and the switches in KV answer, and whether the operator stopped
+/// every cloud machine (not why). 503 names what failed.
+async function health(env: Env): Promise<Response> {
+  // Inside async functions, so a binding that throws at once counts as failed too.
+  const [database, config] = await Promise.allSettled([(async () => env.DB.prepare("SELECT 1").first())(), (async () => env.CONFIG.get(STOP_ALL_KEY))()]);
+  const failed = [...(database.status === "rejected" ? ["database"] : []), ...(config.status === "rejected" ? ["config"] : [])];
+  if (failed.length > 0) {
+    console.error(`health: ${failed.join(", ")} failed`);
+    return Response.json({ ok: false, failed }, { status: 503 });
+  }
+  return Response.json({ ok: true, cloud_stopped: stopReason(config.status === "fulfilled" ? config.value : null) !== null });
 }

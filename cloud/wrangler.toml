@@ -69,10 +69,12 @@ ARTIFACTS_ORIGIN = "http://localhost:8789"
 # GITHUB_APP_SLUG = ""
 
 # Once a day, the Worker refreshes the Linear tokens of quiet workspaces
-# (src/linear_keep.ts). Set again under [env.production]: an environment
-# inherits no triggers.
+# (src/linear_keep.ts) and sends the cloud summary; every 15 minutes it checks
+# the cloud alerts (src/alerts.ts). src/index.ts tells them apart by their
+# text. Set again under [env.production]: an environment inherits no
+# triggers.
 [triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/15 * * * *"]
 
 # Sign-in calls GitHub and writes to D1, so each client IP gets a few a minute.
 # Rate limits with the same namespace_id in one account share their counters,
@@ -262,7 +264,7 @@ new_sqlite_classes = ["Events"]
 # The hosted Worker (`npx wrangler deploy --env production`), which
 # .github/workflows/cloud-deploy.yml deploys with each release. ADMIN_SECRET,
 # GITHUB_CLIENT_SECRET, CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK,
-# STAFF_WEBHOOK, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
+# STAFF_WEBHOOK, NTFY_TOKEN, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
 # secrets. An
 # environment inherits no bindings, so they are all here again. The one route covers the account host
 # app.arakun.dev and the old label hosts, which tell old apps to update.
@@ -432,8 +434,9 @@ run_worker_first = true
 
 # Also every five minutes: the account's Workers metrics go to PostHog
 # (src/cf_metrics.ts). Only here, so the test Worker does not send them twice.
+# Every 15 minutes: the cloud alerts, as on the test Worker.
 [env.production.triggers]
-crons = ["17 4 * * *", "*/5 * * * *"]
+crons = ["17 4 * * *", "*/5 * * * *", "*/15 * * * *"]
 
 # Logs go to PostHog Logs through the account's `posthog-logs` destination
 # (Observability > Destinations in the dashboard, OTLP to
@@ -465,3 +468,8 @@ LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
 # `wrangler secret put GITHUB_APP_PRIVATE_KEY --env production`.
 GITHUB_APP_ID = "5915702"
 GITHUB_APP_SLUG = "arakun-cloud"
+# Arakun's ntfy server (cloud/ntfy), where the cloud alerts go (src/alerts.ts).
+# A token that may write the topic is `wrangler secret put NTFY_TOKEN --env
+# production`; without it, no alerts are sent.
+NTFY_URL = "https://ntfy.arakun.dev"
+NTFY_TOPIC = "arakun-alerts"

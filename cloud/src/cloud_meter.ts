@@ -101,7 +101,12 @@ export async function addAwake(env: Env, accountId: number, from: number, to: nu
 
 /// Why the operator stopped every cloud machine, or null while they may run.
 export async function stoppedAll(kv: KVNamespace): Promise<string | null> {
-  const text = await kv.get(STOP_ALL_KEY).catch(() => null);
+  return stopReason(await kv.get(STOP_ALL_KEY).catch(() => null));
+}
+
+/// The stop reason in the switch's KV text, "" for none given, or null while
+/// machines may run.
+export function stopReason(text: string | null): string | null {
   if (text === null || text === "" || text === "false") return null;
   return text === "true" ? "" : text;
 }
