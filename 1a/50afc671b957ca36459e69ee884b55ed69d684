@@ -1,0 +1,26 @@
+cloud/test/cloud_meter.test.ts
+  s_500b3400e1594e::t_bb728a8c0e83e6 16,126-130
+  s_500b3400e1594e::t_f0dfef5b62846c 131
+cloud/src/cloud_meter.ts
+  s_500b3400e1594e::t_5a07d6f1db1089 105-106,201
+  s_500b3400e1594e::t_308ac37c29ca9d 104,107-109,196-200
+cloud/src/cloud_machines.ts
+  s_500b3400e1594e::t_eb9984d9f9d26d 44
+  s_500b3400e1594e::t_5a07d6f1db1089 363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a50afc671b957ca36459e69ee884b55ed69d684",
+  "prompts": {},
+  "sessions": {
+    "s_500b3400e1594e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93ec45b4-c0af-46aa-8d32-ea01689e6efe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
