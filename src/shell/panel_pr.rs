@@ -28,18 +28,12 @@ pub(super) struct PrFacts {
 }
 
 impl PrFacts {
-    fn from_pull(item: ItemRef, pull: Pull) -> Self {
+    /// `host` is the host `gh` talks to: only its runs can be started again.
+    fn from_pull(item: ItemRef, pull: Pull, host: &str) -> Self {
         let checks = pr::checks_summary(&pull);
-        let mut failed_runs: Vec<u64> = checks
-            .checks
-            .iter()
-            .filter(|c| c.state == pr::CheckState::Failed)
-            .filter_map(|c| c.actions.as_ref())
-            .filter(|a| a.repo.eq_ignore_ascii_case(&item.repo))
-            .map(|a| a.run)
-            .collect();
-        failed_runs.sort_unstable();
-        failed_runs.dedup();
+        // As the GitHub tab does: a run with a check still going can't be
+        // started again yet.
+        let failed_runs = pr::rerunnable(&checks, &item.repo, host);
         PrFacts {
             failed: checks.failed,
             running: checks.running,
@@ -68,6 +62,9 @@ pub(super) struct PrReads {
     pub marking: Option<(String, u64)>,
     /// Why the last Mark ready failed, for the pull request it was for.
     pub mark_failed: Option<((String, u64), String)>,
+    /// Marked ready, waiting for a read started after it: a read already
+    /// under way when it landed still says draft.
+    marked: std::collections::HashSet<(String, u64)>,
 }
 
 impl PrReads {
@@ -99,6 +96,9 @@ impl Shell {
             return;
         }
         self.pr_reads.reading.insert(key.clone());
+        // This read starts after the pull request was marked ready, so it
+        // is the one that can say it is.
+        let settles_marking = self.pr_reads.marked.remove(&key);
         let item = ItemRef {
             repo: repo.to_string(),
             number,
@@ -109,7 +109,11 @@ impl Shell {
                 .background_spawn(crate::guard::task_or(
                     async move {
                         match pr::fetch_pull(&item) {
-                            Ok(pull) => PrRead::Ready(Arc::new(PrFacts::from_pull(item, pull))),
+                            Ok(pull) => PrRead::Ready(Arc::new(PrFacts::from_pull(
+                                item,
+                                pull,
+                                &pr::gh_host(),
+                            ))),
                             Err(
                                 crate::github::Problem::SignedOut | crate::github::Problem::NoGh,
                             ) => PrRead::SignedOut,
@@ -121,10 +125,16 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.pr_reads.reading.remove(&key);
-                if this.pr_reads.marking.as_ref() == Some(&key) {
+                if settles_marking && this.pr_reads.marking.as_ref() == Some(&key) {
                     this.pr_reads.marking = None;
                 }
-                this.pr_reads.reads.insert(key, (Instant::now(), read));
+                let stale = this.pr_reads.marked.contains(&key);
+                this.pr_reads
+                    .reads
+                    .insert(key.clone(), (Instant::now(), read));
+                if stale {
+                    this.ensure_pr_read(&key.0, key.1, true, cx);
+                }
                 cx.notify();
             });
         })
@@ -228,7 +238,10 @@ impl Shell {
                 .background_spawn(crate::guard::task(async move { pr::mark_ready(&item) }))
                 .await;
             let _ = this.update(cx, |this, cx| match done {
-                Ok(()) => this.ensure_pr_read(&key.0, key.1, true, cx),
+                Ok(()) => {
+                    this.pr_reads.marked.insert(key.clone());
+                    this.ensure_pr_read(&key.0, key.1, true, cx);
+                }
                 Err(e) => {
                     this.pr_reads.marking = None;
                     this.pr_reads.mark_failed = Some((key, e.text()));
@@ -282,7 +295,7 @@ impl Shell {
                         button("session-pr-connect", t!("session-pr-connect-github")).on_click(
                             cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.connect_github(window, cx);
+                                this.sign_in_to_github(window, cx);
                             }),
                         ),
                     )
@@ -407,12 +420,6 @@ impl Shell {
             }
         }
     }
-
-    /// Runs `gh auth login` in a terminal of the environment on screen.
-    pub(super) fn connect_github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let env_path = self.env().path.clone();
-        self.run_in_terminal(&env_path, crate::onboarding::GH_LOGIN, true, window, cx);
-    }
 }
 
 #[cfg(test)]
@@ -462,7 +469,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let f = PrFacts::from_pull(item, pull);
+        let f = PrFacts::from_pull(item, pull, "github.com");
         assert_eq!((f.failed, f.running), (3, 0));
         assert_eq!(
             f.failed_runs,
@@ -471,5 +478,38 @@ mod tests {
         );
         assert!(f.conflicts);
         assert_eq!(f.threads, 0);
+    }
+
+    #[test]
+    fn a_run_with_a_check_still_going_is_not_run_again() {
+        let item = ItemRef {
+            repo: "o/r".into(),
+            number: 7,
+            kind: ItemKind::Pull,
+        };
+        let running = pr::Check {
+            name: "slow".into(),
+            status: "IN_PROGRESS".into(),
+            details_url: "https://github.com/o/r/actions/runs/13/job/6".into(),
+            ..Default::default()
+        };
+        let pull = Pull {
+            status_check_rollup: vec![
+                check(
+                    "lint",
+                    "FAILURE",
+                    "https://github.com/o/r/actions/runs/13/job/5",
+                ),
+                running,
+                check(
+                    "test",
+                    "FAILURE",
+                    "https://github.com/o/r/actions/runs/14/job/7",
+                ),
+            ],
+            ..Default::default()
+        };
+        let f = PrFacts::from_pull(item, pull, "github.com");
+        assert_eq!(f.failed_runs, [14]);
     }
 }
