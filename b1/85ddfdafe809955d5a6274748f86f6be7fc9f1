@@ -1,0 +1,28 @@
+release-notes/v0.37.0.md
+  s_4a48338d5c1111::t_e3eeed267015b6 1-69,71
+  s_4a48338d5c1111::t_8f9bc72ca3d3fe 70,72-76
+core/Cargo.toml
+  s_4a48338d5c1111::t_e3eeed267015b6 9
+server/Cargo.toml
+  s_4a48338d5c1111::t_e3eeed267015b6 13
+Cargo.toml
+  s_4a48338d5c1111::t_e3eeed267015b6 3
+Cargo.lock
+  s_4a48338d5c1111::t_40d55b83dab869 291,338,384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b185ddfdafe809955d5a6274748f86f6be7fc9f1",
+  "prompts": {},
+  "sessions": {
+    "s_4a48338d5c1111": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7799b2d6-4622-4636-bf1b-0c80e2384cac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
