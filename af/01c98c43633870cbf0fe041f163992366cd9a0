@@ -1,0 +1,23 @@
+src/arakun_teams/hub.rs
+  s_b010aac8e7034c::t_f6fa0e062820bc 2849-2870,2879-2880,2883-2885,2930-2933,4943-4944
+src/arakun_teams/view.rs
+  s_b010aac8e7034c::t_f6fa0e062820bc 788-793,811,815,884,1006,1020-1030,1042,1058,1064-1067,1070,1073-1075,5181-5208,5750,5752-5770
+locales/en.arb
+  s_b010aac8e7034c::t_f6fa0e062820bc 23967-23970
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af01c98c43633870cbf0fe041f163992366cd9a0",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "unknown"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
