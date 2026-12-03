@@ -1,0 +1,29 @@
+.github/actionlint.yaml
+  s_b010aac8e7034c::t_9f5eb59c8d68c3 15-17
+.github/workflows/cloud-check.yml
+  s_b010aac8e7034c::t_56d2c9ccf787ea 1-106
+.github/workflows/cloud-health.yml
+  s_b010aac8e7034c::t_e4c37c007bd4f4 1-69
+.github/workflows/release.yml
+  s_b010aac8e7034c::t_38c783597aca5f 1175-1177
+.github/workflows/cloud-deploy.yml
+  s_b010aac8e7034c::t_5624d801aa12c0 73-78
+  s_b010aac8e7034c::t_efcddde400b24f 376-426
+  s_b010aac8e7034c::t_509ea7483ff3f7 128-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4f276fc892a437df0ded964e8465f33ca8e33a5",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
