@@ -1870,28 +1870,7 @@ impl Hub {
             cx,
             move |net| {
                 let call = net.call();
-                let rows = call.devices(me)?;
-                let mine = trusted_devices(me, &rows);
-                if mine.iter().any(|d| doubted.contains(&d.device_id)) {
-                    return Err(ApiError::Status(
-                        0,
-                        t!("teams-hub-device-doubted").to_string(),
-                    ));
-                }
-                if mine.len() != rows.len()
-                    || !mine.iter().any(|d| {
-                        d.device_id == net.local.device.id()
-                            && d.enc_pub == net.local.device.enc_pub()
-                    })
-                    || pinned
-                        .as_ref()
-                        .is_some_and(|p| root_of(&mine).as_ref() != Some(p))
-                {
-                    return Err(ApiError::Status(
-                        0,
-                        t!("teams-hub-directory-mismatch").to_string(),
-                    ));
-                }
+                let mine = own_devices(net, me, pinned.as_ref(), &doubted)?;
                 // Every new team keeps a membership log from its start
                 // (docs/adr/0002-new-teams-start-on-the-membership-log.md).
                 let first_device = first_device(&mine).ok_or_else(|| {
@@ -2831,6 +2810,17 @@ impl Hub {
         else {
             return;
         };
+        let Some(mine_reviewed) = roster
+            .iter()
+            .find(|m| m.github_id == me)
+            .map(|m| m.first_device.clone())
+        else {
+            return;
+        };
+        let pinned = self.kept.roots.get(&me).cloned();
+        let doubted: HashSet<String> = self.kept.mismatched_ids().cloned().collect();
+        let doubts = self.doubts.clone();
+        let planned = doubts.load(Ordering::SeqCst);
         self.busy.insert(busy.clone());
         let team_id = team_id.to_string();
         self.run(
@@ -2838,7 +2828,24 @@ impl Hub {
             {
                 let team_id = team_id.clone();
                 move |net| {
+                    // The create pins this user's first device: it must be
+                    // the one this device chains to, not one the server made.
+                    let mine = own_devices(net, me, pinned.as_ref(), &doubted)?;
+                    if first_device(&mine).as_ref() != Some(&mine_reviewed) {
+                        return Err(ApiError::Status(
+                            0,
+                            t!("teams-hub-directory-mismatch").to_string(),
+                        ));
+                    }
                     let entries = log::start(&team_id, &net.local.device, me, &roster)?;
+                    // A device marked as not matching since the review must
+                    // not be pinned.
+                    if doubts.load(Ordering::SeqCst) != planned {
+                        return Err(ApiError::Status(
+                            0,
+                            t!("teams-hub-sign-log-doubted").to_string(),
+                        ));
+                    }
                     net.call().start_log(&team_id, &entries)?;
                     // The head of what was signed here, not the one the
                     // server returns: a log read later that stops short of
@@ -2857,14 +2864,13 @@ impl Hub {
                             hub.save(cx);
                         }
                     }
+                    // The members changed, or another owner signed first.
                     Err(ApiError::Status(409, _)) => {
-                        hub.error = Some(
-                            "The team's members changed while you signed. Review them again."
-                                .into(),
-                        )
+                        hub.error = Some(t!("teams-hub-sign-log-conflict").to_string())
                     }
                     Err(e) => {
-                        hub.error = Some(format!("Could not sign the team's membership: {e}"))
+                        hub.error =
+                            Some(t!("teams-hub-sign-log-failed", error = e.to_string()).to_string())
                     }
                 }
                 hub.refresh(cx);
@@ -5021,6 +5027,39 @@ fn update_memberships(
 fn root_of(rows: &[DeviceRow]) -> Option<(String, String)> {
     let root = rows.iter().find(|d| d.endorsed_by.is_none())?;
     Some((root.device_id.clone(), root.enc_pub.clone()))
+}
+
+/// This user's devices, read fresh, before this device signs a log entry
+/// that pins their first device. Fails unless all of them check out, this
+/// device is among them with its own keys, none is marked as not matching,
+/// and the first is the one kept for this user: otherwise the server could
+/// have this device sign a first device of its own making.
+fn own_devices(
+    net: &Net,
+    me: u64,
+    pinned: Option<&(String, String)>,
+    doubted: &HashSet<String>,
+) -> Result<Vec<DeviceRow>, ApiError> {
+    let rows = net.call().devices(me)?;
+    let mine = trusted_devices(me, &rows);
+    if mine.iter().any(|d| doubted.contains(&d.device_id)) {
+        return Err(ApiError::Status(
+            0,
+            t!("teams-hub-device-doubted").to_string(),
+        ));
+    }
+    if mine.len() != rows.len()
+        || !mine.iter().any(|d| {
+            d.device_id == net.local.device.id() && d.enc_pub == net.local.device.enc_pub()
+        })
+        || pinned.is_some_and(|p| root_of(&mine).as_ref() != Some(p))
+    {
+        return Err(ApiError::Status(
+            0,
+            t!("teams-hub-directory-mismatch").to_string(),
+        ));
+    }
+    Ok(mine)
 }
 
 /// The first device among a user's trusted devices, as a log entry pins it.
