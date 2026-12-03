@@ -57,12 +57,10 @@ struct UserSettings {
 }
 
 fn user_settings() -> UserSettings {
-    let path = crate::platform::home()
+    let path = super::agent_files::home()
         .join(".claude")
         .join("settings.json");
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    super::agent_files::load_json::<Value>(&path)
         .map(|j| parse_settings(&j))
         .unwrap_or_default()
 }

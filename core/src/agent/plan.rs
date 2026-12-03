@@ -313,7 +313,7 @@ fn now() -> u64 {
 }
 
 fn credentials_path() -> PathBuf {
-    crate::platform::home()
+    super::agent_files::home()
         .join(".claude")
         .join(".credentials.json")
 }
@@ -648,7 +648,7 @@ struct Oauth {
 /// Claude Code's sign-in, shared with every tool that reads ~/.claude. Read
 /// only: see `cli_login`.
 fn credentials() -> Option<Oauth> {
-    let json: Value = crate::durable::load_json(credentials_path())?;
+    let json: Value = super::agent_files::load_json(&credentials_path())?;
     let o = json.get("claudeAiOauth")?;
     Some(Oauth {
         access_token: o["accessToken"].as_str()?.to_string(),
@@ -670,9 +670,7 @@ pub fn has_sign_in() -> bool {
 /// Whether Claude Code has a claude.ai sign-in of its own (not a token).
 pub fn own_sign_in() -> bool {
     credentials().is_some()
-        || std::fs::read_to_string(crate::platform::home().join(".claude.json"))
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        || super::agent_files::load_json::<Value>(&super::agent_files::home().join(".claude.json"))
             .is_some_and(|j| j["oauthAccount"].is_object())
 }
 
@@ -689,13 +687,10 @@ fn oauth_token() -> Option<String> {
 /// Claude Code assigns that block over its own environment, so while it is
 /// there every session runs on it, whatever token a session is started with.
 fn settings_oauth_token() -> Option<String> {
-    let settings = crate::platform::home()
+    let settings = super::agent_files::home()
         .join(".claude")
         .join("settings.json");
-    std::fs::read_to_string(settings)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|j| settings_token_of(&j))
+    super::agent_files::load_json::<Value>(&settings).and_then(|j| settings_token_of(&j))
 }
 
 fn settings_token_of(settings: &Value) -> Option<String> {

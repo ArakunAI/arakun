@@ -231,8 +231,8 @@ pub fn codex_sign_in() -> Option<&'static str> {
     let dir = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home().join(".codex"));
-    let v: serde_json::Value = crate::durable::load_json(dir.join("auth.json"))?;
+        .unwrap_or_else(|| super::agent_files::home().join(".codex"));
+    let v: serde_json::Value = super::agent_files::load_json(&dir.join("auth.json"))?;
     codex_auth_label(&v)
 }
 

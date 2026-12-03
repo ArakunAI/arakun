@@ -10,6 +10,22 @@ pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// Names the home folder of the agents when they run as another user than
+/// the server, as on a cloud machine (cloud/machine/as-agent).
+pub const AGENT_HOME_VAR: &str = "ARAKUN_AGENT_HOME";
+
+/// Where the agents keep their own config and sign-ins: `ARAKUN_AGENT_HOME`
+/// when it is a full path, else [`home`].
+pub fn agent_home() -> PathBuf {
+    agent_home_from(std::env::var_os(AGENT_HOME_VAR))
+}
+
+fn agent_home_from(var: Option<std::ffi::OsString>) -> PathBuf {
+    var.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(home)
+}
+
 /// Where applications keep their data: `$XDG_DATA_HOME` or `~/.local/share` on Linux,
 /// `%LOCALAPPDATA%` on Windows.
 pub fn data_home() -> PathBuf {
@@ -2433,6 +2449,16 @@ mod tests {
     use super::*;
     #[cfg(unix)]
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn agent_home_is_the_variable_only_when_it_is_a_full_path() {
+        let mine = home();
+        assert_eq!(agent_home_from(None), mine);
+        assert_eq!(agent_home_from(Some("relative/agent".into())), mine);
+        assert_eq!(agent_home_from(Some("".into())), mine);
+        let full = std::env::temp_dir().join("agent");
+        assert_eq!(agent_home_from(Some(full.clone().into())), full);
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

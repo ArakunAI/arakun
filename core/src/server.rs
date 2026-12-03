@@ -28,6 +28,7 @@ pub mod files;
 mod local;
 mod login;
 mod pty;
+pub use pty::TERMINAL_VAR;
 mod service;
 mod store;
 

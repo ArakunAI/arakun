@@ -22,8 +22,8 @@ use std::time::Duration;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Map, Value, json};
 
-use super::launch;
 use super::skills_sh::{self, SkillEntry};
+use super::{agent_files, launch};
 use crate::t;
 
 const CLI_TIMEOUT: Duration = Duration::from_secs(30);
@@ -232,7 +232,7 @@ impl Snapshot {
 /// over plain http, it leaves out the MCP servers and the sign-ins; without
 /// `sign_ins`, for a server not let have them, the sign-ins.
 pub fn snapshot(secrets: bool, sign_ins: bool) -> Snapshot {
-    let home = launch::home();
+    let home = agent_files::home();
     let plugins_dir = home.join(".claude").join("plugins");
     let plugins = user_plugins(&read_json(&plugins_dir.join("installed_plugins.json")));
     let state = read_json(&home.join(".claude.json"));
@@ -281,7 +281,7 @@ pub fn snapshot(secrets: bool, sign_ins: bool) -> Snapshot {
 /// user's plugins and skills.sh skills. A server's session shows them before
 /// it says what it has.
 pub fn mirrored_commands() -> Vec<super::Choice> {
-    let home = launch::home();
+    let home = agent_files::home();
     let plugins = user_plugins(&read_json(
         &home.join(".claude/plugins/installed_plugins.json"),
     ));
@@ -328,8 +328,9 @@ fn repo_mirrors(kept: &[RepoInstall], state: &Value, secrets: bool) -> Vec<RepoM
     by_repo.into_values().filter(|m| !m.is_empty()).collect()
 }
 
+/// Also the agents' files where they are another user's (`agent_files`).
 fn read_json(path: &Path) -> Value {
-    crate::durable::load_json(path).unwrap_or(Value::Null)
+    agent_files::load_json(path).unwrap_or(Value::Null)
 }
 
 /// The plugin ids installed for the user, sorted.
@@ -537,7 +538,7 @@ pub fn repo_has(dir: &Path) -> RepoHas {
             .unwrap_or_default()
     };
     let claude = dir.join(".claude");
-    let state = read_json(&launch::home().join(".claude.json"));
+    let state = read_json(&agent_files::home().join(".claude.json"));
     RepoHas {
         dir: dir.to_path_buf(),
         slug: repo_slug(dir),
@@ -567,7 +568,7 @@ pub fn install_skill(
     at: Where,
     dir: &Path,
 ) -> Result<()> {
-    let dest = skills_sh::install(entry, found, &skills_root_for(at, dir))?;
+    let dest = install_into(entry, found, &skills_root_for(at, dir))?;
     if at == Where::User {
         remember_skill(entry);
         return Ok(());
@@ -588,6 +589,46 @@ pub fn install_skill(
         },
     );
     Ok(())
+}
+
+/// Copies a skill into `root` as [`skills_sh::install`] does. Into the home
+/// of agents that run as another user, it is copied through a folder of
+/// this one's and moved in as theirs: they must own their skills, and this
+/// user may not write there.
+fn install_into(
+    entry: &SkillEntry,
+    found: &skills_sh::SkillSource,
+    root: &Path,
+) -> Result<PathBuf> {
+    let Some(runner) = agent_files::writer_for(root) else {
+        return skills_sh::install(entry, found, root);
+    };
+    let name = skills_sh::folder_name(&entry.skill_id)?;
+    let dest = root.join(name);
+    if dest.exists() {
+        bail!("{} already exists", dest.display());
+    }
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let id = format!("{}-{n}", std::process::id());
+    let ours = std::env::temp_dir().join(format!("arakun-skill-{id}"));
+    let _ = std::fs::remove_dir_all(&ours);
+    std::fs::create_dir_all(&ours)?;
+    // The other user reads the copy from here.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&ours, std::fs::Permissions::from_mode(0o755))?;
+    }
+    let stage = root
+        .parent()
+        .unwrap_or(root)
+        .join(format!(".arakun-skill-{name}-{id}"));
+    let done = skills_sh::install(entry, found, &ours).and_then(|copy| {
+        agent_files::copy_dir_in(&runner, &copy, &dest, &stage).map_err(anyhow::Error::from)
+    });
+    let _ = std::fs::remove_dir_all(&ours);
+    done.map(|()| dest)
 }
 
 /// Where `install_skill` puts a skill for `at`.
@@ -655,8 +696,23 @@ fn skill_dir(root: &Path, entry: &SkillEntry) -> Option<PathBuf> {
         .map(|n| root.join(n))
 }
 
+/// Claude Code's credentials file as it is, to change and write back: empty
+/// when it is not there. One there that cannot be read or parsed is an error,
+/// not an empty file to write the sign-ins over.
+fn credentials_to_rewrite(path: &Path) -> Result<Value> {
+    let bytes =
+        agent_files::try_read(path).map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
+    let Some(bytes) = bytes else {
+        return Ok(json!({}));
+    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(v) if v.is_object() => Ok(v),
+        _ => bail!("cannot read {}", path.display()),
+    }
+}
+
 fn credentials_file() -> PathBuf {
-    crate::platform::home()
+    agent_files::home()
         .join(".claude")
         .join(".credentials.json")
 }
@@ -698,7 +754,7 @@ static APPLYING: Mutex<()> = Mutex::new(());
 /// a device they are not written. The answer counts the copies it holds.
 pub fn apply(s: Snapshot, places: &[PathBuf], device: Option<&str>) -> Value {
     let _one = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
-    let home = launch::home();
+    let home = agent_files::home();
     let mut added = Vec::new();
     let mut failed = Vec::new();
     let mut note = |name: String, r: Result<()>| match r {
@@ -739,7 +795,7 @@ pub fn apply(s: Snapshot, places: &[PathBuf], device: Option<&str>) -> Value {
             continue;
         }
         let r = skills_sh::locate(entry)
-            .and_then(|found| skills_sh::install(entry, &found, &root))
+            .and_then(|found| install_into(entry, &found, &root))
             .map(|_| remember_skill(entry));
         note(entry.name.clone(), r);
     }
@@ -808,16 +864,13 @@ fn forget_copies(gone: impl Fn(&str) -> bool) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let path = credentials_file();
-    let mut creds = read_json(&path);
-    if !creds.is_object() && path.exists() {
-        bail!("cannot read {}", path.display());
-    }
+    let mut creds = credentials_to_rewrite(&path)?;
     let mut names = Vec::new();
     for device in &leaving {
         names.extend(drop_copies(&mut creds, &mut copies, device));
     }
     if !names.is_empty() {
-        crate::durable::write_private(&path, &serde_json::to_vec_pretty(&creds)?)?;
+        agent_files::write_private(&path, &serde_json::to_vec_pretty(&creds)?)?;
     }
     save_copies(&copies)?;
     Ok(names)
@@ -922,7 +975,7 @@ fn apply_repo(
     sources: &BTreeMap<String, Value>,
     note: &mut impl FnMut(String, Result<()>),
 ) {
-    let home = launch::home();
+    let home = agent_files::home();
     let folder = dir.file_name().map_or_else(
         || dir.display().to_string(),
         |f| f.to_string_lossy().into_owned(),
@@ -1017,13 +1070,7 @@ fn write_sign_ins(incoming: &Map<String, Value>, device: &str) -> Result<Vec<Str
         bail!("Claude Code keeps them in the Keychain here, which arakun does not write");
     }
     let path = credentials_file();
-    let mut creds = read_json(&path);
-    if !creds.is_object() {
-        if path.exists() {
-            bail!("cannot read {}", path.display());
-        }
-        creds = json!({});
-    }
+    let mut creds = credentials_to_rewrite(&path)?;
     let names = merge_sign_ins(&mut creds, incoming);
     // Kept before the credentials are written: a copy left off the list
     // would stay when the device goes.
@@ -1032,11 +1079,8 @@ fn write_sign_ins(incoming: &Map<String, Value>, device: &str) -> Result<Vec<Str
         save_copies(&copies)?;
     }
     if !names.is_empty() {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
         let bytes = serde_json::to_vec_pretty(&creds)?;
-        crate::durable::write_private(&path, &bytes)?;
+        agent_files::write_private(&path, &bytes)?;
     }
     Ok(names)
 }
@@ -1094,6 +1138,24 @@ fn merge_sign_ins(creds: &mut Value, incoming: &Map<String, Value>) -> Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credentials_it_cannot_read_are_not_written_over() {
+        let dir = crate::stored::tests::scratch("mirror-credentials");
+        let path = dir.join(".credentials.json");
+        assert_eq!(credentials_to_rewrite(&path).unwrap(), json!({}));
+        std::fs::write(&path, r#"{"claudeAiOauth":{"accessToken":"t"}}"#).unwrap();
+        assert_eq!(
+            credentials_to_rewrite(&path).unwrap()["claudeAiOauth"]["accessToken"],
+            "t"
+        );
+        std::fs::write(&path, "half a file").unwrap();
+        assert!(credentials_to_rewrite(&path).is_err());
+        // A folder where the file goes: there, but unreadable.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(credentials_to_rewrite(&path).is_err());
+    }
 
     #[test]
     fn only_user_plugins_are_mirrored() {
