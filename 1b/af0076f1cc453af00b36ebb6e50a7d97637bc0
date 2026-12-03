@@ -1,0 +1,42 @@
+cloud/admin/src/routes/teams.test.tsx
+  s_72eb3004769fef::t_02e6907842b450 76-77
+cloud/admin/src/routes/index.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 2-6,9,12-49
+cloud/admin/src/routes/cloud.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 1-13
+cloud/admin/src/routes/artifacts.test.tsx
+  s_72eb3004769fef::t_02e6907842b450 72,74-75
+cloud/admin/src/routes/cloud.test.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 1-223
+cloud/admin/src/routes/index.test.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 10-11,15-28,30,37-38,40-50,53-54,56,59-60,62-65,68,70-72,75,77-78
+cloud/admin/src/routeTree.gen.ts
+  s_72eb3004769fef::t_b334636f02c8ce 16,43-47,79,91,104,118,130,142,155,193-199,243
+cloud/admin/src/queries.ts
+  s_72eb3004769fef::t_b334636f02c8ce 6,90-111
+  s_72eb3004769fef::t_c8e336cb53ef25 112
+cloud/admin/src/styles/tokens.css
+  s_72eb3004769fef::t_b334636f02c8ce 111
+cloud/admin/src/components/AccessRequests.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 3,25-26
+cloud/admin/src/routes/__root.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 5,15-16,23,27-30,59,78,102-112,133
+cloud/admin/src/styles/app.css
+  s_72eb3004769fef::t_b334636f02c8ce 862-912
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1baf0076f1cc453af00b36ebb6e50a7d97637bc0",
+  "prompts": {},
+  "sessions": {
+    "s_72eb3004769fef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b31322c-3e28-4c99-aa8e-d164687c8d62",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
