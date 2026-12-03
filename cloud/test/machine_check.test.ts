@@ -123,7 +123,11 @@ function fakes(opts: { failAt?: string; leftovers?: string[]; awake?: string; fi
       fail("make");
       if (opts.failAt === "make refused") {
         machines.push("otherrunsmachine");
-        throw new Answered("POST /cloud/machines answered 409: an account has at most 1 cloud machine");
+        throw new Answered("POST /cloud/machines answered 409: an account has at most 1 cloud machine", 409);
+      }
+      if (opts.failAt === "make 500") {
+        machines.push("newlabelnewlabel");
+        throw new Answered("POST /cloud/machines answered 500: internal error", 500);
       }
       machines.push("newlabelnewlabel");
       // Made, but the answer never came back.
@@ -248,6 +252,13 @@ describe("the machine check", () => {
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
     expect(result).toMatchObject({ ok: false, step: "make" });
     expect(f.calls.some((c) => c.startsWith("remove"))).toBe(false);
+  });
+
+  it("removes a machine a make that answered 500 may have made", async () => {
+    const f = fakes({ failAt: "make 500" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toMatchObject({ ok: false, step: "make" });
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
   });
 
   it("lets a make finish after a stop and removes what it made", async () => {

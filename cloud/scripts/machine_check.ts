@@ -360,7 +360,7 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
     } catch {
       // Not JSON: the text as it came.
     }
-    return new Answered(`${what} answered ${res.status}: ${why}`);
+    return new Answered(`${what} answered ${res.status}: ${why}`, res.status);
   };
   const machines = async (): Promise<{ label: string; name: string; running: boolean; snapshot: boolean }[]> => {
     const res = await call("GET", "/cloud/machines");
@@ -418,10 +418,17 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
   };
 }
 
-/// The Worker's answer to a request it did not do. A request that got no
-/// answer (a timeout, a dropped connection) throws something else: it may
-/// have been done.
-export class Answered extends Error {}
+/// The Worker's answer to a request it did not do, with its status. A
+/// request that got no answer (a timeout, a dropped connection) throws
+/// something else.
+export class Answered extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 function pause(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -535,12 +542,12 @@ export async function check(deps: Deps): Promise<Result> {
     // Named in `failed` by the step; the machine goes below.
   } finally {
     // Not raced against the signal: the machine must go however the check
-    // stops. A make that got no answer may still have made one: it is
-    // found by its name. One the Worker refused made none, and a machine of
-    // that name is then another run's.
+    // stops. A make that got no answer, or a 5xx, may still have made one:
+    // it is found by its name. One the Worker refused with a 4xx made none,
+    // and a machine of that name is then another run's.
     const t0 = Date.now();
     try {
-      const made = label !== null ? [label] : failedAt(failed) === "make" && !(makeError instanceof Answered) ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
+      const made = label !== null ? [label] : failedAt(failed) === "make" && !(makeError instanceof Answered && makeError.status < 500) ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
       for (const l of made) await api.remove(l);
       if (made.length) log(`ok   remove  (${Math.round((Date.now() - t0) / 1000)} s)`);
     } catch (e) {
