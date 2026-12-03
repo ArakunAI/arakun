@@ -1,0 +1,33 @@
+src/arakun_teams/hub.rs
+  s_b010aac8e7034c::t_a6d7f67b9a6ece 4912-4916
+  s_b010aac8e7034c::t_d0061652923ad9 2849-2893
+src/arakun_teams/view.rs
+  s_b010aac8e7034c::t_610a6863298ce1 885-887,3153-3159,5728-5731
+  s_b010aac8e7034c::t_1abe5867dc890d 1084,5727,5732-5737
+  s_b010aac8e7034c::t_24e370ff0f636c 287-289,300,400,444-451,490,496,595,612,884,888-889,1029-1044,1046-1083
+  s_b010aac8e7034c::t_70f8b4b519f2e9 1045
+  s_b010aac8e7034c::t_409878f8ad1e17 3055-3060,3106
+  s_b010aac8e7034c::t_7e9470ffe7946e 5184-5190
+  s_b010aac8e7034c::t_6a13659644d3ad 3011-3033,3094-3105,3134-3135,3137-3144,3146-3152,3160,3172-3175
+  s_b010aac8e7034c::t_8d0df128d46982 1085,5726
+locales/en.arb
+  s_b010aac8e7034c::t_6a13659644d3ad 23387-23390,23963-23966
+docs/features.md
+  s_b010aac8e7034c::t_8f39b1db85c33f 1154-1155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "486212f980fc0599cfff84998e0123bcd016c11a",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
