@@ -733,6 +733,10 @@ pub struct Settings {
     /// The sidebar's card that invites to the phone app beta was closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beta_card_closed: bool,
+    /// The person turned phone access off. Signing in turns it on through the
+    /// relay (`turn_on_at_sign_in`), but not after that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turned_off: bool,
 }
 
 impl Default for Settings {
@@ -748,11 +752,25 @@ impl Default for Settings {
             devices: Vec::new(),
             relay_account: None,
             beta_card_closed: false,
+            turned_off: false,
         }
     }
 }
 
 impl Settings {
+    /// Someone signed in to the account in this app: phone access goes on
+    /// through the relay, so the account's phones list this computer with
+    /// nothing more to do. It stays off when the person turned it off, and a
+    /// way in they picked already is theirs. Says whether anything changed.
+    pub fn turn_on_at_sign_in(&mut self) -> bool {
+        if self.enabled || self.turned_off {
+            return false;
+        }
+        self.enabled = true;
+        self.reach = Reach::Relay;
+        true
+    }
+
     /// Where devices find this computer through the relay: the relay's own
     /// page, which lists the account's computers.
     pub fn relay_address(&self) -> String {
@@ -2412,6 +2430,37 @@ fn system_host_name() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signing_in_turns_the_relay_on_unless_turned_off_or_chosen() {
+        // A first sign-in, phone access never touched: on, through the relay.
+        let mut fresh = Settings::default();
+        assert!(fresh.turn_on_at_sign_in());
+        assert_eq!((fresh.enabled, fresh.reach), (true, Reach::Relay));
+        // Turned off before: it stays off.
+        let mut off = Settings {
+            turned_off: true,
+            ..Settings::default()
+        };
+        assert!(!off.turn_on_at_sign_in());
+        assert_eq!((off.enabled, off.reach), (false, Reach::Lan));
+        // On already, through Tailscale: the person's choice stays.
+        let mut tailnet = Settings {
+            enabled: true,
+            reach: Reach::Tailscale,
+            ..Settings::default()
+        };
+        assert!(!tailnet.turn_on_at_sign_in());
+        assert_eq!(tailnet.reach, Reach::Tailscale);
+        // The flag is only written when set, and an older file reads as unset.
+        assert!(
+            !serde_json::to_string(&fresh)
+                .unwrap()
+                .contains("turned_off")
+        );
+        let old: Settings = serde_json::from_str(r#"{"enabled":false,"port":7474}"#).unwrap();
+        assert!(!old.turned_off);
+    }
     use serde_json::{Value, json};
 
     #[test]

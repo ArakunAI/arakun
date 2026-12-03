@@ -569,6 +569,9 @@ pub struct Shell {
     phone: Option<phone::PhoneLink>,
     /// The phone's keys on their way from the keyring.
     phone_keys: phone::PhoneKeys,
+    /// Sign-ins seen so far (`Teams::sign_ins`): one past it turns phone
+    /// access on through the relay.
+    phone_sign_ins: u64,
     /// The account's signed-in devices, for the Phone tab's relay section.
     signed_in: phone::SignedIn,
     beta_card: beta_card::BetaCard,
@@ -1122,6 +1125,7 @@ impl Shell {
             _github: github_subs,
             phone: None,
             phone_keys: Default::default(),
+            phone_sign_ins: 0,
             signed_in: Default::default(),
             beta_card: beta_card::BetaCard::new(cx),
             relay_owner_seen: None,

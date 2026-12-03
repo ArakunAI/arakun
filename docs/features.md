@@ -502,6 +502,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   end-to-end encrypted relay. On the local network and over Tailscale the page comes
   from the computer itself, so it only opens while the computer is on and awake; the
   relay works from anywhere and says when the computer is offline (the Phone tab says so and offers Use Relay).
+  Signing in to the account in the app turns the Phone tab on through the relay, so the
+  phone lists the computer at once. It does not if you turned the Phone tab off before,
+  or already reach it over the local network or Tailscale.
   Every way is end-to-end encrypted between the phone and the computer. The computer
   signs each handshake with its own key, the phone checks it is the key it was paired
   with, and every message after that is sealed with AES-256-GCM. On the local network

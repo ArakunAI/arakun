@@ -207,6 +207,10 @@ pub struct Teams {
     /// Redraws when a declined account may ask again, so the button comes
     /// back without anything else happening.
     _cooldown: Option<Task<()>>,
+    /// Sign-ins finished in this run. A session restored from the keyring at
+    /// launch is not one, so the app can tell someone signing in now apart
+    /// from a start.
+    sign_ins: u64,
 }
 
 /// The first wait before asking `/me` again; it doubles up to `LAST_RETRY`.
@@ -251,6 +255,7 @@ impl Teams {
             request: TeamsRequest::default(),
             _request_task: None,
             _cooldown: None,
+            sign_ins: 0,
         };
         // The keyring is read even when the server's address is wrong, so a
         // stored session still shows and Sign out can clear it.
@@ -277,6 +282,11 @@ impl Teams {
 
     pub fn signed_in(&self) -> bool {
         self.session.is_some()
+    }
+
+    /// How many sign-ins finished in this run; it goes up with each.
+    pub fn sign_ins(&self) -> u64 {
+        self.sign_ins
     }
 
     pub fn me(&self) -> Option<&Me> {
@@ -747,6 +757,7 @@ impl Teams {
         cx: &mut Context<Self>,
     ) {
         self.session = Some(signed.session.expose().to_string());
+        self.sign_ins += 1;
         let without = !signed.me.has(api::TEAMS_FLAG);
         self.me = Some(signed.me);
         // A request made before, from another device say, shows at once.

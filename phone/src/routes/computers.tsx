@@ -108,7 +108,7 @@ export function Computers() {
     ) : (
       <div className="empty">
         <img className="mascot" src="mascot.svg" alt="" />
-        <div>No computers yet. Sign in on a computer running Arakun.</div>
+        <div>No computers yet. Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.</div>
       </div>
     );
     body = (

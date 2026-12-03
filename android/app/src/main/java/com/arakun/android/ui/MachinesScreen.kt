@@ -120,7 +120,7 @@ fun MachinesScreen(model: AppModel) {
                         ) {
                             Mascot(Mood.IDLE, 110.dp)
                             Text(
-                                "No computers yet. Sign in on a computer running Arakun.",
+                                "No computers yet. Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.",
                                 style = Type.callout,
                                 color = c.textMuted,
                                 textAlign = TextAlign.Center,

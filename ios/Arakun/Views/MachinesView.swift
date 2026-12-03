@@ -98,7 +98,7 @@ struct MachinesView: View {
             VStack(spacing: 14) {
                 Mascot(mood: .idle, width: 110)
                 Text("No computers yet").font(.geist(18, .semibold))
-                Text("Sign in on a computer running Arakun.")
+                Text("Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.")
                     .font(.callout)
                     .foregroundStyle(Color.textMuted)
                     .multilineTextAlignment(.center)
