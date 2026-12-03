@@ -800,17 +800,29 @@ pub fn cli(rest: &[String], cwd: &Path) -> Option<i32> {
             }
         }),
         "ls" => ls_flags(args).map(|f| ls(&f)),
-        "pending" => Some(pending_cmd(args.iter().any(|a| a == "--json"))),
-        "approve" | "deny" => Some(match args {
-            [id, req, note @ ..] => answer(id, req, sub == "approve", &note.join(" ")),
-            _ => {
+        "approve" | "deny" => {
+            let usage = || {
                 eprintln!(
                     "usage: arakun agent {sub} <id> <req_id>{}",
-                    if sub == "deny" { " [reason…]" } else { "" }
+                    if sub == "deny" { " [-m <reason>]" } else { "" }
                 );
-                2
+                Some(2)
+            };
+            // A bad form is for `control` to report, unless this session is ours.
+            let parsed = crate::control::decision_args(args, sub == "deny");
+            let Some((id, req, note)) = parsed else {
+                return match args.first().map(|id| find(id)) {
+                    Some(Ok(Some(_))) => usage(),
+                    _ => None,
+                };
+            };
+            match find(&id) {
+                Ok(Some(_)) if req.is_empty() => usage(),
+                Ok(Some(_)) => Some(answer(&id, &req, sub == "approve", &note)),
+                Ok(None) => None,
+                Err(e) => Some(fail(&e)),
             }
-        }),
+        }
         "log" | "wait" | "send" | "stop" | "status" | "rm" => match session(args) {
             Err(e) => Some(fail(&e)),
             Ok(None) => None,
@@ -1457,31 +1469,26 @@ pub fn pending_all() -> Vec<Pending> {
         .collect()
 }
 
-fn pending_cmd(json: bool) -> i32 {
-    let all = pending_all();
-    if json {
-        println!("{}", serde_json::to_string_pretty(&all).unwrap_or_default());
-        return 0;
-    }
-    if all.is_empty() {
-        println!("nothing is waiting for you");
-    }
-    for p in all {
+pub fn pending_text_lines() -> Vec<String> {
+    let mut out = Vec::new();
+    for p in pending_all() {
         let title = read_meta(&p.session).map(|m| m.title).unwrap_or_default();
         let level = if p.level == Level::Always {
             "always"
         } else {
             "confirm"
         };
-        println!(
+        let mut block = format!(
+            // l10n: CLI output stays English.
             "{}  {}  [{level}]  {title}\n  {}\n  why: {}\n  say: \"{}\"",
             p.session, p.req_id, p.summary, p.why, p.phrase
         );
         if let Some(c) = &p.command {
-            println!("  $ {}", clip(c, 300));
+            block.push_str(&format!("\n  $ {}", clip(c, 300)));
         }
+        out.push(block);
     }
-    0
+    out
 }
 
 /// Writes the user's answer for the host, which picks it up within a second.
