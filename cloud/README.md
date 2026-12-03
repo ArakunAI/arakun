@@ -1259,7 +1259,8 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
     `codex login` (which asks for a device code here); open the link it prints and enter the code.
     The terminal runs as `agent` (`machine/run`), and so do `claude` and `codex`
     there, so the sign-in lands in that user's home folder, where the sessions
-    find it. "Sign in in a terminal" on a session opens one with that line.
+    find it. "Sign in in a terminal" on a session opens one with that line, and so
+    does the last step of making a machine in the desktop app's Computers tab.
     The token goes from the provider to the machine's disk: the Worker never sees
     it, and no route takes one. A snapshot holds it only sealed: before each
     one, `model-env forget` seals the two sign-in files under a new key and

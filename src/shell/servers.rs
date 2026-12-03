@@ -1580,7 +1580,9 @@ impl Shell {
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
             | ServersEvent::CloudRunLimit { .. }
-            | ServersEvent::CloudReconnect => {
+            | ServersEvent::CloudReconnect
+            | ServersEvent::CloudSignIn { .. }
+            | ServersEvent::CloudSkipSignIn { .. } => {
                 self.servers_cloud_event(ev, window, cx);
                 return;
             }
@@ -1671,6 +1673,8 @@ impl Shell {
             | ServersEvent::Cloud { .. }
             | ServersEvent::CloudRunLimit { .. }
             | ServersEvent::CloudReconnect
+            | ServersEvent::CloudSignIn { .. }
+            | ServersEvent::CloudSkipSignIn { .. }
             | ServersEvent::OpenHere { .. }
             | ServersEvent::SignIn
             | ServersEvent::LinkGitHub

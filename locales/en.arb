@@ -3100,6 +3100,34 @@
   "@computers-cloud-step-connect": {
     "description": "Computers tab › Cloud: the third step of making a cloud environment, while the app connects to it."
   },
+  "computers-cloud-step-sign-in": "Sign in an agent",
+  "@computers-cloud-step-sign-in": {
+    "description": "Computers tab › Cloud: the last step of making a cloud environment, where the person signs Claude Code or Codex in there, or skips it."
+  },
+  "computers-cloud-sign-in-ask": "Sign an agent in there, in a terminal, so its sessions answer. You can also skip this.",
+  "@computers-cloud-sign-in-ask": {
+    "description": "Computers tab › Cloud: under the sign-in step of making a cloud environment, above its Sign in to Claude, Sign in to Codex and Skip buttons."
+  },
+  "computers-cloud-sign-in": "Sign in to {agent}",
+  "@computers-cloud-sign-in": {
+    "description": "Computers tab › Cloud: a button that opens a terminal on the cloud environment with the agent's sign-in. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-skip": "Skip",
+  "@computers-cloud-sign-in-skip": {
+    "description": "Computers tab › Cloud: the button that ends the setup of a cloud environment without signing an agent in."
+  },
+  "computers-cloud-sign-in-finish": "Setup is done. Finish signing in to {agent} in the terminal.",
+  "@computers-cloud-sign-in-finish": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and a sign-in terminal opened. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-skipped": "Setup is done. No agent is signed in. A session there will offer the sign-in.",
+  "@computers-cloud-sign-in-skipped": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and the person skipped the sign-in."
+  },
+  "computers-cloud-sign-in-no-folder": "This environment has no folder for sessions yet, so no terminal opens there.",
+  "@computers-cloud-sign-in-no-folder": {
+    "description": "Computers tab › Cloud: in place of the sign-in buttons when the cloud environment's server has no folder yet."
+  },
   "computers-cloud-slow": "This takes longer than usual. You can wait, stop it or remove it.",
   "@computers-cloud-slow": {
     "description": "Computers tab › Cloud: under a step of making a cloud environment that runs past its usual time, above the Stop and Remove buttons."
