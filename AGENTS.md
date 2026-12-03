@@ -74,6 +74,7 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
+(cd cloud/ntfy && npm ci && npm run check && npm test)
 # phone/ changed: commit the rebuilt phone/dist with it
 (cd phone && npm ci && npm test && npm run build)
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it

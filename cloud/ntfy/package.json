@@ -1,0 +1,22 @@
+{
+  "name": "arakun-ntfy",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "Arakun's private ntfy server: a Worker that runs ntfy in a Cloudflare container for the staff's push notifications.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8791 --enable-containers",
+    "deploy": "wrangler deploy --env production",
+    "test": "vitest run",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261121.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1",
+    "wrangler": "4.167.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
+  }
+}
