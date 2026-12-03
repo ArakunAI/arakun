@@ -630,13 +630,10 @@ pub fn key_labels(keys: &[&str], arrows: bool) -> Vec<String> {
 /// The first key the window binds to `action`, as the palette's key caps:
 /// `["Ctrl", "⇧", "T"]`. `None` when no key runs it.
 pub fn caps_for(action: &str) -> Option<Vec<&'static str>> {
-    let keys = SHORTCUTS
-        .iter()
-        .filter(|sc| !sc.context.is_empty())
-        .find_map(|sc| {
-            let at = sc.binds.iter().position(|b| b.action == Some(action))?;
-            sc.keys.get(if sc.binds.len() == 1 { 0 } else { at })
-        })?;
+    let keys = *rows_for(action)
+        .find(|(sc, _)| !sc.context.is_empty())?
+        .1
+        .first()?;
     let (mods, key) = split_mods(keys);
     let mut caps: Vec<&'static str> = mods
         .split('-')
@@ -650,6 +647,67 @@ pub fn caps_for(action: &str) -> Option<Vec<&'static str>> {
         .collect();
     caps.push(platform::static_keys(&label("", key, true)));
     Some(caps)
+}
+
+/// The rows with a key that runs `action`, each with those keys. A row of
+/// one bind runs it with every key; otherwise each key has its own.
+fn rows_for(action: &str) -> impl Iterator<Item = (&'static Shortcut, Vec<&'static str>)> + '_ {
+    SHORTCUTS.iter().filter_map(move |sc| {
+        let keys: Vec<&'static str> = if sc.binds.len() == 1 {
+            if sc.binds[0].action != Some(action) {
+                return None;
+            }
+            sc.keys.to_vec()
+        } else {
+            sc.binds
+                .iter()
+                .zip(sc.keys)
+                .filter(|(b, _)| b.action == Some(action))
+                .map(|(_, k)| *k)
+                .collect()
+        };
+        (!keys.is_empty()).then_some((sc, keys))
+    })
+}
+
+/// The keys that run `action`, as docs/shortcuts.md writes them: the
+/// window's keys, then a view's own keys with where they work.
+#[cfg(test)]
+pub fn doc_keys(action: &str) -> Option<String> {
+    let mut window = Vec::new();
+    let mut views = Vec::new();
+    for (sc, keys) in rows_for(action) {
+        let keys = key_labels(&keys, false)
+            .iter()
+            .map(|choice| {
+                choice
+                    .split(" … ")
+                    .map(code)
+                    .collect::<Vec<_>>()
+                    .join(" … ")
+            })
+            .collect::<Vec<_>>()
+            .join(" / ");
+        if sc.context.is_empty() {
+            // A view's group is where its keys work: "In the composer".
+            let place = sc.group.english().replacen("In ", "in ", 1);
+            views.push(format!("{keys} {place}"));
+        } else {
+            window.push(keys);
+        }
+    }
+    window.extend(views);
+    (!window.is_empty()).then(|| window.join(" / "))
+}
+
+/// Markdown code, with room for a backtick in it.
+#[cfg(test)]
+fn code(s: &str) -> String {
+    if s.contains('`') {
+        format!("`` {s} ``")
+    } else {
+        format!("`{s}`")
+    }
 }
 
 /// "ctrl-shift-t" as ("ctrl-shift-", "t"); "ctrl--" as ("ctrl-", "-").
@@ -736,15 +794,6 @@ mod tests {
         out.push('\n');
         out.push_str(DOC_END);
         out
-    }
-
-    /// Markdown code, with room for a backtick in it.
-    fn code(s: &str) -> String {
-        if s.contains('`') {
-            format!("`` {s} ``")
-        } else {
-            format!("`{s}`")
-        }
     }
 
     const DOC_BEGIN: &str = "<!-- shortcuts: begin; written from src/keymap.rs -->";

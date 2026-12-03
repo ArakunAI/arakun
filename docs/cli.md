@@ -46,6 +46,9 @@ arakun agent start --agent claude fix the build   # a session in the window; pri
 arakun github draft o/r#12 --verdict approve --head <sha> --body-file - < review.md
 ```
 
+[actions.md](actions.md) lists every action in the window, what it takes and whether a
+command needs a person's approval to run it.
+
 `arakun agent start` is the one way to start an agent: in the window by default,
 `--headless` in a process of its own (the same as `arakun agent run`), or `--server` on
 the Arakun server running on this machine (the same as `arakun server new`). `--agent`

@@ -143,6 +143,22 @@ const RUN: &[Arg] = &[arg("run", ArgKind::Run)];
 use Class::{Guarded, Irreversible};
 use Scope::{Env, OnScreen, Window};
 
+/// The Canvas tab's actions. Declared in every build so that
+/// docs/actions.md lists them whatever features the tests run with.
+#[cfg(any(feature = "canvas", test))]
+const CANVAS: [Def; 2] = [
+    plain("open-canvas", Text::Key("action-open-canvas"), Window),
+    plain(
+        "canvas-open",
+        Text::Key("palette-cmd-canvas-open-blurb"),
+        Window,
+    ),
+];
+
+/// Old names that still run an action after a rename, as scripts and
+/// pins.json keep them: `(old, new)`.
+pub static ALIASES: &[(&str, &str)] = &[];
+
 pub static ACTIONS: &[Def] = &[
     // Getting around
     plain("open-palette", Text::Key("keymap-open-palette"), Window).raising(),
@@ -282,13 +298,9 @@ pub static ACTIONS: &[Def] = &[
     plain("open-github", Text::Key("action-open-github"), Window),
     plain("open-memory", Text::Key("action-open-memory"), Window),
     #[cfg(feature = "canvas")]
-    plain("open-canvas", Text::Key("action-open-canvas"), Window),
+    CANVAS[0],
     #[cfg(feature = "canvas")]
-    plain(
-        "canvas-open",
-        Text::Key("palette-cmd-canvas-open-blurb"),
-        Window,
-    ),
+    CANVAS[1],
     plain("toggle-todo", Text::Key("action-toggle-todo"), Window).takes(&[arg(
         "todo",
         ArgKind::Number {
@@ -388,8 +400,12 @@ pub static ACTIONS: &[Def] = &[
     ),
 ];
 
-/// The entry named `name`.
+/// The entry named `name`, or once named it.
 pub fn find(name: &str) -> Option<&'static Def> {
+    let name = ALIASES
+        .iter()
+        .find(|(old, _)| *old == name)
+        .map_or(name, |(_, new)| *new);
     ACTIONS.iter().find(|d| d.name == name)
 }
 
@@ -884,6 +900,148 @@ mod tests {
         }
         for name in ["close-tab", "ask", "send", "stop", "new-session"] {
             assert_eq!(find(name).unwrap().class, Class::Plain, "{name}");
+        }
+    }
+
+    const DOC_BEGIN: &str = "<!-- actions: begin; written from src/actions.rs -->";
+    const DOC_END: &str = "<!-- actions: end -->";
+
+    /// Every action with whether only the Canvas tab has it. The Canvas
+    /// tab's come last so the table is the same in every build.
+    fn listed() -> Vec<(&'static Def, bool)> {
+        let canvas: &'static [Def] = &CANVAS;
+        ACTIONS
+            .iter()
+            .filter(|d| !canvas.iter().any(|c| c.name == d.name))
+            .map(|d| (d, false))
+            .chain(canvas.iter().map(|d| (d, true)))
+            .collect()
+    }
+
+    fn doc_row(def: &Def, canvas: bool) -> String {
+        // The docs stay English, whatever language the tests run in.
+        let about = def.about.english();
+        let mut about = about.trim_end_matches('.').replace('|', "\\|");
+        if def.mac_only {
+            about.push_str(" (macOS)");
+        }
+        if canvas {
+            about.push_str(" (only with the Canvas tab)");
+        }
+        let args: Vec<String> = def
+            .args
+            .iter()
+            .map(|a| {
+                let mut out = format!("`--{}`", a.name);
+                if let ArgKind::Number { min, max } = a.kind
+                    && max != u32::MAX
+                {
+                    out.push_str(&format!(" {min}–{max}"));
+                }
+                if !a.required {
+                    out.push_str(" (optional)");
+                }
+                out
+            })
+            .collect();
+        let args = if args.is_empty() {
+            "—".to_string()
+        } else {
+            args.join(", ")
+        };
+        let class = match def.class {
+            Class::Plain => "plain",
+            Class::Guarded => "guarded",
+            Class::Irreversible => "irreversible",
+        };
+        let keys = crate::keymap::doc_keys(def.name).unwrap_or_else(|| "—".into());
+        format!("| `{}` | {about} | {args} | {class} | {keys} |\n", def.name)
+    }
+
+    /// The table in docs/actions.md, between its markers.
+    fn doc_section() -> String {
+        let mut out = format!(
+            "{DOC_BEGIN}\n\n| Action | What it does | Arguments | Class | Shortcut |\n\
+             | -- | -- | -- | -- | -- |\n"
+        );
+        for (def, canvas) in listed() {
+            out.push_str(&doc_row(def, canvas));
+        }
+        out.push('\n');
+        out.push_str(DOC_END);
+        out
+    }
+
+    /// docs/actions.md and where its section starts and ends.
+    fn doc() -> (std::path::PathBuf, String, usize, usize) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/actions.md");
+        // A Windows checkout has CRLF (Git's core.autocrlf); the section is LF.
+        let doc = std::fs::read_to_string(&path)
+            .expect("docs/actions.md is missing")
+            .replace("\r\n", "\n");
+        let start = doc
+            .find(DOC_BEGIN)
+            .expect("docs/actions.md has no actions: begin marker");
+        let end = doc[start..]
+            .find(DOC_END)
+            .expect("docs/actions.md has no actions: end marker")
+            + start
+            + DOC_END.len();
+        (path, doc, start, end)
+    }
+
+    /// The names in a table section that no longer run an action. Scripts
+    /// and pins.json hold names, so a rename keeps the old one in ALIASES.
+    fn lost_names(section: &str) -> Vec<String> {
+        let canvas: &'static [Def] = &CANVAS;
+        section
+            .lines()
+            .filter_map(|l| Some(l.strip_prefix("| `")?.split_once('`')?.0.to_string()))
+            .filter(|n| find(n).is_none() && !canvas.iter().any(|d| d.name == n.as_str()))
+            .collect()
+    }
+
+    /// Run with `ARAKUN_BLESS=1` to write the table into the docs.
+    #[test]
+    fn the_docs_list_every_action() {
+        let (path, doc, start, end) = doc();
+        let want = doc_section();
+        if doc[start..end] == want {
+            return;
+        }
+        if crate::env_flag::on("ARAKUN_BLESS") {
+            let lost = lost_names(&doc[start..end]);
+            assert!(
+                lost.is_empty(),
+                "{lost:?} would leave docs/actions.md; keep each old name in ALIASES"
+            );
+            std::fs::write(&path, format!("{}{want}{}", &doc[..start], &doc[end..])).unwrap();
+            return;
+        }
+        panic!(
+            "the actions in docs/actions.md are not the list in src/actions.rs; \
+             write them with `ARAKUN_BLESS=1 cargo test --no-default-features actions`"
+        );
+    }
+
+    #[test]
+    fn no_name_goes_without_an_alias() {
+        let (_, doc, start, end) = doc();
+        let lost = lost_names(&doc[start..end]);
+        assert!(
+            lost.is_empty(),
+            "{lost:?} no longer run an action; keep each old name in ALIASES"
+        );
+        assert_eq!(
+            lost_names("| `split-right` | x |\n| `gone-for-good` | x |"),
+            ["gone-for-good"]
+        );
+        for (old, new) in ALIASES {
+            assert!(
+                ACTIONS.iter().all(|d| d.name != *old),
+                "{old} is both a name and an alias"
+            );
+            assert_eq!(find(old).map(|d| d.name), Some(*new), "{old} → {new}");
         }
     }
 
