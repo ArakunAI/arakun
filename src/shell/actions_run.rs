@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{App, Context, Window};
+use gpui::{Context, Window};
 
 use super::*;
 use crate::actions::{self, Act, Caller, Class, Refusal, Scope};
@@ -267,9 +267,9 @@ impl Shell {
             Act::ZoomReset => self.zoom_to(100, window, cx),
             Act::SendFeedback => self.send_feedback(window, cx),
             Act::MinimizeWindow | Act::MaximizeWindow | Act::FullScreen => {
-                run_window_act(&act, window)
+                actions::run_window_act(&act, window)
             }
-            Act::Hide | Act::HideOthers | Act::Quit => run_app_act(&act, cx),
+            Act::Hide | Act::HideOthers | Act::Quit => actions::run_app_act(&act, cx),
         }
         Ok(())
     }
@@ -360,27 +360,6 @@ impl Shell {
             });
         }
         out
-    }
-}
-
-/// The actions on the window itself. The macOS menu runs them too, where it
-/// has a window but no `Shell` to hand.
-pub(crate) fn run_window_act(act: &Act, window: &Window) {
-    match act {
-        Act::MinimizeWindow => window.minimize_window(),
-        Act::MaximizeWindow => window.zoom_window(),
-        Act::FullScreen => window.toggle_fullscreen(),
-        _ => {}
-    }
-}
-
-/// The actions on the app. The macOS menu runs them too, with no window open.
-pub(crate) fn run_app_act(act: &Act, cx: &mut App) {
-    match act {
-        Act::Hide => cx.hide(),
-        Act::HideOthers => cx.hide_other_apps(),
-        Act::Quit => cx.quit(),
-        _ => {}
     }
 }
 

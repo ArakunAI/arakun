@@ -7,7 +7,7 @@
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 
 use crate::actions::Act;
-use crate::shell::{run_app_act, run_window_act};
+use crate::actions::{run_app_act, run_window_act};
 use crate::{input, shell, t};
 
 gpui::actions!(

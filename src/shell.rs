@@ -41,7 +41,6 @@ mod drag;
 mod extensions;
 mod git_actions;
 mod github;
-pub(crate) use actions_run::{run_app_act, run_window_act};
 pub use github::open_terminal_link;
 mod doop;
 mod headless;

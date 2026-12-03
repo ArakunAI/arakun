@@ -768,6 +768,27 @@ pub fn gate(def: &Def, caller: Caller) -> Result<(), Refusal> {
     }
 }
 
+/// The actions on the window itself. The macOS menu runs them too, where it
+/// has a window but no `Shell` to hand.
+pub(crate) fn run_window_act(act: &Act, window: &gpui::Window) {
+    match act {
+        Act::MinimizeWindow => window.minimize_window(),
+        Act::MaximizeWindow => window.zoom_window(),
+        Act::FullScreen => window.toggle_fullscreen(),
+        _ => {}
+    }
+}
+
+/// The actions on the app. The macOS menu runs them too, with no window open.
+pub(crate) fn run_app_act(act: &Act, cx: &mut gpui::App) {
+    match act {
+        Act::Hide => cx.hide(),
+        Act::HideOthers => cx.hide_other_apps(),
+        Act::Quit => cx.quit(),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
