@@ -181,16 +181,11 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
   if (reason !== undefined && reason !== null && (typeof reason !== "string" || reason.length > MAX_REASON)) {
     return error(400, `reason must be text of at most ${MAX_REASON} characters`);
   }
-  const terms = body["terms"];
-  if (kind.terms !== undefined && typeof terms !== "string") {
-    return error(400, "Update Arakun to ask. Asking now means agreeing to the terms for cloud environments, which this version does not show.");
-  }
+  if (kind.terms !== undefined && typeof body["terms"] !== "string") return termsMissing();
 
   const current = answer(kind, await readRow(env, kind, s.accountId));
-  if (kind.terms !== undefined && terms !== kind.terms) {
-    return Response.json({ error: "The terms for cloud environments changed. Read them again, then ask.", ...current }, { status: 409 });
-  }
-  const refused = refusal(current);
+  // Having asked already, or having access, says more than terms that changed.
+  const refused = refusal(current) ?? termsChanged(kind, body["terms"], current);
   if (refused) return refused;
 
   const t = now();
@@ -247,6 +242,19 @@ function refusal(current: Access): Response | null {
           ? "declined recently"
           : null;
   return why ? Response.json({ error: why, ...current }, { status: 409 }) : null;
+}
+
+// Only cloud environments have terms, so the two answers below name them.
+
+/// 400 for an app from before the terms, which shows none and sends none.
+function termsMissing(): Response {
+  return error(400, "Update Arakun to ask. Asking now means agreeing to the terms for cloud environments, which this version does not show.");
+}
+
+/// 409 with the version in force, when the app showed another one.
+function termsChanged(kind: AccessKind, sent: unknown, current: Access): Response | null {
+  if (kind.terms === undefined || sent === kind.terms) return null;
+  return Response.json({ error: "The terms for cloud environments changed. Read them again, then ask.", ...current }, { status: 409 });
 }
 
 async function readRow(env: Env, kind: AccessKind, accountId: number): Promise<Row> {

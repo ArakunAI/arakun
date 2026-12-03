@@ -1000,7 +1000,10 @@ request keeps it as `terms_version`, and the operator's list shows it as `terms`
 Without `terms` (an app from before them) the answer is `400`; with another version
 (the terms changed after the app asked) it is `409` with the version in force. A
 request made before the terms, or a `cloud` flag granted by hand, has none: that
-account agreed to nothing. Change `CLOUD_TERMS` and the page's date together.
+account agreed to nothing. Change `CLOUD_TERMS` and the page's date together, also
+for a change to the cloud section of Privacy alone. The apps link to the texts on
+`main`, and the Worker deploys from release tags: deploy it right after such a change
+merges, or until then the link shows the new text and requests record the old version.
 
 Asking needs a GitHub account linked to the Arakun account, since the review reads
 its age and activity, and an account made with an address alone costs nothing to

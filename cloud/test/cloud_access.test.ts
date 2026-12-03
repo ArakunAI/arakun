@@ -143,6 +143,14 @@ describe("asking for cloud access", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_access_requests").first()).toEqual({ n: 0 });
   });
 
+  it("says it asked already before it says the terms changed", async () => {
+    const me = await user(2009, "waiting");
+    expect((await ask(me.session)).status).toBe(201);
+    const again = await ask(me.session, "hi", "2000-01-01");
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ error: "already pending", status: "pending" });
+  });
+
   it("is rate limited per account", async () => {
     const me = await user(2006, "eager");
     await roomInWindow(60);
