@@ -34,7 +34,7 @@ import {
 } from "../src/cloud_machine";
 import { MODEL_VAR, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal } from "../src/cloud_model";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
-import { rateLimited } from "../src/cloud_machines";
+import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
@@ -1105,6 +1105,9 @@ describe("a machine's clock", () => {
         last = await life.wake();
       }
       expect(last).toBe("too_often");
+      // Linear's delegator hears what to do in Linear.
+      expect(workRefusal("too_often")).toMatch(/^The cloud environment was started too often this minute.*Delegate the issue again in a minute\.$/);
+      expect(workRefusal("allowance_used")).toBeNull();
       // The owner's wake is counted at its route, not here.
       expect(await life.wake("owner")).toBe("running");
     });

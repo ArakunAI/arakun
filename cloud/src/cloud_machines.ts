@@ -89,7 +89,10 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
   if (action === "wake" && request.method === "POST") {
     const slow = await rateLimited(env, s.accountId);
     if (slow) return slow;
-    const woke = await stub.wake("owner");
+    let woke = await stub.wake("owner");
+    // Joined a device's start that the limit refused: this route counted
+    // the owner's own wake already, so it asks once more as the owner.
+    if (woke === "too_often") woke = await stub.wake("owner");
     if (woke !== "running") return refusal(stub, woke);
     return Response.json(await stub.state());
   }
@@ -334,12 +337,20 @@ export async function wakeForWork(env: Env, label: string): Promise<string | nul
   }
   if (woke === "running") return null;
   console.error(`cloud machine ${label} did not wake: ${woke}`);
+  return workRefusal(woke) ?? stub.limitText(woke as Limit);
+}
+
+/// What Linear's delegator reads for a refusal that is not a limit of the
+/// account, or null for one that is (its sentence comes from the machine).
+export function workRefusal(woke: Refused): string | null {
   if (woke === "no_machine" || woke === "not_allowed" || woke === "no_github" || woke === "no_container") return COULD_NOT_START;
-  if (woke === "too_often") return TOO_OFTEN_TEXT;
-  return stub.limitText(woke);
+  // Nobody can retry from Linear, so the sentence says what to do there.
+  if (woke === "too_often") return LINEAR_TOO_OFTEN;
+  return null;
 }
 
 const COULD_NOT_START = "The cloud environment could not start.";
+const LINEAR_TOO_OFTEN = "The cloud environment was started too often this minute, so it did not start for this issue. Delegate the issue again in a minute.";
 
 /// GET /admin/cloud/machines: every cloud machine, with its owner, its
 /// state, why it is stopped, the server it runs, why its last update failed,
