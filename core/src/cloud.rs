@@ -626,7 +626,7 @@ pub fn join_beta(
 /// Where the account stands with access to cloud environments, as
 /// `GET /cloud/access` answers. `status` is "none", "pending", "granted" or
 /// "declined"; a declined account may ask again from `retry_at`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct CloudAccess {
     pub status: String,
     #[serde(default)]
@@ -639,7 +639,19 @@ pub struct CloudAccess {
     /// from before the rule leaves it out: it asks for nothing.
     #[serde(default = "linked")]
     pub github: bool,
+    /// The version of the terms for cloud environments that asking agrees
+    /// to, sent back with the request. `None` from a service without terms,
+    /// and for Teams and artifact sharing.
+    #[serde(default)]
+    pub terms: Option<String>,
 }
+
+/// The terms for cloud environments, and what the cloud keeps for one. The
+/// request for access links to both; the service keeps the version agreed to.
+pub const CLOUD_TERMS_URL: &str =
+    "https://github.com/ArakunHQ/arakun/blob/main/docs/cloud-terms.md";
+pub const CLOUD_PRIVACY_URL: &str =
+    "https://github.com/ArakunHQ/arakun/blob/main/docs/privacy.md#cloud-environments";
 
 fn linked() -> bool {
     true
@@ -716,9 +728,15 @@ pub fn cloud_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
 }
 
 /// Asks the operator for access, with what the account would use it for
-/// (left out when empty). The operator grants the `cloud` flag by hand.
-pub fn ask_cloud_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
-    ask_access(base, session, "/cloud/access", reason)
+/// (left out when empty), agreeing to the version of the terms that
+/// `GET /cloud/access` named. The operator grants the `cloud` flag by hand.
+pub fn ask_cloud_access(
+    base: &str,
+    session: &str,
+    reason: &str,
+    terms: Option<&str>,
+) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/cloud/access", reason, terms)
 }
 
 /// Where the account stands with Teams, as `GET /teams/access` answers, in
@@ -730,12 +748,25 @@ pub fn teams_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
 /// Asks the operator for Teams, as `ask_cloud_access` asks for cloud
 /// environments. The operator grants the `teams` flag by hand.
 pub fn ask_teams_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
-    ask_access(base, session, "/teams/access", reason)
+    ask_access(base, session, "/teams/access", reason, None)
 }
 
-fn ask_access(base: &str, session: &str, path: &str, reason: &str) -> Result<CloudAccess, Error> {
+fn ask_access(
+    base: &str,
+    session: &str,
+    path: &str,
+    reason: &str,
+    terms: Option<&str>,
+) -> Result<CloudAccess, Error> {
     let reason = reason.trim();
-    let body = (!reason.is_empty()).then(|| serde_json::json!({ "reason": reason }));
+    let mut body = serde_json::Map::new();
+    if !reason.is_empty() {
+        body.insert("reason".into(), reason.into());
+    }
+    if let Some(terms) = terms {
+        body.insert("terms".into(), terms.into());
+    }
+    let body = (!body.is_empty()).then_some(serde_json::Value::Object(body));
     let (status, answer) = send(base, "POST", path, Some(session), body, SMALL_LIMIT)?;
     json(status, &answer)
 }
@@ -749,7 +780,7 @@ pub fn artifacts_access(base: &str, session: &str) -> Result<CloudAccess, Error>
 /// Asks the operator for sharing artifacts, as `ask_cloud_access` asks for
 /// cloud environments. The operator grants the `artifacts` flag by hand.
 pub fn ask_artifacts_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
-    ask_access(base, session, "/artifacts/access", reason)
+    ask_access(base, session, "/artifacts/access", reason, None)
 }
 
 /// An artifact shared by link, as `POST /artifacts/shares` answers. Anyone
@@ -1902,7 +1933,7 @@ mod tests {
         let answer =
             r#"{"status": "pending", "requested_at": 5, "decided_at": null, "retry_at": null}"#;
         let (base, rx) = serve(201, answer);
-        let access = ask_cloud_access(&base, "s", " long refactors ").unwrap();
+        let access = ask_cloud_access(&base, "s", " long refactors ", None).unwrap();
         assert_eq!(access.status, "pending");
         assert_eq!(access.requested_at, Some(5));
         let req = rx.recv().unwrap();
@@ -1912,8 +1943,24 @@ mod tests {
         assert_eq!(body, serde_json::json!({ "reason": "long refactors" }));
 
         let (base, rx) = serve(201, answer);
-        ask_cloud_access(&base, "s", "").unwrap();
+        ask_cloud_access(&base, "s", "", None).unwrap();
         assert!(rx.recv().unwrap().contains("content-length: 0\r\n"));
+    }
+
+    #[test]
+    fn asking_for_cloud_access_agrees_to_the_terms_the_service_named() {
+        let access: CloudAccess = serde_json::from_str(
+            r#"{"status": "none", "requested_at": null, "decided_at": null, "retry_at": null, "github": true, "terms": "2026-12-03"}"#,
+        )
+        .unwrap();
+        assert_eq!(access.terms.as_deref(), Some("2026-12-03"));
+        let answer = r#"{"status": "pending", "requested_at": 5, "terms": "2026-12-03"}"#;
+        let (base, rx) = serve(201, answer);
+        ask_cloud_access(&base, "s", "", access.terms.as_deref()).unwrap();
+        let req = rx.recv().unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(req.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body, serde_json::json!({ "terms": "2026-12-03" }));
     }
 
     #[test]
@@ -2027,7 +2074,10 @@ mod tests {
 
         let refused = r#"{"error": "github required"}"#;
         let (base, _rx) = serve(403, refused);
-        assert_eq!(ask_cloud_access(&base, "s", ""), Err(Error::NeedsGitHub));
+        assert_eq!(
+            ask_cloud_access(&base, "s", "", None),
+            Err(Error::NeedsGitHub)
+        );
         let (base, _rx) = serve(403, refused);
         assert_eq!(make_cloud_machine(&base, "s"), Err(Error::NeedsGitHub));
         let (base, _rx) = serve(403, refused);

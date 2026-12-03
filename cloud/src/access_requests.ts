@@ -8,8 +8,8 @@
 // An account asks here; the operator grants or declines at
 // /admin/<kind>/requests (admin.ts calls the functions at the bottom).
 //
-//   GET  /cloud/access, /teams/access, /artifacts/access  → { status, requested_at, decided_at, retry_at, github }
-//   POST /cloud/access, /teams/access, /artifacts/access  → 201 with the same, after asking, { reason? }
+//   GET  /cloud/access, /teams/access, /artifacts/access  → { status, requested_at, decided_at, retry_at, github, terms? }
+//   POST /cloud/access, /teams/access, /artifacts/access  → 201 with the same, after asking, { reason?, terms? }
 //
 // `status` is "none", "pending", "granted" or "declined"; the times are null
 // when they do not apply. `retry_at` is set only for "declined": when the
@@ -25,6 +25,13 @@
 // the GitHub account's age and activity, and one GitHub account is harder to
 // come by many times than an address. Without one the answer is a 403 whose
 // `error` is GITHUB_REQUIRED, for the app to offer linking.
+//
+// A kind with `terms` (cloud environments) has a text the person agrees to by
+// asking: docs/cloud-terms.md and the cloud section of docs/privacy.md. GET
+// says which version is in force, the app links to both, and POST must send
+// that version back as `terms`; the request keeps it. Without one (an app
+// from before the terms) the answer is 400, and with another version (the
+// terms changed since the app asked) 409 with the version in force.
 
 import { record, type Operator } from "./admin_log";
 import { githubHeaders, githubIdOf, GITHUB_TIMEOUT_MS, session } from "./auth";
@@ -32,6 +39,10 @@ import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_ACCESS, TEAMS_FLAG, 
 
 /// The flag that lets an account make cloud environments.
 export const CLOUD_FLAG = "cloud";
+/// The version of the terms for cloud environments in force: the date at the
+/// top of docs/cloud-terms.md. Change both together, when either text changes
+/// in a way a person must agree to again.
+export const CLOUD_TERMS = "2026-12-03";
 /// The flag that lets an account share artifacts by link (artifact_shares.ts).
 export const ARTIFACTS_FLAG = "artifacts";
 
@@ -40,7 +51,8 @@ export interface AccessKind {
   /// The first segment of its paths (/<key>/access, /admin/<key>/requests)
   /// and of its log actions (<key>.grant).
   key: "cloud" | "teams" | "artifacts";
-  /// Its requests, one row per account; the tables have the same columns.
+  /// Its requests, one row per account; the tables have the same columns,
+  /// and `terms_version` for a kind with terms.
   table: "cloud_access_requests" | "teams_access_requests" | "artifact_access_requests";
   /// The flag a grant sets.
   flag: string;
@@ -48,13 +60,22 @@ export interface AccessKind {
   access(account: string): string;
   /// What it is called in the operator's channel.
   name: string;
+  /// The version of the terms an account agrees to by asking, if it has any.
+  terms?: string;
 }
 
 function hasFlag(flag: string): (account: string) => string {
   return (account) => `EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = ${account} AND f.flag = '${flag}')`;
 }
 
-export const CLOUD: AccessKind = { key: "cloud", table: "cloud_access_requests", flag: CLOUD_FLAG, access: hasFlag(CLOUD_FLAG), name: "cloud access" };
+export const CLOUD: AccessKind = {
+  key: "cloud",
+  table: "cloud_access_requests",
+  flag: CLOUD_FLAG,
+  access: hasFlag(CLOUD_FLAG),
+  name: "cloud access",
+  terms: CLOUD_TERMS,
+};
 /// A team that took the account in gives Teams too, so a member never needs
 /// to ask, and one who asks first and joins later reads as granted.
 export const TEAMS: AccessKind = { key: "teams", table: "teams_access_requests", flag: TEAMS_FLAG, access: TEAMS_ACCESS, name: "Teams access" };
@@ -109,6 +130,8 @@ export interface Access {
   retry_at: number | null;
   /// A GitHub account is linked, which asking and starting need.
   github: boolean;
+  /// The version of the terms that asking agrees to, for a kind with terms.
+  terms?: string;
 }
 
 /// The account's request, if any, and whether it has access. The request's
@@ -136,7 +159,7 @@ async function getAccess(request: Request, env: Env, kind: AccessKind): Promise<
   // A cloud session counts as none here, as everywhere but its own door.
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
-  return Response.json(answer(await readRow(env, kind, s.accountId)));
+  return Response.json(answer(kind, await readRow(env, kind, s.accountId)));
 }
 
 async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, kind: AccessKind): Promise<Response> {
@@ -154,30 +177,34 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
   if (limited) return error(429, "too many requests, try again in a minute");
   if (!(await hasGitHub(env, s.accountId))) return githubRequired();
   const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY);
-  if (!isObject(body)) return error(400, 'expected {"reason": "..."} or no body');
+  if (!isObject(body)) return error(400, kind.terms ? 'expected {"reason": "...", "terms": "..."}' : 'expected {"reason": "..."} or no body');
   const reason = body["reason"];
   if (reason !== undefined && reason !== null && (typeof reason !== "string" || reason.length > MAX_REASON)) {
     return error(400, `reason must be text of at most ${MAX_REASON} characters`);
   }
+  if (kind.terms !== undefined && typeof body["terms"] !== "string") return termsMissing();
 
-  const current = answer(await readRow(env, kind, s.accountId));
-  const refused = refusal(current);
+  const current = answer(kind, await readRow(env, kind, s.accountId));
+  // Having asked already, or having access, says more than terms that changed.
+  const refused = refusal(current) ?? termsChanged(kind, body["terms"], current);
   if (refused) return refused;
 
   const t = now();
   const signals = await githubSignals(await githubIdOf(env, s.accountId), env);
   const login = signals.login ?? s.login;
   const text = typeof reason === "string" && reason.trim().length > 0 ? reason.trim() : null;
+  // Only a kind with terms has the column for them.
+  const terms = kind.terms === undefined ? { column: "", value: "", set: "" } : { column: ", terms_version", value: ", ?10", set: ", terms_version = excluded.terms_version" };
   // The conditions are those checked above, again in the one statement that
   // writes, so two requests at once make one request and one notification.
   const result = await env.DB.prepare(
     `INSERT INTO ${kind.table}
-       (account_id, status, requested_at, decided_at, decided_by, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following)
-     VALUES (?1, 'pending', ?2, NULL, NULL, ?3, ?4, ?5, ?6, ?7, ?8)
+       (account_id, status, requested_at, decided_at, decided_by, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following${terms.column})
+     VALUES (?1, 'pending', ?2, NULL, NULL, ?3, ?4, ?5, ?6, ?7, ?8${terms.value})
      ON CONFLICT (account_id) DO UPDATE SET
        status = 'pending', requested_at = excluded.requested_at, decided_at = NULL, decided_by = NULL, reason = excluded.reason,
        gh_login = excluded.gh_login, gh_created_at = excluded.gh_created_at, gh_public_repos = excluded.gh_public_repos,
-       gh_followers = excluded.gh_followers, gh_following = excluded.gh_following
+       gh_followers = excluded.gh_followers, gh_following = excluded.gh_following${terms.set}
      WHERE NOT ${kind.access("?1")}
        AND (${kind.table}.status = 'granted'
          OR (${kind.table}.status = 'declined' AND ${kind.table}.decided_at <= ?9))`,
@@ -192,17 +219,18 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
       signals.followers,
       signals.following,
       t - DECLINE_COOLDOWN_DAYS * DAY,
+      ...(kind.terms === undefined ? [] : [kind.terms]),
     )
     .run();
   if (result.meta.changes === 0) {
     // Another request got there first.
-    const latest = answer(await readRow(env, kind, s.accountId));
+    const latest = answer(kind, await readRow(env, kind, s.accountId));
     return refusal(latest) ?? Response.json(latest);
   }
   // After the answer, so a slow or broken webhook never holds or fails it.
   // Both kinds go to the one channel; the message says which.
   if (env.CLOUD_REQUESTS_WEBHOOK) ctx.waitUntil(notify(env.CLOUD_REQUESTS_WEBHOOK, kind, s.accountId, login, signals, t));
-  return Response.json(answer({ status: "pending", requested_at: t, decided_at: null, flagged: 0, github: 1 }), { status: 201 });
+  return Response.json(answer(kind, { status: "pending", requested_at: t, decided_at: null, flagged: 0, github: 1 }), { status: 201 });
 }
 
 /// 409 with the account's access, when it may not ask now: it has asked
@@ -217,6 +245,19 @@ function refusal(current: Access): Response | null {
           ? "declined recently"
           : null;
   return why ? Response.json({ error: why, ...current }, { status: 409 }) : null;
+}
+
+// Only cloud environments have terms, so the two answers below name them.
+
+/// 400 for an app from before the terms, which shows none and sends none.
+function termsMissing(): Response {
+  return error(400, "Update Arakun to ask. Asking now means agreeing to the terms for cloud environments, which this version does not show.");
+}
+
+/// 409 with the version in force, when the app showed another one.
+function termsChanged(kind: AccessKind, sent: unknown, current: Access): Response | null {
+  if (kind.terms === undefined || sent === kind.terms) return null;
+  return Response.json({ error: "The terms for cloud environments changed. Read them again, then ask.", ...current }, { status: 409 });
 }
 
 async function readRow(env: Env, kind: AccessKind, accountId: number): Promise<Row> {
@@ -235,7 +276,12 @@ async function readRow(env: Env, kind: AccessKind, accountId: number): Promise<R
 /// The status an account sees. Access wins over the row both ways: a flag
 /// granted by hand without a request is "granted", and a granted row whose
 /// flag was revoked is "none".
-function answer(row: Row): Access {
+function answer(kind: AccessKind, row: Row): Access {
+  const terms = kind.terms === undefined ? {} : { terms: kind.terms };
+  return { ...status(row), ...terms };
+}
+
+function status(row: Row): Access {
   const github = row.github === 1;
   const times = { requested_at: row.requested_at, decided_at: row.decided_at, retry_at: null, github };
   if (row.flagged) return { status: "granted", ...times };
@@ -310,7 +356,10 @@ export function accountAgeDays(createdAt: number | null, at: number): number | n
 /// about the account: no email, no reason (the user wrote it, and it could ping
 /// or link anything), no token.
 async function notify(webhook: string, kind: AccessKind, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
-  await postToWebhook(webhook, "cloud requests", [`New ${kind.name} request from \`${login}\` (account ${accountId})`, ...profileLines(login, signals, at)]);
+  // An account made by email sign-in has its address for a login, which
+  // stays when GitHub does not answer: the channel gets no address.
+  const who = GITHUB_LOGIN.test(login) ? `\`${login}\`` : "an account without a GitHub login";
+  await postToWebhook(webhook, "cloud requests", [`New ${kind.name} request from ${who} (account ${accountId})`, ...profileLines(login, signals, at)]);
 }
 
 /// The public GitHub facts a webhook message shows about an account.
@@ -358,7 +407,7 @@ export async function postToWebhook(webhook: string, name: string, lines: string
 /// `access` whether the account has access by any way.
 function requestColumns(kind: AccessKind): string {
   return `req.account_id, ${GITHUB_ID_OF("req.account_id")} AS github_id, u.login, req.status, req.reason, req.requested_at, req.decided_at, req.decided_by,
-  req.gh_login, req.gh_created_at, req.gh_public_repos, req.gh_followers, req.gh_following,
+  req.gh_login, req.gh_created_at, req.gh_public_repos, req.gh_followers, req.gh_following, ${kind.terms === undefined ? "NULL" : "req.terms_version"} AS terms_version,
   ${hasFlag(kind.flag)("req.account_id")} AS flagged,
   ${kind.access("req.account_id")} AS access,
   u.blocked_at IS NOT NULL AS blocked
@@ -379,6 +428,7 @@ interface RequestRow {
   gh_public_repos: number | null;
   gh_followers: number | null;
   gh_following: number | null;
+  terms_version: string | null;
   flagged: number;
   access: number;
   blocked: number;
@@ -402,6 +452,9 @@ function requestJson(r: RequestRow) {
     // The flag, or for Teams a team that took the account in.
     has_access: r.access === 1,
     blocked: r.blocked === 1,
+    // The version of the terms the account agreed to by asking; null when it
+    // asked before there were any, or for a kind without terms.
+    terms: r.terms_version,
     // As GitHub said when the account asked.
     github: {
       login: r.gh_login,

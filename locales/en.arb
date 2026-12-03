@@ -2972,6 +2972,18 @@
   "@computers-cloud-reason-placeholder": {
     "description": "Computers tab › Cloud: the placeholder of the field that says what you would use a cloud environment for, sent with the request for access."
   },
+  "computers-cloud-terms-note": "Asking means you agree to the terms for cloud environments and to what is kept about them.",
+  "@computers-cloud-terms-note": {
+    "description": "Computers tab › Cloud: the line over the links to the terms and the privacy text, under the field for the reason, before Ask for access."
+  },
+  "computers-cloud-terms": "Read the terms",
+  "@computers-cloud-terms": {
+    "description": "Computers tab › Cloud: opens the terms for cloud environments in the browser."
+  },
+  "computers-cloud-privacy": "Read what is kept",
+  "@computers-cloud-privacy": {
+    "description": "Computers tab › Cloud: opens the privacy text for cloud environments (what is stored, and for how long) in the browser."
+  },
   "computers-cloud-ask": "Ask for access",
   "@computers-cloud-ask": {
     "description": "Computers tab › Cloud: the button that asks for access to cloud environments."

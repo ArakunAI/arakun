@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Access, CloudMachine, Usage } from "../lib/cloud";
+import { type Access, CLOUD_PRIVACY_URL, CLOUD_TERMS_URL, type CloudMachine, type Usage } from "../lib/cloud";
 import { CloudGroup } from "./CloudGroup";
 
 let access: Access;
@@ -24,7 +24,7 @@ const cloud = (over: Partial<CloudMachine> = {}): CloudMachine => ({
 beforeEach(() => {
   sent = [];
   answer = null;
-  access = { status: "none", requested_at: null, decided_at: null, retry_at: null };
+  access = { status: "none", requested_at: null, decided_at: null, retry_at: null, terms: "2026-12-03" };
   machines = [];
   usage = { month: "2026-11", used_ms: 0, allowance_ms: 20 * 3_600_000, left_ms: 20 * 3_600_000, task_cap_ms: 2 * 3_600_000, stopped: null, message: null };
   vi.stubGlobal(
@@ -64,9 +64,42 @@ describe("CloudGroup", () => {
     fireEvent.change(field, { target: { value: "  long refactors  " } });
     fireEvent.click(screen.getByText("Ask for access"));
     await screen.findByText(/You asked for access/);
-    expect(sent).toEqual([{ url: "/cloud/access", method: "POST", body: { reason: "long refactors" } }]);
+    expect(sent).toEqual([{ url: "/cloud/access", method: "POST", body: { reason: "long refactors", terms: "2026-12-03" } }]);
     expect(screen.queryByText("Ask for access")).toBeNull();
     expect(fetch).not.toHaveBeenCalledWith("/cloud/machines", expect.anything());
+  });
+
+  it("links to the terms and the privacy text it agrees to", async () => {
+    mount(false);
+    const terms = await screen.findByRole("link", { name: "Read the terms" });
+    expect(terms.getAttribute("href")).toBe(CLOUD_TERMS_URL);
+    expect(screen.getByRole("link", { name: "Read what is kept" }).getAttribute("href")).toBe(CLOUD_PRIVACY_URL);
+    expect(screen.getByText(/Asking means you agree/)).toBeTruthy();
+  });
+
+  it("sends no terms to a service that names none", async () => {
+    access = { status: "none", requested_at: null, decided_at: null, retry_at: null };
+    mount(false);
+    fireEvent.click(await screen.findByText("Ask for access"));
+    await screen.findByText(/You asked for access/);
+    expect(sent).toEqual([{ url: "/cloud/access", method: "POST", body: {} }]);
+  });
+
+  it("asks again with the terms in force after they changed", async () => {
+    access = { ...access, terms: "2026-01-01" };
+    mount(false);
+    const ask = await screen.findByText("Ask for access");
+    // The terms change after the page read them.
+    access = { ...access, terms: "2026-12-03" };
+    answer = Response.json({ error: "The terms for cloud environments changed. Read them again, then ask.", ...access }, { status: 409 });
+    fireEvent.click(ask);
+    await screen.findByText(/terms for cloud environments changed/);
+    answer = null;
+    // The page reads the access again, so the next try sends the new version.
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([url, init]) => url === "/cloud/access" && !init?.method).length).toBe(2));
+    fireEvent.click(screen.getByText("Ask for access"));
+    await screen.findByText(/You asked for access/);
+    expect(sent.map((s) => (s.body as { terms?: string }).terms)).toEqual(["2026-01-01", "2026-12-03"]);
   });
 
   it("says when a declined account may ask again", async () => {

@@ -11,6 +11,8 @@ import {
   accessLine,
   canAsk,
   canMake,
+  CLOUD_PRIVACY_URL,
+  CLOUD_TERMS_URL,
   type CloudMachine,
   cloudRemoveQuestion,
   diskLine,
@@ -35,8 +37,8 @@ import { Icon } from "../lib/icons";
 import { toast } from "../lib/toast";
 import "./CloudGroup.css";
 
-/** The request for access, with an optional reason for the reviewer. */
-function AskForm() {
+/** The request for access, with an optional reason for the reviewer. Asking agrees to `terms`, the version the service named. */
+function AskForm({ terms }: { terms?: string }) {
   const [reason, setReason] = useState("");
   const ask = useAskAccess();
   return (
@@ -44,7 +46,7 @@ function AskForm() {
       className="cloud-form"
       onSubmit={(e) => {
         e.preventDefault();
-        ask.mutate(reason.trim(), { onSuccess: () => toast("Asked for access") });
+        ask.mutate({ reason: reason.trim(), terms }, { onSuccess: () => toast("Asked for access") });
       }}
     >
       <textarea
@@ -56,6 +58,15 @@ function AskForm() {
         disabled={ask.isPending}
         onChange={(e) => setReason(e.target.value)}
       />
+      <span className="rs">Asking means you agree to the terms for cloud environments and to what is kept about them.</span>
+      <div className="cloud-links">
+        <a href={CLOUD_TERMS_URL} target="_blank" rel="noopener noreferrer">
+          Read the terms
+        </a>
+        <a href={CLOUD_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+          Read what is kept
+        </a>
+      </div>
       <div className="cloud-buttons">
         <button type="submit" className="btn outline small" disabled={ask.isPending}>
           {ask.isPending ? "Asking…" : "Ask for access"}
@@ -209,7 +220,7 @@ export function CloudGroup({ flagged }: { flagged: boolean }) {
         <span className="rbody">
           <span className="rt">Cloud environments</span>
           <span className="rs">{accessLine(a)}</span>
-          {a.github === false ? <span className="rs">{GITHUB_TEXT}</span> : canAsk(a) ? <AskForm /> : null}
+          {a.github === false ? <span className="rs">{GITHUB_TEXT}</span> : canAsk(a) ? <AskForm terms={a.terms} /> : null}
         </span>
       </div>
     );

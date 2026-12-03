@@ -330,10 +330,8 @@ fn can_ask(access: Option<&CloudAccess>, now: u64) -> bool {
 fn fixture_access(asked: bool) -> CloudAccess {
     CloudAccess {
         status: if asked { "pending" } else { "none" }.into(),
-        requested_at: None,
-        decided_at: None,
-        retry_at: None,
         github: true,
+        ..Default::default()
     }
 }
 
@@ -1679,10 +1677,9 @@ mod tests {
     fn access(status: &str, retry_at: Option<u64>, github: bool) -> CloudAccess {
         CloudAccess {
             status: status.into(),
-            requested_at: None,
-            decided_at: None,
             retry_at,
             github,
+            ..Default::default()
         }
     }
 

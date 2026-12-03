@@ -1086,6 +1086,20 @@ review. One request per GitHub account. A declined account may ask again after
 30 days (`DECLINE_COOLDOWN_DAYS` in `src/access_requests.ts`). Revoking the `cloud`
 flag of a granted account lets it ask again; to keep someone out, block the account.
 
+Asking agrees to the [terms for cloud environments](../docs/cloud-terms.md) and the
+[cloud section of Privacy](../docs/privacy.md#cloud-environments), which the app and
+the phone page link to. `GET /cloud/access` says which version is in force
+(`"terms": "2026-12-03"`, `CLOUD_TERMS` in `src/access_requests.ts`, the date at the
+top of the terms page), and `POST /cloud/access` must send it back as `terms`. The
+request keeps it as `terms_version` (only cloud requests have the column), and the operator's list shows it as `terms`.
+Without `terms` (an app from before them) the answer is `400`; with another version
+(the terms changed after the app asked) it is `409` with the version in force. A
+request made before the terms, or a `cloud` flag granted by hand, has none: that
+account agreed to nothing. Change `CLOUD_TERMS` and the page's date together, also
+for a change to the cloud section of Privacy alone. The apps link to the texts on
+`main`, and the Worker deploys from release tags: deploy it right after such a change
+merges, or until then the link shows the new text and requests record the old version.
+
 Asking needs a GitHub account linked to the Arakun account, since the review reads
 its age and activity, and an account made with an address alone costs nothing to
 make again. Making or waking a cloud environment needs one too, and so does Linear
@@ -1998,8 +2012,8 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `PUT /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Grants the flag: `200 {account_id, flags}`. `404` without such an account, as for block and plan. |
 | `DELETE /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Takes it away: `200 {account_id, flags}`. |
 | `DELETE /admin/users/<account_id>/sessions` with `ADMIN_SECRET` | Ends all the user's sessions: `200 {account_id, closed}`, with how many ended. |
-| `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `401` without a session. |
-| `POST /cloud/access` with the session, `{"reason"?: "..."}` | Asks for cloud access: `201` with the same shape, `pending`. `400` for a reason over 500 characters, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
+| `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at, github, terms}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `terms` is the version of the terms that asking agrees to. `401` without a session. |
+| `POST /cloud/access` with the session, `{"reason"?: "...", "terms": "<version>"}` | Asks for cloud access, agreeing to the terms of that version: `201` with the same shape, `pending`. `400` for a reason over 500 characters or without `terms`, `409 {error, terms, ...}` for a version that is not the one in force, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
 | `GET /teams/access`, `POST /teams/access` with the session | The same, for Teams. `granted` also for an account a team took in. |
 | `GET /artifacts/access`, `POST /artifacts/access` with the session | The same, for sharing artifacts by link. |
 | `POST /artifacts/shares?title=<title>` with a session of an account with the `artifacts` flag, the page as the body | Shares it: `201 {id, url, title, size, created_at}`, `url` being the link. The title is cut to 200 characters, `Untitled` when empty. `400` for an empty body, `401` without a session, `403 {error: "blocked"}` for a blocked account, `403 {error: "access required"}` without the flag, `408` when the page takes over two minutes to arrive, `409` at 100 shared artifacts or when the share was removed while it uploaded, `413` for a page over 10 MB, `429` after 10 a minute, `503` where sharing is not set up. |
@@ -2022,7 +2036,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `PUT /admin/cloud/stop`, `{"reason"?: "..."}`, with `ADMIN_SECRET` | Stops every cloud machine now and keeps them down: `200 {machines}`, how many stopped at once, and `cloud.stop_all` in the log. `DELETE` lifts it: `204`, `cloud.resume_all`. |
 | `PUT /admin/users/<account_id>/cloud/stop`, `{"reason"?: "..."}`, with `ADMIN_SECRET` | The same for one account: `200 {machines}`, `cloud.hold`. `DELETE` lifts it: `204`, `cloud.release`; `404` when it was not stopped. |
 | `GET /admin/cloud/stop`, with `ADMIN_SECRET` | Whether every cloud machine is stopped: `200 {stopped, reason}`, `reason` null when none was given. One account's stop is `cloud_hold: {reason, held_at}` or `null` in `GET /admin/users/<account_id>`. |
-| `GET /admin/cloud/requests[?status=]` with `ADMIN_SECRET` | `200 [{account_id, github_id, login, status, reason, requested_at, decided_at, decided_by, retry_at, has_flag, blocked, github: {login, created_at, age_days, public_repos, followers, following}}]`, pending first. `github` is what GitHub said when the account asked; its fields are `null` when GitHub did not answer. |
+| `GET /admin/cloud/requests[?status=]` with `ADMIN_SECRET` | `200 [{account_id, github_id, login, status, reason, requested_at, decided_at, decided_by, retry_at, has_flag, has_access, blocked, terms, github: {login, created_at, age_days, public_repos, followers, following}}]`, pending first. `terms` is the version of the terms the account agreed to, `null` for a request from before them. `github` is what GitHub said when the account asked; its fields are `null` when GitHub did not answer. |
 | `PUT /admin/cloud/requests/<account_id>/grant` with `ADMIN_SECRET`, `{"by"?: "..."}` | Grants the request and the `cloud` flag: `200` with the request. `404` without a request. |
 | `PUT /admin/cloud/requests/<account_id>/decline` with `ADMIN_SECRET`, `{"by"?: "..."}` | Declines a pending request: `200` with the request. `404` without a request, `409` if it is not pending. |
 | `GET /beta` with the session | `200 {email, ios, android}`: `email` is the account's verified GitHub email or `null`, and each platform is `{status, email, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `admitted` or `declined`; `retry_at` is set only for `declined`. `401` without a session. |

@@ -20,7 +20,13 @@ export interface Access {
   retry_at: number | null;
   /** A GitHub account is linked, which asking and starting need. Left out by a service from before the rule. */
   github?: boolean;
+  /** The version of the terms that asking agrees to, sent back with the request. Left out by a service without terms. */
+  terms?: string;
 }
+
+/** The terms for cloud environments, and what is kept about them. The request links to both. */
+export const CLOUD_TERMS_URL = "https://github.com/ArakunHQ/arakun/blob/main/docs/cloud-terms.md";
+export const CLOUD_PRIVACY_URL = "https://github.com/ArakunHQ/arakun/blob/main/docs/privacy.md#cloud-environments";
 
 /** The service's `error` when the account has no GitHub account linked. */
 export const GITHUB_REQUIRED = "github required";
@@ -225,15 +231,18 @@ export function useCloudUsage(enabled: boolean) {
   return useQuery({ queryKey: ["cloud", "usage"], queryFn: () => get<Usage>("/cloud/usage"), enabled, retry: false, refetchInterval: 60_000 });
 }
 
-/** Asks for access, with an optional reason for the reviewer. */
+/** Asks for access, with an optional reason for the reviewer, agreeing to the version of the terms the service named. */
 export function useAskAccess() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (reason: string): Promise<Access> => {
-      const res = await send("/cloud/access", "POST", "Could not ask. Try again.", reason ? { reason } : {});
+    mutationFn: async ({ reason, terms }: { reason: string; terms?: string }): Promise<Access> => {
+      const body = { ...(reason ? { reason } : {}), ...(terms ? { terms } : {}) };
+      const res = await send("/cloud/access", "POST", "Could not ask. Try again.", body);
       return (await res.json()) as Access;
     },
     onSuccess: (a) => qc.setQueryData(["cloud", "access"], a),
+    // A refusal can mean the terms changed: ask again, so the next try sends the version in force.
+    onError: () => void qc.invalidateQueries({ queryKey: ["cloud", "access"] }),
   });
 }
 

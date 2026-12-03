@@ -83,10 +83,9 @@ mod tests {
         TeamsRequest {
             access: Some(CloudAccess {
                 status: status.into(),
-                requested_at: None,
-                decided_at: None,
                 retry_at,
                 github,
+                ..Default::default()
             }),
             busy: false,
             error: None,

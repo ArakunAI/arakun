@@ -1203,6 +1203,37 @@ impl ServersView {
                             .into_any_element(),
                     );
                     body.push(
+                        text(
+                            t!("computers-cloud-terms-note").to_string(),
+                            theme::text_subtle(),
+                        )
+                        .into_any_element(),
+                    );
+                    body.push(
+                        buttons()
+                            .child(
+                                ui::button_with(
+                                    "computers-cloud-terms",
+                                    Some("link-square02"),
+                                    t!("computers-cloud-terms"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(|_, _, cx| cx.open_url(crate::cloud::CLOUD_TERMS_URL)),
+                            )
+                            .child(
+                                ui::button_with(
+                                    "computers-cloud-privacy",
+                                    Some("link-square02"),
+                                    t!("computers-cloud-privacy"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(|_, _, cx| cx.open_url(crate::cloud::CLOUD_PRIVACY_URL)),
+                            )
+                            .into_any_element(),
+                    );
+                    body.push(
                         buttons()
                             .child(
                                 ui::button(
@@ -3119,8 +3150,8 @@ mod tests {
             github: true,
             status: status.into(),
             requested_at: Some(1),
-            decided_at: None,
             retry_at,
+            ..Default::default()
         };
         assert!(can_ask(&access("none", None), 100));
         assert!(!can_ask(&access("pending", None), 100));

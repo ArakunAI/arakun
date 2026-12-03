@@ -210,7 +210,8 @@ arakun server serve               # run sessions on this machine without the win
 | [Headless and sandboxed agents](docs/headless.md) | Agents without the window, and what the sandbox hides |
 | [arakun-pilot](docs/github-pilot.md) | The pull request agent in the GitHub tab |
 | [Browser tabs](docs/browser.md) | CEF, driving pages, AppArmor on Ubuntu |
-| [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts |
+| [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts, what the cloud keeps |
+| [Terms for cloud environments](docs/cloud-terms.md) | What a cloud environment may be used for, and what happens when the rules are broken |
 | [Updates and verification](docs/updates-and-verification.md) | The updater, nightly builds, signatures |
 | [Storage and environment variables](docs/storage-and-env.md) | Every file Arakun keeps, and every variable it reads |
 | [Build from source](docs/building.md) | Building the app, the server and the phone page |
