@@ -30,7 +30,7 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       calls.push(`${method} ${url}${init?.body ? ` ${String(init.body)}` : ""}`);
       if (url === "/api/me") return json({ email: "ops@example.com" });
-      if (url === "/api/widgets/reports") return json({ reports });
+      if (url === "/api/widgets/reports") return json({ reports, open: reports.filter((r) => r.closed_at === null).length });
       const close = /^\/api\/widgets\/reports\/(\d+)\/close$/.exec(url);
       if (close && method === "PUT") {
         reports = reports.map((r) => (r.id === Number(close[1]) ? { ...r, closed_at: NOW, closed_by: "ops@example.com" } : r));

@@ -158,8 +158,8 @@ export function usePending(): Pending {
     teams: countOf(teams),
     artifacts: countOf(artifacts),
     beta: countOf(beta),
-    // Open reports only, among the newest the Worker lists.
-    widgets: widgets.isError || !widgets.data ? null : widgets.data.reports.filter((r) => r.closed_at === null).length,
+    // Open reports only, counted by the Worker past the 200 it lists.
+    widgets: widgets.isError || !widgets.data ? null : widgets.data.open,
   };
 }
 

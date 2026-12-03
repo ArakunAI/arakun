@@ -298,5 +298,8 @@ export interface WidgetReport {
 }
 
 export interface WidgetReports {
+  /// The newest 200, open ones first.
   reports: WidgetReport[];
+  /// Every open report, also those past the list.
+  open: number;
 }

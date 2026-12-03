@@ -27,7 +27,7 @@ function WidgetReports() {
   const reports = useQuery(widgetReportsQuery);
   const decided = status === "decided";
   const shown = reports.data?.reports.filter((r) => (r.closed_at !== null) === decided);
-  const open = reports.data?.reports.filter((r) => r.closed_at === null).length;
+  const open = reports.data?.open;
   return (
     <>
       <PageHead title="Widget reports" lead="What people reported about a widget in the list. The newest 200 are shown." />

@@ -27,7 +27,7 @@ beforeEach(() => {
       if (url === "/api/widgets/reports") {
         // One decided report besides the open ones: it does not count.
         const open = Array.from({ length: pending.widgets ?? 0 }, (_, i) => ({ id: i + 1, closed_at: null }));
-        return json({ reports: [...open, { id: 99, closed_at: 5 }] });
+        return json({ reports: [...open, { id: 99, closed_at: 5 }], open: open.length });
       }
       if (url.startsWith("/api/log")) return json({ entries: [], next: null });
       return json({ error: "not found" }, 404);

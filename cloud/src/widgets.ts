@@ -266,7 +266,9 @@ async function listReports(env: Env): Promise<Response> {
        (SELECT w.pulled_reason FROM widgets w WHERE w.id = r.widget_id) AS widget_pulled
      FROM widget_reports r ORDER BY r.closed_at IS NOT NULL, r.created_at DESC LIMIT 200`,
   ).all();
-  return Response.json({ reports: results });
+  // Counted apart: the list stops at 200, and the panel's counts must not.
+  const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM widget_reports WHERE closed_at IS NULL").first<number>("n");
+  return Response.json({ reports: results, open: open ?? 0 });
 }
 
 async function closeReport(env: Env, ctx: ExecutionContext, op: Operator, id: number): Promise<Response> {
