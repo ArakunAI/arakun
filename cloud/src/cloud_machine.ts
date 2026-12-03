@@ -350,14 +350,15 @@ export function judge(now: number, lastActive: number, activity: Activity, befor
   return { sleep: idle ? (waiting ? "waiting" : "idle") : null, lastActive, turns };
 }
 
-/// What the owner reads when the machine slept for a turn. `saved` says
-/// whether the snapshot went through: without one, a wake restores the one
-/// before, so the files lose what changed since.
-export function asleepText(why: "stuck" | "waiting", saved: boolean): string {
+/// What the owner reads when the machine `name` slept for a turn. `saved`
+/// says whether the snapshot went through: without one, a wake restores the
+/// one before, so the files lose what changed since. The name comes first, so
+/// an owner with several machines sees which one.
+export function asleepText(why: "stuck" | "waiting", saved: boolean, name: string): string {
   const files = saved ? "Your files are saved." : "Your files could not be saved, so changes since it last slept are lost.";
   return why === "stuck"
-    ? `The cloud environment went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. ${files} Wake it and tell the agent to go on.`
-    : `The cloud environment went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. ${files} Wake it and tell the agent to go on.`;
+    ? `${name} went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. ${files} Wake it and tell the agent to go on.`
+    : `${name} went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. ${files} Wake it and tell the agent to go on.`;
 }
 
 /// The counts in `arakun-server status`, or null when it does not read as one.
@@ -543,7 +544,7 @@ export class MachineLife {
     const m = await this.record();
     const owner = m ? await allowedOwner(this.env, m.githubId) : null;
     const b = m ? await this.budget(m, owner?.plan ?? "free", Date.now()) : await budgetOf(this.env, 0, "free", Date.now());
-    return limitText(limit, b);
+    return limitText(limit, b, m?.name);
   }
 
   /// Starts the machine if it sleeps, and counts as activity either way.
@@ -707,7 +708,7 @@ export class MachineLife {
       const saved = await this.sleep(step.sleep);
       if (step.sleep !== "idle") {
         try {
-          await addNotice(this.env, m.githubId, asleepText(step.sleep, saved));
+          await addNotice(this.env, m.githubId, asleepText(step.sleep, saved, m.name));
         } catch (e) {
           console.error(`cloud machine ${m.label}: could not tell the owner it slept (${step.sleep}):`, e);
         }
@@ -734,7 +735,7 @@ export class MachineLife {
     try {
       const owner = await allowedOwner(this.env, m.githubId);
       const b = budget ?? (owner ? await this.budget(m, owner.plan, Date.now()) : null);
-      if (b) await noticeStop(this.env, m.githubId, limit, b);
+      if (b) await noticeStop(this.env, m.githubId, limit, b, m.name);
     } catch (e) {
       console.error(`cloud machine ${m.label}: could not tell the owner it stopped (${limit}):`, e);
     }

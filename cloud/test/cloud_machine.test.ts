@@ -232,7 +232,7 @@ describe("the cloud machine routes", () => {
     }
   });
 
-  it("make one machine per account, named, and list it", async () => {
+  it("make a named machine and list it", async () => {
     const me = await owner();
     const res = await post("/cloud/machines", me.session, { name: "  Builder  " });
     expect(res.status).toBe(201);
@@ -242,9 +242,53 @@ describe("the cloud machine routes", () => {
     const row = await env.DB.prepare("SELECT account_id, name FROM cloud_machines WHERE label = ?").bind(made.label).first();
     expect(row).toEqual({ account_id: me.account_id, name: "Builder" });
 
-    expect((await post("/cloud/machines", me.session)).status).toBe(409);
     const list = await (await call("GET", "/cloud/machines", as(me.session))).json<{ label: string }[]>();
     expect(list.map((m) => m.label)).toEqual([made.label]);
+  });
+
+  it("make as many machines as the plan gives, each with a name of its own, and refuse one more", async () => {
+    const me = await owner();
+    const names: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await post("/cloud/machines", me.session);
+      expect(res.status).toBe(201);
+      names.push((await res.json<{ name: string }>()).name);
+    }
+    expect(names).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+    const over = await post("/cloud/machines", me.session);
+    expect(over.status).toBe(403);
+    expect(await over.json()).toEqual({
+      error: "This account has 3 cloud environments, the most it may have. Remove one to make another.",
+      max_machines: 3,
+    });
+    const list = await (await call("GET", "/cloud/machines", as(me.session))).json<{ name: string }[]>();
+    expect(list.map((m) => m.name)).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+
+    // The count is a number on the plan, so KV moves it.
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMachines: 4 } }));
+    expect((await post("/cloud/machines", me.session)).status).toBe(201);
+  });
+
+  it("give a new machine the first default name no other machine of the account has", async () => {
+    const me = await owner();
+    const first = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    await post("/cloud/machines", me.session, { name: "Cloud 3" });
+    expect((await (await post("/cloud/machines", me.session)).json<{ name: string }>()).name).toBe("Cloud 2");
+    await call("DELETE", `/cloud/machines/${first.label}`, as(me.session));
+    expect((await (await post("/cloud/machines", me.session)).json<{ name: string }>()).name).toBe("Cloud");
+  });
+
+  it("limit how often an account makes and wakes machines", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    let last = 0;
+    for (let i = 0; i < 40 && last !== 429; i++) last = (await post(`/cloud/machines/${made.label}/wake`, me.session)).status;
+    expect(last).toBe(429);
+    // Making counts on the same limit.
+    expect((await post("/cloud/machines", me.session)).status).toBe(429);
+    // Another account has its own.
+    const other = await owner();
+    expect((await post("/cloud/machines", other.session)).status).toBe(201);
   });
 
   it("refuse a bad name", async () => {
@@ -665,7 +709,7 @@ describe("a machine's lifecycle", () => {
       expect(box.snapshots).toBe(1);
       expect(box.destroyed).toEqual(["stuck"]);
       expect(await storage.get("turns")).toBeUndefined();
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", true)]);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", true, "Cloud")]);
     });
   });
 
@@ -680,7 +724,7 @@ describe("a machine's lifecycle", () => {
       await storage.put("last_active", Date.now() - IDLE_MS);
       await life.check();
       expect(box.running).toBe(false);
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting", true)]);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting", true, "Cloud")]);
     });
   });
 
@@ -695,8 +739,9 @@ describe("a machine's lifecycle", () => {
       await life.check();
       expect(box.running).toBe(false);
       expect(box.snapshots).toBe(0);
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", false)]);
-      expect(asleepText("stuck", false)).not.toContain("are saved");
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", false, "Cloud")]);
+      expect(asleepText("stuck", false, "Cloud")).not.toContain("are saved");
+      expect(asleepText("waiting", true, "Cloud 2")).toMatch(/^Cloud 2 went to sleep after a session waited/);
     });
   });
 
@@ -924,7 +969,7 @@ describe("a machine's clock", () => {
       expect(box.snapshots).toBe(1);
       expect(box.destroyed).toEqual(["task_cap"]);
       expect(await life.state()).toMatchObject({ running: false, stopped: "task_cap" });
-      expect(await noticesOf(me.account_id)).toEqual(["The cloud environment stopped after 1 minute, the most one task may run. Wake it to go on."]);
+      expect(await noticesOf(me.account_id)).toEqual(["Cloud stopped after 1 minute, the most one task may run. Wake it to go on."]);
 
       // The phone knocks again: no new task.
       expect(await life.wake()).toBe("task_cap");
@@ -956,6 +1001,42 @@ describe("a machine's clock", () => {
       // More hours on the plan, and it runs again.
       await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 60 } }));
       expect(await life.wake()).toBe("running");
+    });
+  });
+
+  it("tells the owner once when the allowance stops several machines", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 1 } }));
+    // Both awake at once, then both meet the end of the month's minute.
+    const machines = [
+      { m: await machineOf(me, "Cloud"), box: new FakeBox() },
+      { m: await machineOf(me, "Cloud 2"), box: new FakeBox() },
+    ];
+    for (const { m, box } of machines) await withLife(m, box, async (life) => expect(await life.wake()).toBe("running"));
+    for (const { m, box } of machines) {
+      await withLife(m, box, async (life, storage) => {
+        await storage.put("metered_at", Date.now() - 61_000);
+        box.status = statusText(1, 1, 1);
+        await life.check();
+        expect(box.running).toBe(false);
+      });
+    }
+    const notices = await noticesOf(me.account_id);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/^This account used its 1 minute of cloud time/);
+  });
+
+  it("names the machine in a stop at its task cap", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudTaskMinutes: 1 } }));
+    const box = new FakeBox();
+    await withLife(await machineOf(me, "Cloud 3"), box, async (life, storage) => {
+      await life.wake();
+      await storage.put("metered_at", Date.now() - 61_000);
+      box.status = statusText(1, 1, 1);
+      await life.check();
+      expect(await noticesOf(me.account_id)).toEqual(["Cloud 3 stopped after 1 minute, the most one task may run. Wake it to go on."]);
+      expect(await life.limitText("task_cap")).toMatch(/^Cloud 3 stopped/);
     });
   });
 
@@ -992,6 +1073,7 @@ describe("the cloud usage route", () => {
       allowance_ms: 20 * 3_600_000,
       left_ms: 19 * 3_600_000,
       task_cap_ms: 2 * 3_600_000,
+      max_machines: 3,
       stopped: null,
       message: null,
     });
@@ -1348,9 +1430,9 @@ describe("a machine's run limit", () => {
       await life.check();
       expect(box.running).toBe(false);
       expect(await life.state()).toMatchObject({ stopped: "task_cap", run_limit_minutes: 60, run_limit_default: false });
-      expect(await noticesOf(me.account_id)).toEqual(["The cloud environment stopped after 1 hour, the run limit chosen for it. Wake it to go on."]);
+      expect(await noticesOf(me.account_id)).toEqual(["Cloud stopped after 1 hour, the run limit chosen for it. Wake it to go on."]);
       expect(await life.wake()).toBe("task_cap");
-      expect(await life.limitText("task_cap")).toBe("The cloud environment stopped after 1 hour, the run limit chosen for it. Wake it to go on.");
+      expect(await life.limitText("task_cap")).toBe("Cloud stopped after 1 hour, the run limit chosen for it. Wake it to go on.");
     });
   });
 

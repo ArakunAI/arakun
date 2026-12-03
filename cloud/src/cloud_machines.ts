@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The account's cloud machines (cloud_machine.ts): `arakun-server` in a
-// container we run. Only an account with the `cloud` flag may have one, and one
-// each for now. The app and the phone reach a running machine through the
+// container we run. Only an account with the `cloud` flag may have them, as
+// many as its plan's `cloudMachines` (3 on `free`), and they share the plan's
+// awake hours. The app and the phone reach a running machine through the
 // usual /machines/<label> doors; these routes only make, wake, put to sleep and
-// remove it. The phone's Computers screen calls them
-// (phone/src/components/CloudGroup.tsx); the desktop app does not yet.
+// remove one. The phone's Computers screen (phone/src/components/CloudGroup.tsx)
+// and the desktop app's Computers tab (src/shell/servers/cloud.rs) call them.
 //
 //   GET    /cloud/machines                   → [MachineState]
-//   POST   /cloud/machines                   → 201 MachineState, { name? }; makes and starts one
+//   POST   /cloud/machines                   → 201 MachineState, { name? }; makes and starts one.
+//                                              Without a name it gets the first of Cloud,
+//                                              Cloud 2, Cloud 3, … the account does not use.
+//                                              Past the plan's count: 403 { error, max_machines }
 //   POST   /cloud/machines/<label>/wake      → MachineState, after a start if it slept
 //   POST   /cloud/machines/<label>/sleep     → 204, after a snapshot
 //   PUT    /cloud/machines/<label>/run-limit → MachineState, { minutes }: how long one task
 //                                              may run, 60, 120, 240 or 480, or null for none
 //   DELETE /cloud/machines/<label>           → 204; the container, its snapshot and key go
 //   GET    /cloud/usage                      → Usage: this month's awake time and limits
+//
+// Making and waking count on one rate limit per account (CLOUD_MACHINE_LIMIT):
+// past it they answer 429.
 //
 // A MachineState carries `run_limit_minutes` (null for no limit) and
 // `run_limit_default`, true while the owner has not chosen and the plan's
@@ -34,8 +41,8 @@
 // The operator's side is in admin.ts: GET /admin/cloud/machines,
 // POST /admin/cloud/machines/<label>/sleep, PUT and DELETE /admin/cloud/stop
 // for every machine and /admin/users/<account_id>/cloud/stop for one account's,
-// which call the functions at the bottom. Without the CLOUD_MACHINE binding (production, until it has been
-// tried on the test Worker) every route answers 503.
+// which call the functions at the bottom. Without the CLOUD_MACHINE binding
+// every route answers 503.
 
 import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
@@ -47,9 +54,6 @@ import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
 import { error, isObject, jsonBody, now, type Env } from "./util";
 
-/// Cloud machines an account may have: one for now, so the allowance is one
-/// machine's hours.
-export const MAX_CLOUD_MACHINES = 1;
 const MAX_NAME = 100;
 const MAX_BODY = 4096;
 const DEFAULT_NAME = "Cloud";
@@ -82,6 +86,8 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
   if (owner !== s.accountId) return error(404, "no such cloud machine");
   const stub = ns.get(ns.idFromName(label));
   if (action === "wake" && request.method === "POST") {
+    const slow = await rateLimited(env, s.accountId);
+    if (slow) return slow;
     const woke = await stub.wake("owner");
     if (woke !== "running") return refusal(stub, woke);
     return Response.json(await stub.state());
@@ -120,7 +126,8 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
 }
 
 async function list(env: Env, ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>, accountId: number): Promise<Response> {
-  const rows = await env.DB.prepare("SELECT label FROM cloud_machines WHERE account_id = ? ORDER BY created_at, label").bind(accountId).all<{ label: string }>();
+  // In the order they were made; rowid orders two made in the same second.
+  const rows = await env.DB.prepare("SELECT label FROM cloud_machines WHERE account_id = ? ORDER BY created_at, rowid").bind(accountId).all<{ label: string }>();
   const states = await Promise.all(rows.results.map((r) => ns.get(ns.idFromName(r.label)).state()));
   return Response.json(states.filter((s) => s !== null));
 }
@@ -140,12 +147,15 @@ async function create(
   if (given !== undefined && (typeof given !== "string" || given.trim().length === 0 || given.trim().length > MAX_NAME)) {
     return error(400, `name must be 1 to ${MAX_NAME} characters`);
   }
-  const name = typeof given === "string" ? given.trim() : DEFAULT_NAME;
+  const slow = await rateLimited(env, accountId);
+  if (slow) return slow;
   if (!(await hasGitHub(env, accountId))) return githubRequired();
+  const limits = await planFor(env.CONFIG, plan);
+  const name = typeof given === "string" ? given.trim() : await defaultName(env, accountId);
   // The machine registers like any computer of the account once it runs, so
   // it needs room under the plan's limit.
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE account_id = ?").bind(accountId).first<number>("n");
-  if ((count ?? 0) >= (await planFor(env.CONFIG, plan)).machines) return error(409, "the account has as many machines as its plan allows");
+  if ((count ?? 0) >= limits.machines) return error(409, "the account has as many machines as its plan allows");
   const key = await newMachineKey();
   // The count and the insert in one statement, so two requests at once
   // cannot both get under the limit.
@@ -153,9 +163,13 @@ async function create(
     `INSERT INTO cloud_machines (label, account_id, name, created_at)
      SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM cloud_machines WHERE account_id = ?2) < ?5`,
   )
-    .bind(key.label, accountId, name, now(), MAX_CLOUD_MACHINES)
+    .bind(key.label, accountId, name, now(), limits.cloudMachines)
     .run();
-  if (made.meta.changes === 0) return error(409, `an account has at most ${MAX_CLOUD_MACHINES} cloud machine`);
+  if (made.meta.changes === 0) {
+    const max = limits.cloudMachines;
+    const them = max === 1 ? "1 cloud environment" : `${max} cloud environments`;
+    return Response.json({ error: `This account has ${them}, the most it may have. Remove one to make another.`, max_machines: max }, { status: 403 });
+  }
   const stub = ns.get(ns.idFromName(key.label));
   await stub.create({ label: key.label, githubId: accountId, name, base: accountBase(env, url), identity: key.identity, identityPublic: key.identityPublic });
   // The first start pulls the image, which takes a while: the answer does not
@@ -169,6 +183,30 @@ async function create(
     ),
   );
   return Response.json(await stub.state(), { status: 201 });
+}
+
+/// The first of Cloud, Cloud 2, Cloud 3, … that none of the account's
+/// machines is called, so the apps can tell them apart by name.
+async function defaultName(env: Env, accountId: number): Promise<string> {
+  const rows = await env.DB.prepare("SELECT name FROM cloud_machines WHERE account_id = ?").bind(accountId).all<{ name: string }>();
+  const taken = new Set(rows.results.map((r) => r.name));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? DEFAULT_NAME : `${DEFAULT_NAME} ${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+/// The 429 when the account makes or wakes machines too often, or null. Each
+/// start costs a container's boot and a snapshot's restore, so a script that
+/// loops on them is stopped here rather than by the allowance.
+async function rateLimited(env: Env, accountId: number): Promise<Response | null> {
+  try {
+    if ((await env.CLOUD_MACHINE_LIMIT.limit({ key: String(accountId) })).success) return null;
+  } catch (e) {
+    console.error("cloud machine limit failed:", e);
+    return error(503, "the server could not check the request: try again");
+  }
+  return error(429, "too many starts of cloud environments, try again in a minute");
 }
 
 /// The account host the machine's server signs in to and dials.
@@ -202,6 +240,8 @@ export interface Usage {
   allowance_ms: number;
   left_ms: number;
   task_cap_ms: number;
+  /// How many cloud machines the plan gives the account.
+  max_machines: number;
   stopped: Exclude<Limit, "task_cap"> | null;
   /// The sentence to show for `stopped`, or null.
   message: string | null;
@@ -209,7 +249,8 @@ export interface Usage {
 
 async function usage(env: Env, accountId: number): Promise<Response> {
   const owner = await allowedOwner(env, accountId);
-  const b = await budgetOf(env, accountId, owner?.plan ?? "free", Date.now());
+  const plan = owner?.plan ?? "free";
+  const [b, limits] = await Promise.all([budgetOf(env, accountId, plan, Date.now()), planFor(env.CONFIG, plan)]);
   const limit = limitOf(b, 0);
   const stopped = limit === "task_cap" ? null : limit;
   // Never null here: the plan's cap, without a machine's choice.
@@ -220,6 +261,7 @@ async function usage(env: Env, accountId: number): Promise<Response> {
     allowance_ms: b.allowanceMs,
     left_ms: Math.max(0, b.allowanceMs - b.usedMs),
     task_cap_ms: taskCapMs,
+    max_machines: limits.cloudMachines,
     stopped,
     message: stopped ? limitText(stopped, b) : null,
   } satisfies Usage);
