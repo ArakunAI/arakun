@@ -48,7 +48,10 @@ async function connect(label) {
 }
 
 console.log(`checking a cloud machine on ${base}`);
-const result = await check({ api: workerApi(base, session), connect, log: (line) => console.log(line), signal: stop.signal });
+// The workflows set ARAKUN_CHECK_ALONE=1: their concurrency group keeps two
+// checks from running at once, so an awake leftover is a dead run's.
+const alone = process.env.ARAKUN_CHECK_ALONE === "1";
+const result = await check({ api: workerApi(base, session), connect, log: (line) => console.log(line), signal: stop.signal, alone });
 if (result.ok) {
   console.log("\nthe check passed");
 } else {

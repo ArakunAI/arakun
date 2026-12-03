@@ -240,6 +240,15 @@ describe("the machine check", () => {
     expect(f.calls.some((c) => c.startsWith("remove") || c.startsWith("make"))).toBe(false);
   });
 
+  it("removes an awake one too when no other check can run, as in the workflows", async () => {
+    const lines: string[] = [];
+    const f = fakes({ leftovers: ["deadrunlabeldead"], awake: "deadrunlabeldead" });
+    const result = await check({ api: f.api, connect: f.connect, log: (l) => lines.push(l), pollMs: 0, alone: true });
+    expect(result).toEqual({ ok: true });
+    expect(f.calls.indexOf("remove deadrunlabeldead")).toBeLessThan(f.calls.indexOf(`make ${CHECK_NAME}`));
+    expect(lines).toContain("     deadrunlabeldead was awake: a run that died left it");
+  });
+
   it("removes a machine made by a make whose answer was lost", async () => {
     const f = fakes({ failAt: "make's answer" });
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });

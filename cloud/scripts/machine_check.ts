@@ -447,6 +447,10 @@ export interface Deps {
   pollMs?: number;
   /// Aborted when the check is stopped from outside; the machine still goes.
   signal?: AbortSignal;
+  /// No other check can run with this account at the same time (the
+  /// workflows' concurrency group), so an awake `Machine check` is one a run
+  /// that died left behind, and it is removed too.
+  alone?: boolean;
 }
 
 /// How long the server may take to dial the relay after a start.
@@ -500,7 +504,8 @@ export async function check(deps: Deps): Promise<Result> {
         if (m.name !== CHECK_NAME) continue;
         // An awake one may be another check's, still running: two checks at
         // once would take each other's machine away.
-        if (m.running) throw new Error(`${m.label} is awake: another check may be running; it sleeps after 15 idle minutes`);
+        if (m.running && !deps.alone) throw new Error(`${m.label} is awake: another check may be running; it sleeps after 15 idle minutes`);
+        if (m.running) log(`     ${m.label} was awake: a run that died left it`);
         await api.remove(m.label);
       }
     });
