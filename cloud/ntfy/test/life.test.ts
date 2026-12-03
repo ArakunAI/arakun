@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { describe, expect, it } from "vitest";
+import { BACKSTOP_MS, INSTANCE, NtfyLife, forwarded, startEnv, type Box } from "../src/life";
+
+/// A container that is up after `failures` refused health checks.
+function fakeBox(failures = 0) {
+  const calls = { starts: [] as ContainerStartupOptions[], timeouts: [] as number[], destroyed: 0, forwarded: [] as Request[] };
+  let running = false;
+  let refused = failures;
+  const port = {
+    async fetch(input: RequestInfo | URL): Promise<Response> {
+      const req = input instanceof Request ? input : new Request(input);
+      if (new URL(req.url).pathname === "/v1/health") {
+        if (refused-- > 0) throw new Error("connection refused");
+        return Response.json({ healthy: true });
+      }
+      calls.forwarded.push(req);
+      return new Response("ok");
+    },
+  } as unknown as Fetcher;
+  const box: Box = {
+    get running() {
+      return running;
+    },
+    images: { ntfy: "registry/ntfy@sha256:abc" },
+    start(o) {
+      calls.starts.push(o!);
+      running = true;
+    },
+    monitor: () => new Promise(() => {}),
+    async destroy() {
+      calls.destroyed++;
+      running = false;
+    },
+    getTcpPort: () => port,
+    async setInactivityTimeout(ms) {
+      calls.timeouts.push(Number(ms));
+    },
+  };
+  return { box, calls };
+}
+
+const env = { NTFY_BASE_URL: "https://ntfy.example", NTFY_AUTH_USERS: "rik:$2a$10$hash:admin", NTFY_AUTH_ACCESS: " " };
+const noSleep = async () => {};
+
+describe("startEnv", () => {
+  it("passes the base URL and only the auth lists that are set", () => {
+    expect(startEnv(env)).toEqual({ NTFY_BASE_URL: "https://ntfy.example", NTFY_AUTH_USERS: "rik:$2a$10$hash:admin" });
+  });
+});
+
+describe("forwarded", () => {
+  it("replaces a client's X-Forwarded-For with its real IP", () => {
+    const req = new Request("https://ntfy.example/alerts", {
+      headers: { "X-Forwarded-For": "6.6.6.6", "CF-Connecting-IP": "1.2.3.4" },
+    });
+    expect(forwarded(req).headers.get("X-Forwarded-For")).toBe("1.2.3.4");
+  });
+
+  it("drops it when there is no client IP", () => {
+    const req = new Request("https://ntfy.example/alerts", { headers: { "X-Forwarded-For": "6.6.6.6" } });
+    expect(forwarded(req).headers.has("X-Forwarded-For")).toBe(false);
+  });
+});
+
+describe("NtfyLife", () => {
+  it("starts the container on the first request and forwards it", async () => {
+    const { box, calls } = fakeBox(2);
+    const life = new NtfyLife(box, env, noSleep);
+    const res = await life.fetch(new Request("https://ntfy.example/alerts", { method: "POST", body: "hi" }));
+    expect(await res.text()).toBe("ok");
+    expect(calls.starts).toHaveLength(1);
+    expect(calls.starts[0]).toMatchObject({ image: "registry/ntfy@sha256:abc", instance: INSTANCE, enableInternet: true });
+    expect(calls.timeouts).toEqual([BACKSTOP_MS]);
+    expect(calls.forwarded.map((r) => new URL(r.url).pathname)).toEqual(["/alerts"]);
+  });
+
+  it("starts once for requests that come during a start", async () => {
+    const { box, calls } = fakeBox(3);
+    const life = new NtfyLife(box, env, noSleep);
+    await Promise.all([life.fetch(new Request("https://ntfy.example/a")), life.fetch(new Request("https://ntfy.example/b"))]);
+    expect(calls.starts).toHaveLength(1);
+    expect(calls.forwarded).toHaveLength(2);
+  });
+
+  it("keepUp renews the timeout of a running container without a new start", async () => {
+    const { box, calls } = fakeBox();
+    const life = new NtfyLife(box, env, noSleep);
+    await life.keepUp();
+    await life.keepUp();
+    expect(calls.starts).toHaveLength(1);
+    expect(calls.timeouts).toEqual([BACKSTOP_MS, BACKSTOP_MS, BACKSTOP_MS]);
+  });
+
+  it("answers 503 and stops a container that never gets healthy", async () => {
+    const { box, calls } = fakeBox(Number.POSITIVE_INFINITY);
+    let now = 0;
+    const realNow = Date.now;
+    Date.now = () => now;
+    try {
+      const life = new NtfyLife(box, env, async (ms) => {
+        now += ms;
+      });
+      const res = await life.fetch(new Request("https://ntfy.example/alerts"));
+      expect(res.status).toBe(503);
+      expect(calls.destroyed).toBe(1);
+      expect(box.running).toBe(false);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  it("answers 503 without a container", async () => {
+    const life = new NtfyLife(undefined, env, noSleep);
+    expect((await life.fetch(new Request("https://ntfy.example/alerts"))).status).toBe(503);
+  });
+});

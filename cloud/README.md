@@ -115,6 +115,9 @@ cloud/
   canvas/               the canvas backend: the design canvases of the Canvas tab at
                         canvas.arakun.dev (see canvas/README.md); its own package,
                         wrangler.toml and tests
+  ntfy/                 the staff's private ntfy server at ntfy.arakun.dev, in a
+                        container (see ntfy/README.md); its own package,
+                        wrangler.toml and tests
 ```
 
 
