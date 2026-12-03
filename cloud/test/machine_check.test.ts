@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { check, CHECK_NAME, Handshake, joiner, type Api, type Link } from "../scripts/machine_check";
+import { check, CHECK_NAME, Handshake, joiner, workerApi, type Api, type Link } from "../scripts/machine_check";
 import { b64url, concat, fromB64url, utf8 } from "../src/relay/frames";
 import { labelOf } from "../src/relay/label";
 
@@ -105,8 +105,10 @@ describe("joining a message sent in pieces", () => {
 });
 
 /// A Worker and a machine that do what they are told, and remember it.
-function fakes(opts: { failAt?: string; leftovers?: string[]; file?: string } = {}) {
+function fakes(opts: { failAt?: string; leftovers?: string[]; awake?: string; file?: string; offlineLooks?: number; onWake?: () => void } = {}) {
   const calls: string[] = [];
+  const machines = [...(opts.leftovers ?? [])];
+  let offline = opts.offlineLooks ?? 0;
   let wrote: string | null = null;
   const fail = (what: string) => {
     if (opts.failAt === what) throw new Error(`${what} broke`);
@@ -114,20 +116,24 @@ function fakes(opts: { failAt?: string; leftovers?: string[]; file?: string } = 
   const api: Api = {
     async list() {
       calls.push("list");
-      return (opts.leftovers ?? []).map((label) => ({ label, name: CHECK_NAME }));
+      return machines.map((label) => ({ label, name: CHECK_NAME, running: label === opts.awake }));
     },
     async make(name) {
       calls.push(`make ${name}`);
       fail("make");
+      machines.push("newlabelnewlabel");
+      // Made, but the answer never came back.
+      fail("make's answer");
       return "newlabelnewlabel";
     },
     async wake(label) {
       calls.push(`wake ${label}`);
+      opts.onWake?.();
       fail("wake");
     },
     async online(label) {
       calls.push(`online ${label}`);
-      return true;
+      return offline-- <= 0;
     },
     async sleep(label) {
       calls.push(`sleep ${label}`);
@@ -140,6 +146,7 @@ function fakes(opts: { failAt?: string; leftovers?: string[]; file?: string } = 
     async remove(label) {
       calls.push(`remove ${label}`);
       fail("remove");
+      machines.splice(machines.indexOf(label), 1);
     },
   };
   const connect = async (label: string): Promise<Link> => {
@@ -216,5 +223,66 @@ describe("the machine check", () => {
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
     expect(result).toEqual({ ok: true });
     expect(f.calls.indexOf("remove oldlabeloldlabel")).toBeLessThan(f.calls.indexOf(`make ${CHECK_NAME}`));
+  });
+
+  it("leaves an awake machine of another check alone and fails", async () => {
+    const f = fakes({ leftovers: ["otherlabelother1"], awake: "otherlabelother1" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toMatchObject({ ok: false, step: "remove an earlier check's machine" });
+    expect(f.calls.some((c) => c.startsWith("remove") || c.startsWith("make"))).toBe(false);
+  });
+
+  it("removes a machine made by a make whose answer was lost", async () => {
+    const f = fakes({ failAt: "make's answer" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toEqual({ ok: false, step: "make", error: "make's answer broke" });
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+
+  it("waits for the server to reach the relay", async () => {
+    const f = fakes({ offlineLooks: 2 });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toEqual({ ok: true });
+    expect(f.calls.filter((c) => c.startsWith("online")).length).toBe(4);
+  });
+
+  it("still removes the machine when it is stopped from outside", async () => {
+    const stop = new AbortController();
+    const f = fakes({ onWake: () => stop.abort() });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0, signal: stop.signal });
+    expect(result).toEqual({ ok: false, step: "wake", error: "stopped" });
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+});
+
+describe("the Worker's routes for the check", () => {
+  /// A fetch that answers from a list, one answer a call, and notes each call.
+  function answers(...list: Response[]) {
+    const seen: string[] = [];
+    const f = (async (url: string, init: RequestInit) => {
+      seen.push(`${init.method} ${new URL(url).pathname}`);
+      const next = list.shift();
+      if (!next) throw new Error("no more answers");
+      return next;
+    }) as unknown as typeof fetch;
+    return { seen, f };
+  }
+
+  it("wakes again while the Worker answers 503, and stops at a refusal", async () => {
+    const a = answers(Response.json({ error: "starting" }, { status: 503 }), Response.json({ label: "x" }));
+    await workerApi("https://w.example", "s", a.f, 0).wake("abc");
+    expect(a.seen).toEqual(["POST /cloud/machines/abc/wake", "POST /cloud/machines/abc/wake"]);
+    const b = answers(Response.json({ error: "the hours are used", limit: "allowance_used" }, { status: 403 }));
+    await expect(workerApi("https://w.example", "s", b.f, 0).wake("abc")).rejects.toThrow("the wake answered 403: the hours are used");
+    const c = answers(Response.json({ error: "cloud machines are not set up here" }, { status: 503 }));
+    await expect(workerApi("https://w.example", "s", c.f, 0).wake("abc")).rejects.toThrow("the wake answered 503: cloud machines are not set up here");
+    expect(c.seen.length).toBe(1);
+  });
+
+  it("counts a machine that is gone already as removed", async () => {
+    const a = answers(Response.json({ error: "no such cloud machine" }, { status: 404 }), Response.json({ error: "boom" }, { status: 500 }));
+    const api = workerApi("https://w.example", "s", a.f, 0);
+    await api.remove("abc");
+    await expect(api.remove("abc")).rejects.toThrow("the removal answered 500: boom");
   });
 });

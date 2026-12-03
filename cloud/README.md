@@ -1370,8 +1370,10 @@ relay (as a device of the account, with the end-to-end handshake) and runs a com
 that writes a file in `/work`, puts it to sleep, wakes it from the snapshot, reads the
 file back, and removes the machine. It prints each step with its time and exits with 1
 at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
-included, and a run that was killed leaves one that the next run removes first (it
-is named `Machine check`). A run takes a few minutes of awake time.
+included. A run that was killed leaves one, named `Machine check`, that the next run
+removes first once it sleeps; while it is awake the next run fails at its first step,
+since it may be another check's still running. A run keeps a machine awake for under
+a minute; the first after a deploy waits longer for the image.
 
 ```sh
 cd cloud

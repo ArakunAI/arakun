@@ -53,5 +53,6 @@ if (result.ok) {
   console.log("\nthe check passed");
 } else {
   console.error(`\nthe check failed at: ${result.step}`);
-  process.exitCode = 1;
 }
+// A wake still retrying after a stop would keep Node up.
+process.exit(result.ok ? 0 : 1);

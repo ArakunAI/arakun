@@ -18,15 +18,17 @@
 // (cloud/README.md, "Checking a cloud machine").
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { b64url, sha256, utf8 } from "../src/relay/frames.ts";
 import { hex } from "../src/relay/label.ts";
 
 const DATABASE = "arakun-cloud-dev";
 const CLOUD_DIR = fileURLToPath(new URL("..", import.meta.url));
-/// Above every ID sign-in gives (MIN_NEW_ACCOUNT_ID is 2^32), so it is
-/// nobody else's; `peers.mjs --local` uses 9_000_000_001.
+/// A fixed ID, so a second run updates the same account. Sign-in gives
+/// random IDs from 2^32 to 2^53 (auth.ts), so one clashing with it is
+/// unlikely; `peers.mjs --local` uses 9_000_000_001.
 const ACCOUNT = 9_000_000_002;
 /// A GitHub user ID far past any GitHub has given.
 const GITHUB_ID = "9000000002";
@@ -51,6 +53,8 @@ const sql = [
   `INSERT INTO user_flags (account_id, flag, granted_at) VALUES (${ACCOUNT}, 'cloud', ${now}) ON CONFLICT DO NOTHING;`,
   `INSERT INTO sessions (token_hash, id, name, kind, account_id, created_at, expires_at, last_used_at) VALUES ('${hash}', '${id}', 'machine check', 'app', ${ACCOUNT}, ${now}, ${now + SESSION_DAYS * 86_400}, ${now});`,
 ].join(" ");
+// The folder first, so a session is never made and then lost.
+mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
 // --env="" is the top-level Worker, the only one with this database.
 execFileSync("npx", ["wrangler", "d1", "execute", DATABASE, "--remote", "--env=", "--command", sql], { cwd: CLOUD_DIR, stdio: ["ignore", "ignore", "inherit"] });
 writeFileSync(out, `ARAKUN_CHECK_BASE=${base}\nARAKUN_CHECK_SESSION=${token}\n`, { mode: 0o600 });

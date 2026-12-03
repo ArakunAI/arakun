@@ -257,12 +257,12 @@ export async function openLink(base: string, label: string, session: string, WS:
   } catch (e) {
     fail(e);
   }
-  const session_ = sealed!;
+  const channelKeys = sealed!;
 
   const join = joiner();
   let writing = Promise.resolve();
   const send = (msg: Message) => {
-    writing = writing.then(async () => ws.send(phoneFrame(DATA, await session_.seal(utf8(JSON.stringify(msg))))));
+    writing = writing.then(async () => ws.send(phoneFrame(DATA, await channelKeys.seal(utf8(JSON.stringify(msg))))));
     return writing;
   };
   /// The next message `pick` takes; others go by. `pick` throws for an error
@@ -272,7 +272,7 @@ export async function openLink(base: string, label: string, session: string, WS:
     for (;;) {
       const f = await frame(deadline);
       if (f.type !== DATA) continue;
-      const msg = join(JSON.parse(new TextDecoder().decode(await session_.open(f.payload))) as Message);
+      const msg = join(JSON.parse(new TextDecoder().decode(await channelKeys.open(f.payload))) as Message);
       if (!msg) continue;
       const got = pick(msg);
       if (got !== undefined) return got;
@@ -324,7 +324,7 @@ export async function openLink(base: string, label: string, session: string, WS:
 /// What the check asks of the Worker, as the machine's owner.
 export interface Api {
   /// The account's cloud machines.
-  list(): Promise<{ label: string; name: string }[]>;
+  list(): Promise<{ label: string; name: string; running: boolean }[]>;
   /// Makes one and returns its label.
   make(name: string): Promise<string>;
   /// Returns once it runs.
@@ -344,7 +344,7 @@ const REQUEST_MS = 120_000;
 const WAKE_MS = 10 * 60_000;
 
 /// The routes of cloud_machines.ts and machines.ts, with the account's session.
-export function workerApi(base: string, session: string, f: typeof fetch = fetch): Api {
+export function workerApi(base: string, session: string, f: typeof fetch = fetch, retryMs = 5000): Api {
   const call = async (method: string, path: string, body?: unknown): Promise<Response> =>
     f(`${base}${path}`, {
       method,
@@ -386,14 +386,15 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
           }
           const e = await refused("the wake", res);
           // A 4xx is an answer: a limit, a missing flag, no such machine.
-          if (res.status < 500) throw e;
+          // So is a Worker without containers, which waiting does not change.
+          if (res.status < 500 || e.message.includes("not set up here")) throw new Refusal(e.message);
           last = e.message;
         } catch (e) {
-          if (e instanceof Error && / answered 4\d\d/.test(e.message)) throw e;
-          last = e instanceof Error ? e.message : String(e);
+          if (e instanceof Refusal) throw e;
+          last = message(e);
         }
         if (Date.now() > until) throw new Error(`it did not start in ${WAKE_MS / 60_000} minutes; last: ${last}`);
-        await pause(5000);
+        await pause(retryMs);
       }
     },
     async online(label) {
@@ -417,6 +418,9 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
   };
 }
 
+/// A wake the Worker refused for a reason that waiting does not change.
+class Refusal extends Error {}
+
 function pause(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -427,7 +431,7 @@ export type Result = { ok: true } | { ok: false; step: string; error: string };
 
 export interface Deps {
   api: Api;
-  /// A link to the machine's server; retried until ONLINE_MS is over.
+  /// A link to the machine's server, after the handshake.
   connect(label: string): Promise<Link>;
   log(line: string): void;
   /// Between two looks at whether the machine is online. 0 in the tests.
@@ -455,15 +459,15 @@ export async function check(deps: Deps): Promise<Result> {
       log(`ok   ${name}  (${Math.round((Date.now() - t0) / 1000)} s)`);
       return out;
     } catch (e) {
-      const error = e instanceof Error ? e.message : String(e);
-      log(`FAIL ${name}: ${error}`);
-      failed = { step: name, error };
+      log(`FAIL ${name}: ${message(e)}`);
+      failed = { step: name, error: message(e) };
       throw e;
     }
   };
   const online = async (l: string) => {
     const until = Date.now() + ONLINE_MS;
     while (!(await api.online(l))) {
+      if (deps.signal?.aborted) throw new Error("stopped");
       if (Date.now() > until) throw new Error(`its server did not reach the relay in ${ONLINE_MS / 1000} s`);
       await pause(poll);
     }
@@ -479,7 +483,13 @@ export async function check(deps: Deps): Promise<Result> {
 
   try {
     await step("remove an earlier check's machine", async () => {
-      for (const m of await api.list()) if (m.name === CHECK_NAME) await api.remove(m.label);
+      for (const m of await api.list()) {
+        if (m.name !== CHECK_NAME) continue;
+        // An awake one may be another check's, still running: two checks at
+        // once would take each other's machine away.
+        if (m.running) throw new Error(`${m.label} is awake: another check may be running; it sleeps after 15 idle minutes`);
+        await api.remove(m.label);
+      }
     });
     label = await step("make", () => api.make(CHECK_NAME));
     const l = label;
@@ -516,22 +526,31 @@ export async function check(deps: Deps): Promise<Result> {
   } catch {
     // Named in `failed` by the step; the machine goes below.
   } finally {
-    if (label !== null) {
-      const l = label;
-      // Not raced against the signal: the machine must go however the check stops.
-      try {
-        const t0 = Date.now();
-        await api.remove(l);
-        log(`ok   remove  (${Math.round((Date.now() - t0) / 1000)} s)`);
-      } catch (e) {
-        const error = e instanceof Error ? e.message : String(e);
-        log(`FAIL remove: ${error}`);
-        failed ??= { step: "remove", error };
-      }
+    // Not raced against the signal: the machine must go however the check
+    // stops. A make that failed may still have made one (an answer lost on
+    // the way, a stop while it ran): it is found by its name.
+    const t0 = Date.now();
+    try {
+      const made = label !== null ? [label] : failedAt(failed) === "make" ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
+      for (const l of made) await api.remove(l);
+      if (made.length) log(`ok   remove  (${Math.round((Date.now() - t0) / 1000)} s)`);
+    } catch (e) {
+      log(`FAIL remove: ${message(e)}`);
+      failed ??= { step: "remove", error: message(e) };
     }
   }
   const f = failed as { step: string; error: string } | null;
   return f ? { ok: false, ...f } : { ok: true };
+}
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/// The step a failure names, read through a function so the type checker
+/// does not narrow `failed` to what it was before the steps ran.
+function failedAt(failed: { step: string } | null): string | null {
+  return failed?.step ?? null;
 }
 
 /// Never resolves; rejects when the signal aborts.
