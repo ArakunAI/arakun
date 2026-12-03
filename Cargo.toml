@@ -41,7 +41,7 @@ skrifa = { workspace = true, optional = true }
 # its renders run on a pool of their own, below the UI thread (gpui already pulls it in)
 rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
-calamine = { version = "0.38", features = ["dates"] }
+calamine = { version = "0.39", features = ["dates"] }
 tungstenite.workspace = true
 qrcode.workspace = true
 getrandom.workspace = true
