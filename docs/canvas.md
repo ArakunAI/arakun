@@ -15,6 +15,9 @@ not answer in 8 seconds fails with "the keyring is locked; unlock it and try aga
 
 ```sh
 arakun canvas ls                                   # id frames pages size role name
+arakun canvas share "Demo App" 65110807 --role editor  # give a GitHub account access (owner only)
+arakun canvas access "Demo App"                    # who has access: account role
+arakun canvas unshare "Demo App" 65110807          # take it away
 arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
 arakun canvas cat <frame> > frame.html
 arakun canvas shot page.html --size 1440x900       # check a local file before sending it
@@ -37,6 +40,13 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
 
 - `<canvas>` is an id or a name, `<page>` an id, a name or its number in `pages`. A frame
   is found by its id; `--canvas C` skips that lookup.
+- Sharing is the owner's: `share <canvas> <github-id> --role editor|viewer` gives a GitHub
+  account that role (run it again with the other role to change it), `access` lists who
+  has one and `unshare` takes it away; the only owner cannot be removed. The account is
+  the GitHub id, a number (`gh api users/<login> --jq .id`), not the login. It must
+  already be let in to the backend (its operator adds it to the allowlist or gives it the
+  `canvas` flag); if it is not, `share` says so and nothing changes. Viewers read, editors
+  edit. `ls` shows your own role on each canvas.
 - `edit` sends one `patch_html` with every pair. Each find must occur exactly once, or
   nothing changes and the error names the pair that failed.
 - `dup` copies frames in one batch (the backend has no copy op, so it reads them and

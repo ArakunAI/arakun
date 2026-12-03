@@ -19,8 +19,8 @@ mod sheet;
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
-    "apply", "mv", "rm", "dup", "page", "up", "find", "el", "set", "mv-el", "guide", "scene",
-    "help",
+    "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
+    "mv-el", "guide", "scene", "help",
 ];
 
 const HELP: &str = "\
@@ -39,6 +39,10 @@ Read
                                       one contact sheet of the page's frames
 Write
   create <name>                       new canvas; prints its id
+  share <canvas> <github-id> --role editor|viewer
+                                      give an account access (owner only)
+  unshare <canvas> <github-id>        take it away
+  access <canvas>                     who has access: account role
   new <canvas> --name N --size WxH [--at x,y] [--page P] < frame.html
   put <frame> < frame.html            replace the HTML
   edit <frame> --find A --replace B [--find C --replace D …]
@@ -81,7 +85,7 @@ arakun canvas <folder|file|url> opens the Canvas tab in the app instead.
 const COMMAND_HELP: &[(&str, &str)] = &[
     (
         "ls",
-        "arakun canvas ls\n  Canvases you can open: id frames pages size role name.\n",
+        "arakun canvas ls\n  Canvases you can open: id frames pages size role name. A canvas you own can be\n  shared with `share`; `role` is yours (owner, editor or viewer).\n",
     ),
     (
         "show",
@@ -111,6 +115,18 @@ One contact sheet of every HTML frame on page P (id, name or number): frames\n  
 tiled top to bottom, left to right, each labeled with its frame id and name.\n  \
 Scale 0.5 by default, a third of the bytes of a full-size PNG. Prints: path\n  \
 WxH size, then one line per frame: id name. Scene frames are skipped.\n",
+    ),
+    (
+        "share",
+        "arakun canvas share <canvas> <github-id> --role editor|viewer\n  Gives that GitHub account access to the canvas (owner only); prints: account role.\n  <github-id> is the number (github.com/<login>'s id: `gh api users/<login> --jq .id`).\n  Run it again with the other role to change it. The account must already be let in\n  to canvas.arakun.dev; the server says so when it is not. Viewers read, editors edit.\n",
+    ),
+    (
+        "unshare",
+        "arakun canvas unshare <canvas> <github-id>\n  Takes that account's access away (owner only); prints: account role.\n  The only owner cannot be removed.\n",
+    ),
+    (
+        "access",
+        "arakun canvas access <canvas>\n  Who has access (owner only): account role, owners first.\n",
     ),
     (
         "create",
@@ -350,6 +366,9 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "comp" => comp(ctx, rest),
         "shot" => shot(ctx, rest),
         "create" => create(ctx, rest),
+        "share" => share(ctx, rest),
+        "unshare" => unshare(ctx, rest),
+        "access" => access(ctx, rest),
         "new" => new_frame(ctx, rest),
         "put" => put(ctx, rest),
         "edit" => edit(ctx, rest),
@@ -1214,6 +1233,97 @@ fn create<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     }
     let page = r.value.pages.first().map_or("", |p| p.id.as_str());
     ctx.print(&format!("{} {} page {page}\n", r.value.id, r.value.name))
+}
+
+/// A GitHub id: digits only. A login is not accepted, since nothing the canvas server can
+/// reach resolves one.
+fn github_id(cmd: &'static str, arg: &str) -> Res<String> {
+    if !arg.is_empty() && arg.len() <= 20 && arg.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(arg.to_string());
+    }
+    Err(Fail::Usage(
+        cmd,
+        format!("{arg} is not a GitHub id (digits); find one with `gh api users/{arg} --jq .id`"),
+    ))
+}
+
+fn share<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("share", args, &["--role"], &[])?;
+    let [canvas, account] = a.pos.as_slice() else {
+        return Err(Fail::Usage(
+            "share",
+            "share <canvas> <github-id> --role R".into(),
+        ));
+    };
+    let role = match a.val("--role") {
+        Some(r @ ("editor" | "viewer")) => r,
+        Some(_) => return Err(Fail::Usage("share", "--role is editor or viewer".into())),
+        None => {
+            return Err(Fail::Usage(
+                "share",
+                "--role editor|viewer is required".into(),
+            ));
+        }
+    };
+    let account = github_id("share", account)?;
+    let id = canvas_id(ctx, canvas)?;
+    let r = ctx.client()?.share(&id, &account, role)?;
+    if ctx.json {
+        return ctx.json(&r);
+    }
+    ctx.print(&format!("{account} {role}\n"))
+}
+
+fn unshare<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("unshare", args, &[], &[])?;
+    let [canvas, account] = a.pos.as_slice() else {
+        return Err(Fail::Usage(
+            "unshare",
+            "unshare <canvas> <github-id>".into(),
+        ));
+    };
+    let account = github_id("unshare", account)?;
+    let id = canvas_id(ctx, canvas)?;
+    let r = ctx.client()?.unshare(&id, &account)?;
+    if ctx.json {
+        return ctx.json(&r);
+    }
+    let role = r.get("role").and_then(Value::as_str).unwrap_or("");
+    ctx.print(&format!("{account} {role}\n"))
+}
+
+fn access<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("access", args, &[], &[])?;
+    let canvas = one_pos("access", &a, "canvas")?;
+    let id = canvas_id(ctx, &canvas)?;
+    let r = ctx.client()?.access(&id)?;
+    if ctx.json {
+        return ctx.json(&r);
+    }
+    ctx.print(&fmt_access(&r))
+}
+
+fn fmt_access(v: &Value) -> String {
+    let mut rows = vec![vec!["account".to_string(), "role".to_string()]];
+    let mut list: Vec<(&str, &str)> = v
+        .get("access")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|e| {
+            (
+                e.get("account").and_then(Value::as_str).unwrap_or(""),
+                e.get("role").and_then(Value::as_str).unwrap_or(""),
+            )
+        })
+        .collect();
+    list.sort_by_key(|(_, role)| match *role {
+        "owner" => 0,
+        "editor" => 1,
+        _ => 2,
+    });
+    rows.extend(list.into_iter().map(|(a, r)| vec![a.into(), r.into()]));
+    table(&rows)
 }
 
 /// Where a new frame goes when no --at is given: right of the page's frames, level
@@ -2171,6 +2281,26 @@ mod tests {
             "themes": ["light", "night"]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn share_takes_a_github_id_and_lists_owners_first() {
+        assert_eq!(github_id("share", "65110807").unwrap(), "65110807");
+        assert!(matches!(
+            github_id("share", "dani"),
+            Err(Fail::Usage("share", _))
+        ));
+        assert!(matches!(
+            github_id("share", ""),
+            Err(Fail::Usage("share", _))
+        ));
+        assert!(handles(&s(&["share", "cv", "1", "--role", "viewer"])));
+        assert!(command_help("share").is_some() && command_help("unshare").is_some());
+        let out = fmt_access(&json!({"access": [
+            {"account": "777", "role": "viewer"},
+            {"account": "1", "role": "owner"},
+        ]}));
+        assert!(out.find("owner").unwrap() < out.find("viewer").unwrap());
     }
 
     #[test]
