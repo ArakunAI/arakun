@@ -170,6 +170,16 @@ export function CloudGroup({ flagged }: { flagged: boolean }) {
               </span>
             </span>
           </div>
+        ) : make.isError ? (
+          // Refused because the list filled up meanwhile: the row above is gone, the reason stays.
+          <div className="prow cloud-row">
+            <span className="ricon">
+              <Icon name="cloud" size={20} />
+            </span>
+            <span className="rbody">
+              <span className="cloud-err">{make.error.message}</span>
+            </span>
+          </div>
         ) : null}
         {u ? (
           <div className="prow">

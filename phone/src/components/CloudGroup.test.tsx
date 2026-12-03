@@ -139,6 +139,8 @@ describe("CloudGroup", () => {
     machines = [cloud(), cloud({ label: "bbbbbbbbbbbbbbbb", name: "Cloud 2" })];
     await screen.findByText("Cloud 2");
     expect(screen.queryByText("Make another")).toBeNull();
+    // The reason stays after the row that offered it goes.
+    expect(screen.getByText(/the most it may have/)).toBeTruthy();
   });
 
   it("wakes an environment stopped at the task cap, and says why it stopped", async () => {
