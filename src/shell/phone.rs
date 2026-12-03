@@ -335,7 +335,9 @@ impl Shell {
             .account()
             .map(|a| (a.github_id, a.session));
         self.relay_owner_changed(cx);
-        if let Some(link) = &self.phone
+        if self.turn_on_at_sign_in(window, cx) {
+            // Started with the new account already: nothing to restart.
+        } else if let Some(link) = &self.phone
             && link.reach == Reach::Relay
             && link.account != account
         {
@@ -349,6 +351,30 @@ impl Shell {
             self.list_beta(window, cx);
         }
         self.sync_phone_view(cx);
+    }
+
+    /// Someone signed in just now, in this app: phone access goes on through
+    /// the relay (`phone::Settings::turn_on_at_sign_in`), so their phones list
+    /// this computer without a trip to the Phone tab. A session restored at
+    /// launch is no sign-in, so an update never switches it on. Says whether
+    /// it started the phone.
+    fn turn_on_at_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let sign_ins = self.teams.read(cx).sign_ins();
+        if sign_ins == self.phone_sign_ins {
+            return false;
+        }
+        self.phone_sign_ins = sign_ins;
+        // `me` comes with the sign-in, but be sure the relay has an account.
+        if self.teams.read(cx).account().is_none() {
+            return false;
+        }
+        let mut settings = phone::Settings::load();
+        if !settings.turn_on_at_sign_in() {
+            return false;
+        }
+        settings.save_soon();
+        self.start_phone(&settings, None, window, cx);
+        true
     }
 
     /// Asks the account for its signed-in devices, when the relay is the way
@@ -910,6 +936,7 @@ impl Shell {
             PhoneEvent::Enable => {
                 let mut settings = phone::Settings::load();
                 settings.enabled = true;
+                settings.turned_off = false;
                 settings.save_soon();
                 self.start_phone(&settings, None, window, cx);
             }
@@ -917,6 +944,7 @@ impl Shell {
                 self.save_devices();
                 let mut settings = phone::Settings::load();
                 settings.enabled = false;
+                settings.turned_off = true;
                 settings.save_soon();
                 self.stop_phone(cx);
                 self.sync_phone_view(cx);
