@@ -379,6 +379,18 @@ describe("the cloud machine routes", () => {
     expect((await post("/cloud/machines", me.session)).status).toBe(201);
   });
 
+  it("count a cloud machine that has not registered yet against the plan's machines", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { machines: 2 } }));
+    await env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES ('deskdeskdeskdesk', ?, 'p', 'Desk', 'app', 1, 1)")
+      .bind(me.account_id)
+      .run();
+    // Two at once: one place is left, so one gets it.
+    const made = await Promise.all([post("/cloud/machines", me.session), post("/cloud/machines", me.session)]);
+    expect(made.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect((await post("/cloud/machines", me.session)).status).toBe(409);
+  });
+
   it("count against the plan's machines", async () => {
     const me = await owner();
     await env.CONFIG.put("plans", JSON.stringify({ free: { machines: 1 } }));

@@ -158,15 +158,16 @@ async function create(
   if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
   if (!(await hasGitHub(env, accountId))) return githubRequired();
   // The machine registers like any computer of the account once it runs, so
-  // it needs room under the plan's limit.
-  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE account_id = ?").bind(accountId).first<number>("n");
-  if ((count ?? 0) >= limits.machines) return error(409, "the account has as many machines as its plan allows");
+  // it needs room under the plan's limit, and so do the account's other cloud
+  // machines that have not registered yet.
+  const count = await env.DB.prepare(MACHINES_TAKEN).bind(accountId).first<number>("n");
+  if ((count ?? 0) >= limits.machines) return error(409, MACHINES_FULL);
   // Counted only once nothing else refuses it.
   const slow = await rateLimited(env, accountId);
   if (slow) return slow;
   const key = await newMachineKey();
-  // The count and the insert in one statement, so two requests at once
-  // cannot both get under the limit. A default name is checked in it too, so
+  // The counts and the insert in one statement, so two requests at once
+  // cannot both get under a limit. A default name is checked in it too, so
   // two made at once do not both become Cloud 2: the one that loses tries the
   // next free name.
   let name = "";
@@ -176,12 +177,15 @@ async function create(
     const made = await env.DB.prepare(
       `INSERT INTO cloud_machines (label, account_id, name, created_at)
        SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM cloud_machines WHERE account_id = ?2) < ?5
+         AND (${MACHINES_TAKEN.replaceAll("?1", "?2")}) < ?7
          AND (?6 OR NOT EXISTS (SELECT 1 FROM cloud_machines WHERE account_id = ?2 AND name = ?3))`,
     )
-      .bind(key.label, accountId, name, now(), limits.cloudMachines, own ? 1 : 0)
+      .bind(key.label, accountId, name, now(), limits.cloudMachines, own ? 1 : 0, limits.machines)
       .run();
     if (made.meta.changes > 0) break;
-    if (own || (await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
+    if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
+    if (((await env.DB.prepare(MACHINES_TAKEN).bind(accountId).first<number>("n")) ?? 0) >= limits.machines) return error(409, MACHINES_FULL);
+    if (own) return error(503, "Could not make the cloud environment. Try again.");
     // Each lost name is a machine another make got, so the count stops this
     // within the plan's count of tries; the 503 is only a backstop.
     if (tries >= limits.cloudMachines) return error(503, "Could not make the cloud environment. Try again.");
@@ -200,6 +204,12 @@ async function create(
   );
   return Response.json(await stub.state(), { status: 201 });
 }
+
+/// The account's registered machines and its cloud machines that have not
+/// registered yet, which will. `?1` is the account.
+const MACHINES_TAKEN = `SELECT (SELECT COUNT(*) FROM machines WHERE account_id = ?1)
+  + (SELECT COUNT(*) FROM cloud_machines c WHERE c.account_id = ?1 AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.label = c.label)) AS n`;
+const MACHINES_FULL = "the account has as many machines as its plan allows";
 
 /// How many cloud machines the account has.
 async function cloudCount(env: Env, accountId: number): Promise<number> {
