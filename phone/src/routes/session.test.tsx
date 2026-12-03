@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import composerCss from "../components/session/Composer.css?raw";
@@ -176,6 +176,57 @@ describe("the session screen", () => {
     // Stepped back, not forward: the address the page landed on is the first again.
     expect(router.history.canGoBack()).toBe(false);
     expect(link.sent).not.toContainEqual({ type: "close" });
+  });
+
+  // Sent while the computer was away: the page promised to keep it.
+  const waitOffline = async (link: ReturnType<typeof fakeLink>) => {
+    const r = await renderScreen(<SessionScreen />, "/s/a", link);
+    fireEvent.change(screen.getByPlaceholderText("Message claude…"), { target: { value: "later" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByText("Waiting to send · sends when reconnected")).toBeTruthy();
+    return r;
+  };
+  const sends = (link: ReturnType<typeof fakeLink>) => link.sent.filter((m) => (m as { type: string }).type === "send");
+
+  it("keeps a waiting message when the session is left and opened again, and sends it once linked", async () => {
+    const link = fakeLink({ connected: false, session: session() });
+    const { router } = await waitOffline(link);
+    await act(() => router.navigate({ to: "/inbox" }));
+    await tick();
+    link.set({ session: session() });
+    await act(() => router.navigate({ to: "/s/a" }));
+    await tick();
+    expect(screen.getByText("later")).toBeTruthy();
+    expect(screen.getByText("Waiting to send · sends when reconnected")).toBeTruthy();
+    expect(sends(link)).toEqual([]);
+    link.set({ connected: true });
+    link.emit({ type: "linked" });
+    expect(sends(link)).toEqual([{ type: "send", session: "a", text: "later", sent: expect.any(String) }]);
+    expect(screen.getByText("Sending…")).toBeTruthy();
+  });
+
+  it("sends a message that waited across a reload once the computer is back", async () => {
+    const first = await waitOffline(fakeLink({ connected: false, session: session() }));
+    first.unmount();
+    // Reloaded with the computer back: the linked event came before the screen.
+    const link = fakeLink({ session: session() });
+    await renderScreen(<SessionScreen />, "/s/a", link, strict);
+    await tick();
+    expect(sends(link)).toEqual([{ type: "send", session: "a", text: "later", sent: expect.any(String) }]);
+    expect(screen.getByText("Sending…")).toBeTruthy();
+    // Sent, it is no longer kept: a later reload does not send it twice.
+    link.set({ session: session({ count: 1, entries: [{ type: "user", text: "later" }] }) });
+    const again = fakeLink({ session: session() });
+    await renderScreen(<SessionScreen />, "/s/a", again);
+    await tick();
+    expect(sends(again)).toEqual([]);
+  });
+
+  it("keeps waiting messages apart per session", async () => {
+    (await waitOffline(fakeLink({ connected: false, session: session() }))).unmount();
+    const link = fakeLink({ connected: false, session: session({ id: "b" }) });
+    await renderScreen(<SessionScreen />, "/s/b", link);
+    expect(screen.queryByText("later")).toBeNull();
   });
 
   it("falls back to the list when a diff's address has nothing to show", async () => {

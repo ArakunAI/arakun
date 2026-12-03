@@ -1,5 +1,5 @@
-// What the page keeps on this phone: drafts, the last place a session started,
-// and the shortcuts. On the account host each computer keeps its own, since a
+// What the page keeps on this phone: drafts, messages waiting for the computer,
+// the last place a session started, and the shortcuts. On the account host each computer keeps its own, since a
 // draft or a shortcut of one computer means nothing on another.
 
 import { pickedMachine } from "./account";
@@ -40,6 +40,35 @@ export function loadDraft(id: string): string {
     return localStorage.getItem(kept(DRAFT_KEY) + id) || "";
   } catch {
     return "";
+  }
+}
+
+/** Messages written while the computer was away, kept until they go out. */
+export const WAITING_KEY = "arakun.waiting:";
+
+/** A message kept on the phone while it waits: its text and the id it goes out under. */
+export interface Waiting {
+  text: string;
+  sent?: string;
+}
+
+/** The page promised to keep them: they survive a switch of session and a reload. */
+export function keepWaiting(id: string, waiting: Waiting[]): void {
+  if (nowhereToKeep()) return;
+  try {
+    if (waiting.length) localStorage.setItem(kept(WAITING_KEY) + id, JSON.stringify(waiting));
+    else localStorage.removeItem(kept(WAITING_KEY) + id);
+  } catch {
+    toast("Could not keep the message on this phone");
+  }
+}
+
+export function loadWaiting(id: string): Waiting[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(kept(WAITING_KEY) + id) || "[]");
+    return Array.isArray(v) ? v.filter((w) => w && typeof w.text === "string" && w.text) : [];
+  } catch {
+    return [];
   }
 }
 
