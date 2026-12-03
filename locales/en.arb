@@ -16040,6 +16040,50 @@
   "@session-issue-no-match": {
     "description": "Workspace panel › Session tab › Issue picker: the search found nothing."
   },
+  "session-pr-connect-github": "Connect GitHub",
+  "@session-pr-connect-github": {
+    "description": "Workspace panel › Session tab › Pull request: button shown when gh is signed out; runs gh auth login in a terminal."
+  },
+  "session-pr-read-failed": "Couldn’t read the pull request: {error}",
+  "@session-pr-read-failed": {
+    "description": "Workspace panel › Session tab › Pull request: reading the pull request with gh failed; Retry follows. {error} is what gh said."
+  },
+  "session-pr-rerun": "Re-run failed",
+  "@session-pr-rerun": {
+    "description": "Workspace panel › Session tab › Pull request: runs the failed GitHub Actions jobs again."
+  },
+  "session-pr-rerun-failed": "Couldn’t re-run the failed checks",
+  "@session-pr-rerun-failed": {
+    "description": "Workspace panel › Session tab: notice title when re-running failed checks did not start."
+  },
+  "session-pr-fix-checks": "Fix with agent",
+  "@session-pr-fix-checks": {
+    "description": "Workspace panel › Session tab › Pull request: sends the failed checks to the session's agent to fix."
+  },
+  "session-pr-fix-conflicts": "Fix conflicts",
+  "@session-pr-fix-conflicts": {
+    "description": "Workspace panel › Session tab › Pull request: asks the session's agent to merge the base branch in and settle the conflicts."
+  },
+  "session-pr-address": "Address {count} comments",
+  "@session-pr-address": {
+    "description": "Workspace panel › Session tab › Pull request: sends the open review threads to the session's agent. {count} is how many threads are open."
+  },
+  "session-pr-mark-ready": "Mark ready",
+  "@session-pr-mark-ready": {
+    "description": "Workspace panel › Session tab › Pull request: marks the draft pull request ready for review."
+  },
+  "session-pr-marking-ready": "Marking ready…",
+  "@session-pr-marking-ready": {
+    "description": "Workspace panel › Session tab › Pull request: shown on the Mark ready button while it runs."
+  },
+  "session-pr-mark-ready-failed": "Couldn’t mark it ready: {error}",
+  "@session-pr-mark-ready-failed": {
+    "description": "Workspace panel › Session tab › Pull request: Mark ready failed. {error} is what gh said."
+  },
+  "session-pr-review": "Review with agent",
+  "@session-pr-review": {
+    "description": "Workspace panel › Session tab › Pull request: someone else's pull request; asks the session's agent to review it."
+  },
   "session-pr-none": "No pull request yet.",
   "@session-pr-none": {
     "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."

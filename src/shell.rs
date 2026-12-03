@@ -67,6 +67,7 @@ pub(crate) mod pages;
 mod palette;
 mod panel;
 mod panel_issue;
+mod panel_pr;
 mod panes;
 mod parts;
 mod phone;
@@ -510,6 +511,7 @@ pub struct Shell {
     /// The Session tab's subagent state: the one open, its redraw, dismissal.
     subagents: subagents::Subagents,
     issues: panel_issue::Issues,
+    pr_reads: panel_pr::PrReads,
     /// The session on screen when its branch's pull request was last looked
     /// at, and whether it had one: a read that finds one counts as connecting
     /// it, a switch to a session that already has one does not.
@@ -1087,6 +1089,7 @@ impl Shell {
             side_crowded: Cell::new(false),
             subagents: Default::default(),
             issues: Default::default(),
+            pr_reads: Default::default(),
             branch_pr_seen: None,
             arcade: layout.arcade,
             pins,

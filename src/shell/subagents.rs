@@ -690,6 +690,7 @@ impl Shell {
             conflicts,
             checks,
         } = pr;
+        let actions = self.pr_actions(&repo, number, cx);
         let failed_run = checks.and_then(|(s, id)| (s == ci::State::Failed).then_some(id));
         let checks = checks.and_then(|(s, _)| checks_label(s));
         let open = url.clone();
@@ -765,6 +766,7 @@ impl Shell {
                         }),
                 )
             })
+            .when_some(actions, |d, actions| d.child(actions))
             .when_some(watching, |d, (id, on)| {
                 let tip = if on {
                     t!("subagents-watching-tip")
