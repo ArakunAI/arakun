@@ -984,6 +984,47 @@ mod tests {
         assert!((th as i32 - w as i32).abs() <= 2 && (tw as i32 - h as i32).abs() <= 2);
     }
 
+    fn base64(bytes: &[u8]) -> String {
+        const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        bytes
+            .chunks(3)
+            .flat_map(|c| {
+                let n = (c[0] as u32) << 16
+                    | (*c.get(1).unwrap_or(&0) as u32) << 8
+                    | *c.get(2).unwrap_or(&0) as u32;
+                (0..4).map(move |i| {
+                    if i <= c.len() {
+                        T[(n >> (18 - 6 * i) & 63) as usize] as char
+                    } else {
+                        '='
+                    }
+                })
+            })
+            .collect::<String>()
+    }
+
+    #[test]
+    fn an_image_sits_in_the_content_box_inside_its_padding() {
+        // a solid red 4×2 PNG in a 60×40 box with 10px padding over green, object-fit: cover
+        let png = crate::png::encode(&crate::paint2::Pixmap {
+            width: 4,
+            height: 2,
+            data: vec![0xFFFF_0000; 8],
+        });
+        let html = format!(
+            "<body style='margin:0'><img style='position:absolute;left:20px;top:20px;box-sizing:border-box;width:60px;height:40px;padding:10px;background:#0f0;object-fit:cover' src='data:image/png;base64,{}'>",
+            base64(&png)
+        );
+        let r = render_html(&html, 100, 80, &Options::default());
+        let at = |x: u32, y: u32| r.pixels[(y * 100 + x) as usize];
+        // the padding shows the background, the content box (30..70 × 30..50) the image
+        assert_eq!(at(25, 40), 0xFF00_FF00);
+        assert_eq!(at(40, 25), 0xFF00_FF00);
+        assert_eq!(at(31, 31), 0xFFFF_0000);
+        assert_eq!(at(68, 48), 0xFFFF_0000);
+        assert_eq!(at(75, 40), 0xFF00_FF00);
+    }
+
     #[test]
     fn filter_blur_softens_the_edges_and_spills_past_the_box() {
         let page = |filter: &str| {
@@ -1021,23 +1062,7 @@ mod tests {
             };
             crate::png::encode(&pix)
         };
-        let b64 = {
-            const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            png.chunks(3)
-                .flat_map(|c| {
-                    let n = (c[0] as u32) << 16
-                        | (*c.get(1).unwrap_or(&0) as u32) << 8
-                        | *c.get(2).unwrap_or(&0) as u32;
-                    (0..4).map(move |i| {
-                        if i <= c.len() {
-                            T[(n >> (18 - 6 * i) & 63) as usize] as char
-                        } else {
-                            '='
-                        }
-                    })
-                })
-                .collect::<String>()
-        };
+        let b64 = base64(&png);
         let html = format!(
             "<body style='margin:0'><img style='display:block;width:20px;height:20px;image-rendering:auto' src='data:image/png;base64,{b64}'>"
         );

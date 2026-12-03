@@ -2694,6 +2694,7 @@ impl Painter<'_> {
                 Len::Pct(s.object_position.0 * 100.),
                 Len::Pct(s.object_position.1 * 100.),
             ),
+            inset: [0, 1, 2, 3].map(|i| s.padding[i].px_or(0.)),
         };
         paint2::record_replaced(&bs, &r)
     }

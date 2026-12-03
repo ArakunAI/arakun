@@ -3341,7 +3341,15 @@ pub(crate) fn decoded_draw(
 /// inner-border clip when the box has radii.
 pub fn record_replaced(s: &BoxStyle, r: &bitmap::Replaced) -> Vec<DrawOp> {
     let inner = s.inner();
-    let Some((src, dst)) = bitmap::replaced_rects(inner.rect, r) else {
+    // the image sits in the content box; the rounded clip stays at the padding box
+    let [pt, pr, pb, pl] = r.inset;
+    let content = Rect {
+        left: inner.rect.left + pl,
+        top: inner.rect.top + pt,
+        right: (inner.rect.right - pr).max(inner.rect.left + pl),
+        bottom: (inner.rect.bottom - pb).max(inner.rect.top + pt),
+    };
+    let Some((src, dst)) = bitmap::replaced_rects(content, r) else {
         return vec![];
     };
     let (image, src) = decoded_draw(&r.image, src, dst);
