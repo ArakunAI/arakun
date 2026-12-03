@@ -12,8 +12,9 @@ name: Cloud health
 # GitHub may start a scheduled run several minutes late, or skip one when it is
 # busy; that was accepted.
 #
-# The `production` environment holds STAFF_WEBHOOK, the Discord webhook of the
+# The `cloud-watch` environment holds STAFF_WEBHOOK, the Discord webhook of the
 # staff channel, which a person sets ("Watching the cloud" in cloud/README.md).
+# Not `production`, which needs a reviewer's approval for every job.
 # Without it the run prints what it would post. The same by hand:
 #
 #   cd cloud && ARAKUN_CHECK_BASE=https://app.arakun.dev node scripts/watch.mjs health --was success
@@ -36,10 +37,9 @@ jobs:
     # repository.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # For its secret only: no deployment is made, so production's list of
-    # deployments stays the deploys'.
+    # For its secret only: no deployment is made, so GitHub lists none.
     environment:
-      name: production
+      name: cloud-watch
       deployment: false
     # One at a time. A run still pending when the next starts is dropped,
     # which is fine: the next one asks the same question.

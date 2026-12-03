@@ -379,16 +379,17 @@ jobs:
   # step failed; the deploy stays as it is, nothing is rolled back. Re-run
   # this job alone to check again. Its own job, so it can share a
   # concurrency group with the daily check (cloud-check.yml) apart from the
-  # deploys'. The production environment holds ARAKUN_CHECK_SESSION and
+  # deploys'. The `cloud-watch` environment holds ARAKUN_CHECK_SESSION and
   # STAFF_WEBHOOK, which a person sets ("Watching the cloud" in
   # cloud/README.md); without the session the check is skipped with a notice.
+  # Not `production`, whose reviewers would have to approve the check too.
   check:
     name: Check a cloud machine
     needs: deploy
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 45
     environment:
-      name: production
+      name: cloud-watch
       deployment: false
     # Two checks with one account at once would take each other's machine
     # away. Because of it, the check removes an awake machine a dead run left
@@ -420,7 +421,7 @@ jobs:
           MESSAGE: ${{ needs.deploy.outputs.message }}
         run: |
           if [ -z "$ARAKUN_CHECK_SESSION" ]; then
-            echo "::notice::ARAKUN_CHECK_SESSION is not set in the production environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
+            echo "::notice::ARAKUN_CHECK_SESSION is not set in the cloud-watch environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
             exit 0
           fi
           node scripts/watch.mjs check --context "after the deploy of $MESSAGE"

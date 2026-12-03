@@ -649,22 +649,23 @@ leaves out, so a session token could land there.
 
 **Set up once, by a person:**
 
-1. The staff channel's Discord webhook (Discord: the channel's settings, Integrations,
-   Webhooks), as the secret `STAFF_WEBHOOK` of the `production` environment on GitHub
-   (Settings, Environments, production). The Worker's own `STAFF_WEBHOOK` secret
-   (step 3 of "Deploying") is apart from it; the same URL may go in both.
-2. The check's account. Make a GitHub account for it alone, sign in with it at
+1. The GitHub environment `cloud-watch` (Settings, Environments, New environment),
+   which holds the watch's two secrets. Not `production`: its reviewers would have to
+   approve every run, 96 a day. No reviewers; under "Deployment branches and tags",
+   only `main`, tags `v*` and branches `cloud-hotfix/*`, as for `production`, since
+   the deploy's check runs on those. The jobs use it for its secrets without making a
+   deployment (`deployment: false`).
+2. The staff channel's Discord webhook (Discord: the channel's settings, Integrations,
+   Webhooks), as the secret `STAFF_WEBHOOK` of `cloud-watch`. The Worker's own
+   `STAFF_WEBHOOK` secret (step 3 of "Deploying") is apart from it; the same URL may
+   go in both. Leave the test Worker without one, or its crons post to the channel too.
+3. The check's account. Make a GitHub account for it alone, sign in with it at
    `https://app.arakun.dev` in a private browser window, and copy the value of the
    `__Host-arakun_session` cookie (the browser's developer tools, Application or
    Storage, Cookies): that is the session. Close the window without signing out,
    which would end it. In the admin panel, give the account the `cloud` flag and
-   the `internal` plan. Put the session in the secret `ARAKUN_CHECK_SESSION` of the
-   `production` environment. Until it is there, the checks are skipped with a
-   notice.
-3. The jobs use the `production` environment for its secrets without making a
-   deployment (`deployment: false`). If the environment ever requires a reviewer, the
-   scheduled jobs would wait for one each time: move the two secrets to an
-   environment of their own then.
+   the `internal` plan. Put the session in the secret `ARAKUN_CHECK_SESSION` of
+   `cloud-watch`. Until it is there, the checks are skipped with a notice.
 4. Cloudflare's own notice about the bill: in the dashboard, Manage Account,
    Notifications, Add, then the notification for usage-based billing, with Workers
    and Containers and the amount at which to mail the account. It is set there only;
@@ -672,7 +673,7 @@ leaves out, so a session token could land there.
 
 **Renewing the check's session.** A session lives at most 180 days from its sign-in
 ("How sign-in works"), however often the check uses it. The daily run warns in the
-channel 30 and 14 days before, then each day from 7. Sign in again as in step 2,
+channel 30 and 14 days before, then each day from 7. Sign in again as in step 3,
 replace `ARAKUN_CHECK_SESSION`, and sign the old session out from the account's
 sessions if you like. A check that fails at its first step with `answered 401` says
 the session may have run out.

@@ -1172,7 +1172,8 @@ jobs:
     # It lives in the `production` environment, which the called job uses.
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      # The check of a cloud machine after the deploy.
+      # The check of a cloud machine after the deploy, whose job uses the
+      # `cloud-watch` environment.
       ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
       STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
     permissions:

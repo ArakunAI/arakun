@@ -15,10 +15,11 @@ name: Cloud machine check
 # While the operator has stopped every cloud machine (the stop switch), the
 # check is skipped and the run is green.
 #
-# The `production` environment holds ARAKUN_CHECK_SESSION, the session of the
+# The `cloud-watch` environment holds ARAKUN_CHECK_SESSION, the session of the
 # account kept for the check, and STAFF_WEBHOOK; a person sets both ("Watching
-# the cloud" in cloud/README.md). Without the session the check is skipped
-# with a notice. The same by hand:
+# the cloud" in cloud/README.md). Not `production`, which needs a reviewer's
+# approval for every job. Without the session the check is skipped with a
+# notice. The same by hand:
 #
 #   cd cloud && ARAKUN_CHECK_BASE=https://app.arakun.dev ARAKUN_CHECK_SESSION=<session> \
 #     node scripts/watch.mjs check --was success
@@ -42,7 +43,7 @@ jobs:
     # room to spare; a run stopped here still removes its machine.
     timeout-minutes: 45
     environment:
-      name: production
+      name: cloud-watch
       deployment: false
     # Shared with the deploy's check: two checks with one account at once
     # would take each other's machine away. Because of it, the check removes
@@ -73,7 +74,7 @@ jobs:
           SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
         run: |
           if [ -z "$SESSION" ]; then
-            echo "::notice::ARAKUN_CHECK_SESSION is not set in the production environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
+            echo "::notice::ARAKUN_CHECK_SESSION is not set in the cloud-watch environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
