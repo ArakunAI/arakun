@@ -1,0 +1,30 @@
+cloud/ntfy/src/index.ts
+  s_67e73026cf4c52::t_a00785fd49d145 8,40-41
+cloud/ntfy/src/life.ts
+  s_67e73026cf4c52::t_6f3b3b63e82a4f 45,47-48,58-59
+  s_67e73026cf4c52::t_4e28ad0189b2e5 54-57,60-62
+  s_67e73026cf4c52::t_a00785fd49d145 46
+cloud/ntfy/test/life.test.ts
+  s_67e73026cf4c52::t_6f3b3b63e82a4f 60,66-68,70-71
+  s_67e73026cf4c52::t_4e28ad0189b2e5 61-65,69
+cloud/ntfy/wrangler.toml
+  s_67e73026cf4c52::t_d2e71243375e8d 52-57
+cloud/ntfy/README.md
+  s_67e73026cf4c52::t_4d0e7cd97797e3 68-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa8280f1c677835be1d80d7207906aad094d533d",
+  "prompts": {},
+  "sessions": {
+    "s_67e73026cf4c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f49a0255-04ac-4627-b94a-38db833abccf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
