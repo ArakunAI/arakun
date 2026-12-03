@@ -131,6 +131,9 @@ pub(super) struct Subagents {
     pub view: Option<SubagentView>,
     /// Redraws the Session tab each second while a subagent in it runs.
     pub tick: Option<Task<()>>,
+    /// The session the Session tab was opened for. On any other tab, another
+    /// session included, the panel steps aside (`session_tab_elsewhere`).
+    pub home: Option<SharedString>,
 }
 
 /// A subagent's transcript open in the panel.
@@ -219,6 +222,8 @@ impl Shell {
         }
         self.panel.tab = tab;
         if tab == PanelTab::Session {
+            // Picked by hand, the tab belongs to the session in front now.
+            self.subagents.home = self.active_session_id();
             self.sync_subagent_tick(cx);
         }
         cx.notify();
@@ -230,6 +235,7 @@ impl Shell {
         if self.panel.customize.is_some() {
             self.close_customize(cx);
         }
+        self.subagents.home = self.active_session_id();
         self.panel.tab = PanelTab::Session;
         if !self.panel.open {
             self.panel.open = true;
@@ -246,6 +252,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.show_subagents_tab(cx);
+        self.subagents.home = Some(session.clone());
         match subagent {
             Some(id) => self.show_subagent(session, &id, window, cx),
             None => self.subagents.view = None,
@@ -270,7 +277,7 @@ impl Shell {
         if active
             && !self.subagents.dismissed
             && self.panel.customize.is_none()
-            && self.panel.tab == PanelTab::Sessions
+            && (self.panel.tab == PanelTab::Sessions || self.session_tab_elsewhere())
         {
             self.show_subagents_tab(cx);
         }
