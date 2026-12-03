@@ -75,6 +75,12 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   a drag in the Canvas tab (no block in a paragraph, list items only in lists, nothing
   into itself). It prints the element's line at its new path.
 - `apply` takes one JSON op per line (or a JSON array); `guide ops` lists them.
+- Pictures in frames: `new`, `put` and `edit` (in its `--replace` text) upload a local file
+  that a `src="…"` or CSS `url(…)` names (an absolute path, `~/…` or a path relative to the
+  current folder, as `up` would) and write `/assets/<hash>.<ext>` in its place. A path that
+  is no file, and an `/assets/…` URL the server does not have, print a warning on stderr;
+  the frame is still sent. `--strict` turns any warning into an error that changes nothing.
+  Web, `data:` and `{{placeholder}}` values, and `srcset`, are left alone.
 - `shot` renders with lienzo on this machine. A frame's relative asset paths load from the
   server. The PNG goes to `arakun-canvas/` in the system temp folder (`$TMPDIR`, else
   `/tmp`; `%TEMP%` on Windows) unless `-o` says otherwise; the command prints its path. With

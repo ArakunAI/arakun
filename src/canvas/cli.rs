@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::client::{self, Applied, CanvasState, CanvasSummary, Client, Op, PageRef, Token};
 
 mod el;
+mod images;
 mod sheet;
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
@@ -47,6 +48,8 @@ Write
   put <frame> < frame.html            replace the HTML
   edit <frame> --find A --replace B [--find C --replace D …]
                                       find/replace pairs, all or nothing
+  new, put, edit: a local file in src= or url() is uploaded and rewritten to
+  /assets/<hash>.<ext>; unknown /assets/ URLs warn (--strict: fail)
   apply <ops.jsonl|-> [--canvas C]    a batch of ops in one transaction
   mv <frame> [--at x,y] [--size WxH] [--page P]
   rm <frame> [--yes]
@@ -134,15 +137,15 @@ WxH size, then one line per frame: id name. Scene frames are skipped.\n",
     ),
     (
         "new",
-        "arakun canvas new <canvas> --name N --size WxH [--at x,y] [--page P] < frame.html\n  Adds an HTML frame; prints: id page x,y wxh seq.\n  Without --at it goes right of the page's frames; without --page, on the first.\n",
+        "arakun canvas new <canvas> --name N --size WxH [--at x,y] [--page P] [--strict]\n                   < frame.html\n  Adds an HTML frame; prints: id page x,y wxh seq.\n  Without --at it goes right of the page's frames; without --page, on the first.\n  Pictures: see `put`.\n",
     ),
     (
         "put",
-        "arakun canvas put <frame> [--canvas C] < frame.html\n  Replaces the frame's HTML; prints the new seq.\n",
+        "arakun canvas put <frame> [--canvas C] [--strict] < frame.html\n  Replaces the frame's HTML; prints the new seq.\n  Pictures (new, put and edit's --replace): a src=\"…\" or url(…) that names a file\n  here (absolute, ~/ or relative to the current folder) is uploaded, as `up`\n  does, and becomes /assets/<hash>.<ext>. A path that is no file, and an\n  /assets/ URL the server does not have, print a warning on stderr; --strict\n  makes any warning an error that changes nothing.\n",
     ),
     (
         "edit",
-        "arakun canvas edit <frame> --find A --replace B [--find C --replace D …]\n                   [--canvas C] [--base SEQ]\n  One patch_html with every pair, applied in order, all or nothing. Each find\n  must occur exactly once. --base SEQ: refuse if another client changed the\n  frame after SEQ. An empty --replace deletes.\n",
+        "arakun canvas edit <frame> --find A --replace B [--find C --replace D …]\n                   [--canvas C] [--base SEQ] [--strict]\n  One patch_html with every pair, applied in order, all or nothing. Each find\n  must occur exactly once. --base SEQ: refuse if another client changed the\n  frame after SEQ. An empty --replace deletes. Pictures in --replace: see `put`.\n",
     ),
     (
         "apply",
@@ -1339,7 +1342,12 @@ fn next_spot(state: &CanvasState, page: &str) -> (f64, f64) {
 }
 
 fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
-    let a = parse("new", args, &["--name", "--size", "--at", "--page"], &[])?;
+    let a = parse(
+        "new",
+        args,
+        &["--name", "--size", "--at", "--page"],
+        &["--strict"],
+    )?;
     let canvas = one_pos("new", &a, "canvas")?;
     let name = a
         .val("--name")
@@ -1349,6 +1357,7 @@ fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         need_size("new", &a)?.ok_or_else(|| Fail::Usage("new", "--size is required".into()))?;
     let at = need_point("new", &a)?;
     let html = stdin_text()?.unwrap_or_default();
+    let html = images::ready(ctx, &html, a.has("--strict"))?;
     let state = canvas_state(ctx, &canvas)?.value;
     let page = match a.val("--page") {
         Some(p) => find_page(&state, p)?.clone(),
@@ -1390,11 +1399,12 @@ fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
 }
 
 fn put<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
-    let a = parse("put", args, &["--canvas"], &[])?;
+    let a = parse("put", args, &["--canvas"], &["--strict"])?;
     let frame = one_pos("put", &a, "frame")?;
     let html = stdin_text()?
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| Fail::Usage("put", "pipe the HTML on stdin: put <frame> < f.html".into()))?;
+    let html = images::ready(ctx, &html, a.has("--strict"))?;
     let canvas = frame_canvas(ctx, &frame, &a)?;
     let r = ctx
         .client()?
@@ -1407,10 +1417,13 @@ fn edit<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "edit",
         args,
         &["--find", "--replace", "--canvas", "--base"],
-        &[],
+        &["--strict"],
     )?;
     let frame = one_pos("edit", &a, "frame")?;
-    let pairs = edit_pairs(&a).map_err(|e| Fail::Usage("edit", e))?;
+    let mut pairs = edit_pairs(&a).map_err(|e| Fail::Usage("edit", e))?;
+    for (_, replace) in &mut pairs {
+        *replace = images::ready(ctx, replace, a.has("--strict"))?;
+    }
     let base = need_seq("edit", &a)?;
     let canvas = frame_canvas(ctx, &frame, &a)?;
     let op = Op::PatchHtml {
@@ -2589,8 +2602,8 @@ mod tests {
             assert!(guide_text(Some(t)).is_some(), "{t}");
         }
         assert!(guide_text(Some("nope")).is_none());
-        // About 4 bytes a token: the whole guide stays under ~1.5k tokens.
-        assert!(guide_text(Some("all")).unwrap().len() < 6000);
+        // About 4 bytes a token: the whole guide stays under ~1.6k tokens.
+        assert!(guide_text(Some("all")).unwrap().len() < 6200);
     }
 
     #[test]
