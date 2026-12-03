@@ -1,0 +1,23 @@
+cloud/test/env.d.ts
+  s_b010aac8e7034c::t_16bca7467f4a2d 13-18
+cloud/test/release_keys.test.ts
+  s_b010aac8e7034c::t_7a71de96d1a258 1-16
+cloud/README.md
+  s_b010aac8e7034c::t_dc9fbc0c05fbf0 1369-1372,1376-1377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e94b4eb6df46a16010552c3ba0eb4730673852d0",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
