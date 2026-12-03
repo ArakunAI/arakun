@@ -144,7 +144,7 @@ fn effects_hash(s: &Computed, h: &mut FxHasher) {
 
 /// How far a filter can move pixels (CSS px), roughly and on the safe side; `font_size`
 /// for `em` lengths.
-fn filter_reach(f: &str, font_size: f32) -> f32 {
+pub(crate) fn filter_reach(f: &str, font_size: f32) -> f32 {
     let mut reach = 0f32;
     for part in f.split(')') {
         let Some((name, args)) = part.split_once('(') else {
