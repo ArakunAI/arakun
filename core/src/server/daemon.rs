@@ -2451,8 +2451,15 @@ impl Daemon {
             return;
         };
         let t = live.thread.read(cx);
-        // A command left in the background keeps it too: its end may wake the agent.
-        let busy = matches!(status_of(t), Status::Working | Status::NeedsInput) || t.keeps_agent();
+        // A command left in the background keeps it too, as its end may wake
+        // the agent, unless the session was archived: then it goes with it.
+        let archived = self.store.session(id).is_some_and(|s| s.settled);
+        let busy = matches!(status_of(t), Status::Working | Status::NeedsInput)
+            || if archived {
+                t.in_background()
+            } else {
+                t.keeps_agent()
+            };
         if busy || self.watched(id) {
             return;
         }

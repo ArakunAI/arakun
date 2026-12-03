@@ -258,7 +258,9 @@ impl Thread {
     /// Whether the session's agent must stay: it works, or work it left runs
     /// on, a command in the background too, whose end may wake it.
     pub fn keeps_agent(&self) -> bool {
-        self.in_background() || self.tasks.running() > 0
+        self.in_background()
+            || self.tasks.running() > 0
+            || self.tasks.lingering(std::time::Instant::now())
     }
 
     /// A subagent's transcript, kept for it by the session that runs it.

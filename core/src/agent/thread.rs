@@ -989,6 +989,9 @@ pub struct Thread {
     tasks: super::tasks::Tasks,
     /// Ends a turn the agent took by itself once it has been quiet for a while.
     _quiet: Option<Task<()>>,
+    /// Asks again whether the agent may go, once the time it got for its turn
+    /// about the last background task is over.
+    _linger: Option<Task<()>>,
     _connect: Option<Task<()>>,
     _pump: Option<Task<()>>,
     _setup: Option<Task<()>>,
@@ -1496,6 +1499,7 @@ impl Thread {
             auto_turn: false,
             tasks: super::tasks::Tasks::default(),
             _quiet: None,
+            _linger: None,
             _connect: None,
             _pump: None,
             _setup: None,
@@ -1592,6 +1596,11 @@ impl Thread {
 
     pub fn is_cancelling(&self) -> bool {
         self.cancelling
+    }
+
+    /// A prompt of ours runs and the agent works on it, not held for subagents.
+    fn prompt_running(&self) -> bool {
+        self.prompting && !self.held
     }
 
     pub fn is_busy(&self) -> bool {
@@ -1886,6 +1895,7 @@ impl Thread {
         self.lease = None;
         self.tasks.clear();
         self._quiet = None;
+        self._linger = None;
     }
 
     // ---- persistence -----------------------------------------------------
@@ -2063,6 +2073,7 @@ impl Thread {
         (self.prompting, self.held, self.auto_turn) = (false, false, false);
         self.tasks.clear();
         self._quiet = None;
+        self._linger = None;
         self.permissions.clear();
         self.native.questions.clear();
         self.needs_login = false;
@@ -2953,6 +2964,10 @@ impl Thread {
         // The background work the response waited for is done; the turn was
         // the user's again since the agent's own part ended.
         let cancelled = std::mem::take(&mut self.cancelling);
+        let ok = !cancelled
+            && result
+                .as_ref()
+                .is_ok_and(|v| v["stopReason"].as_str() != Some("cancelled"));
         match &result {
             Ok(v) => {
                 self.add_turn_tokens(v);
@@ -2978,7 +2993,10 @@ impl Thread {
             cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
             // A prompt sent now while the subagents stopped waits for this.
             self.drain_queue(cx);
-            self.settle_if_done(cx);
+            // A stop or a failure has its own notice.
+            if ok {
+                self.settle_if_done(cx);
+            }
         }
     }
 
@@ -2999,7 +3017,7 @@ impl Thread {
     /// The agent works with no prompt of ours running: it took a turn by itself.
     fn wake(&mut self, cx: &mut Context<Self>) {
         let rest = super::tasks::Rest {
-            prompted: self.prompting && !self.held,
+            prompted: self.prompt_running(),
             auto_turn: self.auto_turn,
             cancelling: self.cancelling,
             resting: matches!(
@@ -3022,7 +3040,10 @@ impl Thread {
         // A question still open keeps the session waiting on the person.
         let status = self.resting_status();
         self.set_status(status, cx);
-        self.watch_quiet(cx);
+        // Droid says when every turn ends, its own too.
+        if self.backend != Backend::Native {
+            self.watch_quiet(cx);
+        }
     }
 
     /// Ends the turn the agent took by itself once it has been quiet for a while,
@@ -3035,7 +3056,7 @@ impl Thread {
                     .timer(super::tasks::QUIET / 3)
                     .await;
                 let done = this.update(cx, |t, cx| {
-                    if !t.auto_turn || (t.prompting && !t.held) {
+                    if !t.auto_turn || t.prompt_running() {
                         return true;
                     }
                     let calls_running = t
@@ -3061,12 +3082,18 @@ impl Thread {
         use super::tasks::Change;
         match self.tasks.update(u) {
             Change::TurnStarted => self.wake(cx),
-            Change::TurnEnded if self.auto_turn && !(self.prompting && !self.held) => {
-                self.end_auto_turn(cx)
-            }
+            Change::TurnEnded if self.auto_turn && !self.prompt_running() => self.end_auto_turn(cx),
             Change::Work => {
                 self.meta_changed(cx);
                 cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
+                if self.tasks.running() == 0 {
+                    self._linger = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(super::tasks::QUIET).await;
+                        let _ = this.update(cx, |_, cx| {
+                            cx.emit(ThreadEvent::SubagentsChanged { spawned: None })
+                        });
+                    }));
+                }
             }
             Change::TurnEnded | Change::Nothing => {}
         }
@@ -3074,7 +3101,14 @@ impl Thread {
 
     /// The work held past the turn is done with no turn after it: say so once.
     pub(super) fn settle_if_done(&mut self, cx: &mut Context<Self>) {
-        if self.parent.is_none() && !self.prompting && !self.is_busy() && !self.in_background() {
+        // An agent that exited, or a replay, ends nothing.
+        if self.parent.is_none()
+            && self.conn.is_some()
+            && !self.replaying
+            && !self.prompting
+            && !self.is_busy()
+            && !self.in_background()
+        {
             cx.emit(ThreadEvent::Settled);
         }
     }
@@ -3104,7 +3138,7 @@ impl Thread {
             || !self.native.questions.is_empty()
             || self.pending_secret().is_some();
         let working = self.backend == Backend::Native
-            || (self.prompting && !self.held)
+            || self.prompt_running()
             || self.auto_turn
             || self.cancelling
             || self.native.compacting;
@@ -4052,6 +4086,7 @@ impl Thread {
                 (self.prompting, self.held, self.auto_turn) = (false, false, false);
                 self.tasks.clear();
                 self._quiet = None;
+                self._linger = None;
                 self.stop_subagents(cx);
                 let tail: Vec<&str> = stderr_tail.lines().rev().take(6).collect();
                 let tail: Vec<&str> = tail.into_iter().rev().collect();
@@ -4501,8 +4536,7 @@ impl Thread {
                 self.fill_compacted_after(cx);
                 self.meta_changed(cx);
                 // Claude's adapter reports a cost once a turn's work ends, with
-                // who started it. The prompt's own work is done while the
-                // subagents it started run on.
+                // who started it.
                 let origin = u["_meta"]["_claude/origin"]["kind"].as_str();
                 if u.get("cost").is_some_and(Value::is_object)
                     && self.parent.is_none()

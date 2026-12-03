@@ -4,7 +4,7 @@
 //! open, for example once a background task finished.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -33,6 +33,9 @@ pub(super) struct Tasks {
     turn: Option<String>,
     /// Tasks that ended: a late update must not bring one back.
     ended: HashSet<String>,
+    /// When the last background task ended. The agent's turn about it comes
+    /// a moment later, and the agent must still be there to take it.
+    last_end: Option<Instant>,
 }
 
 impl Tasks {
@@ -66,7 +69,12 @@ impl Tasks {
                     return Change::TurnEnded;
                 }
                 match self.work.remove(id) {
-                    Some(_) => Change::Work,
+                    Some(_) => {
+                        if self.work.is_empty() {
+                            self.last_end = Some(Instant::now());
+                        }
+                        Change::Work
+                    }
                     None => Change::Nothing,
                 }
             }
@@ -77,6 +85,15 @@ impl Tasks {
     /// How many background tasks run.
     pub(super) fn running(&self) -> usize {
         self.work.len()
+    }
+
+    /// The last background task ended less than [`QUIET`] before `now`, so
+    /// the turn the agent may take about it has not come yet.
+    pub(super) fn lingering(&self, now: Instant) -> bool {
+        self.work.is_empty()
+            && self
+                .last_end
+                .is_some_and(|at| now.duration_since(at) < QUIET)
     }
 
     /// The agent says when the turn it took by itself ends.
@@ -94,6 +111,7 @@ impl Tasks {
     pub(super) fn clear(&mut self) {
         self.work.clear();
         self.turn = None;
+        self.last_end = None;
     }
 }
 
@@ -182,6 +200,23 @@ mod tests {
         assert_eq!(t.running(), 0);
         assert!(!t.is_background_call("call-b1"));
         assert_eq!(t.update(&state("b1", "failed")), Change::Nothing);
+    }
+
+    #[test]
+    fn the_agent_stays_a_while_after_its_last_background_task_ends() {
+        let mut t = Tasks::default();
+        let before = Instant::now();
+        assert!(!t.lingering(before), "nothing ran");
+        t.update(&spawned("b1", "local_bash"));
+        t.update(&spawned("b2", "local_bash"));
+        t.update(&state("b1", "completed"));
+        assert!(!t.lingering(Instant::now()), "b2 still runs");
+        t.update(&state("b2", "completed"));
+        let now = Instant::now();
+        assert!(t.lingering(now));
+        assert!(!t.lingering(now + QUIET), "its turn would have come by now");
+        t.clear();
+        assert!(!t.lingering(now));
     }
 
     #[test]
