@@ -1,6 +1,7 @@
 cloud/src/cloud_machines.ts
   s_b010aac8e7034c::t_ff003dba20c9a7 182-184
   s_b010aac8e7034c::t_ec8dded9a10df2 22-24,161-163,181,223-224,226-228,246-247,338
+  s_08e1d0572595ac::t_c62c659f24c306 52
 cloud/test/cloud_machine.test.ts
   s_b010aac8e7034c::t_ec8dded9a10df2 285,291,297,299,301,341,1094-1109
   s_b010aac8e7034c::t_79af1712501b44 1110-1112
@@ -20,6 +21,14 @@ cloud/src/cloud_machine.ts
   "base_commit_sha": "45041b281300cb921819053f1fcd0f24e230e5b3",
   "prompts": {},
   "sessions": {
+    "s_08e1d0572595ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56abf5cd-93e6-444a-b87d-cb2b5dec9cc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    },
     "s_b010aac8e7034c": {
       "agent_id": {
         "tool": "claude",
