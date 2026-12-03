@@ -1660,6 +1660,12 @@ impl Thread {
         self.conn.as_ref()?.cpu_seconds()
     }
 
+    /// Whether process `pid` runs under this session's agent, such as an
+    /// `arakun` command the agent ran.
+    pub fn runs_process(&self, pid: u32) -> bool {
+        self.conn.as_ref().is_some_and(|c| c.holds(pid))
+    }
+
     /// How long the running turn has been going.
     pub fn turn_elapsed(&self) -> Option<Duration> {
         self.turn_started.map(|t| t.elapsed())
