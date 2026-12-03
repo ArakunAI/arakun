@@ -554,6 +554,40 @@ App: its machines reach `github.com` without credentials. `scripts/check-account
 writes the machine check's account into its database instead (see Checking a cloud
 machine).
 
+### Restoring the database
+
+D1 keeps every change for 30 days (Time Travel), so the database can go back to a
+time within them, in place. Use it when a bad migration or a mistaken write broke the
+data. Everything written after that minute is lost, sign-ins and new accounts
+included, so stop the writes first if you can (the stop switch in Cloud machines for
+the machines).
+
+1. Find a time before the damage, in UTC, and the bookmark Time Travel has for it.
+   It is not exact to the second: on the test database, times 20 seconds apart, one
+   before a write and one after it, gave the same bookmark, the one before the write.
+   Take a time a minute or more before the damage began.
+
+   ```sh
+   npx wrangler d1 time-travel info prod-arakun-cloud --env production --timestamp=2026-12-03T01:36:00Z
+   ```
+
+2. Restore it. In-flight queries are cancelled. The answer gives the bookmark to undo
+   the restore with; keep it.
+
+   ```sh
+   npx wrangler d1 time-travel restore prod-arakun-cloud --env production --bookmark=<bookmark>
+   ```
+
+3. Look at what you got back (`wrangler d1 execute … --command "SELECT …"`). If it is
+   wrong, restore to the undo bookmark from step 2 and try another minute.
+4. The schema goes back too: if the restore went to before a migration, the
+   `d1_migrations` table says so, and `wrangler d1 migrations apply` applies it again.
+
+The steps were tried on the test Worker's database (`arakun-cloud-dev`, `--env=""`):
+a row written, a minute later the time noted, a minute after that the row deleted and
+another written, then a restore to the noted time, which brought the first row back
+and took the second away. A restore to its undo bookmark was tried too.
+
 ## Moving to another Cloudflare account
 
 `scripts/migrate-account.mjs` moves the four hosted Workers (cloud, canvas, admin,
