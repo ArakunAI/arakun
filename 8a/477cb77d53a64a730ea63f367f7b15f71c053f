@@ -1,0 +1,23 @@
+docs/server.md
+  s_b010aac8e7034c::t_5acd8b12851085 20-23
+cloud/README.md
+  s_b010aac8e7034c::t_654d7bca71319b 1332
+  s_b010aac8e7034c::t_b8e70e631ae313 81-85,398-403,500,503,548-549,553-556,1278-1282,1325-1331,1333-1401,1463-1470,1863
+  s_b010aac8e7034c::t_34831402f0f2ab 1287-1288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a477cb77d53a64a730ea63f367f7b15f71c053f",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
