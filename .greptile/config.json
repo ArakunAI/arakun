@@ -270,6 +270,14 @@
         "src/artifacts/**"
       ],
       "severity": "medium"
+    },
+    {
+      "id": "translations-come-from-poeditor",
+      "rule": "Translations come from POEditor (docs/adr/0004-arb-and-poeditor.md, \"Words in other languages\" in CONTRIBUTING.md). `locales/en.arb` is the English source; every other `locales/<language>.arb` is exported by POEditor's GitHub integration to the `l10n` branch, in commits named `Update locales/<language>.arb (POEditor.com)`, and reaches `main` in a pull request titled `chore(l10n): update translations`. Flag a change to any `locales/<language>.arb` other than `en.arb` in a pull request that is not that one: a hand edit is lost at the next export, so the fix belongs in POEditor.\nIn `locales/en.arb`, flag a new key without an `\"@key\"` whose description says where the text shows, a key away from its area's other keys, a count or name built outside the message (ICU `{name}`, `{count, plural, …}` and `{kind, select, …}` are the only forms that load), and a key renamed when only the wording changed a little, which throws away its translations. A key whose meaning changed should be a new key.",
+      "scope": [
+        "locales/**"
+      ],
+      "severity": "medium"
     }
   ]
 }
