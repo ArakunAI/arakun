@@ -8,7 +8,10 @@ The Canvas tab and these commands are in builds with the `canvas` feature only
 the interface for agents: an agent reads `arakun canvas --help`
 once, and each command prints a line per thing. It does not need the Arakun window, only
 the Arakun session the app keeps in the keyring (sign in from the app). Nothing prints
-the session.
+the session. Runs in parallel (`xargs -P 8 arakun canvas shot ...`) take turns: the first
+reads the keyring and leaves the session for ten minutes in a private file (mode 0600, in
+`$XDG_RUNTIME_DIR`), so the rest do not each open a keyring session. A keyring that does
+not answer in 8 seconds fails with "the keyring is locked; unlock it and try again".
 
 ```sh
 arakun canvas ls                                   # id frames pages size role name
