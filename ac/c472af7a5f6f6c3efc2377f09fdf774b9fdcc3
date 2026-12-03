@@ -1,0 +1,244 @@
+cloud/src/teams-router.ts
+  s_348a397aa1dc18::t_b1505cc601443f 25,153,180-192
+  s_348a397aa1dc18::t_a0368c71aef7e0 193
+cloud/admin/src/routes/teams.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 76-77
+crates/lienzo/src/embed.rs
+  s_348a397aa1dc18::t_b1505cc601443f 925-959
+src/shell/phone.rs
+  s_348a397aa1dc18::t_b1505cc601443f 338-340,356-379,939,947
+cloud/admin/src/routes/machines.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 41-46,51,53,59
+cloud/canvas/wrangler.toml
+  s_348a397aa1dc18::t_b1505cc601443f 97-103
+cloud/package.json
+  s_348a397aa1dc18::t_b1505cc601443f 9
+cloud/admin/src/components/ui.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-137
+cloud/src/machine_versions.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-9
+cloud/test/alerts.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-197
+cloud/admin/src/routes/__root.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 4-5,12-49,67,70-73,78-89,93-95,101-102,105,110-120,141
+cloud/test/auth.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 412
+cloud/test/helpers.ts
+  s_348a397aa1dc18::t_b1505cc601443f 48-55,72-73,88-92
+cloud/test/router.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 18
+crates/lienzo/tests/linebreaks.rs
+  s_348a397aa1dc18::t_b1505cc601443f 1-79
+src/canvas/cli/sheet.rs
+  s_348a397aa1dc18::t_b1505cc601443f 1-323
+cloud/src/cloud_meter.ts
+  s_348a397aa1dc18::t_b1505cc601443f 104-109,196-201
+cloud/src/cloud_machine.ts
+  s_348a397aa1dc18::t_b1505cc601443f 60,93-98,132-159,186-191,409-420,424,441,477,483,497-498,696,767-780,848
+cloud/admin/src/components/Toasts.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-64
+cloud/admin/src/routes/shares.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-90
+cloud/admin/src/routes/notices.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,19,21,23,25,33,35,48,79
+cloud/src/admin_lists.ts
+  s_348a397aa1dc18::t_b1505cc601443f 14,122
+docs/features.md
+  s_348a397aa1dc18::t_b1505cc601443f 505-507,1157-1158
+cloud/admin/src/routes/widgets.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-174
+src/artifacts/cli.rs
+  s_348a397aa1dc18::t_b1505cc601443f 80-88
+src/canvas/cli.rs
+  s_348a397aa1dc18::t_b1505cc601443f 17,38-39,108-113,1951-1953,1956-1963,2531-2648
+  s_348a397aa1dc18::t_2bea31b8c94f55 2649
+cloud/admin/src/routes/shares.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-17
+cloud/admin/src/types.ts
+  s_348a397aa1dc18::t_b1505cc601443f 71-72,76-107,270-305
+cloud/wrangler.toml
+  s_348a397aa1dc18::t_b1505cc601443f 32-33,36,40-41,45,72-75,77,234-239,247,271,411,439-441,443-452,455-459,475-479
+cloud/machine/entrypoint.sh
+  s_348a397aa1dc18::t_b1505cc601443f 18-21,94-108,111
+cloud/admin/src/styles/app.css
+  s_348a397aa1dc18::t_b1505cc601443f 69,72-73,77-96,98-104,109,127-142,146,149-150,162,165,170,177-178,180-202,206,214,216,218-219,223,228-466,667-680,685-686,766,865-944
+cloud/admin/src/routes/users.index.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,43,60,62,64,66,70,89,91-108,110-115
+cloud/scripts/deploy_image.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-83
+cloud/scripts/machine_check.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-664
+cloud/test/machine_check.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-429
+cloud/machine/update
+  s_348a397aa1dc18::t_b1505cc601443f 1-299
+cloud/admin/src/components/ActivityList.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,109,112
+cloud/src/env.d.ts
+  s_348a397aa1dc18::t_b1505cc601443f 66-73,76-82,108-116
+cloud/test/env.d.ts
+  s_348a397aa1dc18::t_b1505cc601443f 14
+cloud/tsconfig.json
+  s_348a397aa1dc18::t_b1505cc601443f 14-15,17
+cloud/admin/src/routes/cloud.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-13
+cloud/admin/src/routes/users.index.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 60,64,70,76,82,87,93,115
+.github/workflows/cloud-health.yml
+  s_348a397aa1dc18::t_b1505cc601443f 1-75
+cloud/admin/src/components/AccessRequests.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 3,5,25-26,43-52,54,56,58,102-103,155
+android/app/src/main/java/com/arakun/android/ui/MachinesScreen.kt
+  s_348a397aa1dc18::t_b1505cc601443f 123
+cloud/scripts/machine-check.mjs
+  s_348a397aa1dc18::t_b1505cc601443f 1-83
+.github/workflows/cloud-check.yml
+  s_348a397aa1dc18::t_b1505cc601443f 1-76
+cloud/admin/src/routes/artifacts.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 72,74-75
+phone/src/routes/computers.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 111
+cloud/admin/src/styles/tokens.css
+  s_348a397aa1dc18::t_b1505cc601443f 109-114
+cloud/artifacts/wrangler.toml
+  s_348a397aa1dc18::t_b1505cc601443f 43-49
+cloud/admin/src/queries.ts
+  s_348a397aa1dc18::t_b1505cc601443f 6,8,13-14,26-27,30,79-100,117-165,172-175,183-185,190,195-198,202-204,211,220,233,245,254,263,273,282,295-404,429-432
+cloud/admin/src/routes/widgets.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-103
+cloud/test/cloud_machine.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 20-21,88-89,125-126,128-132,312-324,382-407,795-860,1020-1023,1026,1042,1051,1054-1057,1062
+crates/lienzo/tests/linebreaks/gen.mjs
+  s_348a397aa1dc18::t_b1505cc601443f 1-62
+cloud/machine/as-agent
+  s_348a397aa1dc18::t_b1505cc601443f 33-34,44-47,63
+locales/en.arb
+  s_348a397aa1dc18::t_b1505cc601443f 23399-23402,23975-23982
+cloud/admin/src/routes/index.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 10-11,15-33,35,42-43,45-56,59-60,62,65-66,68-71,74,76-78,81,83-84,87-88,90-93,96-103
+src/arakun_teams/mod.rs
+  s_348a397aa1dc18::t_b1505cc601443f 210-213,258,287-291,760
+src/shell.rs
+  s_348a397aa1dc18::t_b1505cc601443f 572-574,1128
+src/headless/policy.rs
+  s_348a397aa1dc18::t_b1505cc601443f 700-703,709-722,808-820,3288-3326
+  s_348a397aa1dc18::t_ab0ba3460ccc5e 3327
+ios/Arakun/Views/MachinesView.swift
+  s_348a397aa1dc18::t_b1505cc601443f 101
+docs/server.md
+  s_348a397aa1dc18::t_b1505cc601443f 20-23
+cloud/admin/src/routes/machines.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,40,52,54,56,58,60-80,82
+cloud/admin/src/components/NoticeForm.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,145
+cloud/src/alerts.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-173
+cloud/test/cf_metrics.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-89
+cloud/admin/wrangler.toml
+  s_348a397aa1dc18::t_b1505cc601443f 63-69
+cloud/scripts/check-account.mjs
+  s_348a397aa1dc18::t_b1505cc601443f 1-62
+cloud/admin/src/routes/cloud.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-223
+src/arakun_teams/hub.rs
+  s_348a397aa1dc18::t_b1505cc601443f 2849-2918,2930-2933,4938-4940
+  s_348a397aa1dc18::t_9f781732c447ee 4941-4942
+core/src/phone/mod.rs
+  s_348a397aa1dc18::t_b1505cc601443f 736-739,755,761-773,2433-2463
+.github/scripts/cloud-watch-post.sh
+  s_348a397aa1dc18::t_b1505cc601443f 1-92
+cloud/admin/src/routes/users.$accountId.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 36,211-244
+cloud/admin/src/routes/index.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2-6,9,12-52
+cloud/src/index.ts
+  s_348a397aa1dc18::t_b1505cc601443f 11-13,15-16,29-31,43-51,55-56
+  s_348a397aa1dc18::t_885e3f99484d17 57
+crates/lienzo/src/render2.rs
+  s_348a397aa1dc18::t_b1505cc601443f 2725-2736
+cloud/admin/src/routeTree.gen.ts
+  s_348a397aa1dc18::t_b1505cc601443f 16-17,20,22,46-55,66-70,76-80,97-98,101,103,112-113,116,118,128-129,132,134,145-146,149,151,160-161,164,166,175-176,179,181,191-192,195,197,232-245,260-266,274-280,303-304,307,309
+cloud/test/deploy_image.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-113
+cloud/admin/src/routes/cloud-environments.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-156
+cloud/admin/src/routes/activity.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,13
+cloud/machine/release-keys
+  s_348a397aa1dc18::t_b1505cc601443f 1-7
+cloud/README.md
+  s_348a397aa1dc18::t_b1505cc601443f 81-85,88-89,400-405,480-488,511-523,527,554-625,1316-1320,1325-1326,1363-1439,1491-1558,1608-1647,1964,2016,2027
+cloud/src/cf_metrics.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-120
+.gitignore
+  s_348a397aa1dc18::t_b1505cc601443f 13-14
+.github/workflows/cloud-deploy.yml
+  s_348a397aa1dc18::t_b1505cc601443f 49-54,80-84,132,201,231,264-266,272-295,407-412
+cloud/src/pushover.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-46
+cloud/src/widgets.ts
+  s_348a397aa1dc18::t_b1505cc601443f 162,261-262,264-267,269-271
+cloud/test/cloud_meter.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 16,126-130
+  s_348a397aa1dc18::t_1c5ef235be65dc 131
+cloud/test/widgets.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 105,107,109-117,120,122
+cloud/admin/src/routes/beta.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,56-67,69,71,73,146-147,208
+cloud/admin/src/format.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 3,64-83
+cloud/scripts/deploy.mjs
+  s_348a397aa1dc18::t_b1505cc601443f 1-137
+crates/lienzo/tests/linebreaks/fixtures.txt
+  s_348a397aa1dc18::t_b1505cc601443f 1-152
+cloud/admin/src/components/UserControls.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 5,7-8,22,28,80,94,118,129,174-231,258-259
+docs/canvas.md
+  s_348a397aa1dc18::t_b1505cc601443f 29,68-72
+src/arakun_teams/view.rs
+  s_348a397aa1dc18::t_b1505cc601443f 287-289,300,400,444-451,490,496,595,612,788-793,811,815,883-886,1006,1020-1082,3008-3030,3052-3057,3091-3103,3131-3132,3134-3141,3143-3157,3169-3172,5181-5210,5746-5771
+  s_348a397aa1dc18::t_e383e9c4b01347 5772
+cloud/admin/src/routes/users.$accountId.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 2,11-12,38-39,61,66,82,106-146,152-153,158-159,168,170-171,176,184-187,193-198,206,208,210,239,245
+cloud/admin/src/components/ui.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-157
+cloud/test/release_keys.test.ts
+  s_348a397aa1dc18::t_b1505cc601443f 1-16
+crates/lienzo/src/svg/mod.rs
+  s_348a397aa1dc18::t_b1505cc601443f 1845-1879,1942,1944-1950,1956,1971-1975,2020,2153,2250-2275
+  s_348a397aa1dc18::t_867fb97f79e666 2276
+cloud/admin/src/routes/cloud-environments.test.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-129
+.github/workflows/release.yml
+  s_348a397aa1dc18::t_b1505cc601443f 1175,1177
+cloud/machine/Dockerfile
+  s_348a397aa1dc18::t_b1505cc601443f 3-14,21-23,28-29,50-55,57-58
+cloud/src/admin.ts
+  s_348a397aa1dc18::t_b1505cc601443f 30,60,107
+cloud/src/cloud_machines.ts
+  s_348a397aa1dc18::t_b1505cc601443f 44,281-282,300-301,363-373
+  s_348a397aa1dc18::t_1ba51589a6be17 374
+cloud/admin/src/components/Shares.tsx
+  s_348a397aa1dc18::t_b1505cc601443f 1-72
+cloud/admin/src/format.ts
+  s_348a397aa1dc18::t_b1505cc601443f 69-84
+phone/dist/assets/app.js
+  s_348a397aa1dc18::t_a926d0f9df3b02 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "acc472af7a5f6f6c3efc2377f09fdf774b9fdcc3",
+  "prompts": {},
+  "sessions": {
+    "s_348a397aa1dc18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4ce4b18-80fb-4287-b882-de6d79287f85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
