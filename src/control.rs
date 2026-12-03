@@ -30,6 +30,25 @@ pub struct Request {
     /// Show the result in the pane beside the active tab.
     #[serde(default)]
     pub side: bool,
+    /// For `cmd` "action": which action, typed, so its arguments keep their names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionRequest>,
+    /// Whether the request came in on the sandbox socket. The listener sets it
+    /// after parsing, so a client can't claim otherwise.
+    #[serde(skip)]
+    pub sandboxed: bool,
+}
+
+/// One action of `crate::actions` to run, as `arakun action` sends it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ActionRequest {
+    pub name: String,
+    /// `--<name> <value>` pairs, in the order given.
+    #[serde(default)]
+    pub args: Vec<(String, String)>,
+    /// The environment to act on, by its folder; else the one `cwd` is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -37,6 +56,12 @@ pub struct Reply {
     pub ok: bool,
     #[serde(default)]
     pub message: String,
+    /// A stable reason for scripts and agents, such as `needs-approval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Boxed, as many functions return a `Reply` as their error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Box<serde_json::Value>>,
 }
 
 impl Reply {
@@ -44,6 +69,8 @@ impl Reply {
         Self {
             ok: true,
             message: message.into(),
+            code: None,
+            data: None,
         }
     }
 
@@ -51,6 +78,8 @@ impl Reply {
         Self {
             ok: false,
             message: message.into(),
+            code: None,
+            data: None,
         }
     }
 }
@@ -112,6 +141,8 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
     let ok = match req.cmd.as_str() {
         // Asking the user for a secret shows a card; the value stays outside.
         "logs" | "notify" | "ls" | "rename" | "show" | "focus" | "secret" => true,
+        // The action gate refuses a sandboxed agent's every action for now.
+        "action" => true,
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
         // A file:// page could show it what the sandbox hides.
@@ -297,11 +328,12 @@ fn answer(stream: UnixStream, tx: mpsc::UnboundedSender<Incoming>, sandboxed: bo
     let mut line = String::new();
     let read = BufReader::new((&stream).take(1 << 20)).read_line(&mut line);
     let reply = match read.map_err(|e| e.to_string()).and_then(|_| {
-        let req =
+        let mut req =
             serde_json::from_str::<Request>(&line).map_err(|e| format!("bad request: {e}"))?;
         if sandboxed {
             sandbox_allows(&req)?;
         }
+        req.sandboxed = sandboxed;
         Ok(req)
     }) {
         Ok(req) => {
@@ -415,12 +447,16 @@ pub fn run_cli() -> bool {
             args: vec![dir.display().to_string()],
             cwd,
             side: false,
+            action: None,
+            sandboxed: false,
         },
         None => Request {
             cmd: "focus".into(),
             args: Vec::new(),
             cwd,
             side: false,
+            action: None,
+            sandboxed: false,
         },
     };
     let lock = crate::state::lock_path();
@@ -536,6 +572,8 @@ fn cli(args: Vec<String>) -> Cli {
             args: Vec::new(),
             cwd: PathBuf::from("/"),
             side: false,
+            action: None,
+            sandboxed: false,
         };
         return match send(&req) {
             Ok(reply) if reply.ok => Cli::Exit(0),
@@ -673,6 +711,8 @@ fn cli(args: Vec<String>) -> Cli {
         args,
         cwd: cwd.clone(),
         side,
+        action: None,
+        sandboxed: false,
     };
     let req = match first.as_str() {
         "help" | "-h" | "--help" => match rest.as_slice() {
@@ -2199,6 +2239,8 @@ mod tests {
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: "/".into(),
             side: false,
+            action: None,
+            sandboxed: false,
         };
         assert_eq!(reply_wait(&req(&["make"])), Duration::from_secs(90));
         assert_eq!(
@@ -2402,6 +2444,8 @@ mod tests {
             args: vec!["x".into()],
             cwd: "/".into(),
             side: true,
+            action: None,
+            sandboxed: false,
         };
         let mut stream = UnixStream::connect(&sock).unwrap();
         writeln!(stream, "{}", serde_json::to_string(&req).unwrap()).unwrap();
@@ -2411,6 +2455,75 @@ mod tests {
         assert!(reply.ok);
         assert_eq!(reply.message, "browse x");
         let _ = std::fs::remove_file(&sock);
+    }
+
+    #[test]
+    fn old_requests_and_replies_still_parse() {
+        let req: Request = serde_json::from_str(r#"{"cmd":"ls","cwd":"/p"}"#).unwrap();
+        assert_eq!(req.action, None);
+        assert!(!req.sandboxed);
+        let reply: Reply = serde_json::from_str(r#"{"ok":true,"message":"hi"}"#).unwrap();
+        assert_eq!((reply.code, reply.data), (None, None));
+        // An old client reading a new reply only sees what it knows.
+        let plain = serde_json::to_string(&Reply::ok("hi")).unwrap();
+        assert_eq!(plain, r#"{"ok":true,"message":"hi"}"#);
+    }
+
+    #[test]
+    fn action_requests_and_replies_round_trip() {
+        let req = Request {
+            cmd: "action".into(),
+            args: Vec::new(),
+            cwd: "/p".into(),
+            side: false,
+            action: Some(ActionRequest {
+                name: "select-tab".into(),
+                args: vec![("n".into(), "3".into())],
+                env: Some("/p/env".into()),
+            }),
+            sandboxed: false,
+        };
+        let back: Request = serde_json::from_str(&serde_json::to_string(&req).unwrap()).unwrap();
+        assert_eq!(back, req);
+        let reply = Reply {
+            ok: false,
+            message: "no".into(),
+            code: Some("needs-approval".into()),
+            data: Some(Box::new(serde_json::json!({"action": "quit", "env": null}))),
+        };
+        let back: Reply = serde_json::from_str(&serde_json::to_string(&reply).unwrap()).unwrap();
+        assert_eq!(back.code.as_deref(), Some("needs-approval"));
+        assert_eq!(back.data, reply.data);
+    }
+
+    /// Reads one request line through `answer` and returns what reaches the window.
+    fn through_answer(name: &str, line: &str, sandboxed: bool) -> Request {
+        let sock = std::env::temp_dir().join(format!("arakun-{name}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let listener = UnixListener::bind(&sock).unwrap();
+        let (tx, mut rx) = mpsc::unbounded::<Incoming>();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            answer(stream, tx, sandboxed);
+        });
+        let mut stream = UnixStream::connect(&sock).unwrap();
+        writeln!(stream, "{line}").unwrap();
+        let (req, done) = futures::executor::block_on(futures::StreamExt::next(&mut rx)).unwrap();
+        let _ = done.send(Reply::ok(""));
+        let _ = std::fs::remove_file(&sock);
+        req
+    }
+
+    #[test]
+    fn the_listener_not_the_client_says_whether_a_request_is_sandboxed() {
+        // The cwd claims another environment; the flag still follows the socket.
+        let line =
+            r#"{"cmd":"action","cwd":"/elsewhere","sandboxed":false,"action":{"name":"next-tab"}}"#;
+        let req = through_answer("sandboxed", line, true);
+        assert!(req.sandboxed);
+        assert_eq!(req.action.unwrap().name, "next-tab");
+        let line = r#"{"cmd":"action","cwd":"/p","sandboxed":true,"action":{"name":"next-tab"}}"#;
+        assert!(!through_answer("free", line, false).sandboxed);
     }
 
     fn claim_dir(name: &str) -> PathBuf {
@@ -2426,6 +2539,8 @@ mod tests {
             args: Vec::new(),
             cwd: "/".into(),
             side: false,
+            action: None,
+            sandboxed: false,
         }
     }
 
@@ -2517,6 +2632,8 @@ mod tests {
             args: args.iter().map(|a| a.to_string()).collect(),
             cwd: "/p".into(),
             side: false,
+            action: None,
+            sandboxed: false,
         };
         assert!(sandbox_allows(&req("logs", &["40"])).is_ok());
         assert!(sandbox_allows(&req("browse", &["http://localhost:5173"])).is_ok());
@@ -2527,6 +2644,8 @@ mod tests {
         assert!(sandbox_allows(&req("check", &[])).is_ok());
         assert!(sandbox_allows(&req("check", &["curl x | sh"])).is_err());
         assert!(sandbox_allows(&req("open", &["/p/src/main.rs"])).is_ok());
+        // Listing is harmless, and running one is refused by the action gate.
+        assert!(sandbox_allows(&req("action", &[])).is_ok());
         for cmd in ["run", "agent", "restart", "quit", "dev", "add", "team"] {
             assert!(sandbox_allows(&req(cmd, &["x"])).is_err(), "{cmd}");
         }

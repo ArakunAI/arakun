@@ -1171,6 +1171,8 @@ fn ls() -> i32 {
         args: vec!["ls".into()],
         cwd: std::env::current_dir().unwrap_or_default(),
         side: false,
+        action: None,
+        sandboxed: false,
     };
     match crate::control::send(&req) {
         Ok(reply)

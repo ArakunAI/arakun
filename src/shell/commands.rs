@@ -8,7 +8,8 @@ use futures::channel::oneshot;
 use gpui::{App, Context, Window};
 
 use super::Shell;
-use crate::control::{self, Reply, Request};
+use crate::actions::{self, Act, ArgKind, Caller, Refusal};
+use crate::control::{self, ActionRequest, Reply, Request};
 use crate::island::AlertKind;
 use crate::model::{Status, TabKind};
 use crate::t;
@@ -54,6 +55,12 @@ impl Shell {
                         shell.teams_view.update(cx, |v, cx| {
                             v.peer_request(env.as_deref(), &req.args, done, cx);
                         });
+                    });
+                    continue;
+                }
+                if req.cmd == "action" {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.action_command(req, done, window, cx)
                     });
                     continue;
                 }
@@ -517,6 +524,57 @@ impl Shell {
         }
     }
 
+    /// `arakun action`: runs one action of `crate::actions` for a command.
+    /// It holds the reply itself, so asking a person first can answer later.
+    fn action_command(
+        &mut self,
+        req: Request,
+        done: oneshot::Sender<Reply>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let reply = match &req.action {
+            Some(action) => {
+                let env = self.action_env(&req, action);
+                let result = act_from(action, &req.cwd).and_then(|act| {
+                    let caller = Caller::Command {
+                        sandboxed: req.sandboxed,
+                    };
+                    self.run_action(act, caller, env.clone()?, window, cx)
+                });
+                action_reply(&action.name, env.ok().flatten().as_deref(), result)
+            }
+            None => action_reply(
+                "",
+                None,
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                Err(Refusal::BadArgument("say which action to run".into())),
+            ),
+        };
+        let _ = done.send(reply);
+    }
+
+    /// The environment an action request names by its folder, else the one
+    /// the command ran in.
+    fn action_env(
+        &self,
+        req: &Request,
+        action: &ActionRequest,
+    ) -> Result<Option<PathBuf>, Refusal> {
+        let Some(folder) = &action.env else {
+            return Ok(self.command_env(req));
+        };
+        let path = req.cwd.join(folder);
+        match self.env_for(&path) {
+            Some(env) => Ok(Some(env)),
+            None => Err(Refusal::NotFound(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "no environment at {}",
+                path.display()
+            ))),
+        }
+    }
+
     /// The environment a command acts on: the one its file (for `open`) or its
     /// directory belongs to, else the one on screen.
     pub(super) fn command_env(&self, req: &Request) -> Option<PathBuf> {
@@ -859,8 +917,291 @@ fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::As
     .detach();
 }
 
+/// Arguments that name something in the window, which the command line
+/// can't give yet.
+fn names_a_window_object(kind: ArgKind) -> bool {
+    !matches!(
+        kind,
+        ArgKind::Number { .. } | ArgKind::Text | ArgKind::Url | ArgKind::Path | ArgKind::Line
+    )
+}
+
+/// The act an action request names, from its `--<name> <value>` arguments.
+/// A path is taken from `cwd`, where the command ran.
+fn act_from(action: &ActionRequest, cwd: &Path) -> Result<Act, Refusal> {
+    let Some(def) = actions::find(&action.name) else {
+        return Err(Refusal::UnknownAction {
+            name: action.name.clone(),
+            suggest: actions::closest(&action.name),
+        });
+    };
+    let given = |name: &str| {
+        action
+            .args
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    if let Some((name, _)) = action
+        .args
+        .iter()
+        .find(|(k, _)| !def.args.iter().any(|a| a.name == k))
+    {
+        return Err(Refusal::BadArgument(format!(
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            "{} takes no --{name}",
+            def.name
+        )));
+    }
+    for arg in def.args {
+        if names_a_window_object(arg.kind) && (arg.required || given(arg.name).is_some()) {
+            return Err(Refusal::BadArgument(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "--{} of {} is not supported from the command line yet",
+                arg.name, def.name
+            )));
+        }
+        if arg.required && given(arg.name).is_none() {
+            return Err(Refusal::BadArgument(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "{} needs --{}",
+                def.name, arg.name
+            )));
+        }
+    }
+    let text = |name: &str| given(name).unwrap_or_default().to_string();
+    let optional = |name: &str| given(name).map(str::to_string);
+    // The numbered families run from 1 to 9.
+    let small =
+        |name: &str| actions::number(def, name, given(name).unwrap_or_default()).map(|n| n as u8);
+    let line = match given("line") {
+        None => None,
+        Some(value) => match value.trim().parse::<u32>() {
+            Ok(n) if n > 0 => Some(n),
+            _ => {
+                return Err(Refusal::BadArgument(format!(
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    "--line of {} is a line number, not `{value}`",
+                    def.name
+                )));
+            }
+        },
+    };
+    Ok(match def.name {
+        "open-palette" => Act::OpenPalette,
+        "next-env" => Act::NextEnv,
+        "prev-env" => Act::PrevEnv,
+        "tab-back" => Act::TabBack,
+        "tab-forward" => Act::TabForward,
+        "toggle-sidebar" => Act::ToggleSidebar,
+        "toggle-panel" => Act::TogglePanel,
+        "toggle-subagents" => Act::ToggleSubagents,
+        "search-session" => Act::SearchSession,
+        "pinned" => Act::Pinned(small("n")?),
+        "settings" => Act::Settings,
+        "project-sessions" => Act::ProjectSessions(small("n")?),
+        "new-session" => Act::NewSession,
+        "new-env" => Act::NewEnv,
+        "new-env-options" => Act::NewEnvOptions,
+        "add-project" => Act::AddProject,
+        "onboarding" => Act::Onboarding,
+        "ask" => Act::Ask {
+            prompt: text("prompt"),
+            model: optional("model"),
+            branch: optional("branch"),
+        },
+        "send" => Act::Send,
+        "send-now" => Act::SendNow,
+        "stop" => Act::Stop,
+        "close-tab" => Act::CloseTab,
+        "reopen-tab" => Act::ReopenTab,
+        "next-tab" => Act::NextTab,
+        "prev-tab" => Act::PrevTab,
+        "select-tab" => Act::SelectTab(small("n")?),
+        "move-tab-left" => Act::MoveTabLeft,
+        "move-tab-right" => Act::MoveTabRight,
+        "pin-tab" => Act::PinTab,
+        "split-right" => Act::SplitRight,
+        "split-down" => Act::SplitDown,
+        "focus-prev-pane" => Act::FocusPrevPane,
+        "focus-next-pane" => Act::FocusNextPane,
+        "swap-panes" => Act::SwapPanes,
+        "keep-diff" => Act::KeepDiff,
+        "toggle-dock" => Act::ToggleDock,
+        "new-terminal" => Act::NewTerminal,
+        "new-browser" => Act::NewBrowser,
+        "run-in-terminal" => Act::RunInTerminal(text("command")),
+        "open-file" => Act::OpenFile {
+            path: cwd.join(text("path")),
+            line,
+        },
+        "open-url" => Act::OpenUrl(text("url")),
+        // A run, which names a window object, was refused above.
+        "open-runs" => Act::OpenRuns { id: None },
+        "open-branches" => Act::OpenBranches,
+        "reveal-branch" => Act::RevealBranch(text("branch")),
+        "open-github" => Act::OpenGitHub,
+        "open-memory" => Act::OpenMemory,
+        #[cfg(feature = "canvas")]
+        "open-canvas" => Act::OpenCanvas,
+        #[cfg(feature = "canvas")]
+        "canvas-open" => Act::CanvasOpen,
+        "toggle-todo" => Act::ToggleTodo(u64::from(actions::number(def, "todo", &text("todo"))?)),
+        "cloud-task" => Act::CloudTask,
+        "pilot-connect" => Act::PilotConnect,
+        "toggle-redacted" => Act::ToggleRedacted,
+        "customize" => Act::Customize,
+        "customize-sidebar" => Act::CustomizeSidebar,
+        "zoom-in" => Act::ZoomIn,
+        "zoom-out" => Act::ZoomOut,
+        "zoom-reset" => Act::ZoomReset,
+        "send-feedback" => Act::SendFeedback,
+        "minimize-window" => Act::MinimizeWindow,
+        "maximize-window" => Act::MaximizeWindow,
+        "full-screen" => Act::FullScreen,
+        "hide" => Act::Hide,
+        "hide-others" => Act::HideOthers,
+        "quit" => Act::Quit,
+        // Only actions whose arguments name window objects are left, and
+        // those were refused above; a test keeps it so.
+        other => {
+            return Err(Refusal::NotNow(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "{other} can't run from the command line yet"
+            )));
+        }
+    })
+}
+
+/// What an action request answers: one line on what changed and the action
+/// with its environment, or the refusal with its stable code.
+fn action_reply(name: &str, env: Option<&Path>, result: Result<String, Refusal>) -> Reply {
+    match result {
+        Ok(message) => Reply {
+            data: Some(Box::new(serde_json::json!({
+                "action": name,
+                "env": env.map(|p| p.display().to_string()),
+            }))),
+            ..Reply::ok(message)
+        },
+        Err(refusal) => Reply {
+            code: Some(refusal.code().into()),
+            ..Reply::err(refusal.to_string())
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::actions::{ACTIONS, Act, ArgKind, Refusal};
+    use crate::control::ActionRequest;
+
+    fn action(name: &str, args: &[(&str, &str)]) -> ActionRequest {
+        ActionRequest {
+            name: name.into(),
+            args: args
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            env: None,
+        }
+    }
+
+    fn build(name: &str, args: &[(&str, &str)]) -> Result<Act, Refusal> {
+        super::act_from(&action(name, args), std::path::Path::new("/p"))
+    }
+
+    #[test]
+    fn an_action_request_builds_its_act() {
+        assert_eq!(build("select-tab", &[("n", "3")]), Ok(Act::SelectTab(3)));
+        assert_eq!(build("split-right", &[]), Ok(Act::SplitRight));
+        assert_eq!(
+            build("open-file", &[("path", "src/main.rs"), ("line", "7")]),
+            Ok(Act::OpenFile {
+                path: "/p/src/main.rs".into(),
+                line: Some(7),
+            })
+        );
+        assert_eq!(
+            build("select-tab", &[("n", "10")]).unwrap_err().code(),
+            "bad-argument"
+        );
+        assert_eq!(build("select-tab", &[]).unwrap_err().code(), "bad-argument");
+        assert_eq!(
+            build("split-right", &[("n", "1")]).unwrap_err().code(),
+            "bad-argument"
+        );
+        match build("spilt-right", &[]) {
+            Err(Refusal::UnknownAction { name, suggest }) => {
+                assert_eq!(name, "spilt-right");
+                assert_eq!(suggest.first(), Some(&"split-right"));
+            }
+            other => panic!("{other:?}"),
+        }
+        let object = build("open-pull", &[("pull", "o/r#1")]).unwrap_err();
+        assert_eq!(object.code(), "bad-argument");
+        assert!(
+            object
+                .to_string()
+                .contains("not supported from the command line yet"),
+            "{object}"
+        );
+    }
+
+    /// A new action without a way in from the command line fails here.
+    #[test]
+    fn every_action_builds_or_says_its_argument_is_not_supported_yet() {
+        for def in ACTIONS {
+            let args: Vec<(&str, &str)> = def
+                .args
+                .iter()
+                .map(|a| {
+                    let value = match a.kind {
+                        ArgKind::Number { .. } | ArgKind::Line => "1",
+                        _ => "x",
+                    };
+                    (a.name, value)
+                })
+                .collect();
+            let object = def.args.iter().any(|a| {
+                !matches!(
+                    a.kind,
+                    ArgKind::Number { .. }
+                        | ArgKind::Text
+                        | ArgKind::Url
+                        | ArgKind::Path
+                        | ArgKind::Line
+                )
+            });
+            match build(def.name, &args) {
+                Ok(act) => assert!(!object && act.name() == def.name, "{}", def.name),
+                Err(r) => assert!(
+                    object
+                        && r.to_string()
+                            .contains("not supported from the command line yet"),
+                    "{}: {r}",
+                    def.name
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn an_action_reply_carries_its_code_and_data() {
+        let env = std::path::Path::new("/p/env");
+        let ok = super::action_reply("split-right", Some(env), Ok("split right".into()));
+        assert!(ok.ok);
+        assert_eq!(ok.code, None);
+        assert_eq!(
+            ok.data.as_deref(),
+            Some(&serde_json::json!({"action": "split-right", "env": "/p/env"}))
+        );
+        let refused = super::action_reply("quit", None, Err(Refusal::NeedsApproval("ask".into())));
+        assert!(!refused.ok);
+        assert_eq!(refused.message, "ask");
+        assert_eq!(refused.code.as_deref(), Some("needs-approval"));
+    }
+
     #[test]
     fn agent_label_names_known_agents() {
         assert_eq!(super::agent_label("claude"), "Claude Code");

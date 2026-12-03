@@ -152,6 +152,8 @@ fn url(file: &str, cwd: &Path) -> Result<String, String> {
         args: vec!["url".into(), path.display().to_string()],
         cwd: cwd.to_path_buf(),
         side: false,
+        action: None,
+        sandboxed: false,
     };
     match crate::control::send(&req) {
         Ok(reply) if reply.ok => Ok(reply.message),

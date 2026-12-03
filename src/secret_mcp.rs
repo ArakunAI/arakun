@@ -47,6 +47,8 @@ fn forward(token: &str, args: &Value) -> Result<Value, String> {
         args: vec![token.to_string(), args.to_string()],
         cwd: std::env::current_dir().unwrap_or_default(),
         side: false,
+        action: None,
+        sandboxed: false,
     };
     let reply = control::send_within(&control::socket_path(), &req, wait)
         // l10n: an error for the agent that called the MCP tool

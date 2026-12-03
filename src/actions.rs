@@ -559,10 +559,16 @@ pub enum Act {
         pull: ItemRef,
         head: String,
     },
+    // Only a command builds these, once it can name a pull request.
+    #[allow(dead_code)]
     ApprovePull(ItemRef),
+    #[allow(dead_code)]
     CommentPull(ItemRef),
+    #[allow(dead_code)]
     ReviewPull(ItemRef),
+    #[allow(dead_code)]
     CatchUp(ItemRef),
+    #[allow(dead_code)]
     Summarize(ItemRef),
     CloudTask,
     PilotConnect,
@@ -699,7 +705,10 @@ pub enum Refusal {
     /// Not possible right now: no project open, nothing to swap.
     NotNow(String),
     NeedsApproval(String),
+    // Answers from the approval dialog, which doesn't exist yet.
+    #[allow(dead_code)]
     Declined,
+    #[allow(dead_code)]
     TimedOut,
 }
 
@@ -718,6 +727,8 @@ impl Refusal {
 
     /// 2 for a mistake in the request, as for other usage mistakes; 3 when a
     /// person's approval is missing; 1 otherwise.
+    // `arakun action run` exits with it once the command line sends actions.
+    #[allow(dead_code)]
     pub fn exit_code(&self) -> i32 {
         match self {
             Refusal::UnknownAction { .. } | Refusal::BadArgument(_) => 2,
@@ -879,6 +890,19 @@ mod tests {
         assert_eq!(gate(setting, free).unwrap_err().code(), "needs-approval");
         assert_eq!(gate(quit, Caller::Person), Ok(()));
         assert_eq!(gate(setting, Caller::Person), Ok(()));
+    }
+
+    #[test]
+    fn a_sandboxed_command_needs_approval_for_every_action() {
+        for def in ACTIONS {
+            let refused = gate(def, Caller::Command { sandboxed: true });
+            assert_eq!(
+                refused.map_err(|r| r.code()),
+                Err("needs-approval"),
+                "{}",
+                def.name
+            );
+        }
     }
 
     #[test]
