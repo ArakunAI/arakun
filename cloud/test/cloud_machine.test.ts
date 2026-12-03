@@ -398,7 +398,7 @@ describe("the environment a machine starts with", () => {
 
   it("names no version it does not have, or one that is not a version", async () => {
     const me = await owner();
-    const odd = { ...env, CLOUD_SERVER_VERSION: "v1.2.3; rm -rf /", CLOUD_CLAUDE_ACP: "claude-agent-acp@latest" };
+    const odd = { ...env, CLOUD_SERVER_VERSION: "v1.2.3; rm -rf /", CLOUD_CLAUDE_ACP: "claude-agent-acp@latest", CLOUD_CODEX_ACP: "@x/y@1.2" };
     const vars = (await startEnv(odd, await machineOf(me), false))!;
     expect(vars["ARAKUN_CLOUD_SERVER_VERSION"]).toBeUndefined();
     expect(vars["ARAKUN_CLOUD_CLAUDE_ACP"]).toBeUndefined();

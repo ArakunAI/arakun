@@ -3,7 +3,7 @@
 // by the content of machine/, the config that pins it, and the adapters a
 // release pins.
 import { describe, expect, it } from "vitest";
-import { adapterPackages, imageTag, pinImage, type ImageFile } from "../scripts/deploy_image.ts";
+import { adapterPackages, imageTag, newImageRefused, pinImage, type ImageFile } from "../scripts/deploy_image.ts";
 
 const TOML = `name = "arakun-cloud-dev"
 
@@ -83,6 +83,14 @@ describe("the image's tag", () => {
     expect(await imageTag([file("a", "b-c")])).not.toBe(await imageTag([file("a-b", "c")]));
     for (const t of tags) expect(t).not.toBe(tag);
     expect(new Set(tags).size).toBe(tags.length);
+  });
+});
+
+describe("a new machine image", () => {
+  it("goes to the test Worker, and to production only when a person said so", () => {
+    expect(newImageRefused("", false)).toBeNull();
+    expect(newImageRefused("production", true)).toBeNull();
+    expect(newImageRefused("production", false)).toMatch(/notice.*--new-image/);
   });
 });
 

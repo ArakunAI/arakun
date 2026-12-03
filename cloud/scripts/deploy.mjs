@@ -24,7 +24,8 @@ import { execFileSync } from "node:child_process";
 import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
-import { adapterPackages, imageTag, pinImage } from "./deploy_image.ts";
+import { SERVER_VERSION } from "../src/machine_versions.ts";
+import { adapterPackages, imageTag, newImageRefused, pinImage } from "./deploy_image.ts";
 
 const CLOUD = join(import.meta.dirname, "..");
 const REPO = join(CLOUD, "..");
@@ -62,7 +63,7 @@ function run(cmd, argv, opts = {}) {
 const wrangler = (argv, opts) => run("npx", ["wrangler", ...argv], opts);
 
 const release = args.release ?? run("gh", ["release", "view", "--repo", "ArakunHQ/arakun", "--json", "tagName", "--jq", ".tagName"], { capture: true }).trim();
-if (!/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release)) {
+if (!SERVER_VERSION.test(release)) {
   console.error(`${release} is not a release`);
   process.exit(2);
 }
@@ -99,11 +100,9 @@ let ref = await digestOf(repository, tag);
 if (ref) {
   console.log(`machine image ${tag} is in the registry: the machines keep their disks`);
 } else {
-  if (env === "production" && !args["new-image"]) {
-    console.error(
-      `machine/ changed: its image ${tag} is new, and every cloud machine would start from an empty disk.\n` +
-        `Send the owners the notice first ("Cloud machines" in cloud/README.md), then deploy with --new-image.`,
-    );
+  const refused = newImageRefused(env, args["new-image"]);
+  if (refused) {
+    console.error(`machine/ changed: its image ${tag} is new, and every cloud machine would start from an empty disk.\n${refused}`);
     process.exit(1);
   }
   console.log(`machine image ${tag} is new: building and pushing it`);

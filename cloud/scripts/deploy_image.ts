@@ -10,6 +10,8 @@
 // (`imageTag`), pushed under that tag once, and the deploy pins it by digest
 // (`pinImage`).
 
+import { ACP_PACKAGE } from "../src/machine_versions.ts";
+
 export interface ImageFile {
   /// Relative to machine/, with `/` between folders.
   path: string;
@@ -42,6 +44,15 @@ export async function imageTag(files: ImageFile[]): Promise<string> {
   return `machine-${Array.from(hash.subarray(0, 16), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/// Why the deploy must stop before building an image the registry does not
+/// have, or null to go on. A new image starts every machine from an empty
+/// disk, so production takes one only when a person said so, after the
+/// owners' notice; the test Worker always may.
+export function newImageRefused(env: string, allowed: boolean): string | null {
+  if (env !== "production" || allowed) return null;
+  return 'Send the owners the notice first ("Cloud machines" in cloud/README.md), then deploy with --new-image.';
+}
+
 /// The image block of wrangler.toml for an environment ("" is the top level).
 function imageBlock(env: string): string {
   const prefix = env === "" ? "" : `env.${env}.`;
@@ -60,15 +71,12 @@ export function pinImage(toml: string, env: string, ref: string): string {
   return toml.slice(0, at) + `${header}  image = "${ref}"\n` + toml.slice(at + block.length);
 }
 
-/// An npm package at one version, as launch.rs pins an adapter (and as
-/// cloud_machine.ts's ACP_PACKAGE takes it).
-const PACKAGE = /^@[a-z0-9-]{1,64}\/[a-z0-9._-]{1,64}@\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 
 /// The adapters a release pins, from its core/src/agent/launch.rs.
 export function adapterPackages(launchRs: string): { claude: string; codex: string } {
   const read = (name: string) => {
     const m = new RegExp(`^pub const ${name}: &str = "([^"]*)";$`, "m").exec(launchRs);
-    if (!m || !PACKAGE.test(m[1]!)) throw new Error(`launch.rs has no ${name} that is a package at a version`);
+    if (!m || !ACP_PACKAGE.test(m[1]!)) throw new Error(`launch.rs has no ${name} that is a package at a version`);
     return m[1]!;
   };
   return { claude: read("CLAUDE_ACP_PACKAGE"), codex: read("CODEX_ACP_PACKAGE") };

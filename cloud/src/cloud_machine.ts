@@ -57,6 +57,7 @@ import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
+import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
@@ -404,11 +405,6 @@ export async function allowedOwner(env: Env, accountId: number): Promise<Owner |
 export async function endCloudSession(env: Env, label: string): Promise<void> {
   await env.DB.prepare("DELETE FROM sessions WHERE kind = 'cloud' AND machine_label = ?").bind(label).run();
 }
-
-/// A release of `arakun-server`, as its tag names it.
-export const SERVER_VERSION = /^v\d{1,4}\.\d{1,4}\.\d{1,4}$/;
-/// An npm package at one version, as core/src/agent/launch.rs pins an adapter.
-export const ACP_PACKAGE = /^@[a-z0-9-]{1,64}\/[a-z0-9._-]{1,64}@\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 
 /// The versions this Worker names for the machine's disk (machine/update),
 /// each only when it has the shape it should: the machine puts them in a
