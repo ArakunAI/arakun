@@ -35,8 +35,8 @@ describe("cloud", () => {
   });
 
   it("says how many environments there are of the plan's count", () => {
-    expect(makeLine(0, 3)).toBe("Runs Arakun in the cloud, so sessions keep working with your computer off.");
-    expect(makeLine(1, 3)).toBe("1 of 3 made. They share this month's hours.");
+    expect(makeLine([], usage({ max_machines: 3 }))).toBe("Runs Arakun in the cloud, so sessions keep working with your computer off.");
+    expect(makeLine([machine()], usage({ max_machines: 3 }))).toBe("1 of 3 made. They share this month's hours.");
   });
 
   it("says times as the service does", () => {

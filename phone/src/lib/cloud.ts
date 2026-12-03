@@ -58,15 +58,20 @@ export interface Usage {
   message: string | null;
 }
 
+/** How many environments the plan gives: one from a service from before the count. */
+function maxMachines(u: Usage | null): number {
+  return u?.max_machines ?? 1;
+}
+
 /** Whether the account may make another environment: fewer than its plan gives. */
 export function canMake(machines: readonly CloudMachine[], u: Usage | null): boolean {
-  return machines.length < (u?.max_machines ?? 1);
+  return machines.length < maxMachines(u);
 }
 
 /** Under "New cloud environment": what one is, then how many of the plan's count there are. */
-export function makeLine(made: number, max: number): string {
-  if (made === 0) return "Runs Arakun in the cloud, so sessions keep working with your computer off.";
-  return `${made} of ${max} made. They share this month's hours.`;
+export function makeLine(machines: readonly CloudMachine[], u: Usage | null): string {
+  if (machines.length === 0) return "Runs Arakun in the cloud, so sessions keep working with your computer off.";
+  return `${machines.length} of ${maxMachines(u)} made. They share this month's hours.`;
 }
 
 /** The run limits the owner may choose, in minutes; null is no limit. cloud/src/cloud_meter.ts has the same. */

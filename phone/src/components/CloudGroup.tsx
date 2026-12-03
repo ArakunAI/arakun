@@ -161,7 +161,7 @@ export function CloudGroup({ flagged }: { flagged: boolean }) {
             </span>
             <span className="rbody">
               <span className="rt">New cloud environment</span>
-              <span className="rs">{makeLine(machines.data.length, u?.max_machines ?? 1)}</span>
+              <span className="rs">{makeLine(machines.data, u)}</span>
               {make.isError ? <span className="cloud-err">{make.error.message}</span> : null}
               <span className="cloud-buttons">
                 <button className="btn outline small" disabled={make.isPending} onClick={() => make.mutate()}>
