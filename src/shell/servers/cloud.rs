@@ -1,9 +1,10 @@
-//! The account's cloud environment in the Computers tab: `arakun-server` in
-//! a container Arakun runs, which keeps working with the computer off. It
-//! runs on CPU Arakun pays for, so an account asks for access first and the
-//! operator grants it by hand. With access, the tab makes the environment,
-//! wakes, stops and removes it, and says how many hours are left this month
-//! and why it stopped. Once it runs, it is in the list as one of the
+//! The account's cloud environments in the Computers tab: `arakun-server` in
+//! a container Arakun runs, which keeps working with the computer off. They
+//! run on CPU Arakun pays for, so an account asks for access first and the
+//! operator grants it by hand. With access, the tab lists them by name, makes
+//! another while the plan has room (3 on the free plan), wakes, stops and
+//! removes each, and says how many hours they have left this month together
+//! and why one stopped. Once one runs, it is in the list as one of the
 //! account's servers, and is reached like any other.
 
 use super::*;
@@ -14,7 +15,7 @@ use std::time::Duration;
 /// How soon to ask again while a new environment starts.
 const STARTING_POLL: Duration = Duration::from_secs(10);
 
-/// The cloud environment, as last asked.
+/// The cloud environments, as last asked.
 #[derive(Default)]
 pub(in crate::shell) struct Cloud {
     /// The service and session it was asked with; an answer for another one
@@ -28,12 +29,20 @@ pub(in crate::shell) struct Cloud {
 /// Whether a new environment is still on its first start, which the
 /// service does in the background.
 fn starting(state: &CloudState) -> bool {
-    matches!(state, CloudState::Ready { machine: Some(m), .. }
-        if !m.running && !m.snapshot && m.stopped.is_none())
+    matches!(state, CloudState::Ready { machines, .. }
+        if machines.iter().any(|m| !m.running && !m.snapshot && m.stopped.is_none()))
+}
+
+/// The relay labels of the account's cloud environments, once known.
+fn labels(state: &CloudState) -> Vec<String> {
+    match state {
+        CloudState::Ready { machines, .. } => machines.iter().map(|m| m.label.clone()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// What the account says now: where its request stands, or, with access,
-/// its environment and this month's hours. Hidden where the service has
+/// its environments and this month's hours. Hidden where the service has
 /// none set up.
 fn read(base: &str, token: &str) -> Result<CloudState, cloud::Error> {
     // The fixture's session is made up: the service would answer 401.
@@ -52,19 +61,30 @@ fn read(base: &str, token: &str) -> Result<CloudState, cloud::Error> {
     // The hours are a line under it; the environment shows without them.
     let usage = cloud::cloud_usage(base, token).ok();
     Ok(CloudState::Ready {
-        machine: list.into_iter().next(),
+        machines: list,
         usage,
     })
 }
 
-/// A made-up environment for the test fixture, stopped at the task cap.
+/// Made-up environments for the test fixture: one stopped at the task cap
+/// and one awake, of the free plan's three.
 fn fixture() -> CloudState {
     CloudState::Ready {
-        machine: Some(fixture_machine(Some(120), true)),
+        machines: vec![
+            fixture_machine(Some(120), true),
+            cloud::CloudMachine {
+                label: "cloudcloudcloud3".into(),
+                name: "Cloud 2".into(),
+                running: true,
+                stopped: None,
+                ..fixture_machine(Some(240), false)
+            },
+        ],
         usage: Some(cloud::CloudUsage {
             allowance_ms: 20 * 3_600_000,
             left_ms: 13 * 3_600_000 + 1_800_000,
             task_cap_ms: 2 * 3_600_000,
+            max_machines: Some(3),
             stopped: None,
             message: None,
         }),
@@ -84,13 +104,11 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
     }
 }
 
-/// Puts the environment the service answered on the card, keeping the
-/// hours: it is the one the card shows, with its new run limit.
+/// Puts the environment the service answered in place of the one with its
+/// label, keeping the others and the hours: it has its new run limit.
 fn answered(state: &mut CloudState, answer: cloud::CloudMachine) {
-    if let CloudState::Ready {
-        machine: Some(m), ..
-    } = state
-        && m.label == answer.label
+    if let CloudState::Ready { machines, .. } = state
+        && let Some(m) = machines.iter_mut().find(|m| m.label == answer.label)
     {
         *m = answer;
     }
@@ -104,17 +122,15 @@ impl Shell {
             .unwrap_or_default()
     }
 
-    /// The label of the account's cloud environment, once it is known.
-    pub(in crate::shell) fn servers_cloud_label(&self) -> Option<String> {
-        match &self.servers.as_ref()?.cloud.row.state {
-            CloudState::Ready {
-                machine: Some(m), ..
-            } => Some(m.label.clone()),
-            _ => None,
-        }
+    /// The labels of the account's cloud environments, once they are known.
+    pub(in crate::shell) fn servers_cloud_labels(&self) -> Vec<String> {
+        self.servers
+            .as_ref()
+            .map(|l| labels(&l.cloud.row.state))
+            .unwrap_or_default()
     }
 
-    /// Asks the account about its cloud environment, when signed in.
+    /// Asks the account about its cloud environments, when signed in.
     pub(in crate::shell) fn servers_ask_cloud(
         &mut self,
         window: &mut Window,
@@ -185,8 +201,8 @@ impl Shell {
         self.sync_servers_view(cx);
     }
 
-    /// Asks for access, makes the environment, or wakes, stops or removes
-    /// it, then asks the account again.
+    /// Asks for access, makes an environment, or wakes, stops or removes
+    /// one, then asks the account again.
     pub(in crate::shell) fn servers_cloud_event(
         &mut self,
         ev: &ServersEvent,
@@ -316,54 +332,60 @@ impl Shell {
 mod tests {
     use super::*;
 
-    fn machine(running: bool, snapshot: bool, stopped: Option<&str>) -> CloudState {
+    fn env(
+        label: &str,
+        running: bool,
+        snapshot: bool,
+        stopped: Option<&str>,
+    ) -> cloud::CloudMachine {
+        cloud::CloudMachine {
+            label: label.into(),
+            name: "Cloud".into(),
+            running,
+            snapshot,
+            stopped: stopped.map(str::to_string),
+            run_limit_minutes: Some(Some(120)),
+            run_limit_default: true,
+        }
+    }
+
+    fn ready(machines: Vec<cloud::CloudMachine>) -> CloudState {
         CloudState::Ready {
-            machine: Some(cloud::CloudMachine {
-                label: "abcdefghijklmnop".into(),
-                name: "Cloud".into(),
-                running,
-                snapshot,
-                stopped: stopped.map(str::to_string),
-                run_limit_minutes: Some(Some(120)),
-                run_limit_default: true,
-            }),
+            machines,
             usage: None,
         }
     }
 
+    fn machine(running: bool, snapshot: bool, stopped: Option<&str>) -> CloudState {
+        ready(vec![env("abcdefghijklmnop", running, snapshot, stopped)])
+    }
+
     #[test]
-    fn a_run_limit_answer_replaces_the_environment_on_the_card() {
-        let mut state = machine(false, true, Some("task_cap"));
+    fn a_run_limit_answer_replaces_its_environment_in_the_list() {
+        let mut state = ready(vec![
+            env("aaaaaaaaaaaaaaaa", false, true, None),
+            env("abcdefghijklmnop", false, true, Some("task_cap")),
+        ]);
         let answer = cloud::CloudMachine {
             label: "abcdefghijklmnop".into(),
             ..fixture_machine(None, false)
         };
         answered(&mut state, answer);
-        let CloudState::Ready {
-            machine: Some(m), ..
-        } = &state
-        else {
+        let CloudState::Ready { machines, .. } = &state else {
             panic!("{state:?}");
         };
-        assert_eq!(m.run_limit_minutes, Some(None));
-        assert!(!m.run_limit_default);
+        assert_eq!(machines[1].run_limit_minutes, Some(None));
+        assert!(!machines[1].run_limit_default);
+        // The other one keeps its own.
+        assert_eq!(machines[0], env("aaaaaaaaaaaaaaaa", false, true, None));
 
-        // An answer for another environment, or with none shown, changes nothing.
+        // An answer for an environment not in the list changes nothing.
         let mut other = machine(false, true, None);
         answered(&mut other, fixture_machine(Some(60), false));
         assert_eq!(other, machine(false, true, None));
-        let mut empty = CloudState::Ready {
-            machine: None,
-            usage: None,
-        };
+        let mut empty = ready(Vec::new());
         answered(&mut empty, fixture_machine(Some(60), false));
-        assert_eq!(
-            empty,
-            CloudState::Ready {
-                machine: None,
-                usage: None
-            }
-        );
+        assert_eq!(empty, ready(Vec::new()));
     }
 
     #[test]
@@ -373,9 +395,21 @@ mod tests {
         assert!(!starting(&machine(false, true, None)));
         assert!(!starting(&machine(false, false, Some("held"))));
         assert!(!starting(&CloudState::Hidden));
-        assert!(!starting(&CloudState::Ready {
-            machine: None,
-            usage: None
-        }));
+        assert!(!starting(&ready(Vec::new())));
+        // Any one of several on its first start.
+        assert!(starting(&ready(vec![
+            env("aaaaaaaaaaaaaaaa", true, true, None),
+            env("abcdefghijklmnop", false, false, None),
+        ])));
+    }
+
+    #[test]
+    fn every_environment_of_the_account_is_marked_in_the_list_of_servers() {
+        let state = ready(vec![
+            env("aaaaaaaaaaaaaaaa", true, true, None),
+            env("abcdefghijklmnop", false, false, None),
+        ]);
+        assert_eq!(labels(&state), ["aaaaaaaaaaaaaaaa", "abcdefghijklmnop"]);
+        assert!(labels(&CloudState::Hidden).is_empty());
     }
 }

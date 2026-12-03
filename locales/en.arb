@@ -3004,9 +3004,13 @@
   "@computers-cloud-intro": {
     "description": "Computers tab › Cloud: over New cloud environment, with access and no environment yet."
   },
+  "computers-cloud-made-of": "{made} of {max} made. They share this month's hours.",
+  "@computers-cloud-made-of": {
+    "description": "Computers tab › Cloud: over New cloud environment once the account has one or more. $made is how many cloud environments it has, $max how many its plan gives."
+  },
   "computers-cloud-new": "New cloud environment",
   "@computers-cloud-new": {
-    "description": "Computers tab › Cloud: the button that makes the account's cloud environment."
+    "description": "Computers tab › Cloud: the button that makes another cloud environment, shown while the account has fewer than its plan gives."
   },
   "computers-cloud-making": "Making…",
   "@computers-cloud-making": {
@@ -3014,7 +3018,7 @@
   },
   "computers-cloud-remove-note": "Its files and sessions go with it.",
   "@computers-cloud-remove-note": {
-    "description": "Computers tab › Cloud: under the cloud environment once Remove was pressed, asking to confirm."
+    "description": "Computers tab › Cloud: under a cloud environment once its Remove was pressed, asking to confirm."
   },
   "computers-cloud-stop": "Stop",
   "@computers-cloud-stop": {

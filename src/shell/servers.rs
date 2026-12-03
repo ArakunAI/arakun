@@ -1272,7 +1272,7 @@ impl Shell {
             .extensions
             .update(cx, |v, cx| v.set_servers(targets, cx));
         let yours = self.servers_yours();
-        let cloud_label = self.servers_cloud_label();
+        let cloud_labels = self.servers_cloud_labels();
         let Some(link) = &self.servers else {
             return;
         };
@@ -1311,7 +1311,9 @@ impl Shell {
                     agents: conn.agents.clone(),
                     sign_ins: s.sign_ins,
                     holds_sign_ins: s.holds_sign_ins,
-                    cloud: s.label().is_some_and(|l| cloud_label.as_deref() == Some(l)),
+                    cloud: s
+                        .label()
+                        .is_some_and(|l| cloud_labels.iter().any(|c| c == l)),
                 })
             })
             .collect();
@@ -1561,7 +1563,7 @@ impl Shell {
                 match leave {
                     // Off the account alone, the container would stay, and
                     // come back to the list at its next start.
-                    Some(label) if self.servers_cloud_label().as_deref() == Some(&label) => {
+                    Some(label) if self.servers_cloud_labels().contains(&label) => {
                         let ev = ServersEvent::Cloud {
                             label,
                             act: crate::cloud::CloudAct::Remove,
