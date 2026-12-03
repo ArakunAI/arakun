@@ -2670,7 +2670,7 @@ impl Shell {
                 self.server_term_lost(msg, cx);
                 return;
             }
-            Some("list_dir" | "read_file" | "list_files") => {
+            Some("list_dir" | "read_file" | "read_image" | "list_files") => {
                 self.server_files_lost(server, msg, cx);
                 return;
             }

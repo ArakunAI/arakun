@@ -14340,9 +14340,17 @@
   "@servers-files-away": {
     "description": "Files of a server's environment: the server is away. {machine} is its name."
   },
-  "servers-files-text-only": "Only text files of a server's environment open here.",
+  "servers-files-text-only": "Only text files and images of a server's environment open here.",
   "@servers-files-text-only": {
-    "description": "Files of a server's environment: a file that is not text cannot open."
+    "description": "Files of a server's environment: a file that is neither text nor an image cannot open."
+  },
+  "servers-files-images-too-old": "This server cannot send its images yet. Update arakun-server on it.",
+  "@servers-files-images-too-old": {
+    "description": "Image tab of a server's environment: the server is too old to send images; its text files still open."
+  },
+  "servers-files-image-unreadable": "This image could not be shown.",
+  "@servers-files-image-unreadable": {
+    "description": "Image tab of a server's environment: the image the server sent could not be read."
   },
   "servers-mirror-failed": "Could not mirror to {machine}",
   "@servers-mirror-failed": {

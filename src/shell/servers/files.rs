@@ -14,6 +14,10 @@ use crate::t;
 /// The messages a server older than file browsing refuses.
 const FILE_KINDS: [&str; 3] = ["list_dir", "read_file", "list_files"];
 
+/// The message a server older than sending images refuses; its text files
+/// still open.
+const IMAGE_KINDS: [&str; 1] = ["read_image"];
+
 /// Said where the files would be when the server is too old to send them.
 fn too_old() -> SharedString {
     t!("servers-files-too-old")
@@ -41,6 +45,30 @@ fn opens_as_text(path: &Path) -> bool {
         .map(str::to_ascii_lowercase);
     explorer::file_kind(path) == FileKind::Text
         || matches!(ext.as_deref(), Some("svg" | "csv" | "tsv"))
+}
+
+/// What to ask a server for to show `path` in a tab: its image, its text, or
+/// nothing, when this app cannot show what the server would send.
+fn request_for(path: &Path) -> Option<&'static str> {
+    if crate::agent::attach::mime_type(path).is_some() {
+        Some("read_image")
+    } else if opens_as_text(path) {
+        Some("read_file")
+    } else {
+        None
+    }
+}
+
+/// Whether `path` is this app's copy of a server's image, as a session shows
+/// it: it opens from here, as the server has no file by that path.
+fn is_local_copy(path: &Path) -> bool {
+    path.starts_with(super::images_dir())
+}
+
+/// Whether a file tab waits on the server's image of `path`.
+fn waits_for_image(tab: &crate::model::Tab) -> bool {
+    matches!(tab.doc, Some(Document::Loading))
+        && matches!(&tab.kind, TabKind::File { path } if request_for(path.as_path()) == Some("read_image"))
 }
 
 impl Shell {
@@ -75,8 +103,9 @@ impl Shell {
         }
     }
 
-    /// Asks the server for the text of file `path` of its environment
-    /// `env_path`, for the tab that shows it.
+    /// Asks the server for the text or the image of file `path` of its
+    /// environment `env_path`, for the tab that shows it. A copy of a
+    /// session's image is already here, and shows at once.
     pub(in crate::shell) fn server_read_file(
         &mut self,
         env_path: &Path,
@@ -86,24 +115,25 @@ impl Shell {
         let Some(remote) = self.find_env(env_path).and_then(|e| e.remote.clone()) else {
             return;
         };
-        let failed = if !opens_as_text(path) {
-            Some(t!("servers-files-text-only").to_string())
-        } else if let Some(client) = self.connected(&remote.server)
-            && let Some(rel) = explorer::relative(env_path, path)
-        {
-            client.send(&json!({ "type": "read_file", "place": remote.place, "path": rel }));
-            None
+        let doc = if is_local_copy(path) {
+            Document::Image(path.to_path_buf())
+        } else if let Some(ask) = request_for(path) {
+            if let Some(client) = self.connected(&remote.server)
+                && let Some(rel) = explorer::relative(env_path, path)
+            {
+                client.send(&json!({ "type": ask, "place": remote.place, "path": rel }));
+                Document::Loading
+            } else {
+                Document::Failed(away(&remote.machine).into())
+            }
         } else {
-            Some(away(&remote.machine))
+            Document::Failed(t!("servers-files-text-only"))
         };
         let kind = TabKind::File {
             path: path.to_path_buf(),
         };
         if let Some(tab) = self.doc_tab_mut(env_path, &kind) {
-            tab.doc = Some(match failed {
-                Some(why) => Document::Failed(why.into()),
-                None => Document::Loading,
-            });
+            tab.doc = Some(doc);
             cx.notify();
         }
     }
@@ -129,11 +159,15 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         let kind = msg["type"].as_str().unwrap_or("");
+        if kind == "error" && older_server_refused(&text(msg, "message"), &IMAGE_KINDS) {
+            self.server_images_failed(server, cx);
+            return true;
+        }
         if kind == "error" && older_server_refused(&text(msg, "message"), &FILE_KINDS) {
             self.server_files_failed(server, &too_old(), cx);
             return true;
         }
-        if !matches!(kind, "dir" | "file" | "files") {
+        if !matches!(kind, "dir" | "file" | "image_file" | "files") {
             return false;
         }
         let env_path = Remote::env_path(server, &text(msg, "place"));
@@ -204,6 +238,34 @@ impl Shell {
                 })
                 .detach();
             }
+            "image_file" => {
+                let kind = TabKind::File {
+                    path: under(&env_path, &text(msg, "path")),
+                };
+                if self.doc_tab_mut(&env_path, &kind).is_none() {
+                    return true;
+                }
+                if msg["data"].is_null() {
+                    let why = text(msg, "error");
+                    self.server_doc_done(&env_path, &kind, Document::Failed(why.into()), cx);
+                    return true;
+                }
+                // Written to disk to the side; the tab shows the copy.
+                let msg = msg.clone();
+                cx.spawn(async move |this, cx| {
+                    let kept = cx
+                        .background_spawn(async move { keep_image(&msg, &images_dir()) })
+                        .await;
+                    let doc = match kept {
+                        Some(file) => Document::Image(file),
+                        None => Document::Failed(t!("servers-files-image-unreadable")),
+                    };
+                    let _ = this.update(cx, |this, cx| {
+                        this.server_doc_done(&env_path, &kind, doc, cx)
+                    });
+                })
+                .detach();
+            }
             _ => {
                 let files: Vec<String> = msg["files"]
                     .as_array()
@@ -258,7 +320,7 @@ impl Shell {
                     }
                 }
             }
-            Some("read_file") => {
+            Some("read_file" | "read_image") => {
                 let kind = TabKind::File {
                     path: under(&env_path, &text(msg, "path")),
                 };
@@ -269,6 +331,24 @@ impl Shell {
             _ => self
                 .composer
                 .update(cx, |c, _| c.file_index_failed(&env_path)),
+        }
+        cx.notify();
+    }
+
+    /// `server` is too old to send images: the image tabs that wait on it say
+    /// so. Its folders and text files still come.
+    fn server_images_failed(&mut self, server: &str, cx: &mut Context<Self>) {
+        let envs: Vec<PathBuf> = self
+            .projects
+            .iter()
+            .flat_map(|p| p.environments.iter())
+            .filter(|e| e.remote.as_ref().is_some_and(|r| r.server == server))
+            .map(|e| e.path.clone())
+            .collect();
+        for tab in self.strip.tabs.iter_mut() {
+            if waits_for_image(tab) && tab.env.as_ref().is_some_and(|e| envs.contains(e)) {
+                tab.doc = Some(Document::Failed(t!("servers-files-images-too-old")));
+            }
         }
         cx.notify();
     }
@@ -361,6 +441,36 @@ mod tests {
         assert!(opens_as_text(Path::new("data.csv")));
         assert!(!opens_as_text(Path::new("logo.png")));
         assert!(!opens_as_text(Path::new("book.xlsx")));
+    }
+
+    #[test]
+    fn a_copy_of_a_server_image_opens_here() {
+        let dir = super::super::images_dir();
+        assert!(is_local_copy(&dir.join("0123").join("shot.png")));
+        assert!(!is_local_copy(Path::new("/tmp/other.png")));
+        assert!(!is_local_copy(Path::new("/srv/project/shot.png")));
+    }
+
+    #[test]
+    fn a_server_file_is_asked_for_as_text_or_an_image() {
+        for image in ["logo.PNG", "a.jpeg", "b.jpg", "c.gif", "d.webp"] {
+            assert_eq!(request_for(Path::new(image)), Some("read_image"), "{image}");
+        }
+        for text in ["src/main.rs", "icon.svg", "data.csv", "Makefile"] {
+            assert_eq!(request_for(Path::new(text)), Some("read_file"), "{text}");
+        }
+        for neither in ["doc.pdf", "pic.bmp", "book.xlsx"] {
+            assert_eq!(request_for(Path::new(neither)), None, "{neither}");
+        }
+    }
+
+    #[test]
+    fn an_older_server_refusing_images_is_told_apart() {
+        let old = "bad message: unknown variant `read_image`, expected one of `read_file`";
+        assert!(older_server_refused(old, &IMAGE_KINDS));
+        assert!(!older_server_refused(old, &FILE_KINDS));
+        let files = "bad message: unknown variant `read_file`, expected one of `read_image`";
+        assert!(!older_server_refused(files, &IMAGE_KINDS));
     }
 
     #[test]
