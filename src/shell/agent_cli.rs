@@ -453,7 +453,8 @@ impl Shell {
             // l10n: CLI output stays English.
             return Reply::err(format!("cannot chain after {dep_id}: it ended in error"));
         }
-        if dep_status == Status::Working {
+        // Waiting for permission or an answer is not finished either.
+        if matches!(dep_status, Status::Working | Status::NeedsInput) {
             self.pending_chains.push(PendingChain {
                 after: dep_id.clone(),
                 req: stripped,
@@ -1064,10 +1065,8 @@ impl Shell {
             }
         }
         rows.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
-        if let Some(n) = limit {
-            rows.truncate(n);
-        }
-        let mut out: Vec<String> = rows.into_iter().map(|(_, row)| row).collect();
+        // Queued follow-ups are the newest entries: first, and inside `-n`.
+        let mut out: Vec<String> = Vec::new();
         if all || working {
             for c in &self.pending_chains {
                 let model = c.req.args.get(1).map_or("-", String::as_str);
@@ -1080,6 +1079,10 @@ impl Shell {
                 };
                 out.push(format!("queued  {state}  {model}  {title}  {dir}"));
             }
+        }
+        out.extend(rows.into_iter().map(|(_, row)| row));
+        if let Some(n) = limit {
+            out.truncate(n);
         }
         if out.is_empty() {
             return if working {

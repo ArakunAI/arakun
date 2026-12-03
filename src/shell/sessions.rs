@@ -715,6 +715,11 @@ impl Shell {
                 if status == Status::Error {
                     report_failure(thread, false, cx);
                 }
+                // A failure with no finished turn (it never connected, or its
+                // process ended) still cancels the sessions queued after it.
+                if status == Status::Error {
+                    self.run_chains_after(id, status, "", window, cx);
+                }
                 if let Some(s) = self.session_mut(env_path, id)
                     && s.status != status
                 {
