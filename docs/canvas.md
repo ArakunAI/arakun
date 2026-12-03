@@ -26,6 +26,7 @@ arakun canvas set <frame> 1.0.1 --style color=#f00 # one exact patch; prints its
 arakun canvas mv-el <frame> 1.1.2 --into 1.0 --index 0  # moves it; prints its new path
 arakun canvas shot <frame> --scale 2               # $TMPDIR/arakun-canvas/<frame>@2x.png 2880x1800 1.2M
 arakun canvas shot <frame> --el 1.0.1 --scale 2    # only that element and 16 px around it
+arakun canvas shot --page Home --canvas "Demo App"  # one labeled contact sheet of the page, at 0.5
 arakun canvas guide                                # the HTML dialect and how to work efficiently
 arakun canvas scene new "Demo App" --name Billing --size 960x720 < billing.rhai
 arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame to PNG
@@ -64,6 +65,11 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   server. The PNG goes to `arakun-canvas/` in the system temp folder (`$TMPDIR`, else
   `/tmp`; `%TEMP%` on Windows) unless `-o` says otherwise; the command prints its path. With
   `--el <path>` it paints only the element's border box and `--pad` px around it.
+  With `--page <page> --canvas <canvas>` (page id, name or number) it renders every HTML
+  frame of the page and tiles them into one PNG, top to bottom and left to right, each
+  with its frame id and name above it; the default scale is 0.5, a third of the bytes of a
+  full-size PNG. It prints the path and size, then `id name` per frame. Scene frames are
+  skipped.
 - Scene frames hold a Rhai scene of isometric shapes ([canvas-scenes.md](canvas-scenes.md))
   instead of HTML: `scene new|put|cat|shot`, `guide scene`. `new` and
   `put` run the whole loop here first and refuse a script that fails. In the Canvas tab

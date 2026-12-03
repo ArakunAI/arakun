@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::client::{self, Applied, CanvasState, CanvasSummary, Client, Op, PageRef, Token};
 
 mod el;
+mod sheet;
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
 pub const COMMANDS: &[&str] = &[
@@ -34,6 +35,8 @@ Read
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
+  shot --page P --canvas C [--scale 0.5] [-o sheet.png]
+                                      one contact sheet of the page's frames
 Write
   create <name>                       new canvas; prints its id
   new <canvas> --name N --size WxH [--at x,y] [--page P] < frame.html
@@ -102,7 +105,12 @@ const COMMAND_HELP: &[(&str, &str)] = &[
     ),
     (
         "shot",
-        "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n",
+        "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n\
+arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]\n  \
+One contact sheet of every HTML frame on page P (id, name or number): frames\n  \
+tiled top to bottom, left to right, each labeled with its frame id and name.\n  \
+Scale 0.5 by default, a third of the bytes of a full-size PNG. Prints: path\n  \
+WxH size, then one line per frame: id name. Scene frames are skipped.\n",
     ),
     (
         "create",
@@ -1940,9 +1948,19 @@ fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     let a = parse(
         "shot",
         args,
-        &["--scale", "--out", "--size", "--canvas", "--el", "--pad"],
+        &[
+            "--scale", "--out", "--size", "--canvas", "--el", "--pad", "--page",
+        ],
         &[],
     )?;
+    if a.val("--page").is_some() {
+        let scale = if a.val("--scale").is_some() {
+            shot_scale("shot", &a)?
+        } else {
+            sheet::SHEET_SCALE
+        };
+        return sheet::shot_page(ctx, &a, scale);
+    }
     let target = one_pos("shot", &a, "frame or .html file")?;
     let scale = shot_scale("shot", &a)?;
     let el = a
@@ -2508,6 +2526,125 @@ mod tests {
         assert_eq!(img.dimensions(), (400, 200));
         assert_eq!(img.get_pixel(390, 190).0, [0x12, 0x34, 0x56, 0xff]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A server that gives each connection the next answer, for commands that call it.
+    fn serve(answers: Vec<String>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for body in answers {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buf = [0u8; 8192];
+                let mut req = Vec::new();
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn shot_page_tiles_the_frames_into_one_labeled_sheet() {
+        let dir = std::env::temp_dir().join(format!("arakun-canvas-sheet-{}", std::process::id()));
+        let out = dir.join("sheet.png");
+        let url = serve(vec![
+            r#"{"canvases":[{"id":"cv1","name":"Demo","frames":3,"pages":2,"bytes":1,"seq":1,"role":"owner"}]}"#.into(),
+            json!({
+                "id": "cv1", "name": "Demo", "seq": 3,
+                "pages": [{"id": "p1", "name": "Home page"}, {"id": "p2", "name": "Other"}],
+                "frames": [
+                    {"id": "b2", "page": "p1", "name": "Phone <1>", "kind": "html", "x": 300, "y": 0, "w": 100, "h": 200, "z": 1, "locked": false, "bytes": 1, "rev": 1},
+                    {"id": "a1", "page": "p1", "name": "Desktop", "kind": "html", "x": 0, "y": 0, "w": 400, "h": 200, "z": 0, "locked": false, "bytes": 1, "rev": 1},
+                    {"id": "s3", "page": "p1", "name": "Anim", "kind": "scene", "x": 0, "y": 300, "w": 100, "h": 100, "z": 2, "locked": false, "bytes": 1, "rev": 1},
+                    {"id": "o4", "page": "p2", "name": "Elsewhere", "kind": "html", "x": 0, "y": 0, "w": 100, "h": 100, "z": 0, "locked": false, "bytes": 1, "rev": 1}
+                ],
+                "components": [], "tokens": [], "themes": []
+            })
+            .to_string(),
+            json!({"frames": [
+                {"id": "a1", "rev": 1, "source": "<body style='margin:0;background:#ff0000'>"},
+                {"id": "b2", "rev": 1, "source": "<body style='margin:0;background:#0000ff'>"}
+            ]})
+            .to_string(),
+        ]);
+        let mut ctx = Ctx {
+            json: false,
+            client: Some(Client::new(&url, "test-session".into())),
+            out: Vec::new(),
+        };
+        let args = s(&[
+            "--page",
+            "home PAGE",
+            "--canvas",
+            "demo",
+            "-o",
+            out.to_str().unwrap(),
+        ]);
+        shot(&mut ctx, &args).unwrap();
+        let printed = String::from_utf8(ctx.out).unwrap();
+        let lines: Vec<_> = printed.lines().collect();
+        // top to bottom, left to right; the scene and the other page's frame are left out
+        assert_eq!(&lines[1..], ["a1 Desktop", "b2 Phone <1>"], "{printed}");
+        let img = image::open(&out).unwrap().to_rgba8();
+        assert!(lines[0].starts_with(&out.display().to_string()));
+        assert!(lines[0].contains(&format!(" {}x{} ", img.width(), img.height())));
+        // at 0.5: a 200x100 tile and a 50x100 one, plus margins and label strips
+        assert!(
+            img.width() < 400 && img.height() < 300,
+            "{:?}",
+            img.dimensions()
+        );
+        let has = |c: [u8; 4]| img.pixels().any(|p| p.0 == c);
+        assert!(has([0xff, 0, 0, 0xff]), "the desktop tile is red");
+        assert!(has([0, 0, 0xff, 0xff]), "the phone tile is blue");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn shot_page_needs_a_canvas_and_no_frame() {
+        let run = |args: &[&str]| {
+            let mut ctx = Ctx {
+                json: false,
+                client: None,
+                out: Vec::new(),
+            };
+            shot(&mut ctx, &s(args))
+        };
+        assert!(matches!(
+            run(&["--page", "1"]),
+            Err(Fail::Usage("shot", m)) if m.contains("--canvas")
+        ));
+        assert!(matches!(
+            run(&["f1", "--page", "1", "--canvas", "c"]),
+            Err(Fail::Usage("shot", _))
+        ));
+        assert!(matches!(
+            run(&["--page", "1", "--canvas", "c", "--el", "1.0"]),
+            Err(Fail::Usage("shot", _))
+        ));
+        assert!(matches!(
+            run(&["--page", "1", "--canvas", "c", "--scale", "9"]),
+            Err(Fail::Usage("shot", _))
+        ));
+    }
+
+    #[test]
+    fn shot_help_describes_the_page_sheet() {
+        let help = command_help("shot").unwrap();
+        assert!(help.contains("--page P --canvas C"));
+        assert!(HELP.contains("shot --page P --canvas C"));
     }
 
     #[test]
