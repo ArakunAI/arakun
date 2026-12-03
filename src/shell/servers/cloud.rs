@@ -6,11 +6,14 @@
 //! removes each, and says how many hours they have left this month together
 //! and why one stopped. Once one runs, it is in the list as one of the
 //! account's servers, and is reached like any other. One made in this app
-//! session shows the steps of its setup until this app is connected to it.
+//! session shows the steps of its setup until this app is connected to it,
+//! then asks to sign an agent in there, in a terminal, or to skip it.
 
 use super::*;
 use crate::cloud::{self, CloudAct};
-use crate::servers_view::{CloudCall, CloudRow, CloudState, ServersState, Setup};
+use crate::servers_view::{
+    CLOUD_WORK, CloudCall, CloudRow, CloudState, ServersState, Setup, SignInAgent,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -179,6 +182,37 @@ fn wake_asked(row: &mut CloudRow, label: &str, now: Instant) {
             ..Setup::making(now)
         };
     }
+}
+
+/// The setup of `label`, ended or not.
+fn setup_of<'a>(row: &'a mut CloudRow, label: &str) -> Option<&'a mut Setup> {
+    row.setups
+        .iter_mut()
+        .find(|s| s.label.as_deref() == Some(label))
+}
+
+/// The person skipped the sign-in: the setup ends, saying no agent is
+/// signed in.
+fn sign_in_skipped(row: &mut CloudRow, label: &str) {
+    if let Some(setup) = setup_of(row, label) {
+        setup.skipped = true;
+    }
+}
+
+/// A sign-in terminal opened for `agent`: the setup ends, saying to finish
+/// there. The app cannot see the sign-in itself; a session asks again if it
+/// was not finished.
+fn sign_in_opened(row: &mut CloudRow, label: &str, agent: SignInAgent) {
+    if let Some(setup) = setup_of(row, label) {
+        setup.signed_in.retain(|a| *a != agent);
+        setup.signed_in.push(agent);
+    }
+}
+
+/// Where the sign-in terminal of the server `server` opens: the folder the
+/// cloud environment adds for sessions.
+fn sign_in_env(server: &str) -> PathBuf {
+    Remote::env_path(server, CLOUD_WORK)
 }
 
 /// The relay labels of the account's cloud environments, once known.
@@ -439,10 +473,23 @@ impl Shell {
             }
             return;
         }
-        // A new list dials a server whose connection gave up.
-        if let ServersEvent::CloudReconnect = ev {
-            self.servers_list_machines(window, cx);
-            return;
+        match ev {
+            // A new list dials a server whose connection gave up.
+            ServersEvent::CloudReconnect => {
+                self.servers_list_machines(window, cx);
+                return;
+            }
+            ServersEvent::CloudSkipSignIn { label } => {
+                sign_in_skipped(&mut link.cloud.row, label);
+                self.sync_servers_view(cx);
+                return;
+            }
+            ServersEvent::CloudSignIn { label, agent } => {
+                let (label, agent) = (label.clone(), *agent);
+                self.servers_cloud_sign_in(&label, agent, window, cx);
+                return;
+            }
+            _ => {}
         }
         // The label of a new environment, from the service's answer.
         type Run = Box<dyn FnOnce() -> Result<Option<String>, cloud::Error> + Send>;
@@ -539,6 +586,43 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    /// Opens a terminal in the cloud environment's folder for sessions that
+    /// signs `agent` in there, as a session's sign-in does.
+    fn servers_cloud_sign_in(
+        &mut self,
+        label: &str,
+        agent: SignInAgent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(server) = self.servers.as_ref().and_then(|l| {
+            l.saved
+                .iter()
+                .find(|s| s.label() == Some(label))
+                .map(|s| s.id.clone())
+        }) else {
+            return;
+        };
+        let env_path = sign_in_env(&server);
+        let found = self
+            .projects
+            .iter()
+            .enumerate()
+            .find_map(|(pi, p)| p.env_index(&env_path).map(|ei| (pi, ei)));
+        let Some((pi, ei)) = found else {
+            return;
+        };
+        // Shown where its terminal opens.
+        self.select_env(pi, ei, window, cx);
+        let opened = self
+            .spawn_server_terminal(&env_path, Some(agent.line().to_string()), true, window, cx)
+            .is_some();
+        if opened && let Some(link) = &mut self.servers {
+            sign_in_opened(&mut link.cloud.row, label, agent);
+        }
+        self.sync_servers_view(cx);
     }
 
     /// Chooses how long one task may run, and shows the environment the
@@ -883,17 +967,17 @@ mod tests {
         let mut row = CloudRow {
             setups: vec![Setup {
                 label: Some(LABEL.into()),
-                since: [Some(t0), Some(t0), None],
+                since: [Some(t0), Some(t0), None, None],
                 ..Default::default()
             }],
             ..Default::default()
         };
         wake_asked(&mut row, LABEL, later);
         assert_eq!(row.setups[0].label.as_deref(), Some(LABEL));
-        assert_eq!(row.setups[0].since, [Some(later), None, None]);
+        assert_eq!(row.setups[0].since, [Some(later), None, None, None]);
         // Another environment's wake leaves it be.
         wake_asked(&mut row, "aaaaaaaaaaaaaaaa", t0);
-        assert_eq!(row.setups[0].since, [Some(later), None, None]);
+        assert_eq!(row.setups[0].since, [Some(later), None, None, None]);
 
         let mut pending = Vec::new();
         row.calls.push(acting(CloudAct::Remove));
@@ -905,5 +989,43 @@ mod tests {
             later,
         );
         assert!(row.setups.is_empty());
+    }
+
+    #[test]
+    fn the_sign_in_opens_in_the_environments_folder_and_ends_its_setup() {
+        // The folder the machine adds for sessions, as a place of the server.
+        assert_eq!(
+            sign_in_env("server-1"),
+            Remote::env_path("server-1", "/work")
+        );
+        let setup = || Setup {
+            label: Some(LABEL.into()),
+            ..Default::default()
+        };
+        let mut row = CloudRow {
+            setups: vec![setup()],
+            ..Default::default()
+        };
+        sign_in_opened(&mut row, LABEL, SignInAgent::Claude);
+        sign_in_opened(&mut row, LABEL, SignInAgent::Codex);
+        // Claude again: the last one opened comes last, once.
+        sign_in_opened(&mut row, LABEL, SignInAgent::Claude);
+        assert_eq!(
+            row.setups[0].signed_in,
+            [SignInAgent::Codex, SignInAgent::Claude]
+        );
+        assert!(!row.setups[0].skipped);
+
+        // A skip opens nothing: it only ends the setup.
+        let mut row = CloudRow {
+            setups: vec![setup()],
+            ..Default::default()
+        };
+        sign_in_skipped(&mut row, LABEL);
+        assert!(row.setups[0].skipped);
+        assert!(row.setups[0].signed_in.is_empty());
+        // Another environment's choice leaves it be.
+        sign_in_opened(&mut row, "aaaaaaaaaaaaaaaa", SignInAgent::Codex);
+        assert!(row.setups[0].signed_in.is_empty());
     }
 }

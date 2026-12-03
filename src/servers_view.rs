@@ -42,6 +42,10 @@ pub enum ServersEvent {
     CloudRunLimit { label: String, minutes: Option<u32> },
     /// Try again to connect to a cloud environment being set up.
     CloudReconnect,
+    /// Open a terminal on a cloud environment that signs `agent` in there.
+    CloudSignIn { label: String, agent: SignInAgent },
+    /// End a cloud environment's setup without signing an agent in.
+    CloudSkipSignIn { label: String },
     /// Pair with the server this link is for, copying the MCP sign-ins
     /// there or not.
     Pair { link: String, sign_ins: bool },
@@ -280,16 +284,24 @@ pub enum SetupStep {
     Install,
     /// This app connects to that server.
     Connect,
+    /// The person signs an agent in there, in a terminal, or skips it.
+    SignIn,
 }
 
 impl SetupStep {
-    pub const ALL: [SetupStep; 3] = [SetupStep::Start, SetupStep::Install, SetupStep::Connect];
+    pub const ALL: [SetupStep; 4] = [
+        SetupStep::Start,
+        SetupStep::Install,
+        SetupStep::Connect,
+        SetupStep::SignIn,
+    ];
 
     pub fn name(self) -> SharedString {
         match self {
             SetupStep::Start => t!("computers-cloud-step-start"),
             SetupStep::Install => t!("computers-cloud-step-install"),
             SetupStep::Connect => t!("computers-cloud-step-connect"),
+            SetupStep::SignIn => t!("computers-cloud-step-sign-in"),
         }
     }
 
@@ -300,6 +312,8 @@ impl SetupStep {
         match self {
             SetupStep::Start | SetupStep::Connect => Duration::from_secs(60),
             SetupStep::Install => Duration::from_secs(150),
+            // It waits on the person, who takes the time they need.
+            SetupStep::SignIn => Duration::MAX,
         }
     }
 }
@@ -309,10 +323,44 @@ impl SetupStep {
 pub enum StepState {
     Waiting,
     Running,
+    /// It waits on the person.
+    Asking,
     Done,
     /// It failed, and why, in words to show.
     Failed(String),
 }
+
+/// An agent the sign-in step signs in, in a terminal on the environment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInAgent {
+    Claude,
+    Codex,
+}
+
+impl SignInAgent {
+    pub const ALL: [SignInAgent; 2] = [SignInAgent::Claude, SignInAgent::Codex];
+
+    /// What the terminal runs. The bare name: a session's sign-in uses the
+    /// full path its server found, which is not known before a session.
+    pub fn line(self) -> &'static str {
+        match self {
+            SignInAgent::Claude => "claude /login", // l10n: a shell command
+            SignInAgent::Codex => "codex login",    // l10n: a shell command
+        }
+    }
+
+    /// Its name, as the buttons and the closing line say it.
+    pub fn name(self) -> &'static str {
+        match self {
+            SignInAgent::Claude => "Claude", // l10n: a product name
+            SignInAgent::Codex => "Codex",   // l10n: a product name
+        }
+    }
+}
+
+/// The folder a cloud environment adds for sessions on its first start
+/// (`cloud/machine/entrypoint.sh`), where the sign-in terminal opens.
+pub const CLOUD_WORK: &str = "/work";
 
 /// A cloud environment made in this app session, followed through its setup.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -323,8 +371,13 @@ pub struct Setup {
     pub error: Option<String>,
     /// When each step, in the order of `SetupStep::ALL`, was first seen
     /// running.
-    pub since: [Option<Instant>; 3],
-    /// Every step was done: the card shows its usual line again.
+    pub since: [Option<Instant>; 4],
+    /// The agents a sign-in terminal was opened for, last one last.
+    pub signed_in: Vec<SignInAgent>,
+    /// The person skipped the sign-in.
+    pub skipped: bool,
+    /// Every step was done: the card shows its usual line again, with the
+    /// sign-in's closing line.
     pub over: bool,
 }
 
@@ -332,7 +385,7 @@ impl Setup {
     /// A request to make an environment, sent at `now`.
     pub fn making(now: Instant) -> Setup {
         Setup {
-            since: [Some(now), None, None],
+            since: [Some(now), None, None, None],
             ..Setup::default()
         }
     }
@@ -350,6 +403,8 @@ pub struct SetupSeen<'a> {
     pub reach: Option<&'a Reach>,
     /// A wake is under way: a failed start is being tried again.
     pub waking: bool,
+    /// The server has the folder the sign-in terminal opens in.
+    pub work: bool,
 }
 
 /// What a failed start's reason code from the service says.
@@ -366,16 +421,16 @@ fn start_failed_line(reason: &str) -> String {
 
 /// Where each step of a setup stands, from what the app knows now. A step
 /// runs only once the one before is done, and a failed step ends the list.
-pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 3] {
+pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 4] {
     use StepState::*;
-    let failed = |at: usize, why: String| -> [StepState; 3] {
+    let failed = |at: usize, why: String| -> [StepState; 4] {
         std::array::from_fn(|i| match i.cmp(&at) {
             std::cmp::Ordering::Less => Done,
             std::cmp::Ordering::Equal => Failed(why.clone()),
             std::cmp::Ordering::Greater => Waiting,
         })
     };
-    let running = |at: usize| -> [StepState; 3] {
+    let running = |at: usize| -> [StepState; 4] {
         std::array::from_fn(|i| match i.cmp(&at) {
             std::cmp::Ordering::Less => Done,
             std::cmp::Ordering::Equal => Running,
@@ -417,7 +472,10 @@ pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 3] {
         return running(1);
     }
     match seen.reach {
-        Some(Reach::Connected) => [Done, Done, Done],
+        Some(Reach::Connected) if setup.skipped || !setup.signed_in.is_empty() => {
+            [Done, Done, Done, Done]
+        }
+        Some(Reach::Connected) => [Done, Done, Done, Asking],
         Some(Reach::Away(why) | Reach::Refused(why)) => failed(2, why.clone()),
         Some(Reach::Connecting) | None => running(2),
     }
@@ -437,16 +495,16 @@ pub fn setup_seen<'a>(state: &'a ServersState, setup: &Setup) -> SetupSeen<'a> {
         YourServers::Listed(rows) => rows.iter().any(|m| m.label == label && m.online),
         _ => false,
     };
-    let reach = state
+    let server = state
         .servers
         .iter()
-        .find(|s| s.label.as_deref() == Some(label))
-        .map(|s| &s.reach);
+        .find(|s| s.label.as_deref() == Some(label));
     SetupSeen {
         machine,
         online,
-        reach,
+        reach: server.map(|s| &s.reach),
         waking: state.cloud.acting_on(label) == Some(crate::cloud::CloudAct::Wake),
+        work: server.is_some_and(|s| s.places.iter().any(|p| p.path == CLOUD_WORK)),
     }
 }
 
@@ -484,7 +542,7 @@ pub enum SetupAction {
 /// The one action a failed setup offers, if any. A start or an install
 /// that failed on an environment that still runs has none: a wake does
 /// nothing there, and Stop and Remove stay on the card.
-pub fn setup_action(setup: &Setup, seen: SetupSeen, steps: &[StepState; 3]) -> Option<SetupAction> {
+pub fn setup_action(setup: &Setup, seen: SetupSeen, steps: &[StepState; 4]) -> Option<SetupAction> {
     let at = steps
         .iter()
         .position(|s| matches!(s, StepState::Failed(_)))?;
@@ -508,7 +566,7 @@ pub struct StepLine {
 }
 
 /// The lines of a setup card at `now`.
-pub fn setup_lines(setup: &Setup, steps: &[StepState; 3], now: Instant) -> Vec<StepLine> {
+pub fn setup_lines(setup: &Setup, steps: &[StepState; 4], now: Instant) -> Vec<StepLine> {
     SetupStep::ALL
         .iter()
         .zip(steps)
@@ -538,6 +596,44 @@ pub fn setup_running(state: &ServersState) -> bool {
         .iter()
         .filter(|s| !s.over)
         .any(|s| setup_steps(s, setup_seen(state, s)).contains(&StepState::Running))
+}
+
+/// What the sign-in step offers now: the agents to sign in, or why it
+/// cannot, or nothing. It is offered while the step asks, and after setup
+/// for the rest of this app session, so the other agent can be signed in,
+/// or one after a skip. Only while this app is connected to the server.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SignInOffer {
+    Agents,
+    /// The server has no folder for sessions yet, so no terminal opens.
+    NoFolder,
+}
+
+pub fn sign_in_offer(steps: &[StepState; 4], seen: SetupSeen) -> Option<SignInOffer> {
+    if !matches!(steps[3], StepState::Asking | StepState::Done) {
+        return None;
+    }
+    if seen.reach != Some(&Reach::Connected) {
+        return None;
+    }
+    Some(if seen.work {
+        SignInOffer::Agents
+    } else {
+        SignInOffer::NoFolder
+    })
+}
+
+/// The line under a finished setup: which agent to finish signing in, or
+/// that none is and a session will ask.
+pub fn sign_in_closing_line(setup: &Setup) -> Option<String> {
+    if !setup.over {
+        return None;
+    }
+    Some(match setup.signed_in.last() {
+        Some(agent) => t!("computers-cloud-sign-in-finish", agent = agent.name()).to_string(),
+        None if setup.skipped => t!("computers-cloud-sign-in-skipped").to_string(),
+        None => return None,
+    })
 }
 
 /// A step's running time as a clock: "0:42", "2:05".
@@ -1713,6 +1809,14 @@ impl ServersView {
             .iter()
             .find(|s| !s.over && s.label.as_deref() == Some(m.label.as_str()));
         let steps = setup.map(|s| self.setup_steps_view(s, cx));
+        // Set up in this session: its closing line, and the sign-in stays.
+        let finished = self
+            .state
+            .cloud
+            .setups
+            .iter()
+            .find(|s| s.over && s.label.as_deref() == Some(m.label.as_str()))
+            .map(|s| self.sign_in_view(s, cx));
         let text = |t: String, color| ui::text(Type::Caption, color, t);
         let label = m.label.clone();
         let confirming = self.confirm_cloud_remove.as_deref() == Some(m.label.as_str());
@@ -1799,7 +1903,8 @@ impl ServersView {
                     .child(text(machine_line(m, usage), theme::text_subtle()))
                     .when_some(disk_line(m), |d, line| {
                         d.child(text(line, theme::text_subtle()))
-                    }),
+                    })
+                    .children(finished),
             })
             .when(confirming, |d| {
                 d.child(text(
@@ -1899,6 +2004,12 @@ impl ServersView {
                         .into_any_element(),
                     theme::text_faint(),
                 ),
+                StepState::Asking => (
+                    icon("circle-dot", 12.)
+                        .text_color(theme::text())
+                        .into_any_element(),
+                    theme::text(),
+                ),
                 StepState::Failed(_) => (
                     icon("alert-circle", 12.)
                         .text_color(theme::error())
@@ -1968,12 +2079,84 @@ impl ServersView {
                 (SetupAction::Wake, None) => {}
             }))
         });
+        let asking = steps[3] == StepState::Asking;
         div()
             .flex()
             .flex_col()
             .gap(ui::sp(6.))
             .children(rows)
             .when_some(action, |d, b| d.child(div().flex().child(b)))
+            .when(asking, |d| d.child(self.sign_in_view(setup, cx)))
+            .into_any_element()
+    }
+
+    /// The sign-in: a button per agent, which opens a terminal there with its
+    /// sign-in line, and Skip while the step asks. After setup, the line
+    /// that ends it, and the buttons again.
+    fn sign_in_view(&self, setup: &Setup, cx: &mut Context<Self>) -> AnyElement {
+        let seen = setup_seen(&self.state, setup);
+        let steps = setup_steps(setup, seen);
+        let caption = |t: String| ui::text(Type::Caption, theme::text_subtle(), t);
+        let Some(label) = setup.label.clone() else {
+            return div().into_any_element();
+        };
+        let offer = sign_in_offer(&steps, seen);
+        let asking = steps[3] == StepState::Asking;
+        let buttons = (offer == Some(SignInOffer::Agents)).then(|| {
+            SignInAgent::ALL.map(|agent| {
+                let label = label.clone();
+                let id = match agent {
+                    SignInAgent::Claude => "computers-cloud-sign-in-claude",
+                    SignInAgent::Codex => "computers-cloud-sign-in-codex",
+                };
+                let name = t!("computers-cloud-sign-in", agent = agent.name());
+                ui::button(id, name, ButtonKind::Outline, true)
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(ServersEvent::CloudSignIn {
+                            label: label.clone(),
+                            agent,
+                        })
+                    }))
+                    .into_any_element()
+            })
+        });
+        let skip = asking.then(|| {
+            let label = label.clone();
+            ui::button(
+                "computers-cloud-sign-in-skip",
+                t!("computers-cloud-sign-in-skip"),
+                ButtonKind::Ghost,
+                true,
+            )
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(ServersEvent::CloudSkipSignIn {
+                    label: label.clone(),
+                })
+            }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(6.))
+            .when(asking, |d| {
+                d.child(caption(t!("computers-cloud-sign-in-ask").to_string()))
+            })
+            .when_some(sign_in_closing_line(setup), |d, line| {
+                d.child(caption(line))
+            })
+            .when(offer == Some(SignInOffer::NoFolder), |d| {
+                d.child(caption(t!("computers-cloud-sign-in-no-folder").to_string()))
+            })
+            .when(buttons.is_some() || skip.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(ui::sp(6.))
+                        .children(buttons.into_iter().flatten())
+                        .children(skip),
+                )
+            })
             .into_any_element()
     }
 
@@ -4010,10 +4193,11 @@ mod tests {
             online,
             reach,
             waking: false,
+            work: false,
         }
     }
 
-    fn failed_at(steps: &[StepState; 3]) -> Option<(usize, &str)> {
+    fn failed_at(steps: &[StepState; 4]) -> Option<(usize, &str)> {
         steps.iter().enumerate().find_map(|(i, s)| match s {
             StepState::Failed(why) => Some((i, why.as_str())),
             _ => None,
@@ -4027,19 +4211,19 @@ mod tests {
         let asked = Setup::making(Instant::now());
         assert_eq!(
             setup_steps(&asked, SetupSeen::default()),
-            [Running, Waiting, Waiting]
+            [Running, Waiting, Waiting, Waiting]
         );
         // In the list, the container not up yet.
         let starting = cloud(false, false, None);
         assert_eq!(
             setup_steps(&made(), seen(Some(&starting), false, None)),
-            [Running, Waiting, Waiting]
+            [Running, Waiting, Waiting, Waiting]
         );
         // Up, its server not at the relay yet.
         let up = cloud(true, false, None);
         assert_eq!(
             setup_steps(&made(), seen(Some(&up), false, None)),
-            [Done, Running, Waiting]
+            [Done, Running, Waiting, Waiting]
         );
         // Its server online, this app not connected yet.
         // Online before the service read the install's result: the
@@ -4050,19 +4234,19 @@ mod tests {
         };
         assert_eq!(
             setup_steps(&made(), seen(Some(&installing), true, None)),
-            [Done, Running, Waiting]
+            [Done, Running, Waiting, Waiting]
         );
         assert_eq!(
             setup_steps(&made(), seen(Some(&up), true, None)),
-            [Done, Done, Running]
+            [Done, Done, Running, Waiting]
         );
         assert_eq!(
             setup_steps(&made(), seen(Some(&up), true, Some(&Reach::Connecting))),
-            [Done, Done, Running]
+            [Done, Done, Running, Waiting]
         );
         assert_eq!(
             setup_steps(&made(), seen(Some(&up), true, Some(&Reach::Connected))),
-            [Done, Done, Done]
+            [Done, Done, Done, Asking]
         );
     }
 
@@ -4110,7 +4294,10 @@ mod tests {
             waking: true,
             ..seen(Some(&never), false, None)
         };
-        assert_eq!(setup_steps(&made(), waking), [Running, Waiting, Waiting]);
+        assert_eq!(
+            setup_steps(&made(), waking),
+            [Running, Waiting, Waiting, Waiting]
+        );
         // The install's own error, read once the server answered.
         let broken = CloudMachine {
             update_error: Some("could not download arakun-server v1.2.3".into()),
@@ -4214,6 +4401,11 @@ mod tests {
             label: Some(MADE.into()),
             ..server("s", "Cloud", Reach::Connected)
         }];
+        // Connected: the sign-in asks the person, which is not asked about
+        // again; the setup ends once they choose.
+        assert!(!track_setups(&mut state, now));
+        assert!(!state.cloud.setups[0].over);
+        state.cloud.setups[0].skipped = true;
         assert!(!track_setups(&mut state, now));
         assert!(state.cloud.setups[0].over);
         // Nothing runs: the card is not drawn again for a clock.
@@ -4295,5 +4487,109 @@ mod tests {
         let s = seen(Some(&up), false, None);
         let steps = setup_steps(&made(), s);
         assert_eq!(setup_action(&made(), s, &steps), None);
+    }
+
+    // ---- the sign-in step ---------------------------------------------------
+
+    fn place(path: &str) -> PlaceRow {
+        PlaceRow {
+            path: path.into(),
+            project: "work".into(),
+            branch: String::new(),
+            agent: "claude".into(),
+            repo: String::new(),
+            origin: String::new(),
+        }
+    }
+
+    /// A state where the environment `made()` follows runs, its server is
+    /// online, and this app's connection to it is `reach`, with `places`.
+    fn connected_state(reach: Reach, places: Vec<PlaceRow>) -> ServersState {
+        ServersState {
+            servers: vec![ServerRow {
+                label: Some(MADE.into()),
+                places,
+                ..server("s", "Cloud", reach)
+            }],
+            yours: YourServers::Listed(vec![MachineRow {
+                label: MADE.into(),
+                name: "Cloud".into(),
+                online: true,
+                last_seen: 0,
+            }]),
+            cloud: CloudRow {
+                state: CloudState::Ready {
+                    machines: vec![cloud(true, false, None)],
+                    usage: None,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_last_step_asks_to_sign_an_agent_in_once_connected() {
+        let state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        let seen = setup_seen(&state, &made());
+        assert!(seen.work);
+        let steps = setup_steps(&made(), seen);
+        assert_eq!(steps[3], StepState::Asking);
+        assert_eq!(sign_in_offer(&steps, seen), Some(SignInOffer::Agents));
+        // Not connected: the step is not offered.
+        let away = connected_state(Reach::Connecting, vec![place(CLOUD_WORK)]);
+        let seen = setup_seen(&away, &made());
+        let steps = setup_steps(&made(), seen);
+        assert_eq!(steps[3], StepState::Waiting);
+        assert_eq!(sign_in_offer(&steps, seen), None);
+        // No folder for sessions yet: it says so, and opens no terminal.
+        let bare = connected_state(Reach::Connected, vec![place("/home/agent")]);
+        let seen = setup_seen(&bare, &made());
+        let steps = setup_steps(&made(), seen);
+        assert_eq!(sign_in_offer(&steps, seen), Some(SignInOffer::NoFolder));
+    }
+
+    #[test]
+    fn a_skip_ends_setup_saying_no_agent_is_signed_in_and_still_offers_both() {
+        let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        let skipped = Setup {
+            skipped: true,
+            ..made()
+        };
+        state.cloud.setups = vec![skipped];
+        track_setups(&mut state, Instant::now());
+        let setup = &state.cloud.setups[0];
+        assert!(setup.over);
+        assert!(setup.signed_in.is_empty());
+        assert_eq!(
+            sign_in_closing_line(setup).as_deref(),
+            Some("Setup is done. No agent is signed in. A session there will offer the sign-in.")
+        );
+        // Both agents are still offered after it.
+        let seen = setup_seen(&state, setup);
+        let steps = setup_steps(setup, seen);
+        assert_eq!(steps[3], StepState::Done);
+        assert_eq!(sign_in_offer(&steps, seen), Some(SignInOffer::Agents));
+    }
+
+    #[test]
+    fn a_sign_in_terminal_ends_setup_saying_to_finish_there() {
+        let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        state.cloud.setups = vec![Setup {
+            signed_in: vec![SignInAgent::Codex, SignInAgent::Claude],
+            ..made()
+        }];
+        track_setups(&mut state, Instant::now());
+        let setup = &state.cloud.setups[0];
+        assert!(setup.over);
+        // The last one opened.
+        assert_eq!(
+            sign_in_closing_line(setup).as_deref(),
+            Some("Setup is done. Finish signing in to Claude in the terminal.")
+        );
+        // A setup under way has no closing line yet.
+        assert_eq!(sign_in_closing_line(&made()), None);
+        assert_eq!(SignInAgent::Claude.line(), "claude /login");
+        assert_eq!(SignInAgent::Codex.line(), "codex login");
     }
 }
