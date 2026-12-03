@@ -44,9 +44,8 @@ the user before creating a team, label or cycle.
 | Completed status | Done (`9b2c4172-42a3-43eb-9c1d-de1b36fcb43f`) |
 | Canceled status | Canceled (`88d2e49f-cfa4-4bed-b29b-865eeec5a362`); Duplicate for duplicates |
 
-Where a SuperMatt skill says "the configured project", read "the Arakun team", or the
-epic's project when the work belongs to one. If access, permissions or a required field
-is missing, say which operation it blocks. Never switch to another tracker on your own.
+If access, permissions or a required field is missing, say which operation it blocks.
+Never switch to another tracker on your own.
 
 ## Conventions
 

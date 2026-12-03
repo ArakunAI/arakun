@@ -25,15 +25,15 @@
     ]
   },
   "extraKnownMarketplaces": {
-    "supermatt": {
+    "superpowers-dev": {
       "source": {
         "source": "github",
-        "repo": "svyatov/supermatt",
-        "ref": "v0.25.1"
+        "repo": "obra/superpowers",
+        "ref": "v7.0.2"
       }
     }
   },
   "enabledPlugins": {
-    "supermatt@supermatt": true
+    "superpowers@superpowers-dev": true
   }
 }
