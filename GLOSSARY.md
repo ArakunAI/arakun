@@ -40,6 +40,22 @@ A cloud machine stopping with its disk saved, to wake later where it left off.
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
+**Look**:
+How Arakun is drawn: its color scheme, its shape and its sidebar. A look can be
+shared as one line and taken over part by part.
+_Avoid_: theme, skin, style (a style is the sidebar's)
+
+**Approval**:
+A person's Allow or Keep to a change a command asked for. The command waits for it,
+and Keep leaves everything as it was.
+_Avoid_: confirmation, permission (a permission prompt is an agent's, inside a **Turn**)
+
+**Guarded setting**:
+A setting a command changes only after an **Approval**: one that limits what agents
+do or see, one that records what the person agreed to send, or a keyboard shortcut.
+Every setting is guarded for a sandboxed agent.
+_Avoid_: protected, locked, restricted
+
 ## Localization
 
 **Locale**:
