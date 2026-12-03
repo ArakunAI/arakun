@@ -1,0 +1,33 @@
+cloud/src/cloud_watch.ts
+  s_b010aac8e7034c::t_40240502ad8d20 1-168
+cloud/src/index.ts
+  s_b010aac8e7034c::t_be10ac46057d0d 11-13,15
+  s_b010aac8e7034c::t_86c84808f1397c 39-43,45
+cloud/wrangler.toml
+  s_b010aac8e7034c::t_042cb7e09d3920 83-85,88
+  s_b010aac8e7034c::t_844ae499b5fbeb 453
+cloud/src/cloud_machine.ts
+  s_b010aac8e7034c::t_af1df79f7db59b 841-846
+cloud/test/cloud_watch.test.ts
+  s_b010aac8e7034c::t_1d401ec2b72cd1 62
+  s_b010aac8e7034c::t_da7a33d16a35dd 172,176
+  s_b010aac8e7034c::t_76dcd4a11bc7f5 42-43
+  s_b010aac8e7034c::t_34efafcecb2667 1-13,15-41,44-61,63-171,173-175,177-187
+  s_b010aac8e7034c::t_31792d67985bc6 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37f6896e20f8aff411f915bbffae6a0b344fa552",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
