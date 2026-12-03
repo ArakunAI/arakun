@@ -24198,11 +24198,83 @@
   },
   "teams-hub-device-doubted": "One of your devices is marked as not matching. Compare it again first.",
   "@teams-hub-device-doubted": {
-    "description": "Team tab › error line: starting a team stopped because the user marked one of their devices as not matching in a device compare."
+    "description": "Team tab › error line: starting a team, or signing its membership, stopped because the user marked one of their devices as not matching in a device compare."
   },
   "teams-hub-directory-mismatch": "The device directory does not match this device.",
   "@teams-hub-directory-mismatch": {
-    "description": "Team tab › error line: starting a team stopped because the server's list of this user's devices does not match this device."
+    "description": "Team tab › error line: starting a team, or signing its membership, stopped because the server's list of this user's devices does not match this device."
+  },
+  "teams-hub-sign-log-conflict": "This team changed while you signed. Check its membership again.",
+  "@teams-hub-sign-log-conflict": {
+    "description": "Team tab › error line: signing a team's membership failed because its members changed or another owner signed it first."
+  },
+  "teams-hub-sign-log-doubted": "A device was marked as not matching while you signed, so nothing was signed. Check the membership again.",
+  "@teams-hub-sign-log-doubted": {
+    "description": "Team tab › error line: signing a team's membership stopped because the user marked a device as not matching after reviewing."
+  },
+  "teams-sign-log-unsigned": "Membership not signed",
+  "@teams-sign-log-unsigned": {
+    "description": "Team tab › team page: a row on a team made before the membership log, which no owner has signed yet."
+  },
+  "teams-sign-log-unsigned-owner": "Who is in this team is only what the server says. Sign it so apps can check.",
+  "@teams-sign-log-unsigned-owner": {
+    "description": "Team tab › team page: the line under 'Membership not signed', for an owner."
+  },
+  "teams-sign-log-unsigned-member": "Who is in this team is only what the server says. An owner can sign it.",
+  "@teams-sign-log-unsigned-member": {
+    "description": "Team tab › team page: the line under 'Membership not signed', for someone who is not an owner."
+  },
+  "teams-sign-log-review": "Review",
+  "@teams-sign-log-review": {
+    "description": "Team tab › team page: the button on 'Membership not signed' that opens the Sign the membership page."
+  },
+  "teams-sign-log-title": "Sign the membership",
+  "@teams-sign-log-title": {
+    "description": "Team tab › Sign the membership page: the page title."
+  },
+  "teams-sign-log-about": "Signing pins each person, their role and the first device they joined with. From then on, only changes an owner or admin signs count.",
+  "@teams-sign-log-about": {
+    "description": "Team tab › Sign the membership page: the line under the title."
+  },
+  "teams-sign-log-done": "This team's membership is signed.",
+  "@teams-sign-log-done": {
+    "description": "Team tab › Sign the membership page: shown once the team's membership is signed."
+  },
+  "teams-sign-log-back": "Back to the team",
+  "@teams-sign-log-back": {
+    "description": "Team tab › Sign the membership page: the button back to the team page."
+  },
+  "teams-sign-log-sign": "Sign",
+  "@teams-sign-log-sign": {
+    "description": "Team tab › Sign the membership page: the button that signs the membership."
+  },
+  "teams-sign-log-signing": "Signing…",
+  "@teams-sign-log-signing": {
+    "description": "Team tab › Sign the membership page: the Sign button while it works."
+  },
+  "teams-sign-log-owner-only": "Only an owner can sign it.",
+  "@teams-sign-log-owner-only": {
+    "description": "Team tab › Sign the membership page: footnote for someone who is not an owner."
+  },
+  "teams-hub-sign-log-failed": "Could not sign the team's membership: {error}",
+  "@teams-hub-sign-log-failed": {
+    "description": "Team tab › error line: signing a team's membership failed. {error} is the detail."
+  },
+  "teams-log-start-refused": "Could not sign the team's membership ({error}).",
+  "@teams-log-start-refused": {
+    "description": "Team tab › error: an entry that signs a team's membership could not be signed. {error} is the detail, a teams-log message."
+  },
+  "teams-log-start-not-owner": "Only an owner can sign the team's membership.",
+  "@teams-log-start-not-owner": {
+    "description": "Team tab › error: someone who is not an owner tried to sign a team's membership."
+  },
+  "teams-sign-log-blocked": "Not all of their devices check out, so their first device can't be signed. Remove them first, or ask them to set up their device again.",
+  "@teams-sign-log-blocked": {
+    "description": "Team tab › Sign the membership page: shown under a member whose devices fail the check, which blocks signing."
+  },
+  "teams-sign-log-check": "Before you sign, use Compare to check each first device with its owner: the numbers cover both of its keys. A device you don't know may be the server's.",
+  "@teams-sign-log-check": {
+    "description": "Team tab › Sign the membership page: footnote under the member list. Compare is the button on each device."
   },
   "teams-hub-create-failed": "Could not create the team: {error}",
   "@teams-hub-create-failed": {
