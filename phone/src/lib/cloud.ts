@@ -2,9 +2,10 @@
 // Arakun runs, which keeps working with the computer off. They run on CPU we
 // pay for, so an account asks for access first (GET and POST /cloud/access)
 // and the operator grants the `cloud` flag by hand. With it, the account makes
-// one (/cloud/machines) and spends a monthly allowance of awake hours
-// (GET /cloud/usage). Once it runs, the environment is in the Computers list
-// like any server, and opening it there wakes it.
+// as many as its plan gives, 3 on the free plan (/cloud/machines), and they
+// share one monthly allowance of awake hours (GET /cloud/usage). Each has a
+// name of its own, by which the list tells them apart. Once one runs, it is in
+// the Computers list like any server, and opening it there wakes it.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -42,6 +43,8 @@ export interface CloudMachine {
   name: string;
   running: boolean;
   snapshot: boolean;
+  /** It slept past the 30 days its disk is kept, so its next start is clean. Left out by a service from before. */
+  disk_gone?: boolean;
   last_active: number | null;
   task_ms: number;
   stopped: Limit | null;
@@ -57,8 +60,26 @@ export interface Usage {
   allowance_ms: number;
   left_ms: number;
   task_cap_ms: number;
+  /** How many environments the plan gives. Left out by a service from before the count, which allowed one. */
+  max_machines?: number;
   stopped: Exclude<Limit, "task_cap"> | null;
   message: string | null;
+}
+
+/** How many environments the plan gives: one from a service from before the count. */
+function maxMachines(u: Usage | null): number {
+  return u?.max_machines ?? 1;
+}
+
+/** Whether the account may make another environment: fewer than its plan gives. */
+export function canMake(machines: readonly CloudMachine[], u: Usage | null): boolean {
+  return machines.length < maxMachines(u);
+}
+
+/** Under "New cloud environment": what one is, then how many of the plan's count there are. */
+export function makeLine(machines: readonly CloudMachine[], u: Usage | null): string {
+  if (machines.length === 0) return "Runs Arakun in the cloud, so sessions keep working with your computer off.";
+  return `${machines.length} of ${maxMachines(u)} made. They share this month's hours.`;
 }
 
 /** The run limits the owner may choose, in minutes; null is no limit. cloud/src/cloud_meter.ts has the same. */
@@ -115,12 +136,17 @@ export function accessLine(a: Access, now = Date.now() / 1000): string {
   }
 }
 
+/** Whether it is making its first start: not running, not stopped, and with no disk to wake from or lost. */
+export function isStarting(m: CloudMachine): boolean {
+  return !m.running && !m.stopped && !m.snapshot && !m.disk_gone;
+}
+
 /** What an environment's row says: awake, asleep, or why it stopped. */
 export function machineLine(m: CloudMachine, u: Usage | null): string {
   if (m.running) return "Awake";
   switch (m.stopped) {
     case null:
-      return m.snapshot ? "Asleep. Opening it wakes it." : "Starting. The first start takes a few minutes.";
+      return isStarting(m) ? "Starting. The first start takes a few minutes." : "Asleep. Opening it wakes it.";
     case "task_cap": {
       // The machine's own limit; the plan's in /cloud/usage only from a service that has none.
       const ms = m.run_limit_minutes === undefined ? u?.task_cap_ms : m.run_limit_minutes === null ? undefined : m.run_limit_minutes * 60_000;
@@ -134,6 +160,14 @@ export function machineLine(m: CloudMachine, u: Usage | null): string {
       if (u?.message) return u.message;
       return m.stopped === "allowance_used" ? "Stopped: this month's hours are used." : "Stopped by Arakun for now.";
   }
+}
+
+/** Under a sleeping environment's state: how long its disk is kept, or that it was removed. Cloudflare keeps a sleeping disk 30 days from the last sleep or wake. */
+export function diskLine(m: CloudMachine): string | null {
+  if (m.running) return null;
+  if (m.snapshot) return "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.";
+  if (m.disk_gone) return "It slept for 30 days, so its disk was removed. The next wake starts clean.";
+  return null;
 }
 
 /** What Remove asks before it deletes an environment. */
@@ -188,7 +222,7 @@ export function useCloudMachines(enabled: boolean) {
     enabled,
     retry: false,
     // A new environment starts in the background: ask until it runs.
-    refetchInterval: (q) => (q.state.data?.some((m) => !m.running && !m.stopped && !m.snapshot) ? 5_000 : 30_000),
+    refetchInterval: (q) => (q.state.data?.some(isStarting) ? 5_000 : 30_000),
   });
 }
 
@@ -212,7 +246,7 @@ export function useAskAccess() {
   });
 }
 
-/** Makes the account's environment and starts it; one each for now. */
+/** Makes another environment and starts it; the service names it and refuses one past the plan's count. */
 export function useMakeMachine() {
   const qc = useQueryClient();
   return useMutation({
@@ -224,6 +258,8 @@ export function useMakeMachine() {
       qc.setQueryData<CloudMachine[] | null>(["cloud", "machines"], (list) => [...(list ?? []), m]);
       void qc.invalidateQueries({ queryKey: ["machines"] });
     },
+    // Refused: another device may have made one meanwhile, so ask for the list again.
+    onError: () => void qc.invalidateQueries({ queryKey: ["cloud", "machines"] }),
   });
 }
 

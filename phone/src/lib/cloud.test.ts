@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Access, accessLine, canAsk, type CloudMachine, hours, limitLabel, machineLine, type Usage, usageLine } from "./cloud";
+import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, limitLabel, machineLine, makeLine, type Usage, usageLine } from "./cloud";
 
 const access = (status: Access["status"], retry_at: number | null = null): Access => ({ status, requested_at: 1, decided_at: null, retry_at });
 const machine = (over: Partial<CloudMachine> = {}): CloudMachine => ({
@@ -24,6 +24,21 @@ const usage = (over: Partial<Usage> = {}): Usage => ({
 });
 
 describe("cloud", () => {
+  it("offers another environment while the plan has room, and one from a service that does not say", () => {
+    const two = [machine(), machine({ label: "bbbbbbbbbbbbbbbb", name: "Cloud 2" })];
+    expect(canMake([], null)).toBe(true);
+    expect(canMake(two, usage({ max_machines: 3 }))).toBe(true);
+    expect(canMake([...two, machine({ label: "cccccccccccccccc" })], usage({ max_machines: 3 }))).toBe(false);
+    // Before the count was a number on the plan, an account had one.
+    expect(canMake([machine()], usage())).toBe(false);
+    expect(canMake([machine()], null)).toBe(false);
+  });
+
+  it("says how many environments there are of the plan's count", () => {
+    expect(makeLine([], usage({ max_machines: 3 }))).toBe("Runs Arakun in the cloud, so sessions keep working with your computer off.");
+    expect(makeLine([machine()], usage({ max_machines: 3 }))).toBe("1 of 3 made. They share this month's hours.");
+  });
+
   it("says times as the service does", () => {
     expect(hours(60_000)).toBe("1 minute");
     expect(hours(45 * 60_000)).toBe("45 minutes");
@@ -50,6 +65,21 @@ describe("cloud", () => {
     const used = usage({ stopped: "allowance_used", message: "This account used its 20 hours of cloud time for this month." });
     expect(machineLine(machine({ stopped: "allowance_used" }), used)).toBe(used.message);
     expect(machineLine(machine({ stopped: "held" }), null)).toContain("Stopped");
+  });
+
+  it("says how long a sleeping environment's disk is kept, and when it was removed", () => {
+    const kept = "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.";
+    expect(diskLine(machine())).toBe(kept);
+    // Stopped at a limit, it keeps its disk the same way.
+    expect(diskLine(machine({ stopped: "allowance_used" }))).toBe(kept);
+    expect(diskLine(machine({ running: true }))).toBeNull();
+    expect(diskLine(machine({ snapshot: false }))).toBeNull();
+    const gone = machine({ snapshot: false, disk_gone: true });
+    expect(diskLine(gone)).toBe("It slept for 30 days, so its disk was removed. The next wake starts clean.");
+    // It sleeps; it is not making its first start.
+    expect(machineLine(gone, null)).toContain("Asleep");
+    expect(isStarting(gone)).toBe(false);
+    expect(isStarting(machine({ snapshot: false }))).toBe(true);
   });
 
   it("says a stop at the task cap with the machine's own run limit, not the plan's", () => {

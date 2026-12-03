@@ -29,7 +29,7 @@ use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 pub enum ServersEvent {
     /// Ask the operator for access to cloud environments, with what for.
     CloudAsk(String),
-    /// Make the account's cloud environment.
+    /// Make another cloud environment.
     CloudMake,
     /// Wake, stop or remove a cloud environment, by its label.
     Cloud {
@@ -199,7 +199,7 @@ pub struct ServerRow {
     pub sign_ins: bool,
     /// The server last said it holds some this app copied.
     pub holds_sign_ins: bool,
-    /// The account's cloud environment: Remove deletes it, files and all.
+    /// One of the account's cloud environments: Remove deletes it, files and all.
     pub cloud: bool,
 }
 
@@ -224,7 +224,7 @@ pub enum YourServers {
     Failed(String),
 }
 
-/// The account's cloud environment, as far as the account has said.
+/// The account's cloud environments, as far as the account has said.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum CloudState {
     /// Signed out, not asked yet, or not set up on this service.
@@ -232,9 +232,10 @@ pub enum CloudState {
     Hidden,
     /// No access yet: where the request stands.
     Ask(crate::cloud::CloudAccess),
-    /// Access: the environment once made, and this month's hours.
+    /// Access: the environments made so far, in the order they were made,
+    /// and this month's hours, which they share.
     Ready {
-        machine: Option<crate::cloud::CloudMachine>,
+        machines: Vec<crate::cloud::CloudMachine>,
         usage: Option<crate::cloud::CloudUsage>,
     },
 }
@@ -264,6 +265,38 @@ pub fn usage_line(u: &crate::cloud::CloudUsage) -> String {
         "computers-cloud-hours-left",
         left = hours(u.left_ms),
         allowance = hours(u.allowance_ms)
+    )
+    .to_string()
+}
+
+/// How many cloud environments the plan gives: one from a service from
+/// before the count.
+fn max_machines(usage: Option<&crate::cloud::CloudUsage>) -> usize {
+    usage.and_then(|u| u.max_machines).unwrap_or(1) as usize
+}
+
+/// Whether the account may make another cloud environment: it has fewer
+/// than its plan gives.
+pub fn can_make(
+    machines: &[crate::cloud::CloudMachine],
+    usage: Option<&crate::cloud::CloudUsage>,
+) -> bool {
+    machines.len() < max_machines(usage)
+}
+
+/// Over New cloud environment: what one is, then how many of the plan's
+/// count are made.
+pub fn make_line(
+    machines: &[crate::cloud::CloudMachine],
+    usage: Option<&crate::cloud::CloudUsage>,
+) -> String {
+    if machines.is_empty() {
+        return t!("computers-cloud-intro").to_string();
+    }
+    t!(
+        "computers-cloud-made-of",
+        made = machines.len(),
+        max = max_machines(usage)
     )
     .to_string()
 }
@@ -304,7 +337,7 @@ pub fn machine_line(
     }
     let at_cap = |ms: u64| t!("computers-cloud-stopped-at-cap", time = hours(ms)).to_string();
     match m.stopped.as_deref() {
-        None if m.snapshot => t!("computers-cloud-asleep").to_string(),
+        None if m.snapshot || m.disk_gone => t!("computers-cloud-asleep").to_string(),
         None => t!("computers-cloud-starting").to_string(),
         // The environment's own run limit; the plan's from a service that
         // does not say it.
@@ -330,6 +363,21 @@ pub fn machine_line(
             }
             None => t!("computers-cloud-stopped-by-arakun").to_string(),
         },
+    }
+}
+
+/// Under a sleeping environment's state: how long its disk is kept, or that
+/// it was removed. Cloudflare keeps a sleeping disk 30 days from the last
+/// sleep or wake, so the owner learns it before the notice comes.
+pub fn disk_line(m: &crate::cloud::CloudMachine) -> Option<String> {
+    if m.running {
+        None
+    } else if m.snapshot {
+        Some(t!("computers-cloud-disk-kept").to_string())
+    } else if m.disk_gone {
+        Some(t!("computers-cloud-disk-gone").to_string())
+    } else {
+        None
     }
 }
 
@@ -395,7 +443,7 @@ pub struct ServersState {
     pub servers: Vec<ServerRow>,
     /// The servers of the account this app is signed in to.
     pub yours: YourServers,
-    /// The account's cloud environment, or the request for one.
+    /// The account's cloud environments, or the request for access.
     pub cloud: CloudRow,
     /// A pairing is under way.
     pub pairing: bool,
@@ -635,8 +683,8 @@ pub struct ServersView {
     confirm_remove: Option<String>,
     /// What the account would use a cloud environment for, in its request.
     cloud_reason: Entity<TextInput>,
-    /// Remove was pressed once on the cloud environment.
-    confirm_cloud_remove: bool,
+    /// Remove was pressed once on the cloud environment with this label.
+    confirm_cloud_remove: Option<String>,
     /// The ⋯ menu is open on this server.
     menu: Option<String>,
     /// The pairing by link copies the MCP sign-ins.
@@ -681,7 +729,7 @@ impl ServersView {
             draft_for: None,
             confirm_remove: None,
             cloud_reason,
-            confirm_cloud_remove: false,
+            confirm_cloud_remove: None,
             menu: None,
             pair_sign_ins: false,
             focus: cx.focus_handle(),
@@ -1111,8 +1159,8 @@ impl ServersView {
         }
     }
 
-    /// Under the servers: the account's cloud environment and its hours, or
-    /// the request for access to one.
+    /// Under the servers: the account's cloud environments and their hours,
+    /// or the request for access to them.
     fn render_cloud(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let row = &self.state.cloud;
         let busy = row.busy;
@@ -1205,156 +1253,51 @@ impl ServersView {
                 }
                 body
             }
-            CloudState::Ready {
-                machine: None,
-                usage,
-            } => {
-                let mut body = vec![
-                    text(
-                        t!("computers-cloud-intro").to_string(),
-                        theme::text_subtle(),
-                    )
-                    .into_any_element(),
-                    buttons()
-                        .child(
-                            ui::button(
-                                "computers-cloud-make",
-                                if busy {
-                                    t!("computers-cloud-making")
-                                } else {
-                                    t!("computers-cloud-new")
-                                },
-                                ButtonKind::Outline,
-                                !busy,
-                            )
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ServersEvent::CloudMake))),
-                        )
-                        .into_any_element(),
-                ];
-                body.extend(
-                    usage
-                        .as_ref()
-                        .map(|u| text(usage_line(u), theme::text_faint()).into_any_element()),
-                );
-                body
-            }
-            CloudState::Ready {
-                machine: Some(m),
-                usage,
-            } => {
-                let label = m.label.clone();
-                let act = |id: &'static str, name: SharedString, act: crate::cloud::CloudAct| {
-                    let label = label.clone();
-                    ui::button(id, name, ButtonKind::Outline, !busy).on_click(cx.listener(
-                        move |_, _, _, cx| {
-                            cx.emit(ServersEvent::Cloud {
-                                label: label.clone(),
-                                act,
-                            })
-                        },
-                    ))
-                };
-                let remove = if self.confirm_cloud_remove {
-                    let label = label.clone();
-                    div()
-                        .flex()
-                        .gap(ui::sp(6.))
-                        .child(
-                            ui::button(
-                                "computers-cloud-keep",
-                                t!("computers-keep"),
-                                ButtonKind::Ghost,
-                                true,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.confirm_cloud_remove = false;
-                                cx.notify();
-                            })),
-                        )
-                        .child(
-                            ui::button(
-                                "computers-cloud-remove-yes",
-                                t!("computers-remove"),
-                                ButtonKind::Danger,
-                                !busy,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    this.confirm_cloud_remove = false;
-                                    cx.emit(ServersEvent::Cloud {
-                                        label: label.clone(),
-                                        act: crate::cloud::CloudAct::Remove,
-                                    });
-                                },
-                            )),
-                        )
-                        .into_any_element()
-                } else {
-                    ui::button(
-                        "computers-cloud-remove",
-                        t!("computers-remove"),
-                        ButtonKind::Ghost,
-                        !busy,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.confirm_cloud_remove = true;
-                        cx.notify();
-                    }))
-                    .into_any_element()
-                };
-                let mut body = vec![
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(ui::sp(8.))
-                        .child(
-                            div()
-                                .truncate()
-                                .ty(Type::Body)
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme::content())
-                                .child(crate::redact::text(&m.name).into_owned()),
-                        )
-                        .into_any_element(),
-                    text(machine_line(m, usage.as_ref()), theme::text_subtle()).into_any_element(),
-                ];
-                if self.confirm_cloud_remove {
+            CloudState::Ready { machines, usage } => {
+                let mut body: Vec<AnyElement> = machines
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| self.cloud_card(m, usage.as_ref(), i > 0, cx))
+                    .collect();
+                if can_make(machines, usage.as_ref()) {
+                    let line = make_line(machines, usage.as_ref());
                     body.push(
-                        text(
-                            t!("computers-cloud-remove-note").to_string(),
-                            theme::text_subtle(),
-                        )
-                        .into_any_element(),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(ui::sp(8.))
+                            .when(!machines.is_empty(), |d| {
+                                d.pt(ui::sp(12.))
+                                    .border_t_1()
+                                    .border_color(theme::border_subtle())
+                            })
+                            .child(text(line, theme::text_subtle()))
+                            .child(
+                                buttons().child(
+                                    ui::button(
+                                        "computers-cloud-make",
+                                        if busy {
+                                            t!("computers-cloud-making")
+                                        } else {
+                                            t!("computers-cloud-new")
+                                        },
+                                        ButtonKind::Outline,
+                                        !busy,
+                                    )
+                                    .on_click(
+                                        cx.listener(|_, _, _, cx| cx.emit(ServersEvent::CloudMake)),
+                                    ),
+                                ),
+                            )
+                            .into_any_element(),
                     );
                 }
-                body.push(
-                    buttons()
-                        .when(m.running, |d| {
-                            d.child(act(
-                                "computers-cloud-sleep",
-                                t!("computers-cloud-stop"),
-                                crate::cloud::CloudAct::Sleep,
-                            ))
-                        })
-                        .when(can_wake(m), |d| {
-                            d.child(act(
-                                "computers-cloud-wake",
-                                t!("computers-cloud-wake"),
-                                crate::cloud::CloudAct::Wake,
-                            ))
-                        })
-                        .child(remove)
-                        .into_any_element(),
-                );
+                // The hours are the account's, shared by every environment.
                 body.extend(
                     usage
                         .as_ref()
                         .map(|u| text(usage_line(u), theme::text_faint()).into_any_element()),
                 );
-                // A service from before run limits offers no choice.
-                if let Some(current) = m.run_limit_minutes {
-                    body.push(Self::run_limit_choice(m, current, usage.as_ref(), cx));
-                }
                 body
             }
         };
@@ -1383,6 +1326,134 @@ impl ServersView {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// One cloud environment in the Cloud section: its name, why it stopped,
+    /// its buttons and its run limit. Each card has an id of its own, so the
+    /// buttons of several environments do not share one.
+    fn cloud_card(
+        &self,
+        m: &crate::cloud::CloudMachine,
+        usage: Option<&crate::cloud::CloudUsage>,
+        rule: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let busy = self.state.cloud.busy;
+        let text = |t: String, color| ui::text(Type::Caption, color, t);
+        let label = m.label.clone();
+        let confirming = self.confirm_cloud_remove.as_deref() == Some(m.label.as_str());
+        let act = |id: &'static str, name: SharedString, act: crate::cloud::CloudAct| {
+            let label = label.clone();
+            ui::button(id, name, ButtonKind::Outline, !busy).on_click(cx.listener(
+                move |_, _, _, cx| {
+                    cx.emit(ServersEvent::Cloud {
+                        label: label.clone(),
+                        act,
+                    })
+                },
+            ))
+        };
+        let remove = if confirming {
+            let label = label.clone();
+            div()
+                .flex()
+                .gap(ui::sp(6.))
+                .child(
+                    ui::button(
+                        "computers-cloud-keep",
+                        t!("computers-keep"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.confirm_cloud_remove = None;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    ui::button(
+                        "computers-cloud-remove-yes",
+                        t!("computers-remove"),
+                        ButtonKind::Danger,
+                        !busy,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.confirm_cloud_remove = None;
+                        cx.emit(ServersEvent::Cloud {
+                            label: label.clone(),
+                            act: crate::cloud::CloudAct::Remove,
+                        });
+                    })),
+                )
+                .into_any_element()
+        } else {
+            let label = label.clone();
+            ui::button(
+                "computers-cloud-remove",
+                t!("computers-remove"),
+                ButtonKind::Ghost,
+                !busy,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.confirm_cloud_remove = Some(label.clone());
+                cx.notify();
+            }))
+            .into_any_element()
+        };
+        div()
+            .id(SharedString::from(format!("computers-cloud-{}", m.label)))
+            .flex()
+            .flex_col()
+            .gap(ui::sp(8.))
+            .when(rule, |d| {
+                d.pt(ui::sp(12.))
+                    .border_t_1()
+                    .border_color(theme::border_subtle())
+            })
+            .child(
+                div()
+                    .truncate()
+                    .ty(Type::Body)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::content())
+                    .child(crate::redact::text(&m.name).into_owned()),
+            )
+            .child(text(machine_line(m, usage), theme::text_subtle()))
+            .when_some(disk_line(m), |d, line| {
+                d.child(text(line, theme::text_subtle()))
+            })
+            .when(confirming, |d| {
+                d.child(text(
+                    t!("computers-cloud-remove-note").to_string(),
+                    theme::text_subtle(),
+                ))
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(ui::sp(6.))
+                    .when(m.running, |d| {
+                        d.child(act(
+                            "computers-cloud-sleep",
+                            t!("computers-cloud-stop"),
+                            crate::cloud::CloudAct::Sleep,
+                        ))
+                    })
+                    .when(can_wake(m), |d| {
+                        d.child(act(
+                            "computers-cloud-wake",
+                            t!("computers-cloud-wake"),
+                            crate::cloud::CloudAct::Wake,
+                        ))
+                    })
+                    .child(remove),
+            )
+            // A service from before run limits offers no choice.
+            .when_some(m.run_limit_minutes, |d, current| {
+                d.child(Self::run_limit_choice(m, current, usage, cx))
+            })
+            .into_any_element()
     }
 
     // ---- the detail ------------------------------------------------------------
@@ -2910,10 +2981,37 @@ mod tests {
             name: "Cloud".into(),
             running,
             snapshot,
+            disk_gone: false,
             stopped: stopped.map(str::to_string),
             run_limit_minutes: None,
             run_limit_default: false,
         }
+    }
+
+    #[test]
+    fn a_sleeping_cloud_environment_says_how_long_its_disk_is_kept() {
+        let kept =
+            "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.";
+        assert_eq!(disk_line(&cloud(false, true, None)).as_deref(), Some(kept));
+        // Stopped at a limit, it keeps its disk the same way.
+        assert_eq!(
+            disk_line(&cloud(false, true, Some("allowance_used"))).as_deref(),
+            Some(kept)
+        );
+        assert_eq!(disk_line(&cloud(true, true, None)), None);
+        assert_eq!(disk_line(&cloud(false, false, None)), None);
+
+        let gone = CloudMachine {
+            disk_gone: true,
+            ..cloud(false, false, None)
+        };
+        assert_eq!(
+            disk_line(&gone).as_deref(),
+            Some("It slept for 30 days, so its disk was removed. The next wake starts clean.")
+        );
+        // It sleeps; it is not making its first start.
+        assert!(machine_line(&gone, None).starts_with("Asleep"));
+        assert!(can_wake(&gone));
     }
 
     fn limited(minutes: Option<u32>, plan: bool) -> CloudMachine {
@@ -2971,9 +3069,43 @@ mod tests {
             allowance_ms: 20 * 3_600_000,
             left_ms: 14 * 3_600_000 + 1_800_000,
             task_cap_ms: 2 * 3_600_000,
+            max_machines: None,
             stopped: None,
             message: message.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn another_cloud_environment_is_offered_while_the_plan_has_room() {
+        let named = |label: &str, name: &str| CloudMachine {
+            label: label.into(),
+            name: name.into(),
+            ..cloud(false, true, None)
+        };
+        let three = CloudUsage {
+            max_machines: Some(3),
+            ..usage(None)
+        };
+        let two = vec![
+            named("aaaaaaaaaaaaaaaa", "Cloud"),
+            named("bbbbbbbbbbbbbbbb", "Cloud 2"),
+        ];
+        assert!(can_make(&[], None));
+        assert!(can_make(&two, Some(&three)));
+        let mut full = two.clone();
+        full.push(named("cccccccccccccccc", "Cloud 3"));
+        assert!(!can_make(&full, Some(&three)));
+        // A service from before the count gave one.
+        assert!(!can_make(&two[..1], Some(&usage(None))));
+        assert!(!can_make(&two[..1], None));
+        assert_eq!(
+            make_line(&[], Some(&three)),
+            "Runs Arakun in the cloud, so sessions keep working with your computer off."
+        );
+        assert_eq!(
+            make_line(&two, Some(&three)),
+            "2 of 3 made. They share this month's hours."
+        );
     }
 
     #[test]

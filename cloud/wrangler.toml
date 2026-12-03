@@ -69,18 +69,19 @@ ARTIFACTS_ORIGIN = "http://localhost:8789"
 # GITHUB_APP_SLUG = ""
 
 # Once a day, the Worker refreshes the Linear tokens of quiet workspaces
-# (src/linear_keep.ts) and sends the cloud summary; every 15 minutes it checks
-# the cloud alerts (src/alerts.ts). src/index.ts tells them apart by their
-# text. Set again under [env.production]: an environment inherits no
-# triggers.
+# (src/linear_keep.ts), sends the cloud summary and tells owners of sleeping
+# cloud machines before their disks go (src/cloud_disk.ts, which counts on one
+# run a day); every 15 minutes it checks the cloud alerts (src/alerts.ts).
+# src/index.ts tells them apart by their text. Set again under
+# [env.production]: an environment inherits no triggers.
 [triggers]
 crons = ["17 4 * * *", "*/15 * * * *"]
 
 # Sign-in calls GitHub and writes to D1, so each client IP gets a few a minute.
 # Rate limits with the same namespace_id in one account share their counters,
 # so every id here is used once: this Worker has 1003, 1004, 1005, 1007,
-# 1011, 1013, 1015, 1017, 1021, 1023 and 1025, production 1001, 1002, 1006,
-# 1008, 1012, 1014, 1016, 1018, 1022, 1024 and 1026. 1009, 1010, 1019 and 1020
+# 1009, 1011, 1013, 1015, 1017, 1021, 1023 and 1025, production 1001, 1002,
+# 1006, 1008, 1010, 1012, 1014, 1016, 1018, 1022, 1024 and 1026. 1019 and 1020
 # were the admin panel's, which now has none: they are free.
 [[ratelimits]]
 name = "SIGN_IN_LIMIT"
@@ -193,6 +194,17 @@ namespace_id = "1017"
 [[ratelimits]]
 name = "ARTIFACT_SHARE_LIMIT"
 namespace_id = "1025"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Cloud machines each account makes or wakes from its apps
+# (src/cloud_machines.ts). Each is a container's start: 10 a minute is more
+# than a person with three of them asks for, and none for a script.
+[[ratelimits]]
+name = "CLOUD_MACHINE_LIMIT"
+namespace_id = "1009"
 
   [ratelimits.simple]
   limit = 10
@@ -371,6 +383,14 @@ namespace_id = "1018"
 [[env.production.ratelimits]]
 name = "ARTIFACT_SHARE_LIMIT"
 namespace_id = "1026"
+
+  [env.production.ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[env.production.ratelimits]]
+name = "CLOUD_MACHINE_LIMIT"
+namespace_id = "1010"
 
   [env.production.ratelimits.simple]
   limit = 10

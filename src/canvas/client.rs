@@ -3,7 +3,8 @@
 //! server is busy or failing. `arakun canvas …` runs on it; the Canvas tab can too.
 //!
 //! The session is the one the app keeps for the Arakun account, read from the keyring
-//! the same way (`crate::arakun_teams::canvas_session`). It goes only in the
+//! the same way (`crate::arakun_teams::canvas_session`), through `session` so parallel
+//! runs share one read. It goes only in the
 //! `Authorization` header and never in an error or the output.
 
 use std::fmt;
@@ -29,6 +30,8 @@ pub enum Error {
     SignedOut,
     /// The keyring could not be read.
     Keyring(String),
+    /// The keyring did not answer in time (it is locked, or waiting for a prompt).
+    KeyringLocked(String),
     /// 401: the server refused the session.
     Unauthorized(String),
     /// 403: not on the allowlist, or read-only on this canvas.
@@ -83,6 +86,7 @@ impl fmt::Display for Error {
                 f,
                 "could not read the Arakun session from the keyring ({e}); unlock it and re-run"
             ),
+            Error::KeyringLocked(m) => f.write_str(m),
             Error::Unauthorized(m) => write!(
                 f,
                 "the server refused the Arakun session ({m}); sign in to Arakun again, then re-run"
@@ -483,6 +487,8 @@ impl Op {
 pub struct Client {
     base: String,
     session: String,
+    /// The session came from the keyring (or its shared cache), not from the caller.
+    shared_session: bool,
     agent: ureq::Agent,
     /// One id per run, so the server can tell this run's edits from the app's.
     client: String,
@@ -501,7 +507,9 @@ enum Body<'a> {
 impl Client {
     /// The client for the configured server, signed in with the app's session.
     pub fn from_env() -> Result<Client> {
-        Ok(Client::new(&base_url(), session()?))
+        let mut c = Client::new(&base_url(), session()?);
+        c.shared_session = std::env::var_os(SESSION_FILE_ENV).is_none_or(|p| p.is_empty());
+        Ok(c)
     }
 
     /// Like `from_env`, with its own kind of client id (`app-…` for the Canvas tab), so
@@ -534,6 +542,7 @@ impl Client {
         Client {
             base: base.trim_end_matches('/').to_string(),
             session,
+            shared_session: false,
             agent,
             client: format!("cli-{}", run_id()),
             retries: 4,
@@ -700,6 +709,10 @@ impl Client {
                         500..=599 => idempotent,
                         _ => false,
                     };
+                    if status == 401 && self.shared_session {
+                        // The cached session may be what the server refuses.
+                        super::session::Store::user().forget();
+                    }
                     if !again {
                         return Ok((status, bytes));
                     }
@@ -792,8 +805,8 @@ fn session() -> Result<String> {
             Ok(s)
         };
     }
-    crate::arakun_teams::canvas_session()
-        .map_err(Error::Keyring)?
+    super::session::Store::user()
+        .get(crate::arakun_teams::canvas_session)?
         .ok_or(Error::SignedOut)
 }
 

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The account's cloud machines (cloud_machine.ts): `arakun-server` in a
-// container we run. Only an account with the `cloud` flag may have one, and one
-// each for now. The app and the phone reach a running machine through the
+// container we run. Only an account with the `cloud` flag may have them, as
+// many as its plan's `cloudMachines` (3 on `free`), and they share the plan's
+// awake hours. The app and the phone reach a running machine through the
 // usual /machines/<label> doors; these routes only make, wake, put to sleep and
-// remove it. The phone's Computers screen calls them
-// (phone/src/components/CloudGroup.tsx); the desktop app does not yet.
+// remove one. The phone's Computers screen (phone/src/components/CloudGroup.tsx)
+// and the desktop app's Computers tab (src/shell/servers/cloud.rs) call them.
 //
 //   GET    /cloud/machines                   → [MachineState]
-//   POST   /cloud/machines                   → 201 MachineState, { name? }; makes and starts one
+//   POST   /cloud/machines                   → 201 MachineState, { name? }; makes and starts one.
+//                                              Without a name it gets the first of Cloud,
+//                                              Cloud 2, Cloud 3, … the account does not use.
+//                                              Past the plan's count: 403 { error, max_machines }
 //   POST   /cloud/machines/<label>/wake      → MachineState, after a start if it slept
 //   POST   /cloud/machines/<label>/sleep     → 204, after a snapshot
 //   PUT    /cloud/machines/<label>/run-limit → MachineState, { minutes }: how long one task
@@ -15,9 +19,14 @@
 //   DELETE /cloud/machines/<label>           → 204; the container, its snapshot and key go
 //   GET    /cloud/usage                      → Usage: this month's awake time and limits
 //
+// Making, waking and a device's wake of a sleeping machine count on one rate
+// limit per account (CLOUD_MACHINE_LIMIT): past it the routes answer 429 and
+// the device's wake does not start it.
+//
 // A MachineState carries `run_limit_minutes` (null for no limit) and
 // `run_limit_default`, true while the owner has not chosen and the plan's
-// `cloudTaskMinutes` applies.
+// `cloudTaskMinutes` applies, and `disk_gone`, true while it sleeps past the
+// 30 days Cloudflare keeps its snapshot (cloud_disk.ts).
 //
 // The owner's model credentials for the agents there (cloud_model.ts). Only
 // which providers are set ever comes back, never a key:
@@ -34,22 +43,19 @@
 // The operator's side is in admin.ts: GET /admin/cloud/machines,
 // POST /admin/cloud/machines/<label>/sleep, PUT and DELETE /admin/cloud/stop
 // for every machine and /admin/users/<account_id>/cloud/stop for one account's,
-// which call the functions at the bottom. Without the CLOUD_MACHINE binding (production, until it has been
-// tried on the test Worker) every route answers 503.
+// which call the functions at the bottom. Without the CLOUD_MACHINE binding
+// every route answers 503.
 
 import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
 import { CLOUD_FLAG, githubRequired, hasGitHub } from "./access_requests";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
-import { RUN_LIMITS, STOP_ALL_KEY, budgetOf, isRunLimit, limitOf, limitText, readStoppedAll, type Limit } from "./cloud_meter";
+import { RUN_LIMITS, STOP_ALL_KEY, TOO_OFTEN_TEXT, budgetOf, countStart, isRunLimit, limitOf, limitText, readStoppedAll, type Limit } from "./cloud_meter";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
 import { error, isObject, jsonBody, now, type Env } from "./util";
 
-/// Cloud machines an account may have: one for now, so the allowance is one
-/// machine's hours.
-export const MAX_CLOUD_MACHINES = 1;
 const MAX_NAME = 100;
 const MAX_BODY = 4096;
 const DEFAULT_NAME = "Cloud";
@@ -82,7 +88,12 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
   if (owner !== s.accountId) return error(404, "no such cloud machine");
   const stub = ns.get(ns.idFromName(label));
   if (action === "wake" && request.method === "POST") {
-    const woke = await stub.wake("owner");
+    const slow = await rateLimited(env, s.accountId);
+    if (slow) return slow;
+    let woke = await stub.wake("owner");
+    // Joined a device's start that the limit refused: this route counted
+    // the owner's own wake already, so it asks once more as the owner.
+    if (woke === "too_often") woke = await stub.wake("owner");
     if (woke !== "running") return refusal(stub, woke);
     return Response.json(await stub.state());
   }
@@ -120,7 +131,8 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
 }
 
 async function list(env: Env, ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>, accountId: number): Promise<Response> {
-  const rows = await env.DB.prepare("SELECT label FROM cloud_machines WHERE account_id = ? ORDER BY created_at, label").bind(accountId).all<{ label: string }>();
+  // In the order they were made; rowid orders two made in the same second.
+  const rows = await env.DB.prepare("SELECT label FROM cloud_machines WHERE account_id = ? ORDER BY created_at, rowid").bind(accountId).all<{ label: string }>();
   const states = await Promise.all(rows.results.map((r) => ns.get(ns.idFromName(r.label)).state()));
   return Response.json(states.filter((s) => s !== null));
 }
@@ -140,22 +152,45 @@ async function create(
   if (given !== undefined && (typeof given !== "string" || given.trim().length === 0 || given.trim().length > MAX_NAME)) {
     return error(400, `name must be 1 to ${MAX_NAME} characters`);
   }
-  const name = typeof given === "string" ? given.trim() : DEFAULT_NAME;
+  const limits = await planFor(env.CONFIG, plan);
+  // The count of cloud machines first, so a full account hears that limit and
+  // a refused make takes nothing from the rate limit. The insert below checks
+  // it again, at once with the write.
+  if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
   if (!(await hasGitHub(env, accountId))) return githubRequired();
   // The machine registers like any computer of the account once it runs, so
-  // it needs room under the plan's limit.
-  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE account_id = ?").bind(accountId).first<number>("n");
-  if ((count ?? 0) >= (await planFor(env.CONFIG, plan)).machines) return error(409, "the account has as many machines as its plan allows");
+  // it needs room under the plan's limit, and so do the account's other cloud
+  // machines that have not registered yet.
+  const count = await env.DB.prepare(MACHINES_TAKEN).bind(accountId).first<number>("n");
+  if ((count ?? 0) >= limits.machines) return error(409, MACHINES_FULL);
+  // Counted only once nothing else refuses it.
+  const slow = await rateLimited(env, accountId);
+  if (slow) return slow;
   const key = await newMachineKey();
-  // The count and the insert in one statement, so two requests at once
-  // cannot both get under the limit.
-  const made = await env.DB.prepare(
-    `INSERT INTO cloud_machines (label, account_id, name, created_at)
-     SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM cloud_machines WHERE account_id = ?2) < ?5`,
-  )
-    .bind(key.label, accountId, name, now(), MAX_CLOUD_MACHINES)
-    .run();
-  if (made.meta.changes === 0) return error(409, `an account has at most ${MAX_CLOUD_MACHINES} cloud machine`);
+  // The counts and the insert in one statement, so two requests at once
+  // cannot both get under a limit. A default name is checked in it too, so
+  // two made at once do not both become Cloud 2: the one that loses tries the
+  // next free name.
+  let name = "";
+  for (let tries = 0; ; tries++) {
+    const own = typeof given === "string";
+    name = own ? given.trim() : await defaultName(env, accountId);
+    const made = await env.DB.prepare(
+      `INSERT INTO cloud_machines (label, account_id, name, created_at)
+       SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM cloud_machines WHERE account_id = ?2) < ?5
+         AND (${MACHINES_TAKEN.replaceAll("?1", "?2")}) < ?7
+         AND (?6 OR NOT EXISTS (SELECT 1 FROM cloud_machines WHERE account_id = ?2 AND name = ?3))`,
+    )
+      .bind(key.label, accountId, name, now(), limits.cloudMachines, own ? 1 : 0, limits.machines)
+      .run();
+    if (made.meta.changes > 0) break;
+    if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
+    if (((await env.DB.prepare(MACHINES_TAKEN).bind(accountId).first<number>("n")) ?? 0) >= limits.machines) return error(409, MACHINES_FULL);
+    if (own) return error(503, "Could not make the cloud environment. Try again.");
+    // Each lost name is a machine another make got, so the count stops this
+    // within the plan's count of tries; the 503 is only a backstop.
+    if (tries >= limits.cloudMachines) return error(503, "Could not make the cloud environment. Try again.");
+  }
   const stub = ns.get(ns.idFromName(key.label));
   await stub.create({ label: key.label, githubId: accountId, name, base: accountBase(env, url), identity: key.identity, identityPublic: key.identityPublic });
   // The first start pulls the image, which takes a while: the answer does not
@@ -169,6 +204,42 @@ async function create(
     ),
   );
   return Response.json(await stub.state(), { status: 201 });
+}
+
+/// The account's registered machines and its cloud machines that have not
+/// registered yet, which will. `?1` is the account.
+const MACHINES_TAKEN = `SELECT (SELECT COUNT(*) FROM machines WHERE account_id = ?1)
+  + (SELECT COUNT(*) FROM cloud_machines c WHERE c.account_id = ?1 AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.label = c.label)) AS n`;
+const MACHINES_FULL = "the account has as many machines as its plan allows";
+
+/// How many cloud machines the account has.
+async function cloudCount(env: Env, accountId: number): Promise<number> {
+  return (await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_machines WHERE account_id = ?").bind(accountId).first<number>("n")) ?? 0;
+}
+
+/// The 403 for one cloud machine past the plan's count, with the count.
+function tooMany(max: number): Response {
+  const them = max === 1 ? "1 cloud environment" : `${max} cloud environments`;
+  return Response.json({ error: `This account has ${them}, the most it may have. Remove one to make another.`, max_machines: max }, { status: 403 });
+}
+
+/// The first of Cloud, Cloud 2, Cloud 3, … that none of the account's
+/// machines is called, so the apps can tell them apart by name.
+async function defaultName(env: Env, accountId: number): Promise<string> {
+  const rows = await env.DB.prepare("SELECT name FROM cloud_machines WHERE account_id = ?").bind(accountId).all<{ name: string }>();
+  const taken = new Set(rows.results.map((r) => r.name));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? DEFAULT_NAME : `${DEFAULT_NAME} ${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+/// The 429 when the account makes or wakes machines too often, or null
+/// (cloud_meter.ts `countStart`). The apps show the `error` as it is.
+export async function rateLimited(env: Env, accountId: number): Promise<Response | null> {
+  const counted = await countStart(env, accountId);
+  if (counted === "error") return error(503, "Could not check how often this account starts cloud environments. Try again.");
+  return counted ? null : error(429, TOO_OFTEN_TEXT);
 }
 
 /// The account host the machine's server signs in to and dials.
@@ -186,6 +257,8 @@ async function refusal(stub: DurableObjectStub<import("./cloud_machine").CloudMa
       return error(404, "no such cloud machine");
     case "no_container":
       return error(503, "cloud machines are not set up here");
+    case "too_often":
+      return error(429, TOO_OFTEN_TEXT);
     default:
       return Response.json({ error: await stub.limitText(why), limit: why }, { status: 403 });
   }
@@ -202,6 +275,8 @@ export interface Usage {
   allowance_ms: number;
   left_ms: number;
   task_cap_ms: number;
+  /// How many cloud machines the plan gives the account.
+  max_machines: number;
   stopped: Exclude<Limit, "task_cap"> | null;
   /// The sentence to show for `stopped`, or null.
   message: string | null;
@@ -209,7 +284,8 @@ export interface Usage {
 
 async function usage(env: Env, accountId: number): Promise<Response> {
   const owner = await allowedOwner(env, accountId);
-  const b = await budgetOf(env, accountId, owner?.plan ?? "free", Date.now());
+  const plan = owner?.plan ?? "free";
+  const [b, limits] = await Promise.all([budgetOf(env, accountId, plan, Date.now()), planFor(env.CONFIG, plan)]);
   const limit = limitOf(b, 0);
   const stopped = limit === "task_cap" ? null : limit;
   // Never null here: the plan's cap, without a machine's choice.
@@ -220,6 +296,7 @@ async function usage(env: Env, accountId: number): Promise<Response> {
     allowance_ms: b.allowanceMs,
     left_ms: Math.max(0, b.allowanceMs - b.usedMs),
     task_cap_ms: taskCapMs,
+    max_machines: limits.cloudMachines,
     stopped,
     message: stopped ? limitText(stopped, b) : null,
   } satisfies Usage);
@@ -271,11 +348,20 @@ export async function wakeForWork(env: Env, label: string): Promise<string | nul
   }
   if (woke === "running") return null;
   console.error(`cloud machine ${label} did not wake: ${woke}`);
+  return workRefusal(woke) ?? stub.limitText(woke as Limit);
+}
+
+/// What Linear's delegator reads for a refusal that is not a limit of the
+/// account, or null for one that is (its sentence comes from the machine).
+export function workRefusal(woke: Refused): string | null {
   if (woke === "no_machine" || woke === "not_allowed" || woke === "no_github" || woke === "no_container") return COULD_NOT_START;
-  return stub.limitText(woke);
+  // Nobody can retry from Linear, so the sentence says what to do there.
+  if (woke === "too_often") return LINEAR_TOO_OFTEN;
+  return null;
 }
 
 const COULD_NOT_START = "The cloud environment could not start.";
+const LINEAR_TOO_OFTEN = "The cloud environment was started too often this minute, so it did not start for this issue. Delegate the issue again in a minute.";
 
 /// GET /admin/cloud/machines: every cloud machine, with its owner, its
 /// state, why it is stopped, the server it runs, why its last update failed,

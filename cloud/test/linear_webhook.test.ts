@@ -1622,7 +1622,7 @@ describe("a cloud machine that takes Linear's work", () => {
     await runInDurableObject(env.CLOUD_MACHINE!.getByName(label), (_o, state) => state.storage.put("task_capped", Date.now()));
     expect((await send(signedWebhook(created({ creatorId: LU, issueId: ISSUE, agentSessionId: SESSION })))).status).toBe(200);
     const said = await afterWake(2);
-    expect(said[1]!.body).toMatch(/^The cloud environment stopped after .*, the most one task may run\. Wake it to go on\. The session starts on Cloud/);
+    expect(said[1]!.body).toMatch(/^Cloud stopped after .*, the most one task may run\. Wake it to go on\. The session starts on Cloud/);
   });
 
   it("is woken for a reply, but not for a stop", async () => {

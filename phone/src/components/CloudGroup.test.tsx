@@ -131,6 +131,51 @@ describe("CloudGroup", () => {
     expect(sent).toEqual([{ url: "/cloud/machines", method: "POST", body: {} }]);
   });
 
+  it("lists every environment by name, and makes another while the plan has room", async () => {
+    machines = [cloud({ name: "Builder" }), cloud({ label: "bbbbbbbbbbbbbbbb", name: "Cloud 2", running: true })];
+    usage = { ...usage, max_machines: 3 };
+    mount(true);
+    await screen.findByText("Cloud 2");
+    expect(screen.getByText("Builder")).toBeTruthy();
+    expect(screen.getByText("2 of 3 made. They share this month's hours.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Make another"));
+    await waitFor(() => expect(sent).toEqual([{ url: "/cloud/machines", method: "POST", body: {} }]));
+    // Each environment has its own buttons, named for it.
+    expect(screen.getByLabelText("Remove Cloud 2")).toBeTruthy();
+    expect(screen.getByLabelText("Remove Builder")).toBeTruthy();
+  });
+
+  it("offers no new environment once the account has the plan's count", async () => {
+    machines = [cloud(), cloud({ label: "bbbbbbbbbbbbbbbb", name: "Cloud 2" }), cloud({ label: "cccccccccccccccc", name: "Cloud 3" })];
+    usage = { ...usage, max_machines: 3 };
+    mount(true);
+    await screen.findByText("Cloud 3");
+    expect(screen.queryByText("Make another")).toBeNull();
+    expect(screen.queryByText("Make one")).toBeNull();
+  });
+
+  it("shows the service's reason when it refuses another", async () => {
+    machines = [cloud()];
+    usage = { ...usage, max_machines: 2 };
+    answer = Response.json({ error: "This account has 2 cloud environments, the most it may have. Remove one to make another.", max_machines: 2 }, { status: 403 });
+    mount(true);
+    fireEvent.click(await screen.findByText("Make another"));
+    await screen.findByText(/the most it may have/);
+  });
+
+  it("asks for the list again after a refusal, so one made elsewhere shows", async () => {
+    machines = [cloud()];
+    usage = { ...usage, max_machines: 2 };
+    answer = Response.json({ error: "This account has 2 cloud environments, the most it may have. Remove one to make another.", max_machines: 2 }, { status: 403 });
+    mount(true);
+    fireEvent.click(await screen.findByText("Make another"));
+    machines = [cloud(), cloud({ label: "bbbbbbbbbbbbbbbb", name: "Cloud 2" })];
+    await screen.findByText("Cloud 2");
+    expect(screen.queryByText("Make another")).toBeNull();
+    // The reason stays after the row that offered it goes.
+    expect(screen.getByText(/the most it may have/)).toBeTruthy();
+  });
+
   it("wakes an environment stopped at the task cap, and says why it stopped", async () => {
     machines = [cloud({ stopped: "task_cap" })];
     mount(true);

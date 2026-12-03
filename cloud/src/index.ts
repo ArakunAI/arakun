@@ -8,12 +8,15 @@
 // workers.dev, the tests), every other host is the account host.
 //
 // The cron triggers of wrangler.toml run `scheduled`: once a day, it keeps
-// the Linear installs of quiet workspaces working and sends the cloud summary
-// (alerts.ts); every five minutes (in production), it sends the account's
-// Workers metrics to PostHog; every 15 minutes, it checks the cloud alerts.
+// the Linear installs of quiet workspaces working, sends the cloud summary
+// (alerts.ts) and tells the owners of sleeping cloud machines before
+// Cloudflare removes their disks; every five minutes (in production), it sends
+// the account's Workers metrics to PostHog; every 15 minutes, it checks the
+// cloud alerts.
 
 import { checkCloud, dailyCloud } from "./alerts";
 import { sendWorkerMetrics } from "./cf_metrics";
+import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { teamsFetch } from "./teams-router";
@@ -46,6 +49,7 @@ export default {
     } else if (controller.cron === DAILY) {
       ctx.waitUntil(keepWorkspaces(env));
       ctx.waitUntil(dailyCloud(env, controller.scheduledTime));
+      ctx.waitUntil(checkDisks(env));
     } else {
       ctx.waitUntil(checkCloud(env, controller.scheduledTime));
     }
