@@ -1,0 +1,23 @@
+docs/adr/0006-a-cloud-machine-reaches-the-web-only.md
+  s_b010aac8e7034c::t_635739e4c33997 1-21
+docs/adr/0005-a-cloud-machines-image-does-not-follow-releases.md
+  s_b010aac8e7034c::t_2af54dbeaa0862 1-19
+GLOSSARY.md
+  s_b010aac8e7034c::t_62ce086ad38ccf 38-48,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc52091c34a8d9b7995d0c943e0a9ea378908922",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
