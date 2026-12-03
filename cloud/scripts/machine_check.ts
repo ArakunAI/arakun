@@ -171,6 +171,10 @@ export interface Link {
   /// Runs `command` in a terminal in `place` and returns what it printed once
   /// `until` holds for it.
   run(place: string, command: string, until: (output: string) => boolean): Promise<string>;
+  /// Opens the login shell in `place` with no command, as the app does, types
+  /// `input` once it has printed something (its prompt), and returns what it
+  /// printed once `until` holds for it.
+  type(place: string, input: string, until: (output: string) => boolean): Promise<string>;
   /// The text of `path` in `place`.
   readFile(place: string, path: string): Promise<string>;
   close(): void;
@@ -288,6 +292,33 @@ export async function openLink(base: string, label: string, session: string, WS:
     }
   };
 
+  /// A terminal in `place`, running `command` or else the login shell, with
+  /// `input` typed at its first output; what it printed once `until` holds.
+  const term = async (place: string, command: string | null, input: string | null, until: (output: string) => boolean): Promise<string> => {
+    const id = `check-${hex(crypto.getRandomValues(new Uint8Array(4)))}`;
+    await send({ type: "term_open", term: id, place, ...(command === null ? {} : { run: command }), cols: 120, rows: 40 });
+    let out = "";
+    let typed = input === null;
+    try {
+      return await answer((m) => {
+        if (m["type"] === "error" && m["about"] === "term_open") throw new Error(`the terminal did not open: ${String(m["message"])}`);
+        if (m["term"] !== id) return undefined;
+        if (m["type"] === "term_exit") throw new Error(`the terminal ended (${String(m["code"])}) after: ${JSON.stringify(out)}`);
+        if (m["type"] !== "term_output" || typeof m["data"] !== "string") return undefined;
+        const data = atob(m["data"]);
+        out += data;
+        void send({ type: "term_seen", term: id, at: Number(m["at"] ?? 0) + data.length });
+        if (!typed) {
+          typed = true;
+          void send({ type: "term_input", term: id, data: btoa(input ?? "") });
+        }
+        return until(out) ? out : undefined;
+      });
+    } finally {
+      await send({ type: "term_close", term: id });
+    }
+  };
+
   return {
     async addPlace(path) {
       await send({ type: "add_place", path });
@@ -297,22 +328,10 @@ export async function openLink(base: string, label: string, session: string, WS:
       });
     },
     async run(place, command, until) {
-      const term = `check-${hex(crypto.getRandomValues(new Uint8Array(4)))}`;
-      await send({ type: "term_open", term, place, run: command, cols: 120, rows: 40 });
-      let out = "";
-      try {
-        return await answer((m) => {
-          if (m["type"] === "error" && m["about"] === "term_open") throw new Error(`the terminal did not open: ${String(m["message"])}`);
-          if (m["term"] !== term) return undefined;
-          if (m["type"] === "term_exit") throw new Error(`the terminal ended (${String(m["code"])}) after: ${JSON.stringify(out)}`);
-          if (m["type"] !== "term_output" || typeof m["data"] !== "string") return undefined;
-          out += atob(m["data"]);
-          void send({ type: "term_seen", term, at: Number(m["at"] ?? 0) + atob(m["data"]).length });
-          return until(out) ? out : undefined;
-        });
-      } finally {
-        await send({ type: "term_close", term });
-      }
+      return term(place, command, null, until);
+    },
+    async type(place, input, until) {
+      return term(place, null, input, until);
     },
     async readFile(place, path) {
       await send({ type: "read_file", place, path });
@@ -448,8 +467,9 @@ function pause(ms: number): Promise<void> {
 export type Result = { ok: true; kept?: { label: string; nonce: string } } | { ok: false; step: string; error: string };
 
 /// What the server prints for the check: its version and machine/update's
-/// status. The end mark is printed in two halves, so the terminal's echo of
-/// the command never passes for it.
+/// status. On the first wake after a release the version is the one before:
+/// the update stages the new one for the next start. The end mark is printed
+/// in two halves, so the terminal's echo of the command never passes for it.
 const VERSIONS =
   `printf 'server %s\\n' "$(arakun-server --version)"; printf 'update %s\\n' "$(cat /var/opt/arakun/update.json 2>/dev/null || echo none)"; printf '%s-%s\\n' end versions`;
 
@@ -600,6 +620,15 @@ export async function check(deps: Deps): Promise<Result> {
         // command line itself never passes for it.
         const wrote = `wrote ${nonce}`;
         await link.run(place, `printf '%s\\n' ${nonce} > ${FILE} && printf 'wrote %s\\n' "$(cat ${FILE})"`, (out) => out.includes(wrote));
+      }),
+    );
+    // The terminal the app opens: the login shell with no command, typed
+    // into. One that ran a command can still stall here (a blank tab).
+    await step("type in a terminal", () =>
+      linked(l, async (link) => {
+        // In two halves, as above, so the echo of the line never passes for it.
+        const typed = `typed-${nonce}`;
+        await link.type(PLACE, `printf '%s-%s\\n' typed ${nonce}\n`, (out) => out.includes(typed));
       }),
     );
     await step("sleep", async () => {

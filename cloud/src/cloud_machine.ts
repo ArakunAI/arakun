@@ -96,11 +96,13 @@ export const SIGNIN_VAR = "ARAKUN_CLOUD_SIGNIN_KEY";
 export const STUCK_MS = 20 * 60 * 1000;
 /// Less CPU than this between two checks is a tool that does nothing.
 export const IDLE_CPU_SECONDS = 2;
-/// How long the update at start (machine/update) may take before the
-/// machine starts what its disk has. Most starts update nothing and take no
-/// time; a new release takes a download of the server and the adapters.
+/// How long the update at start (machine/update) may hold the server back
+/// before the machine starts what its disk has. It waits only on a disk with
+/// nothing to run, such as the first start: any other starts at once and
+/// updates beside the server, for the next start.
 export const UPDATE_SECONDS = 120;
-/// Where machine/update says what the disk runs and why an update failed.
+/// Where machine/update says what the disk runs, what it staged for the next
+/// start, and why an update failed.
 export const UPDATE_STATUS = "/var/opt/arakun/update.json";
 /// How long one `arakun-server status` may take.
 const STATUS_TIMEOUT_MS = 10_000;
@@ -434,8 +436,15 @@ export function updateVars(env: Env): Record<string, string> {
 /// the image, its relay key, and the owner's model credentials when there are
 /// any, and the versions its disk updates to. Makes a new cloud session, which ends the one before. Null when the
 /// owner may not run a machine.
-export async function startEnv(env: Env, m: MachineRecord, withIdentity: boolean, stored: Stored = {}): Promise<Record<string, string> | null> {
-  const owner = await allowedOwner(env, m.githubId);
+/// `known` is the owner the caller just read, so a start asks D1 once.
+export async function startEnv(
+  env: Env,
+  m: MachineRecord,
+  withIdentity: boolean,
+  stored: Stored = {},
+  known?: Owner,
+): Promise<Record<string, string> | null> {
+  const owner = known ?? (await allowedOwner(env, m.githubId));
   if (owner === null) return null;
   const made = await newCloudSession(env, m.githubId, m.label, m.name);
   if (!made) return null;
@@ -572,10 +581,15 @@ export class MachineLife {
     const m = await this.record();
     if (!m) return "no_machine";
     // The account's limits before the container, so a refusal says why.
-    const owner = await allowedOwner(this.env, m.githubId);
+    // Read at once, then judged in this order.
+    const [owner, github, capped] = await Promise.all([
+      allowedOwner(this.env, m.githubId),
+      hasGitHub(this.env, m.githubId),
+      this.storage.get<number>("task_capped"),
+    ]);
     if (!owner) return "not_allowed";
-    if (!(await hasGitHub(this.env, m.githubId))) return "no_github";
-    if (origin === "door" && (await this.storage.get<number>("task_capped")) !== undefined) return "task_cap";
+    if (!github) return "no_github";
+    if (origin === "door" && capped !== undefined) return "task_cap";
     // A new task: its clock starts at zero.
     const budget = await this.budget(m, owner.plan, Date.now());
     const limit = limitOf(budget, 0);
@@ -598,7 +612,7 @@ export class MachineLife {
     }
     const stored = await this.stored();
     if (snap && snap.image === image) {
-      const vars = await startEnv(this.env, m, false, stored);
+      const vars = await startEnv(this.env, m, false, stored, owner);
       if (!vars) return "not_allowed";
       if (snap.signin) vars[SIGNIN_VAR] = snap.signin;
       try {
@@ -619,7 +633,7 @@ export class MachineLife {
         if (box.running) await box.destroy("snapshot restore failed");
       }
     }
-    const vars = await startEnv(this.env, m, true, stored);
+    const vars = await startEnv(this.env, m, true, stored, owner);
     if (!vars) return "not_allowed";
     await this.intercept(box, m);
     const t0 = Date.now();

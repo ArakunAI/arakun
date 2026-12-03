@@ -112,6 +112,8 @@ cloud/
   test/                 Vitest inside workerd, with real D1, KV, the real Durable
                         Objects, real P-256 keys and a fake GitHub
   test/relay/           the relay's tests
+  test/machine/         the cloud machine's shell scripts, run in Node on a disk of
+                        their own (workerd cannot run a shell)
   scripts/peers.mjs     one fake computer and two fake devices against a running Worker
   scripts/migrate-account.mjs  moves the hosted Workers and their data to another
                         Cloudflare account
@@ -1329,11 +1331,13 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
 - **Users.** `arakun` runs the server; `agent` runs the agents and the
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
-  the agents' to change. The owner signs Claude Code and Codex in there, so the
-  sign-ins are in `agent`'s home: the server looks there (`ARAKUN_AGENT_HOME`),
-  sees into it through the group `work` (`/home/agent` is 0750), and reads the
-  0600 sign-in files, or writes the agents' files, as `agent` through the same
-  program. The server reads all a terminal prints, so its
+  the agents' to change. sudo opens no PTY of its own for it (`!use_pty` in
+  `machine/sudoers`): the shell runs on the server's, as on any other server. The
+  owner signs Claude Code and Codex in there, so the sign-ins are in `agent`'s
+  home: the server looks there (`ARAKUN_AGENT_HOME`), sees into it through the
+  group `work` (`/home/agent` is 0750), and reads the 0600 sign-in files, or
+  writes the agents' files, as `agent` through the same program. The server reads
+  all a terminal prints, so its
   environment gets no model credentials; `claude` and `codex` there use the plan
   sign-in. It runs as `agent`, though, so it can read the environment of an
   agent's processes, as any agent can: the key stays as safe as what the owner
@@ -1402,27 +1406,35 @@ Claude Code and Codex) live on each machine's own disk and update there.
   release (`CLOUD_SERVER_VERSION`, `v1.2.3`), and the adapters its
   `core/src/agent/launch.rs` pins (`CLOUD_CLAUDE_ACP`, `CLOUD_CODEX_ACP`). Each start
   hands them to the machine.
-- **The update at start.** Before the server starts, `machine/update` (as root) brings
-  each part that differs from what the disk has to the version named: the server from
-  the release on GitHub, its `SHA256SUMS` checked against Arakun's release keys
-  (`machine/release-keys`) and the archive against its checksum, as
-  `tools/install-release.sh` does; the adapters with `npm install --ignore-scripts`,
-  then `npm audit signatures`, so no package's script runs as root and each package
-  matches the registry's signature. A part that is already right costs nothing; a
-  new release takes about 40 seconds on the first wake after it. The three parts
-  update at once, each next to the one in use, which it replaces in one rename once
-  checked. Only the versions go to the update, never the session or a key.
-- **When it fails.** Past `UPDATE_SECONDS` (`src/cloud_machine.ts`, 2 minutes) or
-  when a part fails (a download, the signature, a checksum, a program that does not
-  start), the machine starts what its disk has. A version that failed is tried
-  again after an hour, not at every wake, since each try costs the owner awake time;
-  one cut short by the time limit is tried at the next wake. Without a server on the disk, as on
-  a first start with GitHub down, it does not start, and the next wake tries again.
+- **The update at start.** `machine/update` (as root) brings each part that differs
+  from what the disk has to the version named: the server from the release on GitHub,
+  its `SHA256SUMS` checked against Arakun's release keys (`machine/release-keys`) and
+  the archive against its checksum, as `tools/install-release.sh` does; the adapters
+  with `npm install --ignore-scripts`, then `npm audit signatures`, so no package's
+  script runs as root and each package matches the registry's signature. A part
+  that is already right costs nothing. The three parts update at once, each next to
+  the one in use. Only the versions go to the update, never the session or a key.
+- **Who waits for it.** Nobody, when the disk has a server and the adapters named.
+  The server starts on them at once, and the update runs beside it, at a lower CPU
+  priority, within 10 minutes: what it brings is staged (`next`) and becomes the one
+  in use (`current`, one rename) at the next start, before the server. It does not
+  switch, nor restart the server, while the machine is awake: a restart would end the
+  agent turns that run, and an agent's Node.js still loads files from the adapter's
+  folder. So the first wake after a release runs the release before it, and the wake
+  after that runs the new one. Only a disk with nothing to run (a first start, a disk
+  that is gone) waits for the update, as long as `UPDATE_SECONDS`
+  (`src/cloud_machine.ts`, 2 minutes); a new release takes about 40 seconds there.
+- **When it fails.** Past the time limit or when a part fails (a download, the
+  signature, a checksum, a program that does not start), the machine keeps what its
+  disk has. A version that failed is tried again after an hour, not at every wake;
+  one cut short by the time limit or by a sleep is tried at the next wake. Without a
+  server on the disk, as on a first start with GitHub down, it does not start, and the
+  next wake tries again.
 - **What it runs.** `machine/update` writes `/var/opt/arakun/update.json`: the server
-  release and the adapters on the disk, and why the update failed, or `null`. The
-  machine's object reads it at each check and before each snapshot, and keeps it:
-  `server_version` and `update_error` in `GET /cloud/machines` and in the operator's
-  `GET /admin/cloud/machines`.
+  release and the adapters in use, those staged for the next start (`next`), and why
+  the update failed, or `null`. The machine's object reads it at each check and before
+  each snapshot, and keeps it: `server_version` and `update_error` in
+  `GET /cloud/machines` and in the operator's `GET /admin/cloud/machines`.
 - **The image.** `scripts/deploy.mjs` tags it with a hash of the files in `machine/`
   and asks the registry for that tag. When it is there, the deploy pins its digest and
   builds nothing, so the machines keep their disks; otherwise it builds the image,
@@ -1519,14 +1531,17 @@ at its next check, within 5 minutes.
 `scripts/machine-check.mjs` tries a real cloud machine end to end on a deployed
 Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
 relay (as a device of the account, with the end-to-end handshake) and runs a command
-that writes a file in `/work`, puts it to sleep, wakes it from the snapshot, reads the
+that writes a file in `/work`, opens a plain terminal as the app does and types a line
+in it, puts it to sleep, wakes it from the snapshot, reads the
 file back, and removes the machine. It prints each step with its time and exits with 1
 at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
 included. A run that was killed leaves one, named `Machine check`, that the next run
 removes first once it sleeps; while it is awake the next run fails at its first step,
 since it may be another check's still running. A run keeps a machine awake for about
-a minute; the first wake after a deploy waits longer for the image, and one after a new
-release for the update. It prints the server the machine runs and its update status.
+a minute; the first wake after a deploy waits longer for the image. It prints the
+server the machine runs and its update status: on the first wake after a release
+(`--after-deploy`) the server is the release before, and `next` names the new one
+once the update beside it is done.
 
 Across a deploy, in two runs, it shows that the deploy kept the disks:
 `--before-deploy` stops after the sleep and keeps the machine, and prints the nonce for
