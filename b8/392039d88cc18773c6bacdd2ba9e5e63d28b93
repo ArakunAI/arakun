@@ -1,0 +1,112 @@
+cloud/admin/src/routes/teams.test.tsx
+  s_72eb3004769fef::t_02e6907842b450 76-77
+cloud/admin/src/routes/index.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 2-5,9,12-17,19-25,28-31,33-40,43-52
+  s_72eb3004769fef::t_e3b2a0659be3ae 18,42
+cloud/admin/src/routes/cloud.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 1-13
+cloud/admin/src/routes/artifacts.test.tsx
+  s_72eb3004769fef::t_02e6907842b450 72,74-75
+cloud/admin/src/routes/cloud.test.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 1-223
+cloud/admin/src/routes/index.test.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 10-11,16-26,32-33,35,42-43,45-54,59,62,65-66,68-71,74,76-78,81,83-84
+  s_72eb3004769fef::t_884f969b48015c 15,27-31,55-56,60
+cloud/admin/src/routeTree.gen.ts
+  s_72eb3004769fef::t_b334636f02c8ce 16,46-50,97,112,128,145,160,175,191,232-238,303
+  s_72eb3004769fef::t_197b20fbe9f693 17,51-53,98,113,129,146,161,176,192,239-245,304
+  s_72eb3004769fef::t_84d64c4a72b108 54-55
+  s_72eb3004769fef::t_e3b2a0659be3ae 20,22,66-70,76-80,101,103,116,118,132,134,149,151,164,166,179,181,195,197,260-266,274-280,307,309
+cloud/admin/src/queries.ts
+  s_72eb3004769fef::t_b334636f02c8ce 6,122-123,126-130,144-146,155-156,163-164
+  s_72eb3004769fef::t_c8e336cb53ef25 165
+  s_72eb3004769fef::t_6376708f271b42 303,315,326,337,346
+  s_72eb3004769fef::t_c16f72e129eaaf 349
+  s_72eb3004769fef::t_b2b8c06f34aef5 13-14,27,79-88,172-173,295-302,304-314,316-325,327-336,338-345,347-348
+  s_72eb3004769fef::t_e3b2a0659be3ae 26,30,89-100,131-132,147-154,174-175,350-403
+  s_72eb3004769fef::t_bab2c2344e1cae 404
+  s_72eb3004769fef::t_6afb34b9177870 157-162
+cloud/admin/src/styles/tokens.css
+  s_72eb3004769fef::t_b334636f02c8ce 112
+cloud/admin/src/components/AccessRequests.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 3,25-26
+cloud/admin/src/routes/__root.tsx
+  s_72eb3004769fef::t_b334636f02c8ce 15-16,23,27-30,67,86,110-114,117-120,141
+  s_72eb3004769fef::t_0501f839a19278 40
+  s_72eb3004769fef::t_e3b2a0659be3ae 41-47
+cloud/admin/src/styles/app.css
+  s_72eb3004769fef::t_b334636f02c8ce 865-915
+  s_72eb3004769fef::t_9161523cd2d0a5 916-944
+cloud/admin/src/format.ts
+  s_72eb3004769fef::t_b2b8c06f34aef5 69-77
+  s_72eb3004769fef::t_e3b2a0659be3ae 78-84
+cloud/admin/src/routes/users.$accountId.tsx
+  s_72eb3004769fef::t_b2b8c06f34aef5 12,186-187
+  s_72eb3004769fef::t_2afc6f1360462c 188
+  s_72eb3004769fef::t_e3b2a0659be3ae 11,193-195
+  s_72eb3004769fef::t_eb8bd135d27b39 196
+cloud/admin/src/format.test.ts
+  s_72eb3004769fef::t_b2b8c06f34aef5 64-72
+  s_72eb3004769fef::t_4584d0bdef61c0 73-74
+  s_72eb3004769fef::t_e3b2a0659be3ae 3,75-81
+  s_72eb3004769fef::t_7bcee535ca2c40 82-83
+cloud/README.md
+  s_72eb3004769fef::t_46cc1f6d5ba47b 1724
+cloud/test/cloud_machine.test.ts
+  s_72eb3004769fef::t_46cc1f6d5ba47b 906-909,912,928,937,940-943,948
+cloud/src/cloud_machines.ts
+  s_72eb3004769fef::t_01282a14bd41f3 371
+  s_72eb3004769fef::t_6e26723ff267e3 360-362,364-370
+cloud/admin/src/routes/cloud-environments.test.tsx
+  s_72eb3004769fef::t_84d64c4a72b108 1-129
+cloud/admin/src/routes/cloud-environments.tsx
+  s_72eb3004769fef::t_0501f839a19278 1-156
+cloud/src/admin.ts
+  s_72eb3004769fef::t_46cc1f6d5ba47b 30,60
+  s_72eb3004769fef::t_6e26723ff267e3 107
+cloud/admin/src/routes/users.$accountId.test.tsx
+  s_72eb3004769fef::t_a0c05327224fac 242
+  s_72eb3004769fef::t_cbb80de21a23ed 36,217-241,243
+  s_72eb3004769fef::t_efa8b584a83b18 244
+cloud/src/admin_lists.ts
+  s_72eb3004769fef::t_6e26723ff267e3 122
+  s_72eb3004769fef::t_46cc1f6d5ba47b 14
+cloud/admin/src/types.ts
+  s_72eb3004769fef::t_65e49d99e70e90 107
+  s_72eb3004769fef::t_b2b8c06f34aef5 71-72,76-106
+  s_72eb3004769fef::t_e3b2a0659be3ae 270-302
+cloud/admin/src/components/UserControls.tsx
+  s_72eb3004769fef::t_6376708f271b42 186,216,226
+  s_72eb3004769fef::t_b2b8c06f34aef5 7-8,178-185,187-215,217-225,227-230
+  s_72eb3004769fef::t_b0914f36b6c4bb 231-234
+cloud/admin/src/routes/shares.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 1-17
+cloud/admin/src/routes/shares.test.tsx
+  s_72eb3004769fef::t_884f969b48015c 1-90
+cloud/admin/src/routes/widgets.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 1-174
+cloud/test/widgets.test.ts
+  s_72eb3004769fef::t_9dfb4252d7ed35 108-116,120
+cloud/admin/src/components/Shares.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 1-72
+cloud/admin/src/routes/widgets.test.tsx
+  s_72eb3004769fef::t_884f969b48015c 1-103
+cloud/src/widgets.ts
+  s_72eb3004769fef::t_9dfb4252d7ed35 162,261-262,264-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8392039d88cc18773c6bacdd2ba9e5e63d28b93",
+  "prompts": {},
+  "sessions": {
+    "s_72eb3004769fef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b31322c-3e28-4c99-aa8e-d164687c8d62",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
