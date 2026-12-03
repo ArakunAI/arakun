@@ -91,6 +91,7 @@ files! {
     own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches";
     own file SIDEBAR = "sidebar.json", "The sidebar's layout";
     own file EXTENSIONS = "extensions.json", "The optional tabs turned on in Settings › Tabs";
+    own file RETIRED_TABS = "retired-tabs.json", "Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed";
     own file HISTORY = "history.json", "Prompts sent from the composer, for ↑ and ↓";
     own file PROMPTS = "prompts.json", "Saved prompts";
     own file NOTICES = "notices.json", "Notice history";

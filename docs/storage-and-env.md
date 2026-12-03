@@ -53,6 +53,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Your settings from Settings › General, Privacy and Branches | `~/.local/share/arakun/settings.json` |
 | The sidebar's layout | `~/.local/share/arakun/sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `~/.local/share/arakun/extensions.json` |
+| Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `~/.local/share/arakun/retired-tabs.json` |
 | Prompts sent from the composer, for ↑ and ↓ | `~/.local/share/arakun/history.json` |
 | Saved prompts | `~/.local/share/arakun/prompts.json` |
 | Notice history | `~/.local/share/arakun/notices.json` |

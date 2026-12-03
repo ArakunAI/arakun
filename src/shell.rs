@@ -990,6 +990,9 @@ impl Shell {
             sidebar.save();
         }
         let views = crate::sidebar::OptionalTabs::load(&sidebar);
+        // Before the tabs leave, so the notice that says where they went
+        // knows who had them on.
+        let _ = crate::sidebar::RetiredTabs::remember();
         let github = cx.new(GitHub::new);
         let pilot = cx.new(crate::github::pilot::Pilot::new);
         let tab_views = tab_views::TabViews::new(&ci, &github, &pilot, views, &teams, window, cx);
