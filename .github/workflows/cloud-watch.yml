@@ -1,23 +1,25 @@
 name: Cloud watch
 
-# Watches the hosted cloud Worker from outside, and tells the staff channel in
-# Discord when something fails and when it works again
-# (.github/scripts/cloud-watch-post.sh). The Worker's own alerts (cloud/src/alerts.ts)
-# cannot say that the Worker is down.
+# Watches the hosted cloud Worker from outside, and tells the staff's phones
+# through Arakun's ntfy server (cloud/ntfy) when something fails and when it
+# works again (.github/scripts/cloud-watch-post.sh). The Worker's own alerts
+# (cloud/src/alerts.ts) cannot say that the Worker is down. If ntfy is down too,
+# GitHub's own email about a failed scheduled run is what is left.
 #
 # - Health, every 15 minutes: GET /healthz, which reads the database and KV.
 #   Three tries a minute apart, so one slow answer is not an alert.
 # - Machine check, once a day, by hand, and after each production deploy
 #   (cloud-deploy.yml starts it): cloud/scripts/machine-check.mjs makes, wakes,
-#   sleeps, wakes and removes a real cloud machine. Every failure is posted,
+#   sleeps, wakes and removes a real cloud machine. Every failure is sent,
 #   with the step that failed.
 #
 # GitHub may start a scheduled run several minutes late; that is accepted.
 # Nothing here rolls back or stops anything.
 #
-# The `cloud-watch` environment holds STAFF_WEBHOOK (the staff channel's Discord
-# webhook, as on the Worker) and ARAKUN_CHECK_SESSION (the session of the check's
-# account; see "Checking a cloud machine" in cloud/README.md). Not `production`:
+# The `cloud-watch` environment holds NTFY_TOKEN (a token of an ntfy user that
+# may write the arakun-alerts topic, as on the Worker) and ARAKUN_CHECK_SESSION
+# (the session of the check's account; see "Checking a cloud machine" in
+# cloud/README.md). Not `production`:
 # that one waits for a reviewer, and these runs must not. Its deployment branch
 # rule allows main only.
 
@@ -70,20 +72,22 @@ jobs:
           done
           # Only the names the Worker gives (database, config), never its whole answer.
           failed=$(python3 -I -c 'import json, sys; print(", ".join(str(f) for f in json.load(open(sys.argv[1])).get("failed", [])))' body.json 2>/dev/null || true)
-          echo "detail=it answered $status${failed:+, $failed did not answer}" >> "$GITHUB_OUTPUT"
+          echo "detail=It answered $status${failed:+; $failed did not answer}." >> "$GITHUB_OUTPUT"
           exit 1
 
-      - name: Tell the staff channel
+      - name: Tell the staff's phones
         if: always() && steps.health.outcome != 'skipped'
         env:
-          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OUTCOME: ${{ steps.health.outcome }}
           DETAIL: ${{ steps.health.outputs.detail }}
-        run: .github/scripts/cloud-watch-post.sh Health "$OUTCOME" "the cloud Worker's health check" "$DETAIL"
+          # Max: the Worker is down for everyone.
+          FAILURE_PRIORITY: "5"
+        run: .github/scripts/cloud-watch-post.sh Health "$OUTCOME" "The cloud Worker's health check" "$DETAIL"
 
   check:
     name: Machine check
@@ -125,17 +129,17 @@ jobs:
           node scripts/machine-check.mjs 2>&1 | tee check.log || status=$?
           # On a failure the last line names the step: "the check failed at: <step>".
           step=$(tail -n 1 check.log | sed -n 's/^the check failed at: //p')
-          echo "detail=${step:+at: $step}" >> "$GITHUB_OUTPUT"
+          echo "detail=${step:+It failed at: $step.}" >> "$GITHUB_OUTPUT"
           exit "$status"
 
-      - name: Tell the staff channel
+      - name: Tell the staff's phones
         if: always() && steps.check.outcome != 'skipped'
         env:
-          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OUTCOME: ${{ steps.check.outcome }}
           DETAIL: ${{ steps.check.outputs.detail }}
-        run: .github/scripts/cloud-watch-post.sh "Machine check" "$OUTCOME" "the cloud machine check" "$DETAIL" --every-failure
+        run: .github/scripts/cloud-watch-post.sh "Machine check" "$OUTCOME" "The cloud machine check" "$DETAIL" --every-failure

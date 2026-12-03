@@ -1404,7 +1404,8 @@ check's session must be made again within 180 days.
 ### Watching production
 
 `.github/workflows/cloud-watch.yml` watches the hosted Worker from outside and tells
-the staff channel in Discord when a check fails and when it works again: `GET /healthz`
+the staff's phones through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when
+a check fails and when it works again: `GET /healthz`
 every 15 minutes, and the machine check above once a day and after each production
 deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back.
 
@@ -1412,7 +1413,8 @@ It needs the GitHub environment `cloud-watch`, made once by a person: deployment
 branches `main` only, no reviewer (the `production` one waits for a reviewer, and
 these runs must not), and two secrets:
 
-- `STAFF_WEBHOOK`: the staff channel's Discord webhook, the same as the Worker's.
+- `NTFY_TOKEN`: a token of an ntfy user that may write `arakun-alerts`, such as the
+  Worker's (see Alerts under Cloud machines).
 - `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
   within 180 days.
 
