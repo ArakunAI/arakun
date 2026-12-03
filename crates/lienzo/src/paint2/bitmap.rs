@@ -771,6 +771,7 @@ mod tests {
             image: from_rgba(w, h, &vec![255; (w * h * 4) as usize], true),
             fit: Fit::ScaleDown,
             position: (super::super::Len::Pct(0.), super::super::Len::Pct(0.)),
+            inset: [0.; 4],
         };
         let content = Rect {
             left: 0.,
@@ -807,6 +808,8 @@ pub struct Replaced {
     pub image: Decoded,
     pub fit: Fit,
     pub position: (super::Len, super::Len),
+    /// The padding (top, right, bottom, left): the image fits the content box, inside it.
+    pub inset: [f32; 4],
 }
 
 /// LayoutUnit raw values (1/64 px).
