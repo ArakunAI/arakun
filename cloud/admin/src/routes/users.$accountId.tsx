@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Badge, Copy, Empty, Fact, Loading, PageHead, Section } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -33,10 +34,8 @@ function UserRoute() {
   if (id === null) {
     return (
       <>
-        <h1>User</h1>
-        <p className="message" data-tone="error" role="alert">
-          This is not an account ID.
-        </p>
+        <PageHead title="User" />
+        <Failure error={new Error("This is not an account ID.")} />
       </>
     );
   }
@@ -58,12 +57,12 @@ function Name({ id, login }: { id: number; login: string }) {
 
 function User({ id }: { id: number }) {
   const user = useQuery(userQuery(id));
-  if (user.isPending) return <p className="muted">Loading the account…</p>;
+  if (user.isPending) return <Loading>Loading the account…</Loading>;
   if (user.isError) {
     if (user.error instanceof ApiError && user.error.status === 404) return <Unknown id={id} />;
     return (
       <>
-        <h1>User</h1>
+        <PageHead title="User" />
         <Failure error={user.error} />
       </>
     );
@@ -79,7 +78,7 @@ function Unknown({ id }: { id: number }) {
   const navigate = useNavigate();
   return (
     <>
-      <h1>Account {id}</h1>
+      <PageHead title={`Account ${id}`} />
       <p className="muted">No account has this ID.</p>
       <p className="muted">If {id} is a GitHub ID, you can set up that person's account before they first sign in.</p>
       <button
@@ -103,56 +102,60 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
   const { user, sessions, machines, cloud_request, teams_request, artifacts_request, notices } = detail;
   return (
     <>
-      <div className="page-head">
-        <Avatar githubId={user.github_id} size={64} />
-        <h1>
-          <Name id={id} login={user.login} />
-        </h1>
-        {user.blocked_at !== null && (
-          <span className="chip" data-tone="error">
-            blocked
-          </span>
-        )}
-      </div>
-      <dl className="signals">
-        <div className="signal">
-          <dt>Account ID</dt>
-          <dd>{id}</dd>
-        </div>
-        <div className="signal">
-          <dt>GitHub ID</dt>
-          <dd>{user.github_id ?? <span className="muted">none</span>}</dd>
-        </div>
-        <div className="signal">
-          <dt>Email</dt>
-          <dd>{user.email ?? <span className="muted">not known</span>}</dd>
-        </div>
-        <div className="signal">
-          <dt>First signed in</dt>
-          <dd>
-            <Time at={user.created_at} />
-          </dd>
-        </div>
-        <div className="signal">
-          <dt>Last seen</dt>
-          <dd>
-            <Time at={user.last_seen_at} />
-          </dd>
-        </div>
+      <PageHead
+        title={
+          <>
+            <Avatar githubId={user.github_id} size={64} /> <Name id={id} login={user.login} />
+          </>
+        }
+      >
+        {user.blocked_at !== null && <Badge tone="error">blocked</Badge>}
+        <Badge>{user.plan}</Badge>
+      </PageHead>
+      <dl className="facts">
+        <Fact label="Account ID">
+          <span className="mono">{id}</span>
+          <Copy value={String(id)} label="Copy the account ID" />
+        </Fact>
+        <Fact label="GitHub ID">
+          {user.github_id === null ? (
+            <span className="muted">none</span>
+          ) : (
+            <>
+              <span className="mono">{user.github_id}</span>
+              <Copy value={String(user.github_id)} label="Copy the GitHub ID" />
+            </>
+          )}
+        </Fact>
+        <Fact label="Email">
+          {user.email === null ? (
+            <span className="muted">not known</span>
+          ) : (
+            <>
+              {user.email}
+              <Copy value={user.email} label="Copy the email" />
+            </>
+          )}
+        </Fact>
+        <Fact label="First signed in">
+          <Time at={user.created_at} />
+        </Fact>
+        <Fact label="Last seen">
+          <Time at={user.last_seen_at} />
+        </Fact>
       </dl>
       <Flags id={id} flags={user.flags} />
       <Plan id={id} plan={user.plan} />
       <Block id={id} blockedAt={user.blocked_at} reason={user.blocked_reason} />
 
-      <section className="section">
-        <h2>Signed-in devices</h2>
-        {sessions.length === 0 ? <p className="muted">No device is signed in.</p> : (
+      <Section title="Signed-in devices">
+        {sessions.length === 0 ? <Empty>No device is signed in.</Empty> : (
           <ul className="rows">
             {sessions.map((s) => (
               <li key={s.id} className="row">
                 <span className="request-login">{s.name}</span>
-                <span className="chip">{s.kind}</span>
-                {s.machine_label && <span className="chip">{s.machine_label}</span>}
+                <Badge>{s.kind}</Badge>
+                {s.machine_label && <Badge>{s.machine_label}</Badge>}
                 <span className="muted row-meta">
                   used <Time at={s.last_used_at} /> · ends <Time at={s.expires_at} />
                 </span>
@@ -161,16 +164,15 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
           </ul>
         )}
         <SignOut id={id} />
-      </section>
+      </Section>
 
-      <section className="section">
-        <h2>Machines</h2>
-        {machines.length === 0 ? <p className="muted">No machine is registered.</p> : (
+      <Section title="Machines">
+        {machines.length === 0 ? <Empty>No machine is registered.</Empty> : (
           <ul className="rows">
             {machines.map((m) => (
               <li key={m.label} className="row">
                 <span className="request-login">{m.name}</span>
-                <span className="chip">{m.kind}</span>
+                <Badge>{m.kind}</Badge>
                 <span className="muted row-meta">
                   {m.label} · seen <Time at={m.last_seen_at} />
                 </span>
@@ -178,15 +180,14 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
             ))}
           </ul>
         )}
-      </section>
+      </Section>
 
       {cloud_request && <Request title="Cloud access request" request={cloud_request} />}
       {teams_request && <Request title="Teams access request" request={teams_request} />}
       {artifacts_request && <Request title="Artifact sharing request" request={artifacts_request} />}
 
-      <section className="section">
-        <h2>Notices</h2>
-        {notices.length === 0 ? <p className="muted">No notice for this account.</p> : (
+      <Section title="Notices">
+        {notices.length === 0 ? <Empty>No notice for this account.</Empty> : (
           <ul className="rows">
             {notices.map((n) => (
               <Notice key={n.id} notice={n} />
@@ -194,12 +195,11 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
           </ul>
         )}
         <NoticeForm accountId={id} />
-      </section>
+      </Section>
 
-      <section className="section">
-        <h2>Activity</h2>
+      <Section title="Activity">
         <ActivityList accountId={id} />
-      </section>
+      </Section>
     </>
   );
 }
@@ -228,13 +228,12 @@ function Notice({ notice: n }: { notice: NoticeRow }) {
 
 function Request({ title, request }: { title: string; request: AccessRequest }) {
   return (
-    <section className="section">
-      <h2>{title}</h2>
+    <Section title="{title}">
       <p>
         {request.status}, asked <Time at={request.requested_at} />
         {request.decided_by ? ` · by ${request.decided_by}` : ""}
       </p>
       {request.reason ? <p className="reason">{request.reason}</p> : <p className="muted">No reason given</p>}
-    </section>
+    </Section>
   );
 }

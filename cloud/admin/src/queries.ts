@@ -5,6 +5,7 @@
 
 import { queryOptions, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { api } from "./api";
+import { toast } from "./components/Toasts";
 import type {
   BetaPlatform,
   BetaSignup,
@@ -99,18 +100,27 @@ function invalidate(client: QueryClient, keys: QueryKey[]): Promise<unknown> {
   return Promise.all([...keys, LOG].map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
-/// A change to one account: the lists it shows in and its own screen.
+/// A change to one account: the lists it shows in and its own screen. `done`
+/// is what the toast says once the lists show it; a change that reports
+/// itself next to its button gives none.
 function useAccountChange<V, T>(
   mutationFn: (variables: V) => Promise<T>,
   accountId: (variables: V) => number,
   lists: QueryKey[],
+  done?: (variables: V) => string,
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: (_data, variables) => invalidate(client, [...lists, userQuery(accountId(variables)).queryKey]),
+    onSuccess: async (_data, variables) => {
+      await invalidate(client, [...lists, userQuery(accountId(variables)).queryKey]);
+      if (done) toast(done(variables));
+    },
   });
 }
+
+/// What each kind of access is called in a sentence.
+const ACCESS: Record<AccessKind, string> = { cloud: "cloud access", teams: "Teams access", artifacts: "artifact sharing" };
 
 /// Grants a request and the kind's flag with it.
 export function useGrant(kind: AccessKind) {
@@ -118,6 +128,7 @@ export function useGrant(kind: AccessKind) {
     (accountId: number) => api<AccessRequest>("PUT", `${kind}/requests/${accountId}/grant`),
     (accountId) => accountId,
     [REQUESTS, USERS],
+    () => `Granted ${ACCESS[kind]}`,
   );
 }
 
@@ -126,6 +137,7 @@ export function useDecline(kind: AccessKind) {
     (accountId: number) => api<AccessRequest>("PUT", `${kind}/requests/${accountId}/decline`),
     (accountId) => accountId,
     [REQUESTS],
+    () => `Declined ${ACCESS[kind]}`,
   );
 }
 
@@ -138,6 +150,7 @@ export function useDecideSignup() {
     ({ accountId, platform, decision }: SignupDecision) => api<BetaSignup>("PUT", `beta/signups/${accountId}/${platform}/${decision}`),
     (v) => v.accountId,
     [SIGNUPS],
+    (v) => (v.decision === "admit" ? "Admitted to the beta" : "Declined for the beta"),
   );
 }
 
@@ -149,6 +162,7 @@ export function useAddFlag() {
     (v) => v.accountId,
     // A request shows whether the account has the `cloud` flag.
     [USERS, REQUESTS],
+    (v) => `Granted the flag ${v.flag}`,
   );
 }
 
@@ -157,6 +171,7 @@ export function useRemoveFlag() {
     ({ accountId, flag }: FlagChange) => api<FlagsAnswer>("DELETE", `users/${accountId}/flags/${encodeURIComponent(flag)}`),
     (v) => v.accountId,
     [USERS, REQUESTS],
+    (v) => `Took away the flag ${v.flag}`,
   );
 }
 
@@ -165,6 +180,7 @@ export function useSetPlan() {
     ({ accountId, plan }: { accountId: number; plan: string }) => api<void>("PUT", `users/${accountId}/plan`, { plan }),
     (v) => v.accountId,
     [USERS],
+    (v) => `Set the plan to ${v.plan}`,
   );
 }
 
@@ -174,6 +190,7 @@ export function useBlock() {
     (v) => v.accountId,
     // A request and a sign-up show whether the account is blocked.
     [USERS, REQUESTS, SIGNUPS],
+    () => "Blocked the account",
   );
 }
 
@@ -182,6 +199,7 @@ export function useUnblock() {
     (accountId: number) => api<void>("DELETE", `users/${accountId}/block`),
     (accountId) => accountId,
     [USERS, REQUESTS, SIGNUPS],
+    () => "Unblocked the account",
   );
 }
 
@@ -218,6 +236,9 @@ export function useDeleteNotice() {
   return useMutation({
     mutationFn: (id: string) => api<void>("DELETE", `notices/${encodeURIComponent(id)}`),
     // The ID does not say whose notice it was, so every account's screen.
-    onSuccess: () => invalidate(client, [NOTICES, ANY_USER]),
+    onSuccess: async () => {
+      await invalidate(client, [NOTICES, ANY_USER]);
+      toast("Took back the notice");
+    },
   });
 }

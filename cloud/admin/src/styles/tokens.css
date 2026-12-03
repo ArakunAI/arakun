@@ -106,6 +106,10 @@
   --content-width: 1120px;
   --reading-width: 60ch;
   --dialog-width: 420px;
+  --sidebar-width: 232px;
+  --toast-width: 360px;
+  --layer-sticky: 1;
+  --layer-toast: 10;
 }
 
 @media (prefers-color-scheme: light) {

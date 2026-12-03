@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Failure } from "./ui";
 import { useState } from "react";
 import { parseId } from "../format";
 import { useCreateNotice } from "../queries";
@@ -141,9 +142,7 @@ export function NoticeForm({ accountId }: { accountId?: number }) {
         )}
         {problem !== null && touched && <span className="muted">{problem}</span>}
         {create.error && (
-          <p className="message" data-tone="error" role="alert">
-            {create.error.message}
-          </p>
+          <Failure error={create.error} />
         )}
         {sent && !create.error && (
           <p className="message" data-tone="success" role="status">
