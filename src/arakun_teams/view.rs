@@ -1475,6 +1475,7 @@ impl TeamsView {
                             .child(name),
                     )
                     .tooltip(ui::tip_text(t!("teams-menu-open")))
+                    // action: none, opens this view's team menu.
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.team_menu = !this.team_menu;
                         cx.notify();
@@ -1506,6 +1507,7 @@ impl TeamsView {
                             .map(ui::focusable)
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text()))
+                            // action: none, opens a side panel in this view.
                             .on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.toggle_side(Side::Encryption, cx)
@@ -1532,6 +1534,7 @@ impl TeamsView {
                         true,
                     )
                     .tooltip(ui::tip_text(t!("teams-invites-tip")))
+                    // action: none, shows a pane of this view.
                     .on_click(
                         cx.listener(|this, _, window, cx| this.show(Pane::Invites, window, cx)),
                     ),
@@ -1553,6 +1556,7 @@ impl TeamsView {
                         true,
                     )
                     .tooltip(ui::tip_text(t!("teams-waiting-tip")))
+                    // action: none, shows a pane of this view.
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show(Pane::Pending(tid.clone()), window, cx)
                     })),
@@ -1581,6 +1585,7 @@ impl TeamsView {
                                 format!("+{}", members.len() - 6),
                             ))
                         })
+                        // action: none, shows a pane of this view.
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.show(Pane::Team(tid2.clone()), window, cx)
                         })),
@@ -1596,6 +1601,7 @@ impl TeamsView {
                             ButtonKind::Ghost,
                             true,
                         )
+                        // action: none, shows a pane of this view.
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.show(Pane::Channel(t.clone(), c.clone()), window, cx)

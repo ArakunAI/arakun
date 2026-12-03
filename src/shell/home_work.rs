@@ -341,6 +341,7 @@ impl Shell {
                 list = list.child(
                     row(("home-issue", i), h.issue.key(), h.title, h.state)
                         .tooltip(ui::tip_text(t!("home-issue-start-tip")))
+                        // action: none, starts work on this row's own issue.
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.start_on_issue(issue.clone(), title.clone(), window, cx)
                         })),
@@ -348,6 +349,7 @@ impl Shell {
             }
             if ni > ROWS {
                 list = list.child(div().px(crate::ui::sp(4.)).child(
+                    // action: none, folds or unfolds this list.
                     more("home-issues-more", all_i, ni).on_click(cx.listener(|this, _, _, cx| {
                         this.home_work.all_issues = !this.home_work.all_issues;
                         cx.notify();
@@ -371,6 +373,7 @@ impl Shell {
                         String::new(),
                     )
                     .tooltip(ui::tip_text(t!("subagents-open-pr")))
+                    // action: none, opens this row's own pull request.
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_url(url.clone(), window, cx)
                     })),
@@ -378,6 +381,7 @@ impl Shell {
             }
             if np > ROWS {
                 list = list.child(div().px(crate::ui::sp(4.)).child(
+                    // action: none, folds or unfolds this list.
                     more("home-pulls-more", all_p, np).on_click(cx.listener(|this, _, _, cx| {
                         this.home_work.all_pulls = !this.home_work.all_pulls;
                         cx.notify();
