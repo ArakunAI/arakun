@@ -1,0 +1,23 @@
+cloud/scripts/watch-cli.node-test.mjs
+  s_b010aac8e7034c::t_7a1fb856444469 1-106
+cloud/package.json
+  s_b010aac8e7034c::t_2404eb460b8281 10
+.github/workflows/ci.yml
+  s_b010aac8e7034c::t_5b2390abd43c5b 485-487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "032cfbf1ce58aef18ba965b17c505d7627da1e3d",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
