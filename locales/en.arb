@@ -16064,7 +16064,7 @@
   "@session-pr-fix-conflicts": {
     "description": "Workspace panel › Session tab › Pull request: asks the session's agent to merge the base branch in and settle the conflicts."
   },
-  "session-pr-address": "Address {count} comments",
+  "session-pr-address": "{count, plural, one {Address # comment} other {Address # comments}}",
   "@session-pr-address": {
     "description": "Workspace panel › Session tab › Pull request: sends the open review threads to the session's agent. {count} is how many threads are open."
   },
@@ -16116,11 +16116,11 @@
   "@session-next-conflicts": {
     "description": "Workspace panel › Session tab: next-step button when the pull request conflicts with its base branch; asks the agent to settle them."
   },
-  "session-next-checks": "{count} checks failing · Fix with agent",
+  "session-next-checks": "{count, plural, one {# check failing} other {# checks failing}} · Fix with agent",
   "@session-next-checks": {
     "description": "Workspace panel › Session tab: next-step button when checks failed; sends them to the agent. {count} is how many failed."
   },
-  "session-next-comments": "{count} comments · Address comments",
+  "session-next-comments": "{count, plural, one {# comment} other {# comments}} · Address comments",
   "@session-next-comments": {
     "description": "Workspace panel › Session tab: next-step button for open review threads; sends them to the agent. {count} is how many are open."
   },
