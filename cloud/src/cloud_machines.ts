@@ -152,13 +152,14 @@ async function create(
   if (given !== undefined && (typeof given !== "string" || given.trim().length === 0 || given.trim().length > MAX_NAME)) {
     return error(400, `name must be 1 to ${MAX_NAME} characters`);
   }
+  const limits = await planFor(env.CONFIG, plan);
+  // The count of cloud machines first, so a full account hears that limit and
+  // a refused make takes nothing from the rate limit. The insert below checks
+  // it again, at once with the write.
+  if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
   const slow = await rateLimited(env, accountId);
   if (slow) return slow;
   if (!(await hasGitHub(env, accountId))) return githubRequired();
-  const limits = await planFor(env.CONFIG, plan);
-  // The count of cloud machines first, so a full account hears that limit.
-  // The insert below checks it again, at once with the write.
-  if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
   // The machine registers like any computer of the account once it runs, so
   // it needs room under the plan's limit.
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE account_id = ?").bind(accountId).first<number>("n");

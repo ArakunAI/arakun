@@ -262,8 +262,11 @@ describe("the cloud machine routes", () => {
       error: "This account has 3 cloud environments, the most it may have. Remove one to make another.",
       max_machines: 3,
     });
-    const list = await (await call("GET", "/cloud/machines", as(me.session))).json<{ name: string }[]>();
+    const list = await (await call("GET", "/cloud/machines", as(me.session))).json<{ name: string; label: string }[]>();
     expect(list.map((m) => m.name)).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+    // Refused makes take nothing from the rate limit.
+    for (let i = 0; i < 12; i++) expect((await post("/cloud/machines", me.session)).status).toBe(403);
+    expect((await post(`/cloud/machines/${list[0]!.label}/wake`, me.session)).status).not.toBe(429);
 
     // The count is a number on the plan, so KV moves it.
     await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMachines: 4 } }));
