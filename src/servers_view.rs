@@ -337,7 +337,7 @@ pub fn machine_line(
     }
     let at_cap = |ms: u64| t!("computers-cloud-stopped-at-cap", time = hours(ms)).to_string();
     match m.stopped.as_deref() {
-        None if m.snapshot => t!("computers-cloud-asleep").to_string(),
+        None if m.snapshot || m.disk_gone => t!("computers-cloud-asleep").to_string(),
         None => t!("computers-cloud-starting").to_string(),
         // The environment's own run limit; the plan's from a service that
         // does not say it.
@@ -363,6 +363,21 @@ pub fn machine_line(
             }
             None => t!("computers-cloud-stopped-by-arakun").to_string(),
         },
+    }
+}
+
+/// Under a sleeping environment's state: how long its disk is kept, or that
+/// it was removed. Cloudflare keeps a sleeping disk 30 days from the last
+/// sleep or wake, so the owner learns it before the notice comes.
+pub fn disk_line(m: &crate::cloud::CloudMachine) -> Option<String> {
+    if m.running {
+        None
+    } else if m.snapshot {
+        Some(t!("computers-cloud-disk-kept").to_string())
+    } else if m.disk_gone {
+        Some(t!("computers-cloud-disk-gone").to_string())
+    } else {
+        None
     }
 }
 
@@ -1373,6 +1388,9 @@ impl ServersView {
                     .child(crate::redact::text(&m.name).into_owned()),
             )
             .child(text(machine_line(m, usage), theme::text_subtle()))
+            .when_some(disk_line(m), |d, line| {
+                d.child(text(line, theme::text_subtle()))
+            })
             .when(confirming, |d| {
                 d.child(text(
                     t!("computers-cloud-remove-note").to_string(),
@@ -2932,10 +2950,37 @@ mod tests {
             name: "Cloud".into(),
             running,
             snapshot,
+            disk_gone: false,
             stopped: stopped.map(str::to_string),
             run_limit_minutes: None,
             run_limit_default: false,
         }
+    }
+
+    #[test]
+    fn a_sleeping_cloud_environment_says_how_long_its_disk_is_kept() {
+        let kept =
+            "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.";
+        assert_eq!(disk_line(&cloud(false, true, None)).as_deref(), Some(kept));
+        // Stopped at a limit, it keeps its disk the same way.
+        assert_eq!(
+            disk_line(&cloud(false, true, Some("allowance_used"))).as_deref(),
+            Some(kept)
+        );
+        assert_eq!(disk_line(&cloud(true, true, None)), None);
+        assert_eq!(disk_line(&cloud(false, false, None)), None);
+
+        let gone = CloudMachine {
+            disk_gone: true,
+            ..cloud(false, false, None)
+        };
+        assert_eq!(
+            disk_line(&gone).as_deref(),
+            Some("It slept for 30 days, so its disk was removed. The next wake starts clean.")
+        );
+        // It sleeps; it is not making its first start.
+        assert!(machine_line(&gone, None).starts_with("Asleep"));
+        assert!(can_wake(&gone));
     }
 
     fn limited(minutes: Option<u32>, plan: bool) -> CloudMachine {
