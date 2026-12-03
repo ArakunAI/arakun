@@ -1,6 +1,6 @@
 # `lienzo`: renders the HTML/CSS dialect of the design canvas's frames without a
-# browser. The app takes it only with the `canvas` feature (src/canvas). A workspace
-# member, but not a default one: plain `cargo build` and
+# browser. The app takes it with the `canvas` feature (src/canvas), which releases have. A
+# workspace member, but not a default one: plain `cargo build` and
 # `cargo test` leave it out, so name it with `-p lienzo`.
 [package]
 name = "lienzo"

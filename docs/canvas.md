@@ -1,8 +1,9 @@
 # arakun canvas
 
-The Canvas tab and these commands are in builds with the `canvas` feature only
-(`cargo build --features canvas`); it is off by default. The canvas backend
-(`cloud/canvas`) lets in only the accounts its operator allows.
+The Canvas tab and these commands are in releases. A build from source has them with
+the `canvas` feature (`shipped` turns it on). The canvas backend (`cloud/canvas`) lets
+in only the accounts its operator allows: signed out, or on an account that is not
+allowed, the tab says so and the commands print the same reason.
 
 `arakun canvas <command>` reads and edits the design canvases on canvas.arakun.dev. It is
 the interface for agents: an agent reads `arakun canvas --help`
