@@ -799,7 +799,7 @@ Everything is tuned in KV without redeploying:
 
 | Key | Value | Effect |
 |---|---|---|
-| `plans` | `{"free":{"machines","phones","burst","daily","frame","cloudMinutes","cloudTaskMinutes","teamDevices","teams","teamMembers","teamChannels"}, "<plan>":{…}}` | Machines an account may register, then per machine: devices at once, frames per second, frames per UTC day, bytes per frame; then the minutes its cloud machines may be awake in a UTC month and in one task (see Cloud machines); then for Teams: the devices an account may register, the teams it may be in to start one, and a team's members and channels (from the most generous plan among its owners; a team never takes more than 500 devices, one rotation's worth). Each object rereads it every minute. An account is on `free` until the operator sets another plan. `free` (10 machines, 5 devices, 100 frames per second, 100,000 per day, 256 KiB frames, 20 cloud hours a month and 2 a task; Teams: 20 devices, 50 teams, 25 members and 500 channels) and `internal` (for the team: 50 machines, 10 devices, 500 frames per second, 1,000,000 per day, 1 MiB frames, 200 cloud hours and 8 a task; Teams: 30 devices, 100 teams, 50 members and 1,000 channels) are built in, and KV overrides their fields; any other name KV does not have is the free plan |
+| `plans` | `{"free":{"machines","phones","burst","daily","frame","cloudMinutes","cloudTaskMinutes","cloudMachines","teamDevices","teams","teamMembers","teamChannels"}, "<plan>":{…}}` | Machines an account may register, then per machine: devices at once, frames per second, frames per UTC day, bytes per frame; then the minutes its cloud machines may be awake in a UTC month and in one task, and how many cloud machines it may have (see Cloud machines); then for Teams: the devices an account may register, the teams it may be in to start one, and a team's members and channels (from the most generous plan among its owners; a team never takes more than 500 devices, one rotation's worth). Each object rereads it every minute. An account is on `free` until the operator sets another plan. `free` (10 machines, 5 devices, 100 frames per second, 100,000 per day, 256 KiB frames, 20 cloud hours a month and 2 a task, 3 cloud machines; Teams: 20 devices, 50 teams, 25 members and 500 channels) and `internal` (for the team: 50 machines, 10 devices, 500 frames per second, 1,000,000 per day, 1 MiB frames, 200 cloud hours and 8 a task, 5 cloud machines; Teams: 30 devices, 100 teams, 50 members and 1,000 channels) are built in, and KV overrides their fields; any other name KV does not have is the free plan |
 | `disabled` | `true` or a message | Both sockets close with `bye` `disabled` and the message (`message`); a plain request to them answers 503 with it |
 | `cloud_stopped` | `true` or a message | Every cloud machine sleeps at its next check and no wake starts one; the message is what owners read. `PUT /admin/cloud/stop` sets it and stops them at once |
 
@@ -1214,10 +1214,15 @@ in `cloud/wrangler.toml`.
 A cloud machine is `arakun-server` in a Cloudflare container that we run for an
 account with the `cloud` flag (`src/cloud_machine.ts`, the image in `machine/`).
 It registers on the relay like any computer of the account, so the app and the
-phone reach it at the usual `/machines/<label>` doors. One per account for now.
-The phone's Computers screen makes, wakes, stops and removes it, and shows the
-hours left this month and why it stopped; an account without the flag asks for
-access there.
+phone reach it at the usual `/machines/<label>` doors. An account may have as
+many as its plan's `cloudMachines` (3 on `free`), and they share its awake hours.
+A machine made without a name gets the first of `Cloud`, `Cloud 2`, `Cloud 3`, …
+the account does not use. The phone's Computers screen and the desktop app's
+Computers tab list them, make another, wake, stop and remove each, and show the
+hours left this month and why one stopped; an account without the flag asks for
+access there. Making and waking, a device's wake of a sleeping machine included, count
+on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
+`[env.production]`), 10 a minute per account; a stop is never refused.
 
 - **Identity.** The machine's object makes its relay key when the machine is
   made, so the label is known before the container first runs. The key goes in
@@ -1325,8 +1330,8 @@ access there.
   stopped by itself counts to its last check. The machine sleeps at the first
   of these, and a wake past one answers `403 {error, limit}`:
   - `allowance_used`: the account's machines were awake for the plan's
-    `cloudMinutes` this month (20 hours on `free`). It wakes again next month,
-    or once the plan has more.
+    `cloudMinutes` this month (20 hours on `free`), all of them together. Each
+    one stops at it, and they wake again next month, or once the plan has more.
   - `task_cap`: one task, a stretch awake from a wake to the sleep, ran the
     machine's run limit. The owner chooses it with
     `PUT /cloud/machines/<label>/run-limit`: 60, 120, 240 or 480 minutes, or
@@ -1340,9 +1345,11 @@ access there.
     everyone (below).
 
   The alarm comes early when a limit is nearer than the next check, so a machine
-  stops on time. The owner gets a notice for the first two.
-  The allowance and the paid rate past it are not decided yet; the defaults are
-  the #561 rehearsal's.
+  stops on time; for the allowance it splits what is left among the account's
+  machines, as if all were awake. The owner gets a notice for the first two: the
+  task cap's names the machine, and the allowance's comes once, not once for
+  each machine. The allowance on `free` is decided: 20 awake hours a month and 2
+  hours a task until the owner chooses, with no paid rate past them.
 
 The test Worker (the top level of `wrangler.toml`) and production both have the
 container and the `CLOUD_MACHINE` binding. Production needs `CLOUD_MODEL_KEY` and
@@ -1986,9 +1993,9 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET` | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500. |
 | `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET` | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none. |
 | `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
-| `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. `400` for a name not of 1 to 100 characters, `409` when the account has a cloud machine already or as many machines as its plan allows. |
-| `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `503` without containers. |
-| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, stopped, message}`: this UTC month's awake time, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. |
+| `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, counting its cloud machines that have not registered yet, `429` after 10 makes and wakes a minute. |
+| `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `429` after 10 makes and wakes a minute, `503` without containers. |
+| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, max_machines, stopped, message}`: this UTC month's awake time of all the account's machines, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. `max_machines` is how many cloud machines the plan gives. |
 | `POST /cloud/machines/<label>/sleep` | Snapshots it and stops it: `204`. |
 | `PUT /cloud/machines/<label>/run-limit`, `{"minutes": 60 \| 120 \| 240 \| 480 \| null}` | Keeps how long one task may run, `null` for no limit: `200` with its state. `400` for any other value, `404` for another account's. |
 | `DELETE /cloud/machines/<label>` | Stops it and forgets it, with its key, snapshot, registration and session: `204`. |

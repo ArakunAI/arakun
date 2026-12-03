@@ -28,6 +28,8 @@ export interface Plan {
   cloudMinutes: number;
   /// Minutes one task may run: one stretch awake, from a wake to the sleep.
   cloudTaskMinutes: number;
+  /// Cloud machines an account may have. They share `cloudMinutes`.
+  cloudMachines: number;
   /// Teams devices an account may register.
   teamDevices: number;
   /// Teams an account may be in and still start another.
@@ -40,9 +42,10 @@ export interface Plan {
 
 /// A frame costs the relay 1/20 of a request, so a full day here is about
 /// 5,000 requests: less than a phone left open used to cost in alarms. The
-/// cloud hours are the #561 rehearsal's (20 a month, 2 a task) until the
-/// allowance is decided. The Teams caps are the pilot's: 25 members of 20
-/// devices each is a rotation of 500 envelopes, one request (teams.ts).
+/// cloud allowance is decided (#2126): 20 awake hours a month, shared by up to
+/// three cloud machines, and 2 hours a task until the owner chooses. The Teams
+/// caps are the pilot's: 25 members of 20 devices each is a rotation of 500
+/// envelopes, one request (teams.ts).
 export const FREE: Plan = {
   machines: 10,
   phones: 5,
@@ -51,6 +54,7 @@ export const FREE: Plan = {
   frame: 256 * 1024,
   cloudMinutes: 20 * 60,
   cloudTaskMinutes: 2 * 60,
+  cloudMachines: 3,
   teamDevices: 20,
   teams: 50,
   teamMembers: 25,
@@ -67,6 +71,7 @@ export const INTERNAL: Plan = {
   frame: 1024 * 1024,
   cloudMinutes: 200 * 60,
   cloudTaskMinutes: 8 * 60,
+  cloudMachines: 5,
   // More than one rotation can carry at once: teams.ts refuses the device or
   // member that would take a team past it.
   teamDevices: 30,
@@ -108,6 +113,7 @@ function planIn(plans: Record<string, Partial<Plan>>, name: string): Plan {
     frame: positive(given.frame, base.frame),
     cloudMinutes: positive(given.cloudMinutes, base.cloudMinutes),
     cloudTaskMinutes: positive(given.cloudTaskMinutes, base.cloudTaskMinutes),
+    cloudMachines: positive(given.cloudMachines, base.cloudMachines),
     teamDevices: positive(given.teamDevices, base.teamDevices),
     teams: positive(given.teams, base.teams),
     teamMembers: positive(given.teamMembers, base.teamMembers),

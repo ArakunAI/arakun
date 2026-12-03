@@ -8,7 +8,8 @@
 // that sleeps wakes it (cloud_machine.ts).
 //
 //   GET    /machines              → [{ label, pub, name, kind, online, last_seen_at }]
-//   DELETE /machines/<label>      → forgets the machine and closes its sockets
+//   DELETE /machines/<label>      → forgets the machine and closes its sockets; 409
+//                                   for a cloud machine, which /cloud/machines removes
 //   GET    /machines/<label>/pc   → the computer's socket
 //   GET    /machines/<label>/ws   → a device's socket
 
@@ -66,6 +67,11 @@ async function forget(request: Request, env: Env, label: string): Promise<Respon
   const s = await session(request, env, { renew: false });
   if (!s) return error(401, "not signed in");
   if (s.blocked) return blockedAnswer(env, s.accountId);
+  // Forgotten here, a cloud machine's container would stay and register
+  // again at its next start: DELETE /cloud/machines/<label> removes it. An
+  // app from before several cloud machines knows only the first as one.
+  const cloud = await env.DB.prepare("SELECT 1 FROM cloud_machines WHERE label = ? AND account_id = ?").bind(label, s.accountId).first();
+  if (cloud) return error(409, "This is a cloud environment. Remove it under Cloud, on your phone or in Arakun, so its files go too.");
   const result = await env.DB.prepare("DELETE FROM machines WHERE label = ? AND account_id = ?").bind(label, s.accountId).run();
   if (result.meta.changes === 0) return error(404, "no such machine");
   await recheckMachine(env, label);

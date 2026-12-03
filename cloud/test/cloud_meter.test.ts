@@ -25,7 +25,7 @@ import { signIn } from "./helpers";
 const HOUR = 3_600_000;
 
 function budget(over: Partial<Budget> = {}): Budget {
-  return { stoppedAll: null, held: null, month: "2026-11", allowanceMs: 20 * HOUR, usedMs: 0, taskCapMs: 2 * HOUR, taskCapChosen: false, ...over };
+  return { stoppedAll: null, held: null, month: "2026-11", allowanceMs: 20 * HOUR, usedMs: 0, taskCapMs: 2 * HOUR, taskCapChosen: false, machines: 1, ...over };
 }
 
 describe("months", () => {
@@ -62,6 +62,15 @@ describe("limits", () => {
     expect(msLeft(budget({ usedMs: 21 * HOUR }), 0)).toBe(0);
   });
 
+  it("share what is left of the allowance among the account's machines, so they stop on time together", () => {
+    // Three machines awake at once spend the last 30 minutes in 10.
+    expect(msLeft(budget({ usedMs: 19.5 * HOUR, machines: 3 }), 0)).toBe(HOUR / 6);
+    // The task cap is each machine's own.
+    expect(msLeft(budget({ usedMs: 0, machines: 3 }), HOUR)).toBe(HOUR);
+    // A count of none still leaves the whole of it.
+    expect(msLeft(budget({ usedMs: 19.5 * HOUR, machines: 0 }), 0)).toBe(HOUR / 2);
+  });
+
   it("bring the alarm forward for a limit before the next check, but not to a spin", () => {
     expect(nextCheck(1000, 10 * HOUR)).toBe(1000 + CHECK_MS);
     expect(nextCheck(1000, 60_000)).toBe(1000 + 60_000);
@@ -69,6 +78,7 @@ describe("limits", () => {
   });
 
   it("say why in a sentence", () => {
+    expect(limitText("task_cap", budget(), "Builder")).toBe("Builder stopped after 2 hours, the most one task may run. Wake it to go on.");
     expect(limitText("task_cap", budget())).toBe("The cloud environment stopped after 2 hours, the most one task may run. Wake it to go on.");
     expect(limitText("allowance_used", budget())).toBe(
       "This account used its 20 hours of cloud time for this month. Cloud environments can run again on 2026-12-01.",
@@ -105,11 +115,11 @@ describe("a machine's run limit", () => {
   });
 
   it("names the chosen hours when it stops a task", () => {
-    expect(limitText("task_cap", budget({ taskCapMs: 4 * HOUR, taskCapChosen: true }))).toBe(
-      "The cloud environment stopped after 4 hours, the run limit chosen for it. Wake it to go on.",
+    expect(limitText("task_cap", budget({ taskCapMs: 4 * HOUR, taskCapChosen: true }), "Cloud 2")).toBe(
+      "Cloud 2 stopped after 4 hours, the run limit chosen for it. Wake it to go on.",
     );
     expect(limitText("task_cap", budget({ taskCapMs: HOUR, taskCapChosen: true }))).toMatch(/after 1 hour, the run limit chosen/);
-    expect(limitText("task_cap", budget({ taskCapMs: null, taskCapChosen: true }))).toBe("The cloud environment stopped at its run limit. Wake it to go on.");
+    expect(limitText("task_cap", budget({ taskCapMs: null, taskCapChosen: true }), "Cloud 2")).toBe("Cloud 2 stopped at its run limit. Wake it to go on.");
   });
 });
 

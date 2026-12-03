@@ -50,9 +50,11 @@ declare namespace Cloudflare {
     /// and may post to the webhook.
     BETA_LIMIT: RateLimit;
     /// One object per cloud machine, named by its label: the container that
-    /// runs `arakun-server` (cloud_machine.ts). Unset where cloud machines are
-    /// not set up, as in production for now.
+    /// runs `arakun-server` (cloud_machine.ts). Both Workers in wrangler.toml
+    /// have it; unset, every cloud machine route answers 503.
     CLOUD_MACHINE?: DurableObjectNamespace<import("./cloud_machine").CloudMachine>;
+    /// Counts the cloud machines each account makes or wakes.
+    CLOUD_MACHINE_LIMIT: RateLimit;
     /// 32 bytes in base64url: the key the owners' model credentials are sealed
     /// with (cloud_model.ts). Unset = cloud machines take no API key.
     CLOUD_MODEL_KEY?: string;

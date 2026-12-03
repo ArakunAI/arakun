@@ -55,7 +55,7 @@ import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
-import { addAwake, addNotice, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
+import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
@@ -218,8 +218,9 @@ interface StoredRunLimit {
 
 /// Why a start was refused.
 /// `no_github`: the owner has no GitHub account linked (see
-/// access_requests.ts), which starting a machine needs.
-export type Refused = "no_machine" | "not_allowed" | "no_github" | "no_container" | Limit;
+/// access_requests.ts), which starting a machine needs. `too_often`: a
+/// device's wake past the account's rate limit (cloud_meter.ts `countStart`).
+export type Refused = "no_machine" | "not_allowed" | "no_github" | "no_container" | "too_often" | Limit;
 
 /// Who wakes the machine: a device at its door, or its owner asking for it.
 /// Only the owner starts a new task after the task cap.
@@ -350,14 +351,15 @@ export function judge(now: number, lastActive: number, activity: Activity, befor
   return { sleep: idle ? (waiting ? "waiting" : "idle") : null, lastActive, turns };
 }
 
-/// What the owner reads when the machine slept for a turn. `saved` says
-/// whether the snapshot went through: without one, a wake restores the one
-/// before, so the files lose what changed since.
-export function asleepText(why: "stuck" | "waiting", saved: boolean): string {
+/// What the owner reads when the machine `name` slept for a turn. `saved`
+/// says whether the snapshot went through: without one, a wake restores the
+/// one before, so the files lose what changed since. The name comes first, so
+/// an owner with several machines sees which one.
+export function asleepText(why: "stuck" | "waiting", saved: boolean, name: string): string {
   const files = saved ? "Your files are saved." : "Your files could not be saved, so changes since it last slept are lost.";
   return why === "stuck"
-    ? `The cloud environment went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. ${files} Wake it and tell the agent to go on.`
-    : `The cloud environment went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. ${files} Wake it and tell the agent to go on.`;
+    ? `${name} went to sleep: its agent looked stuck, with no progress for ${STUCK_MS / 60_000} minutes. ${files} Wake it and tell the agent to go on.`
+    : `${name} went to sleep after a session waited ${IDLE_MS / 60_000} minutes on you. ${files} Wake it and tell the agent to go on.`;
 }
 
 /// The counts in `arakun-server status`, or null when it does not read as one.
@@ -543,7 +545,7 @@ export class MachineLife {
     const m = await this.record();
     const owner = m ? await allowedOwner(this.env, m.githubId) : null;
     const b = m ? await this.budget(m, owner?.plan ?? "free", Date.now()) : await budgetOf(this.env, 0, "free", Date.now());
-    return limitText(limit, b);
+    return limitText(limit, b, m?.name);
   }
 
   /// Starts the machine if it sleeps, and counts as activity either way.
@@ -571,6 +573,10 @@ export class MachineLife {
     if (box.running) return "running";
     const image = box.images[IMAGE];
     if (!image) return "no_container";
+    // A device's start counts on the account's rate limit, so a stop and a
+    // knock in a loop cannot start it over and over. The owner's wake route
+    // counts its own; a limit that cannot be asked lets the device in.
+    if (origin === "door" && (await countStart(this.env, m.githubId)) === false) return "too_often";
     await this.storage.delete("task_capped");
     const snap = await this.storage.get<Snap>("snap");
     const stored = await this.stored();
@@ -707,7 +713,7 @@ export class MachineLife {
       const saved = await this.sleep(step.sleep);
       if (step.sleep !== "idle") {
         try {
-          await addNotice(this.env, m.githubId, asleepText(step.sleep, saved));
+          await addNotice(this.env, m.githubId, asleepText(step.sleep, saved, m.name));
         } catch (e) {
           console.error(`cloud machine ${m.label}: could not tell the owner it slept (${step.sleep}):`, e);
         }
@@ -734,7 +740,7 @@ export class MachineLife {
     try {
       const owner = await allowedOwner(this.env, m.githubId);
       const b = budget ?? (owner ? await this.budget(m, owner.plan, Date.now()) : null);
-      if (b) await noticeStop(this.env, m.githubId, limit, b);
+      if (b) await noticeStop(this.env, m.githubId, limit, b, m.name);
     } catch (e) {
       console.error(`cloud machine ${m.label}: could not tell the owner it stopped (${limit}):`, e);
     }
