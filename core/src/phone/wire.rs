@@ -1174,6 +1174,7 @@ pub fn state_message(id: &str, t: &Thread, status: Status, private: bool) -> Str
         "queue_paused": t.queue_paused(),
         "sending_now": t.sending_now(),
         "sign_in": sign_in(t),
+        "error": failure(t),
     })
     .to_string()
 }
@@ -1186,6 +1187,16 @@ fn sign_in(t: &Thread) -> Option<String> {
     t.needs_login()
         .then(|| crate::agent::login_shell_line(t.kind()))
         .flatten()
+}
+
+/// `error`: why the session failed, while it shows as failed. An app that
+/// shows the session has no other way to learn it: the reason is not one of
+/// its entries. Null otherwise.
+fn failure(t: &Thread) -> Option<String> {
+    match t.status() {
+        crate::agent::ThreadStatus::Error(why) => Some(why),
+        _ => None,
+    }
 }
 
 /// The longest description a slash command carries: the popup shows one line.
@@ -1287,6 +1298,7 @@ pub fn session_live(
     msg["queue_paused"] = json!(t.queue_paused());
     msg["sending_now"] = json!(t.sending_now());
     msg["sign_in"] = json!(sign_in(t));
+    msg["error"] = json!(failure(t));
     if !t.title().is_empty() {
         msg["title"] = json!(t.title());
     }

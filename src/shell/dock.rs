@@ -80,10 +80,19 @@ impl Shell {
             return;
         }
         let cwd = self.env().path.clone();
-        if self.env().remote.is_some() {
+        if let Some(machine) = self.env().remote.as_ref().map(|r| r.machine.clone()) {
             // A command is this machine's (a sign-in): it does not run there.
             if command.is_none() {
                 self.spawn_server_terminal(&cwd, None, focus, window, cx);
+            } else {
+                let body = t!("dock-command-not-on-server", machine = &*machine);
+                self.notify(
+                    crate::island::AlertKind::Warning,
+                    &t!("servers-term-failed"),
+                    &body,
+                    None,
+                    cx,
+                );
             }
             return;
         }
@@ -387,6 +396,12 @@ impl Shell {
             &terminal,
             window,
             move |this, terminal, ev: &TerminalEvent, window, cx| match ev {
+                // One that ended before anything was typed in it could not
+                // start, or ran by itself: it stays to show what it printed.
+                TerminalEvent::Exited if !terminal.read(cx).typed() => {
+                    this.reload_file_tabs(&cwd, cx);
+                    cx.notify();
+                }
                 TerminalEvent::Exited => {
                     let id = terminal.entity_id();
                     this.close_terminal(&cwd, id, window, cx);

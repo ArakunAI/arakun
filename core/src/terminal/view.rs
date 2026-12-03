@@ -212,9 +212,12 @@ impl TerminalView {
         }
     }
 
+    /// What the person types.
     fn write(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         self.input_happened(cx);
-        self.terminal.read(cx).write_input(bytes);
+        let terminal = self.terminal.read(cx);
+        terminal.mark_typed();
+        terminal.write_input(bytes);
         cx.notify();
     }
 
@@ -233,6 +236,7 @@ impl TerminalView {
     fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.input_happened(cx);
         let terminal = self.terminal.read(cx);
+        terminal.mark_typed();
         terminal.clear_selection();
         terminal.paste(text);
         cx.notify();

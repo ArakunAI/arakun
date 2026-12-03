@@ -14412,6 +14412,26 @@
   "@servers-away": {
     "description": "Notices and the Computers tab: the server is away. {machine} is its name."
   },
+  "terminal-ended": "The shell ended with exit code {code}.",
+  "@terminal-ended": {
+    "description": "Terminal: written under a shell's output when it ended before anything was typed, so the tab stays to show why. {code} is the exit code."
+  },
+  "terminal-ended-no-status": "The shell ended without an exit status.",
+  "@terminal-ended-no-status": {
+    "description": "Terminal: written under a server shell's output when it ended before anything was typed and the server sent no exit code."
+  },
+  "dock-command-not-on-server": "This runs on this computer, not on {machine}. Open it from an environment on this computer.",
+  "@dock-command-not-on-server": {
+    "description": "Notice body: a command meant for this computer, such as a sign-in, was opened while a server's environment was in front. {machine} is the server's name."
+  },
+  "servers-session-failed": "The session stopped with an error.",
+  "@servers-session-failed": {
+    "description": "Chat › error: a session on a server failed, shown until the server says why."
+  },
+  "servers-session-failed-unsaid": "The session stopped with an error on {machine}. Update arakun-server there to see why here.",
+  "@servers-session-failed-unsaid": {
+    "description": "Chat › error: a session on a server failed, and the server is too old to send the reason. {machine} is the server's name."
+  },
   "servers-clone-failed": "Could not clone on {machine}",
   "@servers-clone-failed": {
     "description": "Notice title: a repository could not be cloned on a server. {machine} is the server's name."
