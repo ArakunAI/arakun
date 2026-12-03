@@ -1,0 +1,34 @@
+cloud/scripts/watch.mjs
+  s_b010aac8e7034c::t_6cb41c4597cb4c 26
+  s_b010aac8e7034c::t_de3a952f59e2d6 68-70
+  s_b010aac8e7034c::t_0fd94faa181805 12-14
+cloud/test/watch.test.ts
+  s_b010aac8e7034c::t_1522b45a46e7d1 238-243
+  s_b010aac8e7034c::t_627d2cbaf371ca 18
+cloud/test/cloud_watch.test.ts
+  s_b010aac8e7034c::t_3139bf49102172 209-221
+cloud/README.md
+  s_b010aac8e7034c::t_2a6e648f68405b 630-631
+cloud/src/cloud_watch.ts
+  s_b010aac8e7034c::t_b8056c3c7d6348 119-121
+cloud/scripts/watch.ts
+  s_b010aac8e7034c::t_1bbe2ec8ffe968 87-93
+.github/workflows/cloud-check.yml
+  s_b010aac8e7034c::t_915b98d9d30f64 17-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02cdea403066b0df037c51ae032a79598a8f974d",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
