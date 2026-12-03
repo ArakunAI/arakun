@@ -25,8 +25,9 @@
 //
 // A MachineState carries `run_limit_minutes` (null for no limit) and
 // `run_limit_default`, true while the owner has not chosen and the plan's
-// `cloudTaskMinutes` applies, and `disk_gone`, true while it sleeps past the
-// 30 days Cloudflare keeps its snapshot (cloud_disk.ts).
+// `cloudTaskMinutes` applies, `disk_gone`, true while it sleeps past the
+// 30 days Cloudflare keeps its snapshot (cloud_disk.ts), and `start_failed`,
+// where the last start failed, or null (cloud_machine.ts `StartFailed`).
 //
 // The owner's model credentials for the agents there (cloud_model.ts). Only
 // which providers are set ever comes back, never a key:

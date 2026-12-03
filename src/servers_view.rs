@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -39,6 +40,8 @@ pub enum ServersEvent {
     /// Choose how long one task may run on a cloud environment, in minutes
     /// or `None` for no limit.
     CloudRunLimit { label: String, minutes: Option<u32> },
+    /// Try again to connect to a cloud environment being set up.
+    CloudReconnect,
     /// Pair with the server this link is for, copying the MCP sign-ins
     /// there or not.
     Pair { link: String, sign_ins: bool },
@@ -262,6 +265,285 @@ pub struct CloudRow {
     pub state: CloudState,
     pub calls: Vec<CloudCall>,
     pub error: Option<String>,
+    /// The environments made in this app session, followed through their
+    /// setup. A restart forgets them, and their cards show one line again.
+    pub setups: Vec<Setup>,
+}
+
+/// One step of making a cloud environment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupStep {
+    /// The service starts the container.
+    Start,
+    /// The container installs `arakun-server` and the agents' adapters on its
+    /// empty disk, then starts the server, which dials the relay.
+    Install,
+    /// This app connects to that server.
+    Connect,
+}
+
+impl SetupStep {
+    pub const ALL: [SetupStep; 3] = [SetupStep::Start, SetupStep::Install, SetupStep::Connect];
+
+    pub fn name(self) -> SharedString {
+        match self {
+            SetupStep::Start => t!("computers-cloud-step-start"),
+            SetupStep::Install => t!("computers-cloud-step-install"),
+            SetupStep::Connect => t!("computers-cloud-step-connect"),
+        }
+    }
+
+    /// How long the step takes at most as a rule; past it the card says it
+    /// is taking longer than usual. Not measured yet: the install's own
+    /// limit is 2 minutes (`UPDATE_SECONDS` in the cloud Worker).
+    pub fn usual(self) -> Duration {
+        match self {
+            SetupStep::Start | SetupStep::Connect => Duration::from_secs(60),
+            SetupStep::Install => Duration::from_secs(150),
+        }
+    }
+}
+
+/// Where one step of a setup stands.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StepState {
+    Waiting,
+    Running,
+    Done,
+    /// It failed, and why, in words to show.
+    Failed(String),
+}
+
+/// A cloud environment made in this app session, followed through its setup.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Setup {
+    /// Its label, once the service answered the request to make it.
+    pub label: Option<String>,
+    /// Why the request to make it failed.
+    pub error: Option<String>,
+    /// When each step, in the order of `SetupStep::ALL`, was first seen
+    /// running.
+    pub since: [Option<Instant>; 3],
+    /// Every step was done: the card shows its usual line again.
+    pub over: bool,
+}
+
+impl Setup {
+    /// A request to make an environment, sent at `now`.
+    pub fn making(now: Instant) -> Setup {
+        Setup {
+            since: [Some(now), None, None],
+            ..Setup::default()
+        }
+    }
+}
+
+/// What the app knows of a cloud environment's server, for its setup.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SetupSeen<'a> {
+    /// The environment as the account lists it, once it does.
+    pub machine: Option<&'a crate::cloud::CloudMachine>,
+    /// The account lists its server as online at the relay. A server not
+    /// listed yet, which has never dialed it, is not.
+    pub online: bool,
+    /// How this app's connection to that server stands, once there is one.
+    pub reach: Option<&'a Reach>,
+    /// A wake is under way: a failed start is being tried again.
+    pub waking: bool,
+}
+
+/// What a failed start's reason code from the service says.
+fn start_failed_line(reason: &str) -> String {
+    match reason {
+        "not_up" => t!("computers-cloud-failed-not-up"),
+        "exited" => t!("computers-cloud-failed-exited"),
+        "allowance_used" => t!("computers-cloud-stopped-hours-used"),
+        "stopped_all" | "held" => t!("computers-cloud-stopped-by-arakun"),
+        _ => t!("computers-cloud-failed-start"),
+    }
+    .to_string()
+}
+
+/// Where each step of a setup stands, from what the app knows now. A step
+/// runs only once the one before is done, and a failed step ends the list.
+pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 3] {
+    use StepState::*;
+    let failed = |at: usize, why: String| -> [StepState; 3] {
+        std::array::from_fn(|i| match i.cmp(&at) {
+            std::cmp::Ordering::Less => Done,
+            std::cmp::Ordering::Equal => Failed(why.clone()),
+            std::cmp::Ordering::Greater => Waiting,
+        })
+    };
+    let running = |at: usize| -> [StepState; 3] {
+        std::array::from_fn(|i| match i.cmp(&at) {
+            std::cmp::Ordering::Less => Done,
+            std::cmp::Ordering::Equal => Running,
+            std::cmp::Ordering::Greater => Waiting,
+        })
+    };
+    if let Some(e) = &setup.error {
+        return failed(0, e.clone());
+    }
+    // Asked for, and not in the list yet.
+    let Some(m) = seen.machine else {
+        return running(0);
+    };
+    if !m.running {
+        // What the service kept of the last start is about to be replaced.
+        if seen.waking {
+            return running(0);
+        }
+        if let Some(f) = &m.start_failed {
+            let at = if f.step == "install" { 1 } else { 0 };
+            return failed(at, start_failed_line(&f.reason));
+        }
+        if let Some(limit) = &m.stopped {
+            return failed(0, start_failed_line(limit));
+        }
+        // It ran, and stopped before its server did.
+        if setup.since[1].is_some() {
+            return failed(1, t!("computers-cloud-failed-stopped").to_string());
+        }
+        return running(0);
+    }
+    // Read once the server answers, so an error is the install's result.
+    if let Some(e) = &m.update_error {
+        return failed(1, e.clone());
+    }
+    // Its server can be online before the service has read the install's
+    // result: the step stays open until it has, so a late error shows.
+    if !seen.online || m.installing {
+        return running(1);
+    }
+    match seen.reach {
+        Some(Reach::Connected) => [Done, Done, Done],
+        Some(Reach::Away(why) | Reach::Refused(why)) => failed(2, why.clone()),
+        Some(Reach::Connecting) | None => running(2),
+    }
+}
+
+/// What the app knows of the environment `setup` follows, from the state
+/// the Computers tab shows.
+pub fn setup_seen<'a>(state: &'a ServersState, setup: &Setup) -> SetupSeen<'a> {
+    let Some(label) = setup.label.as_deref() else {
+        return SetupSeen::default();
+    };
+    let machine = match &state.cloud.state {
+        CloudState::Ready { machines, .. } => machines.iter().find(|m| m.label == label),
+        _ => None,
+    };
+    let online = match &state.yours {
+        YourServers::Listed(rows) => rows.iter().any(|m| m.label == label && m.online),
+        _ => false,
+    };
+    let reach = state
+        .servers
+        .iter()
+        .find(|s| s.label.as_deref() == Some(label))
+        .map(|s| &s.reach);
+    SetupSeen {
+        machine,
+        online,
+        reach,
+        waking: state.cloud.acting_on(label) == Some(crate::cloud::CloudAct::Wake),
+    }
+}
+
+/// Stamps when each step of each setup was first seen running, and ends the
+/// setups whose every step is done. Returns whether a step still runs, so
+/// the account is asked again soon.
+pub fn track_setups(state: &mut ServersState, now: Instant) -> bool {
+    let mut setups = std::mem::take(&mut state.cloud.setups);
+    let mut running = false;
+    for setup in setups.iter_mut().filter(|s| !s.over) {
+        let steps = setup_steps(setup, setup_seen(state, setup));
+        for (since, step) in setup.since.iter_mut().zip(&steps) {
+            if *step == StepState::Running {
+                since.get_or_insert(now);
+                running = true;
+            }
+        }
+        setup.over = steps.iter().all(|s| *s == StepState::Done);
+    }
+    state.cloud.setups = setups;
+    running
+}
+
+/// What a failed step offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupAction {
+    /// Make the environment again, when the request to make it failed.
+    MakeAgain,
+    /// Wake it: it starts over from the image.
+    Wake,
+    /// List the account's servers again, which dials a refused one.
+    Reconnect,
+}
+
+/// The one action a failed setup offers, if any. A start or an install
+/// that failed on an environment that still runs has none: a wake does
+/// nothing there, and Stop and Remove stay on the card.
+pub fn setup_action(setup: &Setup, seen: SetupSeen, steps: &[StepState; 3]) -> Option<SetupAction> {
+    let at = steps
+        .iter()
+        .position(|s| matches!(s, StepState::Failed(_)))?;
+    match (at, seen.machine) {
+        (2, _) => Some(SetupAction::Reconnect),
+        (_, None) if setup.label.is_none() => Some(SetupAction::MakeAgain),
+        (_, Some(m)) if !m.running => Some(SetupAction::Wake),
+        _ => None,
+    }
+}
+
+/// One step as a setup card shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StepLine {
+    pub step: SetupStep,
+    pub state: StepState,
+    /// How long it has run, while it runs.
+    pub elapsed: Option<Duration>,
+    /// It runs past its usual time.
+    pub slow: bool,
+}
+
+/// The lines of a setup card at `now`.
+pub fn setup_lines(setup: &Setup, steps: &[StepState; 3], now: Instant) -> Vec<StepLine> {
+    SetupStep::ALL
+        .iter()
+        .zip(steps)
+        .zip(&setup.since)
+        .map(|((step, state), since)| {
+            let elapsed = (*state == StepState::Running)
+                .then(|| since.map(|t| now.saturating_duration_since(t)))
+                .flatten();
+            StepLine {
+                step: *step,
+                state: state.clone(),
+                elapsed,
+                slow: elapsed.is_some_and(|e| e > step.usual()),
+            }
+        })
+        .collect()
+}
+
+/// How often a running setup step's time is drawn again.
+const SETUP_CLOCK: Duration = Duration::from_secs(1);
+
+/// Whether a setup that has not ended has a step running now.
+pub fn setup_running(state: &ServersState) -> bool {
+    state
+        .cloud
+        .setups
+        .iter()
+        .filter(|s| !s.over)
+        .any(|s| setup_steps(s, setup_seen(state, s)).contains(&StepState::Running))
+}
+
+/// A step's running time as a clock: "0:42", "2:05".
+pub fn step_clock(d: Duration) -> String {
+    let s = d.as_secs();
+    format!("{}:{:02}", s / 60, s % 60)
 }
 
 impl CloudRow {
@@ -760,6 +1042,9 @@ pub struct ServersView {
     pair_sign_ins: bool,
     focus: FocusHandle,
     _inputs: Vec<Subscription>,
+    /// Draws again in a second while a setup step runs, so its time moves
+    /// with Reduce motion on too, when the spinner draws nothing new.
+    _clock: Option<gpui::Task<()>>,
 }
 
 impl EventEmitter<ServersEvent> for ServersView {}
@@ -799,6 +1084,7 @@ impl ServersView {
             confirm_remove: None,
             cloud_reason,
             confirm_cloud_remove: None,
+            _clock: None,
             menu: None,
             pair_sign_ins: false,
             focus: cx.focus_handle(),
@@ -1328,6 +1614,16 @@ impl ServersView {
                     .enumerate()
                     .map(|(i, m)| self.cloud_card(m, usage.as_ref(), i > 0, cx))
                     .collect();
+                // Asked for, and not in the list yet.
+                let waiting = row.setups.iter().filter(|s| {
+                    !s.over
+                        && s.label
+                            .as_deref()
+                            .is_none_or(|l| !machines.iter().any(|m| m.label == l))
+                });
+                for (i, setup) in waiting.enumerate() {
+                    body.push(self.new_cloud_card(setup, !machines.is_empty() || i > 0, cx));
+                }
                 if can_make(machines, usage.as_ref()) {
                     let line = make_line(machines, usage.as_ref());
                     body.push(
@@ -1410,6 +1706,13 @@ impl ServersView {
         // Only this card waits on a call on it; the others stay usable.
         let busy = self.state.cloud.busy_on(&m.label);
         let doing = self.state.cloud.acting_on(&m.label);
+        let setup = self
+            .state
+            .cloud
+            .setups
+            .iter()
+            .find(|s| !s.over && s.label.as_deref() == Some(m.label.as_str()));
+        let steps = setup.map(|s| self.setup_steps_view(s, cx));
         let text = |t: String, color| ui::text(Type::Caption, color, t);
         let label = m.label.clone();
         let confirming = self.confirm_cloud_remove.as_deref() == Some(m.label.as_str());
@@ -1490,9 +1793,13 @@ impl ServersView {
                     .text_color(theme::content())
                     .child(crate::redact::text(&m.name).into_owned()),
             )
-            .child(text(machine_line(m, usage), theme::text_subtle()))
-            .when_some(disk_line(m), |d, line| {
-                d.child(text(line, theme::text_subtle()))
+            .map(|d| match steps {
+                Some(steps) => d.child(steps),
+                None => d
+                    .child(text(machine_line(m, usage), theme::text_subtle()))
+                    .when_some(disk_line(m), |d, line| {
+                        d.child(text(line, theme::text_subtle()))
+                    }),
             })
             .when(confirming, |d| {
                 d.child(text(
@@ -1510,7 +1817,8 @@ impl ServersView {
                         |d| d.child(act("computers-cloud-sleep", crate::cloud::CloudAct::Sleep)),
                     )
                     .when(
-                        can_wake(m) || doing == Some(crate::cloud::CloudAct::Wake),
+                        setup.is_none()
+                            && (can_wake(m) || doing == Some(crate::cloud::CloudAct::Wake)),
                         |d| d.child(act("computers-cloud-wake", crate::cloud::CloudAct::Wake)),
                     )
                     .child(remove),
@@ -1519,6 +1827,153 @@ impl ServersView {
             .when_some(m.run_limit_minutes, |d, current| {
                 d.child(Self::run_limit_choice(m, current, usage, cx))
             })
+            .into_any_element()
+    }
+
+    /// Asks for a draw in a second while a setup step runs, and only then:
+    /// nothing redraws while idle.
+    fn keep_clock(&mut self, cx: &mut Context<Self>) {
+        if !setup_running(&self.state) {
+            self._clock = None;
+            return;
+        }
+        if self._clock.is_some() {
+            return;
+        }
+        self._clock = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETUP_CLOCK).await;
+            let _ = this.update(cx, |this, cx| {
+                this._clock = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    /// A card for an environment asked for and not in the list yet: its
+    /// setup under a name of its own.
+    fn new_cloud_card(&self, setup: &Setup, rule: bool, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("computers-cloud-new-setup")
+            .flex()
+            .flex_col()
+            .gap(ui::sp(8.))
+            .when(rule, |d| {
+                d.pt(ui::sp(12.))
+                    .border_t_1()
+                    .border_color(theme::border_subtle())
+            })
+            .child(
+                div()
+                    .truncate()
+                    .ty(Type::Body)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::content())
+                    .child(t!("computers-cloud-new-title")),
+            )
+            .child(self.setup_steps_view(setup, cx))
+            .into_any_element()
+    }
+
+    /// The steps of a setup: a mark and a name each, a spinner and the time
+    /// on the one that runs, and why a failed one failed, with what to do.
+    fn setup_steps_view(&self, setup: &Setup, cx: &mut Context<Self>) -> AnyElement {
+        let seen = setup_seen(&self.state, setup);
+        let steps = setup_steps(setup, seen);
+        let lines = setup_lines(setup, &steps, Instant::now());
+        let caption = |t: String, color| ui::text(Type::Caption, color, t);
+        let rows = lines.into_iter().map(|line| {
+            let (mark, color): (AnyElement, gpui::Hsla) = match &line.state {
+                StepState::Done => (
+                    icon("tick02", 12.)
+                        .text_color(theme::success())
+                        .into_any_element(),
+                    theme::text_muted(),
+                ),
+                StepState::Running => (
+                    ui::spinner(12., theme::working()).into_any_element(),
+                    theme::text(),
+                ),
+                StepState::Waiting => (
+                    icon("circle", 12.)
+                        .text_color(theme::text_faint())
+                        .into_any_element(),
+                    theme::text_faint(),
+                ),
+                StepState::Failed(_) => (
+                    icon("alert-circle", 12.)
+                        .text_color(theme::error())
+                        .into_any_element(),
+                    theme::text(),
+                ),
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap(ui::sp(2.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(ui::sp(8.))
+                        .child(div().flex().flex_none().child(mark))
+                        .child(caption(line.step.name().to_string(), color))
+                        .when_some(line.elapsed, |d, e| {
+                            d.child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .child(caption(step_clock(e), theme::text_faint())),
+                            )
+                        }),
+                )
+                .when_some(
+                    match &line.state {
+                        StepState::Failed(why) => Some(crate::redact::text(why).into_owned()),
+                        _ if line.slow => Some(t!("computers-cloud-slow").to_string()),
+                        _ => None,
+                    },
+                    |d, why| {
+                        d.child(
+                            div()
+                                .pl(ui::sp(20.))
+                                .child(caption(why, theme::text_subtle())),
+                        )
+                    },
+                )
+        });
+        let action = setup_action(setup, seen, &steps).map(|action| {
+            let (name, busy) = match action {
+                SetupAction::MakeAgain if self.state.cloud.making() => {
+                    (t!("computers-cloud-making"), true)
+                }
+                SetupAction::Wake if seen.waking => (t!("computers-cloud-waking"), true),
+                SetupAction::MakeAgain | SetupAction::Wake => {
+                    (t!("computers-cloud-try-again"), false)
+                }
+                SetupAction::Reconnect => (t!("computers-cloud-reconnect"), false),
+            };
+            let label = setup.label.clone();
+            ui::button(
+                "computers-cloud-setup-again",
+                name,
+                ButtonKind::Outline,
+                !busy,
+            )
+            .on_click(cx.listener(move |_, _, _, cx| match (action, &label) {
+                (SetupAction::MakeAgain, _) => cx.emit(ServersEvent::CloudMake),
+                (SetupAction::Wake, Some(label)) => cx.emit(ServersEvent::Cloud {
+                    label: label.clone(),
+                    act: crate::cloud::CloudAct::Wake,
+                }),
+                (SetupAction::Reconnect, _) => cx.emit(ServersEvent::CloudReconnect),
+                (SetupAction::Wake, None) => {}
+            }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(6.))
+            .children(rows)
+            .when_some(action, |d, b| d.child(div().flex().child(b)))
             .into_any_element()
     }
 
@@ -2916,6 +3371,7 @@ impl ServersView {
 
 impl Render for ServersView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.keep_clock(cx);
         // Set when it draws, so a new Language setting reaches an open field.
         self.clone_url.update(cx, |i, cx| {
             i.set_placeholder(t!("computers-clone-placeholder"), cx)
@@ -3051,6 +3507,9 @@ mod tests {
             stopped: stopped.map(str::to_string),
             run_limit_minutes: None,
             run_limit_default: false,
+            update_error: None,
+            start_failed: None,
+            installing: false,
         }
     }
 
@@ -3528,5 +3987,313 @@ mod tests {
             agents_of(&broken)[0].problem.as_deref(),
             Some("Droid's login was rejected.")
         );
+    }
+
+    // ---- the setup of a cloud environment made in this session -------------
+
+    const MADE: &str = "abcdefghijklmnop";
+
+    fn made() -> Setup {
+        Setup {
+            label: Some(MADE.into()),
+            ..Setup::making(Instant::now())
+        }
+    }
+
+    fn seen<'a>(
+        machine: Option<&'a CloudMachine>,
+        online: bool,
+        reach: Option<&'a Reach>,
+    ) -> SetupSeen<'a> {
+        SetupSeen {
+            machine,
+            online,
+            reach,
+            waking: false,
+        }
+    }
+
+    fn failed_at(steps: &[StepState; 3]) -> Option<(usize, &str)> {
+        steps.iter().enumerate().find_map(|(i, s)| match s {
+            StepState::Failed(why) => Some((i, why.as_str())),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_setup_runs_its_steps_in_order_until_this_app_is_connected() {
+        use StepState::*;
+        // Asked for, no answer yet.
+        let asked = Setup::making(Instant::now());
+        assert_eq!(
+            setup_steps(&asked, SetupSeen::default()),
+            [Running, Waiting, Waiting]
+        );
+        // In the list, the container not up yet.
+        let starting = cloud(false, false, None);
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&starting), false, None)),
+            [Running, Waiting, Waiting]
+        );
+        // Up, its server not at the relay yet.
+        let up = cloud(true, false, None);
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&up), false, None)),
+            [Done, Running, Waiting]
+        );
+        // Its server online, this app not connected yet.
+        // Online before the service read the install's result: the
+        // install stays open, so an error read late still shows on it.
+        let installing = CloudMachine {
+            installing: true,
+            ..up.clone()
+        };
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&installing), true, None)),
+            [Done, Running, Waiting]
+        );
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&up), true, None)),
+            [Done, Done, Running]
+        );
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&up), true, Some(&Reach::Connecting))),
+            [Done, Done, Running]
+        );
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&up), true, Some(&Reach::Connected))),
+            [Done, Done, Done]
+        );
+    }
+
+    #[test]
+    fn a_failed_step_names_its_reason_and_ends_the_list() {
+        use StepState::*;
+        // The request to make it failed.
+        let refused = Setup {
+            error: Some("the account has as many machines as its plan allows".into()),
+            ..Setup::making(Instant::now())
+        };
+        assert_eq!(
+            failed_at(&setup_steps(&refused, SetupSeen::default())),
+            Some((0, "the account has as many machines as its plan allows"))
+        );
+        // The service kept that the container stopped in the install.
+        let exited = CloudMachine {
+            start_failed: Some(crate::cloud::StartFailed {
+                step: "install".into(),
+                reason: "exited".into(),
+            }),
+            ..cloud(false, false, None)
+        };
+        let steps = setup_steps(&made(), seen(Some(&exited), false, None));
+        assert_eq!(steps[0], Done);
+        assert_eq!(
+            failed_at(&steps),
+            Some((1, "The environment stopped during the install."))
+        );
+        assert!(!steps.contains(&Running));
+        // It never came up.
+        let never = CloudMachine {
+            start_failed: Some(crate::cloud::StartFailed {
+                step: "start".into(),
+                reason: "not_up".into(),
+            }),
+            ..cloud(false, false, None)
+        };
+        assert_eq!(
+            failed_at(&setup_steps(&made(), seen(Some(&never), false, None))),
+            Some((0, "The environment did not start."))
+        );
+        // A wake under way tries it again: what the service kept is old.
+        let waking = SetupSeen {
+            waking: true,
+            ..seen(Some(&never), false, None)
+        };
+        assert_eq!(setup_steps(&made(), waking), [Running, Waiting, Waiting]);
+        // The install's own error, read once the server answered.
+        let broken = CloudMachine {
+            update_error: Some("could not download arakun-server v1.2.3".into()),
+            ..cloud(true, false, None)
+        };
+        assert_eq!(
+            failed_at(&setup_steps(&made(), seen(Some(&broken), true, None))),
+            Some((1, "could not download arakun-server v1.2.3"))
+        );
+        // The connection says why it failed.
+        let up = cloud(true, false, None);
+        let refused = Reach::Refused("This server was removed from the account.".into());
+        assert_eq!(
+            failed_at(&setup_steps(&made(), seen(Some(&up), true, Some(&refused)))),
+            Some((2, "This server was removed from the account."))
+        );
+        // It ran, then stopped before the service said why.
+        let mut ran = made();
+        ran.since[1] = Some(Instant::now());
+        assert_eq!(
+            failed_at(&setup_steps(
+                &ran,
+                seen(Some(&starting_again()), false, None)
+            )),
+            Some((1, "The environment stopped before its setup was done."))
+        );
+    }
+
+    fn starting_again() -> CloudMachine {
+        cloud(false, false, None)
+    }
+
+    #[test]
+    fn a_cloud_environment_not_listed_by_the_account_is_not_online() {
+        let up = cloud(true, false, None);
+        let state = |yours| ServersState {
+            yours,
+            cloud: CloudRow {
+                state: CloudState::Ready {
+                    machines: vec![up.clone()],
+                    usage: None,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let other = MachineRow {
+            label: "zzzzzzzzzzzzzzzz".into(),
+            name: "Other".into(),
+            online: true,
+            last_seen: 0,
+        };
+        let s = state(YourServers::Listed(vec![other.clone()]));
+        let got = setup_seen(&s, &made());
+        assert!(!got.online);
+        assert_eq!(setup_steps(&made(), got)[1], StepState::Running);
+        let ours = MachineRow {
+            label: MADE.into(),
+            ..other
+        };
+        let s = state(YourServers::Listed(vec![ours]));
+        assert!(setup_seen(&s, &made()).online);
+        // A machine from a service from before the setup's fields.
+        let old: CloudMachine = serde_json::from_value(json!({
+            "label": MADE, "name": "Cloud", "running": true
+        }))
+        .unwrap();
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&old), false, None))[1],
+            StepState::Running
+        );
+    }
+
+    #[test]
+    fn a_setup_is_asked_about_until_connected_and_then_ends() {
+        let up = cloud(true, false, None);
+        let mut state = ServersState {
+            yours: YourServers::Listed(vec![MachineRow {
+                label: MADE.into(),
+                name: "Cloud".into(),
+                online: true,
+                last_seen: 0,
+            }]),
+            cloud: CloudRow {
+                state: CloudState::Ready {
+                    machines: vec![up],
+                    usage: None,
+                },
+                setups: vec![made()],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let now = Instant::now();
+        // Running, not connected: still due, and the connect step is timed.
+        assert!(setup_running(&state));
+        assert!(track_setups(&mut state, now));
+        assert_eq!(state.cloud.setups[0].since[2], Some(now));
+        assert!(!state.cloud.setups[0].over);
+        state.servers = vec![ServerRow {
+            label: Some(MADE.into()),
+            ..server("s", "Cloud", Reach::Connected)
+        }];
+        assert!(!track_setups(&mut state, now));
+        assert!(state.cloud.setups[0].over);
+        // Nothing runs: the card is not drawn again for a clock.
+        assert!(!setup_running(&state));
+        // A failed setup is not asked about again either.
+        let mut failed = state.clone();
+        failed.cloud.setups = vec![Setup {
+            error: Some("no".into()),
+            ..Setup::making(now)
+        }];
+        assert!(!track_setups(&mut failed, now));
+        assert!(!failed.cloud.setups[0].over);
+    }
+
+    #[test]
+    fn a_running_step_shows_its_time_and_says_when_it_takes_longer_than_usual() {
+        let t0 = Instant::now();
+        let setup = Setup::making(t0);
+        let steps = setup_steps(&setup, SetupSeen::default());
+        let at = |secs| setup_lines(&setup, &steps, t0 + Duration::from_secs(secs));
+        let early = at(12);
+        assert_eq!(early[0].step, SetupStep::Start);
+        assert_eq!(early[0].elapsed, Some(Duration::from_secs(12)));
+        assert!(!early[0].slow);
+        // The time grows from one draw to the next.
+        assert_eq!(at(42)[0].elapsed, Some(Duration::from_secs(42)));
+        assert_eq!(step_clock(Duration::from_secs(42)), "0:42");
+        assert_eq!(step_clock(Duration::from_secs(125)), "2:05");
+        // Past its usual time.
+        assert!(at(61)[0].slow);
+        // Only the running step has a time.
+        assert!(early[1..].iter().all(|l| l.elapsed.is_none() && !l.slow));
+        assert!(SetupStep::Install.usual() > Duration::from_secs(120));
+    }
+
+    #[test]
+    fn a_failed_step_offers_one_way_on() {
+        let none = SetupSeen::default();
+        // A request that failed is made again.
+        let refused = Setup {
+            error: Some("no".into()),
+            ..Setup::making(Instant::now())
+        };
+        let steps = setup_steps(&refused, none);
+        assert_eq!(
+            setup_action(&refused, none, &steps),
+            Some(SetupAction::MakeAgain)
+        );
+        // A start that failed is woken: it starts over from the image.
+        let never = CloudMachine {
+            start_failed: Some(crate::cloud::StartFailed {
+                step: "start".into(),
+                reason: "not_up".into(),
+            }),
+            ..cloud(false, false, None)
+        };
+        let s = seen(Some(&never), false, None);
+        let steps = setup_steps(&made(), s);
+        assert_eq!(setup_action(&made(), s, &steps), Some(SetupAction::Wake));
+        // A failed connection is tried again, not the start.
+        let up = cloud(true, false, None);
+        let away = Reach::Away("The relay did not answer.".into());
+        let s = seen(Some(&up), true, Some(&away));
+        let steps = setup_steps(&made(), s);
+        assert_eq!(
+            setup_action(&made(), s, &steps),
+            Some(SetupAction::Reconnect)
+        );
+        // An install that failed on an environment still up: Stop and
+        // Remove are on the card, a wake would do nothing.
+        let broken = CloudMachine {
+            update_error: Some("could not install it".into()),
+            ..cloud(true, false, None)
+        };
+        let s = seen(Some(&broken), true, None);
+        let steps = setup_steps(&made(), s);
+        assert_eq!(setup_action(&made(), s, &steps), None);
+        // Nothing failed, nothing offered.
+        let s = seen(Some(&up), false, None);
+        let steps = setup_steps(&made(), s);
+        assert_eq!(setup_action(&made(), s, &steps), None);
     }
 }

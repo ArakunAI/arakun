@@ -8,6 +8,7 @@ import { CLOUD_FLAG } from "../src/access_requests";
 import {
   BACKSTOP_MS,
   CHECK_MS,
+  FIRST_START_CHECK_MS,
   IDLE_CPU_SECONDS,
   IDLE_MS,
   IMAGE,
@@ -618,6 +619,10 @@ describe("a machine's lifecycle", () => {
       expect(start.enableInternet).toBe(true);
       expect(start.env?.["ARAKUN_CLOUD_IDENTITY"]).toBe(m.identity);
       expect(box.timeouts).toEqual([BACKSTOP_MS]);
+      // The first start is checked on soon, then at the usual check once
+      // the server answers.
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + FIRST_START_CHECK_MS);
+      await life.check();
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
       expect(await cloudSessions(m.label)).toBe(1);
 
@@ -870,6 +875,109 @@ describe("a machine's lifecycle", () => {
       expect(box.running).toBe(false);
       expect(await cloudSessions(m.label)).toBe(0);
       expect(await life.wake()).toBe("running");
+    });
+  });
+
+  it("says a start failed when the container never came up, and the next start forgets it", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    box.failNextStart = true;
+    await withLife(m, box, async (life) => {
+      await expect(life.wake("owner")).rejects.toThrow("snapshot not found");
+      expect((await life.state())!.start_failed).toMatchObject({ step: "start", reason: "not_up" });
+      expect(await life.wake("owner")).toBe("running");
+      expect((await life.state())!.start_failed).toBeNull();
+    });
+  });
+
+  it("says a start the owner asked for was refused", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    box.images = {};
+    await withLife(m, box, async (life) => {
+      expect(await life.wake("owner")).toBe("no_container");
+      expect((await life.state())!.start_failed).toMatchObject({ step: "start", reason: "no_container" });
+    });
+  });
+
+  it("checks soon after a first start, and says the start failed when the container stopped in the install", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    // No server yet: the install runs before it.
+    box.status = null;
+    await withLife(m, box, async (life, storage) => {
+      expect(await life.wake("owner")).toBe("running");
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + FIRST_START_CHECK_MS);
+      await life.check();
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + FIRST_START_CHECK_MS);
+      expect((await life.state())!.start_failed).toBeNull();
+      box.running = false;
+      await life.check();
+      expect((await life.state())!.start_failed).toMatchObject({ step: "install", reason: "exited" });
+    });
+  });
+
+  it("reads the install's result once the server answers after a first start, not the update's interim status", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    box.status = null;
+    await withLife(m, box, async (life, storage) => {
+      await life.wake("owner");
+      // Until its result is read, the app keeps the install step open.
+      expect((await life.state())!.installing).toBe(true);
+      // What machine/update writes while it still runs.
+      box.update = JSON.stringify({ server: null, error: "the update did not finish in time" });
+      await life.check();
+      expect((await life.state())!.update_error).toBeNull();
+      box.status = statusText(0, 0, 0);
+      box.update = JSON.stringify({ server: "v0.41.2", error: "could not install @agentclientprotocol/codex-acp@2.6.0; started what the disk has" });
+      await life.check();
+      expect((await life.state())!.update_error).toBe("could not install @agentclientprotocol/codex-acp@2.6.0; started what the disk has");
+      // The install is over: back to the usual checks.
+      expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
+      expect((await life.state())!.installing).toBe(false);
+    });
+  });
+
+  it("forgets the update status of a disk it starts over from the image", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    await withLife(m, box, async (life) => {
+      await life.wake("owner");
+      box.update = JSON.stringify({ server: "v0.41.2", error: "could not install it" });
+      await life.check();
+      box.running = false;
+      await life.check();
+      box.update = null;
+      await life.wake("owner");
+      expect(await life.state()).toMatchObject({ update_error: null, server_version: null, start_failed: null });
+    });
+  });
+
+  it("says no start failed on a machine that started", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.check();
+      expect(await life.state()).toMatchObject({ start_failed: null, installing: false });
+    });
+  });
+
+  it("is not installing while asleep, or after a wake from its snapshot", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      expect((await life.state())!.installing).toBe(false);
+      await life.wake();
+      expect((await life.state())!.installing).toBe(false);
     });
   });
 
@@ -1668,6 +1776,8 @@ describe("a machine's run limit", () => {
     await withLife(await machineOf(me), box, async (life, storage) => {
       await life.setRunLimit(null);
       await life.wake();
+      // Past the first start's early check: the server answers.
+      await life.check();
       // No early alarm for a cap: the usual check.
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
       await storage.put("metered_at", Date.now() - 61_000);
@@ -1689,6 +1799,7 @@ describe("a machine's run limit", () => {
     const box = new FakeBox();
     await withLife(await machineOf(me), box, async (life, storage) => {
       await life.wake();
+      await life.check();
       await storage.put("metered_at", Date.now() - 61 * 60_000);
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
       await life.setRunLimit(60);

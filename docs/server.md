@@ -14,8 +14,12 @@ settings or its ⋯ menu, asks once, then has the server forget the app and, for
 server on your account, takes it off the account too. Under the servers, **Cloud**
 offers cloud environments: servers Arakun runs for you, so sessions keep working with
 your computer off. Access is given by hand: ask for it there, with what you would use it
-for. With access, **New cloud environment** makes one (the first start takes a few
-minutes). The free plan gives 3, named Cloud, Cloud 2 and Cloud 3. The section lists
+for. With access, **New cloud environment** makes one. The first start takes a few
+minutes, and its card shows the steps: start the environment, install Arakun and the
+agents, and connect to it. The step under way shows how long it has run, and says so when
+it takes longer than usual; a step that fails says why, with **Try again** or **Connect
+again**. After an app restart the card shows one line again. The free plan gives 3,
+named Cloud, Cloud 2 and Cloud 3. The section lists
 each by name, whether it is awake and why it stopped, with **Wake**, **Stop** and
 **Remove**, and the hours left this month: 20 hours a month, which your cloud
 environments share, and 2 hours for one task unless you choose another limit under

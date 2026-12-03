@@ -3084,6 +3084,50 @@
   "@computers-cloud-starting": {
     "description": "Computers tab › Cloud: the state of the cloud environment while it starts for the first time."
   },
+  "computers-cloud-new-title": "New cloud environment",
+  "@computers-cloud-new-title": {
+    "description": "Computers tab › Cloud: the name on the card of a cloud environment that was asked for and is not in the list yet."
+  },
+  "computers-cloud-step-start": "Start the environment",
+  "@computers-cloud-step-start": {
+    "description": "Computers tab › Cloud: the first step of making a cloud environment, while Arakun Cloud starts its machine."
+  },
+  "computers-cloud-step-install": "Install Arakun and the agents",
+  "@computers-cloud-step-install": {
+    "description": "Computers tab › Cloud: the second step of making a cloud environment, while it installs the Arakun server, Claude Code and Codex."
+  },
+  "computers-cloud-step-connect": "Connect to the environment",
+  "@computers-cloud-step-connect": {
+    "description": "Computers tab › Cloud: the third step of making a cloud environment, while the app connects to it."
+  },
+  "computers-cloud-slow": "This takes longer than usual. You can wait, stop it or remove it.",
+  "@computers-cloud-slow": {
+    "description": "Computers tab › Cloud: under a step of making a cloud environment that runs past its usual time, above the Stop and Remove buttons."
+  },
+  "computers-cloud-try-again": "Try again",
+  "@computers-cloud-try-again": {
+    "description": "Computers tab › Cloud: the button under a failed step of making a cloud environment that starts it again."
+  },
+  "computers-cloud-reconnect": "Connect again",
+  "@computers-cloud-reconnect": {
+    "description": "Computers tab › Cloud: the button under a failed Connect step that tries to connect to the cloud environment again."
+  },
+  "computers-cloud-failed-not-up": "The environment did not start.",
+  "@computers-cloud-failed-not-up": {
+    "description": "Computers tab › Cloud: why the first step of making a cloud environment failed: its machine never came up."
+  },
+  "computers-cloud-failed-exited": "The environment stopped during the install.",
+  "@computers-cloud-failed-exited": {
+    "description": "Computers tab › Cloud: why the install step of making a cloud environment failed: its machine stopped before the server ran."
+  },
+  "computers-cloud-failed-stopped": "The environment stopped before its setup was done.",
+  "@computers-cloud-failed-stopped": {
+    "description": "Computers tab › Cloud: why the install step of making a cloud environment failed, when the service has not said more yet."
+  },
+  "computers-cloud-failed-start": "Arakun Cloud could not start the environment.",
+  "@computers-cloud-failed-start": {
+    "description": "Computers tab › Cloud: why the first step of making a cloud environment failed, for a reason the app has no words of its own for."
+  },
   "computers-cloud-stopped-at-cap": "Stopped after {time}, the most one task may run. Wake it to go on.",
   "@computers-cloud-stopped-at-cap": {
     "description": "Computers tab › Cloud: the cloud environment stopped at the plan's run limit. $time is a length of time, as in \"2 hours\"."

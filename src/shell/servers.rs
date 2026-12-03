@@ -1350,7 +1350,7 @@ impl Shell {
                 })
             })
             .collect();
-        let state = ServersState {
+        let mut state = ServersState {
             servers,
             yours,
             cloud: self.servers_cloud_row(),
@@ -1359,6 +1359,7 @@ impl Shell {
             error: link.error.clone(),
             balance: link.balance.clone(),
         };
+        self.servers_cloud_track(&mut state);
         self.views
             .servers
             .update(cx, |v, cx| v.set_state(state, cx));
@@ -1578,7 +1579,8 @@ impl Shell {
             ServersEvent::CloudAsk(_)
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
-            | ServersEvent::CloudRunLimit { .. } => {
+            | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudReconnect => {
                 self.servers_cloud_event(ev, window, cx);
                 return;
             }
@@ -1668,6 +1670,7 @@ impl Shell {
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
             | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudReconnect
             | ServersEvent::OpenHere { .. }
             | ServersEvent::SignIn
             | ServersEvent::LinkGitHub
