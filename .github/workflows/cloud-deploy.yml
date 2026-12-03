@@ -46,6 +46,12 @@ name: Cloud deploy
 #
 # A manual run on any other ref fails and names the refs to use.
 #
+# The cloud machines' image changes only with machine/ (scripts/deploy.mjs and
+# "Cloud machines" in cloud/README.md): a deploy reuses it when the registry
+# has it and pushes nothing. A new image starts every cloud machine from an
+# empty disk, so the deploy stops before one unless a person ran it by hand
+# with "new machine image", after the owners' notice.
+#
 # Whatever the way in, only the latest published release, a hotfix branch made
 # from it, or main (which contains it) deploys. So re-running an old release's
 # run can't put an old Worker back.
@@ -71,6 +77,11 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: true
   workflow_dispatch:
+    inputs:
+      new_machine_image:
+        description: "Deploy a new cloud machine image: every cloud machine starts from an empty disk. Only after the owners' notice."
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -187,6 +198,7 @@ jobs:
               exit 1
             }
             message="main $(git rev-parse --short HEAD) (after $latest)"
+            echo "tag=$latest" >> "$GITHUB_OUTPUT"
             echo "message=$message" >> "$GITHUB_OUTPUT"
             echo "::notice::deploying: $message"
             exit 0
@@ -216,6 +228,7 @@ jobs:
           else
             message="release $tag"
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "message=$message" >> "$GITHUB_OUTPUT"
           echo "::notice::deploying: $message"
 
@@ -248,13 +261,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
         run: npx wrangler d1 migrations apply DB --env production --remote
 
-      # wrangler from package-lock.json, so the version is the one tested.
+      # wrangler from package-lock.json, so the version is the one tested. The
+      # machines update to the release the ref belongs to, and the adapters its
+      # launch.rs pins (main's latest release, not main's own).
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
-        run: npx wrangler deploy --env production --message "$MESSAGE"
+          TAG: ${{ steps.ref.outputs.tag }}
+          NEW_IMAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.new_machine_image && 'yes' || '' }}
+        run: node scripts/deploy.mjs --env production --release "$TAG" --message "$MESSAGE" ${NEW_IMAGE:+--new-image}
 
       # A real cloud machine on what was just deployed: cloud-check.yml runs the
       # machine check and tells the staff's phones if it fails. Right after the
