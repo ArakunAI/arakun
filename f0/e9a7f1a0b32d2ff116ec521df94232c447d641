@@ -1,0 +1,37 @@
+cloud/src/alerts.ts
+  s_140209c523aa82::t_b66fbc83360ad7 2-4,7,9-10,16-17,21,103,105,112,114,121-126,129-134,141-146,152-153,156,160,169,171,177
+cloud/README.md
+  s_140209c523aa82::t_bba6050194342c 465,471-479,1318-1321,1323-1325,1330,1344-1349
+cloud/test/alerts.test.ts
+  s_140209c523aa82::t_ab451ba538cebe 7,11-12,53-54,57-62,66-68,73,78-86,88,94,96,99-100,103-104,107,110-111,113,115,119,125,128-132,143,146,148,154
+cloud/src/teams-router.ts
+  s_140209c523aa82::t_b66fbc83360ad7 181
+cloud/src/ntfy.ts
+  s_140209c523aa82::t_64983566365fe4 1-52
+cloud/test/helpers.ts
+  s_140209c523aa82::t_ab451ba538cebe 48-55,72-73,88-92
+cloud/wrangler.toml
+  s_140209c523aa82::t_5c85394ad505dd 271
+  s_140209c523aa82::t_b66fbc83360ad7 461-465
+cloud/src/env.d.ts
+  s_140209c523aa82::t_b66fbc83360ad7 101-108
+  s_140209c523aa82::t_3148bcace4cbf1 66-73,98-99
+cloud/src/access_requests.ts
+  s_140209c523aa82::t_3148bcace4cbf1 328-330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0e9a7f1a0b32d2ff116ec521df94232c447d641",
+  "prompts": {},
+  "sessions": {
+    "s_140209c523aa82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "afff2edc-4a95-4b0e-ab18-8502dae196ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
