@@ -57,20 +57,31 @@ async function githubAppKey() {
 
 // Tests run inside workerd with a real D1, KV, Durable Objects and rate limiter, as the Worker will.
 // The migrations are read here, in Node, and applied by test/setup.ts.
+// test/machine/ runs in Node instead: it runs the cloud machine's shell
+// scripts, which workerd cannot.
 export default defineConfig(async () => {
   const migrations = await readD1Migrations("./migrations");
+  // admin/ and artifacts/ are their own packages with their own vitest
+  // config and bindings.
+  const exclude = [...configDefaults.exclude, "admin/**", "artifacts/**", "canvas/**"];
   return {
-    plugins: [
-      cloudflareTest({
-        wrangler: { configPath: "./wrangler.toml" },
-        miniflare: { bindings: { ADMIN_SECRET: "test-secret", TRANSFER_SECRET: "transfer-test", GITHUB_CLIENT_ID: "Iv-test", GITHUB_CLIENT_SECRET: "client-secret", LINEAR_API_KEY: "lin_api_test", LINEAR_TEAM_ID: "team-arakun", LINEAR_CLIENT_ID: "lin-test", LINEAR_CLIENT_SECRET: "lin-secret", LINEAR_WEBHOOK_SECRET: "lin-hook", LINEAR_TOKEN_KEY: "A".repeat(43), CLOUD_MODEL_KEY: "B".repeat(42) + "A", TEST_MIGRATIONS: migrations, ...(await pushKeys()), ...(await githubAppKey()) } },
-      }),
-    ],
     // Durable Object WebSockets do not work with per-file storage isolation
     // (Cloudflare's known issues), so the files share storage, one at a time.
     // setup.ts empties the tables before each test, so none sees another's.
-    // admin/ and artifacts/ are their own packages with their own vitest
-    // config and bindings.
-    test: { setupFiles: ["./test/setup.ts"], maxWorkers: 1, isolate: false, exclude: [...configDefaults.exclude, "admin/**", "artifacts/**", "canvas/**"] },
+    test: {
+      maxWorkers: 1,
+      projects: [
+        {
+          plugins: [
+            cloudflareTest({
+              wrangler: { configPath: "./wrangler.toml" },
+              miniflare: { bindings: { ADMIN_SECRET: "test-secret", TRANSFER_SECRET: "transfer-test", GITHUB_CLIENT_ID: "Iv-test", GITHUB_CLIENT_SECRET: "client-secret", LINEAR_API_KEY: "lin_api_test", LINEAR_TEAM_ID: "team-arakun", LINEAR_CLIENT_ID: "lin-test", LINEAR_CLIENT_SECRET: "lin-secret", LINEAR_WEBHOOK_SECRET: "lin-hook", LINEAR_TOKEN_KEY: "A".repeat(43), CLOUD_MODEL_KEY: "B".repeat(42) + "A", TEST_MIGRATIONS: migrations, ...(await pushKeys()), ...(await githubAppKey()) } },
+            }),
+          ],
+          test: { name: "worker", setupFiles: ["./test/setup.ts"], isolate: false, exclude: [...exclude, "test/machine/**"] },
+        },
+        { test: { name: "machine", environment: "node", include: ["test/machine/**/*.test.ts"], exclude } },
+      ],
+    },
   };
 });

@@ -1055,6 +1055,17 @@ describe("the server a machine runs", () => {
     });
   });
 
+  it("is the version in use, not the one staged for the next start", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({ next: { server: "v0.42.0", claude_acp: null, codex_acp: "@agentclientprotocol/codex-acp@2.7.0" } });
+      await life.check();
+      expect(await life.state()).toMatchObject({ server_version: "v0.41.2", update_error: null });
+    });
+  });
+
   it("says why the update failed, at the next check", async () => {
     const me = await owner();
     const box = new FakeBox();

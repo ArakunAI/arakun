@@ -1,20 +1,33 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 # Brings `arakun-server` and the agents' ACP adapters on this machine's own
-# disk to the versions the Worker names, as root, before the server starts.
-# entrypoint.sh runs it on every start, under a time limit, with only these:
+# disk to the versions the Worker names, as root. entrypoint.sh runs it on
+# every start, under a time limit, with only these:
 #
 #   ARAKUN_CLOUD_SERVER_VERSION  a release, such as v1.2.3
 #   ARAKUN_CLOUD_CLAUDE_ACP      the npm packages of the adapters that release
 #   ARAKUN_CLOUD_CODEX_ACP       pins, such as @agentclientprotocol/codex-acp@2.6.0
+#
+# and one of three modes:
+#
+#   update promote  before the server starts: switches to what `later`
+#                   staged, and exits 0 when the disk has a server and the
+#                   adapters named, so the server need not wait for the rest
+#   update later    while the server runs: downloads and checks the versions
+#                   named and stages them for the next start, leaving the
+#                   ones in use in place, since the server and its agents run
+#                   from them
+#   update          before the server starts, on a disk with nothing to run
+#                   (the first start, or a disk that is gone): switches at once
 #
 # They live on the disk and not in the image because a snapshot restores only
 # on the image it was taken from: an image built for each release would start
 # every machine from an empty disk after each one (docs/adr/0005-a-cloud-machines-image-does-not-follow-releases.md).
 #
 # What it changes is only what differs from the disk, so most starts download
-# nothing. Each part is downloaded next to the one in use and switched to in one
-# rename once it is checked; a part that fails keeps the one the disk has, and
+# nothing. Each part is downloaded next to the one in use and, once it is
+# checked, switched to (`current`) or staged (`next`) in one rename; a part
+# that fails keeps the one the disk has, and
 # the reason goes to the status file (UPDATE_STATUS in cloud_machine.ts), which
 # the machine's object reads for the owner and the operator.
 #
@@ -34,6 +47,15 @@ if [ "$(id -u)" != 0 ]; then
   echo "update: only root updates the machine" >&2
   exit 77
 fi
+
+mode=${1:-now}
+case $mode in
+  now | promote | later) ;;
+  *)
+    echo "update: no mode $mode" >&2
+    exit 64
+    ;;
+esac
 
 matches() {
   printf '%s\n' "$1" | grep -Eqx "$2"
@@ -79,10 +101,29 @@ current() {
   readlink "$root/$1/current" 2>/dev/null || true
 }
 
+# The version folder `later` staged for the next start, or nothing.
+staged() {
+  readlink "$root/$1/next" 2>/dev/null || true
+}
+
 # An adapter's folder name back to its package: @scope+name@1.2.3 is stored
 # as scope+name@1.2.3, so no folder name has a slash.
 package_of() {
   if [ -n "$1" ]; then printf '@%s' "$1" | tr + /; fi
+}
+
+# A package's folder name, the other way.
+folder_of() {
+  if [ -n "$1" ]; then printf '%s' "${1#@}" | tr / +; fi
+}
+
+# The folder of the version the Worker names for a part, or nothing.
+named() {
+  case $1 in
+    server) printf '%s' "${ARAKUN_CLOUD_SERVER_VERSION:-}" ;;
+    claude) folder_of "${ARAKUN_CLOUD_CLAUDE_ACP:-}" ;;
+    codex) folder_of "${ARAKUN_CLOUD_CODEX_ACP:-}" ;;
+  esac
 }
 
 json() {
@@ -98,12 +139,15 @@ write_status() {
     printf '{"server":%s,' "$(json "$(current server)")"
     printf '"claude_acp":%s,' "$(json "$(package_of "$(current claude)")")"
     printf '"codex_acp":%s,' "$(json "$(package_of "$(current codex)")")"
+    printf '"next":{"server":%s,' "$(json "$(staged server)")"
+    printf '"claude_acp":%s,' "$(json "$(package_of "$(staged claude)")")"
+    printf '"codex_acp":%s},' "$(json "$(package_of "$(staged codex)")")"
     printf '"error":%s}\n' "$(json "$1")"
   } >"$status.new" && mv -f "$status.new" "$status"
 }
 
-# Points a part at its version $2 in one rename, then removes the others and
-# whatever an update cut short left behind.
+# Points a part at its version $2 in one rename, then removes the others,
+# a staged one included, and whatever an update cut short left behind.
 switch() {
   ln -sfn "$2" "$root/$1/.current" && mv -fT "$root/$1/.current" "$root/$1/current" || return 1
   for old in "$root/$1"/* "$root/$1"/.new.*; do
@@ -112,6 +156,57 @@ switch() {
       *) rm -rf "$old" ;;
     esac
   done
+}
+
+# Stages version $2 of a part for the next start in one rename. The one in
+# use stays: the server runs from it, and an agent's Node.js still loads
+# files from its folder.
+stage() {
+  ln -sfn "$2" "$root/$1/.next" && mv -fT "$root/$1/.next" "$root/$1/next" || return 1
+  in_use=$(current "$1")
+  for old in "$root/$1"/*; do
+    case ${old##*/} in
+      current | next | "$2" | "$in_use") ;;
+      *) rm -rf "$old" ;;
+    esac
+  done
+}
+
+# Puts a checked version $2 of a part in place, as the mode says.
+place() {
+  if [ "$mode" = later ]; then stage "$1" "$2"; else switch "$1" "$2"; fi
+}
+
+# Whether version $2 of a part is staged already, with its folder.
+is_staged() {
+  [ "$mode" = later ] && [ "$(staged "$1")" = "$2" ] && [ -d "$root/$1/$2" ]
+}
+
+# Before the server starts: switches each part to the version `later`
+# staged, when it is still the one named. A staged version the Worker no
+# longer names goes; the next `later` stages the one it does.
+promote() {
+  for p in server claude codex; do
+    n=$(staged "$p")
+    [ -n "$n" ] || continue
+    if [ "$n" = "$(named "$p")" ] && [ -d "$root/$p/$n" ]; then
+      switch "$p" "$n"
+    else
+      rm -f "$root/$p/next"
+      case $n in
+        */* | . | .. | "$(current "$p")") ;;
+        *) rm -rf "${root:?}/$p/$n" ;;
+      esac
+    fi
+  done
+}
+
+# Whether the server can start on what the disk has, with the adapters the
+# Worker names, at any version: then nothing waits for an update.
+runnable() {
+  [ -x "$root/server/current/arakun-server" ] || return 1
+  [ -z "${ARAKUN_CLOUD_CLAUDE_ACP:-}" ] || [ -x "$root/claude/current/node_modules/.bin/claude-agent-acp" ] || return 1
+  [ -z "${ARAKUN_CLOUD_CODEX_ACP:-}" ] || [ -x "$root/codex/current/node_modules/.bin/codex-acp" ] || return 1
 }
 
 fetch() {
@@ -168,7 +263,7 @@ update_server() {
     failed "the server version named is not a release"
     return
   fi
-  if [ "$(current server)" = "$want" ] && [ -x "$root/server/$want/arakun-server" ]; then
+  if [ "$(current server)" = "$want" ] && [ -x "$root/server/$want/arakun-server" ] || is_staged server "$want"; then
     done_part
     return 0
   fi
@@ -206,7 +301,7 @@ update_server() {
     if ! as_nobody "$bin" --version >/dev/null 2>&1; then
       failed "arakun-server $want does not run here"
     elif ! rm -rf "${root:?}/server/$want" || ! mkdir -m 755 "$root/server/$want" ||
-      ! mv "$bin" "$root/server/$want/arakun-server" || ! switch server "$want"; then
+      ! mv "$bin" "$root/server/$want/arakun-server" || ! place server "$want"; then
       failed "could not put arakun-server $want in place"
     else
       done_part
@@ -226,8 +321,8 @@ update_adapter() {
     failed "the $part adapter named is not a package at a version"
     return
   fi
-  dir=$(printf '%s' "${package#@}" | tr / +)
-  if [ "$(current "$part")" = "$dir" ]; then
+  dir=$(folder_of "$package")
+  if [ "$(current "$part")" = "$dir" ] || is_staged "$part" "$dir"; then
     done_part
     return 0
   fi
@@ -247,7 +342,7 @@ update_adapter() {
   elif ! adapter_ready "$part" "$tmp/pkg"; then
     failed "$package does not run here"
   elif ! chown -R root:root "$tmp/pkg" || ! chmod -R go-w "$tmp/pkg" || ! rm -rf "${root:?}/$part/$dir" ||
-    ! mv "$tmp/pkg" "$root/$part/$dir" || ! switch "$part" "$dir"; then
+    ! mv "$tmp/pkg" "$root/$part/$dir" || ! place "$part" "$dir"; then
     failed "could not put $package in place"
   else
     done_part
@@ -283,10 +378,23 @@ for d in "$root" "$root/server" "$root/claude" "$root/codex"; do
   fi
 done
 
-# Said now, in case the time limit stops this before the end. Then every
-# download and npm goes with it: `timeout` made a process group of its own
-# for this, and npm outlives a TERM.
-write_status "the update did not finish in time"
+if [ "$mode" = promote ]; then
+  promote
+  # The versions changed, the reason of the last update did not: `later`,
+  # which comes next, says what this start's update found.
+  write_status "$(jq -r '.error // empty' "$status" 2>/dev/null)"
+  runnable
+  exit
+fi
+if [ "$mode" = now ]; then
+  promote
+  # Said now, in case the time limit stops this before the end. In the
+  # background (`later`) the server already runs what the disk has, and
+  # the status says so until this one ends.
+  write_status "the update did not finish in time"
+fi
+# Every download and npm goes with the time limit: `timeout` made a process
+# group of its own for this, and npm outlives a TERM.
 trap 'kill -KILL 0' TERM INT
 update_server "${ARAKUN_CLOUD_SERVER_VERSION:-}" &
 update_adapter claude "${ARAKUN_CLOUD_CLAUDE_ACP:-}" &
