@@ -1,0 +1,52 @@
+cloud/admin/src/routes/shares.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 1-17
+cloud/admin/src/routes/users.$accountId.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 11,193-195
+  s_72eb3004769fef::t_eb8bd135d27b39 196
+cloud/admin/src/format.test.ts
+  s_72eb3004769fef::t_e3b2a0659be3ae 3,75-81
+  s_72eb3004769fef::t_7bcee535ca2c40 82-83
+cloud/admin/src/routes/shares.test.tsx
+  s_72eb3004769fef::t_884f969b48015c 1-90
+cloud/admin/src/format.ts
+  s_72eb3004769fef::t_e3b2a0659be3ae 78-84
+cloud/admin/src/routes/widgets.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 1-174
+cloud/admin/src/types.ts
+  s_72eb3004769fef::t_e3b2a0659be3ae 270-302
+cloud/admin/src/queries.ts
+  s_72eb3004769fef::t_e3b2a0659be3ae 26,30,89-100,126-127,131-138,145,157-158,333-386
+  s_72eb3004769fef::t_bab2c2344e1cae 387
+cloud/admin/src/routes/index.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 18,40
+cloud/admin/src/routes/index.test.tsx
+  s_72eb3004769fef::t_884f969b48015c 15,27-31,55-56,60
+cloud/test/widgets.test.ts
+  s_72eb3004769fef::t_9dfb4252d7ed35 108-116,120
+cloud/admin/src/components/Shares.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 1-72
+cloud/admin/src/routes/__root.tsx
+  s_72eb3004769fef::t_e3b2a0659be3ae 41-47
+cloud/admin/src/routeTree.gen.ts
+  s_72eb3004769fef::t_e3b2a0659be3ae 20,22,66-70,76-80,101,103,116,118,132,134,149,151,164,166,179,181,195,197,260-266,274-280,307,309
+cloud/admin/src/routes/widgets.test.tsx
+  s_72eb3004769fef::t_884f969b48015c 1-103
+cloud/src/widgets.ts
+  s_72eb3004769fef::t_9dfb4252d7ed35 162,261-262,264-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ecacd361e2576756a19d83098cf5266899392969",
+  "prompts": {},
+  "sessions": {
+    "s_72eb3004769fef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b31322c-3e28-4c99-aa8e-d164687c8d62",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
