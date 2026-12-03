@@ -58,6 +58,7 @@ fn read_with(path: &Path, runner: Option<&str>) -> io::Result<Option<Vec<u8>>> {
 
 /// The exit code `READ` gives for a file not there, apart from cat's 1.
 const NOT_THERE: i32 = 3;
+// l10n: a shell script.
 const READ: &str = r#"[ -e "$1" ] || exit 3; exec cat -- "$1""#;
 
 fn read_through(runner: &str, path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -68,6 +69,7 @@ fn read_through(runner: &str, path: &Path) -> io::Result<Option<Vec<u8>>> {
         Some(0) => Ok(Some(out.stdout)),
         Some(NOT_THERE) => Ok(None),
         _ => Err(io::Error::other(format!(
+            // l10n: before the shell's own words, which stay English.
             "cannot read {}: {}",
             path.display(),
             String::from_utf8_lossy(&out.stderr).trim()
@@ -85,6 +87,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
+// l10n: a shell script.
 const WRITE: &str = r#"mkdir -p -- "${1%/*}" && umask 077 && cat >"$1.arakun-new" && mv -f -- "$1.arakun-new" "$1" || { rm -f -- "$1.arakun-new"; exit 1; }"#;
 
 fn write_through(runner: &str, path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -93,6 +96,7 @@ fn write_through(runner: &str, path: &Path, bytes: &[u8]) -> io::Result<()> {
     let out = crate::platform::output_within(&mut cmd, Some(bytes), LIMIT)?;
     if !out.status.success() {
         return Err(io::Error::other(format!(
+            // l10n: before the shell's own words, which stay English.
             "cannot write {}: {}",
             path.display(),
             String::from_utf8_lossy(&out.stderr).trim()
@@ -110,6 +114,7 @@ pub(crate) fn writer_for(root: &Path) -> Option<String> {
 /// beside it, so a half-copied folder is never at `dest`. Fails when `dest`
 /// is there. `src` must be readable by that user.
 pub(crate) fn copy_dir_in(runner: &str, src: &Path, dest: &Path, stage: &Path) -> io::Result<()> {
+    // l10n: a shell script.
     const COPY: &str = r#"mkdir -p -- "${2%/*}" && rm -rf -- "$3" && cp -R -- "$1" "$3" || { rm -rf -- "$3"; exit 1; }
 mkdir -- "$2" || { rm -rf -- "$3"; exit 1; }
 mv -T -- "$3" "$2" || { rmdir -- "$2"; rm -rf -- "$3"; exit 1; }"#;
@@ -121,6 +126,7 @@ mv -T -- "$3" "$2" || { rmdir -- "$2"; rm -rf -- "$3"; exit 1; }"#;
     let out = crate::platform::output_within(&mut cmd, None, LIMIT)?;
     if !out.status.success() {
         return Err(io::Error::other(format!(
+            // l10n: before the shell's own words, which stay English.
             "cannot copy it to {}: {}",
             dest.display(),
             String::from_utf8_lossy(&out.stderr).trim()
