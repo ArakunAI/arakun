@@ -178,6 +178,10 @@ export interface Link {
 
 type Message = Record<string, unknown>;
 
+/// The server answered that it could not read a file (it is missing, say),
+/// as opposed to a link that failed.
+export class NoFile extends Error {}
+
 /// How long one answer from the server may take.
 const ANSWER_MS = 60_000;
 
@@ -314,7 +318,7 @@ export async function openLink(base: string, label: string, session: string, WS:
       await send({ type: "read_file", place, path });
       return answer((m) => {
         if (m["type"] !== "file" || m["path"] !== path) return undefined;
-        if (typeof m["error"] === "string") throw new Error(`the server could not read ${path}: ${m["error"]}`);
+        if (typeof m["error"] === "string") throw new NoFile(`the server could not read ${path}: ${m["error"]}`);
         return typeof m["text"] === "string" ? m["text"] : undefined;
       });
     },
@@ -536,7 +540,10 @@ export async function check(deps: Deps): Promise<Result> {
       if (across.after === null) {
         await step("find the file gone", () =>
           linked(l, async (link) => {
-            const text = await link.readFile(PLACE, FILE).catch(() => null);
+            const text = await link.readFile(PLACE, FILE).catch((e: unknown) => {
+              if (e instanceof NoFile) return null;
+              throw e;
+            });
             if (text !== null) throw new Error(`${FILE} is still there: the disk was kept`);
           }),
         );

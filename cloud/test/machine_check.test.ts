@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { Answered, check, CHECK_NAME, Handshake, joiner, workerApi, type Api, type Link } from "../scripts/machine_check";
+import { Answered, check, CHECK_NAME, Handshake, joiner, NoFile, workerApi, type Api, type Link } from "../scripts/machine_check";
 import { b64url, concat, fromB64url, utf8 } from "../src/relay/frames";
 import { labelOf } from "../src/relay/label";
 
@@ -176,7 +176,7 @@ function fakes(
         return `wrote ${nonce}\n`;
       },
       async readFile(_place, path) {
-        if (opts.file === null) throw new Error(`the server could not read ${path}: No such file or directory`);
+        if (opts.file === null) throw new NoFile(`the server could not read ${path}: No such file or directory`);
         return opts.file ?? `${wrote}\n`;
       },
       close() {},
@@ -360,6 +360,19 @@ describe("the machine check across a deploy", () => {
       step: "find the file gone",
     });
     expect(kept.calls.at(-1)).toBe("remove keptlabelkeptlab");
+    // A link that fails says nothing about the disk.
+    const cut = fakes({ leftovers: ["keptlabelkeptlab"] });
+    const connect = cut.connect;
+    cut.connect = async (label) => ({
+      ...(await connect(label)),
+      readFile: async () => {
+        throw new Error("nothing came from the machine in time");
+      },
+    });
+    expect(await check({ api: cut.api, connect: cut.connect, log: () => {}, pollMs: 0, across: { after: null } })).toMatchObject({
+      ok: false,
+      step: "find the file gone",
+    });
   });
 
   it("after it, fails when no machine was kept, or the kept one is awake", async () => {
