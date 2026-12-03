@@ -40,6 +40,7 @@ function usage(why) {
   process.exit(2);
 }
 
+for (const name of flags.keys()) if (name !== "--was" && name !== "--context") usage(`no such flag: ${name}`);
 if (!/^https?:\/\/[^/]+$/.test(base)) usage("Set ARAKUN_CHECK_BASE to the Worker's origin (https://<host>).");
 if ((command === "check" || command === "session") && !session) usage("Set ARAKUN_CHECK_SESSION to the check account's session.");
 const wasFlag = flags.get("--was");
