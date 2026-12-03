@@ -286,11 +286,19 @@ pub fn can_make(
 
 /// Over New cloud environment: what one is, then how many of the plan's
 /// count are made.
-pub fn make_line(made: usize, max: usize) -> String {
-    if made == 0 {
+pub fn make_line(
+    machines: &[crate::cloud::CloudMachine],
+    usage: Option<&crate::cloud::CloudUsage>,
+) -> String {
+    if machines.is_empty() {
         return t!("computers-cloud-intro").to_string();
     }
-    t!("computers-cloud-made-of", made = made, max = max).to_string()
+    t!(
+        "computers-cloud-made-of",
+        made = machines.len(),
+        max = max_machines(usage)
+    )
+    .to_string()
 }
 
 /// Whether the account may ask for access now: never did, or was declined
@@ -1206,7 +1214,7 @@ impl ServersView {
                     .map(|(i, m)| self.cloud_card(m, usage.as_ref(), i > 0, cx))
                     .collect();
                 if can_make(machines, usage.as_ref()) {
-                    let line = make_line(machines.len(), max_machines(usage.as_ref()));
+                    let line = make_line(machines, usage.as_ref());
                     body.push(
                         div()
                             .flex()
@@ -3015,11 +3023,11 @@ mod tests {
         assert!(!can_make(&two[..1], Some(&usage(None))));
         assert!(!can_make(&two[..1], None));
         assert_eq!(
-            make_line(0, 3),
+            make_line(&[], Some(&three)),
             "Runs Arakun in the cloud, so sessions keep working with your computer off."
         );
         assert_eq!(
-            make_line(2, 3),
+            make_line(&two, Some(&three)),
             "2 of 3 made. They share this month's hours."
         );
     }
