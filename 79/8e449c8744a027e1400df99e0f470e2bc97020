@@ -1,0 +1,25 @@
+cloud/scripts/watch.ts
+  s_b010aac8e7034c::t_d82e61acf6e4e3 1-34,37-164
+  s_b010aac8e7034c::t_a7b3e82f32c656 35
+  s_b010aac8e7034c::t_e825d9b414b6ce 36
+cloud/scripts/watch.mjs
+  s_b010aac8e7034c::t_b8d5628938f978 1-101
+cloud/test/watch.test.ts
+  s_b010aac8e7034c::t_2d8646d36581c3 1-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "798e449c8744a027e1400df99e0f470e2bc97020",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": null
+    }
+  }
+}
