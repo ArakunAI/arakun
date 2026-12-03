@@ -1282,6 +1282,18 @@ fn tidy(path: &Path) -> PathBuf {
     out
 }
 
+/// A folder an argument names. A relative one must exist: from inside an
+/// environment, any made-up name would otherwise land in that environment,
+/// so a mistyped label would act on the caller's own.
+fn existing(cwd: &Path, value: &str) -> Option<PathBuf> {
+    let path = Path::new(value.trim());
+    if path.is_absolute() {
+        return Some(path.to_path_buf());
+    }
+    let joined = cwd.join(path);
+    joined.exists().then_some(joined)
+}
+
 /// "arakun / keen-coral", "arakun/keen-coral" and "Arakun/Keen-coral" are
 /// one label.
 fn same_label(label: &str, value: &str) -> bool {
@@ -1332,7 +1344,7 @@ impl Listing {
         }
         self.envs()
             .find(|(_, e)| same_label(&e.label, value))
-            .or_else(|| self.env_at(&cwd.join(value)))
+            .or_else(|| self.env_at(&existing(cwd, value)?))
             .map(|(_, e)| e.path.clone())
             .ok_or_else(|| {
                 Refusal::NotFound(format!(
@@ -1350,7 +1362,7 @@ impl Listing {
         self.projects
             .iter()
             .find(|p| p.name.eq_ignore_ascii_case(value.trim()))
-            .or_else(|| self.env_at(&cwd.join(value)).map(|(p, _)| p))
+            .or_else(|| self.env_at(&existing(cwd, value)?).map(|(p, _)| p))
             .map(|p| p.path.clone())
             .ok_or_else(|| {
                 Refusal::NotFound(format!(
@@ -1513,7 +1525,9 @@ fn action_reply(name: &str, env: Option<&Path>, result: Result<String, Refusal>)
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{ListedEnv, ListedPane, ListedProject, ListedSession, ListedTab, Listing};
+    use super::{
+        ListedEnv, ListedPane, ListedProject, ListedSession, ListedTab, Listing, existing,
+    };
     use crate::actions::{ACTIONS, Act, ArgKind, Refusal};
     use crate::control::ActionRequest;
     use crate::github::pr::{ItemKind, ItemRef};
@@ -1615,8 +1629,17 @@ mod tests {
         let w = window();
         let at = |value: &str, cwd: &str| w.env(value, Path::new(cwd));
         assert_eq!(at(WORKTREE, "/"), Ok(PathBuf::from(WORKTREE)));
-        assert_eq!(at("src/main.rs", WORKTREE), Ok(PathBuf::from(WORKTREE)));
-        assert_eq!(at("../keen-coral", WORKTREE), Ok(PathBuf::from(WORKTREE)));
+        assert_eq!(
+            at(&format!("{WORKTREE}/src/main.rs"), "/"),
+            Ok(PathBuf::from(WORKTREE))
+        );
+        // A relative name that is no folder is a mistyped label, not the
+        // caller's own environment.
+        let typo = at("arakun/keen-corla", WORKTREE).unwrap_err();
+        assert_eq!(typo.code(), "not-found");
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(existing(&here, "src"), Some(here.join("src")));
+        assert_eq!(existing(&here, "no-such-folder"), None);
         assert_eq!(at("arakun / keen-coral", "/"), Ok(PathBuf::from(WORKTREE)));
         assert_eq!(at("arakun/keen-coral", "/"), Ok(PathBuf::from(WORKTREE)));
         assert_eq!(at("arakun", "/"), Ok(PathBuf::from(CHECKOUT)));
