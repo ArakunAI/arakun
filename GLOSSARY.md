@@ -35,8 +35,19 @@ An open **Turn** with no **Agent event** and almost no CPU use for 20 minutes,
 and not **Waiting on you**.
 _Avoid_: hung, frozen, dead
 
+**Cloud environment**:
+A computer Arakun hosts for one account, which keeps that account's **sessions**
+working while their own computer is off. It is a place agents run, not an
+**Environment**: it holds projects, and each project has environments of its own.
+_Avoid_: cloud session, cloud workspace, hosted environment
+
+**Cloud machine**:
+The hosted computer behind a **cloud environment**, with its disk. This is the word
+of the people who run the service; a person using Arakun reads "cloud environment".
+_Avoid_: container, instance, VM
+
 **Sleep**:
-A cloud machine stopping with its disk saved, to wake later where it left off.
+A **cloud machine** stopping with its disk saved, to wake later where it left off.
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
