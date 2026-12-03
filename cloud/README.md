@@ -1350,7 +1350,9 @@ Claude Code and Codex) live on each machine's own disk and update there.
   checked. Only the versions go to the update, never the session or a key.
 - **When it fails.** Past `UPDATE_SECONDS` (`src/cloud_machine.ts`, 2 minutes) or
   when a part fails (a download, the signature, a checksum, a program that does not
-  start), the machine starts what its disk has. Without a server on the disk, as on
+  start), the machine starts what its disk has. A version that failed is tried
+  again after an hour, not at every wake, since each try costs the owner awake time;
+  one cut short by the time limit is tried at the next wake. Without a server on the disk, as on
   a first start with GitHub down, it does not start, and the next wake tries again.
 - **What it runs.** `machine/update` writes `/var/opt/arakun/update.json`: the server
   release and the adapters on the disk, and why the update failed, or `null`. The
