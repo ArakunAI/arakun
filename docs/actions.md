@@ -6,6 +6,39 @@ or closing a tab, with a stable name. A shortcut, the palette, a button and
 a guarded or irreversible one needs a person's approval. Keys are written the Windows
 and Linux way; [shortcuts.md](shortcuts.md) says how macOS writes them.
 
+## From the command line
+
+```sh
+arakun action ls                     # every action: name, what it does, arguments, class
+arakun action ls split               # only the actions with "split" in their name or description
+arakun action ls --json              # the same as JSON, for agents
+arakun action run split-right
+arakun action run select-tab --n 3
+arakun action run split-right --env arakun/keen-coral --json
+```
+
+`arakun action ls` needs no running Arakun: the list is built in. Its JSON is an array of
+`{name, about, args: [{name, kind, required}], class, scope}`, with `mac_only` on the
+actions only macOS has.
+
+`arakun action run <name>` takes the action's arguments as `--<argument> <value>`. It acts
+on the environment the command runs in; `--env` names another one, by its folder or its
+`project/env` label (an action that takes `--env` itself, such as `select-env`, gets it as
+that). On success it prints one line on what changed. With `--json` it prints
+`{ok, action, env, code, message, result}` instead; `code` is there on a refusal, `result`
+when the action returns something. Codes and keys are never translated.
+
+| Exit | When | Code |
+| -- | -- | -- |
+| 0 | The action ran | — |
+| 1 | It can't run now, or what it names is not there | `not-now`, `not-found` |
+| 2 | The action or one of its arguments is unknown | `unknown-action`, `bad-argument` |
+| 3 | It needs a person's approval | `needs-approval`, `declined`, `timed-out` |
+
+`needs-approval` means a person has to do it in the window for now: commands can't ask for
+approval yet. That is every guarded and irreversible action, and every action a sandboxed
+agent asks for. `arakun quit` and `arakun restart` are not actions and still work at once.
+
 <!-- actions: begin; written from src/actions.rs -->
 
 | Action | What it does | Arguments | Class | Shortcut |

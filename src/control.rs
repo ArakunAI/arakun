@@ -565,6 +565,14 @@ fn try_lock(path: &Path) -> std::io::Result<Option<std::fs::File>> {
 }
 
 fn cli(args: Vec<String>) -> Cli {
+    cli_with(args, &send)
+}
+
+/// The window's answer to a request, or why there is none.
+type Sender<'a> = &'a dyn Fn(&Request) -> std::io::Result<Reply>;
+
+/// `cli`, asking the window through `send`, which tests stand in for.
+fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     let Some(first) = args.first() else {
         // One window: launching it again (the app launcher) shows the running one,
         // hidden or not, rather than starting a second Arakun.
@@ -657,7 +665,7 @@ fn cli(args: Vec<String>) -> Cli {
     if first == "dev" {
         return match crate::dev::cli(&args[1..]) {
             Some(code) => Cli::Exit(code),
-            None => cli(args[1..].to_vec()),
+            None => cli_with(args[1..].to_vec(), send),
         };
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -668,8 +676,8 @@ fn cli(args: Vec<String>) -> Cli {
     if usage_of(first).is_some() && rest.first().is_some_and(|a| is_help(a)) {
         return stopped(first, Stop::Help);
     }
-    if first == "agent" && rest.get(1).is_some_and(|a| is_help(a)) {
-        let sub = format!("agent {}", rest[0]);
+    if matches!(first.as_str(), "agent" | "action") && rest.get(1).is_some_and(|a| is_help(a)) {
+        let sub = format!("{first} {}", rest[0]);
         return match crate::cli::help(&sub) {
             Some(help) => {
                 print!("{help}");
@@ -838,6 +846,23 @@ fn cli(args: Vec<String>) -> Cli {
             Ok(args) => request("ls", args),
             Err(stop) => return stopped(first, stop),
         },
+        "action" => match action_args(&rest) {
+            Ok(ActionCmd::Ls { json, words }) => return action_ls(&words, json),
+            Ok(ActionCmd::Run { action, json }) => {
+                let req = Request {
+                    action: Some(action),
+                    ..request("action", Vec::new())
+                };
+                return action_run(&req, json, send);
+            }
+            Err(stop) => {
+                let cmd = match rest.first().map(String::as_str) {
+                    Some(sub @ ("ls" | "run")) => format!("action {sub}"),
+                    _ => "action".into(),
+                };
+                return stopped(&cmd, stop);
+            }
+        },
         "show" if rest.is_empty() => request("show", Vec::new()),
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
@@ -946,7 +971,10 @@ fn island_args(rest: &[String]) -> Option<Vec<String>> {
 /// (`arakun run du -s .`); elsewhere anywhere, as `arakun open file -s` reads.
 fn side_flag(cmd: &str, args: &[String]) -> (bool, Vec<String>) {
     let is_flag = |a: &String| matches!(a.as_str(), "-s" | "--side");
-    if matches!(cmd, "run" | "notify" | "agent" | "feedback" | "peer-review") {
+    if matches!(
+        cmd,
+        "run" | "notify" | "agent" | "feedback" | "peer-review" | "action"
+    ) {
         let lead = args.iter().take_while(|a| is_flag(a)).count();
         return (lead > 0, args[lead..].to_vec());
     }
@@ -1053,6 +1081,11 @@ fn run_args(rest: &[String]) -> Result<Vec<String>, Stop> {
 fn reply_wait(req: &Request) -> Duration {
     if req.cmd == "peer-review" {
         return Duration::from_secs(16 * 60);
+    }
+    // An action may wait for a person's approval in the window, which gives
+    // up after 5 minutes; the margin lets that answer arrive.
+    if req.cmd == "action" {
+        return Duration::from_secs(5 * 60 + 15);
     }
     let run = (req.cmd == "run" && req.args.len() > 1).then(|| {
         req.args
@@ -1651,6 +1684,266 @@ fn ls_args(rest: &[String]) -> Result<Vec<String>, Stop> {
             flags_end(first)?;
             Err(Stop::Usage)
         }
+    }
+}
+
+/// What `arakun action` was asked.
+#[derive(Debug, PartialEq)]
+enum ActionCmd {
+    /// The list, only the actions that have every word in their name or
+    /// description.
+    Ls {
+        json: bool,
+        words: Vec<String>,
+    },
+    Run {
+        action: ActionRequest,
+        json: bool,
+    },
+}
+
+/// `ls [--json] [words…]` or `run <name> [--env <env>] [--<arg> <value>]…
+/// [--json]`. A name or an argument the list doesn't have stops here, before
+/// the window; whether the values name anything is the window's to say.
+fn action_args(rest: &[String]) -> Result<ActionCmd, Stop> {
+    let (sub, rest) = rest.split_first().ok_or(Stop::Usage)?;
+    match sub.as_str() {
+        "ls" => {
+            let (mut json, mut words) = (false, Vec::new());
+            for arg in rest {
+                if arg == "--json" {
+                    json = true;
+                } else if flags_end(arg)? == 0 {
+                    words.push(arg.to_lowercase());
+                }
+            }
+            Ok(ActionCmd::Ls { json, words })
+        }
+        "run" => {
+            let (name, rest) = rest.split_first().ok_or(Stop::Usage)?;
+            if flags_end(name)? != 0 {
+                return Err(Stop::Usage);
+            }
+            let Some(def) = crate::actions::find(name) else {
+                let unknown = crate::actions::Refusal::UnknownAction {
+                    name: name.clone(),
+                    suggest: crate::actions::closest(name),
+                };
+                return Err(Stop::Message(unknown.to_string()));
+            };
+            let mut action = ActionRequest {
+                name: name.clone(),
+                args: Vec::new(),
+                env: None,
+            };
+            let mut json = false;
+            let mut i = 0;
+            while let Some(flag) = rest.get(i) {
+                if flag == "--json" {
+                    json = true;
+                    i += 1;
+                    continue;
+                }
+                if is_help(flag) {
+                    return Err(Stop::Help);
+                }
+                let arg = flag
+                    .strip_prefix("--")
+                    .filter(|a| !a.is_empty())
+                    .ok_or(Stop::Usage)?;
+                let value = rest.get(i + 1).ok_or(Stop::Usage)?.clone();
+                // An action that takes an environment as its argument, such
+                // as select-env, gets `--env` as that.
+                if def.args.iter().any(|a| a.name == arg) {
+                    action.args.push((arg.to_string(), value));
+                } else if arg == "env" {
+                    action.env = Some(value);
+                } else {
+                    return Err(Stop::Message(format!(
+                        "{} takes no --{arg}; arakun action ls {} says what it takes",
+                        def.name, def.name
+                    )));
+                }
+                i += 2;
+            }
+            Ok(ActionCmd::Run { action, json })
+        }
+        _ => {
+            flags_end(sub)?;
+            Err(Stop::Usage)
+        }
+    }
+}
+
+/// The actions that have every word of `words` in their name or English
+/// description. The list is built in, so no window is asked.
+fn actions_matching(words: &[String]) -> Vec<&'static crate::actions::Def> {
+    crate::actions::ACTIONS
+        .iter()
+        .filter(|d| {
+            let about = d.about.english().to_lowercase();
+            words
+                .iter()
+                .all(|w| d.name.contains(w.as_str()) || about.contains(w.as_str()))
+        })
+        .collect()
+}
+
+/// `arakun action ls`: one line per action, or a JSON array with stable,
+/// untranslated keys for agents.
+fn action_list(words: &[String], json: bool) -> String {
+    let defs = actions_matching(words);
+    // The docs and agents read the same words whatever the interface language.
+    let about = |d: &crate::actions::Def| {
+        let about = d.about.english();
+        about.trim_end_matches('.').to_string()
+    };
+    if json {
+        let list: Vec<serde_json::Value> = defs
+            .iter()
+            .map(|d| {
+                let mut entry = serde_json::json!({
+                    "name": d.name,
+                    "about": about(d),
+                    "args": d.args.iter().map(|a| serde_json::json!({
+                        "name": a.name,
+                        "kind": a.kind.id(),
+                        "required": a.required,
+                    })).collect::<Vec<_>>(),
+                    "class": d.class.id(),
+                    "scope": d.scope.id(),
+                });
+                if d.mac_only {
+                    entry["mac_only"] = true.into();
+                }
+                entry
+            })
+            .collect();
+        return format!(
+            "{}\n",
+            serde_json::to_string_pretty(&list).unwrap_or_default()
+        );
+    }
+    let usage = |d: &crate::actions::Def| {
+        let mut out = d.name.to_string();
+        for a in d.args {
+            let value = match a.kind {
+                crate::actions::ArgKind::Number { min, max } if max != u32::MAX => {
+                    format!("{min}-{max}")
+                }
+                kind => kind.id().to_string(),
+            };
+            let arg = format!("--{} <{value}>", a.name);
+            out.push(' ');
+            out.push_str(&if a.required { arg } else { format!("[{arg}]") });
+        }
+        out
+    };
+    let usages: Vec<String> = defs.iter().map(|d| usage(d)).collect();
+    // Long usages take their own width rather than push every line out.
+    let width = usages
+        .iter()
+        .map(|u| u.chars().count())
+        .max()
+        .unwrap_or(0)
+        .min(30);
+    defs.iter()
+        .zip(&usages)
+        .map(|(d, u)| {
+            let mac = if d.mac_only { " (macOS)" } else { "" };
+            format!("{u:<width$}  {}{mac} ({})\n", about(d), d.class.id())
+        })
+        .collect()
+}
+
+fn action_ls(words: &[String], json: bool) -> Cli {
+    let list = action_list(words, json);
+    if list.is_empty() {
+        return fail(&format!("no action has {}", words.join(" ")));
+    }
+    print!("{list}");
+    Cli::Exit(0)
+}
+
+/// What `arakun action run` prints and exits with.
+#[derive(Debug, PartialEq)]
+struct Said {
+    out: String,
+    err: String,
+    exit: i32,
+}
+
+/// What the window answers an `action` it doesn't know: it is older than
+/// `arakun action`.
+const OLD_WINDOW: &str = "unknown command `action`";
+
+/// `arakun action run`'s output for the window's `reply` to `asked`: its one
+/// line, or the refusal on stderr with an exit code by its code; with `json`,
+/// an object for scripts, its keys and codes never translated.
+fn action_said(reply: &Reply, asked: &ActionRequest, json: bool) -> Said {
+    let old = !reply.ok && reply.code.is_none() && reply.message.starts_with(OLD_WINDOW);
+    let message = if old {
+        "the running Arakun is older than this arakun command and has no actions; \
+         run arakun restart to start the new one"
+            .to_string()
+    } else {
+        reply.message.clone()
+    };
+    let exit = match &reply.code {
+        _ if reply.ok => 0,
+        Some(code) => crate::actions::exit_code(code),
+        None => 1,
+    };
+    if json {
+        let data = reply.data.as_deref();
+        let field = |key: &str| data.and_then(|d| d.get(key)).cloned();
+        let mut out = serde_json::json!({
+            "ok": reply.ok,
+            "action": field("action").unwrap_or_else(|| asked.name.clone().into()),
+            "env": field("env").unwrap_or_else(|| asked.env.clone().into()),
+            "message": message,
+        });
+        if let Some(code) = &reply.code {
+            out["code"] = code.clone().into();
+        }
+        if let Some(result) = field("result") {
+            out["result"] = result;
+        }
+        return Said {
+            out: format!("{out}\n"),
+            err: String::new(),
+            exit,
+        };
+    }
+    let (out, err) = match reply.ok {
+        true if message.is_empty() => (String::new(), String::new()),
+        true => (format!("{message}\n"), String::new()),
+        false => (String::new(), format!("arakun: {message}\n")),
+    };
+    Said { out, err, exit }
+}
+
+/// Sends `req`, an `action` request, and prints the answer.
+fn action_run(req: &Request, json: bool, send: Sender) -> Cli {
+    let Some(asked) = &req.action else {
+        return Cli::Exit(2);
+    };
+    match send(req) {
+        Ok(reply) => {
+            let said = action_said(&reply, asked, json);
+            print!("{}", said.out);
+            eprint!("{}", said.err);
+            Cli::Exit(said.exit)
+        }
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            fail("arakun is not running")
+        }
+        Err(e) => fail(&format!("could not reach arakun: {e}")),
     }
 }
 
@@ -2676,6 +2969,308 @@ mod tests {
         for cmd in ["run", "agent", "restart", "quit", "dev", "add", "team"] {
             assert!(sandbox_allows(&req(cmd, &["x"])).is_err(), "{cmd}");
         }
+    }
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    fn action(args: &[&str]) -> Result<ActionCmd, Stop> {
+        action_args(&strings(args))
+    }
+
+    fn run(name: &str, args: &[(&str, &str)], env: Option<&str>, json: bool) -> ActionCmd {
+        ActionCmd::Run {
+            action: ActionRequest {
+                name: name.into(),
+                args: args
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                env: env.map(str::to_string),
+            },
+            json,
+        }
+    }
+
+    /// `cli` with a window that answers `reply` and keeps what it was sent.
+    fn cli_against(args: &[&str], reply: Reply) -> (Cli, Vec<Request>) {
+        let seen = std::cell::RefCell::new(Vec::new());
+        let reply = std::cell::RefCell::new(Some(reply));
+        let cli = cli_with(strings(args), &|req: &Request| {
+            seen.borrow_mut().push(req.clone());
+            Ok(reply.borrow_mut().take().unwrap_or_else(|| Reply::ok("")))
+        });
+        (cli, seen.into_inner())
+    }
+
+    fn refused(code: &str, message: &str) -> Reply {
+        Reply {
+            code: Some(code.into()),
+            ..Reply::err(message)
+        }
+    }
+
+    #[test]
+    fn action_run_sends_the_action_with_its_declared_arguments() {
+        assert_eq!(
+            action(&["run", "split-right", "--env", "keen-coral"]),
+            Ok(run("split-right", &[], Some("keen-coral"), false))
+        );
+        assert_eq!(
+            action(&["run", "select-tab", "--n", "3"]),
+            Ok(run("select-tab", &[("n", "3")], None, false))
+        );
+        assert_eq!(
+            action(&["run", "select-tab", "--json", "--n", "3"]),
+            Ok(run("select-tab", &[("n", "3")], None, true))
+        );
+        // An action that takes an environment gets `--env` as its argument.
+        assert_eq!(
+            action(&["run", "select-env", "--env", "arakun/keen-coral"]),
+            Ok(run(
+                "select-env",
+                &[("env", "arakun/keen-coral")],
+                None,
+                false
+            ))
+        );
+        // A value may start with a dash: it is the value, not a flag.
+        assert_eq!(
+            action(&["run", "ask", "--prompt", "-fix it"]),
+            Ok(run("ask", &[("prompt", "-fix it")], None, false))
+        );
+        let Err(Stop::Message(m)) = action(&["run", "split-right", "--n", "3"]) else {
+            panic!("an argument split-right doesn't take went through");
+        };
+        assert!(m.contains("split-right takes no --n"), "{m}");
+        for args in [
+            &["run"][..],
+            &["run", "select-tab", "--n"],
+            &["run", "select-tab", "3"],
+            &[],
+            &["go"],
+        ] {
+            assert_eq!(action(args), Err(Stop::Usage), "{args:?}");
+        }
+        assert_eq!(action(&["run", "--help"]), Err(Stop::Help));
+        assert_eq!(action(&["run", "split-right", "-h"]), Err(Stop::Help));
+        assert_eq!(action(&["-x"]), Err(Stop::Flag("-x".into())));
+    }
+
+    #[test]
+    fn action_run_reaches_the_window_as_an_action_request() {
+        let (cli, sent) = cli_against(
+            &["action", "run", "split-right", "--env", "keen-coral"],
+            Reply::ok("split right in keen-coral"),
+        );
+        assert!(matches!(cli, Cli::Exit(0)));
+        let [req] = &sent[..] else {
+            panic!("sent {sent:?}");
+        };
+        assert_eq!(req.cmd, "action");
+        assert!(req.args.is_empty());
+        assert_eq!(
+            req.action,
+            Some(ActionRequest {
+                name: "split-right".into(),
+                args: Vec::new(),
+                env: Some("keen-coral".into()),
+            })
+        );
+        // Mistakes in the name or the arguments never reach it.
+        for args in [
+            &["action", "run", "spilt-right"][..],
+            &["action", "run", "split-right", "--bogus", "x"],
+            &["action", "run", "select-tab", "--n"],
+        ] {
+            let (cli, sent) = cli_against(args, Reply::ok(""));
+            assert!(matches!(cli, Cli::Exit(2)), "{args:?}");
+            assert!(sent.is_empty(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_action_exits_with_its_codes_exit_code() {
+        let message = "quit needs a person's approval: a person can do it in the Arakun window";
+        let (cli, _) = cli_against(
+            &["action", "run", "quit"],
+            refused("needs-approval", message),
+        );
+        assert!(matches!(cli, Cli::Exit(3)));
+        let asked = ActionRequest {
+            name: "quit".into(),
+            args: Vec::new(),
+            env: None,
+        };
+        let said = action_said(&refused("needs-approval", message), &asked, false);
+        assert_eq!(said.err, format!("arakun: {message}\n"));
+        assert_eq!(said.out, "");
+        for (code, exit) in [
+            ("needs-approval", 3),
+            ("declined", 3),
+            ("timed-out", 3),
+            ("unknown-action", 2),
+            ("bad-argument", 2),
+            ("not-found", 1),
+            ("not-now", 1),
+        ] {
+            assert_eq!(
+                action_said(&refused(code, "why"), &asked, false).exit,
+                exit,
+                "{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_misspelled_action_suggests_the_closest_before_the_window() {
+        let Err(Stop::Message(m)) = action(&["run", "spilt-right"]) else {
+            panic!("spilt-right went through");
+        };
+        assert!(
+            m.contains("`spilt-right`") && m.contains("split-right"),
+            "{m}"
+        );
+    }
+
+    #[test]
+    fn action_run_json_keeps_its_keys_and_codes_in_english() {
+        let asked = ActionRequest {
+            name: "split-right".into(),
+            args: Vec::new(),
+            env: Some("keen-coral".into()),
+        };
+        let ok = Reply {
+            data: Some(Box::new(serde_json::json!({
+                "action": "split-right",
+                "env": "/p/keen-coral",
+            }))),
+            ..Reply::ok("split right in keen-coral")
+        };
+        let said = action_said(&ok, &asked, true);
+        assert_eq!(said.exit, 0);
+        let got: serde_json::Value = serde_json::from_str(&said.out).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "ok": true,
+                "action": "split-right",
+                "env": "/p/keen-coral",
+                "message": "split right in keen-coral",
+            })
+        );
+        let said = action_said(&refused("not-now", "nothing to swap"), &asked, true);
+        assert_eq!(said.exit, 1);
+        assert_eq!(said.err, "");
+        let got: serde_json::Value = serde_json::from_str(&said.out).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "ok": false,
+                "action": "split-right",
+                "env": "keen-coral",
+                "code": "not-now",
+                "message": "nothing to swap",
+            })
+        );
+    }
+
+    #[test]
+    fn an_older_window_says_to_restart() {
+        let asked = ActionRequest {
+            name: "split-right".into(),
+            args: Vec::new(),
+            env: None,
+        };
+        // What a window from before `arakun action` answers.
+        let old = Reply::err("unknown command `action` (see arakun help)");
+        let said = action_said(&old, &asked, false);
+        assert_eq!(said.exit, 1);
+        assert!(said.err.contains("arakun restart"), "{}", said.err);
+        let (cli, _) = cli_against(&["action", "run", "split-right"], old);
+        assert!(matches!(cli, Cli::Exit(1)));
+    }
+
+    #[test]
+    fn quit_still_quits_without_an_action() {
+        let (cli, sent) = cli_against(&["quit"], Reply::ok(""));
+        assert!(matches!(cli, Cli::Exit(0)));
+        let [req] = &sent[..] else {
+            panic!("sent {sent:?}");
+        };
+        assert_eq!((req.cmd.as_str(), req.args.len()), ("quit", 0));
+        assert_eq!(req.action, None);
+    }
+
+    #[test]
+    fn an_action_waits_past_a_persons_five_minutes() {
+        let req = |cmd: &str| Request {
+            cmd: cmd.into(),
+            args: Vec::new(),
+            cwd: "/".into(),
+            side: false,
+            action: None,
+            sandboxed: false,
+        };
+        assert!(reply_wait(&req("action")) > Duration::from_secs(300));
+        assert_eq!(reply_wait(&req("ls")), Duration::from_secs(90));
+        assert_eq!(reply_wait(&req("browse")), Duration::from_secs(90));
+    }
+
+    #[test]
+    fn action_ls_lists_every_action_without_a_window() {
+        let got: Vec<serde_json::Value> = serde_json::from_str(&action_list(&[], true)).unwrap();
+        assert_eq!(got.len(), crate::actions::ACTIONS.len());
+        for (entry, def) in got.iter().zip(crate::actions::ACTIONS) {
+            assert_eq!(entry["name"], def.name);
+            assert_eq!(entry["class"], def.class.id());
+            assert_eq!(entry["scope"], def.scope.id());
+            assert!(!entry["about"].as_str().unwrap().is_empty());
+            assert_eq!(entry["args"].as_array().unwrap().len(), def.args.len());
+            assert_eq!(
+                entry.get("mac_only").is_some(),
+                def.mac_only,
+                "{}",
+                def.name
+            );
+        }
+        let select = got.iter().find(|e| e["name"] == "select-tab").unwrap();
+        assert_eq!(
+            select["args"],
+            serde_json::json!([{"name": "n", "kind": "number", "required": true}])
+        );
+        let text = action_list(&strings(&["split"]), false);
+        assert!(text.lines().count() >= 2, "{text}");
+        assert!(
+            text.lines().all(|l| l.to_lowercase().contains("split")),
+            "{text}"
+        );
+        assert!(text.contains("split-right"));
+        assert!(action_list(&strings(&["select-tab"]), false).contains("--n <1-9>"));
+        assert_eq!(action_list(&strings(&["zzzz-nothing"]), false), "");
+        assert!(matches!(
+            cli_against(&["action", "ls", "--json"], Reply::ok("")),
+            (Cli::Exit(0), sent) if sent.is_empty()
+        ));
+    }
+
+    #[test]
+    fn help_on_action_prints_its_usage() {
+        for args in [
+            &["action", "--help"][..],
+            &["action", "run", "--help"],
+            &["action", "ls", "-h"],
+            &["action", "run", "split-right", "--help"],
+        ] {
+            let (cli, sent) = cli_against(args, Reply::ok(""));
+            assert!(matches!(cli, Cli::Exit(0)), "{args:?}");
+            assert!(sent.is_empty(), "{args:?}");
+        }
+        assert!(matches!(
+            cli_against(&["action"], Reply::ok("")).0,
+            Cli::Exit(2)
+        ));
     }
 
     const DOC_BEGIN: &str = "<!-- cli: begin; written from core/src/cli.rs -->\n";

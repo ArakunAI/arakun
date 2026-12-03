@@ -169,6 +169,22 @@ pub const COMMANDS: &[Command] = &[
         "list projects, environments and their sessions; --json prints them as JSON, \
          adding the ids of each environment's tabs and panes",
     ),
+    agent(
+        "action ls",
+        "action ls [--json] [words…]",
+        "list what the window can do, as shortcuts, the palette and buttons do it: each \
+         action's name, what it does, its arguments and whether it needs a person's approval; \
+         words pick the actions that have them. Needs no running Arakun",
+        "`arakun action ls --json` lists what the window can do (panes, tabs, environments, \
+         views, …); `arakun action run <name> [--<arg> <value>]` does one.",
+    ),
+    user(
+        "action run",
+        "action run <name> [--env <env>] [--<arg> <value>]… [--json]",
+        "run an action by its name with its arguments, in the environment --env names (its \
+         folder or project/env) or this one; exits 2 for an unknown action or argument and 3 \
+         when it needs a person's approval, which only the window gives for now",
+    ),
     user(
         "show",
         "show",
@@ -657,6 +673,25 @@ mod tests {
             lines
                 .iter()
                 .any(|l| l.starts_with(&format!("{:COLUMN$}agent start --headless", "")))
+        );
+    }
+
+    #[test]
+    fn the_hint_points_at_the_action_list_in_one_line() {
+        let hint = hint();
+        let lines: Vec<&str> = hint
+            .lines()
+            .filter(|l| l.contains("arakun action"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{hint}");
+        assert!(lines[0].contains("`arakun action ls --json`"));
+        assert!(lines[0].contains("`arakun action run <name>"));
+        // The list itself stays out of the prompt.
+        assert!(!hint.contains("split-right"));
+        assert!(
+            usage("action")
+                .unwrap()
+                .contains("\n       arakun action run <name>")
         );
     }
 
