@@ -368,7 +368,7 @@ fn not_found_env(env: &Path) -> Refusal {
     Refusal::NotFound(format!("no environment at {}", env.display()))
 }
 
-fn no_project() -> Refusal {
+pub(super) fn no_project() -> Refusal {
     // l10n: CLI reply to `arakun action`, printed in a terminal.
     Refusal::NotNow("no project is open in arakun".into())
 }

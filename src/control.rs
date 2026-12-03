@@ -46,7 +46,8 @@ pub struct ActionRequest {
     /// `--<name> <value>` pairs, in the order given.
     #[serde(default)]
     pub args: Vec<(String, String)>,
-    /// The environment to act on, by its folder; else the one `cwd` is in.
+    /// The environment to act on, by its folder or its `project/env` label;
+    /// else the one `cwd` is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<String>,
 }
@@ -833,7 +834,10 @@ fn cli(args: Vec<String>) -> Cli {
         "notify" => return stopped(first, Stop::Usage),
         "peer-review" if !rest.is_empty() => request("peer-review", vec![rest.join(" ")]),
         "peer-review" => return stopped(first, Stop::Usage),
-        "ls" => request("ls", Vec::new()),
+        "ls" => match ls_args(&rest) {
+            Ok(args) => request("ls", args),
+            Err(stop) => return stopped(first, stop),
+        },
         "show" if rest.is_empty() => request("show", Vec::new()),
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
@@ -1622,7 +1626,6 @@ const NO_FLAGS: &[&str] = &[
     "rename",
     "notify",
     "peer-review",
-    "ls",
     "add",
 ];
 
@@ -1636,6 +1639,19 @@ fn restart_args(rest: &[String], pid: u32) -> Result<Vec<String>, Stop> {
         _ => return Err(Stop::Usage),
     };
     Ok(vec![when.into(), pid.to_string()])
+}
+
+/// `arakun ls [--json]`: what the window is asked for.
+fn ls_args(rest: &[String]) -> Result<Vec<String>, Stop> {
+    match rest {
+        [] => Ok(Vec::new()),
+        [flag] if flag == "--json" => Ok(vec!["json".into()]),
+        [flag, ..] if flag == "--json" => Err(Stop::Usage),
+        [first, ..] => {
+            flags_end(first)?;
+            Err(Stop::Usage)
+        }
+    }
 }
 
 /// Why a command's arguments stop it before it runs.
@@ -1805,6 +1821,17 @@ fn resolve_dir(cwd: &Path, dir: &str) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ls_takes_only_json() {
+        let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(ls_args(&s(&[])), Ok(Vec::new()));
+        assert_eq!(ls_args(&s(&["--json"])), Ok(s(&["json"])));
+        assert_eq!(ls_args(&s(&["--help"])), Err(Stop::Help));
+        assert_eq!(ls_args(&s(&["--jsn"])), Err(Stop::Flag("--jsn".into())));
+        assert_eq!(ls_args(&s(&["x"])), Err(Stop::Usage));
+        assert_eq!(ls_args(&s(&["--json", "x"])), Err(Stop::Usage));
+    }
 
     #[test]
     fn feedback_needs_kind() {

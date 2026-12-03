@@ -559,16 +559,10 @@ pub enum Act {
         pull: ItemRef,
         head: String,
     },
-    // Only a command builds these, once it can name a pull request.
-    #[allow(dead_code)]
     ApprovePull(ItemRef),
-    #[allow(dead_code)]
     CommentPull(ItemRef),
-    #[allow(dead_code)]
     ReviewPull(ItemRef),
-    #[allow(dead_code)]
     CatchUp(ItemRef),
-    #[allow(dead_code)]
     Summarize(ItemRef),
     CloudTask,
     PilotConnect,

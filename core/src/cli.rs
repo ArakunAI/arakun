@@ -163,7 +163,12 @@ pub const COMMANDS: &[Command] = &[
         "notices [--unseen]",
         "the notices Arakun has shown, newest first",
     ),
-    user("ls", "ls", "list projects, environments and their sessions"),
+    user(
+        "ls",
+        "ls [--json]",
+        "list projects, environments and their sessions; --json prints them as JSON, \
+         adding the ids of each environment's tabs and panes",
+    ),
     user(
         "show",
         "show",

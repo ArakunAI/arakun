@@ -118,7 +118,9 @@ Usage:
                                feature in Arakun itself (up to 4000 characters;
                                - reads stdin; needs usage telemetry on)
   arakun notices [--unseen]    the notices Arakun has shown, newest first
-  arakun ls                    list projects, environments and their sessions
+  arakun ls [--json]           list projects, environments and their sessions;
+                               --json prints them as JSON, adding the ids of
+                               each environment's tabs and panes
   arakun show                  bring the window up, also when it was closed with
                                Keep running in the background on
   arakun quit                  quit Arakun
