@@ -1,0 +1,42 @@
+docs/cli.md
+  s_1aae1dcd387305::t_24894992fdb652 118-120
+src/shell/settings_look.rs
+  s_1aae1dcd387305::t_adee86a5a97843 390
+  s_1aae1dcd387305::t_407c047036e25c 1-275,277-389,391-574
+  s_1aae1dcd387305::t_d03c7e3862e807 276
+src/customize_view.rs
+  s_1aae1dcd387305::t_a7bf8d5215df7b 250-261
+src/l10n_lint.rs
+  s_1aae1dcd387305::t_0254e1a2bd1e48 57
+src/shell.rs
+  s_1aae1dcd387305::t_a7bf8d5215df7b 89,3482-3490,3567,3569,3572-3574
+  s_1aae1dcd387305::t_9990b81a20053f 3464-3466,3491-3566,3568,3570-3571
+  s_1aae1dcd387305::t_d03c7e3862e807 3212
+src/shell/settings_cli.rs
+  s_1aae1dcd387305::t_d03c7e3862e807 648-649
+  s_1aae1dcd387305::t_a291f433bfb246 266-268,659
+  s_1aae1dcd387305::t_9990b81a20053f 3-4,748
+  s_1aae1dcd387305::t_abcc83a36e3665 15,101-102,137-139,146,150,158,162,168,176,300-311,320,341-351,465,660-669,700,721
+docs/features.md
+  s_1aae1dcd387305::t_f0a07df5db11fa 1402-1408
+core/src/cli.rs
+  s_1aae1dcd387305::t_b3866248c83929 164-165,167-168
+src/settings_view.rs
+  s_1aae1dcd387305::t_d03c7e3862e807 1296,1301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6df0f715cb4d7cd633382692cba6b3624f084d3",
+  "prompts": {},
+  "sessions": {
+    "s_1aae1dcd387305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f02646a-dbb7-41da-a86e-b028690c9cd1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
