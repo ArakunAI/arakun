@@ -1,0 +1,32 @@
+cloud/machine/release-keys
+  s_b010aac8e7034c::t_d3feb7000bf47d 1-7
+cloud/machine/Dockerfile
+  s_b010aac8e7034c::t_201130a95e4004 3-9,11-14,21-23,28-29,50-55,57-58
+  s_b010aac8e7034c::t_810a25f1073a2c 10
+cloud/machine/update
+  s_b010aac8e7034c::t_810a25f1073a2c 13
+  s_b010aac8e7034c::t_39a9b3dc99ac94 1-12,14-41,47,49-130,132-199,202,204,206-243,247,254-257
+  s_b010aac8e7034c::t_b8655beb27d6f1 200-201,203,205
+  s_b010aac8e7034c::t_cb7041a3b4fa80 42-46,48,131,249-253
+  s_b010aac8e7034c::t_4c1053a96b255b 244-246,248
+cloud/machine/entrypoint.sh
+  s_b010aac8e7034c::t_1696f3d9ec8175 18-21,94-108,111
+cloud/machine/as-agent
+  s_b010aac8e7034c::t_810a25f1073a2c 33-34,44-47,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba9aab2da1ed4d2bdc724bb4a2af43753a0a36c8",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}

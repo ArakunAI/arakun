@@ -1,0 +1,35 @@
+docs/server.md
+  s_13c679a1b66850::t_600cd77544d5c0 20-23
+  s_b010aac8e7034c::t_5acd8b12851085 20-23
+cloud/README.md
+  s_13c679a1b66850::t_9867c6455e01a1 1375-1377,1393-1396
+  s_13c679a1b66850::t_600cd77544d5c0 81-85,400-405,527,572-573,577-580,1302-1306,1311-1312,1349-1374,1378-1392,1397-1425,1487-1493
+  s_13c679a1b66850::t_d45f9ecac3f025 1494
+  s_b010aac8e7034c::t_654d7bca71319b 1356
+  s_b010aac8e7034c::t_b8e70e631ae313 81-85,400-405,572-573,577-580,1302-1306,1349-1355,1357-1425,1487-1494,1950
+  s_b010aac8e7034c::t_34831402f0f2ab 1311-1312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c0344af03a17b834b80a64135a126d5356cfd18",
+  "prompts": {},
+  "sessions": {
+    "s_13c679a1b66850": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bcf70abf-2631-4c20-8b47-5dbbfcbcb45f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    },
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}

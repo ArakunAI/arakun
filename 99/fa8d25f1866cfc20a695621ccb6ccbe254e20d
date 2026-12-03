@@ -1,0 +1,21 @@
+cloud/test/machine_check.test.ts
+  s_b010aac8e7034c::t_ca45eda9d221c3 372-376
+cloud/test/deploy_image.test.ts
+  s_b010aac8e7034c::t_ca45eda9d221c3 55-56,82-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99fa8d25f1866cfc20a695621ccb6ccbe254e20d",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
