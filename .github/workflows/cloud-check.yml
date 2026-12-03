@@ -1,0 +1,106 @@
+name: Cloud machine check
+
+# Once a day, checks a real cloud machine on the hosted cloud Worker with
+# cloud/scripts/machine-check.mjs: it makes one, wakes it, runs a command on
+# it, puts it to sleep, wakes it from the snapshot, finds the file the command
+# wrote, and removes it. The deploy (cloud-deploy.yml) runs the same check
+# after each deploy. When it fails the run is red and the Discord staff
+# channel hears which step failed; when it works again after a red run, the
+# channel hears that too. Nothing is rolled back or stopped.
+#
+# The memory between runs is this workflow's own list of runs, as in
+# cloud-health.yml. It also warns in the channel 30 and 14 days before the
+# check's session runs out, then each day from 7.
+#
+# While the operator has stopped every cloud machine (the stop switch), the
+# check is skipped and the run is green.
+#
+# The `production` environment holds ARAKUN_CHECK_SESSION, the session of the
+# account kept for the check, and STAFF_WEBHOOK; a person sets both ("Watching
+# the cloud" in cloud/README.md). Without the session the check is skipped
+# with a notice. The same by hand:
+#
+#   cd cloud && ARAKUN_CHECK_BASE=https://app.arakun.dev ARAKUN_CHECK_SESSION=<session> \
+#     node scripts/watch.mjs check --was success
+#
+# A copy of the repository has no arakun.dev to check, so the job runs only in
+# ArakunHQ/arakun.
+
+on:
+  schedule:
+    - cron: "43 9 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check a cloud machine
+    if: github.repository == 'ArakunHQ/arakun'
+    runs-on: ubuntu-24.04
+    # Two wakes of up to 10 minutes and two waits of 3 for the relay, with
+    # room to spare; a run stopped here still removes its machine.
+    timeout-minutes: 45
+    environment:
+      name: production
+      deployment: false
+    # Shared with the deploy's check: two checks with one account at once
+    # would take each other's machine away. Because of it, the check removes
+    # an awake machine a dead run left (ARAKUN_CHECK_ALONE). `queue: max`
+    # keeps every waiting run, so a deploy's check is never dropped for this one.
+    concurrency:
+      group: cloud-machine-check
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read # this workflow's runs: the outcome of the run before
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: cloud
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # A stop the operator chose would fail the check at its wake; that is
+      # not news. A health route that does not answer runs the check anyway.
+      - name: Read the stop switch
+        id: switch
+        env:
+          SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
+        run: |
+          if [ -z "$SESSION" ]; then
+            echo "::notice::ARAKUN_CHECK_SESSION is not set in the production environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          stopped=$(curl -fsS --max-time 20 https://app.arakun.dev/healthz | jq -r '.cloud_stopped' || echo unknown)
+          if [ "$stopped" = true ]; then
+            echo "::notice::Every cloud machine is stopped by the operator, so there is no check today."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Count the session's days
+        if: steps.switch.outputs.run == 'true'
+        working-directory: cloud
+        env:
+          ARAKUN_CHECK_BASE: https://app.arakun.dev
+          ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
+          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+        run: node scripts/watch.mjs session
+
+      - name: Check a cloud machine
+        if: steps.switch.outputs.run == 'true'
+        working-directory: cloud
+        env:
+          ARAKUN_CHECK_BASE: https://app.arakun.dev
+          ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
+          ARAKUN_CHECK_ALONE: "1"
+          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/watch.mjs check --was github --context "the daily check"

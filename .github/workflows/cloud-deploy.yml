@@ -70,6 +70,12 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+      # The check after the deploy; without them it is skipped, or prints
+      # what it would post.
+      ARAKUN_CHECK_SESSION:
+        required: false
+      STAFF_WEBHOOK:
+        required: false
   workflow_dispatch:
 
 permissions: {}
@@ -119,6 +125,8 @@ jobs:
       queue: max
     permissions:
       contents: read
+    outputs:
+      message: ${{ steps.ref.outputs.message }}
     defaults:
       run:
         working-directory: cloud
@@ -365,3 +373,54 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
+
+  # A real cloud machine on the Worker just deployed (cloud/scripts/machine-check.mjs).
+  # When it fails the run is red and the Discord staff channel hears which
+  # step failed; the deploy stays as it is, nothing is rolled back. Re-run
+  # this job alone to check again. Its own job, so it can share a
+  # concurrency group with the daily check (cloud-check.yml) apart from the
+  # deploys'. The production environment holds ARAKUN_CHECK_SESSION and
+  # STAFF_WEBHOOK, which a person sets ("Watching the cloud" in
+  # cloud/README.md); without the session the check is skipped with a notice.
+  check:
+    name: Check a cloud machine
+    needs: deploy
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: production
+      deployment: false
+    # Two checks with one account at once would take each other's machine
+    # away. Because of it, the check removes an awake machine a dead run left
+    # (ARAKUN_CHECK_ALONE). `queue: max` keeps every waiting run.
+    concurrency:
+      group: cloud-machine-check
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: cloud
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # Each failure posts: a deploy is news on its own, whatever the run before.
+      - name: Check a cloud machine
+        working-directory: cloud
+        env:
+          ARAKUN_CHECK_BASE: https://app.arakun.dev
+          ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
+          ARAKUN_CHECK_ALONE: "1"
+          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          MESSAGE: ${{ needs.deploy.outputs.message }}
+        run: |
+          if [ -z "$ARAKUN_CHECK_SESSION" ]; then
+            echo "::notice::ARAKUN_CHECK_SESSION is not set in the production environment, so there is no check: see \"Watching the cloud\" in cloud/README.md"
+            exit 0
+          fi
+          node scripts/watch.mjs check --context "after the deploy of $MESSAGE"

@@ -12,3 +12,6 @@ paths:
       - 'reusable workflow call "\$/.+" at "uses" is not following the format'
       # Queued concurrency is newer than actionlint too.
       - 'unexpected key "queue" for "concurrency" section'
+      # An environment without a deployment is newer than the actionlint
+      # qlty runs (1.7.12 knows it).
+      - 'unexpected key "deployment" for "environment" section'

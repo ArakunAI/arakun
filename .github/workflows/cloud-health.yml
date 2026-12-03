@@ -1,0 +1,69 @@
+name: Cloud health
+
+# Every 15 minutes, calls the hosted cloud Worker's health route
+# (https://app.arakun.dev/healthz, cloud/src/health.ts), which reads the
+# database and the stop switch. When it fails the run is red and the Discord
+# staff channel hears it; when it works again after a red run, the channel
+# hears that too. Nothing else changes, and nothing is restarted.
+#
+# The memory between runs is this workflow's own list of runs: the newest
+# finished run on main before this one says whether the route failed last
+# time (cloud/scripts/watch.ts). A cancelled run counts as neither.
+# GitHub may start a scheduled run several minutes late, or skip one when it is
+# busy; that was accepted.
+#
+# The `production` environment holds STAFF_WEBHOOK, the Discord webhook of the
+# staff channel, which a person sets ("Watching the cloud" in cloud/README.md).
+# Without it the run prints what it would post. The same by hand:
+#
+#   cd cloud && ARAKUN_CHECK_BASE=https://app.arakun.dev node scripts/watch.mjs health --was success
+#
+# A copy of the repository has no arakun.dev to watch, so the job runs only in
+# ArakunHQ/arakun.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    name: Call the health route
+    if: github.repository == 'ArakunHQ/arakun'
+    # A GitHub-hosted runner: 96 short runs a day cost nothing on a public
+    # repository.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # For its secret only: no deployment is made, so production's list of
+    # deployments stays the deploys'.
+    environment:
+      name: production
+      deployment: false
+    # One at a time. A run still pending when the next starts is dropped,
+    # which is fine: the next one asks the same question.
+    concurrency:
+      group: cloud-health
+      cancel-in-progress: false
+    permissions:
+      actions: read # this workflow's runs: the outcome of the run before
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: cloud/scripts
+
+      # The script imports .ts files, which Node runs from version 24.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Call the health route
+        working-directory: cloud
+        env:
+          ARAKUN_CHECK_BASE: https://app.arakun.dev
+          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/watch.mjs health --was github
