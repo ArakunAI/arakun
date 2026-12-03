@@ -55,8 +55,8 @@ release, and arakun.dev/changelog shows it.
    files, functions or settings keys, pull request numbers and marketing words.
 
 6. **Ship.** Commit the bump and the entry together
-   (`chore(release): bump to <version>`) and open the pull request with
-   `ship-pr`. The **Changelog entry** check runs on it. Releasing after the merge is a
+   (`chore(release): bump to <version>`) and open the pull request as AGENTS.md
+   says under "Every task". The **Changelog entry** check runs on it. Releasing after the merge is a
    person's job: `gh workflow run release.yml --ref main -f version=<version>` waits
    for approval.
 
