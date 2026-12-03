@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The ntfy server's container: started on the first request or by the cron,
 // kept up while the cron renews its inactivity timeout, and handed every
-// request on port 80. Apart from the Durable Object so the tests can stand in
+// request on port 80. ntfy reads its users only at a start, so the cron
+// restarts it when the secrets it started with have changed. Apart from the Durable Object so the tests can stand in
 // for `ctx.container`.
 
 /// The image's name under `[containers.images]` in wrangler.toml.
@@ -42,6 +43,19 @@ export function startEnv(env: NtfyEnv): Record<string, string> {
   return vars;
 }
 
+/// A digest of what ntfy starts with, to tell whether the secrets changed
+/// since the running container started without keeping them in storage.
+export async function fingerprint(vars: Record<string, string>): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(Object.entries(vars).sort()));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/// The part of the object's storage the server uses.
+export type Store = Pick<DurableObjectStorage, "get" | "put">;
+/// Where the running container's fingerprint is kept.
+const STARTED_WITH = "started_with";
+
 /// The request as ntfy should see it: plain HTTP, which is all a container
 /// port takes, and all the object's own fetch takes once it has a container (ntfy builds its links from NTFY_BASE_URL), and the client's IP
 /// in X-Forwarded-For, replacing whatever the client sent there, so nobody
@@ -75,6 +89,7 @@ export class NtfyLife {
   constructor(
     private readonly box: Box | undefined,
     private readonly env: NtfyEnv,
+    private readonly store: Store,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
 
@@ -91,8 +106,18 @@ export class NtfyLife {
     return box.getTcpPort(PORT);
   }
 
-  /// The cron's: up, and the inactivity timeout pushed out again.
+  /// The cron's: up, started again if the secrets changed, and the inactivity
+  /// timeout pushed out again. Only here, not on requests: a restart drops
+  /// every subscriber for a few seconds, and the cron comes within 5 minutes.
   async keepUp(): Promise<void> {
+    const box = this.box;
+    if (box?.running && !this.starting) {
+      const want = await fingerprint(startEnv(this.env));
+      if ((await this.store.get<string>(STARTED_WITH)) !== want) {
+        console.log("ntfy: the auth secrets changed, restarting");
+        await box.destroy("auth secrets changed");
+      }
+    }
     await this.up();
     await this.box?.setInactivityTimeout(BACKSTOP_MS);
   }
@@ -112,11 +137,13 @@ export class NtfyLife {
   private async start(box: Box): Promise<void> {
     const image = box.images[IMAGE];
     if (!image) throw new NoContainer(`no image "${IMAGE}" in wrangler.toml`);
-    box.start({ image, instance: INSTANCE, enableInternet: true, env: startEnv(this.env) });
+    const vars = startEnv(this.env);
+    box.start({ image, instance: INSTANCE, enableInternet: true, env: vars });
     box.monitor().catch((e) => console.error("ntfy container exited:", e));
     try {
       await this.healthy(box.getTcpPort(PORT));
       await box.setInactivityTimeout(BACKSTOP_MS);
+      await this.store.put(STARTED_WITH, await fingerprint(vars));
     } catch (e) {
       // Half started is worse than stopped: the next request tries again.
       if (box.running) await box.destroy("start failed");
