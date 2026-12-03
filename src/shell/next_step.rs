@@ -19,6 +19,9 @@ pub(super) struct PullFacts {
     pub threads: usize,
     /// Someone else opened it: the session reviews it.
     pub theirs: bool,
+    /// Reading it in full failed: nothing is known to say, and the Pull
+    /// request section says why.
+    pub unreadable: bool,
 }
 
 impl PullFacts {
@@ -102,6 +105,9 @@ pub(super) fn next_step(f: &Facts) -> Option<Step> {
     {
         return Some(Step::ReviewWithAgent);
     }
+    if f.pull.is_some_and(|p| p.unreadable) {
+        return None;
+    }
     // A fix offered mid-turn would start a second one on the same files.
     if f.working {
         return None;
@@ -157,6 +163,11 @@ impl Shell {
                 running: f.running,
                 threads: f.threads,
                 theirs: !self.authored(f, cx),
+                unreadable: false,
+            },
+            None if matches!(read, Some(super::panel_pr::PrRead::Failed(_))) => PullFacts {
+                unreadable: true,
+                ..Default::default()
             },
             None => PullFacts::unread(),
         });
@@ -219,7 +230,7 @@ impl Shell {
         .on_click(cx.listener(move |this, _, window, cx| {
             let pull = pull.clone();
             match (step, pull) {
-                (Step::ConnectGitHub, _) => this.connect_github(window, cx),
+                (Step::ConnectGitHub, _) => this.sign_in_to_github(window, cx),
                 (Step::OpenPullRequest, _) => this.git_pull_request(window, cx),
                 (Step::ReviewWithAgent, Some(f)) => this.review_here(&f, window, cx),
                 (Step::FixConflicts, Some(f)) => this.fix_conflicts_here(&f, window, cx),
@@ -322,6 +333,15 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(next_step(&f), Some(Step::AddressComments(2)));
+    }
+
+    #[test]
+    fn a_pull_request_that_could_not_be_read_gets_no_line() {
+        let f = with(PullFacts {
+            unreadable: true,
+            ..Default::default()
+        });
+        assert_eq!(next_step(&f), None);
     }
 
     #[test]

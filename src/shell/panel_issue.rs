@@ -16,6 +16,9 @@ const PICKS: usize = 20;
 /// The picker waits this long after a keystroke before it searches.
 const SEARCH_AFTER: std::time::Duration = std::time::Duration::from_millis(200);
 
+/// A failed team-key read is tried again after this long.
+const TEAMS_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// What the section knows of an issue.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Read {
@@ -60,11 +63,33 @@ pub(super) struct Issues {
     /// sign-in whose read failed has none.
     teams: Option<Vec<(String, Vec<String>)>>,
     reading_teams: bool,
+    /// When a sign-in's team read failed: the keys are read again after
+    /// [`TEAMS_RETRY`], rather than staying short until a restart.
+    teams_failed_at: Option<std::time::Instant>,
     reads: HashMap<IssueRef, Read>,
     pub picker: Option<Picker>,
 }
 
 impl Issues {
+    /// Whether the team keys should be read: never yet, or a read failed
+    /// at least [`TEAMS_RETRY`] ago.
+    fn wants_teams(&self, now: std::time::Instant) -> bool {
+        !self.reading_teams
+            && (self.teams.is_none()
+                || self
+                    .teams_failed_at
+                    .is_some_and(|at| now.duration_since(at) >= TEAMS_RETRY))
+    }
+
+    /// A Linear sign-in was added or removed: what was read with the old
+    /// ones (team keys, signed-out or failed issues) is read again.
+    pub fn forget_linear(&mut self) {
+        self.teams = None;
+        self.teams_failed_at = None;
+        self.reads
+            .retain(|issue, _| !matches!(issue, IssueRef::Linear { .. }));
+    }
+
     /// Every team key the Linear sign-ins can see.
     fn team_keys(&self) -> Vec<String> {
         self.teams
@@ -137,20 +162,21 @@ fn find(
     term: String,
 ) -> Vec<Pick> {
     let repo = super::palette::repo_slug(&project);
-    let mut picks = Vec::new();
+    let mut linear = Vec::new();
     for s in &sessions {
         let found = if term.is_empty() {
             crate::linear::issues::assigned(s).map(|a| a.issues)
         } else {
             crate::linear::issues::search(s, &term)
         };
-        picks.extend(found.unwrap_or_default().into_iter().map(|i| Pick {
+        linear.extend(found.unwrap_or_default().into_iter().map(|i| Pick {
             issue: IssueRef::Linear { id: i.identifier },
             title: i.title,
         }));
     }
+    let mut github = Vec::new();
     if let Some(repo) = repo {
-        picks.extend(
+        github.extend(
             github_issues(&repo, &term)
                 .into_iter()
                 .map(|(number, title)| Pick {
@@ -162,9 +188,32 @@ fn find(
                 }),
         );
     }
-    picks.dedup_by(|a, b| a.issue == b.issue);
-    picks.truncate(PICKS);
-    picks
+    merge_picks(linear, github, PICKS)
+}
+
+/// Linear's and GitHub's picks in one list of at most `cap`, each issue
+/// once. GitHub keeps up to half the room, so a long Linear list can't
+/// hide it; whatever one source leaves goes to the other.
+fn merge_picks(linear: Vec<Pick>, github: Vec<Pick>, cap: usize) -> Vec<Pick> {
+    let mut seen = std::collections::HashSet::new();
+    let mut once = |picks: Vec<Pick>| -> Vec<Pick> {
+        picks
+            .into_iter()
+            .filter(|p| seen.insert(p.issue.clone()))
+            .collect()
+    };
+    let (linear, github) = (once(linear), once(github));
+    let github_room = github
+        .len()
+        .min(cap / 2)
+        .max(cap.saturating_sub(linear.len()));
+    let linear_room = cap.saturating_sub(github.len().min(github_room));
+    linear
+        .into_iter()
+        .take(linear_room)
+        .chain(github.into_iter().take(github_room))
+        .take(cap)
+        .collect()
 }
 
 /// The repository's open issues: assigned to the person when `term` is
@@ -204,25 +253,32 @@ impl Shell {
 
     /// Reads the Linear team keys once, so a branch name can link an issue.
     fn ensure_issue_teams(&mut self, cx: &mut Context<Self>) {
-        if self.issues.teams.is_some() || self.issues.reading_teams {
+        if !self.issues.wants_teams(std::time::Instant::now()) {
             return;
         }
         self.issues.reading_teams = true;
         cx.spawn(async move |this, cx| {
             let teams = cx
                 .background_spawn(crate::guard::task_or_default(async move {
-                    crate::linear::sessions()
+                    let mut failed = false;
+                    let teams = crate::linear::sessions()
                         .into_iter()
-                        .filter_map(|s| {
-                            let keys = crate::linear::issues::team_keys(&s).ok()?;
-                            Some((s.id, keys))
+                        .filter_map(|s| match crate::linear::issues::team_keys(&s) {
+                            Ok(keys) => Some((s.id, keys)),
+                            Err(_) => {
+                                failed = true;
+                                None
+                            }
                         })
-                        .collect::<Vec<_>>()
+                        .collect::<Vec<_>>();
+                    (teams, failed)
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
+                let (teams, failed) = teams;
                 this.issues.reading_teams = false;
                 this.issues.teams = Some(teams);
+                this.issues.teams_failed_at = failed.then(std::time::Instant::now);
                 cx.notify();
             });
         })
@@ -388,7 +444,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // Drawing can't start reads: they go after it.
-        if self.issues.teams.is_none() && !self.issues.reading_teams {
+        if self.issues.wants_teams(std::time::Instant::now()) {
             let shell = cx.entity().downgrade();
             cx.defer(move |cx| {
                 let _ = shell.update(cx, |this, cx| this.ensure_issue_teams(cx));
@@ -686,6 +742,91 @@ mod tests {
         let got = linear_session_for(&sessions, &teams, "OPS-1").map(|s| s.id);
         assert_eq!(got.as_deref(), Some("a"));
         assert!(linear_session_for(&[], &teams, "ARA-1").is_none());
+    }
+
+    fn pick(issue: IssueRef) -> Pick {
+        Pick {
+            issue,
+            title: String::new(),
+        }
+    }
+
+    fn linear(n: usize) -> Vec<Pick> {
+        (0..n)
+            .map(|i| {
+                pick(IssueRef::Linear {
+                    id: format!("ENG-{i}"),
+                })
+            })
+            .collect()
+    }
+
+    fn github(n: usize) -> Vec<Pick> {
+        (0..n as u64)
+            .map(|number| {
+                pick(IssueRef::GitHub {
+                    repo: "o/r".into(),
+                    number,
+                })
+            })
+            .collect()
+    }
+
+    fn sources(picks: &[Pick]) -> (usize, usize) {
+        let l = picks
+            .iter()
+            .filter(|p| matches!(p.issue, IssueRef::Linear { .. }))
+            .count();
+        (l, picks.len() - l)
+    }
+
+    #[test]
+    fn a_long_linear_list_leaves_github_its_room() {
+        assert_eq!(sources(&merge_picks(linear(25), github(5), 20)), (15, 5));
+        assert_eq!(sources(&merge_picks(linear(25), github(30), 20)), (10, 10));
+        // Room one source leaves goes to the other.
+        assert_eq!(sources(&merge_picks(linear(3), github(30), 20)), (3, 17));
+        assert_eq!(sources(&merge_picks(linear(30), Vec::new(), 20)), (20, 0));
+    }
+
+    #[test]
+    fn the_same_issue_shows_once_wherever_it_came_from() {
+        let mut twice = linear(2);
+        twice.extend(linear(2));
+        assert_eq!(merge_picks(twice, Vec::new(), 20).len(), 2);
+    }
+
+    #[test]
+    fn a_failed_team_read_is_tried_again_after_a_while() {
+        let now = std::time::Instant::now();
+        let mut issues = Issues::default();
+        assert!(issues.wants_teams(now), "never read");
+        issues.teams = Some(Vec::new());
+        assert!(!issues.wants_teams(now), "read and fine");
+        issues.teams_failed_at = Some(now);
+        assert!(!issues.wants_teams(now), "failed just now");
+        assert!(issues.wants_teams(now + TEAMS_RETRY));
+        issues.reading_teams = true;
+        assert!(!issues.wants_teams(now + TEAMS_RETRY), "one read at a time");
+    }
+
+    #[test]
+    fn a_new_linear_sign_in_forgets_what_was_read_without_it() {
+        let mut issues = Issues {
+            teams: Some(Vec::new()),
+            ..Default::default()
+        };
+        let linear = IssueRef::Linear { id: "ENG-1".into() };
+        let github = IssueRef::GitHub {
+            repo: "o/r".into(),
+            number: 1,
+        };
+        issues.reads.insert(linear.clone(), Read::SignedOut);
+        issues.reads.insert(github.clone(), Read::NotFound);
+        issues.forget_linear();
+        assert!(issues.teams.is_none());
+        assert!(!issues.reads.contains_key(&linear));
+        assert!(issues.reads.contains_key(&github), "GitHub reads stay");
     }
 
     #[test]

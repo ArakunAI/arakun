@@ -66,6 +66,10 @@ impl Shell {
                 );
             }
             LinearEvent::DelegationChanged | LinearEvent::WorkspacesChanged => {
+                if matches!(ev, LinearEvent::WorkspacesChanged) {
+                    // The Session tab read its issues with the old sign-ins.
+                    self.issues.forget_linear();
+                }
                 self.push_linear_host(cx);
                 self.sync_linear(window, cx);
                 self.linear_push_servers(cx);
