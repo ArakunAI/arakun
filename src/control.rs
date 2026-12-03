@@ -2010,6 +2010,23 @@ mod tests {
     }
 
     #[test]
+    fn commands_without_flags_advertise_none() {
+        // Read before the check that refuses any other dash: the side flag,
+        // `--`, and `browse -b`.
+        let before = ["-s", "--side", "--", "-b", "--background"];
+        for cmd in NO_FLAGS {
+            let usage = usage_of(cmd).unwrap_or_default();
+            for word in usage.split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
+                assert!(
+                    !word.starts_with('-') || before.contains(&word),
+                    "`{cmd}` is in NO_FLAGS, which refuses every flag, but its usage \
+                     offers `{word}`: take it out of NO_FLAGS and read its flags itself"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn restart_takes_now_and_says_who_asks() {
         let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(restart_args(&v(&[]), 42), Ok(v(&["wait", "42"])));
