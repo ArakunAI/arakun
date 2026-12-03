@@ -26,7 +26,7 @@ const KEYRING_TIMEOUT: Duration = Duration::from_secs(8);
 /// After a read failed, runs fail at once for this long instead of each waiting.
 const FAILURE_MEMORY: Duration = Duration::from_secs(2);
 
-const LOCKED: &str = "the keyring is locked; unlock it and try again";
+const LOCKED: &str = "the keyring is locked; unlock it and try again"; // l10n: terminal output, English like the CLI's other errors
 
 /// Where the cache lives and how long things wait. Tests use their own.
 pub struct Store {
