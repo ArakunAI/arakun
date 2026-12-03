@@ -1325,7 +1325,8 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   route does not wait for its start) are kept until the next start:
   `start_failed` in `GET /cloud/machines` is `{step, reason, at}`, `step` being
   `start` or `install`, `reason` `not_up`, `exited`, `error` or the refusal, such as
-  `allowance_used`; `null` otherwise.
+  `allowance_used`; `null` otherwise. `installing` is true while a start from the
+  image runs and its install's result is not read yet.
 - **Disk** (`src/cloud_disk.ts`). Cloudflare removes a snapshot 30 days after it
   was made or last restored, and cannot be asked whether one still exists. The
   object times each snapshot from just before it asked for it or for its

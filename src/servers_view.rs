@@ -411,7 +411,9 @@ pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 3] {
     if let Some(e) = &m.update_error {
         return failed(1, e.clone());
     }
-    if !seen.online {
+    // Its server can be online before the service has read the install's
+    // result: the step stays open until it has, so a late error shows.
+    if !seen.online || m.installing {
         return running(1);
     }
     match seen.reach {
@@ -523,6 +525,19 @@ pub fn setup_lines(setup: &Setup, steps: &[StepState; 3], now: Instant) -> Vec<S
             }
         })
         .collect()
+}
+
+/// How often a running setup step's time is drawn again.
+const SETUP_CLOCK: Duration = Duration::from_secs(1);
+
+/// Whether a setup that has not ended has a step running now.
+pub fn setup_running(state: &ServersState) -> bool {
+    state
+        .cloud
+        .setups
+        .iter()
+        .filter(|s| !s.over)
+        .any(|s| setup_steps(s, setup_seen(state, s)).contains(&StepState::Running))
 }
 
 /// A step's running time as a clock: "0:42", "2:05".
@@ -1027,6 +1042,9 @@ pub struct ServersView {
     pair_sign_ins: bool,
     focus: FocusHandle,
     _inputs: Vec<Subscription>,
+    /// Draws again in a second while a setup step runs, so its time moves
+    /// with Reduce motion on too, when the spinner draws nothing new.
+    _clock: Option<gpui::Task<()>>,
 }
 
 impl EventEmitter<ServersEvent> for ServersView {}
@@ -1066,6 +1084,7 @@ impl ServersView {
             confirm_remove: None,
             cloud_reason,
             confirm_cloud_remove: None,
+            _clock: None,
             menu: None,
             pair_sign_ins: false,
             focus: cx.focus_handle(),
@@ -1809,6 +1828,25 @@ impl ServersView {
                 d.child(Self::run_limit_choice(m, current, usage, cx))
             })
             .into_any_element()
+    }
+
+    /// Asks for a draw in a second while a setup step runs, and only then:
+    /// nothing redraws while idle.
+    fn keep_clock(&mut self, cx: &mut Context<Self>) {
+        if !setup_running(&self.state) {
+            self._clock = None;
+            return;
+        }
+        if self._clock.is_some() {
+            return;
+        }
+        self._clock = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETUP_CLOCK).await;
+            let _ = this.update(cx, |this, cx| {
+                this._clock = None;
+                cx.notify();
+            });
+        }));
     }
 
     /// A card for an environment asked for and not in the list yet: its
@@ -3333,6 +3371,7 @@ impl ServersView {
 
 impl Render for ServersView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.keep_clock(cx);
         // Set when it draws, so a new Language setting reaches an open field.
         self.clone_url.update(cx, |i, cx| {
             i.set_placeholder(t!("computers-clone-placeholder"), cx)
@@ -3470,6 +3509,7 @@ mod tests {
             run_limit_default: false,
             update_error: None,
             start_failed: None,
+            installing: false,
         }
     }
 
@@ -4002,6 +4042,16 @@ mod tests {
             [Done, Running, Waiting]
         );
         // Its server online, this app not connected yet.
+        // Online before the service read the install's result: the
+        // install stays open, so an error read late still shows on it.
+        let installing = CloudMachine {
+            installing: true,
+            ..up.clone()
+        };
+        assert_eq!(
+            setup_steps(&made(), seen(Some(&installing), true, None)),
+            [Done, Running, Waiting]
+        );
         assert_eq!(
             setup_steps(&made(), seen(Some(&up), true, None)),
             [Done, Done, Running]
@@ -4156,6 +4206,7 @@ mod tests {
         };
         let now = Instant::now();
         // Running, not connected: still due, and the connect step is timed.
+        assert!(setup_running(&state));
         assert!(track_setups(&mut state, now));
         assert_eq!(state.cloud.setups[0].since[2], Some(now));
         assert!(!state.cloud.setups[0].over);
@@ -4165,6 +4216,8 @@ mod tests {
         }];
         assert!(!track_setups(&mut state, now));
         assert!(state.cloud.setups[0].over);
+        // Nothing runs: the card is not drawn again for a clock.
+        assert!(!setup_running(&state));
         // A failed setup is not asked about again either.
         let mut failed = state.clone();
         failed.cloud.setups = vec![Setup {

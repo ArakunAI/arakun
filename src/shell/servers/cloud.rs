@@ -286,6 +286,7 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
         run_limit_default: plan,
         update_error: None,
         start_failed: None,
+        installing: false,
     }
 }
 
@@ -621,6 +622,7 @@ mod tests {
             run_limit_default: true,
             update_error: None,
             start_failed: None,
+            installing: false,
         }
     }
 

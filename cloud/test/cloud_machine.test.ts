@@ -927,6 +927,8 @@ describe("a machine's lifecycle", () => {
     box.status = null;
     await withLife(m, box, async (life, storage) => {
       await life.wake("owner");
+      // Until its result is read, the app keeps the install step open.
+      expect((await life.state())!.installing).toBe(true);
       // What machine/update writes while it still runs.
       box.update = JSON.stringify({ server: null, error: "the update did not finish in time" });
       await life.check();
@@ -937,6 +939,7 @@ describe("a machine's lifecycle", () => {
       expect((await life.state())!.update_error).toBe("could not install @agentclientprotocol/codex-acp@2.6.0; started what the disk has");
       // The install is over: back to the usual checks.
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
+      expect((await life.state())!.installing).toBe(false);
     });
   });
 
@@ -962,7 +965,19 @@ describe("a machine's lifecycle", () => {
     await withLife(await machineOf(me), box, async (life) => {
       await life.wake();
       await life.check();
-      expect((await life.state())!.start_failed).toBeNull();
+      expect(await life.state()).toMatchObject({ start_failed: null, installing: false });
+    });
+  });
+
+  it("is not installing while asleep, or after a wake from its snapshot", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      expect((await life.state())!.installing).toBe(false);
+      await life.wake();
+      expect((await life.state())!.installing).toBe(false);
     });
   });
 

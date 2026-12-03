@@ -221,6 +221,9 @@ export interface MachineState {
   /// The last start the owner asked for that failed, until the next start;
   /// null when it did not.
   start_failed: StartFailed | null;
+  /// A start from the image whose install result is not read yet: until it
+  /// is, `update_error` does not say whether this start's install failed.
+  installing: boolean;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -515,7 +518,7 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server, failed] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed, first] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -524,6 +527,7 @@ export class MachineLife {
       allowedOwner(this.env, m.githubId),
       this.storage.get<ServerRecord>("server"),
       this.storage.get<StartFailed>("start_failed"),
+      this.storage.get<number>("first_start"),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -542,6 +546,7 @@ export class MachineLife {
       server_version: server?.version ?? null,
       update_error: server?.error ?? null,
       start_failed: failed ?? null,
+      installing: running && first !== undefined,
     };
   }
 

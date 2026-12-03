@@ -692,6 +692,11 @@ pub struct CloudMachine {
     /// start. `None` when it did not, or from a service that does not say.
     #[serde(default)]
     pub start_failed: Option<StartFailed>,
+    /// A start from the image whose install result the service has not
+    /// read yet, so `update_error` does not say yet whether it failed.
+    /// False from a service that does not say.
+    #[serde(default)]
+    pub installing: bool,
 }
 
 /// Where a cloud environment's start failed: `step` is "start", before the
@@ -2324,6 +2329,8 @@ mod tests {
         let old = machine("");
         assert_eq!(old.start_failed, None);
         assert_eq!(old.update_error, None);
+        assert!(!old.installing);
+        assert!(machine(r#", "installing": true"#).installing);
         let none = machine(r#", "start_failed": null, "update_error": null"#);
         assert_eq!(none.start_failed, None);
         let failed = machine(
