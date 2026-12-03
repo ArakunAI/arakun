@@ -2089,7 +2089,7 @@ impl Shell {
                 ContextEvent::Dismissed => this.close_modal(window, cx),
                 ContextEvent::NewSession => {
                     this.close_modal(window, cx);
-                    window.dispatch_action(Box::new(NewSession), cx);
+                    let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
                 }
             },
         );

@@ -21,6 +21,7 @@ use crate::a11y_lint::{blank, sources};
 /// prompts and requests to an agent or a service, the CLI, and the lints.
 const EXEMPT: &[&str] = &[
     "src/a11y_lint.rs",
+    "src/action_lint.rs",
     "src/design_lint.rs",
     "src/l10n_lint.rs",
     "src/secrets_lint.rs",
