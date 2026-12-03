@@ -5615,7 +5615,7 @@ fn real_dest(dest: &Path) -> PathBuf {
     let mut rest = Vec::new();
     let mut at = dest;
     loop {
-        if let Ok(real) = std::fs::canonicalize(at) {
+        if let Ok(real) = crate::platform::canonicalize(at) {
             return rest.iter().rev().fold(real, |p, part| p.join(part));
         }
         match (at.parent(), at.file_name()) {
@@ -5646,9 +5646,8 @@ fn device_path(typed: &str, home: &Path) -> Result<PathBuf, String> {
 /// `path` with its links followed. Devices get places as JSON text, which a
 /// name that is not UTF-8 cannot be.
 fn real_dir(path: &Path) -> Result<PathBuf, String> {
-    let real = path
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let real =
+        crate::platform::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if real.to_str().is_none() {
         return Err(format!("{}: the name is not UTF-8", path.display()));
     }
@@ -5831,7 +5830,7 @@ fn worktree_within(
         None,
     );
     match made {
-        Ok(()) => dest.canonicalize().map_err(|e| e.to_string()),
+        Ok(()) => crate::platform::canonicalize(&dest).map_err(|e| e.to_string()),
         // Stopped part way, maybe in the checkout itself: what is there may
         // be half a worktree, not one to add.
         Err(e) if dest.exists() && e == took_too_long(limit) => Err(format!(
@@ -5966,8 +5965,8 @@ fn git_dirs(place: &Path) -> Option<(PathBuf, PathBuf)> {
     .filter(|o| o.status.success())?;
     let (own, common) = two_paths(&String::from_utf8_lossy(&out.stdout))?;
     Some((
-        own.canonicalize().unwrap_or(own),
-        common.canonicalize().unwrap_or(common),
+        crate::platform::canonicalize(&own).unwrap_or(own),
+        crate::platform::canonicalize(&common).unwrap_or(common),
     ))
 }
 
@@ -6260,7 +6259,7 @@ fn checkout_origin(dir: &Path) -> Option<clone_source::CloneSource> {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
     };
     let top = git(&["rev-parse", "--show-toplevel"])?;
-    if Path::new(&top).canonicalize().ok()? != dir.canonicalize().ok()? {
+    if crate::platform::canonicalize(&top).ok()? != crate::platform::canonicalize(dir).ok()? {
         return None;
     }
     clone_source::parse_clone_source(&git(&["remote", "get-url", "origin"])?)
@@ -6395,7 +6394,9 @@ mod tests {
         std::fs::remove_dir(dir.join("state.json")).unwrap();
         assert_eq!(offer(&mut store, &app, AgentKind::Claude), Ok(()));
         let saved = std::fs::read_to_string(dir.join("state.json")).unwrap();
-        assert!(saved.contains(app.to_str().unwrap()));
+        // As JSON writes it: a Windows path's backslashes come doubled.
+        let json = serde_json::to_string(app.to_str().unwrap()).unwrap();
+        assert!(saved.contains(json.trim_matches('"')));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -6557,9 +6558,9 @@ mod tests {
         assert_eq!(reserved, real.join("new/app"));
         // The folder appears, and is added by another path while the clone runs.
         std::fs::create_dir_all(real.join("new/app")).unwrap();
-        let added = std::fs::canonicalize(link.join("new/app")).unwrap();
+        let added = crate::platform::canonicalize(link.join("new/app")).unwrap();
         assert!(super::being_cloned(&added, std::slice::from_ref(&reserved)));
-        let app = std::fs::canonicalize(real.join("app")).unwrap();
+        let app = crate::platform::canonicalize(real.join("app")).unwrap();
         assert!(!super::being_cloned(&app, &[reserved]));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -6841,7 +6842,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("arakun-daemon-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        dir.canonicalize().unwrap()
+        crate::platform::canonicalize(&dir).unwrap()
     }
 
     #[test]
@@ -7096,7 +7097,7 @@ mod tests {
         };
         git_ok(&main, &["init", "-q", "-b", "main"]);
         git_ok(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
-        let main = main.canonicalize().unwrap();
+        let main = crate::platform::canonicalize(&main).unwrap();
         for b in ["keep", "drop"] {
             git_ok(
                 &main,
@@ -7104,8 +7105,8 @@ mod tests {
             );
         }
         let (keep, drop) = (
-            dir.join("keep").canonicalize().unwrap(),
-            dir.join("drop").canonicalize().unwrap(),
+            crate::platform::canonicalize(dir.join("keep")).unwrap(),
+            crate::platform::canonicalize(dir.join("drop")).unwrap(),
         );
         // Only worktrees go, never the folder every one of them shares.
         assert!(removable(&main).unwrap_err().contains("main folder"));
