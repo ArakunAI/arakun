@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Write the changelog entry for an Arakun release, release-notes/v<version>.md, that the version bump pull request must add - draft it with tools/release-notes.py, find out what each merged pull request changes for someone using the app, write it for that reader, and pass the check. Use when the user bumps the version, prepares a release, or asks for release notes, a changelog entry or "what's new".
+description: Draft and verify release-notes/v<version>.md with tools/release-notes.py when bumping a version or preparing a release changelog.
 ---
 
 # Release notes

@@ -1,6 +1,6 @@
 ---
 name: ui-change
-description: Make a visual change to Arakun's GPUI interface the way the project expects - use the theme and ui design tokens so design_lint passes, see the result in a headless test Arakun with `arakun dev`, take before and after screenshots, and update the docs for changed shortcuts or settings. Use when editing a view, panel, dialog, tab or component in src/, or when the user asks to restyle, lay out or fix how something looks.
+description: Make GPUI visual changes in src/ using theme/ui design tokens (design_lint), verify with headless `arakun dev` screenshots, and update docs.
 ---
 
 # Change the UI

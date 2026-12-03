@@ -1,6 +1,6 @@
 ---
 name: stack-pr
-description: Build and maintain a stack of dependent pull requests in Arakun with `gh stack` (GitHub's stacked pull requests extension), or plain Git when it is missing - decide whether to stack, add each step on top of the one below, open the drafts, fix a lower pull request and restack, and sync after the bottom one is squash-merged. Use when a change splits into steps where a later one needs an earlier unmerged one, or when the user mentions a stack, gh stack, restacking, or a pull request "on top of" another.
+description: Build, restack, and sync stacked dependent PRs in Arakun using `gh stack` or plain Git when a change builds on an unmerged PR.
 ---
 
 # Stacked pull requests
