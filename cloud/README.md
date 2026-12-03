@@ -1403,11 +1403,12 @@ check's session must be made again within 180 days.
 
 ### Watching production
 
-`.github/workflows/cloud-watch.yml` watches the hosted Worker from outside and tells
-the staff's phones through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when
-a check fails and when it works again: `GET /healthz`
-every 15 minutes, and the machine check above once a day and after each production
-deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back.
+Two workflows watch the hosted Worker from outside and tell the staff's phones
+through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when a check fails and
+when it works again: `cloud-health.yml` asks `GET /healthz` every 15 minutes, and
+`cloud-check.yml` runs the machine check above once a day and after each production
+deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back. A notice ntfy
+did not take is sent again by the next run.
 
 It needs the GitHub environment `cloud-watch`, made once by a person: deployment
 branches `main` only, no reviewer (the `production` one waits for a reviewer, and
@@ -1419,7 +1420,8 @@ these runs must not), and two secrets:
   within 180 days.
 
 ```sh
-gh workflow run cloud-watch.yml -f job=health   # or job=check
+gh workflow run cloud-health.yml
+gh workflow run cloud-check.yml
 ```
 
 ## Phone app betas

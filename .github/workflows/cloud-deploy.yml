@@ -118,7 +118,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     permissions:
-      actions: write # start cloud-watch.yml's machine check after the deploy
+      actions: write # start cloud-check.yml's machine check after the deploy
       contents: read
     defaults:
       run:
@@ -256,6 +256,18 @@ jobs:
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
 
+      # A real cloud machine on what was just deployed: cloud-check.yml runs the
+      # machine check and tells the staff's phones if it fails. Right after the
+      # cloud Worker, so a later step that fails does not skip it. It runs on
+      # its own, so a failed check fails that run, not this deploy, and nothing
+      # is rolled back. main's copy of the check runs, whatever this deploy's ref.
+      - name: Start the machine check
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run cloud-check.yml --ref main
+
       # The admin Worker sits behind a Cloudflare Access application.
       # arakun.dev's AUD tag is committed; a copy of the repository sets up its
       # own (see "The admin panel" in cloud/README.md). While ACCESS_AUD or
@@ -366,14 +378,3 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
-
-      # A real cloud machine on what was just deployed: cloud-watch.yml runs the
-      # machine check and tells the staff channel if it fails. It runs on its
-      # own, so a failed check fails that run, not this deploy, and nothing is
-      # rolled back. main's copy of the check runs, whatever this deploy's ref.
-      - name: Start the machine check
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh workflow run cloud-watch.yml --ref main -f job=check

@@ -1,45 +1,58 @@
 #!/usr/bin/env bash
-# Sends the result of a cloud-watch.yml job to the staff's phones through
-# Arakun's ntfy server (cloud/ntfy), when the staff need to hear it:
+# Sends the result of a cloud watch (cloud-health.yml, cloud-check.yml) to the
+# staff's phones through Arakun's ntfy server (cloud/ntfy), when the staff need
+# to hear it:
 #
-#   cloud-watch-post.sh <job name> <success|failure> <subject> [<detail>] [--every-failure]
+#   cloud-watch-post.sh <success|failure> <subject> [<detail>] [--every-failure]
 #
-# such as `Health failure "The cloud Worker's health check" "It answered 503."`.
+# such as `failure "The cloud Worker's health check" "It answered 503."`.
 #
-# A failure is sent when the job's last finished run did not fail, or every
-# time with --every-failure (the machine check, which runs once a day and after
-# a deploy), at priority FAILURE_PRIORITY (default 4, high: the phone buzzes).
-# A success is sent only after a failure, at the default priority: "works again".
+# What was last sent comes from the workflow's last finished run: the outcome
+# of its CHECK_STEP, and whether its STEP (this one) succeeded. This step fails
+# when ntfy does not take the notice, so the next run sends it again.
 #
-# Reads NTFY_TOKEN (unset: the result goes to the log only), NTFY_URL, NTFY_TOPIC,
-# GH_TOKEN, GH_REPO, RUN_URL and RUN_ID. The detail comes from what was checked,
-# so it is cut to letters, digits and a few marks.
+# - A failure is sent unless the last run failed too and its notice went out,
+#   or every time with --every-failure, at priority FAILURE_PRIORITY (default
+#   4, high: the phone buzzes).
+# - A success is sent only when the last run's failure notice went out, or
+#   when the last run's "works again" did not: "works again".
+#
+# Reads NTFY_TOKEN (unset: the result goes to the log only), NTFY_URL,
+# NTFY_TOPIC, WORKFLOW (its file name), CHECK_STEP, STEP, GH_TOKEN, GH_REPO,
+# RUN_URL and RUN_ID. The detail comes from what was checked, so it is cut to
+# letters, digits and a few marks.
 set -euo pipefail
 
-job=$1 outcome=$2 subject=$3 detail=${4:-} every=${5:-}
+outcome=$1 subject=$2 detail=${3:-} every=${4:-}
 
-# The conclusion of this job in the newest finished run before this one, or
-# empty when none ran it. Skipped and cancelled runs do not count.
+# "<check outcome> <notice outcome>" of the newest finished run before this
+# one that ran the check, or empty when there is none. Each workflow runs one
+# check, so the few newest runs are enough.
 previous() {
-  local ids id conclusion
-  ids=$(gh api "repos/$GH_REPO/actions/workflows/cloud-watch.yml/runs?status=completed&per_page=30" \
-    --jq '.workflow_runs[].id') || return 0
+  local ids id found
+  ids=$(gh api "repos/$GH_REPO/actions/workflows/$WORKFLOW/runs?status=completed&per_page=10" \
+    --jq '.workflow_runs[] | select(.conclusion != "cancelled" and .conclusion != "skipped") | .id') || return 0
   for id in $ids; do
     [ "$id" = "$RUN_ID" ] && continue
-    conclusion=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
-      --jq ".jobs[] | select(.name == \"$job\") | .conclusion" 2>/dev/null || true)
-    case "$conclusion" in
-      success | failure) echo "$conclusion"; return 0 ;;
-    esac
+    found=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" --jq "
+      [.jobs[].steps[]] as \$s
+      | (\$s | map(select(.name == \"$CHECK_STEP\")) | first | .conclusion) as \$check
+      | (\$s | map(select(.name == \"$STEP\")) | first | .conclusion) as \$sent
+      | if \$check == \"success\" or \$check == \"failure\" then \"\(\$check) \(\$sent)\" else empty end" 2>/dev/null) || continue
+    if [ -n "$found" ]; then
+      echo "$found"
+      return 0
+    fi
   done
 }
 
-before=$(previous)
-echo "$job: $outcome now, ${before:-nothing} before"
+before='' sent=''
+read -r before sent <<<"$(previous)" || true
+echo "now $outcome; before ${before:-nothing}, its notice ${sent:-none}"
 
 case "$outcome" in
   failure)
-    [ "$before" = failure ] && [ "$every" != --every-failure ] && exit 0
+    [ "$before" = failure ] && [ "$sent" = success ] && [ "$every" != --every-failure ] && exit 0
     clean=$(printf '%s' "$detail" | tr -cd 'A-Za-z0-9 :;,._()-' | cut -c1-200)
     title="$subject failed"
     message="${clean:-See the run.}"
@@ -47,7 +60,9 @@ case "$outcome" in
     tags=rotating_light
     ;;
   success)
-    [ "$before" = failure ] || exit 0
+    # The last failure was told, or the last "works again" was not.
+    { [ "$before" = failure ] && [ "$sent" = success ]; } ||
+      { [ "$before" = success ] && [ "$sent" = failure ]; } || exit 0
     title="$subject works again"
     message="It passed."
     priority=3
@@ -70,6 +85,8 @@ e = os.environ
 print(json.dumps({"topic": e.get("NTFY_TOPIC") or "arakun-alerts", "title": e["TITLE"], "message": e["MESSAGE"],
                   "priority": int(e["PRIORITY"]), "tags": [e["TAGS"]], "click": e["RUN_URL"]}))')
 # The header holds the token: curl's errors could print it, so they are replaced.
-curl -fsS --max-time 20 -o /dev/null -H "Authorization: Bearer $NTFY_TOKEN" -H "Content-Type: application/json" \
-  -d "$body" "${NTFY_URL:-https://ntfy.arakun.dev}/" 2>/dev/null ||
-  echo "::warning::ntfy did not take the notice"
+if ! curl -fsS --max-time 20 -o /dev/null -H "Authorization: Bearer $NTFY_TOKEN" -H "Content-Type: application/json" \
+  -d "$body" "${NTFY_URL:-https://ntfy.arakun.dev}/" 2>/dev/null; then
+  echo "::error::ntfy did not take the notice; the next run sends it again"
+  exit 1
+fi
