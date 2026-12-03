@@ -9,9 +9,9 @@
 //
 // - `health` calls the health route and exits 1 when it fails.
 // - `check` runs scripts/machine-check.mjs, printing what it prints, and
-//   exits with its code. It skips the check, and exits 0, while the operator
-//   stops every cloud machine, and with `--was github` (the daily run) while
-//   a deploy runs, which checks after itself.
+//   exits with its code. It skips the check while the operator stops every
+//   cloud machine, and with `--was github` (the daily run) while a deploy
+//   runs, which checks after itself; a skip exits as the run before did.
 // - `session` says how many days the check's session has left. It never fails.
 //
 // With STAFF_WEBHOOK set, `health` and `check` post to that Discord webhook
@@ -23,7 +23,7 @@
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { checkDetail, deployRunning, message, parseArgs, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, skipReason } from "./watch.ts";
+import { checkDetail, deployRunning, message, parseArgs, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, skipCode, skipReason } from "./watch.ts";
 
 const env = process.env;
 const args = parseArgs(process.argv.slice(2));
@@ -65,8 +65,9 @@ if (args.command === "health") {
   const [health, deploying, before] = await Promise.all([probeHealth(base), args.was === "github" ? deployRunning(env) : false, was()]);
   const skip = skipReason(health, deploying);
   if (skip) {
-    console.log(`::notice::${skip}`);
-    process.exit(0);
+    const code = skipCode(before);
+    console.log(`::notice::${skip}${code ? "; the last check failed, so this run stays red" : ""}`);
+    process.exit(code);
   }
   const script = fileURLToPath(new URL("./machine-check.mjs", import.meta.url));
   const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "pipe"], env });

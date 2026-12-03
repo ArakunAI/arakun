@@ -206,6 +206,19 @@ describe("the alerts", () => {
     ]);
   });
 
+  it("posts no 'back under' when only the operator's number went up", async () => {
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ awake: 2 }));
+    await watch(hooked, DEC, awakeAt(5));
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ awake: 10 }));
+    await watch(hooked, DEC, awakeAt(5));
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ awake: 4 }));
+    await watch(hooked, DEC, awakeAt(5));
+    expect(posts()).toEqual([
+      "**Cloud machines:** 5 awake at once, past the alert at 2. Nothing was stopped.",
+      "**Cloud machines:** 5 awake at once, past the alert at 4. Nothing was stopped.",
+    ]);
+  });
+
   it("alerts again when the operator changes the number", async () => {
     await account(1, "alice");
     await used(1, "2026-12", 30);

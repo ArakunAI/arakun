@@ -627,7 +627,8 @@ The two workflows post when the outcome changes from their run before: a failure
 after a pass, and a pass after a failure, so an outage is one post and one more when
 it is over. Their memory is GitHub's own list of the workflow's runs: the newest
 finished run on `main` before this one (`scripts/watch.ts`); a cancelled run counts as
-neither, and a day the check was skipped counts as a pass. The deploy's check posts
+neither, and a day the check was skipped ends as the run before did, red after a
+failure, without a post. The deploy's check posts
 each failure. The Worker keeps what it posted in the KV key `cloud_watch`. The posts
 carry counts, GitHub logins and account IDs, never an email address or a token.
 GitHub may start a scheduled run several minutes late.

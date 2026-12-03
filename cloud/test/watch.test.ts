@@ -15,6 +15,7 @@ import {
   probeHealth,
   renewText,
   sessionDaysLeft,
+  skipCode,
   skipReason,
   SESSION_DAYS_MAX,
 } from "../scripts/watch.ts";
@@ -232,6 +233,12 @@ describe("whether to check", () => {
     expect(skipReason({ ok: true, stopped: false }, false)).toBeNull();
     // A health route that fails is no reason to skip: the check says more.
     expect(skipReason({ ok: false, why: "it answered 503" }, false)).toBeNull();
+  });
+
+  it("ends a skipped run as the run before ended, so the next run's memory holds", () => {
+    expect(skipCode("failure")).toBe(1);
+    expect(skipCode("success")).toBe(0);
+    expect(skipCode(undefined)).toBe(0);
   });
 
   it("asks GitHub whether the deploy workflow has a run in progress", async () => {

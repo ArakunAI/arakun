@@ -14,7 +14,8 @@ name: Cloud machine check
 #
 # While the operator has stopped every cloud machine (the stop switch), or a
 # deploy runs (which checks after itself), the check is skipped and the run is
-# green. A deploy that starts during the check can still fail it once.
+# green, or red when the check before it failed, so the next run still knows.
+# A deploy that starts during the check can still fail it once.
 #
 # The `cloud-watch` environment holds ARAKUN_CHECK_SESSION, the session of the
 # account kept for the check, and STAFF_WEBHOOK; a person sets both ("Watching

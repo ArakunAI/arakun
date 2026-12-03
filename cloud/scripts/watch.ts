@@ -84,6 +84,13 @@ export function skipReason(health: Health, deploying: boolean): string | null {
   return null;
 }
 
+/// The exit code of a skipped check: the outcome of the run before, so the
+/// run after compares with the last check that ran. A skip after a failure
+/// stays red without a post; a pass after it then posts that it works again.
+export function skipCode(was: Outcome | undefined): number {
+  return was === "failure" ? 1 : 0;
+}
+
 /// Whether cloud-deploy.yml has a run in progress; false when GitHub does
 /// not say.
 export async function deployRunning(env: GitHubEnv, f: typeof fetch = fetch): Promise<boolean> {

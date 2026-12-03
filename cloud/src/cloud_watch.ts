@@ -116,6 +116,9 @@ export async function watch(env: Env, now: number, awake: AwakeCount = () => awa
     const n = await awake();
     if (n > alerts.awake && next.awake_alerted_at !== alerts.awake) {
       if (await say(`**Cloud machines:** ${n} awake at once, past the alert at ${alerts.awake}. Nothing was stopped.`)) next.awake_alerted_at = alerts.awake;
+    } else if (n <= alerts.awake && next.awake_alerted_at !== undefined && next.awake_alerted_at !== alerts.awake) {
+      // The operator moved the number past the count: nothing went to sleep.
+      delete next.awake_alerted_at;
     } else if (n <= alerts.awake && next.awake_alerted_at !== undefined) {
       if (await say(`**Cloud machines:** ${n} awake now, back at or under the alert at ${alerts.awake}.`)) delete next.awake_alerted_at;
     }
