@@ -448,8 +448,9 @@ function pause(ms: number): Promise<void> {
 export type Result = { ok: true; kept?: { label: string; nonce: string } } | { ok: false; step: string; error: string };
 
 /// What the server prints for the check: its version and machine/update's
-/// status. The end mark is printed in two halves, so the terminal's echo of
-/// the command never passes for it.
+/// status. On the first wake after a release the version is the one before:
+/// the update stages the new one for the next start. The end mark is printed
+/// in two halves, so the terminal's echo of the command never passes for it.
 const VERSIONS =
   `printf 'server %s\\n' "$(arakun-server --version)"; printf 'update %s\\n' "$(cat /var/opt/arakun/update.json 2>/dev/null || echo none)"; printf '%s-%s\\n' end versions`;
 
