@@ -284,6 +284,20 @@ pub(super) fn document(m: &cm::Model, base: &str) -> Document {
     }
 }
 
+/// What the tab says for a failure. The client's own words talk to the command line
+/// ("re-run"); a signed-out or refused account gets a line about the app. `list` is
+/// the list of canvases, where a 403 means the account is not let in at all; on one
+/// canvas it can mean read-only or private, which the client already words.
+fn in_app_words(e: &client::Error, list: bool) -> String {
+    match e {
+        client::Error::SignedOut | client::Error::Unauthorized(_) => {
+            t!("canvas-view-signed-out").to_string()
+        }
+        client::Error::Forbidden(_) if list => t!("canvas-view-not-allowed").to_string(),
+        _ => e.to_string(),
+    }
+}
+
 impl CanvasView {
     // ── home ────────────────────────────────────────────────────────────────
 
@@ -296,7 +310,7 @@ impl CanvasView {
             client::Client::from_env()
                 .and_then(|c| c.canvases())
                 .map(|a| a.value)
-                .map_err(|e| e.to_string())
+                .map_err(|e| in_app_words(&e, true))
         });
         cx.spawn(async move |this, cx| {
             let r = task.await;
@@ -464,8 +478,8 @@ impl CanvasView {
         let task = cx.background_executor().spawn({
             let id = id.clone();
             async move {
-                let c = client::Client::from_env_as("app").map_err(|e| e.to_string())?;
-                let state = c.canvas(&id).map_err(|e| e.to_string())?.value;
+                let c = client::Client::from_env_as("app").map_err(|e| in_app_words(&e, false))?;
+                let state = c.canvas(&id).map_err(|e| in_app_words(&e, false))?.value;
                 Ok::<_, String>((c, state))
             }
         });
@@ -2219,5 +2233,23 @@ mod tests {
             &json!({"t":"presence","peer":"p1","account":"42","cursor":null}),
         );
         assert_eq!(peers["p1"].cursor, None);
+    }
+
+    #[test]
+    fn signed_out_and_not_allowed_are_worded_for_the_app() {
+        let signed_out = in_app_words(&client::Error::SignedOut, true);
+        assert!(signed_out.contains("Settings"), "{signed_out}");
+        assert!(!signed_out.contains("re-run"), "{signed_out}");
+        assert_eq!(
+            in_app_words(&client::Error::Unauthorized("expired".into()), false),
+            signed_out
+        );
+        let denied = in_app_words(&client::Error::Forbidden("no".into()), true);
+        assert!(denied.contains("not open to this account"), "{denied}");
+        // on one canvas the client's own words say why (read-only, private)
+        assert_eq!(
+            in_app_words(&client::Error::Forbidden("read-only".into()), false),
+            "not allowed: read-only"
+        );
     }
 }

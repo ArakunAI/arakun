@@ -9332,6 +9332,14 @@
   "@canvas-view-none": {
     "description": "Canvas tab: the list of canvases on the account is empty. Keep the command in backticks as it is."
   },
+  "canvas-view-signed-out": "Sign in to Arakun in Settings → Account to see your canvases.",
+  "@canvas-view-signed-out": {
+    "description": "Canvas tab: there is no Arakun sign-in, or the server refused it. Settings → Account is the page where the person signs in."
+  },
+  "canvas-view-not-allowed": "Canvas is not open to this account yet. The server only lets in accounts it has been told to.",
+  "@canvas-view-not-allowed": {
+    "description": "Canvas tab: the server answered 403 for the account, which is not on its allowlist."
+  },
   "canvas-view-open-remote": "Open {name}",
   "@canvas-view-open-remote": {
     "description": "Canvas tab › canvases on the account: the screen reader name of a canvas's row. {name} is the canvas's name."

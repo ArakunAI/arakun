@@ -30,8 +30,9 @@ base64.workspace = true
 raw-window-handle.workspace = true
 smallvec = "1"
 # the Canvas tab (src/canvas): design frames' HTML drawn natively, without a browser
-# (crates/lienzo; only the `canvas` build has it)
-lienzo = { path = "crates/lienzo", optional = true }
+# (crates/lienzo; only a build with the `canvas` feature has it)
+# without its `turbojpeg` feature: releases link no system JPEG library
+lienzo = { path = "crates/lienzo", optional = true, default-features = false }
 # the Canvas tab's scene frames (src/canvas/scene_engine): Rhai scripts, as the
 # widgets have them (core/Cargo.toml), rasterized with exact coverage and labels
 # drawn from glyph outlines. lienzo already pulls tiny-skia and skrifa in.
@@ -191,7 +192,7 @@ gallery = []
 # The optional parts a release has besides the browser. A build from source without
 # CEF takes them with `--no-default-features --features shipped`. A part moves out of
 # releases by moving from this list to `extras`.
-shipped = ["cloudflare", "posthog", "voice"]
+shipped = ["cloudflare", "posthog", "voice", "canvas"]
 # Every optional part except the browser, which needs CEF. CI and the commands in
 # CONTRIBUTING.md build with `--no-default-features --features extras`, so a part
 # behind a feature is still linted and tested. A new optional part goes in this list
@@ -203,8 +204,8 @@ team = []
 # meeting recorder, the borrowed Claude seat). Not in the public build.
 coderlabs = ["arakun-core/coderlabs", "dep:rayon"]
 # The Canvas tab and `arakun canvas` (src/canvas, src/canvas_view.rs): design frames
-# drawn by lienzo, on the canvas backend (cloud/canvas). Off by default: the backend
-# only lets in the accounts it is told to.
+# drawn by lienzo, on the canvas backend (cloud/canvas). In `shipped`; the backend only
+# lets in the accounts it is told to, and the tab says so to the rest.
 canvas = ["dep:lienzo", "dep:rhai", "dep:tiny-skia", "dep:skrifa", "dep:rayon"]
 
 # Thin LTO and one codegen unit let the compiler inline across crates (GPUI, the
