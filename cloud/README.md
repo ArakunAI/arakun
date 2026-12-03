@@ -1366,14 +1366,15 @@ Claude Code and Codex) live on each machine's own disk and update there.
   a fresh runner never has the same digest (layer times, `apt-get` and `npm` fetch
   what is newest), so every release used to be a new image. Tried on the test Worker:
   a deploy with no change in `machine/` and a new release kept the file a machine
-  wrote, and updated its server; a change to a comment in the Dockerfile gave a new
-  tag but the same digest, and kept the disk too; a changed file copied into the
-  image gave a new digest, and the machine woke from an empty disk.
+  wrote, and updated its server; a changed file copied into the image gave a new
+  digest, and the machine woke from an empty disk. (A comment changed in the
+  Dockerfile gave a new tag but, from a laptop's build cache, the same digest; do not
+  count on that: on the deploy's fresh runner it is a new image.)
 
 #### Changing the image
 
-A change in `machine/` that changes the image (a package, a script, the base) starts
-every cloud machine from an empty disk on its first wake after the deploy: the
+Any change in `machine/`, a comment included, is a new image to the production deploy,
+and starts every cloud machine from an empty disk on its first wake after it: the
 clones, the commits not pushed and the plan sign-ins are gone. So:
 
 1. Gather image changes and ship them together, so disks reset once.
@@ -1396,9 +1397,6 @@ clones, the commits not pushed and the plan sign-ins are gone. So:
 4. Deploy it on the day. The release's deploy stops at a new image, so run the
    workflow by hand on the release's tag with "new machine image" ticked, or
    `node scripts/deploy.mjs --env production --release <tag> --new-image`.
-
-A change that leaves the image as it was (a comment in the Dockerfile) gets a new tag
-but the same digest, and keeps the disks; the deploy says which it found.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write) and Metadata (read), no webhook, installable by any account. Put
