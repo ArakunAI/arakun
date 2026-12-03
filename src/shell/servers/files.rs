@@ -50,13 +50,18 @@ fn opens_as_text(path: &Path) -> bool {
 /// What to ask a server for to show `path` in a tab: its image, its text, or
 /// nothing, when this app cannot show what the server would send.
 fn request_for(path: &Path) -> Option<&'static str> {
-    if crate::agent::attach::mime_type(path).is_some() {
+    if is_image(path) {
         Some("read_image")
     } else if opens_as_text(path) {
         Some("read_file")
     } else {
         None
     }
+}
+
+/// Whether a server sends `path` as an image this app shows.
+fn is_image(path: &Path) -> bool {
+    crate::agent::attach::mime_type(path).is_some()
 }
 
 /// Whether `path` is this app's copy of a server's image, as a session shows
@@ -68,7 +73,7 @@ fn is_local_copy(path: &Path) -> bool {
 /// Whether a file tab waits on the server's image of `path`.
 fn waits_for_image(tab: &crate::model::Tab) -> bool {
     matches!(tab.doc, Some(Document::Loading))
-        && matches!(&tab.kind, TabKind::File { path } if request_for(path.as_path()) == Some("read_image"))
+        && matches!(&tab.kind, TabKind::File { path } if is_image(path))
 }
 
 impl Shell {
