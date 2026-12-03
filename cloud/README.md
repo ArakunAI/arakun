@@ -473,9 +473,10 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put STAFF_WEBHOOK --env production
    ```
 
-   Optionally, a token of an ntfy user that may write the `arakun-alerts` topic on
-   Arakun's ntfy server, for the alerts about cloud machines (see Alerts, and
-   `ntfy/README.md` for making the user and token). Without it, no alerts are
+   Optionally, a token of an ntfy user that may write the `arakun-alerts` and
+   `arakun-requests` topics on Arakun's ntfy server, for the alerts about cloud
+   machines and the notices about new requests and beta sign-ups (see Alerts, and
+   `ntfy/README.md` for making the user and token). Without it, no notices are
    sent:
 
    ```sh
@@ -1031,6 +1032,12 @@ With `CLOUD_REQUESTS_WEBHOOK` set, each new request is posted to that Discord
 webhook: the login, the GitHub ID, the account's age, public repositories and
 followers. Never the reason the person wrote, an email or a token.
 
+With `NTFY_TOKEN` set, each new request of every kind (cloud, Teams, artifact
+sharing) and each beta sign-up is also a notice on the ntfy topic
+`NTFY_REQUESTS_TOPIC` (`arakun-requests`), at the default priority, with the same
+public facts; a tap opens the account's GitHub profile. Subscribe to it in the ntfy
+app next to `arakun-alerts`.
+
 ```sh
 read -rs ADMIN_SECRET
 auth() { printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET"; }
@@ -1356,7 +1363,8 @@ before it admits or declines. Without the panel, use curl as below.
 
 With `BETA_REQUESTS_WEBHOOK` set, each new sign-up is posted to that Discord webhook,
 with the platform and the same public facts as a cloud access request. Never the
-email or a token.
+email or a token. With `NTFY_TOKEN` set, it is also a notice on `arakun-requests`
+(see Cloud access).
 
 ```sh
 read -rs ADMIN_SECRET

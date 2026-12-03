@@ -2,9 +2,9 @@
 // Requests for cloud access: an account asks, the operator grants or declines.
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { CLOUD_FLAG, DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
+import { CLOUD_FLAG, DECLINE_COOLDOWN_DAYS, requestNotice } from "../src/access_requests";
 import worker from "../src/index";
-import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, signInByEmail, webhook } from "./helpers";
+import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, signInByEmail, ntfy, webhook } from "./helpers";
 
 const DAY = 24 * 60 * 60;
 const CREATED = Date.parse("2020-01-01T00:00:00Z") / 1000;
@@ -319,6 +319,37 @@ describe("the webhook", () => {
     const me = await user(2502, "quiet");
     expect((await askWith(me.session, { CLOUD_REQUESTS_WEBHOOK: undefined })).status).toBe(201);
     expect(webhook.bodies).toHaveLength(0);
+  });
+
+  it("sends a notice to the requests topic too, with public facts only", async () => {
+    const me = await user(2504, "phoned");
+    expect((await askWith(me.session, { NTFY_URL: ntfy.url, NTFY_TOKEN: "tk_test" })).status).toBe(201);
+    expect(ntfy.sent).toHaveLength(1);
+    const { auth, body } = ntfy.sent[0]!;
+    expect(auth).toBe("Bearer tk_test");
+    expect(body).toMatchObject({ topic: "arakun-requests", title: "New cloud access request", priority: 3, click: "https://github.com/phoned" });
+    expect(body["message"]).toContain(`phoned (account ${me.account_id})`);
+    expect(body["message"]).toContain("public repos: 12");
+    expect(JSON.stringify(body)).not.toContain("example.com");
+    // Not again for a refused request, and none without the token.
+    expect((await askWith(me.session, { NTFY_URL: ntfy.url, NTFY_TOKEN: "tk_test" })).status).toBe(409);
+    const other = await user(2505, "untokened");
+    expect((await askWith(other.session, { NTFY_URL: ntfy.url, NTFY_TOKEN: undefined })).status).toBe(201);
+    expect(ntfy.sent).toHaveLength(1);
+  });
+
+  it("names an account without GitHub by its number only", () => {
+    const signals = { login: null, created_at: null, public_repos: null, followers: null, following: null };
+    const notice = requestNotice("New Teams access request", 7, "someone@example.com", signals, 0);
+    expect(notice.message).toBe("An account without GitHub (account 7)\naccount age: unknown\npublic repos: unknown\nfollowers: unknown");
+    expect(notice.click).toBeUndefined();
+  });
+
+  it("does not fail the request when ntfy fails", async () => {
+    const me = await user(2506, "ntfydown");
+    ntfy.outage = "throw";
+    expect((await askWith(me.session, { NTFY_URL: ntfy.url, NTFY_TOKEN: "tk_test" })).status).toBe(201);
+    expect(await access(me.session)).toMatchObject({ status: "pending" });
   });
 
   it("does not fail the request when it fails", async () => {

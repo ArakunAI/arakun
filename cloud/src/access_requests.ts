@@ -28,6 +28,7 @@
 
 import { record, type Operator } from "./admin_log";
 import { githubHeaders, githubIdOf, GITHUB_TIMEOUT_MS, session } from "./auth";
+import { ntfyConfigured, publish, type Notice } from "./ntfy";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_ACCESS, TEAMS_FLAG, discard, error, isObject, jsonBody, now, type Env } from "./util";
 
 /// The flag that lets an account make cloud environments.
@@ -200,8 +201,9 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
     return refusal(latest) ?? Response.json(latest);
   }
   // After the answer, so a slow or broken webhook never holds or fails it.
-  // Both kinds go to the one channel; the message says which.
+  // Every kind goes to the one channel and topic; the message says which.
   if (env.CLOUD_REQUESTS_WEBHOOK) ctx.waitUntil(notify(env.CLOUD_REQUESTS_WEBHOOK, kind, s.accountId, login, signals, t));
+  if (ntfyConfigured(env)) ctx.waitUntil(publish(env, requestNotice(`New ${kind.name} request`, s.accountId, login, signals, t)));
   return Response.json(answer({ status: "pending", requested_at: t, decided_at: null, flagged: 0, github: 1 }), { status: 201 });
 }
 
@@ -323,6 +325,21 @@ export function profileLines(login: string, signals: Signals, at: number): strin
     // An account made by email sign-in has its address for a login.
     GITHUB_LOGIN.test(login) ? `<https://github.com/${login}>` : "no GitHub account",
   ];
+}
+
+/// The staff's phone notice about a new request or beta sign-up: the same
+/// public facts as the webhook post, and a tap opens the GitHub profile.
+export function requestNotice(title: string, accountId: number, login: string, signals: Signals, at: number): Notice {
+  const github = GITHUB_LOGIN.test(login);
+  const lines = profileLines(login, signals, at).slice(0, -1);
+  return {
+    title,
+    message: [`${github ? login : "An account without GitHub"} (account ${accountId})`, ...lines].join("\n"),
+    priority: 3,
+    tags: ["inbox_tray"],
+    ...(github ? { click: `https://github.com/${login}` } : {}),
+    to: "requests",
+  };
 }
 
 /// Posts lines to a Discord webhook, with no mentions. Failures are logged by

@@ -473,3 +473,5 @@ GITHUB_APP_SLUG = "arakun-cloud"
 # production`; without it, no alerts are sent.
 NTFY_URL = "https://ntfy.arakun.dev"
 NTFY_TOPIC = "arakun-alerts"
+# New requests for access and beta sign-ups (src/access_requests.ts, src/beta.ts).
+NTFY_REQUESTS_TOPIC = "arakun-requests"

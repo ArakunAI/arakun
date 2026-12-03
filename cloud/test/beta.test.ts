@@ -4,7 +4,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { describe, expect, it } from "vitest";
 import { DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
 import worker from "../src/index";
-import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, webhook } from "./helpers";
+import { ADMIN, as, call, github, nowSeconds, ntfy, roomInWindow, signIn, webhook } from "./helpers";
 
 const DAY = 24 * 60 * 60;
 
@@ -221,6 +221,14 @@ describe("the webhook", () => {
     expect(sent.content).toContain("`hooked`");
     expect(sent.content).not.toContain("example.com");
     expect(sent.content).not.toContain(me.session);
+  });
+
+  it("sends a notice to the requests topic too, without the email", async () => {
+    const me = await user(3203, "phoned");
+    expect((await signUpWith(me.session, { NTFY_URL: ntfy.url, NTFY_TOKEN: "tk_test" })).status).toBe(201);
+    expect(ntfy.sent.map((n) => n.body)).toMatchObject([{ topic: "arakun-requests", title: "New iOS (TestFlight) beta sign-up", click: "https://github.com/phoned" }]);
+    expect(JSON.stringify(ntfy.sent)).not.toContain("example.com");
+    expect(JSON.stringify(ntfy.sent)).not.toContain(me.session);
   });
 
   it("is not called when unset", async () => {

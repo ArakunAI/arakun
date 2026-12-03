@@ -17,7 +17,8 @@
 
 import { record, type Operator } from "./admin_log";
 import { githubIdOf, session } from "./auth";
-import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./access_requests";
+import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines, requestNotice } from "./access_requests";
+import { ntfyConfigured, publish } from "./ntfy";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
 
 export const PLATFORMS = ["ios", "android"] as const;
@@ -149,6 +150,7 @@ async function signUp(request: Request, env: Env, platform: Platform, ctx: Execu
     const lines = [`New ${STORE[platform]} beta sign-up from \`${login}\` (account ${s.accountId})`, ...profileLines(login, signals, t)];
     ctx.waitUntil(postToWebhook(env.BETA_REQUESTS_WEBHOOK, "beta requests", lines));
   }
+  if (ntfyConfigured(env)) ctx.waitUntil(publish(env, requestNotice(`New ${STORE[platform]} beta sign-up`, s.accountId, login, signals, t)));
   return Response.json({ status: "pending", email, requested_at: t, decided_at: null, retry_at: null } satisfies Signup, { status: 201 });
 }
 

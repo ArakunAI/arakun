@@ -103,6 +103,9 @@ declare namespace Cloudflare {
     NTFY_URL?: string;
     /// The topic they go to; unset = `arakun-alerts`.
     NTFY_TOPIC?: string;
+    /// The topic for new access requests and beta sign-ups (access_requests.ts,
+    /// beta.ts); unset = `arakun-requests`.
+    NTFY_REQUESTS_TOPIC?: string;
     /// A token of an ntfy user that may write that topic, from `wrangler secret
     /// put NTFY_TOKEN`. Without it or NTFY_URL, no alerts are sent.
     NTFY_TOKEN?: string;
