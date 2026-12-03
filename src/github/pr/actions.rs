@@ -300,9 +300,6 @@ pub(super) fn is_sha(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// `head` is the commit the user saw: GitHub refuses the merge when the
-/// branch moved since, so a late push is never merged unseen.
-/// Marks a draft pull request ready for review.
 fn ready_cmd(item: &ItemRef) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     Ok(Cmd {
@@ -316,6 +313,8 @@ pub fn mark_ready(item: &ItemRef) -> Result<(), Problem> {
     act(ready_cmd(item)).map(|_| ())
 }
 
+/// `head` is the commit the user saw: GitHub refuses the merge when the
+/// branch moved since, so a late push is never merged unseen.
 fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     if !is_sha(head) {

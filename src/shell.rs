@@ -94,7 +94,6 @@ mod sidebar_builder;
 #[cfg(feature = "coderlabs")]
 mod site;
 mod subagents;
-use subagents::SessionSection;
 mod subnav;
 mod survey_card;
 mod switching;
@@ -143,6 +142,7 @@ use crate::terminal::{Terminal, TerminalEvent, TerminalView};
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, hover_icon, icon, icon_button};
 use crate::usage_card;
+use subagents::SessionSection;
 
 gpui::actions!(
     arakun,

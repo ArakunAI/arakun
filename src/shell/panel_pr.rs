@@ -1,7 +1,7 @@
 //! What the Session tab knows of a session's pull request beyond the card:
 //! its failed checks, open review threads, conflicts and author, read in
 //! full with `gh` at most once a minute, and the actions that act on it.
-//! Fixes go to the session itself, whose agent made the pull request.
+//! Fixes and reviews go to the session on screen, on the pull request's branch.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -76,7 +76,7 @@ impl PrReads {
     }
 
     /// Whether the pull request should be read (again).
-    fn wants(&self, key: &(String, u64)) -> bool {
+    pub fn wants(&self, key: &(String, u64)) -> bool {
         !self.reading.contains(key)
             && self
                 .reads
@@ -131,8 +131,8 @@ impl Shell {
         .detach();
     }
 
-    /// Sends a fix's prompt to the session on screen, whose agent made the
-    /// pull request.
+    /// Sends a prompt to the session on screen, which has the pull request's
+    /// branch checked out.
     fn ask_session(&mut self, prompt: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.active_session_id() else {
             return;
@@ -310,7 +310,7 @@ impl Shell {
             }
             PrRead::Ready(facts) => {
                 let mine = self.authored(&facts, cx);
-                let open = facts.pull.state == "OPEN";
+                let open = facts.pull.open();
                 let marking = self.pr_reads.marking.as_ref() == Some(&key);
                 let mark_failed = self
                     .pr_reads

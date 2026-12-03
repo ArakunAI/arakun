@@ -779,12 +779,10 @@ mod tests {
 
     #[test]
     fn folded_session_sections_keep_their_names() {
-        for s in [
-            SessionSection::Issue,
-            SessionSection::PullRequest,
-            SessionSection::Artifacts,
-            SessionSection::Subagents,
-        ] {
+        // The saved layout holds these names: renaming one unfolds sections.
+        let names: Vec<&str> = SessionSection::ALL.iter().map(|s| s.name()).collect();
+        assert_eq!(names, ["issue", "pull_request", "artifacts", "subagents"]);
+        for s in SessionSection::ALL {
             assert_eq!(SessionSection::from_name(s.name()), Some(s));
         }
         assert_eq!(SessionSection::from_name("isometric"), None);

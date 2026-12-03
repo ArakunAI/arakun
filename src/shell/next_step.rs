@@ -21,6 +21,17 @@ pub(super) struct PullFacts {
     pub theirs: bool,
 }
 
+impl PullFacts {
+    /// A pull request not read in full yet: nothing to fix is known, so the
+    /// line waits as it does while checks run.
+    fn unread() -> Self {
+        PullFacts {
+            running: 1,
+            ..Default::default()
+        }
+    }
+}
+
 /// What the line knows of the session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Facts {
@@ -132,13 +143,13 @@ impl Shell {
             .is_some_and(|i| env.sessions[i].status == Status::Working);
         let read = card.and_then(|(repo, n)| self.pr_reads.get(repo, n).cloned());
         let signed_out = matches!(read, Some(super::panel_pr::PrRead::SignedOut));
-        let facts = match &read {
+        let full = match &read {
             Some(super::panel_pr::PrRead::Ready(f)) => Some(f.clone()),
             _ => None,
         };
-        let pull = card.map(|_| match &facts {
+        let pull = card.map(|_| match &full {
             Some(f) => PullFacts {
-                merged: f.pull.state == "MERGED",
+                merged: f.pull.merged(),
                 closed: f.pull.state == "CLOSED",
                 draft: f.pull.is_draft,
                 conflicts: f.conflicts,
@@ -147,20 +158,16 @@ impl Shell {
                 threads: f.threads,
                 theirs: !self.authored(f, cx),
             },
-            // Not read in full yet: nothing to fix is known.
-            None => PullFacts {
-                running: 1,
-                ..Default::default()
-            },
+            None => PullFacts::unread(),
         });
-        let facts_out = Facts {
+        let out = Facts {
             github: env.sync.github,
             gh: env.sync.gh && !signed_out,
             working,
             pull,
             changes: !env.changes.is_empty() || env.sync.ahead > 0,
         };
-        (facts_out, facts)
+        (out, full)
     }
 
     /// The line at the top of the Session tab; None when nothing is next.
@@ -169,6 +176,17 @@ impl Shell {
         card: Option<(&str, u64)>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        // The line needs the full read even while the Pull request section
+        // is folded and asks for none.
+        if let Some((repo, n)) = card
+            && self.pr_reads.wants(&(repo.to_string(), n))
+        {
+            let shell = cx.entity().downgrade();
+            let repo = repo.to_string();
+            cx.defer(move |cx| {
+                let _ = shell.update(cx, |this, cx| this.ensure_pr_read(&repo, n, false, cx));
+            });
+        }
         let (facts, pull) = self.next_step_facts(card, cx);
         let step = next_step(&facts)?;
         let row = div()

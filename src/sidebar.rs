@@ -1694,28 +1694,6 @@ fn extensions_file() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn retired_tabs_are_noted_from_the_raw_file_and_never_forgotten() {
-        let mut r = RetiredTabs::default();
-        assert!(r.note(br#"{"on": ["github", "notes", "isometric"]}"#));
-        assert_eq!(r.on, ["github", "artifacts"]);
-        // Turned on later: noted at the next launch; turned off: kept.
-        assert!(r.note(br#"{"on": ["linear"]}"#));
-        assert_eq!(r.on, ["github", "artifacts", "linear"]);
-        assert!(!r.note(br#"{"on": []}"#));
-        // A file holding names this build has no view for still counts.
-        let mut fresh = RetiredTabs::default();
-        assert!(fresh.note(br#"{"on": ["github", "made-up"]}"#));
-        assert_eq!(fresh.on, ["github"]);
-        // After the notice, nothing more.
-        let mut told = RetiredTabs {
-            told: true,
-            ..Default::default()
-        };
-        assert!(!told.note(br#"{"on": ["github"]}"#));
-        assert!(told.on.is_empty());
-    }
-
     use super::*;
 
     fn names(s: &Sidebar) -> Vec<String> {
@@ -2517,5 +2495,27 @@ mod tests {
                 assert!(preset_title(&sec.title).is_some(), "{}", sec.title);
             }
         }
+    }
+
+    #[test]
+    fn retired_tabs_are_noted_from_the_raw_file_and_never_forgotten() {
+        let mut r = RetiredTabs::default();
+        assert!(r.note(br#"{"on": ["github", "notes", "isometric"]}"#));
+        assert_eq!(r.on, ["github", "artifacts"]);
+        // Turned on later: noted at the next launch; turned off: kept.
+        assert!(r.note(br#"{"on": ["linear"]}"#));
+        assert_eq!(r.on, ["github", "artifacts", "linear"]);
+        assert!(!r.note(br#"{"on": []}"#));
+        // A file holding names this build has no view for still counts.
+        let mut fresh = RetiredTabs::default();
+        assert!(fresh.note(br#"{"on": ["github", "made-up"]}"#));
+        assert_eq!(fresh.on, ["github"]);
+        // After the notice, nothing more.
+        let mut told = RetiredTabs {
+            told: true,
+            ..Default::default()
+        };
+        assert!(!told.note(br#"{"on": ["github"]}"#));
+        assert!(told.on.is_empty());
     }
 }

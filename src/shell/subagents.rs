@@ -131,6 +131,13 @@ pub(super) enum SessionSection {
 }
 
 impl SessionSection {
+    pub const ALL: [Self; 4] = [
+        SessionSection::Issue,
+        SessionSection::PullRequest,
+        SessionSection::Artifacts,
+        SessionSection::Subagents,
+    ];
+
     /// Its name in the saved layout.
     pub fn name(self) -> &'static str {
         match self {
@@ -142,14 +149,7 @@ impl SessionSection {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        [
-            SessionSection::Issue,
-            SessionSection::PullRequest,
-            SessionSection::Artifacts,
-            SessionSection::Subagents,
-        ]
-        .into_iter()
-        .find(|s| s.name() == name)
+        Self::ALL.into_iter().find(|s| s.name() == name)
     }
 }
 
@@ -542,14 +542,19 @@ impl Shell {
                     .collect();
                 let sid = session.clone().unwrap_or_default();
                 let count = rows.len();
-                let issue_body = self.render_issue_section(&sid, cx);
+                // A folded section builds nothing and starts no reads.
+                let issue_body = self
+                    .section_open(SessionSection::Issue)
+                    .then(|| self.render_issue_section(&sid, cx));
                 let artifacts = self.render_artifacts_section(thread, cx);
                 let card = pr.as_ref().map(|p| (p.repo.clone(), p.number));
                 let next = self.render_next_step(card.as_ref().map(|(r, n)| (r.as_str(), *n)), cx);
-                let pr_body = match pr {
-                    Some(pr) => self.pr_section(pr, session.as_ref(), cx),
-                    None => section_note(t!("session-pr-none")),
-                };
+                let pr_body = self
+                    .section_open(SessionSection::PullRequest)
+                    .then(|| match pr {
+                        Some(pr) => self.pr_section(pr, session.as_ref(), cx),
+                        None => section_note(t!("session-pr-none")),
+                    });
                 div()
                     .id("subagent-list")
                     // Its own height, or it grows with its rows and never scrolls.
@@ -566,18 +571,14 @@ impl Shell {
                         None,
                         cx,
                     ))
-                    .when(self.section_open(SessionSection::Issue), |d| {
-                        d.child(issue_body)
-                    })
+                    .children(issue_body)
                     .child(self.fold_title(
                         SessionSection::PullRequest,
                         t!("subagents-pull-request"),
                         None,
                         cx,
                     ))
-                    .when(self.section_open(SessionSection::PullRequest), |d| {
-                        d.child(pr_body)
-                    })
+                    .children(pr_body)
                     .when_some(artifacts, |d, (n, body)| {
                         d.child(self.fold_title(
                             SessionSection::Artifacts,

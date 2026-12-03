@@ -11,6 +11,11 @@ use crate::linear::ApiError;
 use crate::t;
 use crate::ui::{Tone, Type, Typography as _};
 
+/// Most issues the picker lists.
+const PICKS: usize = 20;
+/// The picker waits this long after a keystroke before it searches.
+const SEARCH_AFTER: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// What the section knows of an issue.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Read {
@@ -43,6 +48,8 @@ pub(super) struct Picker {
     /// The search the picks answer; a newer one replaces them when it lands.
     term: String,
     searching: bool,
+    /// The search under way; a newer keystroke drops it.
+    search: Option<Task<()>>,
     _events: Subscription,
 }
 
@@ -107,12 +114,12 @@ fn read_github(repo: &str, number: u64) -> Read {
     };
     match crate::github::pr::fetch_issue(&item) {
         Ok(i) => Read::Ready {
-            title: i.title,
-            state: if i.state == "OPEN" {
+            state: if i.open() {
                 t!("session-issue-open").to_string()
             } else {
                 t!("session-issue-closed").to_string()
             },
+            title: i.title,
             url: i.url,
         },
         Err(crate::github::Problem::SignedOut | crate::github::Problem::NoGh) => Read::SignedOut,
@@ -156,6 +163,7 @@ fn find(
         );
     }
     picks.dedup_by(|a, b| a.issue == b.issue);
+    picks.truncate(PICKS);
     picks
 }
 
@@ -324,6 +332,7 @@ impl Shell {
             cursor: 0,
             term: String::new(),
             searching: false,
+            search: None,
             _events: events,
         });
         self.search_issues(String::new(), cx);
@@ -337,7 +346,11 @@ impl Shell {
         picker.searching = true;
         cx.notify();
         let project = self.project().path.clone();
-        cx.spawn(async move |this, cx| {
+        let wait = !term.is_empty();
+        let task = cx.spawn(async move |this, cx| {
+            if wait {
+                cx.background_executor().timer(SEARCH_AFTER).await;
+            }
             let asked = term.clone();
             let picks = cx
                 .background_spawn(crate::guard::task_or_default(async move {
@@ -355,8 +368,10 @@ impl Shell {
                     cx.notify();
                 }
             });
-        })
-        .detach();
+        });
+        if let Some(p) = &mut self.issues.picker {
+            p.search = Some(task);
+        }
     }
 
     fn choose_issue(&mut self, issue: IssueRef, cx: &mut Context<Self>) {
@@ -420,6 +435,8 @@ impl Shell {
             .get(&issue)
             .cloned()
             .unwrap_or(Read::Loading);
+        let signed_out = matches!(read, Read::SignedOut);
+        let failed = matches!(read, Read::Failed(_));
         let key = issue.key();
         let (title, note, url): (Option<String>, Option<SharedString>, Option<String>) = match read
         {
@@ -429,8 +446,6 @@ impl Shell {
             Read::SignedOut => (None, None, None),
             Read::Failed(_) => (None, Some(t!("session-issue-failed")), None),
         };
-        let signed_out = matches!(self.issues.reads.get(&issue), Some(Read::SignedOut));
-        let failed = matches!(self.issues.reads.get(&issue), Some(Read::Failed(_)));
         let linear = matches!(issue, IssueRef::Linear { .. });
         let (change_sid, unlink_sid) = (session.clone(), session.clone());
         let retry = issue.clone();
@@ -556,7 +571,6 @@ impl Shell {
         let rows: Vec<AnyElement> = picker
             .picks
             .iter()
-            .take(20)
             .enumerate()
             .map(|(i, pick)| {
                 let issue = pick.issue.clone();
