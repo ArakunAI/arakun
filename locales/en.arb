@@ -23396,6 +23396,10 @@
   "@teams-channel-new": {
     "description": "Team tab › channel column: the screen reader name and tooltip of the plus that adds a channel."
   },
+  "teams-channel-rename": "Rename channel",
+  "@teams-channel-rename": {
+    "description": "Team tab › channel column: the screen reader name and tooltip of the pencil on the open channel's row, for admins. It turns the row into a field with the channel's name."
+  },
   "teams-channel-locked": "locked channel",
   "@teams-channel-locked": {
     "description": "Team tab: stands in for the name of a channel this device cannot read yet."
@@ -23967,6 +23971,14 @@
   "teams-hub-channel-create-failed": "Could not create the channel: {error}",
   "@teams-hub-channel-create-failed": {
     "description": "Team tab › error line: after making a new channel in a team. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-channel-rename-failed": "Could not rename the channel: {error}",
+  "@teams-hub-channel-rename-failed": {
+    "description": "Team tab › error line: after giving a channel a new name. {error} is the reason, often from the Teams server, in English."
+  },
+  "teams-hub-channel-rename-wait": "Could not rename the channel yet: its name is being sealed with the team's new key. Try again in a moment.",
+  "@teams-hub-channel-rename-wait": {
+    "description": "Team tab › error line: an admin renamed a channel while this device was sealing the channel names again with a new team key. The rename field stays open with the typed name."
   },
   "teams-hub-seal-names-failed": "Could not seal the channel names with the team's new key: {error}",
   "@teams-hub-seal-names-failed": {

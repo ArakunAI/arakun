@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Badge, Empty, Failure, Loading, PageHead, Section } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Confirm } from "../components/Confirm";
@@ -15,15 +16,13 @@ function Notices() {
   const notices = useQuery(noticesQuery);
   return (
     <>
-      <h1>Notices</h1>
+      <PageHead title="Notices" lead="Short messages the app shows to one account or to everyone." />
       {notices.isPending ? (
-        <p className="muted">Loading notices…</p>
+        <Loading>Loading notices…</Loading>
       ) : notices.isError ? (
-        <p className="message" data-tone="error" role="alert">
-          {notices.error.message}
-        </p>
+        <Failure error={notices.error} />
       ) : notices.data.length === 0 ? (
-        <p className="muted">No notice has been sent.</p>
+        <Empty>No notice has been sent.</Empty>
       ) : (
         <ul className="rows">
           {notices.data.map((n) => (
@@ -31,10 +30,9 @@ function Notices() {
           ))}
         </ul>
       )}
-      <section className="section">
-        <h2>Send a notice</h2>
+      <Section title="Send a notice">
         <NoticeForm />
-      </section>
+      </Section>
     </>
   );
 }
@@ -47,7 +45,7 @@ function Notice({ notice: n }: { notice: NoticeRow }) {
     <li className="row" aria-label={n.text}>
       <span className="reason">{n.text}</span>
       {n.account_id === null ? (
-        <span className="chip">Everyone</span>
+        <Badge>Everyone</Badge>
       ) : (
         <Link className="request-login" to="/users/$accountId" params={{ accountId: String(n.account_id) }}>
           {n.login || `Account ${n.account_id}`}
@@ -78,9 +76,7 @@ function Notice({ notice: n }: { notice: NoticeRow }) {
         Take back
       </Confirm>
       {take.error && (
-        <p className="message" data-tone="error" role="alert">
-          {take.error.message}
-        </p>
+        <Failure error={take.error} />
       )}
     </li>
   );

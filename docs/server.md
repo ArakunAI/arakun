@@ -17,7 +17,10 @@ your computer off. Access is given by hand: ask for it there, with what you woul
 for. With access, **New cloud environment** makes one (the first start takes a few
 minutes), and the section shows whether it is awake, why it stopped, and the hours left
 this month, with **Wake**, **Stop** and **Remove**. The phone's Computers screen has the
-same. It goes to sleep 15 minutes after its sessions stop working and no device is
+same. Each time it wakes, it updates its server and the agents' CLIs (Claude Code,
+Codex) to the latest Arakun release, and keeps your files. If the update fails, it starts
+with the versions it had. Rarely, a change to the environment's system starts it with
+empty files; you get a notice at least a week before. It goes to sleep 15 minutes after its sessions stop working and no device is
 connected, and keeps your files. A session waiting on you counts as stopped. An agent with
 no progress for 20 minutes looks stuck; if no device is connected and no other session is
 working, the environment sleeps at once. For these two you get a notice. In the Linear tab you can map a team or project to a project in your cloud

@@ -63,8 +63,23 @@ declare namespace Cloudflare {
     /// GITHUB_APP_PRIVATE_KEY`. Without all three, machines reach github.com
     /// with no credentials.
     GITHUB_APP_ID?: string;
+    /// Workers metrics in PostHog (cf_metrics.ts): a Cloudflare API token with
+    /// Account Analytics: Read (`wrangler secret put CF_ANALYTICS_TOKEN`), the
+    /// account it reads, and the PostHog project token and host it posts to.
+    /// Without the first three, the metrics cron does nothing.
+    CF_ANALYTICS_TOKEN?: string;
+    CF_ACCOUNT_ID?: string;
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
     GITHUB_APP_SLUG?: string;
     GITHUB_APP_PRIVATE_KEY?: string;
+    /// What a cloud machine updates its own disk to at each start: the
+    /// release of `arakun-server` (`v1.2.3`) and the npm packages of the
+    /// agents' ACP adapters that release pins. The deploy sets them
+    /// (scripts/deploy.mjs); unset = the machine keeps what its disk has.
+    CLOUD_SERVER_VERSION?: string;
+    CLOUD_CLAUDE_ACP?: string;
+    CLOUD_CODEX_ACP?: string;
     /// One object per channel: its messages and live sockets.
     CHANNEL: DurableObjectNamespace<import("./channel").Channel>;
     /// One object per team (`team:<id>`) and per user (`user:<id>`): live
@@ -90,6 +105,15 @@ declare namespace Cloudflare {
     /// change an operator makes (each row of the admin log) is posted there.
     /// Unset = no post.
     STAFF_WEBHOOK?: string;
+    /// The admin panel, such as `https://admin.arakun.dev`: an alert's link
+    /// opens it, behind its sign-in. Unset = alerts have no link.
+    ADMIN_URL?: string;
+    /// The token of the Pushover application that sends the cloud alerts
+    /// (alerts.ts), from `wrangler secret put PUSHOVER_TOKEN`.
+    PUSHOVER_TOKEN?: string;
+    /// The Pushover user or group key the alerts go to, from `wrangler secret
+    /// put PUSHOVER_USER`. Without it or PUSHOVER_TOKEN, no alerts are sent.
+    PUSHOVER_USER?: string;
     /// Counts the feedback each client IP sends (src/feedback.ts).
     FEEDBACK_LIMIT: RateLimit;
     /// A Linear API key that may create issues and customer requests, from

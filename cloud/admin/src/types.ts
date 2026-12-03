@@ -68,7 +68,41 @@ export interface UserDetail {
   cloud_request: AccessRequest | null;
   teams_request: AccessRequest | null;
   artifacts_request: AccessRequest | null;
+  /// Set while an operator keeps the account's cloud machines stopped.
+  cloud_hold: CloudHold | null;
   notices: NoticeRow[];
+}
+
+export interface CloudHold {
+  reason: string | null;
+  held_at: number;
+}
+
+/// A row of GET /admin/cloud/machines: `listAllMachines` in cloud/src/cloud_machines.ts.
+export interface CloudMachineRow {
+  label: string;
+  account_id: number;
+  login: string;
+  name: string;
+  created_at: number;
+  /// How long the owner's cloud machines were awake this UTC month, in milliseconds.
+  month_ms: number;
+  running: boolean;
+  /// Whether its disk is saved, so it can wake where it left off.
+  snapshot: boolean;
+  /// Why it may not run (`held`, `stopped_all`, a budget limit), or null.
+  stopped: string | null;
+}
+
+/// GET /admin/cloud/stop: the switch that stops every cloud machine.
+export interface CloudStop {
+  stopped: boolean;
+  reason: string | null;
+}
+
+/// PUT /admin/cloud/stop and PUT /admin/users/<id>/cloud/stop: how many stopped at once.
+export interface StoppedAnswer {
+  machines: number;
 }
 
 /// What an account can ask for: the first segment of its admin paths.
@@ -232,4 +266,40 @@ export interface NewNotice {
   text: string;
   url?: string;
   expires_at?: number;
+}
+
+/// A row of GET /admin/artifacts/shares[?account_id=]: `listAll` in cloud/src/artifact_shares.ts.
+export interface ShareRow {
+  id: string;
+  /// The public link.
+  url: string;
+  title: string;
+  /// In bytes.
+  size: number;
+  created_at: number;
+  account_id: number;
+  login: string;
+}
+
+/// A row of GET /admin/widgets/reports: `listReports` in cloud/src/widgets.ts.
+export interface WidgetReport {
+  id: number;
+  /// "<author>/<name>".
+  widget_id: string;
+  version: string;
+  /// misleading, harmful, broken, copied or other.
+  reason: string;
+  created_at: number;
+  closed_at: number | null;
+  closed_by: string | null;
+  /// Why the reported version, and the whole widget, are pulled; null while listed.
+  version_pulled: string | null;
+  widget_pulled: string | null;
+}
+
+export interface WidgetReports {
+  /// The newest 200, open ones first.
+  reports: WidgetReport[];
+  /// Every open report, also those past the list.
+  open: number;
 }

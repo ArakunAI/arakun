@@ -57,6 +57,7 @@ import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
+import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
@@ -89,6 +90,12 @@ export const SIGNIN_VAR = "ARAKUN_CLOUD_SIGNIN_KEY";
 export const STUCK_MS = 20 * 60 * 1000;
 /// Less CPU than this between two checks is a tool that does nothing.
 export const IDLE_CPU_SECONDS = 2;
+/// How long the update at start (machine/update) may take before the
+/// machine starts what its disk has. Most starts update nothing and take no
+/// time; a new release takes a download of the server and the adapters.
+export const UPDATE_SECONDS = 120;
+/// Where machine/update says what the disk runs and why an update failed.
+export const UPDATE_STATUS = "/var/opt/arakun/update.json";
 /// How long one `arakun-server status` may take.
 const STATUS_TIMEOUT_MS = 10_000;
 /// The soonest the alarm comes back, so a machine at its limit does not spin.
@@ -122,6 +129,34 @@ interface Snap {
   signin?: string;
 }
 
+/// What the object keeps of the machine's update status (machine/update).
+export interface ServerRecord {
+  version: string | null;
+  error: string | null;
+  /// Unix milliseconds when it was read.
+  at: number;
+}
+
+/// The longest update error the object keeps.
+const MAX_UPDATE_ERROR = 300;
+
+/// The update status machine/update writes, or null when it does not read as
+/// one. The error is cut and kept to printable text: it ends up in a list an
+/// operator reads.
+export function parseUpdate(text: string): { version: string | null; error: string | null } | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof v !== "object" || v === null) return null;
+  const { server, error } = v as Record<string, unknown>;
+  if (server !== null && (typeof server !== "string" || !SERVER_VERSION.test(server))) return null;
+  if (error !== null && typeof error !== "string") return null;
+  return { version: server, error: error === null ? null : error.replace(/[^\x20-\x7e]/g, "").slice(0, MAX_UPDATE_ERROR) };
+}
+
 /// What `arakun-server status` says about work and devices.
 export interface ServerStatus {
   working: number;
@@ -148,6 +183,12 @@ export interface MachineState {
   run_limit_minutes: number | null;
   /// Whether that is the plan's, because the owner has not chosen one.
   run_limit_default: boolean;
+  /// The `arakun-server` release on its disk, as the machine last said, or
+  /// null before it has.
+  server_version: string | null;
+  /// Why the last update at start failed, so it runs what its disk had; null
+  /// when it did not.
+  update_error: string | null;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -365,10 +406,22 @@ export async function endCloudSession(env: Env, label: string): Promise<void> {
   await env.DB.prepare("DELETE FROM sessions WHERE kind = 'cloud' AND machine_label = ?").bind(label).run();
 }
 
+/// The versions this Worker names for the machine's disk (machine/update),
+/// each only when it has the shape it should: the machine puts them in a
+/// download URL and an `npm install`.
+export function updateVars(env: Env): Record<string, string> {
+  const vars: Record<string, string> = {};
+  if (env.CLOUD_SERVER_VERSION && SERVER_VERSION.test(env.CLOUD_SERVER_VERSION)) vars["ARAKUN_CLOUD_SERVER_VERSION"] = env.CLOUD_SERVER_VERSION;
+  if (env.CLOUD_CLAUDE_ACP && ACP_PACKAGE.test(env.CLOUD_CLAUDE_ACP)) vars["ARAKUN_CLOUD_CLAUDE_ACP"] = env.CLOUD_CLAUDE_ACP;
+  if (env.CLOUD_CODEX_ACP && ACP_PACKAGE.test(env.CLOUD_CODEX_ACP)) vars["ARAKUN_CLOUD_CODEX_ACP"] = env.CLOUD_CODEX_ACP;
+  vars["ARAKUN_CLOUD_UPDATE_SECONDS"] = String(UPDATE_SECONDS);
+  return vars;
+}
+
 /// The environment the container starts with: what the entrypoint
 /// (machine/entrypoint.sh) needs to sign the server in and, on a start from
 /// the image, its relay key, and the owner's model credentials when there are
-/// any. Makes a new cloud session, which ends the one before. Null when the
+/// any, and the versions its disk updates to. Makes a new cloud session, which ends the one before. Null when the
 /// owner may not run a machine.
 export async function startEnv(env: Env, m: MachineRecord, withIdentity: boolean, stored: Stored = {}): Promise<Record<string, string> | null> {
   const owner = await allowedOwner(env, m.githubId);
@@ -385,6 +438,7 @@ export async function startEnv(env: Env, m: MachineRecord, withIdentity: boolean
     ARAKUN_CLOUD_GITHUB_ID: String(m.githubId),
     ARAKUN_CLOUD_LOGIN: owner.login,
     ...(await modelVars(env, m.label, stored)),
+    ...updateVars(env),
   };
   if (withIdentity) {
     vars["ARAKUN_CLOUD_IDENTITY"] = m.identity;
@@ -420,12 +474,13 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, last, task, chosen, owner] = await Promise.all([
+    const [snap, last, task, chosen, owner, server] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("last_active"),
       this.storage.get<number>("task_ms"),
       this.runLimit(),
       allowedOwner(this.env, m.githubId),
+      this.storage.get<ServerRecord>("server"),
     ]);
     const running = this.box?.running ?? false;
     const runLimit = chosen !== undefined ? chosen : (await planFor(this.env.CONFIG, owner?.plan ?? "free")).cloudTaskMinutes;
@@ -439,6 +494,8 @@ export class MachineLife {
       stopped: running ? null : await this.stoppedBy(m, owner),
       run_limit_minutes: runLimit,
       run_limit_default: chosen === undefined,
+      server_version: server?.version ?? null,
+      update_error: server?.error ?? null,
     };
   }
 
@@ -636,6 +693,7 @@ export class MachineLife {
       return;
     }
     const last = (await this.storage.get<number>("last_active")) ?? 0;
+    await this.readUpdate(box);
     const read = await this.status(box);
     let step: Step;
     if (read !== null && "turns" in read) {
@@ -706,6 +764,20 @@ export class MachineLife {
     return text === null ? null : parseStatus(text);
   }
 
+  /// Keeps what machine/update says the disk runs, for the owner and the
+  /// operator; a status that is missing or does not read changes nothing.
+  private async readUpdate(box: Box): Promise<void> {
+    try {
+      const proc = await box.exec(["cat", UPDATE_STATUS], { stderr: "ignore", signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
+      // A missing file prints nothing, which does not read as a status.
+      const out = await proc.output();
+      const update = parseUpdate(new TextDecoder().decode(out.stdout));
+      if (update) await this.storage.put("server", { ...update, at: Date.now() } satisfies ServerRecord);
+    } catch (e) {
+      console.error("cloud machine: could not read the update status:", e);
+    }
+  }
+
   private async stored(): Promise<Stored> {
     return (await this.storage.get<Stored>("model")) ?? {};
   }
@@ -773,6 +845,7 @@ export class MachineLife {
       await this.storage.delete("metered_at");
       return false;
     }
+    await this.readUpdate(box);
     try {
       // The session is over, but its file has no business in a snapshot.
       await (await box.exec(["rm", "-f", `${SERVER_DIR}/account.json`], { stdout: "ignore", stderr: "ignore" })).exitCode;

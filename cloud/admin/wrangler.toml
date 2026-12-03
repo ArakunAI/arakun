@@ -60,3 +60,10 @@ service = "arakun-cloud"
 CLOUD_ORIGIN = "https://app.arakun.dev"
 ACCESS_TEAM_DOMAIN = "coderlabs.cloudflareaccess.com"
 ACCESS_AUD = "1513eeeeb05d5fc73a5d51554c426db27cc1aaa8e4a21a00f5b4fa02f5b77469"
+
+# Logs go to PostHog Logs through the account's `posthog-logs` destination
+# (see ../wrangler.toml). Not kept in Cloudflare as well, which would be billed.
+[env.production.observability.logs]
+enabled = true
+destinations = ["posthog-logs"]
+persist = false

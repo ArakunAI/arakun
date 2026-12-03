@@ -40,3 +40,10 @@ run_worker_first = true
 [[env.production.r2_buckets]]
 binding = "ARTIFACTS"
 bucket_name = "arakun-artifacts"
+
+# Logs go to PostHog Logs through the account's `posthog-logs` destination
+# (see ../wrangler.toml). Not kept in Cloudflare as well, which would be billed.
+[env.production.observability.logs]
+enabled = true
+destinations = ["posthog-logs"]
+persist = false

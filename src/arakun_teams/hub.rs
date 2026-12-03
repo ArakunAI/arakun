@@ -2846,6 +2846,76 @@ impl Hub {
         );
     }
 
+    /// A channel of a team, as this device read it.
+    pub fn channel(&self, team_id: &str, channel_id: &str) -> Option<&ChannelInfo> {
+        self.team
+            .get(team_id)?
+            .channels
+            .iter()
+            .find(|c| c.id == channel_id)
+    }
+
+    /// Why a channel of this team cannot be renamed now, or None when it can:
+    /// no key to seal with, or the names are being sealed with a new key,
+    /// whose old name would land over the new one.
+    pub fn rename_blocked(&self, team_id: &str) -> Option<String> {
+        self.seal_blocked(team_id).or_else(|| {
+            let resealing = format!("names:{team_id}:");
+            self.busy
+                .iter()
+                .any(|b| b.starts_with(&resealing))
+                .then(|| t!("teams-hub-channel-rename-wait").to_string())
+        })
+    }
+
+    /// Gives a channel a new name, sealed with the team's newest key.
+    pub fn rename_channel(
+        &mut self,
+        team_id: &str,
+        channel_id: &str,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(why) = self.rename_blocked(team_id) {
+            self.error = Some(why);
+            cx.notify();
+            return;
+        }
+        let Some((epoch, key)) = self.sending_key(team_id) else {
+            return;
+        };
+        let busy = rename_busy(team_id, channel_id);
+        if !self.busy.insert(busy.clone()) {
+            return;
+        }
+        self.error = None;
+        self.info = None;
+        let team_id = team_id.to_string();
+        let channel_id = channel_id.to_string();
+        self.run(
+            cx,
+            {
+                let team_id = team_id.clone();
+                move |net| {
+                    let sealed =
+                        crypto::seal_channel_name(&team_id, &channel_id, epoch, &key, &name);
+                    net.call().rename_channel(&team_id, &channel_id, &sealed)
+                }
+            },
+            move |hub, result, cx| {
+                hub.busy.remove(&busy);
+                if let Err(e) = result {
+                    hub.error = Some(
+                        t!("teams-hub-channel-rename-failed", error = e.to_string()).to_string(),
+                    );
+                }
+                // Read the team either way: a refusal for a newer key or a
+                // channel that is gone shows here as it is now.
+                hub.load_team(&team_id, cx);
+            },
+        );
+    }
+
     /// Seals the channel names still sealed with an older key again with the
     /// newest one, so a member approved without the older epochs can read
     /// them. Names this device cannot open stay as they are. A failure is
@@ -2857,7 +2927,10 @@ impl Hub {
         let Some((epoch, key)) = self.sending_key(team_id) else {
             return;
         };
-        let stale = stale_names(&t.detail, &t.channels, epoch);
+        let mut stale = stale_names(&t.detail, &t.channels, epoch);
+        // A rename on its way seals with this key already; the old name
+        // sent after it would undo it.
+        stale.retain(|(c, _)| !self.busy.contains(&rename_busy(team_id, c)));
         if stale.is_empty() {
             return;
         }
@@ -4860,6 +4933,11 @@ fn pin_directory(kept: &mut Kept, gid: u64, trusted: &[DeviceRow]) -> bool {
 fn grant_parts(keys: &[(u64, TeamKey)], devices: usize) -> Vec<Vec<(u64, TeamKey)>> {
     let per = (MAX_ENVELOPES / devices.max(1)).max(1);
     keys.rchunks(per).map(<[_]>::to_vec).collect()
+}
+
+/// The busy mark of a channel's rename on its way.
+pub fn rename_busy(team_id: &str, channel_id: &str) -> String {
+    format!("rename:{team_id}:{channel_id}")
 }
 
 /// The channels whose name is sealed with an epoch older than `epoch`, with

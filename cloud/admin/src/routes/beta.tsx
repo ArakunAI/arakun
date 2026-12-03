@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Badge, Empty, Failure, Loading, PageHead, Tabs } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -52,48 +53,24 @@ function Betas() {
   });
   return (
     <>
-      <h1>Phone betas</h1>
-      <p className="muted">
-        Admitting invites no one. Add the email as a tester in the store first, then admit, so the app tells the person the invite is on
-        its way.
-      </p>
-      <nav className="tabs" aria-label="Sign-up status">
-        {TABS.map((t) => (
-          <Link
-            key={t.status}
-            to="/beta"
-            search={searchFor(t.status, platform)}
-            className="tab"
-            // The default tab has no search param, so match by hand.
-            data-active={t.status === status || undefined}
-            aria-current={t.status === status ? "page" : undefined}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
-      <nav className="tabs" aria-label="Platform">
-        {PLATFORMS.map((p) => (
-          <Link
-            key={p.label}
-            to="/beta"
-            search={searchFor(status, p.platform)}
-            className="tab"
-            data-active={p.platform === platform || undefined}
-            aria-current={p.platform === platform ? "page" : undefined}
-          >
-            {p.label}
-          </Link>
-        ))}
-      </nav>
+      <PageHead
+        title="Phone betas"
+        lead="Admitting invites no one. Add the email as a tester in the store first, then admit, so the app tells the person the invite is on its way."
+      />
+      <Tabs
+        label="Sign-up status"
+        items={TABS.map((t) => ({ label: t.label, to: "/beta", search: searchFor(t.status, platform), active: t.status === status }))}
+      />
+      <Tabs
+        label="Platform"
+        items={PLATFORMS.map((p) => ({ label: p.label, to: "/beta", search: searchFor(status, p.platform), active: p.platform === platform }))}
+      />
       {signups.isPending ? (
-        <p className="muted">Loading sign-ups…</p>
+        <Loading>Loading sign-ups…</Loading>
       ) : signups.isError ? (
-        <p className="message" data-tone="error" role="alert">
-          {signups.error.message}
-        </p>
+        <Failure error={signups.error} />
       ) : signups.data.length === 0 ? (
-        <p className="muted">{tab.empty}</p>
+        <Empty>{tab.empty}</Empty>
       ) : (
         <>
           {platform && <CopyEmails emails={signups.data.map((s) => s.email)} />}
@@ -166,8 +143,8 @@ function Signup({ signup: s }: { signup: BetaSignup }) {
         ) : (
           <span className="request-login">{name}</span>
         )}
-        <span className="chip">{which}</span>
-        {s.blocked && <span className="chip">blocked</span>}
+        <Badge>{which}</Badge>
+        {s.blocked && <Badge>blocked</Badge>}
         <Link className="request-account" to="/users/$accountId" params={{ accountId: String(s.account_id) }}>
           Account
         </Link>
@@ -228,9 +205,7 @@ function Signup({ signup: s }: { signup: BetaSignup }) {
           </Confirm>
         )}
         {decide.error && (
-          <p className="message" data-tone="error" role="alert">
-            {decide.error.message}
-          </p>
+          <Failure error={decide.error} />
         )}
       </div>
     </li>

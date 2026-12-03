@@ -45,6 +45,14 @@ export const webhook = {
   outage: null as "throw" | number | null,
 };
 
+/// Pushover, where the cloud alerts go, and the form of each notice it was sent.
+export const pushover = {
+  url: "https://api.pushover.net/1/messages.json",
+  sent: [] as Record<string, string>[],
+  /// "throw": the network fails; a number: the server answers with it.
+  outage: null as "throw" | number | null,
+};
+
 export function fakeGitHub(): void {
   github.users.clear();
   github.accounts.clear();
@@ -61,6 +69,8 @@ export function fakeGitHub(): void {
   github.profileCalls = [];
   webhook.bodies = [];
   webhook.outage = null;
+  pushover.sent = [];
+  pushover.outage = null;
   resetLinear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const req = new Request(input, init);
@@ -75,6 +85,11 @@ export function fakeGitHub(): void {
       return found ? Response.json(found) : Response.json({ message: "Not Found" }, { status: 404 });
     }
     if (req.url.startsWith("https://api.linear.app/")) return linearReply(req);
+    if (req.url === pushover.url && req.method === "POST") {
+      pushover.sent.push(Object.fromEntries([...(await req.formData())].map(([k, v]) => [k, String(v)])));
+      if (pushover.outage === "throw") throw new TypeError("Network connection lost.");
+      return pushover.outage === null ? Response.json({ status: 1, request: "x" }) : Response.json({ status: 0 }, { status: pushover.outage });
+    }
     if (req.url === webhook.url && req.method === "POST") {
       webhook.bodies.push(await req.text());
       if (webhook.outage === "throw") throw new TypeError("Network connection lost.");

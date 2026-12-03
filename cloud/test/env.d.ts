@@ -11,7 +11,7 @@ declare namespace Cloudflare {
   }
 }
 
-// A text file as a string, which Vite reads at build time (`?raw`).
+// A file's text, as Vite's `?raw` import gives it.
 declare module "*?raw" {
   const text: string;
   export default text;
