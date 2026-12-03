@@ -1414,6 +1414,8 @@ mod tests {
         }
     }
 
+    // Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn seatbelt_hides_then_shows_then_freezes() {
         let p = session(Runner::Seatbelt("/usr/bin/sandbox-exec".into())).seatbelt_profile();

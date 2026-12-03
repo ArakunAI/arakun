@@ -1,6 +1,6 @@
 ---
 name: bench
-description: Benchmark Arakun with tools/bench/bench.py - frame times, CPU and memory of a test Arakun across scripted scenarios (perf), and how well Claude Code does coding tasks inside Arakun against bare `claude -p` (agent) - then compare a change against main and report the difference. Use when the user asks to benchmark, profile or measure Arakun, check a perf change for regressions, or see how Claude performs in Arakun.
+description: Benchmark and profile Arakun (perf frame times/CPU/RAM or agent evals) with tools/bench/bench.py and compare changes against main.
 ---
 
 # Benchmark Arakun

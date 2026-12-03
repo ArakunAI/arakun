@@ -2499,7 +2499,10 @@ mod tests {
     #[test]
     fn the_docs_list_every_command() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/cli.md");
-        let doc = std::fs::read_to_string(&path).unwrap();
+        // A Windows checkout has CRLF (Git's core.autocrlf); the section is LF.
+        let doc = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         let start = doc
             .find(DOC_BEGIN)
             .expect("docs/cli.md has no cli: begin marker");
