@@ -173,6 +173,7 @@ A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 | `ARAKUN_USAGE_LOG` | Another file for the usage log. Default: `usage.jsonl` in the data folder. |
 | `ARAKUN_SERVER_DIR` | Another folder for `arakun server` (an absolute path), to run a second server. Default: `server` in the data folder. |
 | `ARAKUN_SERVER_TERMINAL` | A program `arakun server` starts its terminals through, with the terminal's command as its arguments. A cloud machine sets it to run them as its agents' user. |
+| `ARAKUN_AGENT_HOME` | The home folder of the agents' user (an absolute path), when Claude Code and Codex run as another user than `arakun server`. The server looks there for their sign-ins, plugins and skills, and reads or writes the files it may not open itself through `ARAKUN_SERVER_TERMINAL`. A cloud machine sets it to `/home/agent`. |
 | `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.dev`. It must be `https://`, except for localhost. |
 | `ARAKUN_CANVAS_URL` | Another canvas server for the Canvas tab and `arakun canvas`. Default: `https://canvas.arakun.dev`. |
 | `ARAKUN_CANVAS_SESSION_FILE` | A file that holds the Arakun session for the Canvas tab and `arakun canvas`, read instead of the keyring. |

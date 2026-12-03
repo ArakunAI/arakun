@@ -1332,7 +1332,12 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
   the agents' to change. sudo opens no PTY of its own for it (`!use_pty` in
-  `machine/sudoers`): the shell runs on the server's, as on any other server. The server reads all a terminal prints, so its
+  `machine/sudoers`): the shell runs on the server's, as on any other server. The
+  owner signs Claude Code and Codex in there, so the sign-ins are in `agent`'s
+  home: the server looks there (`ARAKUN_AGENT_HOME`), sees into it through the
+  group `work` (`/home/agent` is 0750), and reads the 0600 sign-in files, or
+  writes the agents' files, as `agent` through the same program. The server reads
+  all a terminal prints, so its
   environment gets no model credentials; `claude` and `codex` there use the plan
   sign-in. It runs as `agent`, though, so it can read the environment of an
   agent's processes, as any agent can: the key stays as safe as what the owner

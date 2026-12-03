@@ -131,12 +131,15 @@ unset ARAKUN_CLOUD_SESSION ARAKUN_CLOUD_SESSION_ID ARAKUN_CLOUD_IDENTITY ARAKUN_
 # As `arakun`, with an environment of its own: nothing of this one, the
 # session above least of all. HOSTNAME is the name the relay shows. Terminals
 # start through machine/run as `agent` (ARAKUN_SERVER_TERMINAL), in bash.
+# The owner signs Claude Code and Codex in as `agent`, so the server looks for
+# the sign-ins in that home (ARAKUN_AGENT_HOME), and reads the files only
+# `agent` may open through the terminal program.
 as_arakun() {
   setpriv --reuid=arakun --regid=arakun --init-groups -- env -i \
     PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER=arakun LOGNAME=arakun LANG=C.UTF-8 SHELL=/bin/bash \
     HOSTNAME="$name" ARAKUN_TEAMS_URL="$base" ARAKUN_SERVER_DIR="$dir" \
     ARAKUN_CLAUDE_ACP=/opt/arakun/bin/claude-acp ARAKUN_CODEX_ACP=/opt/arakun/bin/codex-acp \
-    ARAKUN_SERVER_TERMINAL=/opt/arakun/bin/terminal \
+    ARAKUN_SERVER_TERMINAL=/opt/arakun/bin/terminal ARAKUN_AGENT_HOME=/home/agent \
     sh -c 'umask 002 && exec "$@"' sh "$@"
 }
 

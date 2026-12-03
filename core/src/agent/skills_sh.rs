@@ -14,8 +14,6 @@ use std::process::Stdio;
 use anyhow::{Context as _, Result, anyhow, bail};
 use serde_json::Value;
 
-use super::launch;
-
 const SEARCH: &str = "https://skills.sh/api/search";
 /// Results one search asks for.
 const LIMIT: usize = 100;
@@ -443,7 +441,7 @@ pub(crate) fn test_source(dir: &str, files: &[(&str, u64)]) -> SkillSource {
 
 /// Where personal skills go: Claude Code reads them, and so does Workers AI.
 pub fn skills_root() -> PathBuf {
-    launch::home().join(".claude").join("skills")
+    super::agent_files::home().join(".claude").join("skills")
 }
 
 /// Blocking: copies the skill's folder into `root/<skill>`. A folder already there

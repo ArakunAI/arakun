@@ -40,9 +40,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
 
+# The server sees into the agents' home through `work`, to tell whether they
+# are signed in and what plugins and skills they have; it cannot write there.
+# The sign-ins themselves stay the agents' alone (0600), and the server reads
+# them as `agent` through the terminal program (core/src/agent/agent_files.rs).
 RUN groupadd --system work \
     && useradd --create-home --shell /bin/bash --groups work arakun \
     && useradd --create-home --shell /bin/bash --groups work agent \
+    && chown agent:work /home/agent \
+    && chmod 750 /home/agent \
     && install -d -o agent -g work -m 2775 /work
 
 # machine/run under the five names it answers to: the adapters and the

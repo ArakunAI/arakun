@@ -4,6 +4,7 @@
 //! [`Thread`] owns one agent process and one session; [`ThreadView`] renders its
 //! transcript.
 
+pub mod agent_files;
 pub(crate) mod anthropic;
 pub mod attach;
 pub mod catalog;
