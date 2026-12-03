@@ -123,7 +123,9 @@ agree to both when you ask for access. Cloudflare runs the service and the
 machines; GitHub signs you in.
 
 - **Your account:** your GitHub login and ID, the email your GitHub account gives
-  as its main one (or the one you sign in with), and when you were last seen. Kept
+  as its main one (or the one you sign in with), when you were last seen, your
+  plan, and the names of your cloud environments. A block or a stop of your cloud
+  environments is kept with the reason the people who run the service gave. Kept
   until the account is deleted.
 - **Your request for access:** what you wrote about what you would use it for,
   when you asked, what GitHub's public profile said then (your login, when the
@@ -136,7 +138,7 @@ machines; GitHub signs you in.
 - **The disk:** everything you and your agents put on it, such as clones,
   sessions and files. It lives at Cloudflare. When a cloud environment sleeps,
   Cloudflare saves its disk as a snapshot, and keeps it for 30 days. A disk that
-  sleeps for 30 days is gone. Arakun's tools have no way to read your files.
+  sleeps for 30 days is gone. Arakun's cloud has no route that reads your files.
 - **Model credentials:** an API key you give is kept encrypted, and no route gives
   it back. A sign-in to your plan stays on the disk, and a snapshot holds it only
   encrypted, under a key kept apart from the snapshot. A GitHub token for one of

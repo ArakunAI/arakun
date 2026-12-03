@@ -176,7 +176,7 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
   if (limited) return error(429, "too many requests, try again in a minute");
   if (!(await hasGitHub(env, s.accountId))) return githubRequired();
   const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY);
-  if (!isObject(body)) return error(400, 'expected {"reason": "..."} or no body');
+  if (!isObject(body)) return error(400, kind.terms ? 'expected {"reason": "...", "terms": "..."}' : 'expected {"reason": "..."} or no body');
   const reason = body["reason"];
   if (reason !== undefined && reason !== null && (typeof reason !== "string" || reason.length > MAX_REASON)) {
     return error(400, `reason must be text of at most ${MAX_REASON} characters`);
@@ -345,7 +345,10 @@ export function accountAgeDays(createdAt: number | null, at: number): number | n
 /// about the account: no email, no reason (the user wrote it, and it could ping
 /// or link anything), no token.
 async function notify(webhook: string, kind: AccessKind, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
-  await postToWebhook(webhook, "cloud requests", [`New ${kind.name} request from \`${login}\` (account ${accountId})`, ...profileLines(login, signals, at)]);
+  // An account made by email sign-in has its address for a login, which
+  // stays when GitHub does not answer: the channel gets no address.
+  const who = GITHUB_LOGIN.test(login) ? `\`${login}\`` : "an account without a GitHub login";
+  await postToWebhook(webhook, "cloud requests", [`New ${kind.name} request from ${who} (account ${accountId})`, ...profileLines(login, signals, at)]);
 }
 
 /// The public GitHub facts a webhook message shows about an account.

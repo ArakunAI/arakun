@@ -350,6 +350,15 @@ describe("the webhook", () => {
     expect(webhook.bodies).toHaveLength(1);
   });
 
+  it("never carries an email, even as the login of an account made by email", async () => {
+    const em = await signInByEmail("someone@example.com");
+    await env.DB.prepare("INSERT INTO identities (provider, subject, account_id, linked_at) VALUES ('github', '2504', ?, 1)").bind(em.account_id).run();
+    github.outage = 503;
+    expect((await askWith(em.session, { CLOUD_REQUESTS_WEBHOOK: webhook.url })).status).toBe(201);
+    expect(webhook.bodies).toHaveLength(1);
+    expect(webhook.bodies[0]).not.toContain("example.com");
+  });
+
   it("is not called when unset", async () => {
     const me = await user(2502, "quiet");
     expect((await askWith(me.session, { CLOUD_REQUESTS_WEBHOOK: undefined })).status).toBe(201);
