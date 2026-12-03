@@ -1329,7 +1329,8 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
 - **Users.** `arakun` runs the server; `agent` runs the agents and the
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
-  the agents' to change. The server reads all a terminal prints, so its
+  the agents' to change. sudo opens no PTY of its own for it (`!use_pty` in
+  `machine/sudoers`): the shell runs on the server's, as on any other server. The server reads all a terminal prints, so its
   environment gets no model credentials; `claude` and `codex` there use the plan
   sign-in. It runs as `agent`, though, so it can read the environment of an
   agent's processes, as any agent can: the key stays as safe as what the owner
@@ -1515,7 +1516,8 @@ at its next check, within 5 minutes.
 `scripts/machine-check.mjs` tries a real cloud machine end to end on a deployed
 Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
 relay (as a device of the account, with the end-to-end handshake) and runs a command
-that writes a file in `/work`, puts it to sleep, wakes it from the snapshot, reads the
+that writes a file in `/work`, opens a plain terminal as the app does and types a line
+in it, puts it to sleep, wakes it from the snapshot, reads the
 file back, and removes the machine. It prints each step with its time and exits with 1
 at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
 included. A run that was killed leaves one, named `Machine check`, that the next run

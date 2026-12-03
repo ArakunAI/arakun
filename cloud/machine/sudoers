@@ -2,4 +2,11 @@
 # The server's user may start the agents' adapters and CLIs, and terminals, as
 # `agent` the way as-agent does it, and nothing else. SETENV: an adapter needs the variables the server gives it.
 Defaults:arakun !lecture
+# A terminal's shell runs on the server's PTY itself. Debian's use_pty puts a
+# second PTY under it, with sudo relaying between the two and the shell a job
+# on the inner one, and a terminal there opened blank (#2236). use_pty keeps a
+# command from typing into the terminal of whoever ran sudo; here that PTY is
+# the shell's own, read only by the shell (as `agent`) and by the server for
+# its output. as-agent still drops every capability and sets no_new_privs.
+Defaults:arakun !use_pty
 arakun ALL=(root) NOPASSWD:SETENV: /opt/arakun/bin/as-agent

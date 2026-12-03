@@ -175,6 +175,15 @@ function fakes(
         wrote = nonce;
         return `wrote ${nonce}\n`;
       },
+      async type(_place, input, until) {
+        fail("type");
+        // The shell echoes the line, then prints what it ran.
+        const echo = `$ ${input}`;
+        if (until(echo)) throw new Error("the echo passed for the output");
+        const out = `${echo}typed-${/arakun-check-[0-9a-f]+/.exec(input)![0]}\n`;
+        if (!until(out)) throw new Error("nothing came from the machine in time");
+        return out;
+      },
       async readFile(_place, path) {
         if (opts.file === null) throw new NoFile(`the server could not read ${path}: No such file or directory`);
         return opts.file ?? `${wrote}\n`;
@@ -197,6 +206,7 @@ describe("the machine check", () => {
       "ok   wake",
       "ok   the server",
       "ok   run a command",
+      "ok   type in a terminal",
       "ok   sleep",
       "ok   wake from the snapshot",
       "ok   find the file",
@@ -211,6 +221,13 @@ describe("the machine check", () => {
     const result = await check({ api: f.api, connect: f.connect, log: (l) => log.push(l), pollMs: 0 });
     expect(result).toEqual({ ok: false, step: "sleep", error: "sleep broke" });
     expect(log).toContain("FAIL sleep: sleep broke");
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+
+  it("fails when a terminal with no command does not answer what is typed", async () => {
+    const f = fakes({ failAt: "type" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toEqual({ ok: false, step: "type in a terminal", error: "type broke" });
     expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
   });
 
@@ -320,6 +337,7 @@ describe("the machine check across a deploy", () => {
       "ok   wake",
       "ok   the server",
       "ok   run a command",
+      "ok   type in a terminal",
       "ok   sleep",
     ]);
     expect(f.calls.some((c) => c.startsWith("remove"))).toBe(false);
