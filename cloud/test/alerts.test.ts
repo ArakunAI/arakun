@@ -188,6 +188,11 @@ describe("GET /healthz", () => {
         prepare: () => {
           throw new Error("D1 is down");
         },
+        // The request's D1 session (d1_replicas.ts) is the same broken database.
+        withSession() {
+          return this;
+        },
+        getBookmark: () => null,
       },
     } as unknown as typeof env;
     const res = await worker.fetch(new Request("https://teams.test/healthz"), broken, createExecutionContext());

@@ -22,6 +22,7 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { openReplicas } from "../../src/d1_replicas";
 import { transferFetch } from "../../src/transfer";
 import { MAX_ASSET_BYTES, r2Key, serveAsset, storeAsset } from "./assets";
 import { type Account, bearer, CANVAS_FLAG, verifierFor, verifyCached } from "./auth";
@@ -525,7 +526,7 @@ async function canvasIds(env: Env): Promise<string[]> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
     // Copies to another Cloudflare account; 404 unless TRANSFER_SECRET is set.
@@ -542,12 +543,17 @@ export default {
 
       const route = routes.find(([method, re]) => method === request.method && re.test(pathname));
       if (!route) return fail(404, "not_found", "no such route");
-      const db = createDb(env.DB);
-      const account = await authenticate(request, env, db);
-      return await route[2](
-        { request, url, env, db, account },
+      // Every query of the request goes through one D1 session, on the nearest
+      // read replica (../../src/d1_replicas.ts).
+      const replicas = await openReplicas(request, env.DB, bearer(request));
+      const local = { ...env, DB: replicas.db };
+      const db = createDb(replicas.db);
+      const account = await authenticate(request, local, db);
+      const res = await route[2](
+        { request, url, env: local, db, account },
         route[1].exec(pathname) as unknown as string[],
       );
+      return replicas.finish(request, res, ctx);
     } catch (e) {
       if (e instanceof HttpError) return e.response;
       console.error(`${request.method} ${pathname}`, e);

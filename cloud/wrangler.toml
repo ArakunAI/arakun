@@ -481,6 +481,10 @@ GITHUB_CLIENT_ID = "Ov23lipgmMeATCa5aTr3"
 BASE_DOMAIN = "arakun.dev"
 # The route takes every host under arakun.dev; only this one is the account's.
 ACCOUNT_HOST = "app.arakun.dev"
+# Each location keeps a session check for 10 seconds (src/auth.ts), so most
+# requests skip D1. A sign-out shows at once where it was made; a block, a
+# flag change or a sign-out from another location shows within these seconds.
+SESSION_CACHE_SECONDS = "10"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
 EMAIL_FROM = "sign-in@arakun.dev"

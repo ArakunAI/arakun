@@ -11,6 +11,9 @@
 // app's client secret, which lives only here as a Worker secret: the desktop
 // app's device flow has no secret.
 
+import { ARTIFACTS_FLAG, CLOUD_FLAG } from "./access_requests";
+import { primary } from "./d1_replicas";
+import { FLAG as LINEAR_FLAG } from "./linear";
 import { recheckAccount } from "./machines";
 import { unreadNotices } from "./notices";
 import { DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, hex, isObject, now, sha256, TEAMS_ACCESS, TEAMS_FLAG, accountFlagsQuery, type Env } from "./util";
@@ -371,6 +374,7 @@ export async function logout(request: Request, env: Env): Promise<Response> {
   // A cookie that names no session is dead: the page should drop it.
   if (!s) return withoutCookie(request, error(401, "not signed in"));
   await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(s.hash).run();
+  await forgetSession(s.hash);
   await recheckAccount(env, s.accountId);
   return withoutCookie(request, new Response(null, { status: 204 }));
 }
@@ -411,6 +415,9 @@ export async function deleteSession(request: Request, env: Env, id: string): Pro
   if (!s) return error(401, "not signed in");
   const result = await env.DB.prepare("DELETE FROM sessions WHERE id = ? AND account_id = ?").bind(id, s.accountId).run();
   if (result.meta.changes === 0) return error(404, "no such session");
+  // Another device's copies, by a hash this request does not know, run out
+  // by themselves.
+  if (id === s.id) await forgetSession(s.hash);
   await recheckAccount(env, s.accountId);
   const res = new Response(null, { status: 204 });
   // Signing out the session that made this request ends the cookie too.
@@ -450,29 +457,29 @@ export async function session(
   }
   if (!token || !SESSION_TOKEN.test(token)) return null;
   const hash = hex(await sha256(token));
-  // A lookup by the hash itself, so no secret is compared here.
-  const row = await env.DB.prepare(
-    `SELECT s.id, s.name, s.kind, s.machine_label, s.account_id, s.created_at, s.expires_at, s.last_used_at, u.login, u.plan, u.blocked_at IS NOT NULL AS blocked,
+  const lookup = (db: D1Database) =>
+    // A lookup by the hash itself, so no secret is compared here.
+    db
+      .prepare(
+        `SELECT s.id, s.name, s.kind, s.machine_label, s.account_id, s.created_at, s.expires_at, s.last_used_at, u.login, u.plan, u.blocked_at IS NOT NULL AS blocked,
             CASE WHEN ?2 = ?3 THEN ${TEAMS_ACCESS("s.account_id")}
                  ELSE EXISTS (SELECT 1 FROM user_flags f WHERE f.account_id = s.account_id AND f.flag = ?2) END AS flagged
      FROM sessions s JOIN accounts u ON u.id = s.account_id
      WHERE s.token_hash = ?1`,
-  )
-    .bind(hash, flag, TEAMS_FLAG)
-    .first<{
-      id: string | null;
-      name: string;
-      kind: string;
-      machine_label: string | null;
-      account_id: number;
-      created_at: number;
-      expires_at: number;
-      last_used_at: number;
-      login: string;
-      plan: string;
-      blocked: number;
-      flagged: number;
-    }>();
+      )
+      .bind(hash, flag, TEAMS_FLAG)
+      .first<SessionRow>();
+  const cacheSeconds = Number(env.SESSION_CACHE_SECONDS ?? 0);
+  let row = cacheSeconds > 0 ? await cachedSession(hash, flag) : null;
+  if (!row) {
+    row = await lookup(env.DB);
+    // The nearest replica may not have a session made a moment ago yet, so a
+    // miss is asked of the primary before it counts (d1_replicas.ts).
+    const sure = primary(env.DB);
+    if (!row && sure !== env.DB) row = await lookup(sure);
+    // A row without an id gets one below, which a cached copy would undo.
+    if (row && row.id !== null && cacheSeconds > 0) await cacheSession(hash, flag, row, cacheSeconds);
+  }
   if (!row) return null;
   // Before the renewal: a refused request must not keep the session alive.
   const bound = row.kind === CLOUD_KIND || row.machine_label !== null;
@@ -518,6 +525,63 @@ export async function session(
     flagged: row.flagged === 1,
     machine: row.kind === CLOUD_KIND ? row.machine_label : null,
   };
+}
+
+/// The row the session check reads: the session, its account, and whether
+/// the account has the flag asked for.
+type SessionRow = {
+  id: string | null;
+  name: string;
+  kind: string;
+  machine_label: string | null;
+  account_id: number;
+  created_at: number;
+  expires_at: number;
+  last_used_at: number;
+  login: string;
+  plan: string;
+  blocked: number;
+  flagged: number;
+};
+
+/// Every flag a session check asks about, for `forgetSession`.
+const CHECKED_FLAGS = [null, TEAMS_FLAG, CLOUD_FLAG, ARTIFACTS_FLAG, LINEAR_FLAG];
+
+/// Where a session check is cached: under a reserved domain, so never
+/// fetched, and by the token's hash, never the token. The flag is part of
+/// the key, as the row says whether the account has it.
+function sessionKey(hash: string, flag: string | null): string {
+  return `https://session.invalid/${hash}/${encodeURIComponent(flag ?? "")}`;
+}
+
+/// A session check this location made in the last SESSION_CACHE_SECONDS. The
+/// cache is per location: a sign-out, a block or a flag change elsewhere
+/// shows here when the copy runs out, so the time stays short.
+async function cachedSession(hash: string, flag: string | null): Promise<SessionRow | null> {
+  try {
+    const res = await caches.default.match(sessionKey(hash, flag));
+    return res ? ((await res.json()) as SessionRow) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function cacheSession(hash: string, flag: string | null, row: SessionRow, seconds: number): Promise<void> {
+  try {
+    await caches.default.put(sessionKey(hash, flag), Response.json(row, { headers: { "Cache-Control": `max-age=${seconds}` } }));
+  } catch {
+    // Without the copy the next check reads D1, as it would with no cache.
+  }
+}
+
+/// Drops this location's copies of a session check, so a sign-out shows at
+/// once to the device that signed out.
+async function forgetSession(hash: string): Promise<void> {
+  try {
+    await Promise.all(CHECKED_FLAGS.map((flag) => caches.default.delete(sessionKey(hash, flag))));
+  } catch {
+    // The copies run out by themselves.
+  }
 }
 
 /// Gives a session without an id one, and its user's login for a name, as

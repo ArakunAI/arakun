@@ -593,6 +593,42 @@ App: its machines reach `github.com` without credentials. `scripts/check-account
 writes the machine check's account into its database instead (see Checking a cloud
 machine).
 
+### Read replicas
+
+`prod-arakun-cloud`, `arakun-canvas-db` and `arakun-cloud-dev` have D1 read
+replication on, so reads go to a copy of the database near the person, and only
+writes travel to the primary. Each request of the cloud and the canvas Workers runs
+in one D1 session ([src/d1_replicas.ts](src/d1_replicas.ts)), which keeps its own
+reads in order. Between requests:
+
+- Every API answer carries an `x-d1-bookmark` header. A client that sends it back
+  reads at least what that answer saw. The apps do not; they need not.
+- After a request that is not a GET, the Worker keeps its bookmark for that
+  session token for two minutes, in the Cache API of the location that served it,
+  and starts the token's next requests from it. That is how a client reads what it
+  just wrote.
+- A session check that finds no session asks the primary before it answers 401, so
+  the first request after a sign-in always finds the new session.
+
+Durable Objects and the cron jobs use the plain binding, which is the primary.
+
+The production Worker also keeps each session check for `SESSION_CACHE_SECONDS`
+(10) in the location that made it, so most requests skip D1. A sign-out shows at
+once on the device that signed out; a block, a flag change or a sign-out from
+another location takes up to those seconds.
+
+A new database has replication off. Turn it on with the Cloudflare API, with a
+token that has D1 edit permission:
+
+```sh
+curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$DATABASE_ID" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+  --data '{"read_replication":{"mode":"auto"}}'
+```
+
+`{"mode":"disabled"}` turns it off again. With it off, a session is the primary and
+the code works the same.
+
 ### Restoring the database
 
 D1 keeps every change for 30 days (Time Travel), so the database can go back to a
