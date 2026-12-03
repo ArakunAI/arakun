@@ -1,5 +1,6 @@
 //! The files of the server's folders, for a paired app to browse: a folder's
-//! listing (`list_dir`), a file's text (`read_file`), every file name for
+//! listing (`list_dir`), a file's text (`read_file`), an image's bytes
+//! (`read_image`), every file name for
 //! `@` mentions (`list_files`), and the files of the `artifacts/` folder for
 //! the Artifacts tab (`list_artifacts`, `read_artifact`). A device names what it wants relative to one
 //! of the server's folders, and nothing outside that folder is read.
@@ -49,6 +50,24 @@ pub fn read_file(place: &Path, path: &str) -> Value {
     let mut msg = json!({ "type": "file", "place": place, "path": path });
     match read {
         Ok(text) => msg["text"] = json!(text),
+        Err(e) => msg["error"] = json!(e),
+    }
+    msg
+}
+
+/// The image `path` in `place` for an image tab: its `mime` and base64
+/// `data`, or an `error` (not an image, too large, not there). A large one
+/// goes as a smaller copy, as a session's images do.
+pub fn read_image(place: &Path, path: &str) -> Value {
+    let read = explorer::inside(place, path)
+        .ok_or_else(|| "that file is not inside the environment".to_string())
+        .and_then(|file| crate::agent::attach::image_bytes(&file));
+    let mut msg = json!({ "type": "image_file", "place": place, "path": path });
+    match read {
+        Ok((mime, bytes)) => {
+            msg["mime"] = json!(mime);
+            msg["data"] = json!(STANDARD.encode(bytes));
+        }
         Err(e) => msg["error"] = json!(e),
     }
     msg
@@ -161,6 +180,25 @@ mod tests {
         // Only the folder's files: not the rest of the place.
         assert!(read_artifact(&place, "../README.md")["error"].is_string());
         assert!(read_artifact(&place, "../README.md")["data"].is_null());
+        let _ = std::fs::remove_dir_all(place);
+    }
+
+    #[test]
+    fn an_image_is_sent_as_bytes_with_its_type() {
+        let place = folder();
+        std::fs::create_dir_all(place.join("shots")).unwrap();
+        std::fs::write(place.join("shots/logo.png"), [0x89u8, b'P', b'N', b'G']).unwrap();
+        let sent = read_image(&place, "shots/logo.png");
+        assert_eq!(sent["type"], "image_file");
+        assert_eq!(sent["path"], "shots/logo.png");
+        assert_eq!(sent["mime"], "image/png");
+        let bytes = STANDARD.decode(sent["data"].as_str().unwrap()).unwrap();
+        assert_eq!(bytes, [0x89u8, b'P', b'N', b'G']);
+        for not_sent in ["src/main.rs", "gone.png", "../outside.png", "/etc/hostname"] {
+            let msg = read_image(&place, not_sent);
+            assert!(msg["error"].is_string(), "{not_sent}");
+            assert!(msg.get("data").is_none(), "{not_sent}");
+        }
         let _ = std::fs::remove_dir_all(place);
     }
 

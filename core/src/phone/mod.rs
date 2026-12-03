@@ -479,6 +479,12 @@ pub enum ClientMsg {
         place: String,
         path: String,
     },
+    /// The bytes of image `path` of place `place` (relative), for an image
+    /// tab. Answered with `image_file`.
+    ReadImage {
+        place: String,
+        path: String,
+    },
     /// The files of place `place` that `@` mentions complete. Answered with
     /// `files`.
     ListFiles {

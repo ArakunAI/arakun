@@ -3620,6 +3620,20 @@ impl Daemon {
                     }
                 }
             }
+            ClientMsg::ReadImage { place, path } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => {
+                        self.answer_off_thread(client, move || files::read_image(&place, &path), cx)
+                    }
+                    Err(e) => {
+                        let msg = json!({
+                            "type": "image_file", "place": place, "path": path, "error": e,
+                        });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
             ClientMsg::ListArtifacts { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {

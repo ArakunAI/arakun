@@ -1100,8 +1100,9 @@ fn images_to_ask(
     last
 }
 
-/// Keeps the image an `image` answer carries in `dir`, named by its bytes so
-/// a changed image is never mistaken for the one shown before.
+/// Keeps the image an `image` or `image_file` answer carries in `dir`: in a
+/// folder named by its bytes, so a changed image is never mistaken for the one
+/// shown before, under the server's file name, which its tab shows.
 fn keep_image(msg: &Value, dir: &Path) -> Option<PathBuf> {
     use base64::Engine as _;
     use sha2::Digest as _;
@@ -1117,9 +1118,15 @@ fn keep_image(msg: &Value, dir: &Path) -> Option<PathBuf> {
         .ok()?;
     let digest = sha2::Sha256::digest(&bytes);
     let name: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
-    let file = dir.join(format!("{name}.{ext}"));
+    let named = Path::new(msg["path"].as_str().unwrap_or(""))
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| crate::agent::attach::mime_type(Path::new(n)).is_some())
+        .map_or_else(|| format!("image.{ext}"), str::to_string);
+    let folder = dir.join(name);
+    let file = folder.join(named);
     if !file.is_file() {
-        std::fs::create_dir_all(dir).ok()?;
+        std::fs::create_dir_all(&folder).ok()?;
         crate::durable::write_private(&file, &bytes).ok()?;
     }
     Some(file)
@@ -2663,7 +2670,7 @@ impl Shell {
                 self.server_term_lost(msg, cx);
                 return;
             }
-            Some("list_dir" | "read_file" | "list_files") => {
+            Some("list_dir" | "read_file" | "read_image" | "list_files") => {
                 self.server_files_lost(server, msg, cx);
                 return;
             }
@@ -4440,6 +4447,32 @@ mod tests {
         );
         let svg = json!({ "type": "image", "mime": "image/svg+xml", "data": b64(b"<svg/>") });
         assert_eq!(keep_image(&svg, &dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_image_copy_is_named_after_its_file() {
+        use base64::Engine as _;
+        let dir = std::env::temp_dir().join(format!("arakun-servers-named-{}", std::process::id()));
+        let answer = |path: &str, data: &[u8]| {
+            json!({
+                "type": "image", "path": path, "mime": "image/png",
+                "data": base64::engine::general_purpose::STANDARD.encode(data),
+            })
+        };
+        let shot = keep_image(&answer("/srv/shots/screenshot.png", b"one"), &dir).unwrap();
+        assert_eq!(shot.file_name().unwrap(), "screenshot.png");
+        assert_eq!(shot.parent().unwrap().parent().unwrap(), dir);
+        // The same bytes under another name are another copy, in the same folder.
+        let other = keep_image(&answer("logo.png", b"one"), &dir).unwrap();
+        assert_eq!(other.parent(), shot.parent());
+        assert_eq!(other.file_name().unwrap(), "logo.png");
+        // A name that is not an image's gets one from its type.
+        for odd in ["a/b", "..", "", "notes.txt"] {
+            let copy = keep_image(&answer(odd, b"two"), &dir).unwrap();
+            assert_eq!(copy.file_name().unwrap(), "image.png", "{odd}");
+            assert_eq!(copy.parent().unwrap().parent().unwrap(), dir, "{odd}");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
