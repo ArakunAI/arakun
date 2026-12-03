@@ -1827,6 +1827,7 @@ impl Shell {
             // What the app asks of a server for the files of its environments.
             ClientMsg::ListDir { .. }
             | ClientMsg::ReadFile { .. }
+            | ClientMsg::ReadImage { .. }
             | ClientMsg::ListArtifacts { .. }
             | ClientMsg::ReadArtifact { .. } => {
                 // l10n: to the phone, which shows it as is
