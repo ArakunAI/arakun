@@ -1,0 +1,36 @@
+src/arakun_teams/mod.rs
+  s_af58c9621948f2::t_c13411683eb9d0 210-213,258,287-291,760
+phone/src/routes/computers.tsx
+  s_af58c9621948f2::t_7eaba7c96cc6ca 111
+docs/features.md
+  s_af58c9621948f2::t_33f3310cca040f 505-507
+src/shell/phone.rs
+  s_af58c9621948f2::t_8c790dc5df6bc1 338-340,356-379,939,947
+core/src/phone/mod.rs
+  s_af58c9621948f2::t_4e384602af85f0 736-739,755,761-773,2433-2455,2461-2463
+  s_af58c9621948f2::t_6c0dd277e2c71d 2456-2460
+android/app/src/main/java/com/arakun/android/ui/MachinesScreen.kt
+  s_af58c9621948f2::t_7eaba7c96cc6ca 123
+ios/Arakun/Views/MachinesView.swift
+  s_af58c9621948f2::t_7eaba7c96cc6ca 101
+src/shell.rs
+  s_af58c9621948f2::t_8c790dc5df6bc1 572-574,1128
+phone/dist/assets/app.js
+  s_af58c9621948f2::t_e3449518a58cee 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19557a95f96d283cb87a81c694c5a90db8472496",
+  "prompts": {},
+  "sessions": {
+    "s_af58c9621948f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3f690a5-9365-4caf-ace1-6fcbadb2195e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
