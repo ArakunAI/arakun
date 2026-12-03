@@ -1,0 +1,39 @@
+.github/workflows/cloud-deploy.yml
+  s_b010aac8e7034c::t_da0d270c0b7124 414
+cloud/scripts/watch.mjs
+  s_b010aac8e7034c::t_88df274061acae 10,12-14,26,29-32,40,42-43,46,59,64-70,85,87
+cloud/README.md
+  s_b010aac8e7034c::t_808e8dc1363885 616-618
+  s_b010aac8e7034c::t_f47eb2bd2201cf 638-641
+  s_b010aac8e7034c::t_f69e1911a19d44 599-600
+  s_b010aac8e7034c::t_83d93d1c96c09a 608-609
+cloud/scripts/watch.ts
+  s_b010aac8e7034c::t_176ebe67924f7a 174
+  s_b010aac8e7034c::t_0b6af102e7e48a 47-107
+  s_b010aac8e7034c::t_3f545972c8d94d 195-197
+cloud/test/watch.test.ts
+  s_b010aac8e7034c::t_f9408e28a5e36a 159-160,168,173-179
+  s_b010aac8e7034c::t_b1e917a8f1dddd 7-20
+  s_b010aac8e7034c::t_94c2c7132975f6 180,206-245
+  s_b010aac8e7034c::t_be4d82842a87d1 181
+.github/workflows/cloud-check.yml
+  s_b010aac8e7034c::t_c9e81f937b24eb 15-17
+  s_b010aac8e7034c::t_59664756d5da54 70-71,77,79,83
+  s_b010aac8e7034c::t_c153ad5d2823ee 91-92,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10ce22aed3d696be3b0bf0b1422909aeb9d4734c",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
