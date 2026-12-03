@@ -34,6 +34,7 @@ import {
 } from "../src/cloud_machine";
 import { MODEL_VAR, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal } from "../src/cloud_model";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
+import { rateLimited } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
@@ -278,17 +279,66 @@ describe("the cloud machine routes", () => {
     expect((await (await post("/cloud/machines", me.session)).json<{ name: string }>()).name).toBe("Cloud");
   });
 
-  it("limit how often an account makes and wakes machines", async () => {
+  it("limit how often an account makes, wakes and stops machines", async () => {
     const me = await owner();
     const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
-    let last = 0;
-    for (let i = 0; i < 40 && last !== 429; i++) last = (await post(`/cloud/machines/${made.label}/wake`, me.session)).status;
-    expect(last).toBe(429);
-    // Making counts on the same limit.
-    expect((await post("/cloud/machines", me.session)).status).toBe(429);
+    // The limiter counts in windows of a minute: a window that ends between
+    // two requests starts the count again, so try again in the next one.
+    let make = 0;
+    let sleep = 0;
+    for (let tries = 0; tries < 3 && (make !== 429 || sleep !== 429); tries++) {
+      let last = 0;
+      for (let i = 0; i < 40 && last !== 429; i++) last = (await post(`/cloud/machines/${made.label}/wake`, me.session)).status;
+      expect(last).toBe(429);
+      const res = await post("/cloud/machines", me.session);
+      make = res.status;
+      sleep = (await post(`/cloud/machines/${made.label}/sleep`, me.session)).status;
+      if (make === 429) expect(await res.json()).toEqual({ error: "Too many starts and stops of cloud environments this minute. Try again in a minute." });
+    }
+    // Making and stopping count on the same limit.
+    expect(make).toBe(429);
+    expect(sleep).toBe(429);
     // Another account has its own.
     const other = await owner();
     expect((await post("/cloud/machines", other.session)).status).toBe(201);
+  });
+
+  it("answer 503 when the limit cannot be checked", async () => {
+    const broken = { ...env, CLOUD_MACHINE_LIMIT: { limit: async () => Promise.reject(new Error("down")) } } as unknown as typeof env;
+    const res = await rateLimited(broken, 1);
+    expect(res?.status).toBe(503);
+    expect(await res?.json()).toEqual({ error: "Could not check how often this account starts cloud environments. Try again." });
+  });
+
+  it("give two machines made at once names of their own", async () => {
+    const me = await owner();
+    const made = await Promise.all([post("/cloud/machines", me.session), post("/cloud/machines", me.session), post("/cloud/machines", me.session)]);
+    const names = await Promise.all(made.map(async (r) => (await r.json<{ name: string }>()).name));
+    expect(names.sort()).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+  });
+
+  it("refuse one more cloud machine with its count before the plan's machines", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { machines: 1, cloudMachines: 1 } }));
+    expect((await post("/cloud/machines", me.session)).status).toBe(201);
+    await env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES ('deskdeskdeskdesk', ?, 'p', 'Desk', 'app', 1, 1)")
+      .bind(me.account_id)
+      .run();
+    const res = await post("/cloud/machines", me.session);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ max_machines: 1 });
+  });
+
+  it("keep a cloud machine from being forgotten as a plain machine, which would leave its container", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    await env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES (?, ?, 'p', 'Cloud', 'server', 1, 1)")
+      .bind(made.label, me.account_id)
+      .run();
+    const res = await call("DELETE", `/machines/${made.label}`, as(me.session));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This is a cloud environment. Remove it under Cloud, so its container and files go too." });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE label = ?").bind(made.label).first<number>("n")).toBe(1);
   });
 
   it("refuse a bad name", async () => {

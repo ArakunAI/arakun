@@ -16,9 +16,10 @@
 //
 // The allowance comes from the account's plan (relay/limits.ts), so KV moves
 // it without a deploy. It is the account's, not each machine's: machines awake
-// at once draw on the same hours, and each stops when the month is used. The run limit is the owner's choice for each machine
-// (RUN_LIMITS, or none), kept on the machine's object; until they choose, it is
-// the plan's `cloudTaskMinutes`. With none, only the allowance ends a task.
+// at once draw on the same hours, and each stops when the month is used. The
+// run limit is the owner's choice for each machine (RUN_LIMITS, or none), kept
+// on the machine's object; until they choose, it is the plan's
+// `cloudTaskMinutes`. With none, only the allowance ends a task.
 
 import { planFor } from "./relay/limits";
 import { hex, now as nowSeconds, type Env } from "./util";
