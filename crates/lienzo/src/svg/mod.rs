@@ -1842,6 +1842,34 @@ fn view_box_transform(el: &ElementRef, viewport: (f32, f32)) -> Aff {
     )
 }
 
+/// `view_box_transform` of the root of an SVG image: without a viewBox, its fixed width
+/// and height stand in for one (SVGSVGElement::CurrentViewBoxRect when the document is
+/// embedded through an image), so the content scales with the container.
+fn image_view_box_transform(root: &ElementRef, viewport: (f32, f32)) -> Aff {
+    let has_view_box = root
+        .value()
+        .attr("viewBox")
+        .map(path::numbers)
+        .is_some_and(|v| v.len() == 4);
+    if has_view_box {
+        return view_box_transform(root, viewport);
+    }
+    let px = |n: &str| match root.value().attr(n).and_then(length) {
+        Some(Len::Px(v)) if v > 0. => Some(v),
+        _ => None,
+    };
+    let (Some(w), Some(h)) = (px("width"), px("height")) else {
+        return Aff::I;
+    };
+    view_box_to_view(
+        [0., 0., w, h],
+        root.value()
+            .attr("preserveAspectRatio")
+            .unwrap_or("xMidYMid meet"),
+        viewport,
+    )
+}
+
 /// SVGFitToViewBox::ViewBoxToViewTransform of a viewBox (x, y, w, h).
 fn view_box_to_view(vb: [f32; 4], par: &str, viewport: (f32, f32)) -> Aff {
     let [x, y, w, h] = vb;
@@ -1904,6 +1932,7 @@ fn record_root<'a>(
     host: Style,
     text: Option<&'a TextSink<'a>>,
     time_ms: f64,
+    image: bool,
 ) -> Vec<DrawOp> {
     let rec = Rec {
         sheet,
@@ -1925,7 +1954,11 @@ fn record_root<'a>(
     if s.display_none {
         return vec![];
     }
-    let ctm = view_box_transform(&root, viewport);
+    let ctm = if image {
+        image_view_box_transform(&root, viewport)
+    } else {
+        view_box_transform(&root, viewport)
+    };
     let mut ops = Vec::new();
     for c in root.children().filter_map(ElementRef::wrap) {
         rec.walk(c, &s, &ctm, &ctm, &mut ops, 0);
@@ -1970,6 +2003,7 @@ pub fn record_inline(
         host,
         None,
         time_ms,
+        false,
     );
     if ops.is_empty() {
         return ops;
@@ -2102,6 +2136,7 @@ impl Document {
             host,
             text,
             time_ms,
+            true,
         );
         if ops.is_empty() {
             return ops;
@@ -2197,6 +2232,22 @@ pub fn intrinsic_of(doc: &Document) -> (Option<f32>, Option<f32>, Option<f32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An SVG image with a width and height but no viewBox scales with its container, as
+    /// Chrome draws it: the red band, the green rectangle and the circle all shrink.
+    #[test]
+    fn image_without_view_box_scales_to_the_container() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+            <rect width="400" height="200" fill="red"/>
+            <rect x="100" width="200" height="200" fill="green"/>
+            <circle cx="200" cy="100" r="50" fill="blue"/></svg>"#;
+        let pix = rasterize(svg, 160, 80).expect("parses");
+        let at = |x: i32, y: i32| pix.data[(y * pix.width + x) as usize] & 0x00FF_FFFF;
+        assert_eq!(at(10, 40), 0xFF0000, "red band, 0..40 px");
+        assert_eq!(at(60, 10), 0x008000, "green rectangle");
+        assert_eq!(at(80, 40), 0x0000FF, "circle, centered");
+        assert_eq!(at(150, 40), 0xFF0000, "red again past 120 px");
+    }
 
     #[test]
     fn view_box_meet_centers() {
