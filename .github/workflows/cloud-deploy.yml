@@ -261,12 +261,21 @@ jobs:
       # cloud Worker, so a later step that fails does not skip it. It runs on
       # its own, so a failed check fails that run, not this deploy, and nothing
       # is rolled back. main's copy of the check runs, whatever this deploy's ref.
+      # If GitHub refuses to start it, the other Workers still deploy, and the
+      # last step fails this run so the missed check shows.
       - name: Start the machine check
+        id: start-check
+        continue-on-error: true
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run cloud-check.yml --ref main
+        run: |
+          for try in 1 2 3; do
+            gh workflow run cloud-check.yml --ref main && exit 0
+            [ "$try" = 3 ] || sleep 20
+          done
+          exit 1
 
       # The admin Worker sits behind a Cloudflare Access application.
       # arakun.dev's AUD tag is committed; a copy of the repository sets up its
@@ -378,3 +387,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
+
+      - name: Check the machine check started
+        if: always() && steps.start-check.outcome == 'failure'
+        run: |
+          echo "::error::The machine check did not start after the deploy. Start it by hand: gh workflow run cloud-check.yml"
+          exit 1
