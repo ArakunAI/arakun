@@ -27,7 +27,10 @@ and the variant to use.
 
 From a terminal, `arakun update` downloads the latest release and installs it. If Arakun
 is running, it is installed when Arakun quits: on Linux and macOS `arakun restart` does
-that now; on Windows, quit Arakun and open it again. `arakun update --check` only says
+that now; on Windows, quit Arakun and open it again. `arakun restart` first waits for
+other sessions' running turns to finish, for 10 minutes at most, so one session's restart
+does not cut off the others' work; `arakun restart --now` restarts at once. A session it
+still cuts off goes on by itself afterwards, told which commands the restart stopped. `arakun update --check` only says
 whether there is a newer release.
 
 ## Nightly builds

@@ -119,8 +119,10 @@ Usage:
   arakun show                  bring the window up, also when it was closed with
                                Keep running in the background on
   arakun quit                  quit Arakun
-  arakun restart               quit and start again, on the installed build;
-                               agent turns running go on by themselves after it
+  arakun restart [--now]       quit and start again, on the installed build,
+                               once other sessions' running turns finish (10
+                               minutes at most); agent turns it cuts off go on
+                               by themselves after it; --now restarts at once
   arakun update [--check] [--channel [nightly|stable]]
                                download the latest release and install it (a
                                running Arakun installs it when it quits);

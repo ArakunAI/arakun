@@ -142,17 +142,7 @@ impl Shell {
                 // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 return Reply::err("arakun restart works on Linux only for now");
             }
-            self.restarting = true;
-            // Quits a moment later, once this answer is on its way.
-            cx.spawn(async move |_, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(300))
-                    .await;
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
-            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
-            return Reply::ok("restarting arakun; turns running now go on after it is back");
+            return self.restart_command(&req.args, cx);
         }
         let Some(env_path) = self.command_env(&req) else {
             // l10n: CLI reply to `arakun <command>`, printed in a terminal.

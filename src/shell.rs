@@ -83,6 +83,7 @@ mod project_order;
 mod rail;
 mod rail_blocks;
 mod rail_pick;
+mod restart;
 mod running;
 mod runs;
 mod servers;
@@ -460,6 +461,10 @@ pub struct Shell {
     _quit: [Subscription; 2],
     /// `arakun restart` asked to quit: save for the next arakun and launch it.
     restarting: bool,
+    /// `arakun restart` waiting for other sessions' turns to finish.
+    pending_restart: Option<restart::Pending>,
+    /// Why the restart cut off turns still running, told to the sessions it resumes.
+    restart_cut: Option<restart::Cut>,
     /// The `update-policy` feature flag's dialog (`shell::updates`), over
     /// everything else, dialogs included.
     update_dialog: Option<(Entity<crate::update_dialog::UpdateDialog>, Subscription)>,
@@ -1187,6 +1192,8 @@ impl Shell {
             inbox_shown: Cell::new(0),
             clear_armed: false,
             restarting: false,
+            pending_restart: None,
+            restart_cut: None,
             update_dialog: None,
             leaving: LeavingSurfaces::default(),
             feedback_limits: Default::default(),

@@ -798,8 +798,18 @@ fn cli(args: Vec<String>) -> Cli {
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
         "quit" => return usage("arakun quit"),
-        "restart" if rest.is_empty() => request("restart", Vec::new()),
-        "restart" => return stopped(first, Stop::Usage),
+        // Which process asks, so the app can tell its own session's turn from the others'.
+        "restart" => match rest.as_slice() {
+            [] => request(
+                "restart",
+                vec!["wait".into(), std::process::id().to_string()],
+            ),
+            [now] if now == "--now" => request(
+                "restart",
+                vec!["now".into(), std::process::id().to_string()],
+            ),
+            _ => return stopped(first, Stop::Usage),
+        },
         "add" => match rest.as_slice() {
             [] => request("add", vec![cwd.display().to_string()]),
             [dir] => match resolve_dir(&cwd, dir) {
@@ -1989,6 +1999,8 @@ mod tests {
             &["agent", "run", "--modle", "m", "fix"],
             &["agent", "start", "--modle", "m", "fix"],
             &["agent", "start", "--server", "--headless", "fix"],
+            &["restart", "--later"],
+            &["restart", "--now", "x"],
         ] {
             assert!(matches!(cli(args), Cli::Exit(2)), "{args:?}");
         }
