@@ -132,6 +132,9 @@ fn file() -> PathBuf {
 }
 
 pub fn load() -> Saved {
+    if let Some((_, saved)) = lock(&UNSAVED).as_ref() {
+        return saved.clone();
+    }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -265,13 +268,47 @@ pub fn next_version() -> u64 {
 /// The version on disk.
 static WRITTEN: Mutex<u64> = Mutex::new(0);
 
+/// The newest copy handed to `store_later`, with its version, until a copy at
+/// least as new is on disk. `load` returns it, so a change made meanwhile
+/// builds on it rather than on the older file.
+static UNSAVED: Mutex<Option<(u64, Saved)>> = Mutex::new(None);
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Saves the palettes off the UI thread: writing waits for the disk.
+pub fn store_later(saved: Saved, cx: &gpui::App) {
+    let version = next_version();
+    *lock(&UNSAVED) = Some((version, saved.clone()));
+    // A failed save is logged; `flush` tries again when the app quits.
+    cx.background_executor()
+        .spawn(async move { store_version(&saved, version) })
+        .detach();
+}
+
+/// Saves the copy `store_later` still holds, if any, now (before quitting).
+pub fn flush() {
+    let unsaved = lock(&UNSAVED).clone();
+    if let Some((version, saved)) = unsaved {
+        store_version(&saved, version);
+    }
+}
+
 /// Saves copy `version` of the palettes unless a later one is already on
 /// disk. Saves run off the UI thread and one may still be writing when
 /// Settings closes and saves its last edit, so without this an older copy
 /// could land after the newer one. Returns whether it saved, so a failed
 /// save can be tried again later.
 pub fn store_version(saved: &Saved, version: u64) -> bool {
-    store_version_at(&file(), &WRITTEN, saved, version)
+    let ok = store_version_at(&file(), &WRITTEN, saved, version);
+    if ok {
+        let mut unsaved = lock(&UNSAVED);
+        if unsaved.as_ref().is_some_and(|(v, _)| *v <= version) {
+            *unsaved = None;
+        }
+    }
+    ok
 }
 
 fn store_version_at(

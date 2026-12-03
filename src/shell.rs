@@ -1192,6 +1192,8 @@ impl Shell {
                     this.save_transcripts(cx);
                     // Notices are saved off the UI thread: let the last one land.
                     crate::notices::flush();
+                    // A look changed by a command in the last moments.
+                    crate::palettes::flush();
                     // Settings switched, or a sidebar, pin, to-do or phone
                     // change made, in the last moments.
                     crate::durable::flush();

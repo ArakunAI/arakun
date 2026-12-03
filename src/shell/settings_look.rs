@@ -288,9 +288,8 @@ impl Shell {
         }
         let mut saved = crate::palettes::load();
         change(&mut saved);
-        // A failed save is logged; the look is in use either way.
-        crate::palettes::store_version(&saved, crate::palettes::next_version());
         crate::palettes::apply(&saved);
+        crate::palettes::store_later(saved, cx);
         cx.refresh_windows();
     }
 
