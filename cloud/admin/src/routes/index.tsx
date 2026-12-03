@@ -15,6 +15,7 @@ const QUEUES: { key: keyof Pending; to: LinkProps["to"]; title: string; one: str
   { key: "teams", to: "/teams", title: "Teams access", one: "request", many: "requests" },
   { key: "artifacts", to: "/artifacts", title: "Artifact sharing", one: "request", many: "requests" },
   { key: "beta", to: "/beta", title: "Phone betas", one: "sign-up", many: "sign-ups" },
+  { key: "widgets", to: "/widgets", title: "Widget reports", one: "report", many: "reports" },
 ];
 
 function Overview() {
@@ -38,7 +39,7 @@ function Overview() {
               <Link to={q.to} className="card" data-waiting={n ? true : undefined} aria-label={q.title}>
                 <span className="card-title">{q.title}</span>
                 <span className="card-number">{n === null ? "–" : countText(n)}</span>
-                <span className="muted">{n === null ? "not loaded" : `pending ${n === 1 ? q.one : q.many}`}</span>
+                <span className="muted">{n === null ? "not loaded" : `${q.key === "widgets" ? "open" : "pending"} ${n === 1 ? q.one : q.many}`}</span>
               </Link>
             </li>
           );

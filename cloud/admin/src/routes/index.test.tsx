@@ -12,7 +12,7 @@ let pending: Record<string, number | null>;
 
 beforeAll(stubDialog);
 beforeEach(() => {
-  pending = { cloud: 2, teams: 0, artifacts: 1, beta: 1 };
+  pending = { cloud: 2, teams: 0, artifacts: 1, beta: 1, widgets: 1 };
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input) => {
@@ -23,6 +23,11 @@ beforeEach(() => {
       if (key) {
         const n = pending[key];
         return n === null || n === undefined ? json({ error: "the database is busy" }, 500) : json(Array.from({ length: n }, () => ({})));
+      }
+      if (url === "/api/widgets/reports") {
+        // One decided report besides the open ones: it does not count.
+        const open = Array.from({ length: pending.widgets ?? 0 }, (_, i) => ({ id: i + 1, closed_at: null }));
+        return json({ reports: [...open, { id: 99, closed_at: 5 }] });
       }
       if (url.startsWith("/api/log")) return json({ entries: [], next: null });
       return json({ error: "not found" }, 404);
@@ -47,11 +52,12 @@ describe("Overview", () => {
     expect(within(teams).getByText("0")).toBeTruthy();
     expect(teams.hasAttribute("data-waiting")).toBe(false);
     expect(within(queues.getByRole("link", { name: "Phone betas" })).getByText("pending sign-up")).toBeTruthy();
-    expect(screen.getByText("4 waiting for a decision.")).toBeTruthy();
+    expect(within(queues.getByRole("link", { name: "Widget reports" })).getByText("open report")).toBeTruthy();
+    expect(screen.getByText("5 waiting for a decision.")).toBeTruthy();
   });
 
   it("says so when nothing waits", async () => {
-    pending = { cloud: 0, teams: 0, artifacts: 0, beta: 0 };
+    pending = { cloud: 0, teams: 0, artifacts: 0, beta: 0, widgets: 0 };
     renderRoute("/");
     expect(await screen.findByText("Nothing waits for a decision.")).toBeTruthy();
   });

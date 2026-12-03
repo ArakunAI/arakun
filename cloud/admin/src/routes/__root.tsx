@@ -38,6 +38,13 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     ],
   },
   { title: "Cloud", items: [{ to: "/cloud-environments", label: "Cloud environments" }] },
+  {
+    title: "Published",
+    items: [
+      { to: "/shares", label: "Shared artifacts" },
+      { to: "/widgets", label: "Widget reports", pending: "widgets" },
+    ],
+  },
   { title: "Messages", items: [{ to: "/notices", label: "Notices" }] },
   { title: "Log", items: [{ to: "/activity", label: "Activity" }] },
 ];

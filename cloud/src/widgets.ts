@@ -159,7 +159,7 @@ async function installed(request: Request, env: Env): Promise<Response> {
 //   PUT    /admin/widgets/<author>/<name>/<version>       → lists a version, { name, about, license, repository, commit, hash, files, signature? }
 //   PUT    /admin/widgets/<author>/<name>[/<version>]/pull → pulls it, { reason }
 //   DELETE /admin/widgets/<author>/<name>[/<version>]/pull → lists it again
-//   GET    /admin/widgets/reports                         → reports, open ones first
+//   GET    /admin/widgets/reports                         → reports, open ones first, each with why its version and widget are pulled
 //   PUT    /admin/widgets/reports/<id>/close              → marks one decided
 
 const VERSION_PATH = /^\/admin\/widgets\/([^/]+\/[^/]+)\/([^/]+)$/;
@@ -258,8 +258,13 @@ async function setPulled(request: Request, env: Env, ctx: ExecutionContext, op: 
 }
 
 async function listReports(env: Env): Promise<Response> {
+  // With why the version and the whole widget are pulled, or null, so the
+  // operator sees what a report already led to and can list it again.
   const { results } = await env.DB.prepare(
-    "SELECT id, widget_id, version, reason, created_at, closed_at, closed_by FROM widget_reports ORDER BY closed_at IS NOT NULL, created_at DESC LIMIT 200",
+    `SELECT r.id, r.widget_id, r.version, r.reason, r.created_at, r.closed_at, r.closed_by,
+       (SELECT v.pulled_reason FROM widget_versions v WHERE v.widget_id = r.widget_id AND v.version = r.version) AS version_pulled,
+       (SELECT w.pulled_reason FROM widgets w WHERE w.id = r.widget_id) AS widget_pulled
+     FROM widget_reports r ORDER BY r.closed_at IS NOT NULL, r.created_at DESC LIMIT 200`,
   ).all();
   return Response.json({ reports: results });
 }
