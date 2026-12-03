@@ -17,6 +17,9 @@ declare namespace Cloudflare {
     /// The one host that serves the account, its API and the page, such as
     /// `app.arakun.dev`; unset, any host that is not an old relay host does.
     ACCOUNT_HOST?: string;
+    /// Seconds a session check is kept in the Cache API of the location that
+    /// served it (auth.ts). Unset or 0: every check reads D1.
+    SESSION_CACHE_SECONDS?: string;
     /// Counts sign-ins per client IP.
     SIGN_IN_LIMIT: RateLimit;
     /// Counts the sign-in codes each client IP asks to have mailed.

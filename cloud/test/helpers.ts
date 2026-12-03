@@ -652,3 +652,19 @@ export async function signInByEmail(address: string, extra: { name?: string; kin
   if (res.status !== 200) throw new Error(`email sign-in failed: ${res.status} ${await res.text()}`);
   return res.json();
 }
+
+/// Spies on `env.DB.batch`, as a race test does to slip a write in before a
+/// batch commits. The Worker runs each request through a D1 session
+/// (src/d1_replicas.ts), which would go around the spy, so its sessions are
+/// made to call the binding instead.
+export function spyOnBatch() {
+  vi.spyOn(env.DB, "withSession").mockImplementation(
+    () =>
+      ({
+        prepare: (query: string) => env.DB.prepare(query),
+        batch: (statements: D1PreparedStatement[]) => env.DB.batch(statements),
+        getBookmark: () => null,
+      }) as unknown as D1DatabaseSession,
+  );
+  return vi.spyOn(env.DB, "batch");
+}

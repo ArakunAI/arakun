@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { b64url, ulid } from "../src/util";
 import { deviceSigned, sigKey, verify } from "../src/wire";
 import { api, envelope, expectJson, makeDevice, newKey, register, seal, signText, team, user, join, type TeamSetup, type User } from "./clients";
-import { ADMIN, call, github, nowSeconds, onGitHub, roomInWindow } from "./helpers";
+import { ADMIN, call, github, nowSeconds, onGitHub, roomInWindow, spyOnBatch } from "./helpers";
 
 /// Sets KV's `plans`, which the Teams caps come from.
 async function plans(given: Record<string, object>): Promise<void> {
@@ -467,7 +467,7 @@ describe("teams", () => {
     const { invite_id } = await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "asker" } }), 201);
     await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
     const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    spyOnBatch().mockImplementationOnce(async (statements) => {
       await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
       return batch(statements);
     });
@@ -488,7 +488,7 @@ describe("teams", () => {
     // The other approval commits after this one read the request, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await expectJson(api(t.owner.user, "POST", path, { device: t.owner.device, body: { request_id: invite_id, envelopes: [won] } }), 200);
@@ -562,7 +562,7 @@ describe("teams", () => {
     // The block lands after the handler checked it, before its batch commits.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
@@ -1119,7 +1119,7 @@ describe("envelopes", () => {
     // The first device's key wins after the second one read the team, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === mixed.length + 2) {
         raced = true;
         await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: first } }), 200);
@@ -1160,7 +1160,7 @@ describe("envelopes", () => {
     // Upload A wins after upload B read the team as pending, before B's batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === b.length + 2) {
         raced = true;
         await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: a } }), 200);
@@ -1189,7 +1189,7 @@ describe("envelopes", () => {
     // Upload A wins after upload B read the team as pending, before B's batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === b.length + 2) {
         raced = true;
         await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: a } }), 200);
@@ -1236,7 +1236,7 @@ describe("envelopes", () => {
     const path = `/teams/${t.teamId}/envelopes`;
     const e = await envelope(t.teamId, 1, t.keys.get(1)!, second, t.owner.device);
     const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    spyOnBatch().mockImplementationOnce(async (statements) => {
       await env.DB.prepare("UPDATE teams SET epoch = epoch + 1 WHERE team_id = ?").bind(t.teamId).run();
       return batch(statements);
     });
@@ -1308,7 +1308,7 @@ describe("members", () => {
     // The other owner leaves after this one read the team, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 6) {
         raced = true;
         await expectJson(leave(other.user), 200);
@@ -1411,7 +1411,7 @@ describe("roles", () => {
     // The other owner demotes this one after it read the team, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await expectJson(setRole(t, other.user, t.owner.user.id, "member"), 200);
@@ -1434,7 +1434,7 @@ describe("roles", () => {
     await expectJson(setRole(t, t.owner.user, m.user.id, "owner"), 200);
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await expectJson(setRole(t, m.user, m.user.id, "admin"), 200);
