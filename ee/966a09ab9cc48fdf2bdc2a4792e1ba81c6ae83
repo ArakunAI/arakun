@@ -1,0 +1,98 @@
+cloud/src/cloud_machine.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 53-57,62,64,180-182,230-232,363-367,370-371,488,490,498,504-505,560,588-591,593-598,609-611,618,680,738,765,891-894,896,912-940,998-1004
+  s_08e1d0572595ac::t_a10b2ecc696aa6 1005
+cloud/test/cloud_meter.test.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 28,65-73,81,118-119,122
+src/shell/servers/account.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 249,251-256
+src/canvas/mod.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 18
+cloud/src/relay/limits.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 31-32,45-48,57,74,116
+cloud/test/cloud_disk.test.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 1-152
+cloud/test/cloud_machine.test.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 37,236,250-344,382-393,775,790,805-807,892-1020,1164,1199-1256,1290,1647,1649
+crates/lienzo/src/embed/dirty.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 147
+src/shell/servers/cloud.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 1-7,18,32-41,45,64,69-70,73-82,87,101,108-119,121-122,136-141,144,215-216,315-321,325,360-378,380,385-388,390-394,400,403-406,408,412,414,423-427,429-455
+crates/lienzo/src/paint2.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 3344-3352
+cloud/README.md
+  s_08e1d0572595ac::t_612cd9fd7375f4 81-82,804,1233-1241,1316-1328,1362-1363,1377-1381,2024-2027
+phone/src/components/CloudGroup.test.tsx
+  s_08e1d0572595ac::t_612cd9fd7375f4 134-178
+phone/src/demo.tsx
+  s_08e1d0572595ac::t_612cd9fd7375f4 141
+crates/lienzo/src/render2.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 1272-1288,1295-1304,1317,1320,2697,3267-3282,3315-3332,3334
+  s_08e1d0572595ac::t_3170e2e95ee6f7 3333
+docs/canvas.md
+  s_08e1d0572595ac::t_612cd9fd7375f4 11-14
+phone/src/lib/cloud.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 5-8,46-47,63-64,69-84,139-143,149,165-172,225,249,261-262
+src/servers_view.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 32,202,227,235-236,238,272-303,340,369-383,446,686-687,732,1162-1163,1256-1272,1274-1290,1292,1295,1331-1458,2984,2991-3016,3072,3078-3109
+  s_08e1d0572595ac::t_65e48b8297e3b2 3110
+src/shell/servers.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 1275,1314-1316,1566
+cloud/src/index.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 11-15,19,52
+cloud/migrations/0030_cloud_disk.sql
+  s_08e1d0572595ac::t_612cd9fd7375f4 1-16
+docs/server.md
+  s_08e1d0572595ac::t_612cd9fd7375f4 15,18-31
+core/src/cloud.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 671-674,701-702,708-711,918-920,2146-2170,2187-2189
+locales/en.arb
+  s_08e1d0572595ac::t_612cd9fd7375f4 3019-3022,3025,3033,3063-3070
+phone/src/components/CloudGroup.tsx
+  s_08e1d0572595ac::t_612cd9fd7375f4 1-7,18,22,124,133,172,179,183,188-196
+  s_08e1d0572595ac::t_5250526e140fb0 13
+  s_08e1d0572595ac::t_53882f98563c2b 197
+cloud/src/cloud_machines.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 3-5,7-8,11-14,22-25,28-29,46-47,53,91-96,134-135,155-159,162-168,170-193,209-244,260-261,278-279,287-288,299,351-356,358-360,364
+cloud/wrangler.toml
+  s_08e1d0572595ac::t_612cd9fd7375f4 72-76,83-84,202-212,391-393,396-397
+  s_08e1d0572595ac::t_1d7f362475111c 394-395,398
+src/canvas/client.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 6-7,33-34,89,490-491,510-512,545,712-715,808-809
+crates/lienzo/src/embed.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 13,798-824,987-1053,1065
+phone/src/lib/cloud.test.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 2,27-41,70-83
+  s_08e1d0572595ac::t_48680fa7f693f8 84
+crates/lienzo/src/paint2/bitmap.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 774,811-812
+src/canvas/session.rs
+  s_08e1d0572595ac::t_612cd9fd7375f4 1-367
+cloud/test/linear_webhook.test.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 1625
+cloud/src/env.d.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 53-54,56-57
+cloud/src/cloud_disk.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 1-165
+cloud/src/machines.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 11-12,70-74
+cloud/src/cloud_meter.ts
+  s_08e1d0572595ac::t_612cd9fd7375f4 18-22,42-57,80-82,145,150,159,172-174,176,180-182,192-194,209-211,213-215,218-221,223-231
+phone/dist/assets/app.js
+  s_08e1d0572595ac::t_b75b186381fb40 10,12-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee966a09ab9cc48fdf2bdc2a4792e1ba81c6ae83",
+  "prompts": {},
+  "sessions": {
+    "s_08e1d0572595ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56abf5cd-93e6-444a-b87d-cb2b5dec9cc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
