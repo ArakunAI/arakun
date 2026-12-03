@@ -1415,7 +1415,7 @@ branches `main` only, no reviewer (the `production` one waits for a reviewer, an
 these runs must not), and two secrets:
 
 - `NTFY_TOKEN`: a token of an ntfy user that may write `arakun-alerts`, such as the
-  Worker's (see Alerts under Cloud machines).
+  Worker's (see Alerts).
 - `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
   within 180 days.
 
