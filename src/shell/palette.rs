@@ -449,6 +449,33 @@ impl Shell {
         }
     }
 
+    /// The action pin `n` runs, so a command is gated on that action and not
+    /// on opening a pin. None when the pin is gone or runs no action.
+    pub(super) fn pinned_act(&mut self, n: usize, cx: &mut Context<Self>) -> Option<Act> {
+        let pin = self.pins.items.get(n).cloned()?;
+        let target = match pin.target() {
+            Some(target) => target,
+            None => {
+                let key = pin.key();
+                self.palette_items(cx)
+                    .into_iter()
+                    .find(|i| i.key == key)?
+                    .target
+            }
+        };
+        let projects = &self.projects;
+        act_for(
+            target,
+            |pi| projects.get(pi).map(|p| p.path.clone()),
+            |pi, ei| {
+                projects
+                    .get(pi)
+                    .and_then(|p| p.environments.get(ei))
+                    .map(|e| e.path.clone())
+            },
+        )
+    }
+
     /// A change to the pins from outside the palette: saved, and drawn.
     pub(super) fn edit_pins(
         &mut self,

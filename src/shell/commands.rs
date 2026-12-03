@@ -949,7 +949,6 @@ pub(super) fn run_waiting(output: &str) -> bool {
 
 /// The name of an agent as the interface writes it: `Claude Code` for `claude`.
 fn agent_label(id: &str) -> String {
-    use crate::agent::AgentKind;
     [
         AgentKind::Claude,
         AgentKind::Droid,
