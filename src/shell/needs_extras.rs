@@ -12,6 +12,8 @@ use crate::ui::{Type, Typography as _};
 pub(super) enum Extra {
     /// A pull request whose review is asked of the person.
     Review { item: ItemRef, title: String },
+    /// More review requests than Needs you lists one by one.
+    MoreReviews(usize),
     /// The default branch of project `project` failed its checks.
     RedBranch {
         project: usize,
@@ -29,6 +31,21 @@ fn default_branches(base: Option<&str>) -> Vec<String> {
         None => vec!["main".into(), "master".into()],
     }
 }
+
+/// Review requests one by one up to [`REVIEWS_SHOWN`], then one row that
+/// counts the rest: a busy reviewer's queue would push the sessions that
+/// wait out of sight.
+fn fold_reviews(mut reviews: Vec<Extra>) -> Vec<Extra> {
+    if reviews.len() > REVIEWS_SHOWN {
+        let rest = reviews.len() - REVIEWS_SHOWN;
+        reviews.truncate(REVIEWS_SHOWN);
+        reviews.push(Extra::MoreReviews(rest));
+    }
+    reviews
+}
+
+/// Review requests Needs you lists one by one.
+const REVIEWS_SHOWN: usize = 3;
 
 /// The failed run that speaks for `repo`'s default branch, if any.
 fn red_run(repo: &ci::Repo, base: Option<&str>) -> Option<(String, u64)> {
@@ -55,6 +72,7 @@ impl Shell {
                 })
             })
             .collect();
+        out = fold_reviews(out);
         let ci = self.ci.read(cx);
         for (pi, p) in self.projects.iter().enumerate() {
             if p.is_remote() {
@@ -87,6 +105,12 @@ impl Shell {
                 title.clone(),
                 format!("{}#{}", item.repo, item.number),
                 t!("needs-you-review-tip"),
+            ),
+            Extra::MoreReviews(n) => (
+                "git-pull-request",
+                t!("needs-you-more-reviews", count = *n).to_string(),
+                String::new(),
+                t!("needs-you-more-reviews-tip"),
             ),
             Extra::RedBranch { name, branch, .. } => (
                 "alert-circle",
@@ -136,6 +160,7 @@ impl Shell {
     fn open_needs_extra(&mut self, extra: Extra, window: &mut Window, cx: &mut Context<Self>) {
         match extra {
             Extra::Review { item, title } => self.open_review(item, title, window, cx),
+            Extra::MoreReviews(_) => self.open_github_tab(window, cx),
             Extra::RedBranch { project, run, .. } => {
                 if project != self.active_project {
                     self.select_project(project, window, cx);
@@ -213,6 +238,26 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn review(n: u64) -> Extra {
+        Extra::Review {
+            item: ItemRef {
+                repo: "o/r".into(),
+                number: n,
+                kind: ItemKind::Pull,
+            },
+            title: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_long_review_queue_folds_into_one_row() {
+        let few: Vec<Extra> = (1..=3).map(review).collect();
+        assert_eq!(fold_reviews(few.clone()), few);
+        let many = fold_reviews((1..=16).map(review).collect());
+        assert_eq!(many.len(), 4);
+        assert_eq!(many[3], Extra::MoreReviews(13));
+    }
 
     #[test]
     fn a_set_base_is_the_default_branch_else_main_or_master() {
