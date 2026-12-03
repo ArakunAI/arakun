@@ -90,6 +90,7 @@ mod sidebar_builder;
 #[cfg(feature = "coderlabs")]
 mod site;
 mod subagents;
+use subagents::SessionSection;
 mod subnav;
 mod survey_card;
 mod switching;
@@ -1543,6 +1544,7 @@ impl Shell {
             panel_w: self.panel.width,
             arcade: self.arcade,
             changes_tree: self.panel.changes_tree,
+            session_folded: self.panel.session_folded_names(),
             diff_palette: theme::diff_palette(),
             glass: theme::glass_chosen(),
             contrast: theme::contrast_setting(),

@@ -2341,6 +2341,38 @@ mod tests {
     }
 
     #[test]
+    fn folded_session_sections_survive_a_restart() {
+        let state: State = serde_json::from_str("{}").unwrap();
+        assert!(
+            state.session_folded.is_empty(),
+            "older state files fold nothing"
+        );
+        let layout = Layout {
+            dock_open: false,
+            dock_height: DOCK_HEIGHT,
+            rail_open: true,
+            panel_open: true,
+            rail_w: RAIL_W,
+            panel_w: PANEL_W,
+            arcade: false,
+            changes_tree: false,
+            session_folded: vec!["artifacts".into()],
+            diff_palette: crate::theme::DiffPalette::Default,
+            glass: false,
+            contrast: crate::theme::Contrast::System,
+            grays: crate::theme::Grays::Soft,
+            type_scale: crate::ui::TypeScale::Comfortable,
+            rail_usage: [true; 4],
+            ui_zoom: 100,
+            window: None,
+            order: Vec::new(),
+        };
+        let (_, _, layout, _, _) =
+            restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
+        assert_eq!(layout.session_folded, vec!["artifacts".to_string()]);
+    }
+
+    #[test]
     fn changes_tree_choice_survives_a_restart() {
         let state: State = serde_json::from_str("{}").unwrap();
         assert!(!state.changes_tree, "older state files show a flat list");

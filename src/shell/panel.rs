@@ -24,6 +24,8 @@ pub(super) struct Panel {
     pub changes_tree: bool,
     /// Folders of the Changes tree folded shut, by section and path.
     pub changes_folded_dirs: std::collections::HashSet<(ChangeSide, String)>,
+    /// The Session tab's sections folded shut; saved with the layout.
+    pub session_folded: std::collections::HashSet<SessionSection>,
     /// The Customize panel, while it is open in the Workspace panel's place.
     pub customize: Option<(Entity<CustomizeView>, Subscription)>,
     /// The tab Customize shows: on Sidebar, the rail is being arranged.
@@ -36,6 +38,17 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    /// The folded Session sections as the layout saves them, in a steady order.
+    pub fn session_folded_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .session_folded
+            .iter()
+            .map(|s| s.name().to_string())
+            .collect();
+        names.sort();
+        names
+    }
+
     pub fn new(layout: &state::Layout, changes_focus: FocusHandle) -> Self {
         Self {
             open: layout.panel_open,
@@ -48,12 +61,23 @@ impl Panel {
             changes_cursor: None,
             changes_tree: layout.changes_tree,
             changes_folded_dirs: Default::default(),
+            session_folded: layout
+                .session_folded
+                .iter()
+                .filter_map(|n| SessionSection::from_name(n))
+                .collect(),
             customize: None,
             customize_tab: CustomizeTab::Colors,
             slide: Default::default(),
             leaving_customize: None,
         }
     }
+}
+
+/// Whether the panel lists its Session tab: whenever a session is on screen,
+/// and while it is the tab open.
+fn session_tab_shown(session_on_screen: bool, tab: PanelTab) -> bool {
+    session_on_screen || tab == PanelTab::Session
 }
 
 impl Shell {
@@ -188,10 +212,10 @@ impl Shell {
         let subagents = self
             .active_thread(cx)
             .map_or(0, |t| t.read(cx).subagents().len());
-        // The tab shows once the session on screen has subagents or a pull
-        // request, and stays while it is the one open.
+        // The tab holds the task of the session on screen (its issue, pull
+        // request and artifacts), so it shows whenever a session does.
         let mut shown_tabs = vec![PanelTab::Sessions, PanelTab::Explorer, PanelTab::Changes];
-        if subagents > 0 || self.panel.tab == PanelTab::Session || self.session_has_pr(cx) {
+        if session_tab_shown(self.active_session_id().is_some(), self.panel.tab) {
             shown_tabs.push(PanelTab::Session);
         }
         // Four tabs at the panel's usual width: a little less air in each.
@@ -740,4 +764,29 @@ pub(super) fn panel_empty(text: &str) -> gpui::Div {
         .line_height(px(18.))
         .text_color(theme::text_subtle())
         .child(text.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_session_tab_shows_for_any_session_on_screen() {
+        assert!(session_tab_shown(true, PanelTab::Sessions));
+        assert!(session_tab_shown(false, PanelTab::Session));
+        assert!(!session_tab_shown(false, PanelTab::Changes));
+    }
+
+    #[test]
+    fn folded_session_sections_keep_their_names() {
+        for s in [
+            SessionSection::Issue,
+            SessionSection::PullRequest,
+            SessionSection::Artifacts,
+            SessionSection::Subagents,
+        ] {
+            assert_eq!(SessionSection::from_name(s.name()), Some(s));
+        }
+        assert_eq!(SessionSection::from_name("isometric"), None);
+    }
 }

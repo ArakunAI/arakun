@@ -121,6 +121,38 @@ fn checks_label(state: ci::State) -> Option<(SharedString, Tone)> {
     }
 }
 
+/// A section of the Session tab that folds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum SessionSection {
+    Issue,
+    PullRequest,
+    Artifacts,
+    Subagents,
+}
+
+impl SessionSection {
+    /// Its name in the saved layout.
+    pub fn name(self) -> &'static str {
+        match self {
+            SessionSection::Issue => "issue",
+            SessionSection::PullRequest => "pull_request",
+            SessionSection::Artifacts => "artifacts",
+            SessionSection::Subagents => "subagents",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        [
+            SessionSection::Issue,
+            SessionSection::PullRequest,
+            SessionSection::Artifacts,
+            SessionSection::Subagents,
+        ]
+        .into_iter()
+        .find(|s| s.name() == name)
+    }
+}
+
 /// The Session tab's subagent state, kept apart from the rest of the shell.
 #[derive(Default)]
 pub(super) struct Subagents {
@@ -190,6 +222,15 @@ fn section_title(title: SharedString, count: Option<usize>) -> gpui::Div {
         .when_some(count, |d, n| {
             d.child(ui::text(Type::Caption, theme::text_faint(), n.to_string()))
         })
+}
+
+/// A line of quiet text under a section's title.
+fn section_note(text: SharedString) -> AnyElement {
+    div()
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(4.))
+        .child(ui::text(Type::Caption, theme::text_subtle(), text))
+        .into_any_element()
 }
 
 impl Shell {
@@ -497,46 +538,50 @@ impl Shell {
                         trail: s.thread.read(cx).trail().map(|a| a.label(now)),
                     })
                     .collect();
-                if rows.is_empty() && pr.is_none() {
-                    ui::empty_state(
-                        "bot",
-                        &t!("subagents-empty"),
-                        &t!("subagents-empty-body"),
+                let sid = session.clone().unwrap_or_default();
+                let count = rows.len();
+                let pr_body = match pr {
+                    Some(pr) => self.pr_section(pr, session.as_ref(), cx),
+                    None => section_note(t!("session-pr-none")),
+                };
+                div()
+                    .id("subagent-list")
+                    // Its own height, or it grows with its rows and never scrolls.
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(2.))
+                    .p(crate::ui::sp(6.))
+                    .overflow_y_scroll()
+                    .child(self.fold_title(
+                        SessionSection::PullRequest,
+                        t!("subagents-pull-request"),
                         None,
-                    )
-                    .into_any_element()
-                } else {
-                    let sid = session.clone().unwrap_or_default();
-                    let count = rows.len();
-                    div()
-                        .id("subagent-list")
-                        // Its own height, or it grows with its rows and never scrolls.
-                        .size_full()
-                        .flex()
-                        .flex_col()
-                        .gap(crate::ui::sp(2.))
-                        .p(crate::ui::sp(6.))
-                        .overflow_y_scroll()
-                        .when_some(pr, |d, pr| {
-                            d.child(section_title(t!("subagents-pull-request"), None))
-                                .child(self.pr_section(pr, session.as_ref(), cx))
-                        })
-                        .child(section_title(
+                        cx,
+                    ))
+                    .when(self.section_open(SessionSection::PullRequest), |d| {
+                        d.child(pr_body)
+                    })
+                    // Only a session that handed work off has a list to show.
+                    .when(count > 0, |d| {
+                        d.child(self.fold_title(
+                            SessionSection::Subagents,
                             t!("subagents-title"),
-                            (count > 0).then_some(count),
+                            Some(count),
+                            cx,
                         ))
-                        .when(rows.is_empty(), |d| {
-                            d.child(div().px(crate::ui::sp(8.)).py(crate::ui::sp(4.)).child(
-                                ui::text(Type::Caption, theme::text_subtle(), t!("subagents-none")),
-                            ))
-                        })
-                        .children(
-                            rows.into_iter()
-                                .enumerate()
-                                .map(|(i, row)| self.subagent_row(i, row, &sid, cx)),
+                        .when(
+                            self.section_open(SessionSection::Subagents),
+                            |d| {
+                                d.children(
+                                    rows.into_iter()
+                                        .enumerate()
+                                        .map(|(i, row)| self.subagent_row(i, row, &sid, cx)),
+                                )
+                            },
                         )
-                        .into_any_element()
-                }
+                    })
+                    .into_any_element()
             }
         };
 
@@ -546,6 +591,54 @@ impl Shell {
             .size_full()
             .children(header)
             .child(div().flex_1().min_h_0().child(body))
+    }
+
+    /// Whether a Session section is open (not folded shut).
+    fn section_open(&self, section: SessionSection) -> bool {
+        !self.panel.session_folded.contains(&section)
+    }
+
+    /// A section's title, which folds it open or shut.
+    fn fold_title(
+        &self,
+        section: SessionSection,
+        title: SharedString,
+        count: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let open = self.section_open(section);
+        let name = match count {
+            Some(n) => format!("{title}, {n}"),
+            None => title.to_string(),
+        };
+        section_title(title, count)
+            .id(SharedString::from(format!(
+                "session-fold-{}",
+                section.name()
+            )))
+            .map(|d| ui::labelled(d, gpui::Role::Button, name))
+            .aria_expanded(open)
+            .cursor_pointer()
+            .child(
+                icon(
+                    if open {
+                        "arrow-down01"
+                    } else {
+                        "arrow-right01"
+                    },
+                    12.,
+                )
+                .text_color(theme::text_faint()),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let folded = &mut this.panel.session_folded;
+                if !folded.remove(&section) {
+                    folded.insert(section);
+                }
+                this.save(cx);
+                cx.notify();
+            }))
+            .into_any_element()
     }
 
     /// The session on screen is connected to a pull request.

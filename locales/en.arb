@@ -15968,25 +15968,17 @@
   "@subagents-no-session-body": {
     "description": "Workspace panel › Session tab: empty state text when no session is open."
   },
-  "subagents-empty": "Nothing connected yet",
-  "@subagents-empty": {
-    "description": "Workspace panel › Session tab: empty state title when the session has no pull request or subagent."
-  },
-  "subagents-empty-body": "When the session opens or pushes to a pull request, or hands work to a subagent, it shows here while you go on.",
-  "@subagents-empty-body": {
-    "description": "Workspace panel › Session tab: empty state text when the session has no pull request or subagent."
-  },
   "subagents-pull-request": "Pull request",
   "@subagents-pull-request": {
     "description": "Workspace panel › Session tab: title of the pull request section, shown in capitals."
   },
+  "session-pr-none": "No pull request yet.",
+  "@session-pr-none": {
+    "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."
+  },
   "subagents-title": "Subagents",
   "@subagents-title": {
     "description": "Workspace panel › Session tab: title of the subagents section, shown in capitals."
-  },
-  "subagents-none": "None yet. Work the agent hands off shows here.",
-  "@subagents-none": {
-    "description": "Workspace panel › Session tab › Subagents: shown when the session has run no subagent."
   },
   "subagents-open-pr": "Open the pull request",
   "@subagents-open-pr": {
