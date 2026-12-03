@@ -929,13 +929,11 @@ impl Shell {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx)))
                     .into_any_element()
             }
-            Piece::NewSession => {
-                row(None)
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        window.dispatch_action(Box::new(NewSession), cx)
-                    }))
-                    .into_any_element()
-            }
+            Piece::NewSession => row(None)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+                }))
+                .into_any_element(),
             Piece::Search => {
                 if narrow {
                     row(None)

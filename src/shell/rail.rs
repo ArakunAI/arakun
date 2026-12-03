@@ -647,8 +647,17 @@ impl Shell {
             )
             .when(self.has_projects(), |d| {
                 d.child(
-                    icon_button("rail-hide", "sidebar-left", 14., t!("sidebar-hide"))
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx))),
+                    icon_button("rail-hide", "sidebar-left", 14., t!("sidebar-hide")).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            let _ = this.run_action(
+                                Act::ToggleSidebar,
+                                Caller::Person,
+                                None,
+                                window,
+                                cx,
+                            );
+                        }),
+                    ),
                 )
             })
             .child(
@@ -670,7 +679,9 @@ impl Shell {
                             theme::mix(0.45)
                         }),
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_panel(cx))),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
+                    })),
             );
 
         let narrow = self.rail_narrow();
@@ -880,8 +891,12 @@ impl Shell {
                     }),
             )
             .child(
-                icon_button("rail-widen", "sidebar-left", 14., t!("sidebar-show"))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx))),
+                icon_button("rail-widen", "sidebar-left", 14., t!("sidebar-show")).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        let _ =
+                            this.run_action(Act::ToggleSidebar, Caller::Person, None, window, cx);
+                    }),
+                ),
             )
     }
 

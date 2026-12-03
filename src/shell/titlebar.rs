@@ -59,12 +59,13 @@ impl Shell {
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::hover()))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if rail {
-                                this.toggle_rail(cx)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let act = if rail {
+                                Act::ToggleSidebar
                             } else {
-                                this.toggle_panel(cx)
-                            }
+                                Act::TogglePanel
+                            };
+                            let _ = this.run_action(act, Caller::Person, None, window, cx);
                         }))
                         .tooltip(ui::tip_text(crate::platform::shortcut_label(&if rail {
                             t!("titlebar-show-sidebar-tip")
@@ -601,7 +602,10 @@ impl Shell {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
                     icon_button("tab-new-session", "add01", 14., t!("titlebar-new-session"))
-                        .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            let _ =
+                                this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+                        })),
                 )
                 .child(
                     icon_button(
@@ -611,7 +615,7 @@ impl Shell {
                         t!("titlebar-new-browser-tab"),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_browser_tab(String::new(), window, cx)
+                        let _ = this.run_action(Act::NewBrowser, Caller::Person, None, window, cx);
                     })),
                 )
                 .child(
@@ -629,6 +633,8 @@ impl Shell {
                             t!("titlebar-split-right")
                         },
                     )
+                    // action: none, split-right adds a pane to an open split and this
+                    // button closes it, so the button keeps its own toggle.
                     .on_click(cx.listener(|this, _, window, cx| {
                         if this.split_other().is_some() {
                             this.close_split(cx)

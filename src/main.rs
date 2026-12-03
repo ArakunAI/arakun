@@ -14,6 +14,8 @@ use arakun_core::t;
 use arakun_core::when;
 #[cfg(test)]
 mod a11y_lint;
+#[cfg(test)]
+mod action_lint;
 mod actions;
 mod app_menu;
 mod arakun_teams;
