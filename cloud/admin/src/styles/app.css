@@ -316,9 +316,12 @@ kbd,
 
 /* Tables: one line per account or machine. */
 
+/* The wrapper scrolls both ways, so the header sticks to its top: a sticky
+   cell holds to the nearest scrolling box, which a wide table needs anyway. */
 .table-wrap {
+  max-height: var(--table-height);
   margin-bottom: var(--space-4);
-  overflow-x: auto;
+  overflow: auto;
   border: var(--line) solid var(--color-line);
   border-radius: var(--radius-lg);
 }

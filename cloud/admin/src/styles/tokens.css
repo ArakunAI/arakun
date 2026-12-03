@@ -108,6 +108,7 @@
   --dialog-width: 420px;
   --sidebar-width: 232px;
   --toast-width: 360px;
+  --table-height: 75vh;
   --layer-sticky: 1;
   --layer-toast: 10;
 }

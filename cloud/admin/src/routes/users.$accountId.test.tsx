@@ -207,4 +207,10 @@ describe("one user", () => {
     expect(await screen.findByText("granted the flag cloud")).toBeTruthy();
     expect(calls).toContain("GET /api/log?account_id=1002");
   });
+
+  it("names each access request's section", async () => {
+    detail!.cloud_request = { account_id: 1002, github_id: 583231, login: "octocat", status: "granted", reason: "For work", requested_at: NOW - 500, decided_at: NOW - 100, decided_by: "ops@example.com", retry_at: null, has_flag: true, has_access: true, blocked: false, github: { login: "octocat", created_at: null, age_days: null, public_repos: null, followers: null, following: null } };
+    renderRoute("/users/1002");
+    expect(await screen.findByRole("heading", { name: "Cloud access request" })).toBeTruthy();
+  });
 });

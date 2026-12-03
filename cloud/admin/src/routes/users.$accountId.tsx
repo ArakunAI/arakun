@@ -228,7 +228,7 @@ function Notice({ notice: n }: { notice: NoticeRow }) {
 
 function Request({ title, request }: { title: string; request: AccessRequest }) {
   return (
-    <Section title="{title}">
+    <Section title={title}>
       <p>
         {request.status}, asked <Time at={request.requested_at} />
         {request.decided_by ? ` · by ${request.decided_by}` : ""}
