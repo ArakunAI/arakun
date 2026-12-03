@@ -656,6 +656,10 @@ pub struct CloudMachine {
     /// A snapshot to wake from.
     #[serde(default)]
     pub snapshot: bool,
+    /// It slept past the 30 days its disk is kept, so its next start is
+    /// clean. False from a service that does not say.
+    #[serde(default)]
+    pub disk_gone: bool,
     #[serde(default)]
     pub stopped: Option<String>,
     /// How long one task may run before it sleeps, in minutes: `Some(None)`
@@ -2130,6 +2134,9 @@ mod tests {
         let plan = machine(r#", "run_limit_minutes": 120, "run_limit_default": true"#);
         assert_eq!(plan.run_limit_minutes, Some(Some(120)));
         assert!(plan.run_limit_default);
+        // A service from before the 30 days were told has lost no disk.
+        assert!(!old.disk_gone);
+        assert!(machine(r#", "snapshot": false, "disk_gone": true"#).disk_gone);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 // flag sees each of its environments by name and why it stopped, and the hours
 // left this month, which they share. It makes another while its plan has room,
 // wakes, stops or removes each, and chooses how long one task may run on each.
+// A sleeping one says how long its disk is kept: 30 days from the last sleep or wake.
 // Any other account sees the request for access instead, and where its request
 // stands; without a linked GitHub account, why it can't ask.
 
@@ -12,6 +13,7 @@ import {
   canMake,
   type CloudMachine,
   cloudRemoveQuestion,
+  diskLine,
   GITHUB_TEXT,
   limitLabel,
   machineLine,
@@ -108,6 +110,7 @@ function MachineRow({ m, usage }: { m: CloudMachine; usage: Usage | null }) {
   };
   // A stop the operator or the allowance made is lifted only there: waking would be refused.
   const canWake = !m.running && (m.stopped === null || m.stopped === "task_cap");
+  const disk = diskLine(m);
   return (
     <div className="prow cloud-row">
       <span className="ricon">
@@ -116,6 +119,7 @@ function MachineRow({ m, usage }: { m: CloudMachine; usage: Usage | null }) {
       <span className="rbody">
         <span className="rt">{m.name}</span>
         <span className="rs">{machineLine(m, usage)}</span>
+        {disk ? <span className="rs">{disk}</span> : null}
         {act.isError ? <span className="cloud-err">{act.error.message}</span> : null}
         <span className="cloud-buttons">
           {m.running ? (

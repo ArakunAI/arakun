@@ -3048,6 +3048,14 @@
   "@computers-cloud-asleep": {
     "description": "Computers tab › Cloud: the state of the cloud environment while it sleeps."
   },
+  "computers-cloud-disk-kept": "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.",
+  "@computers-cloud-disk-kept": {
+    "description": "Computers tab › Cloud: under the state of a sleeping cloud environment. Cloudflare removes a sleeping disk after 30 days; any wake resets the count."
+  },
+  "computers-cloud-disk-gone": "It slept for 30 days, so its disk was removed. The next wake starts clean.",
+  "@computers-cloud-disk-gone": {
+    "description": "Computers tab › Cloud: under the state of a cloud environment that slept past the 30 days its disk is kept. Its files are gone."
+  },
   "computers-cloud-starting": "Starting. The first start takes a few minutes.",
   "@computers-cloud-starting": {
     "description": "Computers tab › Cloud: the state of the cloud environment while it starts for the first time."

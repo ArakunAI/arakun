@@ -30,7 +30,7 @@ pub(in crate::shell) struct Cloud {
 /// service does in the background.
 fn starting(state: &CloudState) -> bool {
     matches!(state, CloudState::Ready { machines, .. }
-        if machines.iter().any(|m| !m.running && !m.snapshot && m.stopped.is_none()))
+        if machines.iter().any(|m| !m.running && !m.snapshot && !m.disk_gone && m.stopped.is_none()))
 }
 
 /// The relay labels of the account's cloud environments, once known.
@@ -98,6 +98,7 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
         name: "Cloud".into(),
         running: false,
         snapshot: true,
+        disk_gone: false,
         stopped: Some("task_cap".into()),
         run_limit_minutes: Some(minutes),
         run_limit_default: plan,
@@ -360,6 +361,7 @@ mod tests {
             name: "Cloud".into(),
             running,
             snapshot,
+            disk_gone: false,
             stopped: stopped.map(str::to_string),
             run_limit_minutes: Some(Some(120)),
             run_limit_default: true,
@@ -411,6 +413,11 @@ mod tests {
         assert!(!starting(&machine(true, false, None)));
         assert!(!starting(&machine(false, true, None)));
         assert!(!starting(&machine(false, false, Some("held"))));
+        // Its disk was removed after 30 days: it sleeps until a wake.
+        assert!(!starting(&ready(vec![cloud::CloudMachine {
+            disk_gone: true,
+            ..env("abcdefghijklmnop", false, false, None)
+        }])));
         assert!(!starting(&CloudState::Hidden));
         assert!(!starting(&ready(Vec::new())));
         // Any one of several on its first start.

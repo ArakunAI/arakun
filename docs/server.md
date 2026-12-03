@@ -24,7 +24,11 @@ updates its server and the agents' CLIs (Claude Code, Codex) to the latest Araku
 release, and keeps your files. If the update fails, it starts with the versions it had.
 Rarely, a change to the environment's system starts it with empty files; you get a notice
 at least a week before. One goes to sleep 15 minutes after its sessions stop working and
-no device is connected, and keeps your files. A session waiting on you counts as stopped. An agent with
+no device is connected, and keeps your files. A sleeping one keeps its disk for 30 days:
+that is how long Cloudflare keeps it. Any wake, by you, a device or Linear, starts the 30
+days again. A week before the disk goes, and again on the day, you get a notice that names
+the environment. After that the disk is removed and the environment's next wake starts
+clean. A session waiting on you counts as stopped. An agent with
 no progress for 20 minutes looks stuck; if no device is connected and no other session is
 working, the environment sleeps at once. For these two you get a notice. In the Linear tab you can map a team or project to a project in your cloud
 environment, as to any server. An issue delegated there wakes the environment, so it runs

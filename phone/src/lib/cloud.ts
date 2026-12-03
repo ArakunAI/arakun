@@ -37,6 +37,8 @@ export interface CloudMachine {
   name: string;
   running: boolean;
   snapshot: boolean;
+  /** It slept past the 30 days its disk is kept, so its next start is clean. Left out by a service from before. */
+  disk_gone?: boolean;
   last_active: number | null;
   task_ms: number;
   stopped: Limit | null;
@@ -128,12 +130,17 @@ export function accessLine(a: Access, now = Date.now() / 1000): string {
   }
 }
 
+/** Whether it is making its first start: not running, not stopped, and with no disk to wake from or lost. */
+export function isStarting(m: CloudMachine): boolean {
+  return !m.running && !m.stopped && !m.snapshot && !m.disk_gone;
+}
+
 /** What an environment's row says: awake, asleep, or why it stopped. */
 export function machineLine(m: CloudMachine, u: Usage | null): string {
   if (m.running) return "Awake";
   switch (m.stopped) {
     case null:
-      return m.snapshot ? "Asleep. Opening it wakes it." : "Starting. The first start takes a few minutes.";
+      return isStarting(m) ? "Starting. The first start takes a few minutes." : "Asleep. Opening it wakes it.";
     case "task_cap": {
       // The machine's own limit; the plan's in /cloud/usage only from a service that has none.
       const ms = m.run_limit_minutes === undefined ? u?.task_cap_ms : m.run_limit_minutes === null ? undefined : m.run_limit_minutes * 60_000;
@@ -147,6 +154,14 @@ export function machineLine(m: CloudMachine, u: Usage | null): string {
       if (u?.message) return u.message;
       return m.stopped === "allowance_used" ? "Stopped: this month's hours are used." : "Stopped by Arakun for now.";
   }
+}
+
+/** Under a sleeping environment's state: how long its disk is kept, or that it was removed. Cloudflare keeps a sleeping disk 30 days from the last sleep or wake. */
+export function diskLine(m: CloudMachine): string | null {
+  if (m.running) return null;
+  if (m.snapshot) return "Its disk is kept for 30 days while it sleeps. Each wake starts the 30 days again.";
+  if (m.disk_gone) return "It slept for 30 days, so its disk was removed. The next wake starts clean.";
+  return null;
 }
 
 /** What Remove asks before it deletes an environment. */
@@ -201,7 +216,7 @@ export function useCloudMachines(enabled: boolean) {
     enabled,
     retry: false,
     // A new environment starts in the background: ask until it runs.
-    refetchInterval: (q) => (q.state.data?.some((m) => !m.running && !m.stopped && !m.snapshot) ? 5_000 : 30_000),
+    refetchInterval: (q) => (q.state.data?.some(isStarting) ? 5_000 : 30_000),
   });
 }
 

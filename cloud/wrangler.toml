@@ -69,10 +69,11 @@ ARTIFACTS_ORIGIN = "http://localhost:8789"
 # GITHUB_APP_SLUG = ""
 
 # Once a day, the Worker refreshes the Linear tokens of quiet workspaces
-# (src/linear_keep.ts) and sends the cloud summary; every 15 minutes it checks
-# the cloud alerts (src/alerts.ts). src/index.ts tells them apart by their
-# text. Set again under [env.production]: an environment inherits no
-# triggers.
+# (src/linear_keep.ts), sends the cloud summary and tells owners of sleeping
+# cloud machines before their disks go (src/cloud_disk.ts, which counts on one
+# run a day); every 15 minutes it checks the cloud alerts (src/alerts.ts).
+# src/index.ts tells them apart by their text. Set again under
+# [env.production]: an environment inherits no triggers.
 [triggers]
 crons = ["17 4 * * *", "*/15 * * * *"]
 
