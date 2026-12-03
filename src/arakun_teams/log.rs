@@ -753,13 +753,14 @@ pub fn start(
     by: u64,
     roster: &[Reviewed],
 ) -> Result<Vec<Entry>, ApiError> {
-    let refused =
-        |e: LogError| ApiError::Local(format!("Could not sign the team's membership ({e})."));
+    let refused = |e: LogError| {
+        ApiError::Local(t!("teams-log-start-refused", error = e.to_string()).to_string())
+    };
     let me = roster
         .iter()
         .find(|m| m.github_id == by)
         .filter(|m| m.role == Role::Owner)
-        .ok_or_else(|| ApiError::Local("Only an owner can sign the team's membership.".into()))?;
+        .ok_or_else(|| ApiError::Local(t!("teams-log-start-not-owner").to_string()))?;
     let others = || roster.iter().filter(|m| m.github_id != by);
     let changes = std::iter::once(Change::Create {
         first_device: me.first_device.clone(),
