@@ -105,7 +105,9 @@ describe("joining a message sent in pieces", () => {
 });
 
 /// A Worker and a machine that do what they are told, and remember it.
-function fakes(opts: { failAt?: string; leftovers?: string[]; awake?: string; file?: string; offlineLooks?: number; onWake?: () => void } = {}) {
+function fakes(
+  opts: { failAt?: string; leftovers?: string[]; awake?: string; file?: string | null; offlineLooks?: number; onWake?: () => void } = {},
+) {
   const calls: string[] = [];
   const machines = [...(opts.leftovers ?? [])];
   let offline = opts.offlineLooks ?? 0;
@@ -164,12 +166,17 @@ function fakes(opts: { failAt?: string; leftovers?: string[]; awake?: string; fi
         return path;
       },
       async run(_place, command) {
+        if (command.includes("arakun-server --version")) {
+          fail("server");
+          return 'server arakun-server 0.36.0\nupdate {"server":"v0.36.0","error":null}\nend-versions\n';
+        }
         fail("run");
         const nonce = /arakun-check-[0-9a-f]+/.exec(command)![0];
         wrote = nonce;
         return `wrote ${nonce}\n`;
       },
-      async readFile() {
+      async readFile(_place, path) {
+        if (opts.file === null) throw new Error(`the server could not read ${path}: No such file or directory`);
         return opts.file ?? `${wrote}\n`;
       },
       close() {},
@@ -188,6 +195,7 @@ describe("the machine check", () => {
       "ok   remove an earlier check's machine",
       "ok   make",
       "ok   wake",
+      "ok   the server",
       "ok   run a command",
       "ok   sleep",
       "ok   wake from the snapshot",
@@ -287,6 +295,86 @@ describe("the machine check", () => {
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0, signal: stop.signal });
     expect(result).toEqual({ ok: false, step: "wake", error: "stopped" });
     expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+});
+
+describe("the machine check across a deploy", () => {
+  const okSteps = (log: string[]) => log.filter((l) => l.startsWith("ok")).map((l) => l.replace(/  \(\d+ s\)$/, ""));
+
+  it("says which server the machine runs", async () => {
+    const f = fakes();
+    const log: string[] = [];
+    await check({ api: f.api, connect: f.connect, log: (l) => log.push(l), pollMs: 0 });
+    expect(log).toContain("     server arakun-server 0.36.0");
+    expect(log).toContain('     update {"server":"v0.36.0","error":null}');
+  });
+
+  it("before it, writes the file, puts the machine to sleep and keeps it", async () => {
+    const f = fakes();
+    const log: string[] = [];
+    const result = await check({ api: f.api, connect: f.connect, log: (l) => log.push(l), pollMs: 0, across: "before" });
+    expect(result).toEqual({ ok: true, kept: { label: "newlabelnewlabel", nonce: expect.stringMatching(/^arakun-check-[0-9a-f]{16}$/) } });
+    expect(okSteps(log)).toEqual([
+      "ok   remove an earlier check's machine",
+      "ok   make",
+      "ok   wake",
+      "ok   the server",
+      "ok   run a command",
+      "ok   sleep",
+    ]);
+    expect(f.calls.some((c) => c.startsWith("remove"))).toBe(false);
+  });
+
+  it("before it, still removes the machine when a step fails", async () => {
+    const f = fakes({ failAt: "sleep" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0, across: "before" });
+    expect(result).toEqual({ ok: false, step: "sleep", error: "sleep broke" });
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+
+  it("after it, wakes the kept machine, finds the file and removes it", async () => {
+    const f = fakes({ leftovers: ["keptlabelkeptlab"], file: "arakun-check-0123456789abcdef\n" });
+    const log: string[] = [];
+    const result = await check({ api: f.api, connect: f.connect, log: (l) => log.push(l), pollMs: 0, across: { after: "arakun-check-0123456789abcdef" } });
+    expect(result).toEqual({ ok: true });
+    expect(okSteps(log)).toEqual(["ok   find the kept machine", "ok   wake from the snapshot", "ok   the server", "ok   find the file", "ok   remove"]);
+    expect(f.calls.some((c) => c.startsWith("make"))).toBe(false);
+    expect(f.calls.at(-1)).toBe("remove keptlabelkeptlab");
+  });
+
+  it("after it, fails when the file is gone, and still removes the machine", async () => {
+    const f = fakes({ leftovers: ["keptlabelkeptlab"], file: null });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0, across: { after: "arakun-check-0123456789abcdef" } });
+    expect(result).toMatchObject({ ok: false, step: "find the file" });
+    expect(f.calls.at(-1)).toBe("remove keptlabelkeptlab");
+  });
+
+  it("after a new image, expects the disk to have started empty", async () => {
+    const gone = fakes({ leftovers: ["keptlabelkeptlab"], file: null });
+    const log: string[] = [];
+    expect(await check({ api: gone.api, connect: gone.connect, log: (l) => log.push(l), pollMs: 0, across: { after: null } })).toEqual({ ok: true });
+    expect(okSteps(log)).toContain("ok   find the file gone");
+    const kept = fakes({ leftovers: ["keptlabelkeptlab"], file: "arakun-check-0123456789abcdef\n" });
+    expect(await check({ api: kept.api, connect: kept.connect, log: () => {}, pollMs: 0, across: { after: null } })).toMatchObject({
+      ok: false,
+      step: "find the file gone",
+    });
+    expect(kept.calls.at(-1)).toBe("remove keptlabelkeptlab");
+  });
+
+  it("after it, fails when no machine was kept, or the kept one is awake", async () => {
+    const none = fakes();
+    expect(await check({ api: none.api, connect: none.connect, log: () => {}, pollMs: 0, across: { after: "x" } })).toMatchObject({
+      ok: false,
+      step: "find the kept machine",
+    });
+    expect(none.calls.some((c) => c.startsWith("remove") || c.startsWith("make"))).toBe(false);
+    const awake = fakes({ leftovers: ["keptlabelkeptlab"], awake: "keptlabelkeptlab" });
+    expect(await check({ api: awake.api, connect: awake.connect, log: () => {}, pollMs: 0, across: { after: "x" } })).toMatchObject({
+      ok: false,
+      step: "find the kept machine",
+    });
+    expect(awake.calls.some((c) => c.startsWith("remove"))).toBe(false);
   });
 });
 
