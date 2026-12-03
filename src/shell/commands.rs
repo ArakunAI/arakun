@@ -133,6 +133,9 @@ impl Shell {
         if req.cmd == "agent" {
             return self.agent_command(&req, window, cx);
         }
+        if req.cmd == "settings" {
+            return self.settings_command(&req, window, cx);
+        }
         #[cfg(feature = "team")]
         if req.cmd == "team" {
             return self.team_command(&req.args, window, cx);

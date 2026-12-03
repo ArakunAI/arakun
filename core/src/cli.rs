@@ -158,6 +158,26 @@ pub const COMMANDS: &[Command] = &[
         "`arakun feedback --kind <bug|feature|ux|other> \"<text>\"` tells the Arakun team \
          about Arakun itself, not this project (plain text, no Markdown/code/paths/secrets).",
     ),
+    agent(
+        "settings",
+        "settings [ls [words…]]",
+        "list Arakun's settings: each one's name, its value, what it takes and where it is \
+         in Settings; words narrow the list",
+        "`arakun settings ls [words]` lists Arakun's settings (zoom, tabs, sidebar, the \
+         project's check command, …); `arakun settings set <name> <value>` changes one when \
+         the user asks.",
+    ),
+    user(
+        "settings",
+        "settings get <name>",
+        "print one setting's value",
+    ),
+    user(
+        "settings",
+        "settings set <name> <value…>",
+        "change a setting, and the window follows at once. The settings that limit what \
+         agents do or see are changed in Settings only",
+    ),
     user(
         "notices",
         "notices [--unseen]",

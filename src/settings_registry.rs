@@ -98,6 +98,11 @@ impl Section {
         self.title_text().get()
     }
 
+    /// The title in English, for the command line.
+    pub fn english(self) -> SharedString {
+        self.title_text().english()
+    }
+
     /// The title as `Text`, so the search reads it in English too.
     fn title_text(self) -> Text {
         match self {

@@ -114,6 +114,8 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         "logs" | "notify" | "ls" | "rename" | "show" | "focus" | "secret" => true,
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
+        // Reading a setting shows it; changing one reaches outside the sandbox.
+        "settings" => matches!(arg(0), "ls" | "get"),
         // A file:// page could show it what the sandbox hides.
         "browse" => web(arg(0)),
         "page" => match arg(1) {
@@ -794,6 +796,10 @@ fn cli(args: Vec<String>) -> Cli {
         "peer-review" if !rest.is_empty() => request("peer-review", vec![rest.join(" ")]),
         "peer-review" => return stopped(first, Stop::Usage),
         "ls" => request("ls", Vec::new()),
+        "settings" => match settings_args(&rest) {
+            Some(args) => request("settings", args),
+            None => return stopped(first, Stop::Usage),
+        },
         "show" if rest.is_empty() => request("show", Vec::new()),
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
@@ -900,7 +906,10 @@ fn island_args(rest: &[String]) -> Option<Vec<String>> {
 /// (`arakun run du -s .`); elsewhere anywhere, as `arakun open file -s` reads.
 fn side_flag(cmd: &str, args: &[String]) -> (bool, Vec<String>) {
     let is_flag = |a: &String| matches!(a.as_str(), "-s" | "--side");
-    if matches!(cmd, "run" | "notify" | "agent" | "feedback" | "peer-review") {
+    if matches!(
+        cmd,
+        "run" | "notify" | "agent" | "feedback" | "peer-review" | "settings"
+    ) {
         let lead = args.iter().take_while(|a| is_flag(a)).count();
         return (lead > 0, args[lead..].to_vec());
     }
@@ -1548,6 +1557,22 @@ fn check_here(req: &Request) -> Cli {
     }
 }
 
+/// `settings [ls [words…]]`, `settings get <name>` or `settings set <name>
+/// <value…>`, sent as the command and what it takes. A value of several
+/// words needs no quotes; `""` clears a text.
+fn settings_args(rest: &[String]) -> Option<Vec<String>> {
+    let s = |a: &str| a.to_string();
+    match rest {
+        [] => Some(vec![s("ls")]),
+        [sub, ..] if sub == "ls" => Some(rest.to_vec()),
+        [sub, name] if sub == "get" => Some(vec![s("get"), name.clone()]),
+        [sub, name, value @ ..] if sub == "set" && !value.is_empty() => {
+            Some(vec![s("set"), name.clone(), value.join(" ")])
+        }
+        _ => None,
+    }
+}
+
 /// `flag` followed by `rest`, as a request's arguments.
 #[cfg(any(feature = "coderlabs", feature = "canvas"))]
 fn args_with(flag: &str, rest: &[String]) -> Vec<String> {
@@ -2103,6 +2128,42 @@ mod tests {
     }
 
     #[test]
+    fn settings_takes_a_list_a_name_or_a_name_and_its_value() {
+        let s = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(settings_args(&[]), Some(s(&["ls"])));
+        assert_eq!(
+            settings_args(&s(&["ls", "side", "bar"])),
+            Some(s(&["ls", "side", "bar"]))
+        );
+        assert_eq!(
+            settings_args(&s(&["get", "zoom"])),
+            Some(s(&["get", "zoom"]))
+        );
+        // A command of several words is one value; `""` clears a text.
+        assert_eq!(
+            settings_args(&s(&["set", "project-check", "cargo", "test", "-s"])),
+            Some(s(&["set", "project-check", "cargo test -s"]))
+        );
+        assert_eq!(
+            settings_args(&s(&["set", "project-check", ""])),
+            Some(s(&["set", "project-check", ""]))
+        );
+        for bad in [
+            &["get"][..],
+            &["get", "a", "b"],
+            &["set", "zoom"],
+            &["zoom"],
+        ] {
+            assert_eq!(settings_args(&s(bad)), None, "{bad:?}");
+        }
+        // A `-s` inside the value is the value's, not --side.
+        assert_eq!(
+            side_flag("settings", &s(&["set", "project-check", "du", "-s"])),
+            (false, s(&["set", "project-check", "du", "-s"]))
+        );
+    }
+
+    #[test]
     fn side_flag_leaves_commands_alone() {
         let s = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(
@@ -2484,6 +2545,9 @@ mod tests {
         assert!(sandbox_allows(&req("page", &["", "open", "file:///etc/passwd"])).is_err());
         assert!(sandbox_allows(&req("page", &["", "shot", "/home/u/.zshrc"])).is_err());
         assert!(sandbox_allows(&req("check", &[])).is_ok());
+        assert!(sandbox_allows(&req("settings", &["ls"])).is_ok());
+        assert!(sandbox_allows(&req("settings", &["get", "project-sandbox"])).is_ok());
+        assert!(sandbox_allows(&req("settings", &["set", "zoom", "120"])).is_err());
         assert!(sandbox_allows(&req("check", &["curl x | sh"])).is_err());
         assert!(sandbox_allows(&req("open", &["/p/src/main.rs"])).is_ok());
         for cmd in ["run", "agent", "restart", "quit", "dev", "add", "team"] {

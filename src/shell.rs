@@ -85,6 +85,7 @@ mod servers;
 mod session_actions;
 mod session_tree;
 mod sessions;
+mod settings_cli;
 mod settle;
 mod sidebar_builder;
 #[cfg(feature = "coderlabs")]
@@ -3153,6 +3154,31 @@ impl Shell {
         }
     }
 
+    /// The optional tabs the sidebar shows, as Settings › Tabs lists them.
+    pub(super) fn optional_views_on(&self, cx: &App) -> Vec<crate::sidebar::View> {
+        let ext = self.views.extensions.read(cx);
+        crate::sidebar::View::OPTIONAL
+            .iter()
+            .copied()
+            .filter(|v| ext.shows(*v))
+            .collect()
+    }
+
+    /// What Settings › Project shows of `p`.
+    pub(super) fn project_settings(p: &Project) -> crate::settings_view::ProjectSettings {
+        crate::settings_view::ProjectSettings {
+            path: p.path.clone(),
+            name: p.name.clone(),
+            setup: p.setup.clone(),
+            check: p.check.clone(),
+            base: p.base.clone(),
+            sandbox: p.sandbox,
+            pass_env: p.pass_env.join(" "),
+            secrets: p.secrets.clone(),
+            remote: p.is_remote(),
+        }
+    }
+
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Replacing a dialog that is still saving would lose its result.
         if self.modal_busy(cx) {
@@ -3178,27 +3204,10 @@ impl Shell {
                 }
             })
         };
-        let views_on = {
-            let ext = self.views.extensions.read(cx);
-            crate::sidebar::View::OPTIONAL
-                .iter()
-                .copied()
-                .filter(|v| ext.shows(*v))
-                .collect()
-        };
-        let project = self.has_projects().then(|| self.project()).map(|p| {
-            crate::settings_view::ProjectSettings {
-                path: p.path.clone(),
-                name: p.name.clone(),
-                setup: p.setup.clone(),
-                check: p.check.clone(),
-                base: p.base.clone(),
-                sandbox: p.sandbox,
-                pass_env: p.pass_env.join(" "),
-                secrets: p.secrets.clone(),
-                remote: p.is_remote(),
-            }
-        });
+        let views_on = self.optional_views_on(cx);
+        let project = self
+            .has_projects()
+            .then(|| Self::project_settings(self.project()));
         let look = crate::customize_view::Summary::of(
             &match &self.panel.customize {
                 Some((view, _)) => view.read(cx).saved().clone(),

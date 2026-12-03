@@ -1285,6 +1285,42 @@ impl SettingsDialog {
         self.show(Section::Branches, cx);
     }
 
+    /// Shows what `arakun settings set` changed while the dialog was open:
+    /// the rows it read when it opened. A field is written only when its
+    /// value moved, so what is being typed in another one stays.
+    pub fn follow(
+        &mut self,
+        views_on: Vec<crate::sidebar::View>,
+        rail_w: f32,
+        project: Option<ProjectSettings>,
+        cx: &mut Context<Self>,
+    ) {
+        self.views_on = views_on;
+        self.rail_w = rail_w;
+        let namer = env_name::namer();
+        if namer != self.namer {
+            let model = namer.model.clone();
+            self.namer = namer;
+            self.namer_input.update(cx, |i, cx| i.set_text(model, cx));
+        }
+        if let (Some(shown), Some(now)) = (self.project.as_mut(), project)
+            && shown.path == now.path
+        {
+            for (shown, now, input) in [
+                (&mut shown.setup, now.setup, &self.setup_input),
+                (&mut shown.check, now.check, &self.check_input),
+                (&mut shown.base, now.base, &self.base_input),
+            ] {
+                if *shown != now {
+                    let text = now.clone().unwrap_or_default();
+                    *shown = now;
+                    input.update(cx, |i, cx| i.set_text(text, cx));
+                }
+            }
+        }
+        cx.notify();
+    }
+
     /// Moves an open dialog to Tabs; its pending edits stay.
     pub fn show_tabs(&mut self, cx: &mut Context<Self>) {
         self.show(Section::Tabs, cx);

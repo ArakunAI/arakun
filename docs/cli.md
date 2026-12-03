@@ -114,6 +114,15 @@ Usage:
                                tell the Arakun team about a problem or a missing
                                feature in Arakun itself (up to 4000 characters;
                                - reads stdin; needs usage telemetry on)
+  arakun settings [ls [words…]]
+                               list Arakun's settings: each one's name, its
+                               value, what it takes and where it is in Settings;
+                               words narrow the list
+  arakun settings get <name>   print one setting's value
+  arakun settings set <name> <value…>
+                               change a setting, and the window follows at once.
+                               The settings that limit what agents do or see are
+                               changed in Settings only
   arakun notices [--unseen]    the notices Arakun has shown, newest first
   arakun ls                    list projects, environments and their sessions
   arakun show                  bring the window up, also when it was closed with
