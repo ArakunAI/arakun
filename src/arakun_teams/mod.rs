@@ -822,11 +822,8 @@ fn cooldown_left(access: &cloud::CloudAccess, now: u64) -> Option<Duration> {
 fn fixture_request(asked: bool) -> cloud::CloudAccess {
     cloud::CloudAccess {
         status: if asked { "pending" } else { "none" }.into(),
-        requested_at: None,
-        decided_at: None,
-        retry_at: None,
         github: true,
-        terms: None,
+        ..Default::default()
     }
 }
 
@@ -1223,11 +1220,9 @@ mod tests {
     fn a_decline_redraws_once_its_wait_is_over() {
         let access = |status: &str, retry_at| cloud::CloudAccess {
             status: status.into(),
-            requested_at: None,
-            decided_at: None,
             retry_at,
             github: true,
-            terms: None,
+            ..Default::default()
         };
         assert_eq!(
             cooldown_left(&access("declined", Some(160)), 100),

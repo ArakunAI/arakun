@@ -3018,9 +3018,8 @@ mod tests {
             github: true,
             status: status.into(),
             requested_at: Some(1),
-            decided_at: None,
             retry_at,
-            terms: None,
+            ..Default::default()
         };
         assert!(can_ask(&access("none", None), 100));
         assert!(!can_ask(&access("pending", None), 100));

@@ -626,7 +626,7 @@ pub fn join_beta(
 /// Where the account stands with access to cloud environments, as
 /// `GET /cloud/access` answers. `status` is "none", "pending", "granted" or
 /// "declined"; a declined account may ask again from `retry_at`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct CloudAccess {
     pub status: String,
     #[serde(default)]
