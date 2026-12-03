@@ -187,7 +187,39 @@ describe("the alerts", () => {
     expect(webhook.bodies).toEqual([]);
     expect(await env.CONFIG.get(WATCH_KEY)).toBeNull();
     await watch(hooked, DEC, awakeAt(5));
-    expect(JSON.parse((await env.CONFIG.get(WATCH_KEY))!)).toMatchObject({ awake_alerted: true });
+    expect(JSON.parse((await env.CONFIG.get(WATCH_KEY))!)).toMatchObject({ awake_alerted_at: 1 });
+  });
+
+  it("posts again on the next run when Discord did not take the alert", async () => {
+    await account(1, "alice");
+    await used(1, "2026-12", 30);
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ month_hours: 20, awake: 1 }));
+    webhook.outage = 503;
+    await watch(hooked, DEC, awakeAt(3));
+    webhook.outage = null;
+    await watch(hooked, DEC, awakeAt(3));
+    await watch(hooked, DEC, awakeAt(3));
+    expect(webhook.bodies).toHaveLength(4);
+    expect(posts().slice(2)).toEqual([
+      "**Cloud time:** 30.0 awake hours in 2026-12, past the alert at 20. Nothing was stopped.",
+      "**Cloud machines:** 3 awake at once, past the alert at 1. Nothing was stopped.",
+    ]);
+  });
+
+  it("alerts again when the operator changes the number", async () => {
+    await account(1, "alice");
+    await used(1, "2026-12", 30);
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ month_hours: 20, awake: 2 }));
+    await watch(hooked, DEC, awakeAt(5));
+    await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ month_hours: 25, awake: 4 }));
+    await watch(hooked, DEC, awakeAt(5));
+    await watch(hooked, DEC, awakeAt(5));
+    expect(posts()).toEqual([
+      "**Cloud time:** 30.0 awake hours in 2026-12, past the alert at 20. Nothing was stopped.",
+      "**Cloud machines:** 5 awake at once, past the alert at 2. Nothing was stopped.",
+      "**Cloud time:** 30.0 awake hours in 2026-12, past the alert at 25. Nothing was stopped.",
+      "**Cloud machines:** 5 awake at once, past the alert at 4. Nothing was stopped.",
+    ]);
   });
 });
 

@@ -38,12 +38,14 @@ interface Alerts {
   awake: number | null;
 }
 
-/// What was posted, kept between runs.
+/// What was posted, kept between runs. An alert keeps the number it was at,
+/// so a new number from the operator alerts again.
 interface Memory {
-  /// The month `month_alerted` is about.
+  /// The month `month_alerted_at` is about.
   month?: string;
-  month_alerted?: boolean;
-  awake_alerted?: boolean;
+  month_alerted_at?: number;
+  /// Set while more machines than this number are awake and that was posted.
+  awake_alerted_at?: number;
   /// The month's total at the last summary.
   summary?: { month: string; ms: number };
 }
@@ -75,7 +77,7 @@ export async function summary(env: Env, now: number, awake: AwakeCount = () => a
   // The first summary of a month has the last hours of the one before.
   const before = memory.summary;
   if (before && before.month !== month) {
-    const ended = (await env.DB.prepare("SELECT COALESCE(SUM(awake_ms), 0) AS ms FROM cloud_usage WHERE month = ?").bind(before.month).first<number>("ms")) ?? 0;
+    const ended = await monthTotal(env, before.month);
     lines.push(`${before.month} ended at ${hours(ended)} awake hours (+${hours(ended - before.ms)} after the last summary).`);
   }
   const top = rows.results.slice(0, TOP).map((r) => `${r.login !== null && GITHUB_LOGIN.test(r.login) ? `\`${r.login}\`` : `account ${r.account_id}`} ${hours(r.awake_ms)} h`);
@@ -92,37 +94,40 @@ export async function watch(env: Env, now: number, awake: AwakeCount = () => awa
   if (alerts.monthHours === null && alerts.awake === null) return;
   const memory = await memoryOf(env.CONFIG);
   const next: Memory = { ...memory };
-  const lines: string[] = [];
+  // A change is kept only once Discord took its post, so one it dropped
+  // posts again on the next run.
+  const say = (line: string) => postToWebhook(webhook, "staff", [line]);
 
   if (alerts.monthHours !== null) {
     const month = monthOf(now);
     if (next.month !== month) {
       next.month = month;
-      next.month_alerted = false;
+      delete next.month_alerted_at;
     }
-    if (!next.month_alerted) {
-      const total = (await env.DB.prepare("SELECT COALESCE(SUM(awake_ms), 0) AS ms FROM cloud_usage WHERE month = ?").bind(month).first<number>("ms")) ?? 0;
-      if (total > alerts.monthHours * HOUR_MS) {
-        lines.push(`**Cloud time:** ${hours(total)} awake hours in ${month}, past the alert at ${alerts.monthHours}. Nothing was stopped.`);
-        next.month_alerted = true;
+    if (next.month_alerted_at !== alerts.monthHours) {
+      const total = await monthTotal(env, month);
+      if (total > alerts.monthHours * HOUR_MS && (await say(`**Cloud time:** ${hours(total)} awake hours in ${month}, past the alert at ${alerts.monthHours}. Nothing was stopped.`))) {
+        next.month_alerted_at = alerts.monthHours;
       }
     }
   }
 
   if (alerts.awake !== null) {
     const n = await awake();
-    if (n > alerts.awake && !next.awake_alerted) {
-      lines.push(`**Cloud machines:** ${n} awake at once, past the alert at ${alerts.awake}. Nothing was stopped.`);
-      next.awake_alerted = true;
-    } else if (n <= alerts.awake && next.awake_alerted) {
-      lines.push(`**Cloud machines:** ${n} awake now, back at or under the alert at ${alerts.awake}.`);
-      next.awake_alerted = false;
+    if (n > alerts.awake && next.awake_alerted_at !== alerts.awake) {
+      if (await say(`**Cloud machines:** ${n} awake at once, past the alert at ${alerts.awake}. Nothing was stopped.`)) next.awake_alerted_at = alerts.awake;
+    } else if (n <= alerts.awake && next.awake_alerted_at !== undefined) {
+      if (await say(`**Cloud machines:** ${n} awake now, back at or under the alert at ${alerts.awake}.`)) delete next.awake_alerted_at;
     }
   }
 
   // Kept only when it changed: KV takes few writes, and most runs change nothing.
   if (JSON.stringify(next) !== JSON.stringify(memory)) await env.CONFIG.put(WATCH_KEY, JSON.stringify(next));
-  for (const line of lines) await postToWebhook(webhook, "staff", [line]);
+}
+
+/// The awake time of every account in a UTC month.
+async function monthTotal(env: Env, month: string): Promise<number> {
+  return (await env.DB.prepare("SELECT COALESCE(SUM(awake_ms), 0) AS ms FROM cloud_usage WHERE month = ?").bind(month).first<number>("ms")) ?? 0;
 }
 
 /// The machines with a live cloud session: each start makes one and each
