@@ -502,16 +502,6 @@ admin secret cannot grant flags or make sessions in production.
    A later change to a class that renames or deletes it needs a new `[[migrations]]`
    tag, in both the top-level and the `[env.production]` lists.
 
-To host the test Worker too, give it its own database and put that `database_id` in
-the top-level `[[d1_databases]]`. Never put production's id there. Then follow the
-same steps with `arakun-cloud-dev` and without `--env production`, and give it a
-different `ADMIN_SECRET`:
-
-```sh
-npx wrangler d1 create arakun-cloud-dev
-npx wrangler d1 migrations apply arakun-cloud-dev --remote
-```
-
 These rate limits are set in `wrangler.toml` under `[[ratelimits]]`: sign-in, which is
 `POST /auth/github` and the page's `GET /auth/github/callback` together
 (about 10 a minute per client IP, `namespace_id` 1001 in production, 1003 in the
@@ -529,6 +519,40 @@ delay, so both are approximate: a client can get a few more.
 
 The compatibility date is after 2026-04-07, so the runtime answers a WebSocket
 client's close by itself; `src/channel.ts` relies on that.
+
+### The test Worker
+
+`arakun-cloud-dev`, the top level of `wrangler.toml`, is a second Worker in the Arakun
+Cloudflare account with resources of its own: the D1 database `arakun-cloud-dev`, the
+KV namespace `arakun-cloud-dev-config`, the R2 bucket `arakun-artifacts-dev` and the
+container application `arakun-cloud-dev-machine`. It answers at
+`https://arakun-cloud-dev.arakun.workers.dev` and has no route on `arakun.dev`. Never
+put production's ids in the top-level config.
+
+It is deployed by hand, from a checkout of the branch to try, when a change to cloud
+machines (the image in `machine/`, `src/cloud_machine.ts`) needs a real container
+before it ships. No workflow deploys it and nothing waits for it. It costs nothing
+while nobody uses it: a container runs only after a wake and sleeps after 15 idle
+minutes, and the machine check removes what it makes.
+
+```sh
+cd cloud
+npx wrangler d1 migrations apply arakun-cloud-dev --remote --env=""
+npx wrangler deploy --env=""
+```
+
+`--env=""` names the top level; without it wrangler warns and deploys the same Worker.
+The deploy builds the image with Docker for `linux/amd64` and needs `docker buildx`.
+The Worker it replaces is whatever was tried last: deploy `main` again when you are
+done, so the next person starts from it.
+
+Its secrets are its own, never production's: `ADMIN_SECRET` and `CLOUD_MODEL_KEY`,
+random values made for it (`openssl rand -base64 32`, and for the model key the
+base64url form in Cloud machines below), set with `npx wrangler secret put <NAME> --env=""`.
+It has no `GITHUB_CLIENT_SECRET`, so nobody signs in to it with GitHub, and no GitHub
+App: its machines reach `github.com` without credentials. `scripts/check-account.mjs`
+writes the machine check's account into its database instead (see Checking a cloud
+machine).
 
 ## Moving to another Cloudflare account
 
@@ -1303,6 +1327,43 @@ auth | curl -fsS -X DELETE -H @- "https://<host>/admin/cloud/stop"
 The switch for everyone is the KV key `cloud_stopped`, so it also works from
 wrangler when the Worker does not answer; a machine that missed the stop sleeps
 at its next check, within 5 minutes.
+
+### Checking a cloud machine
+
+`scripts/machine-check.mjs` tries a real cloud machine end to end on a deployed
+Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
+relay (as a device of the account, with the end-to-end handshake) and runs a command
+that writes a file in `/work`, puts it to sleep, wakes it from the snapshot, reads the
+file back, and removes the machine. It prints each step with its time and exits with 1
+at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
+included, and a run that was killed leaves one that the next run removes first (it
+is named `Machine check`). A run takes a few minutes of awake time.
+
+```sh
+cd cloud
+ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<session> node scripts/machine-check.mjs
+```
+
+The session is one of an account kept for the check: it has the `cloud` flag, a
+linked GitHub account (a machine needs one), no cloud machine of its own, and is on the
+`internal` plan so the checks do not use up an allowance. A session lives 90 days from
+its last use and at most 180 days from its sign-in ("How sign-in works"), so the
+check's session must be made again within 180 days.
+
+- **On the test Worker** nobody can sign in with GitHub, so
+  `scripts/check-account.mjs` writes the account, its flag and a new session straight
+  into the test database with wrangler's login, and saves the two variables in a file
+  of yours:
+
+  ```sh
+  node scripts/check-account.mjs --base https://arakun-cloud-dev.arakun.workers.dev \
+    --out ~/.config/arakun/cloud-dev/check.env
+  node --env-file ~/.config/arakun/cloud-dev/check.env scripts/machine-check.mjs
+  ```
+
+- **On production** the account signs in like any other, with GitHub, and an operator
+  grants it the `cloud` flag and the `internal` plan in the admin panel. The script
+  never writes to production's database.
 
 ## Phone app betas
 
