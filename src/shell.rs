@@ -66,6 +66,7 @@ mod onboarding;
 pub(crate) mod pages;
 mod palette;
 mod panel;
+mod panel_artifacts;
 mod panel_issue;
 mod panel_pr;
 mod panes;

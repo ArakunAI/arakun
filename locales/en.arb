@@ -16084,6 +16084,26 @@
   "@session-pr-review": {
     "description": "Workspace panel › Session tab › Pull request: someone else's pull request; asks the session's agent to review it."
   },
+  "session-artifacts-title": "Artifacts",
+  "@session-artifacts-title": {
+    "description": "Workspace panel › Session tab: title of the section with the pages the session made, shown in capitals."
+  },
+  "session-artifact-open": "Open {name}",
+  "@session-artifact-open": {
+    "description": "Workspace panel › Session tab › Artifacts: name of a row that opens the page. {name} is the file name."
+  },
+  "session-artifacts-show-all": "Show all {count}",
+  "@session-artifacts-show-all": {
+    "description": "Workspace panel › Session tab › Artifacts: shows every page the session made. {count} is how many."
+  },
+  "session-artifacts-fewer": "Show fewer",
+  "@session-artifacts-fewer": {
+    "description": "Workspace panel › Session tab › Artifacts: goes back to the newest few pages."
+  },
+  "session-artifacts-all": "All artifacts",
+  "@session-artifacts-all": {
+    "description": "Workspace panel › Session tab › Artifacts: opens the Artifacts viewer with every page of the project."
+  },
   "session-pr-none": "No pull request yet.",
   "@session-pr-none": {
     "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."

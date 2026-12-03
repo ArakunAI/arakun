@@ -163,6 +163,8 @@ pub(super) struct Subagents {
     pub view: Option<SubagentView>,
     /// Redraws the Session tab each second while a subagent in it runs.
     pub tick: Option<Task<()>>,
+    /// The Artifacts section lists every page, not only the newest few.
+    pub all_artifacts: bool,
     /// The session the Session tab was opened for. On any other tab, another
     /// session included, the panel steps aside (`session_tab_elsewhere`).
     pub home: Option<SharedString>,
@@ -541,6 +543,7 @@ impl Shell {
                 let sid = session.clone().unwrap_or_default();
                 let count = rows.len();
                 let issue_body = self.render_issue_section(&sid, cx);
+                let artifacts = self.render_artifacts_section(thread, cx);
                 let pr_body = match pr {
                     Some(pr) => self.pr_section(pr, session.as_ref(), cx),
                     None => section_note(t!("session-pr-none")),
@@ -571,6 +574,17 @@ impl Shell {
                     ))
                     .when(self.section_open(SessionSection::PullRequest), |d| {
                         d.child(pr_body)
+                    })
+                    .when_some(artifacts, |d, (n, body)| {
+                        d.child(self.fold_title(
+                            SessionSection::Artifacts,
+                            t!("session-artifacts-title"),
+                            Some(n),
+                            cx,
+                        ))
+                        .when(self.section_open(SessionSection::Artifacts), |d| {
+                            d.child(body)
+                        })
                     })
                     // Only a session that handed work off has a list to show.
                     .when(count > 0, |d| {
