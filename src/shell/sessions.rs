@@ -2621,7 +2621,8 @@ impl Shell {
 
     /// Writes every live transcript; called before the window goes away. When
     /// arakun is restarting, turns cut off are marked to go on in the next one,
-    /// and their sessions are listed so it reopens them at once.
+    /// told what the restart stopped, and their sessions are listed so it
+    /// reopens them at once.
     pub(super) fn save_transcripts(&self, cx: &gpui::App) {
         let mut resume = Vec::new();
         for env in self.projects.iter().flat_map(|p| &p.environments) {
@@ -2635,9 +2636,17 @@ impl Shell {
                 .filter(|s| !crate::headless::shown(&s.id))
             {
                 if let Some(live) = &s.live {
-                    let mut t = live.thread.read(cx).transcript(cx);
-                    if self.restarting && t.interrupted {
+                    let thread = live.thread.read(cx);
+                    let mut t = thread.transcript(cx);
+                    // Commands left in the background stop too, and their end
+                    // would have woken the agent: it goes on and hears of them.
+                    if self.restarting && (t.interrupted || thread.keeps_agent()) {
+                        t.interrupted = true;
                         t.resume = true;
+                        t.restart_note = Thread::restart_note(
+                            &thread.cut_off(),
+                            self.restart_cut.map(|c| c.line()).as_deref(),
+                        );
                         resume.push(s.id.to_string());
                     }
                     let _ = write_transcript(&state::transcript_path(&s.id), &t);
@@ -3236,6 +3245,7 @@ mod tests {
             fork_point: None,
             interrupted: false,
             resume: false,
+            restart_note: None,
             queue: Vec::new(),
             handoff: None,
             notes: Vec::new(),

@@ -783,6 +783,10 @@ pub struct Transcript {
     /// Saved by `arakun restart`: the interrupted turn goes on by itself on reopen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resume: bool,
+    /// Saved by `arakun restart`: what it cut off, and why, told to the agent
+    /// with the prompt that resumes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_note: Option<String>,
     /// Prompts still waiting their turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue: Vec<String>,
@@ -819,6 +823,38 @@ pub struct Restored(Transcript);
 const RESTARTED: &str =
     // l10n: a prompt to the agent.
     "Arakun restarted while you were working (a new build). Continue where you left off.";
+
+/// Heads the list of what a restart stopped, in the prompt that resumes a session.
+const STOPPED: &str =
+    // l10n: a prompt to the agent.
+    "These were still running and the restart stopped them, unless you started them \
+     detached (with setsid or nohup, say): check what they left, or run them again.";
+
+/// The longest a command stays in that list.
+const STOPPED_LINE: usize = 200;
+
+/// The prompt a session cut off by `arakun restart` resumes with.
+fn resume_prompt(note: Option<&str>) -> String {
+    match note {
+        Some(note) => format!("{RESTARTED}\n\n{note}"),
+        None => RESTARTED.to_string(),
+    }
+}
+
+/// A tool call in [`Thread::cut_off`]: its title, and the command it ran
+/// when the title does not already show it, on one line.
+fn cut_off_line(tool: &ToolCall) -> String {
+    let command = tool.raw_input.as_ref().and_then(|v| v["command"].as_str());
+    let line = match command {
+        Some(c) if !tool.title.contains(c.trim()) => format!("{}: {}", tool.title, c.trim()),
+        _ => tool.title.clone(),
+    };
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(STOPPED_LINE) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line,
+    }
+}
 
 #[derive(Default)]
 struct Caps {
@@ -1314,7 +1350,8 @@ impl Thread {
             this.handoff = t.handoff;
             this.notes = t.notes;
             if t.interrupted && t.resume {
-                this.queue.insert(0, RESTARTED.into());
+                this.queue
+                    .insert(0, resume_prompt(t.restart_note.as_deref()));
             } else {
                 // After an unplanned close, waiting prompts wait for the user.
                 this.queue_paused = !this.queue.is_empty();
@@ -1660,6 +1697,35 @@ impl Thread {
         self.conn.as_ref()?.cpu_seconds()
     }
 
+    /// The tool calls a restart would cut off now, one line each: those still
+    /// running and those whose background task runs on. A subagent's own
+    /// calls go with the subagent's.
+    pub fn cut_off(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter_map(|e| match e.as_ref() {
+                Entry::Tool(tool) if tool.parent.is_none() => Some(tool),
+                _ => None,
+            })
+            .filter(|tool| {
+                matches!(tool.status, ToolStatus::Pending | ToolStatus::InProgress)
+                    || self.tasks.is_background_call(&tool.id)
+            })
+            .map(cut_off_line)
+            .collect()
+    }
+
+    /// What the prompt that resumes a session after a restart says beyond
+    /// [`RESTARTED`]: `why` the restart cut it off, then what it stopped.
+    pub fn restart_note(cut_off: &[String], why: Option<&str>) -> Option<String> {
+        let mut parts: Vec<String> = why.map(str::to_string).into_iter().collect();
+        if !cut_off.is_empty() {
+            let list: Vec<String> = cut_off.iter().map(|l| format!("- {l}")).collect();
+            parts.push(format!("{STOPPED}\n{}", list.join("\n")));
+        }
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+
     /// Whether process `pid` runs under this session's agent, such as an
     /// `arakun` command the agent ran.
     pub fn runs_process(&self, pid: u32) -> bool {
@@ -1922,6 +1988,7 @@ impl Thread {
             fork_point: self.fork_point.clone(),
             interrupted: self.is_busy(),
             resume: false,
+            restart_note: None,
             queue: self.queue.clone(),
             handoff: self.handoff.clone(),
             notes: self.notes.clone(),
@@ -6345,8 +6412,94 @@ mod tests {
         // `arakun restart` picks the turn up by itself, so there is nothing to say.
         let t = saved(true);
         assert_eq!(t.entries.len(), 1);
+        // Saved before a restart said what it stopped.
+        assert!(t.restart_note.is_none());
         assert!(Thread::read_restored(&dir.join("missing.json")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_restart_names_the_calls_it_cuts_off() {
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let call = |id: &str, title: &str, status: ToolStatus, command: Option<&str>| {
+            let mut tool = match write(id, Path::new("/p/a"), None, "") {
+                Entry::Tool(t) => t,
+                _ => unreachable!(),
+            };
+            tool.title = title.into();
+            tool.kind = "execute".into();
+            tool.status = status;
+            tool.raw_input = command.map(|c| json!({ "command": c }));
+            tool
+        };
+        let mut child = call("sub", "Read a.rs", ToolStatus::InProgress, None);
+        child.parent = Some("agent".into());
+        t.entries = vec![
+            Arc::new(Entry::Tool(call(
+                "done",
+                "ls",
+                ToolStatus::Completed,
+                Some("ls"),
+            ))),
+            Arc::new(Entry::Tool(call(
+                "bg",
+                "Run the checks",
+                ToolStatus::Completed,
+                Some("cargo test   --locked"),
+            ))),
+            Arc::new(Entry::Tool(call(
+                "now",
+                "`cargo build`",
+                ToolStatus::InProgress,
+                Some("cargo build"),
+            ))),
+            Arc::new(Entry::Tool(child)),
+        ];
+        t.tasks.update(&json!({
+            "sessionUpdate": "async_task_spawned",
+            "asyncTaskId": "task-1",
+            "toolCallId": "bg",
+        }));
+        assert_eq!(
+            t.cut_off(),
+            q(&["Run the checks: cargo test --locked", "`cargo build`"])
+        );
+        // Once the background task ended, only the running call is left.
+        t.tasks.update(&json!({
+            "sessionUpdate": "async_task_state_update",
+            "asyncTaskId": "task-1",
+            "state": "completed",
+        }));
+        assert_eq!(t.cut_off(), q(&["`cargo build`"]));
+    }
+
+    #[test]
+    fn a_long_command_is_cut_to_one_line() {
+        let mut tool = match write("1", Path::new("/p/a"), None, "") {
+            Entry::Tool(t) => t,
+            _ => unreachable!(),
+        };
+        tool.title = "Run".into();
+        tool.raw_input = Some(json!({ "command": format!("echo\n{}", "x".repeat(400)) }));
+        let line = cut_off_line(&tool);
+        assert!(!line.contains('\n'));
+        assert_eq!(line.chars().count(), STOPPED_LINE + 1);
+        assert!(line.ends_with('…'));
+    }
+
+    #[test]
+    fn the_resume_prompt_says_what_the_restart_stopped() {
+        assert_eq!(Thread::restart_note(&[], None), None);
+        assert_eq!(resume_prompt(None), RESTARTED);
+        let why = "It waited 10 minutes for running turns to finish, then restarted anyway.";
+        assert_eq!(Thread::restart_note(&[], Some(why)).as_deref(), Some(why));
+        let note = Thread::restart_note(&q(&["Run the checks: cargo test"]), None).unwrap();
+        let prompt = resume_prompt(Some(&note));
+        assert!(prompt.starts_with(RESTARTED));
+        assert!(prompt.contains("restart stopped them, unless you started them detached"));
+        assert!(prompt.ends_with("\n- Run the checks: cargo test"));
+        let both = Thread::restart_note(&q(&["a"]), Some(why)).unwrap();
+        assert!(both.starts_with(why) && both.ends_with("- a"));
     }
 
     fn q(items: &[&str]) -> Vec<String> {

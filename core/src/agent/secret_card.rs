@@ -431,6 +431,7 @@ mod tests {
             fork_point: None,
             interrupted: false,
             resume: false,
+            restart_note: None,
             queue,
             handoff: None,
             notes: Vec::new(),
