@@ -9,6 +9,7 @@ locales/en.arb
   s_b010aac8e7034c::t_a68ab504eaced8 3007-3010,3013,3021
 docs/server.md
   s_b010aac8e7034c::t_86f9f8a5d14cae 15,18-21
+  s_08e1d0572595ac::t_0107dc1e3a7bca 26
 src/servers_view.rs
   s_b010aac8e7034c::t_a68ab504eaced8 3021-3024
   s_b010aac8e7034c::t_c592aab159ed9b 32,202,227,235-236,238,272-295,423,663-664,709,1139-1140,1202-1218,1220-1236,1238,1241,1277-1400,3025
@@ -33,6 +34,14 @@ cloud/test/cloud_machine.test.ts
   "base_commit_sha": "69d638da27774c78eb6780f3ed8420da5b369b3d",
   "prompts": {},
   "sessions": {
+    "s_08e1d0572595ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56abf5cd-93e6-444a-b87d-cb2b5dec9cc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    },
     "s_b010aac8e7034c": {
       "agent_id": {
         "tool": "claude",
