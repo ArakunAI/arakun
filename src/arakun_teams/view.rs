@@ -284,6 +284,9 @@ pub struct TeamsView {
     /// The team the field for a new channel is for: it shows in that team's
     /// channel list, and what is typed in it never goes to another team.
     adding_channel: Option<String>,
+    /// The channel, as (team, channel), whose name is being changed: its row
+    /// in the channel column shows the rename field.
+    renaming: Option<(String, String)>,
     /// "Create team" was pressed: the team the server names for it
     /// (`Hub::created`) opens once it arrives. Any other team arriving
     /// meanwhile, say from an approved invite, is not it.
@@ -294,6 +297,7 @@ pub struct TeamsView {
     team_name: Entity<TextInput>,
     invite: Entity<TextInput>,
     channel_name: Entity<TextInput>,
+    channel_rename: Entity<TextInput>,
     composer: Entity<TextInput>,
     device_code: Entity<TextInput>,
     /// What was typed in other channels, by channel key.
@@ -393,6 +397,7 @@ impl TeamsView {
         let team_name = cx.new(|cx| TextInput::new("Arakun", cx));
         let invite = cx.new(|cx| TextInput::new(t!("teams-invite-login-placeholder"), cx).mono());
         let channel_name = cx.new(|cx| TextInput::new("new-channel", cx));
+        let channel_rename = cx.new(|cx| TextInput::new("new-channel", cx));
         let composer = cx.new(|cx| TextInput::new(t!("teams-composer-placeholder"), cx));
         let device_code = cx.new(|cx| TextInput::new("arakun-device.…", cx).mono());
         let decision_query =
@@ -436,6 +441,14 @@ impl TeamsView {
                 }
                 _ => {}
             }),
+            on(cx, &channel_rename, |this, ev, cx| match ev {
+                InputEvent::Submit => this.rename_channel(cx),
+                InputEvent::Cancel => {
+                    this.renaming = None;
+                    cx.notify();
+                }
+                _ => {}
+            }),
             on(cx, &composer, |this, ev, cx| match ev {
                 InputEvent::Submit => this.send(cx),
                 InputEvent::Cancel => {
@@ -474,11 +487,13 @@ impl TeamsView {
             team_menu: false,
             last_team: None,
             adding_channel: None,
+            renaming: None,
             creating: false,
             accepting: None,
             team_name,
             invite,
             channel_name,
+            channel_rename,
             composer,
             device_code,
             drafts: Drafts {
@@ -577,6 +592,7 @@ impl TeamsView {
         self.reply_to = None;
         self.confirm_remove = None;
         self.confirm_role = None;
+        self.renaming = None;
         self.comparing = None;
         self.flash = None;
         self._flash = None;
@@ -593,6 +609,7 @@ impl TeamsView {
             &self.composer,
             &self.team_name,
             &self.channel_name,
+            &self.channel_rename,
             &self.invite,
             &self.device_code,
             &self.decision_query,
@@ -768,6 +785,12 @@ impl TeamsView {
         } else {
             self.close_decision_links(cx);
         }
+        // A rename of the open channel shows in its composer too.
+        if let Pane::Channel(t, c) = &self.pane {
+            let placeholder = self.composer_placeholder(t, c, cx);
+            self.composer
+                .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
+        }
         self.teams.update(cx, |t, cx| t.want_pictures(people, cx));
         self.sync_viewing(cx);
         cx.notify();
@@ -785,18 +808,11 @@ impl TeamsView {
             }
         }
         self.keep_draft(cx);
-        let name = self
-            .hub
-            .read(cx)
-            .team
-            .get(&team)
-            .and_then(|t| t.channels.iter().find(|c| c.id == channel))
-            .and_then(|c| c.name.clone())
-            .map_or_else(|| t!("teams-composer-this-channel"), SharedString::from);
+        let placeholder = self.composer_placeholder(&team, &channel, cx);
         let draft = self.drafts.channels.remove(&key).unwrap_or_default();
         self.composer.update(cx, |i, cx| {
             i.set_text(draft, cx);
-            i.set_placeholder(t!("teams-composer-placeholder-channel", name = &*name), cx);
+            i.set_placeholder(placeholder, cx);
         });
         self.reply_to = None;
         self.editing = None;
@@ -863,6 +879,10 @@ impl TeamsView {
         if self.adding_channel.is_some() && self.adding_channel.as_deref() != self.selected_team() {
             self.adding_channel = None;
             self.channel_name.update(cx, |i, cx| i.set_text("", cx));
+        }
+        // A rename is for the channel on show: moving on drops it.
+        if !rename_stays(self.renaming.as_ref(), &self.pane) {
+            self.renaming = None;
         }
         self.close_decision_links(cx);
         if let Some(field) = field {
@@ -983,13 +1003,7 @@ impl TeamsView {
             cx.notify();
             return;
         };
-        let name = self
-            .channel_name
-            .read(cx)
-            .text()
-            .trim()
-            .trim_start_matches('#')
-            .to_string();
+        let name = channel_name_typed(self.channel_name.read(cx).text()).to_string();
         if name.is_empty() {
             return;
         }
@@ -1000,6 +1014,69 @@ impl TeamsView {
         }
         self.hub
             .update(cx, |h, cx| h.create_channel(&team, name, cx));
+        cx.notify();
+    }
+
+    /// What the composer shows while empty in a channel: its name as read now.
+    fn composer_placeholder(&self, team: &str, channel: &str, cx: &Context<Self>) -> SharedString {
+        let name = self
+            .hub
+            .read(cx)
+            .channel(team, channel)
+            .and_then(|c| c.name.clone())
+            .map_or_else(|| t!("teams-composer-this-channel"), SharedString::from);
+        t!("teams-composer-placeholder-channel", name = &*name)
+    }
+
+    /// Opens the rename field on a channel, with its name as it is now.
+    fn start_rename(
+        &mut self,
+        team_id: String,
+        channel_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self
+            .hub
+            .read(cx)
+            .channel(&team_id, &channel_id)
+            .and_then(|c| c.name.clone())
+            .unwrap_or_default();
+        self.channel_rename.update(cx, |i, cx| i.set_text(name, cx));
+        self.renaming = Some((team_id, channel_id));
+        let handle = self.channel_rename.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    fn rename_channel(&mut self, cx: &mut Context<Self>) {
+        let Some((team, channel)) = self.renaming.clone() else {
+            return;
+        };
+        let hub = self.hub.read(cx);
+        // The channel is gone from the team, or the team from this user.
+        let Some(old) = hub.channel(&team, &channel).map(|c| c.name.clone()) else {
+            self.renaming = None;
+            cx.notify();
+            return;
+        };
+        let typed = self.channel_rename.read(cx).text().to_string();
+        let name = match new_channel_name(old.as_deref(), &typed) {
+            Rename::To(name) => name,
+            Rename::Empty => return,
+            Rename::Same => {
+                self.renaming = None;
+                cx.notify();
+                return;
+            }
+        };
+        // A refusal (no key yet, names being sealed again) keeps the field
+        // to send later.
+        if hub.rename_blocked(&team).is_none() {
+            self.renaming = None;
+        }
+        self.hub
+            .update(cx, |h, cx| h.rename_channel(&team, &channel, name, cx));
         cx.notify();
     }
 
@@ -2928,6 +3005,29 @@ impl TeamsView {
 
     // ---- the chat -----------------------------------------------------------------------
 
+    /// A row of the channel column that holds a field for a channel's name:
+    /// a new channel's, or one being renamed.
+    fn channel_field(busy: bool, field: AnyElement) -> gpui::Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(ui::sp(8.))
+            .h(px(ui::INPUT_H))
+            .px(ui::sp(8.))
+            .rounded(ui::rad(ui::RADIUS))
+            .border_1()
+            .border_color(theme::border())
+            .ty(Type::Body)
+            .child(if busy {
+                ui::spinner(12., theme::text_faint()).into_any_element()
+            } else {
+                icon("comment01", 14.)
+                    .text_color(theme::text_faint())
+                    .into_any_element()
+            })
+            .child(div().flex_1().min_w_0().child(field))
+    }
+
     /// The channel column: channels, people, and a word on names.
     fn render_column(
         &self,
@@ -2948,6 +3048,12 @@ impl TeamsView {
                 let unread = hub::unread_label(hub.unread(team_id, &c.id));
                 (c.id.clone(), c.name.clone(), unread)
             })
+            .collect();
+        let renaming_now: HashSet<&str> = t
+            .channels
+            .iter()
+            .filter(|c| hub.busy.contains(&hub::rename_busy(team_id, &c.id)))
+            .map(|c| c.id.as_str())
             .collect();
         let here = hub
             .channels
@@ -2982,6 +3088,19 @@ impl TeamsView {
         for (i, (cid, cname, unread)) in channels.into_iter().enumerate() {
             let on = cid == channel_id;
             let (t2, c2) = (tid.clone(), cid.clone());
+            let renamed = self
+                .renaming
+                .as_ref()
+                .is_some_and(|(t, c)| t == team_id && *c == cid);
+            if renamed {
+                list = list.child(Self::channel_field(
+                    false,
+                    self.channel_rename.clone().into_any_element(),
+                ));
+                continue;
+            }
+            let rename = (admin && on && cname.is_some()).then(|| (tid.clone(), cid.clone()));
+            let renaming = renaming_now.contains(cid.as_str());
             let cname = cname.map_or_else(|| t!("teams-channel-locked"), SharedString::from);
             list = list.child(
                 div()
@@ -3009,12 +3128,33 @@ impl TeamsView {
                     })
                     .when(on, |d| d.bg(theme::fill_selected()))
                     .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
-                    .child(icon("comment01", 14.).text_color(if on {
-                        theme::text_subtle()
+                    .child(if renaming {
+                        ui::spinner(12., theme::text_faint()).into_any_element()
                     } else {
-                        theme::text_faint()
-                    }))
+                        icon("comment01", 14.)
+                            .text_color(if on {
+                                theme::text_subtle()
+                            } else {
+                                theme::text_faint()
+                            })
+                            .into_any_element()
+                    })
                     .child(div().flex_1().min_w_0().truncate().child(cname))
+                    .children(rename.filter(|_| !renaming).map(|(t, c)| {
+                        ui::icon_button(
+                            "teams-rename-channel",
+                            "pencil-edit02",
+                            12.,
+                            t!("teams-channel-rename"),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                // The row under it would open the channel again.
+                                cx.stop_propagation();
+                                this.start_rename(t.clone(), c.clone(), window, cx)
+                            },
+                        ))
+                    }))
                     .children(unread.map(|n| {
                         ui::text(Type::Caption, theme::text_subtle(), n)
                             .flex_none()
@@ -3026,26 +3166,10 @@ impl TeamsView {
             );
         }
         if self.adding_channel.as_deref() == Some(team_id) || making {
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(ui::sp(8.))
-                    .h(px(ui::INPUT_H))
-                    .px(ui::sp(8.))
-                    .rounded(ui::rad(ui::RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .ty(Type::Body)
-                    .child(if making {
-                        ui::spinner(12., theme::text_faint()).into_any_element()
-                    } else {
-                        icon("comment01", 14.)
-                            .text_color(theme::text_faint())
-                            .into_any_element()
-                    })
-                    .child(div().flex_1().min_w_0().child(self.channel_name.clone())),
-            );
+            list = list.child(Self::channel_field(
+                making,
+                self.channel_name.clone().into_any_element(),
+            ));
         }
         list = list
             .child(div().h(px(ui::sp(8.).as_f32())))
@@ -5054,6 +5178,36 @@ fn new_channel_team(field: Option<&str>, shown: Option<&str>) -> Option<String> 
     shown.filter(|t| field == Some(*t)).map(str::to_string)
 }
 
+/// A channel's name as typed in a field, without spaces around it or a `#`
+/// before it.
+fn channel_name_typed(typed: &str) -> &str {
+    typed.trim().trim_start_matches('#').trim()
+}
+
+/// What a channel's rename field asks for.
+#[derive(Debug, PartialEq, Eq)]
+enum Rename {
+    /// Nothing typed: the field stays open.
+    Empty,
+    /// The name the channel has: nothing to send.
+    Same,
+    To(String),
+}
+
+fn new_channel_name(old: Option<&str>, typed: &str) -> Rename {
+    match channel_name_typed(typed) {
+        "" => Rename::Empty,
+        name if old == Some(name) => Rename::Same,
+        name => Rename::To(name.to_string()),
+    }
+}
+
+/// Whether a channel's rename field stays open on this page: only on that
+/// channel.
+fn rename_stays(renaming: Option<&(String, String)>, pane: &Pane) -> bool {
+    renaming.is_none_or(|(t, c)| matches!(pane, Pane::Channel(pt, pc) if pt == t && pc == c))
+}
+
 /// A login as the sheet shows it. The signed-in user's own one is masked in
 /// redacted mode, as on the Invites page: next to "You" it tells a screen
 /// share whose account this is. Other people's logins stay, the team is them.
@@ -5587,6 +5741,33 @@ mod tests {
         assert_eq!(new_channel_team(Some("a"), Some("b")), None);
         assert_eq!(new_channel_team(None, Some("b")), None);
         assert_eq!(new_channel_team(Some("a"), None), None);
+    }
+
+    #[test]
+    fn a_rename_sends_only_a_new_name() {
+        assert_eq!(
+            new_channel_name(Some("general"), " #ops "),
+            Rename::To("ops".into())
+        );
+        assert_eq!(new_channel_name(None, "ops"), Rename::To("ops".into()));
+        assert_eq!(new_channel_name(Some("general"), "  # "), Rename::Empty);
+        assert_eq!(new_channel_name(Some("general"), "# general"), Rename::Same);
+    }
+
+    #[test]
+    fn a_new_channel_name_is_cleaned_like_a_rename() {
+        assert_eq!(channel_name_typed("# ops "), "ops");
+    }
+
+    #[test]
+    fn a_rename_field_stays_only_on_its_channel() {
+        let r = ("t".to_string(), "c".to_string());
+        let on = |t: &str, c: &str| Pane::Channel(t.into(), c.into());
+        assert!(rename_stays(Some(&r), &on("t", "c")));
+        assert!(!rename_stays(Some(&r), &on("t", "d")));
+        assert!(!rename_stays(Some(&r), &on("u", "c")));
+        assert!(!rename_stays(Some(&r), &Pane::Team("t".into())));
+        assert!(rename_stays(None, &Pane::Team("t".into())));
     }
 
     #[test]
