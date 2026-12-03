@@ -544,6 +544,8 @@ impl Shell {
                 let count = rows.len();
                 let issue_body = self.render_issue_section(&sid, cx);
                 let artifacts = self.render_artifacts_section(thread, cx);
+                let card = pr.as_ref().map(|p| (p.repo.clone(), p.number));
+                let next = self.render_next_step(card.as_ref().map(|(r, n)| (r.as_str(), *n)), cx);
                 let pr_body = match pr {
                     Some(pr) => self.pr_section(pr, session.as_ref(), cx),
                     None => section_note(t!("session-pr-none")),
@@ -557,6 +559,7 @@ impl Shell {
                     .gap(crate::ui::sp(2.))
                     .p(crate::ui::sp(6.))
                     .overflow_y_scroll()
+                    .children(next)
                     .child(self.fold_title(
                         SessionSection::Issue,
                         t!("session-issue-title"),

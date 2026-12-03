@@ -210,7 +210,7 @@ impl Shell {
 
     /// Opens the branch's pull request, or the dialog that creates one. What
     /// the dialog starts with is read from the clone first.
-    fn git_pull_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn git_pull_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let env = self.env();
         if let Some(pr) = env.pr.as_ref() {
             let url = pr.url.clone();

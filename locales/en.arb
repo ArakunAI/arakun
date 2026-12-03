@@ -16104,6 +16104,38 @@
   "@session-artifacts-all": {
     "description": "Workspace panel › Session tab › Artifacts: opens the Artifacts viewer with every page of the project."
   },
+  "session-next-merged": "Merged",
+  "@session-next-merged": {
+    "description": "Workspace panel › Session tab: the next-step line once the session's pull request is merged."
+  },
+  "session-next-closed": "Closed without merging",
+  "@session-next-closed": {
+    "description": "Workspace panel › Session tab: the next-step line once the session's pull request was closed without a merge."
+  },
+  "session-next-conflicts": "Conflicts · Fix conflicts",
+  "@session-next-conflicts": {
+    "description": "Workspace panel › Session tab: next-step button when the pull request conflicts with its base branch; asks the agent to settle them."
+  },
+  "session-next-checks": "{count} checks failing · Fix with agent",
+  "@session-next-checks": {
+    "description": "Workspace panel › Session tab: next-step button when checks failed; sends them to the agent. {count} is how many failed."
+  },
+  "session-next-comments": "{count} comments · Address comments",
+  "@session-next-comments": {
+    "description": "Workspace panel › Session tab: next-step button for open review threads; sends them to the agent. {count} is how many are open."
+  },
+  "session-next-checks-running": "Checks running",
+  "@session-next-checks-running": {
+    "description": "Workspace panel › Session tab: the next-step line while the pull request's checks run; nothing to do."
+  },
+  "session-next-ready": "Ready for review",
+  "@session-next-ready": {
+    "description": "Workspace panel › Session tab: the next-step line when the pull request is open and clean; nothing to do."
+  },
+  "session-next-open-pr": "Open a pull request",
+  "@session-next-open-pr": {
+    "description": "Workspace panel › Session tab: next-step button when the branch has changes and no pull request; opens the pull request dialog."
+  },
   "session-pr-none": "No pull request yet.",
   "@session-pr-none": {
     "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."

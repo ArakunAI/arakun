@@ -61,6 +61,7 @@ mod linear_sync;
 mod menus;
 mod naming;
 mod new_dialog;
+mod next_step;
 mod notes;
 mod onboarding;
 pub(crate) mod pages;

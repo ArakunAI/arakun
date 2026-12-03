@@ -20,7 +20,6 @@ pub(super) struct PrFacts {
     pub pull: Pull,
     pub failed: usize,
     pub running: usize,
-    pub passed: usize,
     /// Review threads not marked resolved.
     pub threads: usize,
     pub conflicts: bool,
@@ -44,7 +43,6 @@ impl PrFacts {
         PrFacts {
             failed: checks.failed,
             running: checks.running,
-            passed: checks.passed,
             threads: pr::open_threads(&pull).len(),
             conflicts: pull.mergeable == "CONFLICTING",
             failed_runs,
@@ -465,7 +463,7 @@ mod tests {
             ..Default::default()
         };
         let f = PrFacts::from_pull(item, pull);
-        assert_eq!((f.failed, f.passed, f.running), (3, 1, 0));
+        assert_eq!((f.failed, f.running), (3, 0));
         assert_eq!(
             f.failed_runs,
             [11],
