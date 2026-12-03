@@ -14,6 +14,17 @@ main = "src/index.ts"
 # itself (src/channel.ts relies on it).
 compatibility_date = "2026-11-01"
 
+# Workers Logs: what the Worker writes with console.*, kept 7 days and read in
+# the dashboard (Workers & Pages > the Worker > Logs). Not the log Cloudflare
+# writes for each request: it holds the URL and the request, and Cloudflare
+# does not say which headers it leaves out, so a session token could land
+# there. Set again under [env.production].
+[observability]
+enabled = true
+
+  [observability.logs]
+  invocation_logs = false
+
 # The tests and `wrangler dev` run without the cloud machine's container: it
 # would need Docker and an image build on every run. `ctx.container` is then
 # unset: machines can be made, and a wake answers 503.
@@ -270,6 +281,12 @@ new_sqlite_classes = ["Events"]
 name = "arakun-cloud"
 workers_dev = false
 routes = [{ pattern = "*.arakun.dev/*", zone_name = "arakun.dev" }]
+
+[env.production.observability]
+enabled = true
+
+  [env.production.observability.logs]
+  invocation_logs = false
 
 [[env.production.d1_databases]]
 binding = "DB"
