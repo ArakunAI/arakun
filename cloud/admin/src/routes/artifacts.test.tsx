@@ -69,9 +69,10 @@ describe("Artifact sharing", () => {
     renderRoute("/artifacts");
     expect(await screen.findByRole("heading", { name: "Artifact sharing" })).toBeTruthy();
     expect(within(await screen.findByRole("listitem", { name: "maker" })).getByText("To show a report")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Artifact sharing" }).getAttribute("href")).toBe("/artifacts");
+    expect(screen.getByRole("link", { name: /^Artifact sharing/ }).getAttribute("href")).toBe("/artifacts");
     expect(calls).toContain("GET /api/artifacts/requests?status=pending");
-    expect(calls.some((c) => c.includes("/api/cloud/") || c.includes("/api/teams/"))).toBe(false);
+    // The sidebar counts the other queues, so only a decision must stay on its own paths.
+    expect(calls.some((c) => c.startsWith("PUT ") && (c.includes("/api/cloud/") || c.includes("/api/teams/")))).toBe(false);
   });
 
   it("grants and declines on the artifacts paths", async () => {

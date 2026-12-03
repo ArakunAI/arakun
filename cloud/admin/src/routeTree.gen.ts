@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as BetaRouteImport } from './routes/beta'
+import { Route as CloudRouteImport } from './routes/cloud'
 import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as NoticesRouteImport } from './routes/notices'
 import { Route as TeamsRouteImport } from './routes/teams'
@@ -37,6 +38,11 @@ const ArtifactsRoute = ArtifactsRouteImport.update({
 const BetaRoute = BetaRouteImport.update({
   id: '/beta',
   path: '/beta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CloudRoute = CloudRouteImport.update({
+  id: '/cloud',
+  path: '/cloud',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MachinesRoute = MachinesRouteImport.update({
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/activity': typeof ActivityRoute
   '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
+  '/cloud': typeof CloudRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
   '/teams': typeof TeamsRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/activity': typeof ActivityRoute
   '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
+  '/cloud': typeof CloudRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
   '/teams': typeof TeamsRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/activity': typeof ActivityRoute
   '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
+  '/cloud': typeof CloudRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
   '/teams': typeof TeamsRoute
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/artifacts'
     | '/beta'
+    | '/cloud'
     | '/machines'
     | '/notices'
     | '/teams'
@@ -117,6 +127,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/artifacts'
     | '/beta'
+    | '/cloud'
     | '/machines'
     | '/notices'
     | '/teams'
@@ -128,6 +139,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/artifacts'
     | '/beta'
+    | '/cloud'
     | '/machines'
     | '/notices'
     | '/teams'
@@ -140,6 +152,7 @@ export interface RootRouteChildren {
   ActivityRoute: typeof ActivityRoute
   ArtifactsRoute: typeof ArtifactsRoute
   BetaRoute: typeof BetaRoute
+  CloudRoute: typeof CloudRoute
   MachinesRoute: typeof MachinesRoute
   NoticesRoute: typeof NoticesRoute
   TeamsRoute: typeof TeamsRoute
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/beta'
       fullPath: '/beta'
       preLoaderRoute: typeof BetaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cloud': {
+      id: '/cloud'
+      path: '/cloud'
+      fullPath: '/cloud'
+      preLoaderRoute: typeof CloudRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/machines': {
@@ -220,6 +240,7 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityRoute: ActivityRoute,
   ArtifactsRoute: ArtifactsRoute,
   BetaRoute: BetaRoute,
+  CloudRoute: CloudRoute,
   MachinesRoute: MachinesRoute,
   NoticesRoute: NoticesRoute,
   TeamsRoute: TeamsRoute,

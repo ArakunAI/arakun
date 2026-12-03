@@ -2,7 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Link, Outlet, createRootRouteWithContext, useRouter, type ErrorComponentProps, type LinkProps } from "@tanstack/react-router";
 import { Toasts } from "../components/Toasts";
-import { meQuery } from "../queries";
+import { countText, meQuery, usePending, type Pending } from "../queries";
 import type { Me } from "../types";
 
 export interface RouterContext {
@@ -12,19 +12,22 @@ export interface RouterContext {
 export interface NavItem {
   to: LinkProps["to"];
   label: string;
+  /// The list whose pending rows the item counts.
+  pending?: keyof Pending;
 }
 
 /// The screens in the sidebar, by what an operator comes to do. Each task
 /// that adds a screen adds it here, so the list never links to a route that
 /// does not exist.
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: "Start", items: [{ to: "/", label: "Overview" }] },
   {
     title: "Requests",
     items: [
-      { to: "/", label: "Cloud access" },
-      { to: "/teams", label: "Teams access" },
-      { to: "/artifacts", label: "Artifact sharing" },
-      { to: "/beta", label: "Phone betas" },
+      { to: "/cloud", label: "Cloud access", pending: "cloud" },
+      { to: "/teams", label: "Teams access", pending: "teams" },
+      { to: "/artifacts", label: "Artifact sharing", pending: "artifacts" },
+      { to: "/beta", label: "Phone betas", pending: "beta" },
     ],
   },
   {
@@ -53,6 +56,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function Shell() {
   const me = Route.useRouteContext({ select: (c) => c.me });
+  const pending = usePending();
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -71,6 +75,7 @@ function Shell() {
               {group.items.map((item) => (
                 <Link key={String(item.to)} to={item.to} className="nav-item" activeOptions={{ exact: item.to === "/", includeSearch: false }}>
                   {item.label}
+                  <Count n={item.pending ? pending[item.pending] : null} />
                 </Link>
               ))}
             </div>
@@ -94,6 +99,17 @@ function Shell() {
   );
 }
 
+/// How many rows wait behind a link. Nothing for zero: an empty queue needs
+/// no attention.
+function Count({ n }: { n: number | null }) {
+  if (!n) return null;
+  return (
+    <span className="count" aria-label={`${countText(n)} pending`}>
+      {countText(n)}
+    </span>
+  );
+}
+
 function Failed({ error }: ErrorComponentProps) {
   const router = useRouter();
   return (
@@ -114,7 +130,7 @@ function NotFound() {
     <>
       <h1>No page here</h1>
       <p>
-        <Link to="/">Go to Cloud access</Link>
+        <Link to="/">Go to the Overview</Link>
       </p>
     </>
   );
