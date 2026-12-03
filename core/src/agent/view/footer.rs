@@ -30,7 +30,7 @@ impl ThreadView {
                 let rest: Vec<&str> = lines.collect();
                 // A server's session runs there: retrying it, or its log, would
                 // be this computer's. The server says when to sign in there.
-                let here = t.can_retry();
+                let here = !t.is_remote();
                 let log = here.then(|| launch::log_path(t.kind()));
                 let needs_login = t.needs_login() || t.remote_sign_in().is_some();
                 div()

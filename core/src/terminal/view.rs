@@ -212,7 +212,6 @@ impl TerminalView {
         }
     }
 
-    /// What the person types.
     fn write(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         self.input_happened(cx);
         let terminal = self.terminal.read(cx);

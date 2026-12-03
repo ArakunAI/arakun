@@ -1080,16 +1080,14 @@ fn basename(path: &Path) -> Option<SharedString> {
 
 /// Writes how a shell ended under what it printed. -1 is a server's shell
 /// that ended without a status.
-fn show_ended<T: alacritty_terminal::event::EventListener>(term: &mut Term<T>, code: i32) {
+fn show_ended<T: EventListener>(term: &mut Term<T>, code: i32) {
     let line = if code == -1 {
         crate::t!("terminal-ended-no-status")
     } else {
         crate::t!("terminal-ended", code = code)
     };
-    // Dim, on a line of its own.
     let text = format!("\r\n\x1b[2m{line}\x1b[0m\r\n");
-    let mut parser: alacritty_terminal::vte::ansi::Processor =
-        alacritty_terminal::vte::ansi::Processor::new();
+    let mut parser: Processor = Processor::new();
     parser.advance(term, text.as_bytes());
 }
 

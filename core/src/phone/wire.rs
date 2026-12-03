@@ -1318,7 +1318,23 @@ pub fn session_saved(
     msg["queue"] = json!(queue);
     msg["queue_paused"] = json!(!queue.is_empty());
     msg["sending_now"] = json!(0);
+    // Its agent is gone, but its transcript kept why it failed.
+    msg["error"] = json!(
+        (head.status == Status::Error)
+            .then(|| last_error(all))
+            .flatten()
+    );
     msg.to_string()
+}
+
+/// The last error notice among `all`, which says why a session failed.
+fn last_error(all: &[Arc<Entry>]) -> Option<String> {
+    all.iter().rev().find_map(|e| match &**e {
+        Entry::Notice {
+            text, error: true, ..
+        } => Some(text.trim().to_string()),
+        _ => None,
+    })
 }
 
 /// What a waiting session asks, for its line in the inbox.
@@ -1801,6 +1817,31 @@ mod tests {
             cwd: cwd.to_path_buf(),
             key: Some("k".into()),
         }
+    }
+
+    #[test]
+    fn a_saved_failed_session_sends_why_it_failed() {
+        let failed = Arc::new(Entry::Notice {
+            text: "No token.".into(),
+            error: true,
+            mark: None,
+            places: Vec::new(),
+        });
+        let head = |status| SessionHead {
+            id: "s1",
+            title: "",
+            agent: "Claude",
+            status,
+            place: "/p",
+        };
+        let all = [failed];
+        let msg = session_saved(&head(Status::Error), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], "No token.");
+        // One that did not fail sends no reason.
+        let msg = session_saved(&head(Status::Idle), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], Value::Null);
     }
 
     #[test]

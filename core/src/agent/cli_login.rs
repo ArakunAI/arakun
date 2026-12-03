@@ -31,12 +31,19 @@ pub fn says_not_signed_in(said: &str) -> bool {
         // l10n: an agent's English error this matches
         "invalid api key",
         "unauthorized",
-        "401",
-        "403",
         "forbidden",
     ]
     .iter()
     .any(|w| said.contains(w))
+        || said_status(&said)
+}
+
+/// An HTTP 401 or 403 standing on its own. A colon keeps `cli.js:403:12` one
+/// word, so a line in a stack trace, like a port or an id, is not a status.
+fn said_status(said: &str) -> bool {
+    said.split(|c: char| c.is_whitespace() || "()[]{},;\"'".contains(c))
+        .map(|word| word.trim_end_matches([':', '.']))
+        .any(|word| word == "401" || word == "403")
 }
 
 /// The one line under the Usage tab's plan limits.
@@ -77,6 +84,27 @@ pub fn notice(agent: AgentKind) -> gpui::SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_status_code_counts_only_standing_on_its_own() {
+        for said in [
+            "HTTP 401",
+            "request failed (403)",
+            "status: 401",
+            "Error 403: org policy",
+        ] {
+            assert!(says_not_signed_in(said), "{said}");
+        }
+        // A line, port or id that happens to hold the digits.
+        for said in [
+            "at cli.js:4013:22",
+            "at file.js:403:12",
+            "listening on port 14030",
+            "pid 40311 exited",
+        ] {
+            assert!(!says_not_signed_in(said), "{said}");
+        }
+    }
 
     #[test]
     fn errors_that_mean_the_agent_is_not_signed_in_are_told_apart() {

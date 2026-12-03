@@ -2420,7 +2420,6 @@ impl Thread {
         }
     }
 
-    /// The message for an adapter that failed to start.
     fn initialize_message(&mut self, e: &RpcError) -> String {
         let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string()).to_string();
         if e.code == RpcError::AUTH_REQUIRED || super::cli_login::says_not_signed_in(&e.message) {
@@ -2429,8 +2428,6 @@ impl Thread {
         msg
     }
 
-    /// The message for an adapter that exited: its status and the last lines
-    /// it printed.
     fn exit_message(&mut self, status: &dyn std::fmt::Display, stderr_tail: &str) -> String {
         let tail: Vec<&str> = stderr_tail.lines().rev().take(6).collect();
         let tail: Vec<&str> = tail.into_iter().rev().collect();
@@ -2439,10 +2436,7 @@ impl Thread {
             msg.push('\n');
             msg.push_str(&tail.join("\n"));
         }
-        if tail
-            .iter()
-            .any(|line| super::cli_login::says_not_signed_in(line))
-        {
+        if super::cli_login::says_not_signed_in(&tail.join("\n")) {
             return self.not_signed_in(&msg);
         }
         msg

@@ -951,17 +951,22 @@ fn thread_status(status: Status, error: Option<&str>) -> ThreadStatus {
 }
 
 /// Why a followed session failed, from its `session` or `state` message:
-/// the server's own words, or where it failed, from a server too old to say
-/// why. `None` while it has not failed.
+/// the server's own words when it has them. A server too old to send any is
+/// named, so the person knows where to update. `None` while it has not failed.
 fn failure_of(msg: &Value, machine: &str) -> Option<String> {
     if status_from(msg["status"].as_str().unwrap_or("")) != Status::Error {
         return None;
     }
-    let said = msg["error"].as_str().filter(|why| !why.trim().is_empty());
-    Some(said.map_or_else(
-        || t!("servers-session-failed-unsaid", machine = machine).to_string(),
-        str::to_string,
-    ))
+    if let Some(why) = msg["error"].as_str().filter(|why| !why.trim().is_empty()) {
+        return Some(why.to_string());
+    }
+    // A server that sends reasons, with none for this one, is not too old.
+    let too_old = msg.get("error").is_none();
+    Some(if too_old {
+        t!("servers-session-failed-unsaid", machine = machine).to_string()
+    } else {
+        t!("servers-session-failed").to_string()
+    })
 }
 
 /// The thread of a session that is on screen, if it is.
@@ -3863,12 +3868,16 @@ impl Shell {
             "session" | "state" => {
                 let Some(f) = following else { return };
                 f.status = status_from(msg["status"].as_str().unwrap_or(""));
-                let machine = link
-                    .saved
-                    .iter()
-                    .find(|s| s.id == id)
-                    .map_or_else(|| t!("servers-the-server").to_string(), Self::server_name);
-                f.error = failure_of(msg, &machine);
+                // The server's name is wanted only for a failure it gave no reason for.
+                f.error = (f.status == Status::Error)
+                    .then(|| {
+                        let machine = link.saved.iter().find(|s| s.id == id).map_or_else(
+                            || t!("servers-the-server").to_string(),
+                            Self::server_name,
+                        );
+                        failure_of(msg, &machine)
+                    })
+                    .flatten();
                 if let Some(title) = msg["title"].as_str().filter(|t| !t.is_empty()) {
                     f.title = title.to_string();
                 }
@@ -4301,6 +4310,15 @@ mod tests {
             ThreadStatus::Idle
         );
         assert_eq!(thread_status(Status::Working, None), ThreadStatus::Working);
+    }
+
+    #[test]
+    fn a_server_that_sends_reasons_is_not_told_to_update() {
+        // The key is there, with no reason in it: this server is current.
+        let unsaid = json!({ "type": "session", "status": "error", "error": null });
+        let why = failure_of(&unsaid, "cloud-1").unwrap();
+        assert!(!why.contains("cloud-1"), "{why}");
+        assert!(!why.is_empty());
     }
 
     #[test]

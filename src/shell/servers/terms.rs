@@ -121,17 +121,6 @@ impl Shell {
             );
             return None;
         }
-        // Gone since it was checked: a tab now would wait for nothing.
-        if !self.servers.as_ref()?.conns.contains_key(&remote.server) {
-            self.notify(
-                crate::island::AlertKind::Warning,
-                &t!("servers-term-failed"),
-                &t!("servers-term-lost"),
-                None,
-                cx,
-            );
-            return None;
-        }
         let link = self.servers.as_mut()?;
         let term = servers::new_id();
         let sink: RemoteSink = {
