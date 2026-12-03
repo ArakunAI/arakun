@@ -118,6 +118,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     permissions:
+      actions: write # start cloud-watch.yml's machine check after the deploy
       contents: read
     defaults:
       run:
@@ -365,3 +366,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
+
+      # A real cloud machine on what was just deployed: cloud-watch.yml runs the
+      # machine check and tells the staff channel if it fails. It runs on its
+      # own, so a failed check fails that run, not this deploy, and nothing is
+      # rolled back. main's copy of the check runs, whatever this deploy's ref.
+      - name: Start the machine check
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run cloud-watch.yml --ref main -f job=check

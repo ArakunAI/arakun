@@ -1401,6 +1401,25 @@ check's session must be made again within 180 days.
   grants it the `cloud` flag and the `internal` plan in the admin panel. The script
   never writes to production's database.
 
+### Watching production
+
+`.github/workflows/cloud-watch.yml` watches the hosted Worker from outside and tells
+the staff channel in Discord when a check fails and when it works again: `GET /healthz`
+every 15 minutes, and the machine check above once a day and after each production
+deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back.
+
+It needs the GitHub environment `cloud-watch`, made once by a person: deployment
+branches `main` only, no reviewer (the `production` one waits for a reviewer, and
+these runs must not), and two secrets:
+
+- `STAFF_WEBHOOK`: the staff channel's Discord webhook, the same as the Worker's.
+- `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
+  within 180 days.
+
+```sh
+gh workflow run cloud-watch.yml -f job=health   # or job=check
+```
+
 ## Phone app betas
 
 The iOS app is tested through TestFlight and the Android app through a Play testing

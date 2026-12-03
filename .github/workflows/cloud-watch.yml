@@ -1,0 +1,141 @@
+name: Cloud watch
+
+# Watches the hosted cloud Worker from outside, and tells the staff channel in
+# Discord when something fails and when it works again
+# (.github/scripts/cloud-watch-post.sh). The Worker's own alerts (cloud/src/alerts.ts)
+# cannot say that the Worker is down.
+#
+# - Health, every 15 minutes: GET /healthz, which reads the database and KV.
+#   Three tries a minute apart, so one slow answer is not an alert.
+# - Machine check, once a day, by hand, and after each production deploy
+#   (cloud-deploy.yml starts it): cloud/scripts/machine-check.mjs makes, wakes,
+#   sleeps, wakes and removes a real cloud machine. Every failure is posted,
+#   with the step that failed.
+#
+# GitHub may start a scheduled run several minutes late; that is accepted.
+# Nothing here rolls back or stops anything.
+#
+# The `cloud-watch` environment holds STAFF_WEBHOOK (the staff channel's Discord
+# webhook, as on the Worker) and ARAKUN_CHECK_SESSION (the session of the check's
+# account; see "Checking a cloud machine" in cloud/README.md). Not `production`:
+# that one waits for a reviewer, and these runs must not. Its deployment branch
+# rule allows main only.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to run
+        type: choice
+        options: [check, health]
+        default: check
+
+permissions: {}
+
+env:
+  BASE: https://app.arakun.dev
+
+jobs:
+  health:
+    name: Health
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '*/15 * * * *')
+      || (github.event_name == 'workflow_dispatch' && inputs.job == 'health')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloud-watch
+    permissions:
+      actions: read # the last run's result, for cloud-watch-post.sh
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Ask /healthz
+        id: health
+        run: |
+          for try in 1 2 3; do
+            status=$(curl -sS --max-time 20 -o body.json -w '%{http_code}' "$BASE/healthz" 2>/dev/null) || status=000
+            if [ "$status" = 200 ]; then
+              echo "try $try: 200 $(cat body.json)"
+              exit 0
+            fi
+            echo "try $try: $status"
+            [ "$try" = 3 ] || sleep 60
+          done
+          # Only the names the Worker gives (database, config), never its whole answer.
+          failed=$(python3 -I -c 'import json, sys; print(", ".join(str(f) for f in json.load(open(sys.argv[1])).get("failed", [])))' body.json 2>/dev/null || true)
+          echo "detail=it answered $status${failed:+, $failed did not answer}" >> "$GITHUB_OUTPUT"
+          exit 1
+
+      - name: Tell the staff channel
+        if: always() && steps.health.outcome != 'skipped'
+        env:
+          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.health.outcome }}
+          DETAIL: ${{ steps.health.outputs.detail }}
+        run: .github/scripts/cloud-watch-post.sh Health "$OUTCOME" "the cloud Worker's health check" "$DETAIL"
+
+  check:
+    name: Machine check
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *')
+      || (github.event_name == 'workflow_dispatch' && inputs.job == 'check')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cloud-watch
+    # One at a time: a second check fails at its first step while the first one's
+    # machine is awake. A deploy and the daily run may come close together.
+    concurrency:
+      group: cloud-machine-check
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read # the last run's result, for cloud-watch-post.sh
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The script imports .ts files, which Node runs from 24 on. It needs no
+      # packages.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Check a cloud machine
+        id: check
+        working-directory: cloud
+        env:
+          ARAKUN_CHECK_BASE: ${{ env.BASE }}
+          ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
+        run: |
+          set -o pipefail
+          status=0
+          node scripts/machine-check.mjs 2>&1 | tee check.log || status=$?
+          # On a failure the last line names the step: "the check failed at: <step>".
+          step=$(tail -n 1 check.log | sed -n 's/^the check failed at: //p')
+          echo "detail=${step:+at: $step}" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Tell the staff channel
+        if: always() && steps.check.outcome != 'skipped'
+        env:
+          STAFF_WEBHOOK: ${{ secrets.STAFF_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.check.outcome }}
+          DETAIL: ${{ steps.check.outputs.detail }}
+        run: .github/scripts/cloud-watch-post.sh "Machine check" "$OUTCOME" "the cloud machine check" "$DETAIL" --every-failure
