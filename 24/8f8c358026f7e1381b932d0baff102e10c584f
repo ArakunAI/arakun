@@ -1,0 +1,32 @@
+cloud/admin/src/routes/widgets.test.tsx
+  s_500b3400e1594e::t_790813c63eb9f6 33
+cloud/admin/src/routes/index.test.tsx
+  s_500b3400e1594e::t_790813c63eb9f6 30
+cloud/src/widgets.ts
+  s_500b3400e1594e::t_790813c63eb9f6 269-271
+cloud/admin/src/queries.ts
+  s_500b3400e1594e::t_790813c63eb9f6 161-162
+cloud/test/widgets.test.ts
+  s_500b3400e1594e::t_868834c14883b7 120
+  s_500b3400e1594e::t_790813c63eb9f6 105,107
+cloud/admin/src/routes/widgets.tsx
+  s_500b3400e1594e::t_790813c63eb9f6 30
+cloud/admin/src/types.ts
+  s_500b3400e1594e::t_790813c63eb9f6 301,303-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "248f8c358026f7e1381b932d0baff102e10c584f",
+  "prompts": {},
+  "sessions": {
+    "s_500b3400e1594e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93ec45b4-c0af-46aa-8d32-ea01689e6efe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
