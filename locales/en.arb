@@ -23964,6 +23964,10 @@
   "@teams-hub-channel-rename-failed": {
     "description": "Team tab › error line: after giving a channel a new name. {error} is the reason, often from the Teams server, in English."
   },
+  "teams-hub-channel-rename-wait": "Could not rename the channel yet: its name is being sealed with the team's new key. Try again in a moment.",
+  "@teams-hub-channel-rename-wait": {
+    "description": "Team tab › error line: an admin renamed a channel while this device was sealing the channel names again with a new team key. The rename field stays open with the typed name."
+  },
   "teams-hub-seal-names-failed": "Could not seal the channel names with the team's new key: {error}",
   "@teams-hub-seal-names-failed": {
     "description": "Team tab › team page: a problem line on the team, channel names could not be encrypted again with the new key. {error} is the reason, often from the Teams server, in English."

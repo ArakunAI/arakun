@@ -2846,6 +2846,28 @@ impl Hub {
         );
     }
 
+    /// A channel of a team, as this device read it.
+    pub fn channel(&self, team_id: &str, channel_id: &str) -> Option<&ChannelInfo> {
+        self.team
+            .get(team_id)?
+            .channels
+            .iter()
+            .find(|c| c.id == channel_id)
+    }
+
+    /// Why a channel of this team cannot be renamed now, or None when it can:
+    /// no key to seal with, or the names are being sealed with a new key,
+    /// whose old name would land over the new one.
+    pub fn rename_blocked(&self, team_id: &str) -> Option<String> {
+        self.seal_blocked(team_id).or_else(|| {
+            let resealing = format!("names:{team_id}:");
+            self.busy
+                .iter()
+                .any(|b| b.starts_with(&resealing))
+                .then(|| t!("teams-hub-channel-rename-wait").to_string())
+        })
+    }
+
     /// Gives a channel a new name, sealed with the team's newest key.
     pub fn rename_channel(
         &mut self,
@@ -2854,9 +2876,12 @@ impl Hub {
         name: String,
         cx: &mut Context<Self>,
     ) {
-        let Some((epoch, key)) = self.sending_key(team_id) else {
-            self.error = Some(self.no_sending_key(team_id));
+        if let Some(why) = self.rename_blocked(team_id) {
+            self.error = Some(why);
             cx.notify();
+            return;
+        }
+        let Some((epoch, key)) = self.sending_key(team_id) else {
             return;
         };
         let busy = rename_busy(team_id, channel_id);
@@ -2902,7 +2927,10 @@ impl Hub {
         let Some((epoch, key)) = self.sending_key(team_id) else {
             return;
         };
-        let stale = stale_names(&t.detail, &t.channels, epoch);
+        let mut stale = stale_names(&t.detail, &t.channels, epoch);
+        // A rename on its way seals with this key already; the old name
+        // sent after it would undo it.
+        stale.retain(|(c, _)| !self.busy.contains(&rename_busy(team_id, c)));
         if stale.is_empty() {
             return;
         }
@@ -4907,13 +4935,13 @@ fn grant_parts(keys: &[(u64, TeamKey)], devices: usize) -> Vec<Vec<(u64, TeamKey
     keys.rchunks(per).map(<[_]>::to_vec).collect()
 }
 
-/// The channels whose name is sealed with an epoch older than `epoch`, with
-/// the name this device read. One it could not open is left out.
 /// The busy mark of a channel's rename on its way.
 pub fn rename_busy(team_id: &str, channel_id: &str) -> String {
     format!("rename:{team_id}:{channel_id}")
 }
 
+/// The channels whose name is sealed with an epoch older than `epoch`, with
+/// the name this device read. One it could not open is left out.
 fn stale_names(detail: &TeamDetail, read: &[ChannelInfo], epoch: u64) -> Vec<(String, String)> {
     detail
         .channels
