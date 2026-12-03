@@ -2,9 +2,10 @@
 // Arakun runs, which keeps working with the computer off. They run on CPU we
 // pay for, so an account asks for access first (GET and POST /cloud/access)
 // and the operator grants the `cloud` flag by hand. With it, the account makes
-// one (/cloud/machines) and spends a monthly allowance of awake hours
-// (GET /cloud/usage). Once it runs, the environment is in the Computers list
-// like any server, and opening it there wakes it.
+// as many as its plan gives, 3 on the free plan (/cloud/machines), and they
+// share one monthly allowance of awake hours (GET /cloud/usage). Each has a
+// name of its own, by which the list tells them apart. Once one runs, it is in
+// the Computers list like any server, and opening it there wakes it.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -51,8 +52,21 @@ export interface Usage {
   allowance_ms: number;
   left_ms: number;
   task_cap_ms: number;
+  /** How many environments the plan gives. Left out by a service from before the count, which allowed one. */
+  max_machines?: number;
   stopped: Exclude<Limit, "task_cap"> | null;
   message: string | null;
+}
+
+/** Whether the account may make another environment: fewer than its plan gives. */
+export function canMake(machines: readonly CloudMachine[], u: Usage | null): boolean {
+  return machines.length < (u?.max_machines ?? 1);
+}
+
+/** Under "New cloud environment": what one is, then how many of the plan's count there are. */
+export function makeLine(made: number, max: number): string {
+  if (made === 0) return "Runs Arakun in the cloud, so sessions keep working with your computer off.";
+  return `${made} of ${max} made. They share this month's hours.`;
 }
 
 /** The run limits the owner may choose, in minutes; null is no limit. cloud/src/cloud_meter.ts has the same. */
@@ -203,7 +217,7 @@ export function useAskAccess() {
   });
 }
 
-/** Makes the account's environment and starts it; one each for now. */
+/** Makes another environment and starts it; the service names it and refuses one past the plan's count. */
 export function useMakeMachine() {
   const qc = useQueryClient();
   return useMutation({
