@@ -65,6 +65,13 @@ declare namespace Cloudflare {
     GITHUB_APP_ID?: string;
     GITHUB_APP_SLUG?: string;
     GITHUB_APP_PRIVATE_KEY?: string;
+    /// What a cloud machine updates its own disk to at each start: the
+    /// release of `arakun-server` (`v1.2.3`) and the npm packages of the
+    /// agents' ACP adapters that release pins. The deploy sets them
+    /// (scripts/deploy.mjs); unset = the machine keeps what its disk has.
+    CLOUD_SERVER_VERSION?: string;
+    CLOUD_CLAUDE_ACP?: string;
+    CLOUD_CODEX_ACP?: string;
     /// One object per channel: its messages and live sockets.
     CHANNEL: DurableObjectNamespace<import("./channel").Channel>;
     /// One object per team (`team:<id>`) and per user (`user:<id>`): live

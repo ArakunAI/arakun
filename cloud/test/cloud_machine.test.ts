@@ -17,6 +17,8 @@ import {
   SIGNIN_VAR,
   SERVER_DIR,
   STUCK_MS,
+  UPDATE_SECONDS,
+  UPDATE_STATUS,
   asleepText,
   judge,
   newMachineKey,
@@ -83,6 +85,8 @@ class FakeBox implements Box {
   failNextStart = false;
   /// What removing the model credentials exits with.
   modelRemoval = 0;
+  /// What machine/update left in its status file; null when there is none.
+  update: string | null = null;
   /// The hosts handed to a handler, with how many starts came before each.
   intercepts: { host: string; binding: Fetcher; startsBefore: number }[] = [];
 
@@ -118,9 +122,14 @@ class FakeBox implements Box {
     const line = cmd.join(" ");
     const isStatus = line === "/usr/local/bin/arakun-server status";
     const isJson = line === "/usr/local/bin/arakun-server status --json";
-    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : "";
+    const isUpdate = line === `cat ${UPDATE_STATUS}`;
+    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : isUpdate ? (this.update ?? "") : "";
     const exitCode =
-      (isStatus && this.status === null) || (isJson && this.statusJson === null) ? 1 : line === `${MODEL_ENV} forget` ? this.modelRemoval : 0;
+      (isStatus && this.status === null) || (isJson && this.statusJson === null) || (isUpdate && this.update === null)
+        ? 1
+        : line === `${MODEL_ENV} forget`
+          ? this.modelRemoval
+          : 0;
     return {
       stdin: null,
       stdout: null,
@@ -300,6 +309,19 @@ describe("the operator's cloud machine routes", () => {
     expect(log).toEqual({ action: "cloud.machine.sleep", account_id: me.account_id, detail: JSON.stringify({ label: made.label }) });
     expect((await call("POST", "/admin/cloud/machines/aaaaaaaaaaaaaaaa/sleep", ADMIN)).status).toBe(404);
   });
+
+  it("show the server each machine runs, once it has said", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const list = await (await call("GET", "/admin/cloud/machines", ADMIN)).json<Record<string, unknown>[]>();
+    expect(list.find((r) => r["label"] === made.label)).toMatchObject({ server_version: null, update_error: null });
+    const ns = env.CLOUD_MACHINE!;
+    await runInDurableObject(ns.get(ns.idFromName(made.label)), async (_i, state) => {
+      await state.storage.put("server", { version: "v0.41.2", error: "could not download v0.41.3", at: 1 });
+    });
+    const after = await (await call("GET", "/admin/cloud/machines", ADMIN)).json<Record<string, unknown>[]>();
+    expect(after.find((r) => r["label"] === made.label)).toMatchObject({ server_version: "v0.41.2", update_error: "could not download v0.41.3" });
+  });
 });
 
 describe("a machine's key", () => {
@@ -355,6 +377,32 @@ describe("the environment a machine starts with", () => {
     expect(await cloudSessions(m.label)).toBe(1);
     const pc = await openPc(m.label, first["ARAKUN_CLOUD_SESSION"]!, "name=Cloud&kind=server");
     expect(await pc.inbox.control()).toEqual({ type: "bye", reason: "signed_out" });
+  });
+
+  it("names the server and the agents' adapters the machine updates its disk to", async () => {
+    const me = await owner();
+    const named = {
+      ...env,
+      CLOUD_SERVER_VERSION: "v0.41.2",
+      CLOUD_CLAUDE_ACP: "@agentclientprotocol/claude-agent-acp@0.102.0",
+      CLOUD_CODEX_ACP: "@agentclientprotocol/codex-acp@2.6.0",
+    };
+    const vars = (await startEnv(named, await machineOf(me), false))!;
+    expect(vars).toMatchObject({
+      ARAKUN_CLOUD_SERVER_VERSION: "v0.41.2",
+      ARAKUN_CLOUD_CLAUDE_ACP: "@agentclientprotocol/claude-agent-acp@0.102.0",
+      ARAKUN_CLOUD_CODEX_ACP: "@agentclientprotocol/codex-acp@2.6.0",
+      ARAKUN_CLOUD_UPDATE_SECONDS: String(UPDATE_SECONDS),
+    });
+  });
+
+  it("names no version it does not have, or one that is not a version", async () => {
+    const me = await owner();
+    const odd = { ...env, CLOUD_SERVER_VERSION: "v1.2.3; rm -rf /", CLOUD_CLAUDE_ACP: "claude-agent-acp@latest" };
+    const vars = (await startEnv(odd, await machineOf(me), false))!;
+    expect(vars["ARAKUN_CLOUD_SERVER_VERSION"]).toBeUndefined();
+    expect(vars["ARAKUN_CLOUD_CLAUDE_ACP"]).toBeUndefined();
+    expect(vars["ARAKUN_CLOUD_CODEX_ACP"]).toBeUndefined();
   });
 
   it("is refused without the flag, or for a blocked account", async () => {
@@ -743,6 +791,72 @@ async function noticesOf(accountId: number): Promise<string[]> {
   const rows = await env.DB.prepare("SELECT text FROM notices WHERE account_id = ?").bind(accountId).all<{ text: string }>();
   return rows.results.map((r) => r.text);
 }
+
+describe("the server a machine runs", () => {
+  const updated = (fields: Record<string, unknown>) =>
+    JSON.stringify({ server: "v0.41.2", claude_acp: "@agentclientprotocol/claude-agent-acp@0.102.0", codex_acp: "@agentclientprotocol/codex-acp@2.6.0", error: null, ...fields });
+
+  it("is unknown until the machine says", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      expect(await life.state()).toMatchObject({ server_version: null, update_error: null });
+    });
+  });
+
+  it("is what the update at start left, read before the snapshot and kept while it sleeps", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({});
+      await life.sleep("idle");
+      expect(await life.state()).toMatchObject({ running: false, server_version: "v0.41.2", update_error: null });
+      // Read as root, from the file the update writes.
+      expect(box.execs.find((e) => e.cmd[0] === "cat")!.options?.user).toBeUndefined();
+    });
+  });
+
+  it("says why the update failed, at the next check", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({ server: "v0.41.1", error: "could not download arakun-server v0.41.2; started v0.41.1" });
+      await life.check();
+      expect(await life.state()).toMatchObject({ running: true, server_version: "v0.41.1", update_error: "could not download arakun-server v0.41.2; started v0.41.1" });
+    });
+  });
+
+  it("keeps what it knew when the file is missing or does not read as one", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({});
+      await life.check();
+      for (const bad of [null, "not json", updated({ server: "v1.2.3\nsomething" }), updated({ error: 7 })]) {
+        box.update = bad;
+        await life.check();
+        expect(await life.state(), String(bad)).toMatchObject({ server_version: "v0.41.2", update_error: null });
+      }
+    });
+  });
+
+  it("cuts a long error and keeps only what can be printed", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({ error: "bad\u001b[31m " + "x".repeat(1000) });
+      await life.check();
+      const error = (await life.state())!.update_error!;
+      expect(error.startsWith("bad[31m x")).toBe(true);
+      expect(error.length).toBe(300);
+    });
+  });
+});
 
 describe("a machine's clock", () => {
   it("runs while it is awake, into the month and the task, and stops after the snapshot", async () => {
