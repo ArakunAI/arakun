@@ -35,7 +35,11 @@ copy of it, rename it back, and start a version that can read it.
   list takes the place of the project's worktrees below. Above it, **Needs you** lists
   the sessions of every project that wait on you, failed or whose checks failed, the
   worst first, each with its project's icon and how long it has waited or why it
-  failed. Its title shows the count, and it is gone when nothing needs you. A session
+  failed. Below them it lists the pull requests whose review is asked of you (three,
+  then one row that counts the rest and opens the GitHub tab) and the projects whose
+  default branch failed its checks. A review request opens the session already on its
+  branch, or starts one that reviews it; a failed branch opens its run. Its title
+  shows the count, and it is gone when nothing needs you. A session
   in it leaves its project's list until it works again or passes. A project's sessions
   whose pull request was merged or closed fold into one quiet line after the others, a check and "2 done";
   click it, or press `Enter` on it, to open them in place or fold them again. Each
@@ -122,6 +126,13 @@ copy of it, rename it back, and start a version that can read it.
   agent.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
+- **Your work on the start screen.** Under the composer, the start screen lists the
+  issues assigned to you, in Linear and in the project's GitHub repository, the most
+  recently changed first, and your open pull requests there that no environment of
+  the project is on, five of each before Show all. Picking an issue starts a session
+  on its own branch (Linear's name for it, or `issue/<number>`), linked to the issue
+  in the Session tab. GitHub reads review requests and assigned issues in the
+  background whenever `gh` is installed and signed in.
 - **The session's task in the Session tab.** The Workspace panel's Session tab holds
   what the session on screen works on. A line at the top says what comes next and
   does it on a click: Open a pull request, Fix conflicts, Fix with agent for failed

@@ -53,6 +53,9 @@ impl Shell {
                 .when(self.setup_tips, |d| {
                     d.child(self.render_setup_tips(cx).opacity(alpha))
                 })
+                .when_some(self.render_home_work(cx), |d, work| {
+                    d.child(div().flex_none().opacity(alpha).child(work))
+                })
                 .child(div().flex_1().max_h(crate::ui::sp(96.))),
         )
     }

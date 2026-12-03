@@ -124,7 +124,7 @@ impl Shell {
 
     /// Reads each project's repository in the background into `repo_slugs`,
     /// then shows its pull requests in the open palette.
-    fn read_repo_slugs(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn read_repo_slugs(&mut self, cx: &mut Context<Self>) {
         let mut dirs: Vec<PathBuf> = self.projects.iter().map(|p| p.path.clone()).collect();
         if self.has_projects() {
             dirs.push(self.env().path.clone());
