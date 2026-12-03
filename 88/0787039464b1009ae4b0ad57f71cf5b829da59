@@ -1,0 +1,26 @@
+cloud/test/cloud_watch.test.ts
+  s_b010aac8e7034c::t_3eca3a74bdc938 190-222
+cloud/src/access_requests.ts
+  s_b010aac8e7034c::t_484cee541c86ed 343,346
+  s_b010aac8e7034c::t_9965be42d535c0 329-331
+cloud/src/cloud_watch.ts
+  s_b010aac8e7034c::t_f814f3e64a69d8 41-42,44,46-48
+  s_b010aac8e7034c::t_50168e8e710545 97-99,105,107-110,117-120,126-130
+  s_b010aac8e7034c::t_bbe961227d7681 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "880787039464b1009ae4b0ad57f71cf5b829da59",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
