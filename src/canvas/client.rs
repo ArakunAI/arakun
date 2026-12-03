@@ -169,6 +169,9 @@ pub struct CanvasSummary {
     pub bytes: u64,
     #[serde(default)]
     pub role: String,
+    /// The canvas's edit counter: a cover drawn at one seq is still right at the same one.
+    #[serde(default)]
+    pub seq: u64,
     /// Milliseconds since the epoch.
     #[serde(default, rename = "updatedAt")]
     pub updated_at: u64,

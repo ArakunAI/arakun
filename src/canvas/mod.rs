@@ -4,6 +4,7 @@
 
 pub mod cli;
 pub mod client;
+pub mod cover;
 pub mod element;
 pub mod exact;
 pub mod lazy;
