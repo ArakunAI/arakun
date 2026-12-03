@@ -23,6 +23,8 @@ impl Shell {
             app: std::process::id(),
             terminals: Vec::new(),
             envs: Vec::new(),
+            home: crate::platform::home(),
+            broad: Vec::new(),
         };
         for env in self.projects.iter().flat_map(|p| &p.environments) {
             // What runs in a server's environment runs on the server.
@@ -395,7 +397,8 @@ impl Shell {
                             )
                             .children(folder.map(|f| {
                                 ui::text(Type::Caption, theme::text_faint(), f)
-                                    .flex_none()
+                                    .min_w_0()
+                                    .truncate()
                                     .font_family(theme::FONT_MONO)
                             })),
                     )
