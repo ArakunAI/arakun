@@ -240,12 +240,63 @@ pub enum CloudState {
     },
 }
 
-/// The Cloud section: the state, a call under way, and what went wrong last.
+/// A call to the service under way in the Cloud section.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CloudCall {
+    Ask,
+    Make,
+    /// A wake, stop or removal of the environment with this label. A wake or
+    /// a stop lasts until the account shows it done, which can be after the
+    /// call itself gave up.
+    Act {
+        label: String,
+        act: crate::cloud::CloudAct,
+    },
+    RunLimit(String),
+}
+
+/// The Cloud section: the state, the calls under way, and what went wrong
+/// last.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct CloudRow {
     pub state: CloudState,
-    pub busy: bool,
+    pub calls: Vec<CloudCall>,
     pub error: Option<String>,
+}
+
+impl CloudRow {
+    pub fn asking(&self) -> bool {
+        self.calls.contains(&CloudCall::Ask)
+    }
+
+    pub fn making(&self) -> bool {
+        self.calls.contains(&CloudCall::Make)
+    }
+
+    /// Whether a call on the environment with this label is under way: its
+    /// card takes no other until it is done.
+    pub fn busy_on(&self, label: &str) -> bool {
+        self.calls.iter().any(|c| match c {
+            CloudCall::Act { label: l, .. } | CloudCall::RunLimit(l) => l == label,
+            CloudCall::Ask | CloudCall::Make => false,
+        })
+    }
+
+    /// The wake, stop or removal under way on this environment.
+    pub fn acting_on(&self, label: &str) -> Option<crate::cloud::CloudAct> {
+        self.calls.iter().find_map(|c| match c {
+            CloudCall::Act { label: l, act } if l == label => Some(*act),
+            _ => None,
+        })
+    }
+
+    /// Whether `call` would wait on one of the same kind already under way.
+    pub fn taken(&self, call: &CloudCall) -> bool {
+        match call {
+            CloudCall::Act { label, .. } | CloudCall::RunLimit(label) => self.busy_on(label),
+            other => self.calls.contains(other),
+        }
+    }
 }
 
 /// A length of time as the service says it: whole minutes under an hour,
@@ -406,6 +457,24 @@ pub fn run_limit_line(
     match plan {
         Some(ms) => t!("computers-cloud-run-limit-note-plan", time = hours(ms)).to_string(),
         None => t!("computers-cloud-run-limit-note").to_string(),
+    }
+}
+
+/// The name of a cloud card's button for `act`: what it does, or, while
+/// that is under way on the card, that it is happening.
+pub fn cloud_act_label(
+    act: crate::cloud::CloudAct,
+    doing: Option<crate::cloud::CloudAct>,
+) -> SharedString {
+    use crate::cloud::CloudAct;
+    let now = doing == Some(act);
+    match (act, now) {
+        (CloudAct::Wake, false) => t!("computers-cloud-wake"),
+        (CloudAct::Wake, true) => t!("computers-cloud-waking"),
+        (CloudAct::Sleep, false) => t!("computers-cloud-stop"),
+        (CloudAct::Sleep, true) => t!("computers-cloud-stopping"),
+        (CloudAct::Remove, false) => t!("computers-remove"),
+        (CloudAct::Remove, true) => t!("computers-cloud-removing"),
     }
 }
 
@@ -833,7 +902,7 @@ impl ServersView {
     }
 
     fn ask_cloud(&mut self, cx: &mut Context<Self>) {
-        if self.state.cloud.busy {
+        if self.state.cloud.asking() {
             return;
         }
         let reason = self.cloud_reason.read(cx).text().trim().to_string();
@@ -1163,7 +1232,7 @@ impl ServersView {
     /// or the request for access to them.
     fn render_cloud(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let row = &self.state.cloud;
-        let busy = row.busy;
+        let (asking, making) = (row.asking(), row.making());
         let text = |t: String, color| ui::text(Type::Caption, color, t);
         let buttons = || div().flex().flex_wrap().gap(ui::sp(6.));
         let body: Vec<AnyElement> = match &row.state {
@@ -1238,13 +1307,13 @@ impl ServersView {
                             .child(
                                 ui::button(
                                     "computers-cloud-ask",
-                                    if busy {
+                                    if asking {
                                         t!("computers-cloud-asking")
                                     } else {
                                         t!("computers-cloud-ask")
                                     },
                                     ButtonKind::Outline,
-                                    !busy,
+                                    !asking,
                                 )
                                 .on_click(cx.listener(|this, _, _, cx| this.ask_cloud(cx))),
                             )
@@ -1276,13 +1345,13 @@ impl ServersView {
                                 buttons().child(
                                     ui::button(
                                         "computers-cloud-make",
-                                        if busy {
+                                        if making {
                                             t!("computers-cloud-making")
                                         } else {
                                             t!("computers-cloud-new")
                                         },
                                         ButtonKind::Outline,
-                                        !busy,
+                                        !making,
                                     )
                                     .on_click(
                                         cx.listener(|_, _, _, cx| cx.emit(ServersEvent::CloudMake)),
@@ -1338,12 +1407,15 @@ impl ServersView {
         rule: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let busy = self.state.cloud.busy;
+        // Only this card waits on a call on it; the others stay usable.
+        let busy = self.state.cloud.busy_on(&m.label);
+        let doing = self.state.cloud.acting_on(&m.label);
         let text = |t: String, color| ui::text(Type::Caption, color, t);
         let label = m.label.clone();
         let confirming = self.confirm_cloud_remove.as_deref() == Some(m.label.as_str());
-        let act = |id: &'static str, name: SharedString, act: crate::cloud::CloudAct| {
+        let act = |id: &'static str, act: crate::cloud::CloudAct| {
             let label = label.clone();
+            let name = cloud_act_label(act, doing);
             ui::button(id, name, ButtonKind::Outline, !busy).on_click(cx.listener(
                 move |_, _, _, cx| {
                     cx.emit(ServersEvent::Cloud {
@@ -1390,7 +1462,7 @@ impl ServersView {
             let label = label.clone();
             ui::button(
                 "computers-cloud-remove",
-                t!("computers-remove"),
+                cloud_act_label(crate::cloud::CloudAct::Remove, doing),
                 ButtonKind::Ghost,
                 !busy,
             )
@@ -1433,20 +1505,14 @@ impl ServersView {
                     .flex()
                     .flex_wrap()
                     .gap(ui::sp(6.))
-                    .when(m.running, |d| {
-                        d.child(act(
-                            "computers-cloud-sleep",
-                            t!("computers-cloud-stop"),
-                            crate::cloud::CloudAct::Sleep,
-                        ))
-                    })
-                    .when(can_wake(m), |d| {
-                        d.child(act(
-                            "computers-cloud-wake",
-                            t!("computers-cloud-wake"),
-                            crate::cloud::CloudAct::Wake,
-                        ))
-                    })
+                    .when(
+                        m.running || doing == Some(crate::cloud::CloudAct::Sleep),
+                        |d| d.child(act("computers-cloud-sleep", crate::cloud::CloudAct::Sleep)),
+                    )
+                    .when(
+                        can_wake(m) || doing == Some(crate::cloud::CloudAct::Wake),
+                        |d| d.child(act("computers-cloud-wake", crate::cloud::CloudAct::Wake)),
+                    )
                     .child(remove),
             )
             // A service from before run limits offers no choice.
@@ -1848,7 +1914,7 @@ impl ServersView {
                     minutes == current,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.state.cloud.busy || minutes == current {
+                    if this.state.cloud.busy_on(&label) || minutes == current {
                         return;
                     }
                     cx.emit(ServersEvent::CloudRunLimit {
@@ -3142,6 +3208,74 @@ mod tests {
         assert!(!can_wake(&cloud(true, true, None)));
         assert!(!can_wake(&cloud(false, true, Some("allowance_used"))));
         assert!(!can_wake(&cloud(false, true, Some("held"))));
+    }
+
+    #[test]
+    fn a_call_on_one_cloud_environment_holds_only_its_own_card() {
+        use crate::cloud::CloudAct;
+        let wake = |label: &str| CloudCall::Act {
+            label: label.into(),
+            act: CloudAct::Wake,
+        };
+        let row = CloudRow {
+            calls: vec![wake("aaaaaaaaaaaaaaaa")],
+            ..Default::default()
+        };
+        assert!(row.busy_on("aaaaaaaaaaaaaaaa"));
+        assert_eq!(row.acting_on("aaaaaaaaaaaaaaaa"), Some(CloudAct::Wake));
+        assert!(!row.busy_on("bbbbbbbbbbbbbbbb"));
+        assert_eq!(row.acting_on("bbbbbbbbbbbbbbbb"), None);
+        assert!(!row.making() && !row.asking());
+        // The same card takes nothing else meanwhile; another card, or a new
+        // environment, still can.
+        assert!(row.taken(&CloudCall::Act {
+            label: "aaaaaaaaaaaaaaaa".into(),
+            act: CloudAct::Remove,
+        }));
+        assert!(row.taken(&CloudCall::RunLimit("aaaaaaaaaaaaaaaa".into())));
+        assert!(!row.taken(&wake("bbbbbbbbbbbbbbbb")));
+        assert!(!row.taken(&CloudCall::Make));
+
+        let row = CloudRow {
+            calls: vec![
+                CloudCall::Make,
+                CloudCall::RunLimit("aaaaaaaaaaaaaaaa".into()),
+            ],
+            ..Default::default()
+        };
+        assert!(row.making() && row.taken(&CloudCall::Make));
+        assert!(row.busy_on("aaaaaaaaaaaaaaaa"));
+        // A run limit is no wake, stop or removal to name on a button.
+        assert_eq!(row.acting_on("aaaaaaaaaaaaaaaa"), None);
+    }
+
+    #[test]
+    fn a_cloud_card_says_what_it_is_doing_on_that_button_only() {
+        use crate::cloud::CloudAct;
+        assert_eq!(cloud_act_label(CloudAct::Wake, None), "Wake");
+        assert_eq!(
+            cloud_act_label(CloudAct::Wake, Some(CloudAct::Wake)),
+            "Waking…"
+        );
+        assert_eq!(cloud_act_label(CloudAct::Sleep, None), "Stop");
+        assert_eq!(
+            cloud_act_label(CloudAct::Sleep, Some(CloudAct::Sleep)),
+            "Stopping…"
+        );
+        assert_eq!(cloud_act_label(CloudAct::Remove, None), "Remove");
+        assert_eq!(
+            cloud_act_label(CloudAct::Remove, Some(CloudAct::Remove)),
+            "Removing…"
+        );
+        // The other buttons of the card keep their names.
+        assert_eq!(
+            cloud_act_label(CloudAct::Remove, Some(CloudAct::Wake)),
+            "Remove"
+        );
+        assert_eq!(
+            cloud_act_label(CloudAct::Wake, Some(CloudAct::Remove)),
+            "Wake"
+        );
     }
 
     #[test]
