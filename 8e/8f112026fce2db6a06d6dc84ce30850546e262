@@ -1,0 +1,25 @@
+phone/src/lib/cloud.test.ts
+  s_b010aac8e7034c::t_ac1d2a032455cf 38-39
+phone/src/lib/cloud.ts
+  s_b010aac8e7034c::t_ac1d2a032455cf 61-65,68,72-74
+phone/src/components/CloudGroup.tsx
+  s_b010aac8e7034c::t_ac1d2a032455cf 164
+phone/dist/assets/app.js
+  s_b010aac8e7034c::t_8384afa5419022 10,12-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e8f112026fce2db6a06d6dc84ce30850546e262",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
