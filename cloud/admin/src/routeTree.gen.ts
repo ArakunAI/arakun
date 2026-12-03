@@ -17,7 +17,9 @@ import { Route as CloudRouteImport } from './routes/cloud'
 import { Route as CloudEnvironmentsRouteImport } from './routes/cloud-environments'
 import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as NoticesRouteImport } from './routes/notices'
+import { Route as SharesRouteImport } from './routes/shares'
 import { Route as TeamsRouteImport } from './routes/teams'
+import { Route as WidgetsRouteImport } from './routes/widgets'
 import { Route as UsersIndexRouteImport } from './routes/users.index'
 import { Route as UsersAccountIdRouteImport } from './routes/users.$accountId'
 
@@ -61,9 +63,19 @@ const NoticesRoute = NoticesRouteImport.update({
   path: '/notices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SharesRoute = SharesRouteImport.update({
+  id: '/shares',
+  path: '/shares',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TeamsRoute = TeamsRouteImport.update({
   id: '/teams',
   path: '/teams',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WidgetsRoute = WidgetsRouteImport.update({
+  id: '/widgets',
+  path: '/widgets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UsersIndexRoute = UsersIndexRouteImport.update({
@@ -86,7 +98,9 @@ export interface FileRoutesByFullPath {
   '/cloud-environments': typeof CloudEnvironmentsRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
+  '/shares': typeof SharesRoute
   '/teams': typeof TeamsRoute
+  '/widgets': typeof WidgetsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users/': typeof UsersIndexRoute
 }
@@ -99,7 +113,9 @@ export interface FileRoutesByTo {
   '/cloud-environments': typeof CloudEnvironmentsRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
+  '/shares': typeof SharesRoute
   '/teams': typeof TeamsRoute
+  '/widgets': typeof WidgetsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users': typeof UsersIndexRoute
 }
@@ -113,7 +129,9 @@ export interface FileRoutesById {
   '/cloud-environments': typeof CloudEnvironmentsRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
+  '/shares': typeof SharesRoute
   '/teams': typeof TeamsRoute
+  '/widgets': typeof WidgetsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
   '/users/': typeof UsersIndexRoute
 }
@@ -128,7 +146,9 @@ export interface FileRouteTypes {
     | '/cloud-environments'
     | '/machines'
     | '/notices'
+    | '/shares'
     | '/teams'
+    | '/widgets'
     | '/users/$accountId'
     | '/users/'
   fileRoutesByTo: FileRoutesByTo
@@ -141,7 +161,9 @@ export interface FileRouteTypes {
     | '/cloud-environments'
     | '/machines'
     | '/notices'
+    | '/shares'
     | '/teams'
+    | '/widgets'
     | '/users/$accountId'
     | '/users'
   id:
@@ -154,7 +176,9 @@ export interface FileRouteTypes {
     | '/cloud-environments'
     | '/machines'
     | '/notices'
+    | '/shares'
     | '/teams'
+    | '/widgets'
     | '/users/$accountId'
     | '/users/'
   fileRoutesById: FileRoutesById
@@ -168,7 +192,9 @@ export interface RootRouteChildren {
   CloudEnvironmentsRoute: typeof CloudEnvironmentsRoute
   MachinesRoute: typeof MachinesRoute
   NoticesRoute: typeof NoticesRoute
+  SharesRoute: typeof SharesRoute
   TeamsRoute: typeof TeamsRoute
+  WidgetsRoute: typeof WidgetsRoute
   UsersAccountIdRoute: typeof UsersAccountIdRoute
   UsersIndexRoute: typeof UsersIndexRoute
 }
@@ -231,11 +257,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NoticesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shares': {
+      id: '/shares'
+      path: '/shares'
+      fullPath: '/shares'
+      preLoaderRoute: typeof SharesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/teams': {
       id: '/teams'
       path: '/teams'
       fullPath: '/teams'
       preLoaderRoute: typeof TeamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/widgets': {
+      id: '/widgets'
+      path: '/widgets'
+      fullPath: '/widgets'
+      preLoaderRoute: typeof WidgetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/users/': {
@@ -264,7 +304,9 @@ const rootRouteChildren: RootRouteChildren = {
   CloudEnvironmentsRoute: CloudEnvironmentsRoute,
   MachinesRoute: MachinesRoute,
   NoticesRoute: NoticesRoute,
+  SharesRoute: SharesRoute,
   TeamsRoute: TeamsRoute,
+  WidgetsRoute: WidgetsRoute,
   UsersAccountIdRoute: UsersAccountIdRoute,
   UsersIndexRoute: UsersIndexRoute,
 }

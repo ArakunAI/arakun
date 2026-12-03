@@ -267,3 +267,39 @@ export interface NewNotice {
   url?: string;
   expires_at?: number;
 }
+
+/// A row of GET /admin/artifacts/shares[?account_id=]: `listAll` in cloud/src/artifact_shares.ts.
+export interface ShareRow {
+  id: string;
+  /// The public link.
+  url: string;
+  title: string;
+  /// In bytes.
+  size: number;
+  created_at: number;
+  account_id: number;
+  login: string;
+}
+
+/// A row of GET /admin/widgets/reports: `listReports` in cloud/src/widgets.ts.
+export interface WidgetReport {
+  id: number;
+  /// "<author>/<name>".
+  widget_id: string;
+  version: string;
+  /// misleading, harmful, broken, copied or other.
+  reason: string;
+  created_at: number;
+  closed_at: number | null;
+  closed_by: string | null;
+  /// Why the reported version, and the whole widget, are pulled; null while listed.
+  version_pulled: string | null;
+  widget_pulled: string | null;
+}
+
+export interface WidgetReports {
+  /// The newest 200, open ones first.
+  reports: WidgetReport[];
+  /// Every open report, also those past the list.
+  open: number;
+}

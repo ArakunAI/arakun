@@ -23,9 +23,11 @@ import type {
   NoticeCreated,
   NoticeRow,
   Plans,
+  ShareRow,
   StoppedAnswer,
   UserDetail,
   UserPage,
+  WidgetReports,
 } from "./types";
 
 export type RequestStatus = AccessRequest["status"];
@@ -84,6 +86,18 @@ export const cloudStopQuery = queryOptions({
   queryFn: () => api<CloudStop>("GET", "cloud/stop"),
 });
 
+/// Every shared artifact, newest first, or one account's.
+export const sharesQuery = (accountId?: number) =>
+  queryOptions({
+    queryKey: ["shares", accountId ?? "all"],
+    queryFn: () => api<ShareRow[]>("GET", `artifacts/shares${search({ account_id: accountId })}`),
+  });
+
+export const widgetReportsQuery = queryOptions({
+  queryKey: ["widget-reports"],
+  queryFn: () => api<WidgetReports>("GET", "widgets/reports"),
+});
+
 export const noticesQuery = queryOptions({
   queryKey: ["notices"],
   queryFn: () => api<NoticeRow[]>("GET", "notices"),
@@ -114,6 +128,8 @@ export interface Pending {
   teams: number | null;
   artifacts: number | null;
   beta: number | null;
+  /// Widget reports nobody has decided.
+  widgets: number | null;
 }
 
 /// The count of a list. Query keeps the last answer when a refresh fails, and
@@ -128,10 +144,23 @@ export function countText(n: number): string {
 }
 
 export function usePending(): Pending {
-  const [cloud, teams, artifacts, beta] = useQueries({
-    queries: [requestsQuery("cloud", "pending"), requestsQuery("teams", "pending"), requestsQuery("artifacts", "pending"), signupsQuery({ status: "pending" })],
+  const [cloud, teams, artifacts, beta, widgets] = useQueries({
+    queries: [
+      requestsQuery("cloud", "pending"),
+      requestsQuery("teams", "pending"),
+      requestsQuery("artifacts", "pending"),
+      signupsQuery({ status: "pending" }),
+      widgetReportsQuery,
+    ],
   });
-  return { cloud: countOf(cloud), teams: countOf(teams), artifacts: countOf(artifacts), beta: countOf(beta) };
+  return {
+    cloud: countOf(cloud),
+    teams: countOf(teams),
+    artifacts: countOf(artifacts),
+    beta: countOf(beta),
+    // Open reports only, counted by the Worker past the 200 it lists.
+    widgets: widgets.isError || !widgets.data ? null : widgets.data.open,
+  };
 }
 
 // The prefixes that invalidate every page or filter of a list.
@@ -142,6 +171,8 @@ const ANY_USER: QueryKey = ["user"];
 const NOTICES: QueryKey = ["notices"];
 const CLOUD_MACHINES: QueryKey = ["cloud-machines"];
 const CLOUD_STOP: QueryKey = ["cloud-stop"];
+const SHARES: QueryKey = ["shares"];
+const WIDGET_REPORTS: QueryKey = ["widget-reports"];
 const LOG: QueryKey = ["log"];
 
 /// Awaited, so the button stays busy until the lists show the change.
@@ -314,6 +345,61 @@ export function useRelease() {
     [CLOUD_MACHINES],
     () => "The account's cloud environments may run again",
   );
+}
+
+/// Takes a shared artifact down: its link stops working.
+export function useRemoveShare() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>("DELETE", `artifacts/shares/${encodeURIComponent(id)}`),
+    onSuccess: async () => {
+      await invalidate(client, [SHARES]);
+      toast("Removed the shared artifact");
+    },
+  });
+}
+
+/// The path of a widget, or of one version of it. The ID is "<author>/<name>".
+function widgetPath(id: string, version: string | null): string {
+  const path = id.split("/").map(encodeURIComponent).join("/");
+  return version === null ? path : `${path}/${encodeURIComponent(version)}`;
+}
+
+type WidgetTarget = { id: string; version: string | null };
+
+/// Pulls a widget, or one version of it, from the list, with the reason people read.
+export function usePullWidget() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version, reason }: WidgetTarget & { reason: string }) => api<void>("PUT", `widgets/${widgetPath(id, version)}/pull`, { reason }),
+    onSuccess: async (_data, v) => {
+      await invalidate(client, [WIDGET_REPORTS]);
+      toast(v.version === null ? `Pulled the widget ${v.id}` : `Pulled ${v.id} ${v.version}`);
+    },
+  });
+}
+
+export function useUnpullWidget() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version }: WidgetTarget) => api<void>("DELETE", `widgets/${widgetPath(id, version)}/pull`),
+    onSuccess: async (_data, v) => {
+      await invalidate(client, [WIDGET_REPORTS]);
+      toast(v.version === null ? `Listed the widget ${v.id} again` : `Listed ${v.id} ${v.version} again`);
+    },
+  });
+}
+
+/// Marks a report decided, whatever was decided.
+export function useCloseReport() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<void>("PUT", `widgets/reports/${id}/close`),
+    onSuccess: async () => {
+      await invalidate(client, [WIDGET_REPORTS]);
+      toast("Marked the report decided");
+    },
+  });
 }
 
 /// The account of a GitHub user, made if it has none, so the operator can set
