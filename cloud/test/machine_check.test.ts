@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { check, CHECK_NAME, Handshake, joiner, workerApi, type Api, type Link } from "../scripts/machine_check";
+import { Answered, check, CHECK_NAME, Handshake, joiner, workerApi, type Api, type Link } from "../scripts/machine_check";
 import { b64url, concat, fromB64url, utf8 } from "../src/relay/frames";
 import { labelOf } from "../src/relay/label";
 
@@ -121,6 +121,10 @@ function fakes(opts: { failAt?: string; leftovers?: string[]; awake?: string; fi
     async make(name) {
       calls.push(`make ${name}`);
       fail("make");
+      if (opts.failAt === "make refused") {
+        machines.push("otherrunsmachine");
+        throw new Answered("POST /cloud/machines answered 409: an account has at most 1 cloud machine");
+      }
       machines.push("newlabelnewlabel");
       // Made, but the answer never came back.
       fail("make's answer");
@@ -236,6 +240,26 @@ describe("the machine check", () => {
     const f = fakes({ failAt: "make's answer" });
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
     expect(result).toEqual({ ok: false, step: "make", error: "make's answer broke" });
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+
+  it("leaves another run's machine alone when the Worker refused the make", async () => {
+    const f = fakes({ failAt: "make refused" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toMatchObject({ ok: false, step: "make" });
+    expect(f.calls.some((c) => c.startsWith("remove"))).toBe(false);
+  });
+
+  it("lets a make finish after a stop and removes what it made", async () => {
+    const stop = new AbortController();
+    const f = fakes();
+    const make = f.api.make;
+    f.api.make = async (name) => {
+      stop.abort();
+      return make(name);
+    };
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0, signal: stop.signal });
+    expect(result).toEqual({ ok: false, step: "wake", error: "stopped" });
     expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
   });
 

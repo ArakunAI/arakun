@@ -352,7 +352,7 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_MS),
     });
-  const refused = async (what: string, res: Response): Promise<Error> => {
+  const refused = async (what: string, res: Response): Promise<Answered> => {
     const text = await res.text();
     let why = text.slice(0, 300);
     try {
@@ -360,7 +360,7 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
     } catch {
       // Not JSON: the text as it came.
     }
-    return new Error(`${what} answered ${res.status}: ${why}`);
+    return new Answered(`${what} answered ${res.status}: ${why}`);
   };
   const machines = async (): Promise<{ label: string; name: string; running: boolean; snapshot: boolean }[]> => {
     const res = await call("GET", "/cloud/machines");
@@ -387,10 +387,10 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
           const e = await refused("the wake", res);
           // A 4xx is an answer: a limit, a missing flag, no such machine.
           // So is a Worker without containers, which waiting does not change.
-          if (res.status < 500 || e.message.includes("not set up here")) throw new Refusal(e.message);
+          if (res.status < 500 || e.message.includes("not set up here")) throw e;
           last = e.message;
         } catch (e) {
-          if (e instanceof Refusal) throw e;
+          if (e instanceof Answered) throw e;
           last = message(e);
         }
         if (Date.now() > until) throw new Error(`it did not start in ${WAKE_MS / 60_000} minutes; last: ${last}`);
@@ -418,8 +418,10 @@ export function workerApi(base: string, session: string, f: typeof fetch = fetch
   };
 }
 
-/// A wake the Worker refused for a reason that waiting does not change.
-class Refusal extends Error {}
+/// The Worker's answer to a request it did not do. A request that got no
+/// answer (a timeout, a dropped connection) throws something else: it may
+/// have been done.
+export class Answered extends Error {}
 
 function pause(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -451,14 +453,18 @@ export async function check(deps: Deps): Promise<Result> {
   const nonce = `arakun-check-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
   let failed: { step: string; error: string } | null = null;
   let label: string | null = null;
+  let makeError: unknown = null;
 
-  const step = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
+  /// `stoppable` false lets the step finish after a stop, for one whose
+  /// result the cleanup needs.
+  const step = async <T>(name: string, run: () => Promise<T>, stoppable = true): Promise<T> => {
     const t0 = Date.now();
     try {
-      const out = await Promise.race([run(), stopped(deps.signal)]);
+      const out = await (stoppable ? Promise.race([run(), stopped(deps.signal)]) : run());
       log(`ok   ${name}  (${Math.round((Date.now() - t0) / 1000)} s)`);
       return out;
     } catch (e) {
+      if (name === "make") makeError = e;
       log(`FAIL ${name}: ${message(e)}`);
       failed = { step: name, error: message(e) };
       throw e;
@@ -491,7 +497,9 @@ export async function check(deps: Deps): Promise<Result> {
         await api.remove(m.label);
       }
     });
-    label = await step("make", () => api.make(CHECK_NAME));
+    // Not stopped halfway: a make left running could finish after the
+    // cleanup, and its machine would stay. The next step sees the stop.
+    label = await step("make", () => api.make(CHECK_NAME), false);
     const l = label;
     await step("wake", async () => {
       await api.wake(l);
@@ -527,11 +535,12 @@ export async function check(deps: Deps): Promise<Result> {
     // Named in `failed` by the step; the machine goes below.
   } finally {
     // Not raced against the signal: the machine must go however the check
-    // stops. A make that failed may still have made one (an answer lost on
-    // the way, a stop while it ran): it is found by its name.
+    // stops. A make that got no answer may still have made one: it is
+    // found by its name. One the Worker refused made none, and a machine of
+    // that name is then another run's.
     const t0 = Date.now();
     try {
-      const made = label !== null ? [label] : failedAt(failed) === "make" ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
+      const made = label !== null ? [label] : failedAt(failed) === "make" && !(makeError instanceof Answered) ? (await api.list()).filter((m) => m.name === CHECK_NAME).map((m) => m.label) : [];
       for (const l of made) await api.remove(l);
       if (made.length) log(`ok   remove  (${Math.round((Date.now() - t0) / 1000)} s)`);
     } catch (e) {
