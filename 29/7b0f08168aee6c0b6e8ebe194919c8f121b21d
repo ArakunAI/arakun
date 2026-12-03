@@ -1,0 +1,32 @@
+cloud/src/health.ts
+  s_b010aac8e7034c::t_6dedc185d86d10 14
+  s_b010aac8e7034c::t_2a59928604d1a8 1-13,15-28,30-35
+  s_b010aac8e7034c::t_b75e9c86137bc5 29
+cloud/src/teams-router.ts
+  s_b010aac8e7034c::t_493655e81c76d1 16
+  s_b010aac8e7034c::t_b04a42e82cb9c4 153
+cloud/test/health.test.ts
+  s_b010aac8e7034c::t_96959b73b7b06f 1-49
+cloud/src/cloud_meter.ts
+  s_b010aac8e7034c::t_1b6ed19c4d6f3d 104-108
+cloud/test/auth.test.ts
+  s_b010aac8e7034c::t_5f6d3bb2238b49 412
+cloud/test/router.test.ts
+  s_b010aac8e7034c::t_524a2a79eb0f22 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "297b0f08168aee6c0b6e8ebe194919c8f121b21d",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
