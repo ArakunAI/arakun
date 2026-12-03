@@ -28,8 +28,11 @@ impl ThreadView {
                 let mut lines = message.lines();
                 let headline = lines.next().unwrap_or("").to_string();
                 let rest: Vec<&str> = lines.collect();
-                let log = launch::log_path(t.kind());
-                let needs_login = t.needs_login();
+                // A server's session runs there: retrying it, or its log, would
+                // be this computer's. The server says when to sign in there.
+                let here = !t.is_remote();
+                let log = here.then(|| launch::log_path(t.kind()));
+                let needs_login = t.needs_login() || t.remote_sign_in().is_some();
                 div()
                     .px(crate::ui::sp(16.))
                     .pt(crate::ui::sp(8.))
@@ -81,29 +84,31 @@ impl ThreadView {
                                     .items_center()
                                     .gap(crate::ui::sp(8.))
                                     .pl(crate::ui::sp(22.))
-                                    .child(
-                                        div()
-                                            .id("retry")
-                                            .flex()
-                                            .items_center()
-                                            .gap(crate::ui::sp(6.))
-                                            .h(px(24.))
-                                            .px(crate::ui::sp(10.))
-                                            .rounded(crate::ui::rad(8.))
-                                            .bg(theme::content())
-                                            .text_color(theme::background())
-                                            .text_size(px(crate::ui::TEXT_SM))
-                                            .cursor_pointer()
-                                            .hover(|s| s.bg(theme::mix(0.8)))
-                                            .child(
-                                                icon("refresh01", 12.)
-                                                    .text_color(theme::background()),
-                                            )
-                                            .child("Retry")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.thread.update(cx, |t, cx| t.retry(cx))
-                                            })),
-                                    )
+                                    .when(here, |row| {
+                                        row.child(
+                                            div()
+                                                .id("retry")
+                                                .flex()
+                                                .items_center()
+                                                .gap(crate::ui::sp(6.))
+                                                .h(px(24.))
+                                                .px(crate::ui::sp(10.))
+                                                .rounded(crate::ui::rad(8.))
+                                                .bg(theme::content())
+                                                .text_color(theme::background())
+                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(theme::mix(0.8)))
+                                                .child(
+                                                    icon("refresh01", 12.)
+                                                        .text_color(theme::background()),
+                                                )
+                                                .child("Retry")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.thread.update(cx, |t, cx| t.retry(cx))
+                                                })),
+                                        )
+                                    })
                                     .when(needs_login, |d| {
                                         d.child(
                                             div()
@@ -158,14 +163,16 @@ impl ThreadView {
                                                 })),
                                         )
                                     })
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(crate::ui::TEXT_XS))
-                                            .text_color(theme::text_faint())
-                                            .child(format!("Log: {}", log.display())),
-                                    ),
+                                    .when_some(log, |row, log| {
+                                        row.child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(crate::ui::TEXT_XS))
+                                                .text_color(theme::text_faint())
+                                                .child(format!("Log: {}", log.display())),
+                                        )
+                                    }),
                             ),
                     )
                     .into_any_element()

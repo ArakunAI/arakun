@@ -125,6 +125,8 @@ struct Following {
     cwd: PathBuf,
     title: String,
     status: Status,
+    /// Why it failed, while it shows as failed.
+    error: Option<String>,
     /// A `transcript` was asked for and has not come back.
     asking: bool,
     /// The index the one that is out asked from.
@@ -886,7 +888,7 @@ fn project_for(
 /// Shows the followed session in `thread` as it is now, and why it stopped
 /// there if it did. The reason goes after what is shown, which would replace it.
 fn show_following(f: &Following, status: Status, thread: &Entity<Thread>, cx: &mut App) {
-    let (status, transcript) = (thread_status(status), transcript_of(f));
+    let (status, transcript) = (thread_status(status, f.error.as_deref()), transcript_of(f));
     let why = f.broken.clone();
     // Copies that came for a view of it closed since.
     let fetched: Vec<(String, PathBuf)> = f
@@ -934,14 +936,37 @@ fn transcript_of(f: &Following) -> Transcript {
     }
 }
 
-/// What the viewer shows as the session's state. A failed turn left its
-/// reason in the transcript, so the error needs no words of its own here.
-fn thread_status(status: Status) -> ThreadStatus {
+/// What the viewer shows as the session's state, with `error`, why it
+/// failed, when it did. The reason is none of the session's entries, so
+/// without it a failed session would look idle.
+fn thread_status(status: Status, error: Option<&str>) -> ThreadStatus {
     match status {
         Status::Working => ThreadStatus::Working,
         Status::NeedsInput => ThreadStatus::NeedsInput,
-        Status::Idle | Status::Error => ThreadStatus::Idle,
+        Status::Error => ThreadStatus::Error(
+            error.map_or_else(|| t!("servers-session-failed").to_string(), str::to_string),
+        ),
+        Status::Idle => ThreadStatus::Idle,
     }
+}
+
+/// Why a followed session failed, from its `session` or `state` message:
+/// the server's own words when it has them. A server too old to send any is
+/// named, so the person knows where to update. `None` while it has not failed.
+fn failure_of(msg: &Value, machine: &str) -> Option<String> {
+    if status_from(msg["status"].as_str().unwrap_or("")) != Status::Error {
+        return None;
+    }
+    if let Some(why) = msg["error"].as_str().filter(|why| !why.trim().is_empty()) {
+        return Some(why.to_string());
+    }
+    // A server that sends reasons, with none for this one, is not too old.
+    let too_old = msg.get("error").is_none();
+    Some(if too_old {
+        t!("servers-session-failed-unsaid", machine = machine).to_string()
+    } else {
+        t!("servers-session-failed").to_string()
+    })
 }
 
 /// The thread of a session that is on screen, if it is.
@@ -1906,7 +1931,11 @@ impl Shell {
             return;
         };
         let (agent, title, status) = (s.agent, s.title.to_string(), s.status);
-        let thread = Thread::viewer(empty_transcript(agent, &title), thread_status(status), cx);
+        let thread = Thread::viewer(
+            empty_transcript(agent, &title),
+            thread_status(status, None),
+            cx,
+        );
         thread.update(cx, |t, _| t.set_remote());
         let remote = self.find_env(env_path).and_then(|e| e.remote.as_ref());
         let link = self.servers.as_ref();
@@ -1993,6 +2022,7 @@ impl Shell {
             cwd: PathBuf::from(&remote.place),
             title,
             status,
+            error: None,
             asking: true,
             asked: 0,
             again: None,
@@ -3838,6 +3868,16 @@ impl Shell {
             "session" | "state" => {
                 let Some(f) = following else { return };
                 f.status = status_from(msg["status"].as_str().unwrap_or(""));
+                // The server's name is wanted only for a failure it gave no reason for.
+                f.error = (f.status == Status::Error)
+                    .then(|| {
+                        let machine = link.saved.iter().find(|s| s.id == id).map_or_else(
+                            || t!("servers-the-server").to_string(),
+                            Self::server_name,
+                        );
+                        failure_of(msg, &machine)
+                    })
+                    .flatten();
                 if let Some(title) = msg["title"].as_str().filter(|t| !t.is_empty()) {
                     f.title = title.to_string();
                 }
@@ -3845,7 +3885,10 @@ impl Shell {
                 let Some(thread) = thread_of(&self.projects, &f.env_path, &f.session) else {
                     return;
                 };
-                let (status, transcript) = (thread_status(f.status), transcript_of(f));
+                let (status, transcript) = (
+                    thread_status(f.status, f.error.as_deref()),
+                    transcript_of(f),
+                );
                 let (permission, question) = (msg["permission"].clone(), msg["question"].clone());
                 let secret = msg["secret"].clone();
                 let sign_in = msg["sign_in"].as_str().map(str::to_string);
@@ -4240,6 +4283,42 @@ mod tests {
 
     fn pair(k: Setting, v: &str) -> (String, String) {
         (k.key().to_string(), v.to_string())
+    }
+
+    #[test]
+    fn a_failed_server_session_shows_as_failed_with_its_reason() {
+        let failed = json!({ "type": "state", "status": "error", "error": "boom\nline 2" });
+        let why = failure_of(&failed, "cloud-1");
+        assert_eq!(why.as_deref(), Some("boom\nline 2"));
+        assert_eq!(
+            thread_status(Status::Error, why.as_deref()),
+            ThreadStatus::Error("boom\nline 2".into())
+        );
+        // A server too old to send its reason: the session still shows as
+        // failed, and says where.
+        let older = json!({ "type": "state", "status": "error" });
+        let why = failure_of(&older, "cloud-1").unwrap();
+        assert!(why.contains("cloud-1"), "{why}");
+        assert!(
+            matches!(thread_status(Status::Error, None), ThreadStatus::Error(m) if !m.is_empty())
+        );
+        // Back at work, a reason that came before means nothing.
+        let idle = json!({ "type": "state", "status": "idle", "error": "boom" });
+        assert_eq!(failure_of(&idle, "cloud-1"), None);
+        assert_eq!(
+            thread_status(Status::Idle, Some("boom")),
+            ThreadStatus::Idle
+        );
+        assert_eq!(thread_status(Status::Working, None), ThreadStatus::Working);
+    }
+
+    #[test]
+    fn a_server_that_sends_reasons_is_not_told_to_update() {
+        // The key is there, with no reason in it: this server is current.
+        let unsaid = json!({ "type": "session", "status": "error", "error": null });
+        let why = failure_of(&unsaid, "cloud-1").unwrap();
+        assert!(!why.contains("cloud-1"), "{why}");
+        assert!(!why.is_empty());
     }
 
     #[test]
@@ -4688,6 +4767,7 @@ mod tests {
             cwd: PathBuf::new(),
             title: String::new(),
             status: Status::Idle,
+            error: None,
             asking: false,
             asked: 0,
             again: None,

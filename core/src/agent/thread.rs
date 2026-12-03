@@ -2065,6 +2065,10 @@ impl Thread {
     // ---- connection ------------------------------------------------------
 
     fn connect(&mut self, cx: &mut Context<Self>) {
+        // A server's session: its agent runs there, never here.
+        if self.remote {
+            return;
+        }
         self.conn = None;
         self.lease = None;
         self._pump = None;
@@ -2287,8 +2291,7 @@ impl Thread {
                 Ok(v) => v,
                 Err(e) => {
                     let _ = this.update(cx, |t, cx| {
-                        let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string())
-                            .to_string();
+                        let msg = t.initialize_message(&e);
                         t.fail(FailedAt::Initialize(e.code), msg, cx)
                     });
                     return;
@@ -2457,26 +2460,61 @@ impl Thread {
         }
     }
 
-    fn describe_error(&mut self, e: &RpcError, what: &str) -> String {
-        if e.code == RpcError::AUTH_REQUIRED || e.message.to_lowercase().contains("auth") {
-            self.needs_login = true;
-            let mut msg = match &self.auth_hint {
-                Some(hint) => t!(
-                    "agent-thread-not-signed-in-hint",
-                    agent = self.kind.label(),
-                    hint = hint.as_str()
-                ),
-                None => t!("agent-thread-not-signed-in", agent = self.kind.label()),
-            }
-            .to_string();
-            msg.push(' ');
-            msg.push_str(&self.kind.login_hint());
-            msg
-        } else if let Some(failure) = self.failure.take() {
-            format!("{what}: {failure}")
-        } else {
-            format!("{what}: {e}")
+    fn initialize_message(&mut self, e: &RpcError) -> String {
+        let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string()).to_string();
+        if e.code == RpcError::AUTH_REQUIRED || super::cli_login::says_not_signed_in(&e.message) {
+            return self.not_signed_in(&msg);
         }
+        msg
+    }
+
+    fn exit_message(&mut self, status: &dyn std::fmt::Display, stderr_tail: &str) -> String {
+        let tail: Vec<&str> = stderr_tail.lines().rev().take(6).collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        let mut msg = format!("{} exited ({status}).", self.kind.label());
+        if !tail.is_empty() {
+            msg.push('\n');
+            msg.push_str(&tail.join("\n"));
+        }
+        if super::cli_login::says_not_signed_in(&tail.join("\n")) {
+            return self.not_signed_in(&msg);
+        }
+        msg
+    }
+
+    /// Says the agent is not signed in and how to sign in, with what failed
+    /// under it: a wording matched by mistake still shows the real cause.
+    fn not_signed_in(&mut self, failed: &str) -> String {
+        self.needs_login = true;
+        let mut msg = match &self.auth_hint {
+            Some(hint) => t!(
+                "agent-thread-not-signed-in-hint",
+                agent = self.kind.label(),
+                hint = hint.as_str()
+            ),
+            None => t!("agent-thread-not-signed-in", agent = self.kind.label()),
+        }
+        .to_string();
+        msg.push(' ');
+        msg.push_str(&self.kind.login_hint());
+        msg.push('\n');
+        msg.push_str(failed);
+        msg
+    }
+
+    fn describe_error(&mut self, e: &RpcError, what: &str) -> String {
+        let failed = match self.failure.take() {
+            Some(failure) => format!("{what}: {failure}"),
+            None => format!("{what}: {e}"),
+        };
+        let said = &e.message;
+        if e.code == RpcError::AUTH_REQUIRED
+            || said.to_lowercase().contains("auth")
+            || super::cli_login::says_not_signed_in(said)
+        {
+            return self.not_signed_in(&failed);
+        }
+        failed
     }
 
     /// Where the session failed, while it shows the error.
@@ -2548,8 +2586,17 @@ impl Thread {
         cx.emit(ThreadEvent::LoginRequested);
     }
 
+    /// Whether [`Self::retry`] can do anything here. A server's session runs
+    /// its agent there: started here, it would run on this computer instead.
+    pub fn can_retry(&self) -> bool {
+        !self.remote
+    }
+
     /// Reconnects after an error, or re-sends the prompt that failed.
     pub fn retry(&mut self, cx: &mut Context<Self>) {
+        if !self.can_retry() {
+            return;
+        }
         match (
             &self.status,
             self.conn.is_some() && self.session_id.is_some(),
@@ -4088,13 +4135,7 @@ impl Thread {
                 self._quiet = None;
                 self._linger = None;
                 self.stop_subagents(cx);
-                let tail: Vec<&str> = stderr_tail.lines().rev().take(6).collect();
-                let tail: Vec<&str> = tail.into_iter().rev().collect();
-                let mut msg = format!("{} exited ({status}).", self.kind.label());
-                if !tail.is_empty() {
-                    msg.push('\n');
-                    msg.push_str(&tail.join("\n"));
-                }
+                let msg = self.exit_message(&status, &stderr_tail);
                 self.fail(FailedAt::Exited(exit_code(&status)), msg, cx);
             }
         }
@@ -5530,6 +5571,93 @@ mod tests {
         let state: Value = serde_json::from_str(&state).unwrap();
         assert!(state.as_object().unwrap().contains_key("sign_in"));
         assert_eq!(state["sign_in"], Value::Null);
+    }
+
+    #[test]
+    fn a_failed_session_sends_its_reason_to_the_app_that_shows_it() {
+        use crate::model::Status;
+        use crate::phone::wire::{Scope, SessionHead, session_live, state_message};
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        t.status = ThreadStatus::Error("boom\nat line 2".into());
+        let state: Value =
+            serde_json::from_str(&state_message("s1", &t, Status::Error, true)).unwrap();
+        assert_eq!(state["status"], "error");
+        assert_eq!(state["error"], "boom\nat line 2");
+        let head = SessionHead {
+            id: "s1",
+            title: "",
+            agent: "Claude",
+            status: Status::Error,
+            place: "/p",
+        };
+        let scope = Scope {
+            cwd: "/p".into(),
+            key: None,
+        };
+        let session: Value =
+            serde_json::from_str(&session_live(&head, &t, Status::Error, &scope, true)).unwrap();
+        assert_eq!(session["error"], "boom\nat line 2");
+
+        // A session that has not failed has no reason to send.
+        t.status = ThreadStatus::Idle;
+        let state: Value =
+            serde_json::from_str(&state_message("s1", &t, Status::Idle, true)).unwrap();
+        assert_eq!(state["error"], Value::Null);
+    }
+
+    #[test]
+    fn a_not_signed_in_error_offers_the_sign_in_and_keeps_the_agents_words() {
+        let rpc = |code: i64, message: &str| RpcError {
+            code,
+            message: message.into(),
+            data: None,
+        };
+        // A wording the old check missed: no "auth" in it, and an ordinary code.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.describe_error(&rpc(-32603, "403 forbidden: org policy"), "The turn failed");
+        assert!(t.needs_login);
+        let mut lines = msg.lines();
+        assert!(lines.next().unwrap().contains("not signed in"), "{msg}");
+        assert!(msg.contains("org policy"), "the real cause stays: {msg}");
+
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.describe_error(&rpc(-32603, "model gpt-9 not found"), "The turn failed");
+        assert!(!t.needs_login);
+        assert_eq!(msg, "The turn failed: model gpt-9 not found");
+
+        // Failing to start the adapter, and the adapter exiting, are checked too.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.initialize_message(&rpc(-32603, "401 Unauthorized"));
+        assert!(t.needs_login);
+        assert!(msg.contains("401 Unauthorized"), "{msg}");
+
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.exit_message(
+            &"exit status: 1",
+            "starting\nInvalid API key · Please run /login",
+        );
+        assert!(t.needs_login);
+        assert!(msg.contains("exited (exit status: 1)"), "{msg}");
+        assert!(msg.contains("Please run /login"), "{msg}");
+
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.exit_message(&"exit status: 127", "env: node: No such file or directory");
+        assert!(!t.needs_login);
+        assert_eq!(
+            msg,
+            "Claude Code exited (exit status: 127).\nenv: node: No such file or directory"
+        );
+    }
+
+    #[test]
+    fn only_a_session_on_this_computer_can_be_retried_here() {
+        let local = Thread::new(AgentKind::Claude, "/p".into(), None);
+        assert!(local.can_retry());
+        // Retrying a server's session here would start its agent on this
+        // computer instead.
+        let mut viewer = Thread::new(AgentKind::Claude, PathBuf::new(), None);
+        viewer.set_remote();
+        assert!(!viewer.can_retry());
     }
 
     #[test]

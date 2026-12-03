@@ -1174,6 +1174,7 @@ pub fn state_message(id: &str, t: &Thread, status: Status, private: bool) -> Str
         "queue_paused": t.queue_paused(),
         "sending_now": t.sending_now(),
         "sign_in": sign_in(t),
+        "error": failure(t),
     })
     .to_string()
 }
@@ -1186,6 +1187,16 @@ fn sign_in(t: &Thread) -> Option<String> {
     t.needs_login()
         .then(|| crate::agent::login_shell_line(t.kind()))
         .flatten()
+}
+
+/// `error`: why the session failed, while it shows as failed. An app that
+/// shows the session has no other way to learn it: the reason is not one of
+/// its entries. Null otherwise.
+fn failure(t: &Thread) -> Option<String> {
+    match t.status() {
+        crate::agent::ThreadStatus::Error(why) => Some(why),
+        _ => None,
+    }
 }
 
 /// The longest description a slash command carries: the popup shows one line.
@@ -1287,6 +1298,7 @@ pub fn session_live(
     msg["queue_paused"] = json!(t.queue_paused());
     msg["sending_now"] = json!(t.sending_now());
     msg["sign_in"] = json!(sign_in(t));
+    msg["error"] = json!(failure(t));
     if !t.title().is_empty() {
         msg["title"] = json!(t.title());
     }
@@ -1306,7 +1318,23 @@ pub fn session_saved(
     msg["queue"] = json!(queue);
     msg["queue_paused"] = json!(!queue.is_empty());
     msg["sending_now"] = json!(0);
+    // Its agent is gone, but its transcript kept why it failed.
+    msg["error"] = json!(
+        (head.status == Status::Error)
+            .then(|| last_error(all))
+            .flatten()
+    );
     msg.to_string()
+}
+
+/// The last error notice among `all`, which says why a session failed.
+fn last_error(all: &[Arc<Entry>]) -> Option<String> {
+    all.iter().rev().find_map(|e| match &**e {
+        Entry::Notice {
+            text, error: true, ..
+        } => Some(text.trim().to_string()),
+        _ => None,
+    })
 }
 
 /// What a waiting session asks, for its line in the inbox.
@@ -1789,6 +1817,31 @@ mod tests {
             cwd: cwd.to_path_buf(),
             key: Some("k".into()),
         }
+    }
+
+    #[test]
+    fn a_saved_failed_session_sends_why_it_failed() {
+        let failed = Arc::new(Entry::Notice {
+            text: "No token.".into(),
+            error: true,
+            mark: None,
+            places: Vec::new(),
+        });
+        let head = |status| SessionHead {
+            id: "s1",
+            title: "",
+            agent: "Claude",
+            status,
+            place: "/p",
+        };
+        let all = [failed];
+        let msg = session_saved(&head(Status::Error), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], "No token.");
+        // One that did not fail sends no reason.
+        let msg = session_saved(&head(Status::Idle), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], Value::Null);
     }
 
     #[test]

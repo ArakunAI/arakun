@@ -16,6 +16,36 @@ use anyhow::{Result, bail};
 
 use super::AgentKind;
 
+/// Whether an agent's error says it is not signed in: the ways Claude Code,
+/// Codex and the providers behind them say so. The session's footer offers
+/// the sign-in for these, and crash reports file them as such.
+pub fn says_not_signed_in(said: &str) -> bool {
+    let said = said.to_ascii_lowercase();
+    [
+        // l10n: an agent's English error this matches
+        "is not signed in",
+        // l10n: an agent's English error this matches
+        "not logged in",
+        // l10n: an agent's English error this matches
+        "please run /login",
+        // l10n: an agent's English error this matches
+        "invalid api key",
+        "unauthorized",
+        "forbidden",
+    ]
+    .iter()
+    .any(|w| said.contains(w))
+        || said_status(&said)
+}
+
+/// An HTTP 401 or 403 standing on its own. A colon keeps `cli.js:403:12` one
+/// word, so a line in a stack trace, like a port or an id, is not a status.
+fn said_status(said: &str) -> bool {
+    said.split(|c: char| c.is_whitespace() || "()[]{},;\"'".contains(c))
+        .map(|word| word.trim_end_matches([':', '.']))
+        .any(|word| word == "401" || word == "403")
+}
+
 /// The one line under the Usage tab's plan limits.
 pub fn usage_note() -> gpui::SharedString {
     crate::t!("agent-cli-login-usage-note")
@@ -54,6 +84,47 @@ pub fn notice(agent: AgentKind) -> gpui::SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_status_code_counts_only_standing_on_its_own() {
+        for said in [
+            "HTTP 401",
+            "request failed (403)",
+            "status: 401",
+            "Error 403: org policy",
+        ] {
+            assert!(says_not_signed_in(said), "{said}");
+        }
+        // A line, port or id that happens to hold the digits.
+        for said in [
+            "at cli.js:4013:22",
+            "at file.js:403:12",
+            "listening on port 14030",
+            "pid 40311 exited",
+        ] {
+            assert!(!says_not_signed_in(said), "{said}");
+        }
+    }
+
+    #[test]
+    fn errors_that_mean_the_agent_is_not_signed_in_are_told_apart() {
+        for said in [
+            "Invalid API key · Please run /login",
+            "401 Unauthorized",
+            "Error: not logged in",
+            "Claude Code is not signed in. Run claude login",
+            "403 forbidden: org policy",
+        ] {
+            assert!(says_not_signed_in(said), "{said}");
+        }
+        for said in [
+            "file not found",
+            "rate limit reached",
+            "Codex exited (exit status: 1).",
+        ] {
+            assert!(!says_not_signed_in(said), "{said}");
+        }
+    }
 
     #[test]
     fn sends_only_to_the_providers_own_host() {
