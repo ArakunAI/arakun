@@ -1,0 +1,41 @@
+cloud/test/cloud_machine.test.ts
+  s_b010aac8e7034c::t_73e4f83cd3c0e1 844-972
+cloud/src/index.ts
+  s_b010aac8e7034c::t_6e7031c9793f73 11-12,14
+  s_b010aac8e7034c::t_cfd4861b40030f 40
+cloud/migrations/0030_cloud_disk.sql
+  s_b010aac8e7034c::t_9a93caa37b847b 1-16
+cloud/src/cloud_disk.ts
+  s_b010aac8e7034c::t_28d3233c0c6df5 115-116
+  s_b010aac8e7034c::t_cffe2d129cb323 1-19,21-38,42-65,67-114,117-165
+  s_b010aac8e7034c::t_7abcef2277c5b0 20,39-41,66
+cloud/src/cloud_machines.ts
+  s_b010aac8e7034c::t_b49f574b224325 28-29
+cloud/test/cloud_disk.test.ts
+  s_b010aac8e7034c::t_5fe84de6c94eac 1-152
+cloud/wrangler.toml
+  s_b010aac8e7034c::t_6c8c3cec082112 72-74
+cloud/README.md
+  s_b010aac8e7034c::t_23ddadce95773d 1732
+  s_b010aac8e7034c::t_8e8b70bb57e350 81-82
+  s_b010aac8e7034c::t_f87905717b119f 1209-1221
+cloud/src/cloud_machine.ts
+  s_b010aac8e7034c::t_96037268b87725 53-57,62,145-147,434,436,443,449-450,536-541,552-554,561,623,818-821,823,839-867,925-931
+  s_b010aac8e7034c::t_3ca4dee88eadfa 932
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7eced1c9fdabe1e8bdde90e5f37e576bb590b4ba",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
