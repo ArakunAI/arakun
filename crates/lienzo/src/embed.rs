@@ -922,6 +922,41 @@ mod tests {
         assert!(two.pixels.contains(&0xFF00_0000));
     }
 
+    /// `Hamburg` in Geist 16px inside a box with `transform`, black on white.
+    fn transformed_text(transform: &str) -> Rendered {
+        let html = format!(
+            "<style>@font-face{{font-family:G;src:url(file://FONTS/Geist[wght].ttf)}}</style><body style='margin:0;font:16px/20px G'><div style='position:absolute;left:40px;top:40px;transform-origin:0 0;transform:{transform}'>Hamburg</div>"
+        );
+        let html = html.replace("FONTS", &Options::default().fonts_dir.display().to_string());
+        render_html(&html, 260, 160, &Options::default())
+    }
+
+    #[test]
+    fn text_scales_with_its_transform() {
+        let one = ink(&transformed_text("none")).unwrap();
+        let two = ink(&transformed_text("scale(2)")).unwrap();
+        // twice the ink, from the same origin (within a pixel or two of rounding)
+        for (a, b) in [
+            (one.2 - one.0, two.2 - two.0),
+            (one.3 - one.1, two.3 - two.1),
+        ] {
+            assert!((a as i32 * 2 - b as i32).abs() <= 3, "{one:?} {two:?}");
+        }
+        assert!((two.0 as i32 - 40).abs() <= 2 && (two.1 as i32 - 40).abs() <= 8);
+    }
+
+    #[test]
+    fn text_turns_with_its_transform() {
+        let flat = ink(&transformed_text("none")).unwrap();
+        let (w, h) = (flat.2 - flat.0, flat.3 - flat.1);
+        assert!(w > 2 * h, "{flat:?}");
+        // a quarter turn about the top left: the word runs down, to the left of x = 40
+        let turned = ink(&transformed_text("rotate(90deg)")).expect("the text is painted");
+        let (tw, th) = (turned.2 - turned.0, turned.3 - turned.1);
+        assert!(turned.2 <= 41, "{turned:?}");
+        assert!((th as i32 - w as i32).abs() <= 2 && (tw as i32 - h as i32).abs() <= 2);
+    }
+
     #[test]
     fn images_draw_at_the_device_size() {
         // a 2×2 PNG (red, green / blue, white) shown at 20×20 CSS px
