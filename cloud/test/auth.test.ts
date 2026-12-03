@@ -409,7 +409,7 @@ describe("routes", () => {
   it("answers /healthz", async () => {
     const res = await call("GET", "/healthz");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toMatchObject({ ok: true });
   });
 
   it("answers 404 in JSON for anything else, without CORS", async () => {

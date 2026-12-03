@@ -13,6 +13,7 @@ import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
 import { emailAuth } from "./email_auth";
 import { authConfig, deleteSession, ForeignOrigin, listSessions, logout, me, signIn } from "./auth";
+import { health } from "./health";
 import { linear } from "./linear";
 import { signInMethods } from "./sign_in_methods";
 import { machines } from "./machines";
@@ -149,7 +150,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (methods) return methods;
     switch (`${request.method} ${pathname}`) {
       case "GET /healthz":
-        return Response.json({ ok: true });
+        return await health(env);
       case "POST /auth/github":
         return await signIn(request, env);
       case "GET /auth/github/start":
