@@ -526,16 +526,6 @@ admin secret cannot grant flags or make sessions in production.
    A later change to a class that renames or deletes it needs a new `[[migrations]]`
    tag, in both the top-level and the `[env.production]` lists.
 
-To host the test Worker too, give it its own database and put that `database_id` in
-the top-level `[[d1_databases]]`. Never put production's id there. Then follow the
-same steps with `arakun-cloud-dev` and without `--env production`, and give it a
-different `ADMIN_SECRET`:
-
-```sh
-npx wrangler d1 create arakun-cloud-dev
-npx wrangler d1 migrations apply arakun-cloud-dev --remote
-```
-
 These rate limits are set in `wrangler.toml` under `[[ratelimits]]`: sign-in, which is
 `POST /auth/github` and the page's `GET /auth/github/callback` together
 (about 10 a minute per client IP, `namespace_id` 1001 in production, 1003 in the
@@ -553,6 +543,74 @@ delay, so both are approximate: a client can get a few more.
 
 The compatibility date is after 2026-04-07, so the runtime answers a WebSocket
 client's close by itself; `src/channel.ts` relies on that.
+
+### The test Worker
+
+`arakun-cloud-dev`, the top level of `wrangler.toml`, is a second Worker in the Arakun
+Cloudflare account with resources of its own: the D1 database `arakun-cloud-dev`, the
+KV namespace `arakun-cloud-dev-config`, the R2 bucket `arakun-artifacts-dev` and the
+container application `arakun-cloud-dev-machine`. It answers at
+`https://arakun-cloud-dev.arakun.workers.dev` and has no route on `arakun.dev`. Never
+put production's ids in the top-level config.
+
+It is deployed by hand, from a checkout of the branch to try, when a change to cloud
+machines (the image in `machine/`, `src/cloud_machine.ts`) needs a real container
+before it ships. No workflow deploys it and nothing waits for it. It costs nothing
+while nobody uses it: a container runs only after a wake and sleeps after 15 idle
+minutes, and the machine check removes what it makes.
+
+```sh
+cd cloud
+npx wrangler d1 migrations apply arakun-cloud-dev --remote --env=""
+npx wrangler deploy --env=""
+```
+
+`--env=""` names the top level; without it wrangler warns and deploys the same Worker.
+The deploy builds the image with Docker for `linux/amd64` and needs `docker buildx`.
+The Worker it replaces is whatever was tried last: deploy `main` again when you are
+done, so the next person starts from it.
+
+Its secrets are its own, never production's: `ADMIN_SECRET` and `CLOUD_MODEL_KEY`,
+random values made for it (`openssl rand -base64 32`, and for the model key the
+base64url form in Cloud machines below), set with `npx wrangler secret put <NAME> --env=""`.
+It has no `GITHUB_CLIENT_SECRET`, so nobody signs in to it with GitHub, and no GitHub
+App: its machines reach `github.com` without credentials. `scripts/check-account.mjs`
+writes the machine check's account into its database instead (see Checking a cloud
+machine).
+
+### Restoring the database
+
+D1 keeps every change for 30 days (Time Travel), so the database can go back to a
+time within them, in place. Use it when a bad migration or a mistaken write broke the
+data. Everything written after that minute is lost, sign-ins and new accounts
+included, so stop the writes first if you can (the stop switch in Cloud machines for
+the machines).
+
+1. Find a time before the damage, in UTC, and the bookmark Time Travel has for it.
+   It is not exact to the second: on the test database, times 20 seconds apart, one
+   before a write and one after it, gave the same bookmark, the one before the write.
+   Take a time a minute or more before the damage began.
+
+   ```sh
+   npx wrangler d1 time-travel info prod-arakun-cloud --env production --timestamp=2026-12-03T01:36:00Z
+   ```
+
+2. Restore it. In-flight queries are cancelled. The answer gives the bookmark to undo
+   the restore with; keep it.
+
+   ```sh
+   npx wrangler d1 time-travel restore prod-arakun-cloud --env production --bookmark=<bookmark>
+   ```
+
+3. Look at what you got back (`wrangler d1 execute … --command "SELECT …"`). If it is
+   wrong, restore to the undo bookmark from step 2 and try another minute.
+4. The schema goes back too: if the restore went to before a migration, the
+   `d1_migrations` table says so, and `wrangler d1 migrations apply` applies it again.
+
+The steps were tried on the test Worker's database (`arakun-cloud-dev`, `--env=""`):
+a row written, a minute later the time noted, a minute after that the row deleted and
+another written, then a restore to the noted time, which brought the first row back
+and took the second away. A restore to its undo bookmark was tried too.
 
 ## Moving to another Cloudflare account
 
@@ -1327,6 +1385,68 @@ auth | curl -fsS -X DELETE -H @- "https://<host>/admin/cloud/stop"
 The switch for everyone is the KV key `cloud_stopped`, so it also works from
 wrangler when the Worker does not answer; a machine that missed the stop sleeps
 at its next check, within 5 minutes.
+
+### Checking a cloud machine
+
+`scripts/machine-check.mjs` tries a real cloud machine end to end on a deployed
+Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
+relay (as a device of the account, with the end-to-end handshake) and runs a command
+that writes a file in `/work`, puts it to sleep, wakes it from the snapshot, reads the
+file back, and removes the machine. It prints each step with its time and exits with 1
+at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
+included. A run that was killed leaves one, named `Machine check`, that the next run
+removes first once it sleeps; while it is awake the next run fails at its first step,
+since it may be another check's still running. A run keeps a machine awake for under
+a minute; the first after a deploy waits longer for the image.
+
+```sh
+cd cloud
+ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<session> node scripts/machine-check.mjs
+```
+
+The session is one of an account kept for the check: it has the `cloud` flag, a
+linked GitHub account (a machine needs one), no cloud machine of its own, and is on the
+`internal` plan so the checks do not use up an allowance. A session lives 90 days from
+its last use and at most 180 days from its sign-in ("How sign-in works"), so the
+check's session must be made again within 180 days.
+
+- **On the test Worker** nobody can sign in with GitHub, so
+  `scripts/check-account.mjs` writes the account, its flag and a new session straight
+  into the test database with wrangler's login, and saves the two variables in a file
+  of yours:
+
+  ```sh
+  node scripts/check-account.mjs --base https://arakun-cloud-dev.arakun.workers.dev \
+    --out ~/.config/arakun/cloud-dev/check.env
+  node --env-file ~/.config/arakun/cloud-dev/check.env scripts/machine-check.mjs
+  ```
+
+- **On production** the account signs in like any other, with GitHub, and an operator
+  grants it the `cloud` flag and the `internal` plan in the admin panel. The script
+  never writes to production's database.
+
+### Watching production
+
+Two workflows watch the hosted Worker from outside and tell the staff's phones
+through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when a check fails and
+when it works again: `cloud-health.yml` asks `GET /healthz` every 15 minutes, and
+`cloud-check.yml` runs the machine check above once a day and after each production
+deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back. A notice ntfy
+did not take is sent again by the next run.
+
+It needs the GitHub environment `cloud-watch`, made once by a person: deployment
+branches `main` only, no reviewer (the `production` one waits for a reviewer, and
+these runs must not), and two secrets:
+
+- `NTFY_TOKEN`: a token of an ntfy user that may write `arakun-alerts`, such as the
+  Worker's (see Alerts).
+- `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
+  within 180 days.
+
+```sh
+gh workflow run cloud-health.yml
+gh workflow run cloud-check.yml
+```
 
 ## Phone app betas
 

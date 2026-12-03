@@ -29,20 +29,20 @@ directory = "../phone/dist"
 binding = "ASSETS"
 run_worker_first = true
 
-# Global switches and per-plan limits of the relay; `wrangler kv namespace
-# create CONFIG` gives the id to put here.
+# Global switches and per-plan limits of the relay. The test Worker's own
+# namespace, `arakun-cloud-dev-config` in the Arakun account.
 [[kv_namespaces]]
 binding = "CONFIG"
-id = "00000000000000000000000000000000"
+id = "e3c1c4cea734499e955dc91f5d40b5de"
 
 # Users, sessions, flags, devices, teams, invites, envelopes and channels.
 # This Worker has a database of its own, so a test deploy and its admin secret
-# never reach production's data. `wrangler d1 create arakun-cloud-dev` gives the
-# id to put here; `wrangler d1 migrations apply` reads the tables from migrations/.
+# never reach production's data: `arakun-cloud-dev` in the Arakun account.
+# `wrangler d1 migrations apply` reads the tables from migrations/.
 [[d1_databases]]
 binding = "DB"
 database_name = "arakun-cloud-dev"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "92565c5a-7896-4228-8c59-b6e4e402903a"
 migrations_dir = "migrations"
 
 # The GitHub OAuth App "Arakun" (ArakunHQ). The desktop app runs the device
