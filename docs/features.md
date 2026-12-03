@@ -426,7 +426,10 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   requests, the open issues assigned to you ("Assigned issues"), what is ready to merge
   and what was done today, read from your notifications and searches through the `gh`
   CLI and its session. It opens before you add a project too.
-- **Pull request sheet.** A row opens a sheet on the right with where the pull request
+- **Pull request sheet.** A row, or a github.com link to a pull request or issue anywhere
+  in Arakun (a chat, the Session tab, the start screen, the palette, a notice, a pull
+  request just created), opens a sheet on the right, over the window when the GitHub tab
+  isn't in front. It shows where the pull request
   stands, who has it, what comes next, the checks and the stack, then tabs for what
   pilot did, the conversation, checks and files. On a window under 1000 pixels tall the
   details fold to one line (status, checks, review and merge) so the tabs keep the room;
