@@ -1303,6 +1303,18 @@ impl SettingsDialog {
             self.namer = namer;
             self.namer_input.update(cx, |i, cx| i.set_text(model, cx));
         }
+        // A tone change saves this copy whole, so a stale one would undo the command.
+        #[cfg(feature = "voice")]
+        {
+            let voice = voice::settings();
+            if voice != self.voice {
+                if voice.voice_id != self.voice.voice_id {
+                    let id = voice.voice_id.clone();
+                    self.voice_input.update(cx, |i, cx| i.set_text(id, cx));
+                }
+                self.voice = voice;
+            }
+        }
         if let (Some(shown), Some(now)) = (self.project.as_mut(), project)
             && shown.path == now.path
         {
