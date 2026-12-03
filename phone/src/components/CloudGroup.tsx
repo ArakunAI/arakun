@@ -1,18 +1,21 @@
-// The cloud environment on the Computers screen. An account with the `cloud`
-// flag sees its environment, the hours left this month and why it stopped, and
-// makes, wakes, stops or removes it here, and chooses how long one task may run. Any other account sees the request
-// for access instead, and where its request stands; without a linked GitHub
-// account, why it can't ask.
+// The cloud environments on the Computers screen. An account with the `cloud`
+// flag sees each of its environments by name and why it stopped, and the hours
+// left this month, which they share. It makes another while its plan has room,
+// wakes, stops or removes each, and chooses how long one task may run on each.
+// Any other account sees the request for access instead, and where its request
+// stands; without a linked GitHub account, why it can't ask.
 
 import { useState } from "react";
 import {
   accessLine,
   canAsk,
+  canMake,
   type CloudMachine,
   cloudRemoveQuestion,
   GITHUB_TEXT,
   limitLabel,
   machineLine,
+  makeLine,
   MAX_REASON,
   NO_LIMIT_TEXT,
   RUN_LIMITS,
@@ -151,20 +154,30 @@ export function CloudGroup({ flagged }: { flagged: boolean }) {
         {machines.data.map((m) => (
           <MachineRow key={m.label} m={m} usage={u} />
         ))}
-        {machines.data.length === 0 ? (
+        {canMake(machines.data, u) ? (
           <div className="prow cloud-row">
             <span className="ricon">
               <Icon name="cloud" size={20} />
             </span>
             <span className="rbody">
               <span className="rt">New cloud environment</span>
-              <span className="rs">Runs Arakun in the cloud, so sessions keep working with your computer off.</span>
+              <span className="rs">{makeLine(machines.data, u)}</span>
               {make.isError ? <span className="cloud-err">{make.error.message}</span> : null}
               <span className="cloud-buttons">
                 <button className="btn outline small" disabled={make.isPending} onClick={() => make.mutate()}>
-                  {make.isPending ? "Making…" : "Make one"}
+                  {make.isPending ? "Making…" : machines.data.length === 0 ? "Make one" : "Make another"}
                 </button>
               </span>
+            </span>
+          </div>
+        ) : make.isError ? (
+          // Refused because the list filled up meanwhile: the row above is gone, the reason stays.
+          <div className="prow cloud-row">
+            <span className="ricon">
+              <Icon name="cloud" size={20} />
+            </span>
+            <span className="rbody">
+              <span className="cloud-err">{make.error.message}</span>
             </span>
           </div>
         ) : null}

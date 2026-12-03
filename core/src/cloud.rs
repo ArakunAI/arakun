@@ -682,13 +682,17 @@ where
 }
 
 /// This UTC month's awake time of the account's cloud environments, as
-/// `GET /cloud/usage` answers, in milliseconds. `message` says why they are
-/// stopped when an account-wide limit stops them.
+/// `GET /cloud/usage` answers, in milliseconds. They share it. `message` says
+/// why they are stopped when an account-wide limit stops them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct CloudUsage {
     pub allowance_ms: u64,
     pub left_ms: u64,
     pub task_cap_ms: u64,
+    /// How many cloud environments the plan gives. `None` from a service from
+    /// before the count, which allowed one.
+    #[serde(default)]
+    pub max_machines: Option<u32>,
     #[serde(default)]
     pub stopped: Option<String>,
     #[serde(default)]
@@ -876,8 +880,9 @@ pub fn cloud_usage(base: &str, session: &str) -> Result<CloudUsage, Error> {
     get(base, session, "/cloud/usage", SMALL_LIMIT)
 }
 
-/// Makes the account's cloud environment, which starts in the background:
-/// the first start takes a few minutes.
+/// Makes another cloud environment, which starts in the background: the
+/// first start takes a few minutes. The service names it, and refuses one
+/// past the plan's count with the sentence to show.
 pub fn make_cloud_machine(base: &str, session: &str) -> Result<CloudMachine, Error> {
     let (status, body) = send(
         base,
@@ -2082,6 +2087,31 @@ mod tests {
             ))
         );
         assert!(cloud_machine_act(&base, "s", "../admin", CloudAct::Remove).is_err());
+    }
+
+    #[test]
+    fn the_cloud_usage_says_how_many_environments_the_plan_gives() {
+        let usage = |extra: &str| -> CloudUsage {
+            serde_json::from_str(&format!(
+                r#"{{"allowance_ms": 72000000, "left_ms": 0, "task_cap_ms": 7200000{extra}}}"#
+            ))
+            .unwrap()
+        };
+        assert_eq!(usage("").max_machines, None);
+        assert_eq!(usage(r#", "max_machines": 3"#).max_machines, Some(3));
+    }
+
+    #[test]
+    fn making_a_cloud_machine_past_the_plans_count_says_why() {
+        let said = "This account has 3 cloud environments, the most it may have. Remove one to make another.";
+        let (base, _rx) = serve(
+            403,
+            format!(r#"{{"error": "{said}", "max_machines": 3}}"#).leak(),
+        );
+        assert_eq!(
+            make_cloud_machine(&base, "s"),
+            Err(Error::Refused(said.into()))
+        );
     }
 
     #[test]
