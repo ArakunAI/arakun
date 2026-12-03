@@ -1458,7 +1458,7 @@ impl Daemon {
                 self.thread(id).is_none_or(|t| {
                     let t = t.read(cx);
                     !matches!(status_of(t), Status::Working | Status::NeedsInput)
-                        && !t.in_background()
+                        && !t.keeps_agent()
                 })
             })
             .collect();
@@ -2451,8 +2451,8 @@ impl Daemon {
             return;
         };
         let t = live.thread.read(cx);
-        let busy =
-            matches!(status_of(t), Status::Working | Status::NeedsInput) || t.in_background();
+        // A command left in the background keeps it too: its end may wake the agent.
+        let busy = matches!(status_of(t), Status::Working | Status::NeedsInput) || t.keeps_agent();
         if busy || self.watched(id) {
             return;
         }
@@ -4561,8 +4561,11 @@ impl Daemon {
             ThreadEvent::Finished { stop_reason } => match stop_reason.as_str() {
                 "cancelled" => return,
                 "error" => (notify::Kind::Error, error_text(t)),
+                // Work left running past the turn: done once it settles.
+                _ if !ev.is_done(t.in_background()) => return,
                 _ => (notify::Kind::Done, notify::finished_body(t.entries())),
             },
+            ThreadEvent::Settled => (notify::Kind::Done, notify::finished_body(t.entries())),
             ThreadEvent::NeedsPermission => (
                 notify::Kind::Input,
                 notify::input_body(t.entries(), t.pending_permission(), t.pending_question()),

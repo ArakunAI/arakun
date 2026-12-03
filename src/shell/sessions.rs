@@ -827,11 +827,18 @@ impl Shell {
         let Some(i) = env.session_index(id) else {
             return;
         };
+        // A command left in the background keeps the agent, whose turn its end
+        // may start, unless the session was archived: then it goes with it.
+        let archived = env.sessions[i].settled;
         let busy = matches!(env.sessions[i].status, Status::Working | Status::NeedsInput)
-            || env.sessions[i]
-                .live
-                .as_ref()
-                .is_some_and(|l| l.thread.read(cx).in_background());
+            || env.sessions[i].live.as_ref().is_some_and(|l| {
+                let t = l.thread.read(cx);
+                if archived {
+                    t.in_background()
+                } else {
+                    t.keeps_agent()
+                }
+            });
         if open || busy || self.check_running(id) || self.phone_watching(env_path, id) {
             return;
         }
@@ -2300,8 +2307,11 @@ impl Shell {
             ThreadEvent::Finished { stop_reason } => match stop_reason.as_str() {
                 "cancelled" => return,
                 "error" => (Kind::Error, error_text(t)),
+                // Work left running past the turn: done once it settles.
+                _ if !ev.is_done(t.in_background()) => return,
                 _ => (Kind::Done, t!("session-notify-finished").into()),
             },
+            ThreadEvent::Settled => (Kind::Done, t!("session-notify-finished").into()),
             ThreadEvent::NeedsPermission => (Kind::Input, desktop_input_text(t)),
             ThreadEvent::StatusChanged if t.needs_install().is_some() => {
                 (Kind::Input, error_text(t))

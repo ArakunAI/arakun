@@ -2009,6 +2009,8 @@ impl Thread {
             _ => "error",
         };
         self.cancelling = false;
+        self.auto_turn = false;
+        self._quiet = None;
         self.settle_turn(cx);
         let plan_declined = reason == "permission_rejected"
             && self.entries.iter().rev().find_map(|e| match &**e {
@@ -2052,6 +2054,14 @@ impl Thread {
         let kind = n["type"].as_str().unwrap_or("");
         if is_native_work(kind) {
             self.last_event = Some(std::time::Instant::now());
+        }
+        // Droid went on with no prompt of ours running: a turn of its own.
+        if matches!(
+            kind,
+            "assistant_text_delta" | "thinking_text_delta" | "create_message" | "tool_call"
+        ) && !self.replaying
+        {
+            self.wake(cx);
         }
         match kind {
             "settings_updated" => {
