@@ -25,6 +25,17 @@ pub enum Class {
     Irreversible,
 }
 
+impl Class {
+    /// Its word in `arakun action ls` and the docs; stable, never translated.
+    pub fn id(self) -> &'static str {
+        match self {
+            Class::Plain => "plain",
+            Class::Guarded => "guarded",
+            Class::Irreversible => "irreversible",
+        }
+    }
+}
+
 /// What an action works on, which decides where a command's action lands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
@@ -35,6 +46,17 @@ pub enum Scope {
     /// The tab strip and panes on screen. The window keeps one live strip, so
     /// for another environment the window shows that one first.
     OnScreen,
+}
+
+impl Scope {
+    /// Its word in `arakun action ls --json`; stable, never translated.
+    pub fn id(self) -> &'static str {
+        match self {
+            Scope::Window => "window",
+            Scope::Env => "env",
+            Scope::OnScreen => "on-screen",
+        }
+    }
 }
 
 /// What an argument names.
@@ -53,6 +75,27 @@ pub enum ArgKind {
     Url,
     Setting,
     Agent,
+}
+
+impl ArgKind {
+    /// Its word in `arakun action ls`; stable, never translated.
+    pub fn id(self) -> &'static str {
+        match self {
+            ArgKind::Number { .. } => "number",
+            ArgKind::Text => "text",
+            ArgKind::Env => "env",
+            ArgKind::Project => "project",
+            ArgKind::Session => "session",
+            ArgKind::Pull => "pull",
+            ArgKind::Run => "run",
+            ArgKind::View => "view",
+            ArgKind::Path => "path",
+            ArgKind::Line => "line",
+            ArgKind::Url => "url",
+            ArgKind::Setting => "setting",
+            ArgKind::Agent => "agent",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -699,7 +742,10 @@ pub enum Refusal {
     /// Not possible right now: no project open, nothing to swap.
     NotNow(String),
     NeedsApproval(String),
+    // Answers from the approval dialog, which doesn't exist yet.
+    #[allow(dead_code)]
     Declined,
+    #[allow(dead_code)]
     TimedOut,
 }
 
@@ -715,15 +761,16 @@ impl Refusal {
             Refusal::TimedOut => "timed-out",
         }
     }
+}
 
-    /// 2 for a mistake in the request, as for other usage mistakes; 3 when a
-    /// person's approval is missing; 1 otherwise.
-    pub fn exit_code(&self) -> i32 {
-        match self {
-            Refusal::UnknownAction { .. } | Refusal::BadArgument(_) => 2,
-            Refusal::NeedsApproval(_) | Refusal::Declined | Refusal::TimedOut => 3,
-            Refusal::NotFound(_) | Refusal::NotNow(_) => 1,
-        }
+/// What `arakun action run` exits with for a refusal's code, which is all it
+/// gets back from the window: 2 for a mistake in the request, as for other
+/// usage mistakes; 3 when a person's approval is missing; 1 otherwise.
+pub fn exit_code(code: &str) -> i32 {
+    match code {
+        "unknown-action" | "bad-argument" => 2,
+        "needs-approval" | "declined" | "timed-out" => 3,
+        _ => 1,
     }
 }
 
@@ -882,6 +929,19 @@ mod tests {
     }
 
     #[test]
+    fn a_sandboxed_command_needs_approval_for_every_action() {
+        for def in ACTIONS {
+            let refused = gate(def, Caller::Command { sandboxed: true });
+            assert_eq!(
+                refused.map_err(|r| r.code()),
+                Err("needs-approval"),
+                "{}",
+                def.name
+            );
+        }
+    }
+
+    #[test]
     fn refusals_have_fixed_codes_and_exit_codes() {
         let all = [
             (
@@ -901,7 +961,7 @@ mod tests {
         ];
         for (r, code, exit) in all {
             assert_eq!(r.code(), code);
-            assert_eq!(r.exit_code(), exit, "{code}");
+            assert_eq!(exit_code(r.code()), exit, "{code}");
         }
     }
 
@@ -970,11 +1030,7 @@ mod tests {
         } else {
             args.join(", ")
         };
-        let class = match def.class {
-            Class::Plain => "plain",
-            Class::Guarded => "guarded",
-            Class::Irreversible => "irreversible",
-        };
+        let class = def.class.id();
         let keys = crate::keymap::doc_keys(def.name).unwrap_or_else(|| "—".into());
         format!("| `{}` | {about} | {args} | {class} | {keys} |\n", def.name)
     }

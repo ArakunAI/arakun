@@ -23,6 +23,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<String, Refusal> {
+        // A pin can hold any action, so a command runs what the pin holds,
+        // gated as that action: opening the pin as a person would let it
+        // quit or flip a guarded setting unasked.
+        if let (Act::Pinned(n), Caller::Command { .. }) = (&act, caller) {
+            let n = *n;
+            actions::gate(act.def(), caller)?;
+            let Some(inner) = self.pinned_act(usize::from(n) - 1, cx) else {
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                return Err(Refusal::NotFound(format!("pin {n} runs no action")));
+            };
+            return self.run_action(inner, caller, env, window, cx);
+        }
         let def = act.def();
         actions::gate(def, caller)?;
         if def.mac_only && !cfg!(target_os = "macos") {
@@ -32,19 +44,45 @@ impl Shell {
                 def.name
             )));
         }
-        let mut switched = false;
+        if def.project && !self.has_projects() {
+            return Err(no_project());
+        }
+        let mut back = None;
         if let Some(env) = env.filter(|_| def.scope != Scope::Window)
             && !self.shows_env(&env)
         {
             let Some((pi, ei)) = self.env_position(&env) else {
                 return Err(not_found_env(&env));
             };
+            back = self.has_projects().then(|| {
+                (
+                    self.active_project,
+                    self.projects[self.active_project].active_env,
+                )
+            });
             self.select_env(pi, ei, window, cx);
-            switched = true;
         }
-        if def.project && !self.has_projects() {
-            return Err(no_project());
+        let switched = back.is_some();
+        let result = self.run_here(act, caller, switched, window, cx);
+        // A refused command leaves the person's screen where it was.
+        if result.is_err()
+            && let Some((pi, ei)) = back
+        {
+            self.select_env(pi, ei, window, cx);
         }
+        result
+    }
+
+    /// The rest of `run_action`, once the action's environment is on screen.
+    fn run_here(
+        &mut self,
+        act: Act,
+        caller: Caller,
+        switched: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String, Refusal> {
+        let def = act.def();
         // Closing a tab whose turn is still open stops that work for good.
         if act == Act::CloseTab && self.active_turn_open() {
             let held = actions::Def {
@@ -54,9 +92,13 @@ impl Shell {
             actions::gate(&held, caller)?;
         }
         let command = matches!(caller, Caller::Command { .. });
-        let detail = self.act_detail(&act);
+        // Only the command line reads the reply; keys and clicks drop it.
+        let detail = command.then(|| self.act_detail(&act)).flatten();
         self.run_act(act, command, window, cx)?;
-        if command && def.raises {
+        if !command {
+            return Ok(String::new());
+        }
+        if def.raises {
             crate::background::show(window);
             window.activate_window();
         }
@@ -368,7 +410,7 @@ fn not_found_env(env: &Path) -> Refusal {
     Refusal::NotFound(format!("no environment at {}", env.display()))
 }
 
-fn no_project() -> Refusal {
+pub(super) fn no_project() -> Refusal {
     // l10n: CLI reply to `arakun action`, printed in a terminal.
     Refusal::NotNow("no project is open in arakun".into())
 }

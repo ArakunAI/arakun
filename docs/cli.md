@@ -118,7 +118,21 @@ Usage:
                                feature in Arakun itself (up to 4000 characters;
                                - reads stdin; needs usage telemetry on)
   arakun notices [--unseen]    the notices Arakun has shown, newest first
-  arakun ls                    list projects, environments and their sessions
+  arakun ls [--json]           list projects, environments and their sessions;
+                               --json prints them as JSON, adding the ids of
+                               each environment's tabs and panes
+  arakun action ls [--json] [words…]
+                               list what the window can do, as shortcuts, the
+                               palette and buttons do it: each action's name,
+                               what it does, its arguments and whether it needs
+                               a person's approval; words pick the actions that
+                               have them. Needs no running Arakun
+  arakun action run <name> [--env <env>] [--<arg> <value>]… [--json]
+                               run an action by its name with its arguments, in
+                               the environment --env names (its folder or
+                               project/env) or this one; exits 2 for an unknown
+                               action or argument and 3 when it needs a person's
+                               approval, which only the window gives for now
   arakun show                  bring the window up, also when it was closed with
                                Keep running in the background on
   arakun quit                  quit Arakun

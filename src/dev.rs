@@ -438,6 +438,8 @@ fn start(args: &[String]) -> Result<String, String> {
         args: Vec::new(),
         cwd: project.clone(),
         side: false,
+        action: None,
+        sandboxed: false,
     };
     let up = Instant::now();
     loop {
@@ -813,6 +815,8 @@ fn wait(args: &[String]) -> Result<String, String> {
                     args: Vec::new(),
                     cwd,
                     side: false,
+                    action: None,
+                    sandboxed: false,
                 };
                 let ls = control::send_to(&socket(), &req)
                     .map(|r| r.message)
@@ -864,6 +868,8 @@ fn input(args: &[String]) -> Result<String, String> {
         args: args.to_vec(),
         cwd,
         side: false,
+        action: None,
+        sandboxed: false,
     };
     let reply = control::send_to(&socket(), &req)
         .map_err(|e| format!("could not reach the test arakun: {e}"))?;
