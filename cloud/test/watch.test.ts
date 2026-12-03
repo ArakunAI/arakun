@@ -4,7 +4,7 @@
 // warning before the check's session runs out.
 import { describe, expect, it } from "vitest";
 import { MAX_SESSION_DAYS } from "../src/auth";
-import { checkFailure, message, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, SESSION_DAYS_MAX } from "../scripts/watch";
+import { checkFailure, message, post, previousOutcome, probeHealth, renewText, sessionDaysLeft, SESSION_DAYS_MAX } from "../scripts/watch.ts";
 
 const BASE = "https://app.example.test";
 const DAY = 86_400;
