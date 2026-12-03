@@ -369,6 +369,11 @@ describe("the machine check across a deploy", () => {
       step: "find the kept machine",
     });
     expect(none.calls.some((c) => c.startsWith("remove") || c.startsWith("make"))).toBe(false);
+    const two = fakes({ leftovers: ["keptlabelkeptlab", "otherlabelother1"] });
+    expect(await check({ api: two.api, connect: two.connect, log: () => {}, pollMs: 0, across: { after: "x" } })).toMatchObject({
+      ok: false,
+      step: "find the kept machine",
+    });
     const awake = fakes({ leftovers: ["keptlabelkeptlab"], awake: "keptlabelkeptlab" });
     expect(await check({ api: awake.api, connect: awake.connect, log: () => {}, pollMs: 0, across: { after: "x" } })).toMatchObject({
       ok: false,

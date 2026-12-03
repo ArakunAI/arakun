@@ -52,6 +52,8 @@ describe("the deploy's config", () => {
       /containers\.images\.server/,
     );
     expect(() => pinImage(TOML, "staging", REF)).toThrow(/staging/);
+    const twice = TOML.replace("[[migrations]]", `  [containers.images.server]\n  dockerfile = "./machine/Dockerfile"\n  build_context = "./machine"\n\n[[migrations]]`);
+    expect(() => pinImage(twice, "", REF)).toThrow(/once/);
   });
 });
 
@@ -77,6 +79,8 @@ describe("the image's tag", () => {
       [file("Dockerfile", "FROM node\n"), file("update", "#!/bin/sh\n", true), file("sudoers", "arakun ALL\n"), file("", "")],
     ];
     const tags = await Promise.all(others.map((o) => imageTag(o)));
+    // Names and bytes run together the same way here, and must not collide.
+    expect(await imageTag([file("a", "b-c")])).not.toBe(await imageTag([file("a-b", "c")]));
     for (const t of tags) expect(t).not.toBe(tag);
     expect(new Set(tags).size).toBe(tags.length);
   });

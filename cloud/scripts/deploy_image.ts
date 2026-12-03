@@ -44,7 +44,6 @@ export async function imageTag(files: ImageFile[]): Promise<string> {
 
 /// The image block of wrangler.toml for an environment ("" is the top level).
 function imageBlock(env: string): string {
-  if (env !== "" && env !== "production") throw new Error(`no environment ${env} in wrangler.toml; use "" or production`);
   const prefix = env === "" ? "" : `env.${env}.`;
   return `  [${prefix}containers.images.server]\n  dockerfile = "./machine/Dockerfile"\n  build_context = "./machine"\n`;
 }
