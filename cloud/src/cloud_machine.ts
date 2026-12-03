@@ -50,10 +50,16 @@
 // and sleeps the machine at a limit; the alarm comes early enough to stop it
 // on time. A container that stopped by itself is counted to its last check.
 // The owner's run limit for one task is kept here, under `run_limit`.
+//
+// Disk (cloud_disk.ts). Cloudflare keeps a snapshot 30 days after it was made
+// or last restored. The object times it from just before it asked for either,
+// writes that time to the machine's row for the daily check, and past the 30
+// days neither offers the snapshot nor tries it: the next start is clean.
 
 import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
+import { diskGone, markDisk } from "./cloud_disk";
 import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
@@ -171,6 +177,9 @@ export interface MachineState {
   running: boolean;
   /// A snapshot to wake from.
   snapshot: boolean;
+  /// Asleep past the 30 days Cloudflare keeps a snapshot: it lost its disk,
+  /// and its next start is clean.
+  disk_gone: boolean;
   /// Unix milliseconds of the last activity seen, or null before the first.
   last_active: number | null;
   /// Milliseconds the current task has run, as of the last check; the last
@@ -476,8 +485,9 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, last, task, chosen, owner, server] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server] = await Promise.all([
       this.storage.get<Snap>("snap"),
+      this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
       this.storage.get<number>("task_ms"),
       this.runLimit(),
@@ -485,12 +495,14 @@ export class MachineLife {
       this.storage.get<ServerRecord>("server"),
     ]);
     const running = this.box?.running ?? false;
+    const disk = snap !== undefined && !diskGone(snap.at, Date.now());
     const runLimit = chosen !== undefined ? chosen : (await planFor(this.env.CONFIG, owner?.plan ?? "free")).cloudTaskMinutes;
     return {
       label: m.label,
       name: m.name,
       running,
-      snapshot: snap !== undefined,
+      snapshot: disk,
+      disk_gone: !running && !disk && (snap !== undefined || gone !== undefined),
       last_active: last ?? null,
       task_ms: task ?? 0,
       stopped: running ? null : await this.stoppedBy(m, owner),
@@ -578,7 +590,12 @@ export class MachineLife {
     // counts its own; a limit that cannot be asked lets the device in.
     if (origin === "door" && (await countStart(this.env, m.githubId)) === false) return "too_often";
     await this.storage.delete("task_capped");
-    const snap = await this.storage.get<Snap>("snap");
+    let snap = await this.storage.get<Snap>("snap");
+    if (snap && diskGone(snap.at, Date.now())) {
+      await this.storage.delete("snap");
+      await this.disk(m, null);
+      snap = undefined;
+    }
     const stored = await this.stored();
     if (snap && snap.image === image) {
       const vars = await startEnv(this.env, m, false, stored);
@@ -589,12 +606,16 @@ export class MachineLife {
         const t0 = Date.now();
         box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, enableInternet: true, env: vars });
         await this.started(box, image, t0, msLeft(budget, 0));
+        // The restore starts Cloudflare's 30 days again; t0 is before it.
+        await this.storage.put("snap", { ...snap, at: t0 } satisfies Snap);
+        await this.disk(m, t0);
         return "running";
       } catch (e) {
         // Expired (30 days without a restore) or broken: start clean, with
         // the key, so the machine keeps its label.
         console.error(`cloud machine ${m.label}: snapshot ${snap.id} did not restore:`, e);
         await this.storage.delete("snap");
+        await this.disk(m, null);
         if (box.running) await box.destroy("snapshot restore failed");
       }
     }
@@ -656,6 +677,7 @@ export class MachineLife {
     await (await box.exec(["true"], { stdout: "ignore", stderr: "ignore" })).exitCode;
     await box.setInactivityTimeout(BACKSTOP_MS);
     await this.storage.put({ image, metered_at: t0, task_ms: 0 });
+    await this.storage.delete("disk_gone");
     await this.storage.setAlarm(nextCheck(Date.now(), leftMs));
   }
 
@@ -866,9 +888,12 @@ export class MachineLife {
       const signin = b64url(crypto.getRandomValues(new Uint8Array(32)));
       const gone = await (await box.exec([MODEL_ENV, "forget"], { env: { [SIGNIN_VAR]: signin }, stdout: "ignore", stderr: "ignore" })).exitCode;
       if (gone !== 0) throw new Error(`the model credentials could not be removed (model-env exited ${gone})`);
-      const s = await box.snapshotContainer({ name: `${m.label}-${Date.now()}` });
-      await this.storage.put("snap", { id: s.id, size: s.size, image, at: Date.now(), signin } satisfies Snap);
+      // Before the call, so Cloudflare's 30 days never start before ours.
+      const at = Date.now();
+      const s = await box.snapshotContainer({ name: `${m.label}-${at}` });
+      await this.storage.put("snap", { id: s.id, size: s.size, image, at, signin } satisfies Snap);
       saved = true;
+      await this.disk(m, at);
     } catch (e) {
       console.error(`cloud machine ${m.label}: snapshot failed (${reason}):`, e);
     }
@@ -882,6 +907,35 @@ export class MachineLife {
     }
     await this.storage.delete("metered_at");
     return saved;
+  }
+
+  /// Writes the snapshot's time to the machine's row for the daily check
+  /// (cloud_disk.ts). A failed write is logged: the object's own clock still
+  /// decides, and the next snapshot or wake writes it again.
+  private async disk(m: MachineRecord, at: number | null): Promise<void> {
+    try {
+      await markDisk(this.env, m.label, at);
+    } catch (e) {
+      console.error(`cloud machine ${m.label}: could not write the snapshot's time:`, e);
+    }
+  }
+
+  /// When the snapshot was taken or last restored, in Unix milliseconds, or
+  /// null without one.
+  async diskAt(): Promise<number | null> {
+    return (await this.storage.get<Snap>("snap"))?.at ?? null;
+  }
+
+  /// Forgets the snapshot once it is past Cloudflare's 30 days, and keeps
+  /// that the disk is gone until the next start. Returns the time of the
+  /// snapshot it keeps, or null when there is none now.
+  async forgetDisk(): Promise<number | null> {
+    const snap = await this.storage.get<Snap>("snap");
+    if (!snap) return null;
+    if (!diskGone(snap.at, Date.now())) return snap.at;
+    await this.storage.put("disk_gone", snap.at);
+    await this.storage.delete("snap");
+    return null;
   }
 
   /// Stops the container and forgets everything: the key, the snapshot, the
@@ -939,6 +993,14 @@ export class CloudMachine extends DurableObject<Env> {
 
   remove(): Promise<void> {
     return this.life.remove();
+  }
+
+  diskAt(): Promise<number | null> {
+    return this.life.diskAt();
+  }
+
+  forgetDisk(): Promise<number | null> {
+    return this.life.forgetDisk();
   }
 
   gitAccess(req: GitRequest): Promise<Access> {

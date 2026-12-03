@@ -889,6 +889,135 @@ describe("a machine's lifecycle", () => {
   });
 });
 
+/// The machine's row in D1, which the daily disk check reads.
+async function rowOf(m: MachineRecord): Promise<{ disk_at: number | null; disk_notice: number; disk_synced: number }> {
+  const row = await env.DB.prepare("SELECT disk_at, disk_notice, disk_synced FROM cloud_machines WHERE label = ?")
+    .bind(m.label)
+    .first<{ disk_at: number | null; disk_notice: number; disk_synced: number }>();
+  return row!;
+}
+
+async function register(m: MachineRecord): Promise<void> {
+  await env.DB.prepare("INSERT INTO cloud_machines (label, account_id, name, created_at) VALUES (?, ?, ?, ?)")
+    .bind(m.label, m.githubId, m.name, Math.floor(Date.now() / 1000))
+    .run();
+}
+
+const DAY_MS = 86_400_000;
+
+describe("a machine's disk", () => {
+  it("is timed from before the snapshot, and the row has the time", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    await env.DB.prepare("UPDATE cloud_machines SET disk_notice = 1 WHERE label = ?").bind(m.label).run();
+    const box = new FakeBox();
+    let asked = 0;
+    const snapshot = box.snapshotContainer.bind(box);
+    box.snapshotContainer = async (options) => {
+      asked = Date.now();
+      return snapshot(options);
+    };
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("idle");
+      const snap = (await storage.get<{ at: number }>("snap"))!;
+      expect(snap.at).toBeLessThanOrEqual(asked);
+      expect(await life.diskAt()).toBe(snap.at);
+      // A new snapshot starts the notices over.
+      expect(await rowOf(m)).toEqual({ disk_at: Math.floor(snap.at / 1000), disk_notice: 0, disk_synced: 1 });
+    });
+  });
+
+  it("starts its 30 days again at a wake, from before the restore", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("idle");
+      const old = Date.now() - 20 * DAY_MS;
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: old });
+      let started = 0;
+      const start = box.start.bind(box);
+      box.start = (options) => {
+        started = Date.now();
+        start(options);
+      };
+      const before = Date.now();
+      expect(await life.wake()).toBe("running");
+      const at = (await storage.get<{ at: number }>("snap"))!.at;
+      expect(at).toBeGreaterThanOrEqual(before);
+      expect(at).toBeLessThanOrEqual(started);
+      expect((await rowOf(m)).disk_at).toBe(Math.floor(at / 1000));
+    });
+  });
+
+  it("is not offered after its 30 days, and the next start is clean", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("idle");
+      // An hour inside the 30 days counts as gone, for a clock behind Cloudflare's.
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: Date.now() - 30 * DAY_MS + 3_600_000 + 1000 });
+      expect(await life.state()).toMatchObject({ running: false, snapshot: true, disk_gone: false });
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: Date.now() - 30 * DAY_MS + 3_600_000 });
+      expect(await life.state()).toMatchObject({ running: false, snapshot: false, disk_gone: true });
+      expect(await life.wake()).toBe("running");
+      expect(box.starts).toHaveLength(2);
+      expect(box.starts[1]!.containerSnapshot).toBeUndefined();
+      expect(box.starts[1]!.env?.["ARAKUN_CLOUD_IDENTITY"]).toBe(m.identity);
+      expect(await storage.get("snap")).toBeUndefined();
+      expect(await rowOf(m)).toMatchObject({ disk_at: null });
+      await life.sleep("idle");
+      expect(await life.state()).toMatchObject({ snapshot: true, disk_gone: false });
+    });
+  });
+
+  it("is forgotten only once it is gone, and says so until the next start", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      expect(await life.forgetDisk()).toBeNull();
+      expect(await life.state()).toMatchObject({ snapshot: false, disk_gone: false });
+      await life.wake();
+      await life.sleep("idle");
+      const kept = (await storage.get<{ at: number }>("snap"))!.at;
+      expect(await life.forgetDisk()).toBe(kept);
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: Date.now() - 31 * DAY_MS });
+      expect(await life.forgetDisk()).toBeNull();
+      expect(await storage.get("snap")).toBeUndefined();
+      expect(await life.diskAt()).toBeNull();
+      expect(await life.state()).toMatchObject({ running: false, snapshot: false, disk_gone: true });
+      expect(await life.wake()).toBe("running");
+      expect(box.starts[1]!.image).toBe(box.images[IMAGE]);
+      expect(await life.state()).toMatchObject({ running: true, disk_gone: false });
+      await life.sleep("idle");
+      expect(await life.state()).toMatchObject({ snapshot: true, disk_gone: false });
+    });
+  });
+
+  it("leaves the row without a snapshot when one does not restore", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    const box = new FakeBox();
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      expect((await rowOf(m)).disk_at).not.toBeNull();
+      box.failNextStart = true;
+      expect(await life.wake()).toBe("running");
+      expect(await rowOf(m)).toMatchObject({ disk_at: null, disk_synced: 1 });
+    });
+  });
+});
+
 /// The account's awake milliseconds in the month of now.
 async function usedMs(accountId: number): Promise<number> {
   const month = new Date().toISOString().slice(0, 7);

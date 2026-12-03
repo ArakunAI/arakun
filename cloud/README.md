@@ -78,6 +78,8 @@ cloud/
                         with AES-GCM under CLOUD_MODEL_KEY
   src/cloud_meter.ts    awake time of cloud machines: the monthly allowance, the
                         task cap and the operator's switches
+  src/cloud_disk.ts     how long a sleeping cloud machine keeps its disk, and the
+                        daily check that tells its owner before it goes
   machine/              the cloud machine's image: Dockerfile, entrypoint, the
                         update at start and the wrapper that runs agents as their
                         own user
@@ -1297,6 +1299,19 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   activity to Cloudflare. After 15 minutes of neither, it snapshots the disk and
   stops the container. Taking the `cloud` flag or blocking the account stops the
   machine at the next check and refuses the next wake.
+- **Disk** (`src/cloud_disk.ts`). Cloudflare removes a snapshot 30 days after it
+  was made or last restored, and cannot be asked whether one still exists. The
+  object times each snapshot from just before it asked for it or for its
+  restore, so its clock is never later than Cloudflare's, and counts it gone an
+  hour before the 30 days end: then it no longer offers the snapshot, and the
+  next start is clean. It writes that time to the machine's row
+  (`cloud_machines.disk_at`, `migrations/0030_cloud_disk.sql`). The daily cron
+  reads the rows, wakes no container, and adds the owner a notice named for the
+  machine when its disk goes within a week, again when it goes before the next
+  run, and once it has gone if that second notice never went. Then it has the
+  object forget the snapshot, and `GET /cloud/machines` says `disk_gone` until
+  the next start. Any wake starts the 30 days and the notices over. Machines
+  made before the column are read from their object once.
 - **Users.** `arakun` runs the server; `agent` runs the agents and the
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
@@ -1992,7 +2007,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `DELETE /artifacts/shares/<id>` with the session | Removes it, and its link stops working: `204`. `404` for another account's or none. |
 | `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET` | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500. |
 | `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET` | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none. |
-| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
+| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, disk_gone, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `snapshot` is a disk to wake from; `disk_gone` is true for one asleep past the 30 days Cloudflare keeps a snapshot, until its next start, which is clean. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
 | `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, counting its cloud machines that have not registered yet, `429` after 10 makes and wakes a minute. |
 | `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `429` after 10 makes and wakes a minute, `503` without containers. |
 | `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, max_machines, stopped, message}`: this UTC month's awake time of all the account's machines, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. `max_machines` is how many cloud machines the plan gives. |
