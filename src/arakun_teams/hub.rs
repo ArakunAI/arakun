@@ -2835,14 +2835,28 @@ impl Hub {
         let team_id = team_id.to_string();
         self.run(
             cx,
-            move |net| {
-                let entries = log::start(&team_id, &net.local.device, me, &roster)?;
-                net.call().start_log(&team_id, &entries)
+            {
+                let team_id = team_id.clone();
+                move |net| {
+                    let entries = log::start(&team_id, &net.local.device, me, &roster)?;
+                    net.call().start_log(&team_id, &entries)?;
+                    // The head of what was signed here, not the one the
+                    // server returns: a log read later that stops short of
+                    // it has dropped reviewed members.
+                    Ok(entries.last().map(|e| Head {
+                        seq: e.seq,
+                        hash: e.hash(),
+                    }))
+                }
             },
             move |hub, result, cx| {
                 hub.busy.remove(&busy);
                 match result {
-                    Ok(_) => {}
+                    Ok(head) => {
+                        if head.is_some_and(|h| hub.kept.pin_log(&team_id, &h)) {
+                            hub.save(cx);
+                        }
+                    }
                     Err(ApiError::Status(409, _)) => {
                         hub.error = Some(
                             "The team's members changed while you signed. Review them again."
