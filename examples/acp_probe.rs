@@ -470,7 +470,8 @@ fn main() {
                     | ThreadEvent::CheckOffer { .. }
                     | ThreadEvent::WatchOffer { .. }
                     | ThreadEvent::SecretsSaved(_)
-                    | ThreadEvent::Remote(_) => {}
+                    | ThreadEvent::Remote(_)
+                    | ThreadEvent::Settled => {}
                 }
             }
         })
