@@ -1,0 +1,29 @@
+cloud/test/alerts.test.ts
+  s_67e73026cf4c52::t_c3c2f0242aef95 11-12,16,37,53,55,58,62-65,107,111
+  s_67e73026cf4c52::t_0649b8113687c7 4,84-92,150-160
+  s_67e73026cf4c52::t_1e33ba366f090e 161
+cloud/src/env.d.ts
+  s_67e73026cf4c52::t_f396d002dcfa72 104-106
+cloud/src/alerts.ts
+  s_67e73026cf4c52::t_f396d002dcfa72 16-19,26,44-45,74,97-100,121,130,140,143,151,154,157,160-161,168
+cloud/src/ntfy.ts
+  s_67e73026cf4c52::t_f396d002dcfa72 23-24,39
+cloud/wrangler.toml
+  s_67e73026cf4c52::t_f396d002dcfa72 476-478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d49f53375b231b7db80ec460b7ed11a8e9395d4",
+  "prompts": {},
+  "sessions": {
+    "s_67e73026cf4c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f49a0255-04ac-4627-b94a-38db833abccf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
