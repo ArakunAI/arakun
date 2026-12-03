@@ -1,0 +1,22 @@
+cloud/test/machine_check.test.ts
+  s_b010aac8e7034c::t_251f9e47fcc19c 126-130,257-261
+  s_b010aac8e7034c::t_1e4910d4d96646 262-263
+cloud/scripts/machine_check.ts
+  s_b010aac8e7034c::t_251f9e47fcc19c 363,421-431,545-547,550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c168c4cf3efc01cdf5cde3a1d3c03538b280b5b",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}

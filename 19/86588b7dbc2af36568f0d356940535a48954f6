@@ -1,0 +1,22 @@
+cloud/test/machine_check.test.ts
+  s_b010aac8e7034c::t_24d252cc93ad92 3,124-127,246-262,264
+  s_b010aac8e7034c::t_325703fc0e33ab 263,265
+cloud/scripts/machine_check.ts
+  s_b010aac8e7034c::t_24d252cc93ad92 355,363,390,393,421-424,456,458-460,463,467,500-502,538-540,543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1986588b7dbc2af36568f0d356940535a48954f6",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "unknown"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}

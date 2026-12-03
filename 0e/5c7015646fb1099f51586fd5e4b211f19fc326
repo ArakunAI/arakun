@@ -1,0 +1,36 @@
+cloud/scripts/machine-check.mjs
+  s_b010aac8e7034c::t_a00f6a4b439925 1-57
+cloud/test/machine_check.test.ts
+  s_b010aac8e7034c::t_762c3ff03fab5e 1-24,26-171,174-220
+  s_b010aac8e7034c::t_471072781815ba 172-173
+  s_b010aac8e7034c::t_9b23c912173855 25
+cloud/README.md
+  s_b010aac8e7034c::t_07dae6ed0c7745 547-580
+  s_b010aac8e7034c::t_1453075083fc7b 1355-1391
+cloud/scripts/check-account.mjs
+  s_b010aac8e7034c::t_88989137253358 1-20,22-56,58
+  s_b010aac8e7034c::t_93e55279505180 21,57
+cloud/tsconfig.json
+  s_b010aac8e7034c::t_471072781815ba 14-15,17
+cloud/wrangler.toml
+  s_b010aac8e7034c::t_e3f37e7cf4aed0 32-33,36,40-41,45
+cloud/scripts/machine_check.ts
+  s_b010aac8e7034c::t_d397af3b9bc2ac 1-82,84-544
+  s_b010aac8e7034c::t_9b23c912173855 83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e5c7015646fb1099f51586fd5e4b211f19fc326",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "unknown"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+cloud/scripts/check-account.mjs
+  s_b010aac8e7034c::t_112c02c2224cb8 21-22,56-57
+  s_b010aac8e7034c::t_06f9bee5421de2 29-31
+cloud/README.md
+  s_b010aac8e7034c::t_1714f28c9939d8 1397-1398
+  s_b010aac8e7034c::t_1d7819e9f95e0c 1399-1400
+cloud/scripts/machine-check.mjs
+  s_b010aac8e7034c::t_06f9bee5421de2 57-58
+cloud/test/machine_check.test.ts
+  s_b010aac8e7034c::t_f052d103a80bfd 3,110-111,124-126,131,136,149,227,235-276,280-287
+  s_b010aac8e7034c::t_112c02c2224cb8 108,119,228-234,277-279
+cloud/scripts/machine_check.ts
+  s_b010aac8e7034c::t_06f9bee5421de2 260,265,275,394,434,462-463,470,529-539,546-554
+  s_b010aac8e7034c::t_f052d103a80bfd 347,397
+  s_b010aac8e7034c::t_112c02c2224cb8 327,389,486-492
+  s_b010aac8e7034c::t_5c678066217f71 390,393,421-422
+  s_b010aac8e7034c::t_6d8d076f2eb271 423,555
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70ad88f802f060f8a5ef31d16f7038e63d0f5193",
+  "prompts": {},
+  "sessions": {
+    "s_b010aac8e7034c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "640d1d01-88b8-4da3-bc54-701ed1ac68dd",
+        "model": "unknown"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
