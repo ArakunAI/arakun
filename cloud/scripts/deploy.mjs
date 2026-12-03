@@ -107,7 +107,11 @@ if (ref) {
     process.exit(1);
   }
   console.log(`machine image ${tag} is new: building and pushing it`);
-  wrangler(["containers", "build", "machine", "-t", `${repository}:${tag}`, "-p"]);
+  // Built, then pushed under its tag in a step of its own: `build -p` pushes
+  // nothing when the registry has the same image under another tag, and the
+  // tag would then be missing.
+  wrangler(["containers", "build", "machine", "-t", `${repository}:${tag}`]);
+  wrangler(["containers", "push", `${repository}:${tag}`]);
   ref = await digestOf(repository, tag);
   if (!ref) throw new Error(`${repository}:${tag} is not in the registry after the push`);
 }
