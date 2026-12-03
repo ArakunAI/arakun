@@ -482,6 +482,9 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx vitest run
+      # The watch script run as the workflows run it; vitest's workerd cannot
+      # start a process.
+      - run: node --test scripts/watch-cli.node-test.mjs
 
       # The admin Worker (cloud/admin) is its own package with its own lockfile:
       # it signs operators in and calls the cloud Worker's admin routes.
