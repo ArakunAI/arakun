@@ -24,8 +24,13 @@ use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
 
-/// Page covers in the strip; more pages show as a "+N" tile at its end.
+/// Page covers in the strip; more pages show as a "+N" chip at its end.
 const MAX_PAGES: usize = 8;
+/// A page tile's width and the gap between tiles in the strip.
+const TILE_W: f32 = 150.;
+const TILE_GAP: f32 = 12.;
+/// The chips at the strip's ends that count the pages out of view.
+const CHIP_W: f32 = 44.;
 
 /// What the home remembers between frames.
 #[derive(Default)]
@@ -36,10 +41,10 @@ pub(super) struct Index {
     pub page: usize,
     cards: HashMap<(String, u64), Card>,
     scroll: ScrollHandle,
-    /// The page strip scrolls sideways; it follows the selected page.
+    /// Only whole tiles show in the strip; this is the first one, and it moves just far
+    /// enough to keep the selected page in view. `strip` reads the strip's width.
+    first: usize,
     strip: ScrollHandle,
-    /// Set when the selected page changed: the strip scrolls to it at the next paint.
-    strip_to: bool,
     /// Set when the active row moved: the list scrolls to it at the next paint.
     scroll_to: bool,
 }
@@ -168,7 +173,6 @@ impl CanvasView {
         if pos != self.index.active {
             self.index.active = pos;
             self.index.page = 0;
-            self.index.strip_to = true;
             self.index.scroll_to = scroll;
             cx.notify();
         }
@@ -330,7 +334,6 @@ impl CanvasView {
                 } else {
                     (self.index.page + 1).min(n.saturating_sub(1))
                 };
-                self.index.strip_to = true;
                 self.want_page_covers(cx);
                 cx.notify();
             }
@@ -685,16 +688,41 @@ impl CanvasView {
             return pane.into_any_element();
         };
         let now = now_ms();
-        if std::mem::take(&mut self.index.strip_to) {
-            self.index.strip.scroll_to_item(self.index.page);
+        let total = self
+            .card(&c)
+            .map(|c| match &c.meta {
+                Meta::Ready(r) => r.pages.len().min(MAX_PAGES),
+                _ => 0,
+            })
+            .unwrap_or(0);
+        let width = self.index.strip.bounds().size.width.as_f32();
+        if width <= 0. && total > 0 {
+            // not painted yet: ask for another frame once it is
+            cx.notify();
         }
+        let pitch = TILE_W + TILE_GAP;
+        let fits = (width + TILE_GAP) / pitch;
+        let slots = if width <= 0. || total as f32 <= fits {
+            total.max(1)
+        } else {
+            // room is kept for a chip at each end
+            (((width - 2. * (CHIP_W + TILE_GAP) + TILE_GAP) / pitch) as usize).max(1)
+        };
+        let page = self.index.page;
+        let first = &mut self.index.first;
+        if page < *first {
+            *first = page;
+        } else if page >= *first + slots {
+            *first = page + 1 - slots;
+        }
+        *first = (*first).min(total.saturating_sub(slots));
+        let first = *first;
         let card = self.card(&c);
         let ready = match card.map(|c| &c.meta) {
             Some(Meta::Ready(r)) => Some(r.clone()),
             _ => None,
         };
         let failed = matches!(card.map(|c| &c.meta), Some(Meta::Failed));
-        let page = self.index.page;
         let page_id = ready
             .as_ref()
             .and_then(|r| r.pages.get(page))
@@ -748,10 +776,26 @@ impl CanvasView {
             .flex()
             .gap(ui::sp(12.))
             .items_start()
-            .overflow_x_scroll()
+            .overflow_hidden()
             .track_scroll(&self.index.strip);
+        let chip = |label: String| {
+            div()
+                .w(px(CHIP_W))
+                .h(px(94.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(ui::rad(ui::RADIUS))
+                .border_1()
+                .border_color(theme::border_subtle())
+                .child(ui::text(Type::Mono, theme::text_subtle(), label))
+        };
         if let Some(r) = &ready {
-            for (i, p) in r.pages.iter().take(MAX_PAGES).enumerate() {
+            if first > 0 {
+                strip = strip.child(chip(format!("‹{first}")));
+            }
+            for (i, p) in r.pages.iter().enumerate().skip(first).take(slots) {
                 let thumb = card
                     .and_then(|c| c.covers.get(&(p.id.clone(), false)))
                     .cloned();
@@ -809,31 +853,14 @@ impl CanvasView {
                         ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.index.page = i;
-                            this.index.strip_to = true;
                             this.want_page_covers(cx);
                             cx.notify();
                         })),
                 );
             }
-            let more = r.pages.len().saturating_sub(MAX_PAGES);
+            let more = r.pages.len().saturating_sub(first + slots);
             if more > 0 {
-                strip = strip.child(
-                    div()
-                        .w(px(150.))
-                        .h(px(94.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(ui::rad(ui::RADIUS))
-                        .border_1()
-                        .border_color(theme::border_subtle())
-                        .child(ui::text(
-                            Type::Mono,
-                            theme::text_subtle(),
-                            format!("+{more}"),
-                        )),
-                );
+                strip = strip.child(chip(format!("+{more}")));
             }
         }
         pane.child(ui::overline(&meta))
