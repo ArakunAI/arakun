@@ -1,0 +1,25 @@
+cloud/admin/src/queries.ts
+  s_72eb3004769fef::t_d57744f34a8e9e 90-94,97-98,106-116,121
+cloud/admin/src/routes/index.tsx
+  s_72eb3004769fef::t_d57744f34a8e9e 6,25-26,31,40
+cloud/admin/src/routes/index.test.tsx
+  s_72eb3004769fef::t_d57744f34a8e9e 80-98
+cloud/admin/src/routes/__root.tsx
+  s_72eb3004769fef::t_d57744f34a8e9e 5,107-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68208e9f416dafb7902c6113e6121bce1f5e7a4c",
+  "prompts": {},
+  "sessions": {
+    "s_72eb3004769fef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b31322c-3e28-4c99-aa8e-d164687c8d62",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
