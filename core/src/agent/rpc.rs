@@ -406,6 +406,11 @@ impl Connection {
         self.tree.as_ref()?.cpu_seconds()
     }
 
+    /// Whether process `pid` runs under the agent: a command it started.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.tree.as_ref().is_some_and(|t| t.holds(pid))
+    }
+
     pub fn notify(&self, method: &str, params: Value) {
         self.write(
             "notification",

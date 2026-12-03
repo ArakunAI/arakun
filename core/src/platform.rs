@@ -1286,6 +1286,21 @@ impl ProcessTree {
         }
     }
 
+    /// Whether process `pid` descends from the tree's first process, by parent pid:
+    /// a command the agent ran counts, also one that started its own process group.
+    /// Linux and macOS; false elsewhere.
+    pub fn holds(&self, pid: u32) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            descends_from(pid as i32, self.group, parent_pid)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            let _ = pid;
+            false
+        }
+    }
+
     /// The CPU seconds the tree has used so far: what runs in it now, and the
     /// children it has already reaped. It can go down when a process ends
     /// before its parent reaps it. Linux only; None elsewhere.
@@ -1359,6 +1374,42 @@ mod proc_cpu {
         }
         Some(tree_ticks(&procs, root)? as f64 / hz as f64)
     }
+}
+
+/// Whether `root` is `pid` or one of its ancestors, following `parent_of`. A
+/// bounded walk, so a parent chain that loops cannot hang it.
+#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+fn descends_from(pid: i32, root: i32, parent_of: impl Fn(i32) -> Option<i32>) -> bool {
+    let mut at = pid;
+    for _ in 0..64 {
+        if at == root {
+            return true;
+        }
+        match parent_of(at) {
+            Some(parent) if parent > 0 && parent != at => at = parent,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// A process's parent, from /proc.
+#[cfg(target_os = "linux")]
+fn parent_pid(pid: i32) -> Option<i32> {
+    let line = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    proc_cpu::parse(&line).map(|s| s.parent)
+}
+
+/// A process's parent, from the kernel's process info.
+#[cfg(target_os = "macos")]
+fn parent_pid(pid: i32) -> Option<i32> {
+    // SAFETY: a zeroed plain-data struct, filled by the kernel up to the size we give.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: the buffer is `info`, valid for `size` bytes.
+    let got =
+        unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (got == size).then_some(info.pbi_ppid as i32)
 }
 
 #[cfg(windows)]
@@ -2458,6 +2509,49 @@ mod tests {
         assert_eq!(agent_home_from(Some("".into())), mine);
         let full = std::env::temp_dir().join("agent");
         assert_eq!(agent_home_from(Some(full.clone().into())), full);
+    }
+
+    #[test]
+    fn a_process_descends_from_its_ancestors_only() {
+        // 40 -> 30 -> 20 -> 1, and 50 -> 1.
+        let parents = std::collections::HashMap::from([(40, 30), (30, 20), (20, 1), (50, 1)]);
+        let parent_of = |p: i32| parents.get(&p).copied();
+        assert!(descends_from(40, 20, parent_of));
+        assert!(descends_from(40, 40, parent_of));
+        assert!(!descends_from(50, 20, parent_of));
+        assert!(!descends_from(20, 40, parent_of));
+        // A pid that is gone ends the walk.
+        assert!(!descends_from(99, 20, parent_of));
+    }
+
+    #[test]
+    fn a_looping_parent_chain_ends_the_walk() {
+        let parent_of = |p: i32| Some(if p == 7 { 8 } else { 7 });
+        assert!(!descends_from(7, 3, parent_of));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_tree_holds_what_its_first_process_started() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 5 & echo $!; wait"])
+            .stdout(std::process::Stdio::piped());
+        ProcessTree::prepare(&mut cmd);
+        let mut child = cmd.spawn().unwrap();
+        let tree = ProcessTree::adopt(&child);
+        let mut line = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(child.stdout.take().unwrap()),
+            &mut line,
+        )
+        .unwrap();
+        let sleeper: u32 = line.trim().parse().unwrap();
+        assert!(tree.holds(sleeper));
+        assert!(tree.holds(child.id()));
+        assert!(!tree.holds(std::process::id()));
+        assert!(!tree.holds(1));
+        tree.kill();
+        let _ = child.wait();
     }
 
     #[cfg(target_os = "linux")]

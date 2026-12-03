@@ -798,8 +798,10 @@ fn cli(args: Vec<String>) -> Cli {
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
         "quit" => return usage("arakun quit"),
-        "restart" if rest.is_empty() => request("restart", Vec::new()),
-        "restart" => return stopped(first, Stop::Usage),
+        "restart" => match restart_args(&rest, std::process::id()) {
+            Ok(args) => request("restart", args),
+            Err(stop) => return stopped(first, stop),
+        },
         "add" => match rest.as_slice() {
             [] => request("add", vec![cwd.display().to_string()]),
             [dir] => match resolve_dir(&cwd, dir) {
@@ -1581,9 +1583,20 @@ const NO_FLAGS: &[&str] = &[
     "notify",
     "peer-review",
     "ls",
-    "restart",
     "add",
 ];
+
+/// `restart [--now]` as `[now|wait, pid]`: the pid of the process that asks,
+/// so the app can tell its own session's turn from the others'.
+fn restart_args(rest: &[String], pid: u32) -> Result<Vec<String>, Stop> {
+    let when = match rest {
+        [] => "wait",
+        [now] if now == "--now" => "now",
+        [h, ..] if is_help(h) => return Err(Stop::Help),
+        _ => return Err(Stop::Usage),
+    };
+    Ok(vec![when.into(), pid.to_string()])
+}
 
 /// Why a command's arguments stop it before it runs.
 #[derive(Debug, PartialEq)]
@@ -1989,9 +2002,37 @@ mod tests {
             &["agent", "run", "--modle", "m", "fix"],
             &["agent", "start", "--modle", "m", "fix"],
             &["agent", "start", "--server", "--headless", "fix"],
+            &["restart", "--later"],
+            &["restart", "--now", "x"],
         ] {
             assert!(matches!(cli(args), Cli::Exit(2)), "{args:?}");
         }
+    }
+
+    #[test]
+    fn commands_without_flags_advertise_none() {
+        // Read before the check that refuses any other dash: the side flag,
+        // `--`, and `browse -b`.
+        let before = ["-s", "--side", "--", "-b", "--background"];
+        for cmd in NO_FLAGS {
+            let usage = usage_of(cmd).unwrap_or_default();
+            for word in usage.split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
+                assert!(
+                    !word.starts_with('-') || before.contains(&word),
+                    "`{cmd}` is in NO_FLAGS, which refuses every flag, but its usage \
+                     offers `{word}`: take it out of NO_FLAGS and read its flags itself"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn restart_takes_now_and_says_who_asks() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(restart_args(&v(&[]), 42), Ok(v(&["wait", "42"])));
+        assert_eq!(restart_args(&v(&["--now"]), 42), Ok(v(&["now", "42"])));
+        assert_eq!(restart_args(&v(&["--help"]), 42), Err(Stop::Help));
+        assert_eq!(restart_args(&v(&["--later"]), 42), Err(Stop::Usage));
     }
 
     #[test]

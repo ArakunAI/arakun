@@ -255,6 +255,7 @@ impl Shell {
             fork_point: None,
             interrupted: false,
             resume: false,
+            restart_note: None,
             queue: Vec::new(),
             handoff: None,
             notes: Vec::new(),

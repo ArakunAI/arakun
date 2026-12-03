@@ -172,9 +172,10 @@ pub const COMMANDS: &[Command] = &[
     user("quit", "quit", "quit Arakun"),
     user(
         "restart",
-        "restart",
-        "quit and start again, on the installed build; agent turns running go on by \
-         themselves after it",
+        "restart [--now]",
+        "quit and start again, on the installed build, once other sessions' running turns \
+         finish (10 minutes at most); agent turns it cuts off go on by themselves after it; \
+         --now restarts at once",
     ),
     user(
         "update",

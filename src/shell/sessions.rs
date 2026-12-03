@@ -2621,7 +2621,8 @@ impl Shell {
 
     /// Writes every live transcript; called before the window goes away. When
     /// arakun is restarting, turns cut off are marked to go on in the next one,
-    /// and their sessions are listed so it reopens them at once.
+    /// told what the restart stopped, and their sessions are listed so it
+    /// reopens them at once.
     pub(super) fn save_transcripts(&self, cx: &gpui::App) {
         let mut resume = Vec::new();
         for env in self.projects.iter().flat_map(|p| &p.environments) {
@@ -2635,9 +2636,16 @@ impl Shell {
                 .filter(|s| !crate::headless::shown(&s.id))
             {
                 if let Some(live) = &s.live {
-                    let mut t = live.thread.read(cx).transcript(cx);
-                    if self.restarting && t.interrupted {
-                        t.resume = true;
+                    let thread = live.thread.read(cx);
+                    let mut t = thread.transcript(cx);
+                    if self.restarting
+                        && resume_after_restart(
+                            &mut t,
+                            thread.keeps_agent(),
+                            &thread.cut_off(),
+                            self.restart_cut.map(|c| c.line()).as_deref(),
+                        )
+                    {
                         resume.push(s.id.to_string());
                     }
                     let _ = write_transcript(&state::transcript_path(&s.id), &t);
@@ -2673,6 +2681,25 @@ impl Shell {
             }
         }
     }
+}
+
+/// Marks a transcript `arakun restart` saves to go on by itself in the next
+/// arakun, told `why` it was cut off and what it stopped; false when the
+/// session had nothing running. Commands left in the background stop too, and
+/// their end would have woken the agent, so `keeps_agent` resumes it as well.
+fn resume_after_restart(
+    t: &mut crate::agent::Transcript,
+    keeps_agent: bool,
+    cut_off: &[String],
+    why: Option<&str>,
+) -> bool {
+    if !t.interrupted && !keeps_agent {
+        return false;
+    }
+    t.interrupted = true;
+    t.resume = true;
+    t.restart_note = Thread::restart_note(cut_off, why);
+    true
 }
 
 thread_local! {
@@ -3217,6 +3244,33 @@ mod tests {
         assert!(!rename_due("", "New session"));
     }
 
+    #[test]
+    fn a_restart_resumes_what_it_cuts_off_and_says_what_it_stopped() {
+        let stopped = vec!["Run the checks: cargo test".to_string()];
+        let why = "It was asked to restart at once.";
+        // Between turns with nothing running: left as it was.
+        let mut idle = transcript("idle");
+        assert!(!resume_after_restart(&mut idle, false, &[], Some(why)));
+        assert!(!idle.interrupted && !idle.resume && idle.restart_note.is_none());
+        // In a turn: goes on, told why and what stopped.
+        let mut busy = transcript("busy");
+        busy.interrupted = true;
+        assert!(resume_after_restart(&mut busy, false, &stopped, Some(why)));
+        assert!(busy.resume);
+        let note = busy.restart_note.unwrap();
+        assert!(note.starts_with(why) && note.ends_with("- Run the checks: cargo test"));
+        // Between turns, with a command in the background: goes on too.
+        let mut waiting = transcript("background");
+        assert!(resume_after_restart(&mut waiting, true, &stopped, None));
+        assert!(waiting.interrupted && waiting.resume);
+        assert!(waiting.restart_note.unwrap().ends_with("cargo test"));
+        // Cut off with nothing to name and no reason: the short prompt.
+        let mut plain = transcript("plain");
+        plain.interrupted = true;
+        assert!(resume_after_restart(&mut plain, false, &[], None));
+        assert!(plain.restart_note.is_none());
+    }
+
     fn transcript(title: &str) -> crate::agent::Transcript {
         crate::agent::Transcript {
             version: 1,
@@ -3236,6 +3290,7 @@ mod tests {
             fork_point: None,
             interrupted: false,
             resume: false,
+            restart_note: None,
             queue: Vec::new(),
             handoff: None,
             notes: Vec::new(),
