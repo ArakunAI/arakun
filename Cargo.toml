@@ -31,7 +31,8 @@ raw-window-handle.workspace = true
 smallvec = "1"
 # the Canvas tab (src/canvas): design frames' HTML drawn natively, without a browser
 # (crates/lienzo; only a build with the `canvas` feature has it)
-lienzo = { path = "crates/lienzo", optional = true }
+# without its `turbojpeg` feature: releases link no system JPEG library
+lienzo = { path = "crates/lienzo", optional = true, default-features = false }
 # the Canvas tab's scene frames (src/canvas/scene_engine): Rhai scripts, as the
 # widgets have them (core/Cargo.toml), rasterized with exact coverage and labels
 # drawn from glyph outlines. lienzo already pulls tiny-skia and skrifa in.
