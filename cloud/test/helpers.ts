@@ -45,6 +45,14 @@ export const webhook = {
   outage: null as "throw" | number | null,
 };
 
+/// The ntfy server the cloud alerts go to, and what it was sent with which token.
+export const ntfy = {
+  url: "https://ntfy.test",
+  sent: [] as { auth: string | null; body: Record<string, unknown> }[],
+  /// "throw": the network fails; a number: the server answers with it.
+  outage: null as "throw" | number | null,
+};
+
 export function fakeGitHub(): void {
   github.users.clear();
   github.accounts.clear();
@@ -61,6 +69,8 @@ export function fakeGitHub(): void {
   github.profileCalls = [];
   webhook.bodies = [];
   webhook.outage = null;
+  ntfy.sent = [];
+  ntfy.outage = null;
   resetLinear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const req = new Request(input, init);
@@ -75,6 +85,11 @@ export function fakeGitHub(): void {
       return found ? Response.json(found) : Response.json({ message: "Not Found" }, { status: 404 });
     }
     if (req.url.startsWith("https://api.linear.app/")) return linearReply(req);
+    if (req.url === `${ntfy.url}/` && req.method === "POST") {
+      ntfy.sent.push({ auth: req.headers.get("Authorization"), body: (await req.json()) as Record<string, unknown> });
+      if (ntfy.outage === "throw") throw new TypeError("Network connection lost.");
+      return ntfy.outage === null ? Response.json({ id: "x" }) : new Response(null, { status: ntfy.outage });
+    }
     if (req.url === webhook.url && req.method === "POST") {
       webhook.bodies.push(await req.text());
       if (webhook.outage === "throw") throw new TypeError("Network connection lost.");

@@ -178,7 +178,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
 }
 
-/// GET /healthz, which the scheduled cloud-health workflow calls: whether the
+/// GET /healthz, which .github/workflows/cloud-watch.yml calls: whether the
 /// database and the switches in KV answer, and whether the operator stopped
 /// every cloud machine (not why). 503 names what failed.
 async function health(env: Env): Promise<Response> {

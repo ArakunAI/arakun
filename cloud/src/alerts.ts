@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// Alerts about cloud machines, posted to the staff channel in Discord
-// (STAFF_WEBHOOK, the channel that hears of admin changes). The cron triggers
-// run them; nothing here stops a machine.
+// Alerts about cloud machines, sent to the staff's phones through Arakun's
+// ntfy server (ntfy.ts). The cron triggers run them; nothing here stops a
+// machine.
 //
 // - Every 15 minutes: an alert when more cloud machines are awake at once than
-//   the operator's number, and a post when they are back under it; an alert
+//   the operator's number, and a notice when they are back under it; an alert
 //   the first time in a UTC month that the month's awake hours pass theirs.
-// - Once a day: a summary of the month's awake hours.
+//   Alerts are high priority, so the phone buzzes.
+// - Once a day: a summary of the month's awake hours, low priority.
 //
 // The numbers are KV `cloud_alerts`, JSON such as
 // `{"monthHours": 100, "awakeAtOnce": 5}`; a missing or bad one is the default
 // below. 0 turns that alert off.
 //
-// An alert that is still on is a KV key, so it is posted once, not every run.
-// The key is written only after Discord took the post: a failed post is tried
+// An alert that is still on is a KV key, so it is sent once, not every run.
+// The key is written only after ntfy took the notice: a failed one is tried
 // again on the next run.
 
-import { postToWebhook } from "./access_requests";
 import { monthOf } from "./cloud_meter";
+import { ntfyConfigured, publish, type Notice } from "./ntfy";
 import { GITHUB_LOGIN, type Env } from "./util";
 
 export const ALERTS_KEY = "cloud_alerts";
@@ -99,57 +100,64 @@ async function awakeCount(env: Env, labels: string[]): Promise<number | null> {
 }
 
 /// A GitHub login, or the account's number: an email sign-in has its address
-/// for a login, and the channel never sees one.
+/// for a login, and a notice never carries one.
 function accountName(id: number, login: string | null): string {
-  return login !== null && GITHUB_LOGIN.test(login) ? `\`${login}\`` : `account ${id}`;
+  return login !== null && GITHUB_LOGIN.test(login) ? login : `account ${id}`;
 }
 
 export function hours(ms: number): string {
   return (ms / HOUR_MS).toFixed(1);
 }
 
-/// Posts an alert that has begun or ended since the last run.
+/// Sends an alert that has begun or ended since the last run.
 export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
-  const webhook = env.STAFF_WEBHOOK;
-  if (!webhook) return;
+  if (!ntfyConfigured(env)) return;
   const numbers = await alertNumbers(env.CONFIG);
-  const post = (lines: string[]) => postToWebhook(webhook, "staff", lines);
 
   if (facts.awake !== null) {
     const over = numbers.awakeAtOnce > 0 && facts.awake > numbers.awakeAtOnce;
     const raised = (await env.CONFIG.get(AWAKE_KEY)) !== null;
     if (over && !raised) {
-      const sent = await post([
-        `**Alert:** ${facts.awake} cloud machines are awake at once, more than ${numbers.awakeAtOnce}.`,
-        "They keep running; stop them in the admin panel if this is wrong.",
-      ]);
+      const sent = await publish(env, {
+        title: "Too many cloud machines awake",
+        message: `${facts.awake} are awake at once, more than ${numbers.awakeAtOnce}. They keep running; stop them in the admin panel if this is wrong.`,
+        priority: 4,
+        tags: ["warning"],
+      });
       if (sent) await env.CONFIG.put(AWAKE_KEY, String(facts.awake));
     } else if (!over && raised) {
-      const sent = await post([`**Over:** ${facts.awake} cloud machines are awake now, back under ${numbers.awakeAtOnce}.`]);
+      const sent = await publish(env, {
+        title: "Cloud machines back under the limit",
+        message: `${facts.awake} are awake now, back under ${numbers.awakeAtOnce}.`,
+        priority: 3,
+        tags: ["white_check_mark"],
+      });
       if (sent) await env.CONFIG.delete(AWAKE_KEY);
     }
   }
 
   const limitMs = numbers.monthHours * HOUR_MS;
   if (limitMs > 0 && facts.monthMs > limitMs && (await env.CONFIG.get(monthKey(facts.month))) === null) {
-    const sent = await post([
-      `**Alert:** cloud machines have been awake ${hours(facts.monthMs)} hours in ${facts.month}, more than ${numbers.monthHours}.`,
-      `Most: ${topText(facts)}. Nothing was stopped.`,
-    ]);
+    const sent = await publish(env, {
+      title: "Cloud awake hours over the month's limit",
+      message: `${hours(facts.monthMs)} hours in ${facts.month}, more than ${numbers.monthHours}. Most: ${topText(facts)}. Nothing was stopped.`,
+      priority: 4,
+      tags: ["warning"],
+    });
     // Kept past the month's end, then gone with it.
     if (sent) await env.CONFIG.put(monthKey(facts.month), "1", { expirationTtl: 40 * 86_400 });
   }
 }
 
-/// The daily summary, as the staff channel reads it.
-export function summary(facts: CloudFacts): string[] {
+/// The daily summary.
+export function summary(facts: CloudFacts): Notice {
   const awake = facts.awake === null ? "unknown how many" : String(facts.awake);
   const lines = [
-    `**Cloud, ${facts.month}:** ${hours(facts.monthMs)} awake hours this month, by ${facts.accounts} ${facts.accounts === 1 ? "account" : "accounts"}.`,
+    `${hours(facts.monthMs)} awake hours this month, by ${facts.accounts} ${facts.accounts === 1 ? "account" : "accounts"}.`,
     `${facts.machines} cloud ${facts.machines === 1 ? "machine" : "machines"}, ${awake} awake now.`,
   ];
   if (facts.top.length > 0) lines.push(`Most: ${topText(facts)}.`);
-  return lines;
+  return { title: `Cloud, ${facts.month}`, message: lines.join("\n"), priority: 2, tags: ["bar_chart"] };
 }
 
 function topText(facts: CloudFacts): string {
@@ -158,13 +166,14 @@ function topText(facts: CloudFacts): string {
 
 /// The daily run: the summary, then the alerts.
 export async function dailyCloud(env: Env, nowMs: number): Promise<void> {
+  if (!ntfyConfigured(env)) return;
   const facts = await cloudFacts(env, nowMs);
-  if (env.STAFF_WEBHOOK) await postToWebhook(env.STAFF_WEBHOOK, "staff", summary(facts));
+  await publish(env, summary(facts));
   await watchCloud(env, facts);
 }
 
 /// The 15-minute run: the alerts only.
 export async function checkCloud(env: Env, nowMs: number): Promise<void> {
-  if (!env.STAFF_WEBHOOK) return;
+  if (!ntfyConfigured(env)) return;
   await watchCloud(env, await cloudFacts(env, nowMs));
 }

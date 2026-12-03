@@ -467,11 +467,19 @@ admin secret cannot grant flags or make sessions in production.
    ```
 
    Optionally, a Discord webhook URL for the staff channel, which hears of each change
-   an operator makes (see the admin log) and the alerts about cloud machines (see
-   Alerts under Cloud machines). Without it, nothing is posted:
+   an operator makes (see the admin log). Without it, nothing is posted:
 
    ```sh
    npx wrangler secret put STAFF_WEBHOOK --env production
+   ```
+
+   Optionally, a token of an ntfy user that may write the `arakun-alerts` topic on
+   Arakun's ntfy server, for the alerts about cloud machines (see Alerts under Cloud
+   machines, and `ntfy/README.md` for making the user and token). Without it, no
+   alerts are sent:
+
+   ```sh
+   npx wrangler secret put NTFY_TOKEN --env production
    ```
 
    Optionally, the keys that let the iOS and Android apps get notices (see Push to
@@ -1325,17 +1333,19 @@ at its next check, within 5 minutes.
 
 ### Alerts
 
-With `STAFF_WEBHOOK` set, the Worker's cron triggers post about cloud machines to
-the staff channel (`src/alerts.ts`). Nothing is stopped by them: an operator reads the
-post and decides.
+With `NTFY_TOKEN` set, the Worker's cron triggers send notices about cloud machines
+to the staff's phones through Arakun's ntfy server (`ntfy/`, at `NTFY_URL`), on the
+topic `NTFY_TOPIC` (`arakun-alerts`; `src/alerts.ts`, `src/ntfy.ts`). Subscribe to it
+in the ntfy app. Nothing is stopped by them: an operator reads the alert and decides.
 
-- **Every 15 minutes**, an alert when more cloud machines are awake at once than the
-  operator's number, and a post when they are back under it. Each machine's object
+- **Every 15 minutes**, an alert (high priority, so the phone buzzes) when more cloud
+  machines are awake at once than the operator's number, and a notice when they are
+  back under it. Each machine's object
   is asked whether it is awake; when one does not answer, that run leaves the alert
   as it is.
 - **Every 15 minutes**, an alert the first time in a UTC month that the awake hours
   of every account together pass the operator's number. Once per month.
-- **Once a day** (04:17 UTC), a summary: the month's awake hours, how many accounts
+- **Once a day** (04:17 UTC), a summary at low priority: the month's awake hours, how many accounts
   used them, how many machines exist and are awake, and the three accounts with the
   most hours. An account is named by its GitHub login, or by its number when it
   signed in by email.
@@ -1349,8 +1359,12 @@ npx wrangler kv key put --binding CONFIG --env production --remote \
 ```
 
 An alert that is on is a KV key (`alert:awake_at_once`, `alert:month_hours:<month>`),
-so it is posted once and not every 15 minutes. The key is written only after Discord
-took the post, so one that failed is tried on the next run. The posts ping no one.
+so it is sent once and not every 15 minutes. The key is written only after ntfy took
+the notice, so one that failed is tried on the next run. A notice names accounts by
+GitHub login or number, never by email address.
+
+The token's user needs write access to the topic, such as `alerts:arakun-*:wo` in the
+ntfy Worker's `NTFY_AUTH_ACCESS` (`ntfy/README.md`).
 
 Cloudflare's own bill is watched apart from this: in the dashboard, **Notifications**
 → **Add** → **Usage Based Billing**, for Containers and Workers, to the staff email.
