@@ -14,6 +14,8 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
   CI only compiles the Windows build, without running its tests (see
   [docs/windows.md](docs/windows.md)). Reports of what works there are useful too, not
   only of what breaks.
+- **Translate the desktop app** on POEditor: see
+  [Words in other languages](#words-in-other-languages) for how to join.
 - **Send a pull request.** Every change starts from an issue, small fixes included.
   Before you start, find the issue or open one that says what is wrong or missing, and
   assign it to yourself (or comment that you are on it) so no one else does the same
@@ -390,11 +392,11 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   counted in `src/a11y_baseline.txt` may only get fewer; lower a count with
   `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun a11y_lint`.
 - **Show new text with `t!`.** Interface text is in `locales/en.arb`, so it can be
-  translated (`docs/adr/0004-arb-and-poeditor.md`): a key next to its area's other
-  keys, and an `"@key"` whose description says where the text shows. A count goes in
-  as `{count, plural, one {…} other {…}}`. A test in `src/l10n_lint.rs` fails on
-  prose written inline; text that stays English, such as a git word, says why in an
-  `// l10n: …` comment.
+  translated: a key next to its area's other keys, and an `"@key"` whose description
+  says where the text shows. A count goes in as `{count, plural, one {…} other {…}}`.
+  A test in `src/l10n_lint.rs` fails on prose written inline; text that stays English,
+  such as a git word, says why in an `// l10n: …` comment. The steps are under
+  [Words in other languages](#words-in-other-languages).
 - **See your change.** `arakun dev start` runs a second, fresh Arakun from your build,
   with data of its own. On Linux it runs on a virtual display (it needs `Xvfb`). On
   macOS it opens a window that never takes the focus, and `dev shot` has it render
@@ -506,6 +508,49 @@ Stored names stay as they are (`palettes.json`, `extensions.json`, `arakun notic
 `~/arakun-workspaces`).
 A test in `src/words_lint.rs` fails on a retired word in a string of prose; a phrase
 that keeps one on purpose goes on its allow-list.
+
+### Words in other languages
+
+The desktop app's interface text is in `locales/en.arb`, so it can be translated
+([docs/adr/0004-arb-and-poeditor.md](docs/adr/0004-arb-and-poeditor.md)). English is
+the source. To add or change text:
+
+1. **Add a key to `locales/en.arb`**, next to the other keys of its area, which comes
+   first in the key: `settings-language-title`. Beside it, an `"@key"` with a
+   `description` that says where the text shows and what a translator needs to know.
+   POEditor shows the description to translators. Every key has one.
+
+   ```json
+   "sessions-open-count": "{count, plural, one {# session open} other {# sessions open}}",
+   "@sessions-open-count": {
+     "description": "Sidebar, under a project's name: how many of its sessions are open."
+   },
+   ```
+
+2. **Show it with `t!`**: `t!("settings-language-title")`, or with arguments,
+   `t!("sessions-open-count", count = n)`. A test in `src/l10n_lint.rs` fails on prose
+   written inline. Text that stays English, such as a git word or a command, says why
+   in an `// l10n: …` comment on its line.
+3. **Put numbers and names in the message, not in `format!`.** Other languages change
+   the word order and have more plural forms than English. Use `{name}` for an
+   argument, `{count, plural, one {…} other {…}}` with `#` for the number (and `=0`
+   for none), and `{kind, select, a {…} other {…}}` to choose between words. Nothing
+   else of ICU works: `{n, number}` fails a test. An apostrophe is text; it quotes
+   only before a brace, `'{'`.
+4. **Keep the key when the wording changes a little**, such as a fixed typo or a
+   better word for the same thing; the translations still fit. Use a new key when the
+   meaning changes, so no language shows the old meaning. Remove a key when its text
+   goes: a test in `core/src/l10n.rs` fails on a key nobody uses, and on one with no
+   description.
+5. **Never edit `locales/<language>.arb` by hand.** POEditor exports those files to
+   the `l10n` branch, and its next export overwrites a hand edit. Fix a translation in
+   POEditor instead. Only `en.arb` changes in a pull request of your own.
+
+**Translating.** Translators work on POEditor, not in pull requests. To join, open a
+[GitHub issue](https://github.com/arakunhq/arakun/issues) that names the language, and
+a maintainer invites you to the POEditor project. You agree to [CLA.md](CLA.md) there,
+as the project's description says. Only proofread text ships, and a language ships once
+90% of it is translated.
 
 ## Pull requests
 

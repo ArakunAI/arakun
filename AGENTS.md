@@ -104,6 +104,11 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
   fail the tests otherwise. Before a UI
   change, read [UI changes](CONTRIBUTING.md#ui-changes), [Motion](CONTRIBUTING.md#motion)
   and [Words in the interface](CONTRIBUTING.md#words-in-the-interface).
+- **Interface text**: add a key and its `"@key"` description to `locales/en.arb`, show
+  it with `t!("key", name = value)`, and put counts and names in the message as ICU
+  (`{name}`, `{count, plural, …}`), never in `format!`. Keep the key when the wording
+  changes a little. Never edit `locales/<language>.arb`: POEditor exports those. See
+  [Words in other languages](CONTRIBUTING.md#words-in-other-languages).
 - **Platforms**: code for one platform goes behind `cfg(...)`; the others still build.
 - **Optional parts** sit behind a cargo feature, with everything only they use gated;
   a new feature goes in `shipped` if releases have it, `extras` if not (see
