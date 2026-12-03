@@ -96,7 +96,8 @@ function Opened({ link, id }: { link: Link; id: string }) {
   const s = useLink((st) => (st.session?.id === id ? st.session : null));
   const connected = useLink((st) => st.connected);
   const late = useLate(connected && !s?.loaded && !s?.gone);
-  if (s?.loaded) return <SessionView link={link} s={s} />;
+  // One view per session: its draft and waiting messages are read once, on mount.
+  if (s?.loaded) return <SessionView key={s.id} link={link} s={s} />;
   return <Waiting link={link} gone={!!s?.gone || late} />;
 }
 

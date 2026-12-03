@@ -17,7 +17,9 @@ import {
 import { useEffect } from "react";
 import { dropMachine, leaveMachine, pickedMachine, signedOut, useMe } from "./lib/account";
 import { activeLink, subscribeActiveLink } from "./lib/api";
+import { sendAllWaiting } from "./lib/drafts";
 import type { LinkEvent } from "./lib/link";
+import type { ClientMessage } from "./lib/model";
 import { answerForWorker } from "./lib/reply";
 import { mode, setPairMessage, tappedNotice, whereTo } from "./lib/start";
 import { Toaster, toast } from "./lib/toast";
@@ -121,7 +123,17 @@ export function followLink(qc: QueryClient, go: Go): () => void {
   const attach = () => {
     off();
     const link = activeLink();
-    off = link ? link.subscribeEvents((e) => onLinkEvent(e, qc, go)) : () => {};
+    if (!link) {
+      off = () => {};
+      return;
+    }
+    const send = (m: ClientMessage) => link.send(m);
+    // What was written while the computer was away goes out once it is back.
+    if (link.getState().connected) sendAllWaiting(send);
+    off = link.subscribeEvents((e) => {
+      if (e.type === "linked") sendAllWaiting(send);
+      onLinkEvent(e, qc, go);
+    });
   };
   const unsubscribe = subscribeActiveLink(attach);
   attach();
