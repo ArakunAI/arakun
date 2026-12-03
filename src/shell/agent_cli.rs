@@ -497,32 +497,22 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut ready = Vec::new();
-        let mut keep = Vec::new();
-        for chain in std::mem::take(&mut self.pending_chains) {
-            if !chain.waiting_quota && chain.after.as_ref() == id {
-                ready.push(chain);
-            } else {
-                keep.push(chain);
+        let ready = match take_finished_chains(&mut self.pending_chains, id, status) {
+            Finished::Waiting => return,
+            Finished::Failed(count) => {
+                self.notify(
+                    AlertKind::Failure,
+                    // l10n: internal chain notice.
+                    "Chained session cancelled",
+                    // l10n: internal chain notice.
+                    &format!("{id} ended in error; {count} queued follow-up(s) cancelled"),
+                    None,
+                    cx,
+                );
+                return;
             }
-        }
-        self.pending_chains = keep;
-        if ready.is_empty() {
-            return;
-        }
-        if status == Status::Error {
-            let count = ready.len();
-            self.notify(
-                AlertKind::Failure,
-                // l10n: internal chain notice.
-                "Chained session cancelled",
-                // l10n: internal chain notice.
-                &format!("{id} ended in error; {count} queued follow-up(s) cancelled"),
-                None,
-                cx,
-            );
-            return;
-        }
+            Finished::Done(ready) => ready,
+        };
         for mut chain in ready {
             chain.handoff = Some(last_reply.to_string());
             self.launch_or_hold_chain(chain, window, cx);
@@ -538,17 +528,7 @@ impl Shell {
         if claude_quota_hold("claude/", CHAIN_RESUME_PCT).is_some() {
             return;
         }
-        let mut ready = Vec::new();
-        let mut keep = Vec::new();
-        for chain in std::mem::take(&mut self.pending_chains) {
-            if chain.waiting_quota {
-                ready.push(chain);
-            } else {
-                keep.push(chain);
-            }
-        }
-        self.pending_chains = keep;
-        for chain in ready {
+        for chain in take_quota_held(&mut self.pending_chains) {
             self.launch_or_hold_chain(chain, window, cx);
         }
     }
@@ -1160,12 +1140,53 @@ fn make_worktree(
 /// Returns the current Claude 5-hour usage percent when `model` targets Claude
 /// and usage is at or above `threshold`, signalling that a queued chain should wait.
 fn claude_quota_hold(model: &str, threshold: u64) -> Option<u64> {
+    let now = crate::account::unix_now();
+    let pct = plan::latest().and_then(|p| p.five_hour_at(now));
+    quota_hold(model, pct, threshold)
+}
+
+/// [`claude_quota_hold`] for a known 5-hour percent; `None` for models that
+/// are not Claude and when the usage is not known.
+fn quota_hold(model: &str, pct: Option<u64>, threshold: u64) -> Option<u64> {
     if !model.starts_with("claude/") {
         return None;
     }
-    let now = crate::account::unix_now();
-    let pct = plan::latest()?.five_hour_at(now)?;
-    (pct >= threshold).then_some(pct)
+    pct.filter(|p| *p >= threshold)
+}
+
+/// What a finished turn of session `id` means for the chains queued after it.
+#[derive(Debug)]
+enum Finished {
+    /// `id` is not finished (it asks for input, or subagents still run).
+    Waiting,
+    /// `id` ended in error: this many chains were cancelled.
+    Failed(usize),
+    /// `id` finished: these chains are ready to start.
+    Done(Vec<PendingChain>),
+}
+
+/// Takes the chains waiting on `id` out of `chains`, unless `id` is not done.
+fn take_finished_chains(chains: &mut Vec<PendingChain>, id: &str, status: Status) -> Finished {
+    if !matches!(status, Status::Idle | Status::Error) {
+        return Finished::Waiting;
+    }
+    let (ready, keep): (Vec<_>, Vec<_>) = std::mem::take(chains)
+        .into_iter()
+        .partition(|c| !c.waiting_quota && c.after.as_ref() == id);
+    *chains = keep;
+    if status == Status::Error && !ready.is_empty() {
+        return Finished::Failed(ready.len());
+    }
+    Finished::Done(ready)
+}
+
+/// Takes the chains held for the 5-hour limit out of `chains`.
+fn take_quota_held(chains: &mut Vec<PendingChain>) -> Vec<PendingChain> {
+    let (held, keep): (Vec<_>, Vec<_>) = std::mem::take(chains)
+        .into_iter()
+        .partition(|c| c.waiting_quota);
+    *chains = keep;
+    held
 }
 
 /// Prepends a bounded handoff from `dep_id` onto the prompt in `req.args[5]`.
@@ -1298,5 +1319,86 @@ mod tests {
     fn non_claude_models_never_trigger_claude_quota_hold() {
         assert_eq!(claude_quota_hold("workers-ai/@cf/test", 0), None);
         assert_eq!(claude_quota_hold("", 0), None);
+    }
+
+    fn chain(after: &str, waiting_quota: bool) -> PendingChain {
+        PendingChain {
+            after: after.to_string().into(),
+            req: Request {
+                cwd: PathBuf::from("/p"),
+                cmd: "agent".into(),
+                args: vec!["new".into(), "claude/sonnet".into()],
+                side: false,
+            },
+            handoff: None,
+            waiting_quota,
+        }
+    }
+
+    #[test]
+    fn a_chain_waits_while_its_dependency_works() {
+        for status in [Status::Working, Status::NeedsInput] {
+            let mut chains = vec![chain("a", false)];
+            assert!(matches!(
+                take_finished_chains(&mut chains, "a", status),
+                Finished::Waiting
+            ));
+            assert_eq!(chains.len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_chain_starts_when_its_dependency_goes_idle() {
+        let mut chains = vec![chain("a", false), chain("b", false), chain("a", true)];
+        let Finished::Done(ready) = take_finished_chains(&mut chains, "a", Status::Idle) else {
+            panic!("the chain should be ready");
+        };
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].after.as_ref(), "a");
+        // The other session's chain and the one held for the limit stay queued.
+        assert_eq!(chains.len(), 2);
+    }
+
+    #[test]
+    fn a_chain_is_cancelled_when_its_dependency_fails() {
+        let mut chains = vec![chain("a", false), chain("a", false), chain("b", false)];
+        assert!(matches!(
+            take_finished_chains(&mut chains, "a", Status::Error),
+            Finished::Failed(2)
+        ));
+        assert_eq!(chains.len(), 1);
+        assert_eq!(chains[0].after.as_ref(), "b");
+    }
+
+    #[test]
+    fn an_error_with_no_chain_after_it_cancels_nothing() {
+        let mut chains = vec![chain("b", false)];
+        assert!(matches!(
+            take_finished_chains(&mut chains, "a", Status::Error),
+            Finished::Done(ready) if ready.is_empty()
+        ));
+    }
+
+    #[test]
+    fn claude_chains_pause_at_90_and_resume_below_85() {
+        let model = "claude/sonnet";
+        assert_eq!(quota_hold(model, Some(89), CHAIN_PAUSE_PCT), None);
+        assert_eq!(quota_hold(model, Some(90), CHAIN_PAUSE_PCT), Some(90));
+        assert_eq!(quota_hold(model, Some(100), CHAIN_PAUSE_PCT), Some(100));
+        // Held at 90 and above, released only once under 85: 85 still holds.
+        assert_eq!(quota_hold(model, Some(87), CHAIN_RESUME_PCT), Some(87));
+        assert_eq!(quota_hold(model, Some(85), CHAIN_RESUME_PCT), Some(85));
+        assert_eq!(quota_hold(model, Some(84), CHAIN_RESUME_PCT), None);
+        // No reading of the window: do not hold.
+        assert_eq!(quota_hold(model, None, CHAIN_PAUSE_PCT), None);
+        assert_eq!(quota_hold("workers-ai/x", Some(99), CHAIN_PAUSE_PCT), None);
+    }
+
+    #[test]
+    fn only_held_chains_resume() {
+        let mut chains = vec![chain("a", true), chain("b", false)];
+        assert_eq!(take_quota_held(&mut chains).len(), 1);
+        assert_eq!(chains.len(), 1);
+        assert_eq!(chains[0].after.as_ref(), "b");
     }
 }

@@ -214,8 +214,9 @@ pub const COMMANDS: &[Command] = &[
         "start an agent and print its id. Without --headless or --server it starts in the \
          window, listed in the sidebar, and takes the flags of agent new; --agent is claude, \
          opencode or workers-ai there, --worktree creates a fresh git worktree for it, and \
-         --after <id> waits at zero token cost until <id> finishes before starting with its \
-         final summary. --headless starts it in a process of its own that goes on with arakun \
+         --after <id> waits at zero token cost until <id> finishes and then starts with its \
+         final summary (cancelled if <id> fails; a Claude one is held while its 5-hour limit \
+         is at 90%+). --headless starts it in a process of its own that goes on with arakun \
          closed (workers-ai only) and takes the flags of agent run. --server starts it on the \
          arakun server running on this machine, with any agent the server runs (arakun server new)",
         "`arakun agent <start|status|wait|log|send|stop|ls|pending|approve|deny>` runs and inspects background agents.",
