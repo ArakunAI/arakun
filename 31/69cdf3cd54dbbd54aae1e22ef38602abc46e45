@@ -1,0 +1,19 @@
+cloud/README.md
+  s_140209c523aa82::t_331ebd8c4897bd 1418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3169cdf3cd54dbbd54aae1e22ef38602abc46e45",
+  "prompts": {},
+  "sessions": {
+    "s_140209c523aa82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "afff2edc-4a95-4b0e-ab18-8502dae196ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
