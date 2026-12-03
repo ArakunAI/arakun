@@ -1842,24 +1842,31 @@ fn view_box_transform(el: &ElementRef, viewport: (f32, f32)) -> Aff {
     )
 }
 
-/// `view_box_transform` of the root of an SVG image: without a viewBox, its fixed width
-/// and height stand in for one (SVGSVGElement::CurrentViewBoxRect when the document is
-/// embedded through an image), so the content scales with the container.
-fn image_view_box_transform(root: &ElementRef, viewport: (f32, f32)) -> Aff {
+/// The viewBox size an SVG image's root stands in for a missing viewBox: its fixed width
+/// and height (SVGSVGElement::CurrentViewBoxRect when the document is embedded through an
+/// image), so the content scales with the container. None when it has a viewBox or no
+/// fixed size.
+fn synthesized_view_box(root: &ElementRef) -> Option<(f32, f32)> {
     let has_view_box = root
         .value()
         .attr("viewBox")
         .map(path::numbers)
         .is_some_and(|v| v.len() == 4);
     if has_view_box {
-        return view_box_transform(root, viewport);
+        return None;
     }
     let px = |n: &str| match root.value().attr(n).and_then(length) {
         Some(Len::Px(v)) if v > 0. => Some(v),
         _ => None,
     };
-    let (Some(w), Some(h)) = (px("width"), px("height")) else {
-        return Aff::I;
+    Some((px("width")?, px("height")?))
+}
+
+/// `view_box_transform` of an SVG image's root, with `synthesized_view_box` when it has
+/// no viewBox.
+fn image_view_box_transform(root: &ElementRef, viewport: (f32, f32)) -> Aff {
+    let Some((w, h)) = synthesized_view_box(root) else {
+        return view_box_transform(root, viewport);
     };
     view_box_to_view(
         [0., 0., w, h],
@@ -1934,12 +1941,19 @@ fn record_root<'a>(
     time_ms: f64,
     image: bool,
 ) -> Vec<DrawOp> {
+    // percentages resolve against the viewBox, a synthesized one included; the container
+    // size only maps it to the output
+    let rec_viewport = if image {
+        synthesized_view_box(&root).unwrap_or(viewport)
+    } else {
+        viewport
+    };
     let rec = Rec {
         sheet,
         root,
         prefix,
         prefix_aff,
-        viewport,
+        viewport: rec_viewport,
         above,
         container_scale,
         text,
@@ -2247,6 +2261,17 @@ mod tests {
         assert_eq!(at(60, 10), 0x008000, "green rectangle");
         assert_eq!(at(80, 40), 0x0000FF, "circle, centered");
         assert_eq!(at(150, 40), 0xFF0000, "red again past 120 px");
+    }
+
+    /// Percentages in an SVG image without a viewBox resolve against its width and height,
+    /// which the container then scales: a full-size rect still fills the image.
+    #[test]
+    fn percentages_in_an_image_without_view_box_fill_it() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+            <rect width="100%" height="100%" fill="red"/></svg>"#;
+        let pix = rasterize(svg, 160, 80).expect("parses");
+        let at = |x: i32, y: i32| pix.data[(y * pix.width + x) as usize] & 0x00FF_FFFF;
+        assert_eq!((at(1, 1), at(158, 78)), (0xFF0000, 0xFF0000));
     }
 
     #[test]
