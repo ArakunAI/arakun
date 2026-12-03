@@ -15,6 +15,7 @@ pub mod query;
 pub mod raster;
 pub mod scene;
 pub mod scene_engine;
+pub mod session;
 pub mod sharp;
 
 use std::sync::Arc;
