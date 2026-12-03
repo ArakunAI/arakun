@@ -73,7 +73,8 @@ describe("Teams access", () => {
     expect(teamer.queryByText("has Teams")).toBeNull();
     expect(within(screen.getByRole("listitem", { name: "joined" })).getByText("has Teams")).toBeTruthy();
     expect(calls).toContain("GET /api/teams/requests?status=pending");
-    expect(calls.some((c) => c.includes("/api/cloud/"))).toBe(false);
+    // The sidebar counts the other queues, so only a decision must stay on its own paths.
+    expect(calls.some((c) => c.startsWith("PUT ") && c.includes("/api/cloud/"))).toBe(false);
   });
 
   it("grants and declines on the Teams paths", async () => {

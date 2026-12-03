@@ -3,7 +3,7 @@
 // touches, always the log, and never edits the cache by hand: the server's
 // answer after the change is the truth.
 
-import { queryOptions, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueries, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { api } from "./api";
 import { toast } from "./components/Toasts";
 import type {
@@ -86,6 +86,29 @@ export const logQuery = ({ accountId, before }: { accountId?: number; before?: n
     queryKey: ["log", { accountId, before }],
     queryFn: () => api<LogPage>("GET", `log${search({ account_id: accountId, before })}`),
   });
+
+/// What waits for a decision, by screen: the counts in the sidebar and on
+/// the Overview. They read the same lists as the screens, so a grant or a
+/// decline moves the count with the list. Null while a list loads or when it
+/// failed: the screen itself says why.
+export interface Pending {
+  cloud: number | null;
+  teams: number | null;
+  artifacts: number | null;
+  beta: number | null;
+}
+
+export function usePending(): Pending {
+  const [cloud, teams, artifacts, beta] = useQueries({
+    queries: [requestsQuery("cloud", "pending"), requestsQuery("teams", "pending"), requestsQuery("artifacts", "pending"), signupsQuery({ status: "pending" })],
+  });
+  return {
+    cloud: cloud.data?.length ?? null,
+    teams: teams.data?.length ?? null,
+    artifacts: artifacts.data?.length ?? null,
+    beta: beta.data?.length ?? null,
+  };
+}
 
 // The prefixes that invalidate every page or filter of a list.
 const REQUESTS: QueryKey = ["requests"];
