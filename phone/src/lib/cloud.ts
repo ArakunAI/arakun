@@ -207,6 +207,8 @@ export function useAskAccess() {
       return (await res.json()) as Access;
     },
     onSuccess: (a) => qc.setQueryData(["cloud", "access"], a),
+    // A refusal can mean the terms changed: ask again, so the next try sends the version in force.
+    onError: () => void qc.invalidateQueries({ queryKey: ["cloud", "access"] }),
   });
 }
 

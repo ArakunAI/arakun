@@ -85,6 +85,23 @@ describe("CloudGroup", () => {
     expect(sent).toEqual([{ url: "/cloud/access", method: "POST", body: {} }]);
   });
 
+  it("asks again with the terms in force after they changed", async () => {
+    access = { ...access, terms: "2026-01-01" };
+    mount(false);
+    const ask = await screen.findByText("Ask for access");
+    // The terms change after the page read them.
+    access = { ...access, terms: "2026-12-03" };
+    answer = Response.json({ error: "The terms for cloud environments changed. Read them again, then ask.", ...access }, { status: 409 });
+    fireEvent.click(ask);
+    await screen.findByText(/terms for cloud environments changed/);
+    answer = null;
+    // The page reads the access again, so the next try sends the new version.
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([url, init]) => url === "/cloud/access" && !init?.method).length).toBe(2));
+    fireEvent.click(screen.getByText("Ask for access"));
+    await screen.findByText(/You asked for access/);
+    expect(sent.map((s) => (s.body as { terms?: string }).terms)).toEqual(["2026-01-01", "2026-12-03"]);
+  });
+
   it("says when a declined account may ask again", async () => {
     access = { status: "declined", requested_at: 1, decided_at: 2, retry_at: Date.now() / 1000 + 86_400 - 5 };
     mount(false);
