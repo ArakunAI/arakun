@@ -1399,6 +1399,13 @@ are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
   ticked, since it replaces the whole layout. Pins are not part of a layout: they stay
   your own. Import also takes a color scheme line (`arakun:palette/v1:…`) or a sidebar layout
   copied before looks existed.
+- **From the command line.** `arakun settings ls look` and `ls sidebar` list every choice
+  above by name, so an agent can change the look when you ask it to:
+  `arakun settings set look-mode light`, `set look-scheme forest`, `set look-corners 150`,
+  `set sidebar-style card`. `set look-scheme hue=265 tint=32 accent=#ff7a59 name=Sunset`
+  makes a color scheme from colors and adds it to yours. `arakun settings get look` prints
+  the whole look as a line (colors, shape and sidebar), and `set look <line>` uses every
+  part of one. An open Customize panel follows.
 - **Design system.** In a build for working on Arakun (the `gallery` feature, see
   [CONTRIBUTING.md](../CONTRIBUTING.md#optional-parts)), the card at the foot of the
   panel opens the Design system tab: every color, type style and component, live, so

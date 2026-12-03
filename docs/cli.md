@@ -115,9 +115,9 @@ Usage:
                                feature in Arakun itself (up to 4000 characters;
                                - reads stdin; needs usage telemetry on)
   arakun settings [ls [words…]]
-                               list Arakun's settings: each one's name, its
-                               value, what it takes and where it is in Settings;
-                               words narrow the list
+                               list Arakun's settings and the look in Customize:
+                               each one's name, its value, what it takes and
+                               where it is; words narrow the list
   arakun settings get <name>   print one setting's value
   arakun settings set <name> <value…>
                                change a setting, and the window follows at once.

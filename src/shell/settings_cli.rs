@@ -1,6 +1,7 @@
 //! `arakun settings`: the rows of Settings by name, so an agent or a script
 //! reads and changes them as the dialog does. A row's name is its key in the
-//! registry without `set-`, which is also what the palette calls it.
+//! registry without `set-`, which is also what the palette calls it. The look
+//! (Customize) is in [`super::settings_look`].
 //!
 //! A change goes the way a click in the dialog goes, so the window follows at
 //! once. The rows that limit what agents do or see, or record what the user
@@ -11,6 +12,7 @@ use std::path::Path;
 use gpui::{Context, Window};
 
 use super::Shell;
+use super::settings_look::LookRow;
 use crate::control::{Reply, Request};
 use crate::settings_registry::{self as reg, Id};
 use crate::sidebar::View;
@@ -96,6 +98,8 @@ enum Target {
     Row(Id),
     /// One of the optional tabs, which share a registry row.
     View(View),
+    /// A choice in Customize.
+    Look(LookRow),
 }
 
 /// The rows only the user changes: they limit what agents do or see, or
@@ -130,17 +134,20 @@ fn target(name: &str) -> Option<Target> {
     if let Some(view) = View::OPTIONAL.iter().find(|v| view_name(**v) == name) {
         return Some(Target::View(*view));
     }
+    if let Some(row) = LookRow::named(name) {
+        return Some(Target::Look(row));
+    }
     reg::ALL
         .iter()
         .find(|e| e.available() && e.id != Id::SidebarViews && name_of(e.id) == name)
         .map(|e| Target::Row(e.id))
 }
 
-fn on_off(on: bool) -> String {
+pub(super) fn on_off(on: bool) -> String {
     if on { "on" } else { "off" }.into()
 }
 
-fn switch(value: &str) -> Result<bool, String> {
+pub(super) fn switch(value: &str) -> Result<bool, String> {
     match value {
         "on" | "true" | "yes" | "1" => Ok(true),
         "off" | "false" | "no" | "0" => Ok(false),
@@ -148,17 +155,17 @@ fn switch(value: &str) -> Result<bool, String> {
     }
 }
 
-fn words<T>(all: &[(&'static str, T)]) -> String {
+pub(super) fn words<T>(all: &[(&'static str, T)]) -> String {
     all.iter().map(|(w, _)| *w).collect::<Vec<_>>().join(" | ")
 }
 
-fn word<T: PartialEq>(all: &[(&'static str, T)], value: &T) -> String {
+pub(super) fn word<T: PartialEq>(all: &[(&'static str, T)], value: &T) -> String {
     all.iter()
         .find(|(_, v)| v == value)
         .map_or_else(String::new, |(w, _)| (*w).to_string())
 }
 
-fn pick<T: Copy>(all: &[(&'static str, T)], value: &str) -> Result<T, String> {
+pub(super) fn pick<T: Copy>(all: &[(&'static str, T)], value: &str) -> Result<T, String> {
     all.iter()
         .find(|(w, _)| *w == value)
         .map(|(_, v)| *v)
@@ -166,7 +173,7 @@ fn pick<T: Copy>(all: &[(&'static str, T)], value: &str) -> Result<T, String> {
 }
 
 /// A whole number from `min` to `max`; a `%` or `px` after it is fine.
-fn number(value: &str, (min, max): (u32, u32)) -> Result<u32, String> {
+pub(super) fn number(value: &str, (min, max): (u32, u32)) -> Result<u32, String> {
     value
         .trim_end_matches('%')
         .trim_end_matches("px")
@@ -256,7 +263,9 @@ impl Shell {
                         self.settings_dialog_follows(cx);
                         cx.notify();
                         match self.setting_row(name, env.as_deref(), cx) {
-                            Ok(row) => Reply::ok(format!("{} = {}", row.name, shown(&row.value))),
+                            Ok(row) => {
+                                Reply::ok(format!("{} = {}", row.name, clipped(shown(&row.value))))
+                            }
                             Err(e) => Reply::err(e),
                         }
                     }
@@ -288,6 +297,18 @@ impl Shell {
             {
                 rows.push(row);
             }
+            rows.extend(
+                LookRow::ALL
+                    .into_iter()
+                    .filter(|r| r.under() == e.id)
+                    .filter(|r| {
+                        query.is_empty()
+                            || query.split_whitespace().all(|w| {
+                                r.name().contains(w) || r.place().to_lowercase().contains(w)
+                            })
+                    })
+                    .map(|r| self.look_row(r, cx)),
+            );
         }
         rows
     }
@@ -296,6 +317,7 @@ impl Shell {
         let unknown = || format!("no setting is named {name:?}; arakun settings ls lists them");
         match target(name).ok_or_else(unknown)? {
             Target::View(view) => Ok(self.view_row(view, cx)),
+            Target::Look(row) => Ok(self.look_row(row, cx)),
             Target::Row(id) => self.entry_row(id, env, cx).ok_or_else(|| {
                 if reg::entry(id).section == reg::Section::Project {
                     format!("{name} is a project's, and this folder is in none Arakun keeps here")
@@ -312,6 +334,17 @@ impl Shell {
             value: on_off(self.views.extensions.read(cx).shows(view)),
             takes: SWITCH.into(),
             place: format!("Tabs: {}", view.id()),
+            guarded: false,
+        }
+    }
+
+    fn look_row(&self, row: LookRow, cx: &gpui::App) -> Row {
+        let (value, takes) = self.look_value(row, cx);
+        Row {
+            name: row.name().into(),
+            value,
+            takes,
+            place: row.place().into(),
             guarded: false,
         }
     }
@@ -429,6 +462,7 @@ impl Shell {
                     .update(cx, |v, cx| v.set_view(view, on, cx));
                 return Ok(());
             }
+            Some(Target::Look(row)) => return self.set_look(row, value, window, cx),
             Some(Target::Row(id)) => id,
             None => return Err("no setting has that name; arakun settings ls lists them".into()),
         };
@@ -611,7 +645,8 @@ impl Shell {
         let project = self
             .has_projects()
             .then(|| Self::project_settings(self.project()));
-        dialog.update(cx, |d, cx| d.follow(views_on, rail_w, project, cx));
+        let look = crate::customize_view::Summary::of(&self.palettes_now(cx), &self.sidebar);
+        dialog.update(cx, |d, cx| d.follow(views_on, rail_w, project, look, cx));
     }
 }
 
@@ -619,6 +654,17 @@ impl Shell {
 /// set one.
 fn shown(value: &str) -> &str {
     if value.is_empty() { "\"\"" } else { value }
+}
+
+/// A value too long for a line (a look line, a setup script), cut;
+/// `get` prints it whole.
+fn clipped(value: &str) -> String {
+    const MOST: usize = 48;
+    if value.chars().count() <= MOST {
+        return value.to_string();
+    }
+    let cut: String = value.chars().take(MOST - 1).collect();
+    format!("{cut}…")
 }
 
 /// The rows in columns: name, value, what it takes, where it is in Settings.
@@ -651,7 +697,7 @@ fn table(rows: &[Row]) -> String {
     rows.iter()
         .zip(&takes)
         .map(|(r, takes)| {
-            let value = shown(&r.value);
+            let value = clipped(shown(&r.value));
             format!(
                 "{:name_w$}  {value:value_w$}  {takes:takes_w$}  {}",
                 r.name, r.place
@@ -672,6 +718,7 @@ mod tests {
             .filter(|e| e.id != Id::SidebarViews)
             .map(|e| name_of(e.id).to_string())
             .chain(View::OPTIONAL.iter().map(|v| view_name(*v)))
+            .chain(LookRow::ALL.iter().map(|r| r.name().to_string()))
             .collect();
         let all = names.len();
         names.sort();
@@ -698,6 +745,7 @@ mod tests {
         // The tabs' shared row is not one to set.
         assert_eq!(target("sidebar-view"), None);
         assert_eq!(target("nothing"), None);
+        assert_eq!(target("look-grays"), Some(Target::Look(LookRow::Grays)));
     }
 
     #[test]

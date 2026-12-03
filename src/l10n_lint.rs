@@ -54,6 +54,7 @@ const EXEMPT: &[&str] = &[
     "src/shell/pages.rs",
     // `arakun settings`: replies to the agent or script that asked.
     "src/shell/settings_cli.rs",
+    "src/shell/settings_look.rs",
     // Prompts to agents, and what every agent is told about the app.
     "core/src/agent/knobs.rs",
     "core/src/agent/launch.rs",

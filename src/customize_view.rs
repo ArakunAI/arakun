@@ -247,6 +247,18 @@ impl CustomizeView {
         &self.palettes
     }
 
+    /// Changes the colors or the shape from outside the panel (a command),
+    /// shows it and saves it, so the panel's copy stays what is in use.
+    pub fn change_saved(
+        &mut self,
+        change: impl FnOnce(&mut crate::palettes::Saved),
+        cx: &mut Context<Self>,
+    ) {
+        change(&mut self.palettes);
+        self.confirm_delete = false;
+        self.apply_palette(cx);
+    }
+
     fn use_palette(&mut self, id: &str, cx: &mut Context<Self>) {
         self.palettes.current = id.to_string();
         self.confirm_delete = false;

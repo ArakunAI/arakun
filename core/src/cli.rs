@@ -161,11 +161,11 @@ pub const COMMANDS: &[Command] = &[
     agent(
         "settings",
         "settings [ls [words…]]",
-        "list Arakun's settings: each one's name, its value, what it takes and where it is \
-         in Settings; words narrow the list",
+        "list Arakun's settings and the look in Customize: each one's name, its value, what \
+         it takes and where it is; words narrow the list",
         "`arakun settings ls [words]` lists Arakun's settings (zoom, tabs, sidebar, the \
-         project's check command, …); `arakun settings set <name> <value>` changes one when \
-         the user asks.",
+         look: color scheme, light or dark, corners, …, the project's check command); \
+         `arakun settings set <name> <value>` changes one when the user asks.",
     ),
     user(
         "settings",

@@ -1293,10 +1293,12 @@ impl SettingsDialog {
         views_on: Vec<crate::sidebar::View>,
         rail_w: f32,
         project: Option<ProjectSettings>,
+        look: crate::customize_view::Summary,
         cx: &mut Context<Self>,
     ) {
         self.views_on = views_on;
         self.rail_w = rail_w;
+        self.look = look;
         let namer = env_name::namer();
         if namer != self.namer {
             let model = namer.model.clone();

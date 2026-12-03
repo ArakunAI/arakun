@@ -86,6 +86,7 @@ mod session_actions;
 mod session_tree;
 mod sessions;
 mod settings_cli;
+mod settings_look;
 mod settle;
 mod sidebar_builder;
 #[cfg(feature = "coderlabs")]
@@ -3208,13 +3209,7 @@ impl Shell {
         let project = self
             .has_projects()
             .then(|| Self::project_settings(self.project()));
-        let look = crate::customize_view::Summary::of(
-            &match &self.panel.customize {
-                Some((view, _)) => view.read(cx).saved().clone(),
-                None => crate::palettes::load(),
-            },
-            &self.sidebar,
-        );
+        let look = crate::customize_view::Summary::of(&self.palettes_now(cx), &self.sidebar);
         let pilot = {
             let p = self.pilot.read(cx);
             p.config().is_some() || p.config_problem().is_some()
@@ -3466,98 +3461,9 @@ impl Shell {
             self.panel.customize_tab = tab;
         } else {
             let view = cx.new(|cx| CustomizeView::new(tab, window, cx));
-            let sub =
-                cx.subscribe_in(
-                    &view,
-                    window,
-                    |this, _, ev: &CustomizeEvent, window, cx| match ev {
-                        CustomizeEvent::Close => this.close_customize(cx),
-                        CustomizeEvent::Tab(tab) => {
-                            this.panel.customize_tab = *tab;
-                            cx.notify();
-                        }
-                        #[cfg(feature = "gallery")]
-                        CustomizeEvent::OpenGallery => this.open_gallery_tab(window, cx),
-                        CustomizeEvent::Grays(g) => {
-                            theme::set_grays(*g);
-                            this.save(cx);
-                            cx.refresh_windows();
-                        }
-                        CustomizeEvent::TypeScale(t) => {
-                            crate::ui::set_type_scale(*t);
-                            this.save(cx);
-                            cx.refresh_windows();
-                        }
-                        CustomizeEvent::DiffPalette(p) => {
-                            theme::set_diff_palette(*p);
-                            this.save(cx);
-                            cx.refresh_windows();
-                        }
-                        CustomizeEvent::Glass(on) => {
-                            theme::set_glass(*on);
-                            window.set_background_appearance(theme::window_background());
-                            this.save(cx);
-                            cx.refresh_windows();
-                        }
-                        CustomizeEvent::Contrast(c) => {
-                            theme::set_contrast(*c);
-                            // `apply` can't update this window while the
-                            // callback holds it, so set it here.
-                            window.set_background_appearance(theme::window_background());
-                            this.save(cx);
-                            crate::ui::contrast::apply(cx);
-                        }
-                        CustomizeEvent::SidebarStyle(style) => {
-                            let style = *style;
-                            this.change_sidebar(cx, |s| s.style = style);
-                        }
-                        CustomizeEvent::SidebarPreset(p) => {
-                            this.apply_sidebar_preset(*p, cx);
-                        }
-                        CustomizeEvent::RailWidth(w) => {
-                            this.rail.width = *w;
-                            this.save(cx);
-                            cx.notify();
-                        }
-                        CustomizeEvent::ResetSidebar => {
-                            this.change_sidebar(cx, |s| *s = crate::sidebar::Sidebar::default());
-                            this.clear_builder_selection();
-                            this.rail.width = crate::state::RAIL_W;
-                            this.save(cx);
-                        }
-                        CustomizeEvent::UndoSidebar(redo) => this.undo_sidebar(*redo, cx),
-                        CustomizeEvent::CopyLook { look, sidebar } => {
-                            let mut look = look.clone();
-                            if *sidebar {
-                                look.sidebar = serde_json::to_value(&this.sidebar).ok();
-                            }
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(look.encode()));
-                        }
-                        CustomizeEvent::ImportLayout(layout) => {
-                            match crate::sidebar::Sidebar::parse(layout.to_string().as_bytes()) {
-                                Some(s) => {
-                                    // Pins are the person's own, in `pins.json`: one
-                                    // in a layout from an older Arakun is left out,
-                                    // as a command there would run on a click.
-                                    let dropped =
-                                        crate::sidebar::old_pins(layout.to_string().as_bytes())
-                                            .len();
-                                    this.change_sidebar(cx, |cur| *cur = s);
-                                    this.clear_builder_selection();
-                                    this.builder.flash = Some(if dropped == 0 {
-                                        t!("shell-sidebar-imported")
-                                    } else {
-                                        t!("shell-sidebar-imported-without-pins", count = dropped)
-                                    });
-                                }
-                                None => {
-                                    this.builder.flash = Some(t!("shell-sidebar-import-unreadable"))
-                                }
-                            }
-                            cx.notify();
-                        }
-                    },
-                );
+            let sub = cx.subscribe_in(&view, window, |this, _, ev: &CustomizeEvent, window, cx| {
+                this.customize_event(ev, window, cx)
+            });
             let shell = cx.entity().downgrade();
             view.update(cx, |v, _| {
                 v.set_arrange(std::rc::Rc::new(move |window, cx| {
@@ -3573,6 +3479,99 @@ impl Shell {
     }
 
     /// Closes the Customize panel; its last edit is saved as it goes.
+    /// What a change in Customize does to the window, whether it came from
+    /// the panel or from `arakun settings`.
+    pub(super) fn customize_event(
+        &mut self,
+        ev: &CustomizeEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match ev {
+            CustomizeEvent::Close => self.close_customize(cx),
+            CustomizeEvent::Tab(tab) => {
+                self.panel.customize_tab = *tab;
+                cx.notify();
+            }
+            #[cfg(feature = "gallery")]
+            CustomizeEvent::OpenGallery => self.open_gallery_tab(window, cx),
+            CustomizeEvent::Grays(g) => {
+                theme::set_grays(*g);
+                self.save(cx);
+                cx.refresh_windows();
+            }
+            CustomizeEvent::TypeScale(t) => {
+                crate::ui::set_type_scale(*t);
+                self.save(cx);
+                cx.refresh_windows();
+            }
+            CustomizeEvent::DiffPalette(p) => {
+                theme::set_diff_palette(*p);
+                self.save(cx);
+                cx.refresh_windows();
+            }
+            CustomizeEvent::Glass(on) => {
+                theme::set_glass(*on);
+                window.set_background_appearance(theme::window_background());
+                self.save(cx);
+                cx.refresh_windows();
+            }
+            CustomizeEvent::Contrast(c) => {
+                theme::set_contrast(*c);
+                // `apply` can't update this window while the
+                // callback holds it, so set it here.
+                window.set_background_appearance(theme::window_background());
+                self.save(cx);
+                crate::ui::contrast::apply(cx);
+            }
+            CustomizeEvent::SidebarStyle(style) => {
+                let style = *style;
+                self.change_sidebar(cx, |s| s.style = style);
+            }
+            CustomizeEvent::SidebarPreset(p) => {
+                self.apply_sidebar_preset(*p, cx);
+            }
+            CustomizeEvent::RailWidth(w) => {
+                self.rail.width = *w;
+                self.save(cx);
+                cx.notify();
+            }
+            CustomizeEvent::ResetSidebar => {
+                self.change_sidebar(cx, |s| *s = crate::sidebar::Sidebar::default());
+                self.clear_builder_selection();
+                self.rail.width = crate::state::RAIL_W;
+                self.save(cx);
+            }
+            CustomizeEvent::UndoSidebar(redo) => self.undo_sidebar(*redo, cx),
+            CustomizeEvent::CopyLook { look, sidebar } => {
+                let mut look = look.clone();
+                if *sidebar {
+                    look.sidebar = serde_json::to_value(&self.sidebar).ok();
+                }
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(look.encode()));
+            }
+            CustomizeEvent::ImportLayout(layout) => {
+                match crate::sidebar::Sidebar::parse(layout.to_string().as_bytes()) {
+                    Some(s) => {
+                        // Pins are the person's own, in `pins.json`: one
+                        // in a layout from an older Arakun is left out,
+                        // as a command there would run on a click.
+                        let dropped = crate::sidebar::old_pins(layout.to_string().as_bytes()).len();
+                        self.change_sidebar(cx, |cur| *cur = s);
+                        self.clear_builder_selection();
+                        self.builder.flash = Some(if dropped == 0 {
+                            t!("shell-sidebar-imported")
+                        } else {
+                            t!("shell-sidebar-imported-without-pins", count = dropped)
+                        });
+                    }
+                    None => self.builder.flash = Some(t!("shell-sidebar-import-unreadable")),
+                }
+                cx.notify();
+            }
+        }
+    }
+
     fn close_customize(&mut self, cx: &mut Context<Self>) {
         let closed = self.panel.customize.take();
         // Nothing takes its place: it slides out as it is.
