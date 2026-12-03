@@ -16432,7 +16432,7 @@
   "@panel-tab-session": {
     "description": "Workspace panel: the tab with the open session's pull request and subagents, shown as an icon; screen readers say this name."
   },
-  "panel-tab-session-tip": "Pull request and subagents (Ctrl+Alt+S)",
+  "panel-tab-session-tip": "Issue, pull request and artifacts (Ctrl+Alt+S)",
   "@panel-tab-session-tip": {
     "description": "Workspace panel › Session tab: its tooltip. Keep Ctrl+Alt+S as written."
   },

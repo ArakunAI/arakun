@@ -457,7 +457,7 @@ impl Shell {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .child(
-                        icon(if linear { "task01" } else { "github" }, 14.)
+                        icon(if linear { "check-list" } else { "github" }, 14.)
                             .text_color(theme::text_subtle()),
                     )
                     .child(ui::text(Type::Label, theme::text_subtle(), key))
@@ -467,7 +467,9 @@ impl Shell {
             .when_some(title, |d, title| {
                 d.child(
                     div()
+                        .w_full()
                         .min_w_0()
+                        .overflow_hidden()
                         .line_clamp(2)
                         .ty(Type::Label)
                         .text_color(theme::text())
@@ -615,6 +617,7 @@ impl Shell {
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .border_1()
                     .border_color(theme::border())
+                    .text_size(px(ui::TEXT_SM))
                     .child(picker.input.clone()),
             )
             .when(picker.searching && rows.is_empty(), |d| {
