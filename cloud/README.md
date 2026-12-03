@@ -462,7 +462,8 @@ admin secret cannot grant flags or make sessions in production.
    ```
 
    Optionally, a Discord webhook URL for the staff channel, which hears of each change
-   an operator makes (see the admin log). Without it, nothing is posted:
+   an operator makes (see the admin log), and the daily summary of cloud time and its
+   alerts ("Watching the cloud"). Without it, nothing is posted:
 
    ```sh
    npx wrangler secret put STAFF_WEBHOOK --env production
@@ -587,6 +588,94 @@ The steps were tried on the test Worker's database (`arakun-cloud-dev`, `--env="
 a row written, a minute later the time noted, a minute after that the row deleted and
 another written, then a restore to the noted time, which brought the first row back
 and took the second away. A restore to its undo bookmark was tried too.
+
+### Watching the cloud
+
+Five things watch the hosted Worker and tell the Discord staff channel. None of them
+stops, restarts or rolls back anything: the operator reads and decides.
+
+- **After each deploy**, the `check` job of `cloud-deploy.yml` runs the machine check
+  ("Checking a cloud machine") on `app.arakun.dev`. When it fails, the run is red and
+  the channel hears which step failed. Re-run that job alone to check again.
+- **Every 15 minutes**, `cloud-health.yml` calls `GET /healthz` (`src/health.ts`). It
+  reads one row from the database and the stop switch from KV, and answers
+  `200 {"ok": true, "database": true, "cloud_stopped": false}`, with `cloud_stopped`
+  true while the operator stops every cloud machine, or `503` with `ok: false` when
+  either does not answer (`cloud_stopped` is then null). Anyone may call it, so it
+  says no more than that. A probe tries three times, 15 seconds apart, before it fails.
+- **Once a day**, `cloud-check.yml` runs the machine check, and skips it while the
+  stop switch is on.
+- **Once a day, at 04:17 UTC**, the Worker posts a summary of cloud time: the UTC
+  month's awake hours so far, what was added since the day before, on how many
+  accounts, how many cloud machines there are and how many are awake, and the three
+  accounts that used most (by GitHub login, or account ID for one without).
+- **Every 15 minutes**, the Worker compares the month's total and the number of
+  machines awake at once with the operator's numbers, and posts once when one passes
+  (the total once a month; the machines again once they are back under). The numbers
+  are the KV key `cloud_alerts`, either or both; without it the summary still posts
+  and nothing alerts:
+
+  ```sh
+  npx wrangler kv key put --binding CONFIG --env production --remote cloud_alerts '{"month_hours": 300, "awake": 10}'
+  ```
+
+The two workflows post when the outcome changes from their run before: a failure
+after a pass, and a pass after a failure, so an outage is one post and one more when
+it is over. Their memory is GitHub's own list of the workflow's runs: the newest
+finished run on `main` before this one (`scripts/watch.ts`); a cancelled run counts as
+neither, and a day the check was skipped counts as a pass. The deploy's check posts
+each failure. The Worker keeps what it posted in the KV key `cloud_watch`. The posts
+carry counts, GitHub logins and account IDs, never an email address or a token.
+GitHub may start a scheduled run several minutes late.
+
+The deploy's check and the daily one share a concurrency group, so two checks never
+run at once with the one account. Because of that, the workflows run the check with
+`ARAKUN_CHECK_ALONE=1`, which removes an awake `Machine check` machine too: only a
+run that died can have left it. Everything the workflows run works by hand, and
+prints what it would post when `STAFF_WEBHOOK` is not set:
+
+```sh
+cd cloud
+ARAKUN_CHECK_BASE=https://app.arakun.dev node scripts/watch.mjs health --was success
+ARAKUN_CHECK_BASE=https://app.arakun.dev ARAKUN_CHECK_SESSION=<session> node scripts/watch.mjs session
+ARAKUN_CHECK_BASE=https://app.arakun.dev ARAKUN_CHECK_SESSION=<session> node scripts/watch.mjs check --was success
+```
+
+**Logs.** The Worker's Workers Logs are on (`[observability]` in `wrangler.toml`):
+what it writes with `console.*`, kept 7 days, in the Cloudflare dashboard under
+Workers & Pages, `arakun-cloud`, Logs. The log Cloudflare writes for each request is
+off: it holds the URL and the request, and Cloudflare does not say which headers it
+leaves out, so a session token could land there.
+
+**Set up once, by a person:**
+
+1. The staff channel's Discord webhook (Discord: the channel's settings, Integrations,
+   Webhooks), as the secret `STAFF_WEBHOOK` of the `production` environment on GitHub
+   (Settings, Environments, production). The Worker's own `STAFF_WEBHOOK` secret
+   (step 3 of "Deploying") is apart from it; the same URL may go in both.
+2. The check's account. Make a GitHub account for it alone, sign in with it at
+   `https://app.arakun.dev` in a private browser window, and copy the value of the
+   `__Host-arakun_session` cookie (the browser's developer tools, Application or
+   Storage, Cookies): that is the session. Close the window without signing out,
+   which would end it. In the admin panel, give the account the `cloud` flag and
+   the `internal` plan. Put the session in the secret `ARAKUN_CHECK_SESSION` of the
+   `production` environment. Until it is there, the checks are skipped with a
+   notice.
+3. The jobs use the `production` environment for its secrets without making a
+   deployment (`deployment: false`). If the environment ever requires a reviewer, the
+   scheduled jobs would wait for one each time: move the two secrets to an
+   environment of their own then.
+4. Cloudflare's own notice about the bill: in the dashboard, Manage Account,
+   Notifications, Add, then the notification for usage-based billing, with Workers
+   and Containers and the amount at which to mail the account. It is set there only;
+   nothing here changes it.
+
+**Renewing the check's session.** A session lives at most 180 days from its sign-in
+("How sign-in works"), however often the check uses it. The daily run warns in the
+channel 30 and 14 days before, then each day from 7. Sign in again as in step 2,
+replace `ARAKUN_CHECK_SESSION`, and sign the old session out from the account's
+sessions if you like. A check that fails at its first step with `answered 401` says
+the session may have run out.
 
 ## Moving to another Cloudflare account
 
@@ -1372,7 +1461,8 @@ file back, and removes the machine. It prints each step with its time and exits 
 at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
 included. A run that was killed leaves one, named `Machine check`, that the next run
 removes first once it sleeps; while it is awake the next run fails at its first step,
-since it may be another check's still running. A run keeps a machine awake for under
+since it may be another check's still running (the workflows, which never run two at
+once, remove it then too: "Watching the cloud"). A run keeps a machine awake for under
 a minute; the first after a deploy waits longer for the image.
 
 ```sh
@@ -1399,7 +1489,8 @@ check's session must be made again within 180 days.
 
 - **On production** the account signs in like any other, with GitHub, and an operator
   grants it the `cloud` flag and the `internal` plan in the admin panel. The script
-  never writes to production's database.
+  never writes to production's database. The workflows run it after each deploy and
+  once a day ("Watching the cloud" says how to set the session up and renew it).
 
 ## Phone app betas
 
@@ -1828,7 +1919,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `POST /push/v1/{apns,apns-sandbox,fcm}/<token>` with a Web Push request (`Content-Encoding: aes128gcm`, `Authorization: vapid t=..., k=...`, `TTL`, `Urgency`) | `201` once Apple or Google took it. `401` for a missing or bad VAPID token (wrong signature, audience or expiry), `404` for a token that is not one, `410` when Apple or Google say the token is gone, `413` for a body over 2800 bytes, `415` without `aes128gcm`, `429` after 30 a minute for one token or when the service is busy, `502` when it refuses or cannot be reached, `503` without its keys. |
 | `PUT /push/subscription` with a session of the iOS or Android app, `{endpoint, keys: {p256dh, auth}}` | Keeps the app's subscription for Teams notices: `204`. `endpoint` is this host's `/push/v1/<service>/<token>`; `p256dh` a P-256 key, uncompressed, and `auth` 16 bytes, both base64url. A second call from the session, or another session's call with the same token, replaces it. `400` for anything else, `401` without a session, `403` for a session that is not the app's. |
 | `DELETE /push/subscription` with the session | Forgets it: `204`, also when there was none. |
-| `GET /healthz` | `200 {"ok": true}` |
+| `GET /healthz` | `200 {"ok": true, "database": true, "cloud_stopped": false}`, `cloud_stopped` true while every cloud machine is stopped. `503` with `"ok": false` when the database or KV does not answer (`cloud_stopped` is then null). |
 
 The admin endpoints answer `401` without the exact secret and `400` for a bad ID or
 flag. A flag name is a lower-case letter, then up to 31 of `a-z`, `0-9` and `_`.
