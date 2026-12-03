@@ -1,0 +1,19 @@
+cloud/wrangler.toml
+  s_140209c523aa82::t_a24ac379afb62b 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e12fc5f556a515010b915883ef413e08cc7f5127",
+  "prompts": {},
+  "sessions": {
+    "s_140209c523aa82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "afff2edc-4a95-4b0e-ab18-8502dae196ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
