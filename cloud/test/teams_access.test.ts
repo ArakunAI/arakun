@@ -4,6 +4,7 @@
 // table, the flag, the routes, and that a team gives access too.
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { CLOUD_TERMS } from "../src/access_requests";
 import worker from "../src/index";
 import { ADMIN, as, call, github, nowSeconds, signIn, signInByEmail, webhook } from "./helpers";
 
@@ -78,7 +79,7 @@ describe("the operator", () => {
     const me = await user(3003, "granted");
     const other = await user(3004, "cloudy");
     expect((await ask(me.session)).status).toBe(201);
-    expect((await call("POST", "/cloud/access", as(other.session))).status).toBe(201);
+    expect((await call("POST", "/cloud/access", as(other.session), JSON.stringify({ terms: CLOUD_TERMS }))).status).toBe(201);
 
     const list = await call("GET", "/admin/teams/requests", ADMIN);
     expect(list.status).toBe(200);

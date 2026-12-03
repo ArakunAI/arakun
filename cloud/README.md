@@ -991,6 +991,17 @@ review. One request per GitHub account. A declined account may ask again after
 30 days (`DECLINE_COOLDOWN_DAYS` in `src/access_requests.ts`). Revoking the `cloud`
 flag of a granted account lets it ask again; to keep someone out, block the account.
 
+Asking agrees to the [terms for cloud environments](../docs/cloud-terms.md) and the
+[cloud section of Privacy](../docs/privacy.md#cloud-environments), which the app and
+the phone page link to. `GET /cloud/access` says which version is in force
+(`"terms": "2026-12-03"`, `CLOUD_TERMS` in `src/access_requests.ts`, the date at the
+top of the terms page), and `POST /cloud/access` must send it back as `terms`. The
+request keeps it as `terms_version`, and the operator's list shows it as `terms`.
+Without `terms` (an app from before them) the answer is `400`; with another version
+(the terms changed after the app asked) it is `409` with the version in force. A
+request made before the terms, or a `cloud` flag granted by hand, has none: that
+account agreed to nothing. Change `CLOUD_TERMS` and the page's date together.
+
 Asking needs a GitHub account linked to the Arakun account, since the review reads
 its age and activity, and an account made with an address alone costs nothing to
 make again. Making or waking a cloud environment needs one too, and so does Linear

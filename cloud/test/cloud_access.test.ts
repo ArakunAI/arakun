@@ -2,7 +2,8 @@
 // Requests for cloud access: an account asks, the operator grants or declines.
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { CLOUD_FLAG, DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
+import { CLOUD_FLAG, CLOUD_TERMS, DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
+import terms from "../../docs/cloud-terms.md?raw";
 import worker from "../src/index";
 import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, signInByEmail, webhook } from "./helpers";
 
@@ -15,9 +16,10 @@ async function user(id: number, login: string) {
   return signIn(id, login);
 }
 
-function ask(session: string, reason?: unknown): Promise<Response> {
+/// Asks, agreeing to the terms the app shows unless `terms` says otherwise.
+function ask(session: string, reason?: unknown, terms: unknown = CLOUD_TERMS): Promise<Response> {
   const headers = { ...as(session), "Content-Type": "application/json" };
-  return call("POST", "/cloud/access", headers, reason === undefined ? undefined : JSON.stringify({ reason }));
+  return call("POST", "/cloud/access", headers, JSON.stringify({ reason, terms }));
 }
 
 /// Decides on the request of the account with that ID.
@@ -34,13 +36,13 @@ async function access(session: string): Promise<unknown> {
 describe("asking for cloud access", () => {
   it("starts at none, and a request is pending with what GitHub said", async () => {
     const me = await user(2001, "asker");
-    expect(await access(me.session)).toEqual({ status: "none", requested_at: null, decided_at: null, retry_at: null, github: true });
+    expect(await access(me.session)).toEqual({ status: "none", requested_at: null, decided_at: null, retry_at: null, github: true, terms: CLOUD_TERMS });
 
     const before = nowSeconds();
     const res = await ask(me.session, "  I want to try agents from my phone  ");
     expect(res.status).toBe(201);
     const body = (await res.json()) as { status: string; requested_at: number };
-    expect(body).toEqual({ status: "pending", requested_at: expect.any(Number), decided_at: null, retry_at: null, github: true });
+    expect(body).toEqual({ status: "pending", requested_at: expect.any(Number), decided_at: null, retry_at: null, github: true, terms: CLOUD_TERMS });
     expect(body.requested_at).toBeGreaterThanOrEqual(before);
     expect(await access(me.session)).toEqual(body);
 
@@ -87,7 +89,7 @@ describe("asking for cloud access", () => {
 
   it("needs a linked GitHub account", async () => {
     const em = await signInByEmail("asker@example.com");
-    expect(await access(em.session)).toEqual({ status: "none", requested_at: null, decided_at: null, retry_at: null, github: false });
+    expect(await access(em.session)).toEqual({ status: "none", requested_at: null, decided_at: null, retry_at: null, github: false, terms: CLOUD_TERMS });
     const res = await ask(em.session, "please");
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "github required" });
@@ -120,12 +122,40 @@ describe("asking for cloud access", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_access_requests").first()).toEqual({ n: 0 });
   });
 
+  it("records the version of the terms the account agreed to", async () => {
+    const me = await user(2007, "agreed");
+    expect((await ask(me.session)).status).toBe(201);
+    const row = await env.DB.prepare("SELECT terms_version FROM cloud_access_requests WHERE account_id = ?").bind(me.account_id).first();
+    expect(row).toEqual({ terms_version: CLOUD_TERMS });
+  });
+
+  it("is refused without agreeing to the terms of today", async () => {
+    const me = await user(2008, "unread");
+    // An app from before the terms sends none.
+    const none = await call("POST", "/cloud/access", as(me.session));
+    expect(none.status).toBe(400);
+    expect(((await none.json()) as { error: string }).error).toMatch(/terms/);
+    expect((await ask(me.session, "hi", 5)).status).toBe(400);
+    // The terms changed after the app showed them.
+    const old = await ask(me.session, "hi", "2000-01-01");
+    expect(old.status).toBe(409);
+    expect(await old.json()).toMatchObject({ status: "none", terms: CLOUD_TERMS });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_access_requests").first()).toEqual({ n: 0 });
+  });
+
   it("is rate limited per account", async () => {
     const me = await user(2006, "eager");
     await roomInWindow(60);
     const statuses: number[] = [];
     for (let i = 0; i < 8; i++) statuses.push((await ask(me.session)).status);
     expect(statuses).toContain(429);
+  });
+});
+
+describe("the terms", () => {
+  it("are the version the page shows", () => {
+    // The app links to the page; what the account agrees to must be what it read.
+    expect(terms).toContain(`\nVersion ${CLOUD_TERMS}.\n`);
   });
 });
 
@@ -193,7 +223,7 @@ describe("a grant", () => {
     expect(await env.DB.prepare(decidedAt).bind(me.account_id).first()).toEqual({ ...first, decided_by: "karlo" });
 
     expect((await call("DELETE", `/admin/users/${me.account_id}/flags/${CLOUD_FLAG}`, ADMIN)).status).toBe(200);
-    expect(await access(me.session)).toEqual({ status: "none", requested_at: null, decided_at: null, retry_at: null, github: true });
+    expect(await access(me.session)).toEqual({ status: "none", requested_at: null, decided_at: null, retry_at: null, github: true, terms: CLOUD_TERMS });
     expect((await ask(me.session)).status).toBe(201);
   });
 
@@ -262,6 +292,7 @@ describe("the operator's list", () => {
       has_flag: false,
       has_access: false,
       blocked: false,
+      terms: CLOUD_TERMS,
       github: {
         login: "third",
         created_at: CREATED,
@@ -292,7 +323,11 @@ describe("the operator's list", () => {
 describe("the webhook", () => {
   async function askWith(session: string, extra: Partial<Cloudflare.Env>): Promise<Response> {
     const ctx = createExecutionContext();
-    const req = new Request("https://teams.test/cloud/access", { method: "POST", headers: as(session) });
+    const req = new Request("https://teams.test/cloud/access", {
+      method: "POST",
+      headers: { ...as(session), "Content-Type": "application/json" },
+      body: JSON.stringify({ terms: CLOUD_TERMS }),
+    });
     const res = await worker.fetch(req, { ...env, ...extra }, ctx);
     await waitOnExecutionContext(ctx);
     return res;

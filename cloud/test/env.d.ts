@@ -10,3 +10,9 @@ declare namespace Cloudflare {
     TEST_GITHUB_APP_PUBLIC: string;
   }
 }
+
+// A text file as a string, which Vite reads at build time (`?raw`).
+declare module "*?raw" {
+  const text: string;
+  export default text;
+}
