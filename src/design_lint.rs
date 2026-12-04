@@ -413,8 +413,9 @@ fn retired(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// The calls that take a text color.
-const TEXT_COLOR_CALLS: &[&str] = &[".text_color(", "text(Type::"];
+/// The calls that take a text color. `ui::text(` on its own too, since rustfmt
+/// can put its `Type::…` on the next line.
+const TEXT_COLOR_CALLS: &[&str] = &[".text_color(", "ui::text(", "kit::text(", "text(Type::"];
 
 /// A text color made with `theme::mix(…)` in a call that starts on line `n`:
 /// any strength, since a gray off the roles is one that neither the Grays
@@ -777,6 +778,21 @@ fn the_lint_catches_a_text_color_from_mix() {
         "})",
     ];
     assert!(mixed_text(&split, 0).is_some());
+    let text = [
+        "ui::text(",
+        "    Type::Label,",
+        "    theme::mix(0.5),",
+        "    label,",
+        ")",
+    ];
+    assert!(mixed_text(&text, 0).is_some());
+    let text = [
+        "crate::ui::text(",
+        "    Type::Label,",
+        "    theme::text_subtle(),",
+        ")",
+    ];
+    assert!(mixed_text(&text, 0).is_none());
     // A mix after the call has closed is a fill, not the text.
     let after = [".text_color(theme::text())", ".bg(theme::mix(0.8))"];
     assert!(mixed_text(&after, 0).is_none());
