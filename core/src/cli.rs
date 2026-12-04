@@ -364,7 +364,7 @@ pub const COMMANDS: &[Command] = &[
         "github draft",
         "github draft <owner/repo>#<n> --verdict <v> --body-file <file|-> [--head <sha>] \
          [--agent <name>]",
-        "save a review as a draft for the GitHub tab (v: approve, request-changes or comment; \
+        "save a review as a draft for the pull request's sheet (v: approve, request-changes or comment; \
          - reads stdin; --head is the commit read, which an approval needs); nothing is sent \
          to GitHub until you post it there",
     ),
