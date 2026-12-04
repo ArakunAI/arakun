@@ -8,13 +8,16 @@ import UIKit
 extension Color {
     /// A token's dark and light value, by the system's appearance. With
     /// Increase Contrast on (SwiftUI's `colorSchemeContrast` is `.increased`),
-    /// a gray takes at least `high`, the alpha of desktop's high contrast
-    /// grays (`HIGH_CONTRAST_RAMP` in core/src/theme.rs).
-    private static func token(_ dark: Tokens.Rgba, _ light: Tokens.Rgba, high: CGFloat? = nil) -> Color {
+    /// a gray takes its value from `Tokens.HighContrast` instead.
+    private static func token(_ dark: Tokens.Rgba, _ light: Tokens.Rgba,
+                              highDark: Tokens.Rgba? = nil, highLight: Tokens.Rgba? = nil) -> Color {
         Color(UIColor { traits in
-            let c = traits.userInterfaceStyle == .dark ? dark : light
-            let alpha = traits.accessibilityContrast == .high ? max(c.alpha, high ?? c.alpha) : c.alpha
-            return UIColor(rgb: c.hex, alpha: alpha)
+            let isDark = traits.userInterfaceStyle == .dark
+            var c = isDark ? dark : light
+            if traits.accessibilityContrast == .high, let high = isDark ? highDark : highLight {
+                c = high
+            }
+            return UIColor(rgb: c.hex, alpha: c.alpha)
         })
     }
 
@@ -25,18 +28,30 @@ extension Color {
     /// Wells and code.
     static let deep = token(Tokens.Dark.sunk, Tokens.Light.sunk)
     /// Rules between rows, and card outlines.
-    static let line = token(Tokens.Dark.borderSubtle, Tokens.Light.borderSubtle, high: 0.24)
+    static let line = token(Tokens.Dark.borderSubtle, Tokens.Light.borderSubtle,
+                            highDark: Tokens.HighContrast.Dark.borderSubtle,
+                            highLight: Tokens.HighContrast.Light.borderSubtle)
     /// Inputs and controls that must be seen at a glance.
-    static let lineStrong = token(Tokens.Dark.border, Tokens.Light.border, high: 0.5)
+    static let lineStrong = token(Tokens.Dark.border, Tokens.Light.border,
+                                  highDark: Tokens.HighContrast.Dark.border,
+                                  highLight: Tokens.HighContrast.Light.border)
     /// A pressed or picked row.
-    static let fillSelected = token(Tokens.Dark.fillSelected, Tokens.Light.fillSelected, high: 0.2)
+    static let fillSelected = token(Tokens.Dark.fillSelected, Tokens.Light.fillSelected,
+                                    highDark: Tokens.HighContrast.Dark.fillSelected,
+                                    highLight: Tokens.HighContrast.Light.fillSelected)
     static let text = token(Tokens.Dark.text, Tokens.Light.text)
     /// Body text that is not the point of the row.
-    static let textMuted = token(Tokens.Dark.textMuted, Tokens.Light.textMuted, high: 0.9)
+    static let textMuted = token(Tokens.Dark.textMuted, Tokens.Light.textMuted,
+                                 highDark: Tokens.HighContrast.Dark.textMuted,
+                                 highLight: Tokens.HighContrast.Light.textMuted)
     /// Labels, hints and placeholders.
-    static let textSubtle = token(Tokens.Dark.textSubtle, Tokens.Light.textSubtle, high: 0.8)
+    static let textSubtle = token(Tokens.Dark.textSubtle, Tokens.Light.textSubtle,
+                                  highDark: Tokens.HighContrast.Dark.textSubtle,
+                                  highLight: Tokens.HighContrast.Light.textSubtle)
     /// Ages, counts and marks that only need to be seen.
-    static let textFaint = token(Tokens.Dark.textFaint, Tokens.Light.textFaint, high: 0.62)
+    static let textFaint = token(Tokens.Dark.textFaint, Tokens.Light.textFaint,
+                                 highDark: Tokens.HighContrast.Dark.textFaint,
+                                 highLight: Tokens.HighContrast.Light.textFaint)
     /// The one accent, as a fill or a mark.
     static let amber = token(Tokens.Dark.accent, Tokens.Light.accent)
     /// Amber as text or a thin line: darker on white so it stays readable.
