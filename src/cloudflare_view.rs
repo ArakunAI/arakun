@@ -4,6 +4,7 @@
 //! sessions, open the dashboard, connect Cloudflare's MCP server to that agent
 //! and share a local server through a Quick Tunnel only some emails can open.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -636,19 +637,17 @@ impl CloudflareView {
                     .gap(crate::ui::sp(2.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(issue.title.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .truncate()
-                            .when(code, |d| {
-                                d.font_family(theme::FONT_MONO).text_size(px(ui::TEXT_XS))
-                            })
+                            .when(code, |d| d.font_family(theme::FONT_MONO).ty(Type::Caption))
                             .child(issue.detail.clone()),
                     ),
             )
@@ -677,7 +676,7 @@ impl CloudflareView {
         })
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .line_height(px(18.))
                 .text_color(theme::text_muted())
                 .child(body),
@@ -688,7 +687,7 @@ impl CloudflareView {
                     .child(icon("checkmark-circle02", 14.).text_color(good()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(t!("cloudflare-view-mcp-connected", name = name)),
                     );
@@ -740,7 +739,7 @@ impl CloudflareView {
             .child(
                 div()
                     .min_w_0()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(hint),
             )
@@ -757,7 +756,7 @@ impl CloudflareView {
                 .when_some(w, |d, w| d.w(px(w)))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(label),
                 )
@@ -770,14 +769,14 @@ impl CloudflareView {
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .border_1()
                         .border_color(theme::border_strong())
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .child(input),
                 )
         };
         card(t!("cloudflare-view-share-title"))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(18.))
                     .text_color(theme::text_muted())
                     .child(t!("cloudflare-view-share-body")),
@@ -849,7 +848,7 @@ impl CloudflareView {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_LG))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .child(name.clone()),
             )
@@ -967,7 +966,7 @@ impl CloudflareView {
                         .gap(crate::ui::sp(12.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(t!("cloudflare-view-responses-24h", count = count(served))),
                         )
@@ -977,7 +976,7 @@ impl CloudflareView {
                                 .flex()
                                 .items_center()
                                 .gap(crate::ui::sp(6.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .child(div().size(px(6.)).rounded_full().bg(class_color(i)))
                                 .child(
                                     div()
@@ -1001,7 +1000,7 @@ impl CloudflareView {
                 .pt(crate::ui::sp(2.))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(t!("cloudflare-view-most-5xx")),
                 )
@@ -1017,7 +1016,7 @@ impl CloudflareView {
                                 .flex_1()
                                 .min_w_0()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_muted())
                                 .truncate()
                                 .child(format!("{}{}", f.host, f.path)),
@@ -1025,7 +1024,7 @@ impl CloudflareView {
                         .child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(format!("{}×", count(f.count))),
                         )
@@ -1153,54 +1152,51 @@ impl CloudflareView {
         let now = crate::model::unix_now();
         let latest = s.latest_cloudflared();
         let local = &s.cloudflared;
-        let here =
-            div()
-                .flex()
-                .items_center()
-                .gap(crate::ui::sp(8.))
-                .px(crate::ui::sp(12.))
-                .py(crate::ui::sp(8.))
-                .rounded(crate::ui::rad(ui::RADIUS_LG))
-                .bg(theme::fill_raised())
-                .child(icon("computer", 14.).text_color(theme::text_subtle()))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(crate::ui::sp(2.))
-                        .child(div().text_size(px(ui::TEXT_MD)).child(
-                            if local.installed.is_empty() {
-                                t!("cloudflare-view-cloudflared-missing")
-                            } else {
-                                t!(
-                                    "cloudflare-view-cloudflared-here",
-                                    version = &local.installed
-                                )
-                            },
-                        ))
-                        .child(meta_line(if latest.is_empty() {
-                            t!("cloudflare-view-latest-unknown").to_string()
-                        } else {
-                            t!("cloudflare-view-latest", version = &latest).to_string()
-                        })),
-                )
-                .map(|d| {
-                    if cloudflare::outdated(&local.installed, &latest) {
-                        d.child(ui::tag(t!("cloudflare-view-outdated"), theme::warn()))
-                            .child(self.ask_button(
-                                "cf-cfd-update".into(),
-                                t!("cloudflare-view-update"),
-                                Subject::Cloudflared,
-                                cx,
-                            ))
-                    } else if local.installed.is_empty() {
-                        d
+        let here = div()
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(12.))
+            .py(crate::ui::sp(8.))
+            .rounded(crate::ui::rad(ui::RADIUS_LG))
+            .bg(theme::fill_raised())
+            .child(icon("computer", 14.).text_color(theme::text_subtle()))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(crate::ui::sp(2.))
+                    .child(div().ty(Type::Body).child(if local.installed.is_empty() {
+                        t!("cloudflare-view-cloudflared-missing")
                     } else {
-                        d.child(ui::tag(t!("cloudflare-view-up-to-date"), good()))
-                    }
-                });
+                        t!(
+                            "cloudflare-view-cloudflared-here",
+                            version = &local.installed
+                        )
+                    }))
+                    .child(meta_line(if latest.is_empty() {
+                        t!("cloudflare-view-latest-unknown").to_string()
+                    } else {
+                        t!("cloudflare-view-latest", version = &latest).to_string()
+                    })),
+            )
+            .map(|d| {
+                if cloudflare::outdated(&local.installed, &latest) {
+                    d.child(ui::tag(t!("cloudflare-view-outdated"), theme::warn()))
+                        .child(self.ask_button(
+                            "cf-cfd-update".into(),
+                            t!("cloudflare-view-update"),
+                            Subject::Cloudflared,
+                            cx,
+                        ))
+                } else if local.installed.is_empty() {
+                    d
+                } else {
+                    d.child(ui::tag(t!("cloudflare-view-up-to-date"), good()))
+                }
+            });
         if !s.tunnels_read {
             return div()
                 .flex()
@@ -1288,7 +1284,7 @@ impl CloudflareView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(name.clone()),
@@ -1321,7 +1317,7 @@ impl CloudflareView {
             .child(
                 div()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .truncate()
                     .child(hosts),
@@ -1344,7 +1340,7 @@ impl CloudflareView {
                     .items_center()
                     .gap(crate::ui::sp(8.))
                     .h(px(20.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .child(icon("computer", 12.).text_color(theme::text_subtle()))
                     .child(ui::tag(
                         c.version.clone(),
@@ -1442,7 +1438,7 @@ impl CloudflareView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(name.clone()),
@@ -1523,7 +1519,7 @@ impl CloudflareView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(name.clone()),
@@ -1650,14 +1646,14 @@ impl CloudflareView {
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_muted())
                                 .truncate()
                                 .child(msg),
                         )
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .truncate()
                                 .child(when),
@@ -1766,7 +1762,7 @@ impl CloudflareView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(b.name.clone()),
@@ -1774,7 +1770,7 @@ impl CloudflareView {
                             .child(
                                 div()
                                     .flex_none()
-                                    .text_size(px(ui::TEXT_SM))
+                                    .ty(Type::Label)
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(bytes(b.size)),
                             ),
@@ -1814,7 +1810,7 @@ impl CloudflareView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(db.name.clone()),
@@ -1904,12 +1900,7 @@ impl CloudflareView {
                             .flex_1()
                             .min_w_0()
                             .gap(crate::ui::sp(2.))
-                            .child(
-                                div()
-                                    .text_size(px(ui::TEXT_MD))
-                                    .truncate()
-                                    .child(name.clone()),
-                            )
+                            .child(div().ty(Type::Body).truncate().child(name.clone()))
                             .child(meta_line(
                                 if f.triggered > 0 {
                                     t!(
@@ -2005,7 +1996,7 @@ impl CloudflareView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(id.clone()),
@@ -2072,7 +2063,7 @@ impl CloudflareView {
                             .items_center()
                             .gap(crate::ui::sp(8.))
                             .h(px(20.))
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .child(ui::tag(
                                 c.status.to_string(),
                                 if c.ok { good() } else { theme::danger().into() },
@@ -2227,7 +2218,7 @@ impl CloudflareView {
         let access = card(t!("cloudflare-view-access-title"))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(18.))
                     .text_color(theme::text_muted())
                     .child(if s.profile.is_empty() {
@@ -2248,7 +2239,7 @@ impl CloudflareView {
                     .child(
                         div()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(t!("cloudflare-view-grant-hint")),
                     ),
@@ -2286,7 +2277,7 @@ impl CloudflareView {
                 .items_center()
                 .gap(crate::ui::sp(8.))
                 .pt(crate::ui::sp(60.))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
         };
         match &self.snap.error {
@@ -2543,7 +2534,7 @@ fn dns_row(s: &Snapshot, r: &DnsRecord) -> Div {
         .items_center()
         .gap(crate::ui::sp(8.))
         .h(px(22.))
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .child(
             div()
                 .flex_none()
@@ -2667,7 +2658,7 @@ fn card(title: impl Into<SharedString>) -> Div {
         .border_color(theme::border_subtle())
         .child(
             div()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .font_weight(FontWeight::MEDIUM)
                 .child(title.into()),
         )
@@ -2690,20 +2681,20 @@ fn metric(
         .bg(theme::fill_raised())
         .child(
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(label.into()),
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_TITLE))
+                .ty(Type::Title)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color.unwrap_or_else(theme::content))
                 .child(value),
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .truncate()
                 .child(sub.into()),
@@ -2721,7 +2712,7 @@ fn section(
             .items_center()
             .gap(crate::ui::sp(6.))
             .h(px(ui::BUTTON_H))
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Label)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text_subtle())
             .child(div().flex_none().child(title.into()))
@@ -2759,11 +2750,11 @@ fn line_item(icon_name: &str, title: String, sub: String, when: String) -> Div {
                 .flex_1()
                 .min_w_0()
                 .gap(crate::ui::sp(2.))
-                .child(div().text_size(px(ui::TEXT_MD)).truncate().child(title))
+                .child(div().ty(Type::Body).truncate().child(title))
                 .when(!sub.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .truncate()
                             .child(sub),
@@ -2773,7 +2764,7 @@ fn line_item(icon_name: &str, title: String, sub: String, when: String) -> Div {
         .child(
             div()
                 .flex_none()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(when),
         )
@@ -2781,7 +2772,7 @@ fn line_item(icon_name: &str, title: String, sub: String, when: String) -> Div {
 
 fn meta_line(text: String) -> Div {
     div()
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .truncate()
         .child(text)
@@ -2799,7 +2790,7 @@ fn chip(kind: &str, target: &str) -> Div {
         .px(crate::ui::sp(6.))
         .rounded(crate::ui::rad(ui::RADIUS_SM))
         .bg(theme::fill_hover())
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .child(
             div()
                 .flex_none()
@@ -2822,14 +2813,14 @@ fn quiet(text: impl Into<SharedString>) -> Div {
     div()
         .px(crate::ui::sp(2.))
         .py(crate::ui::sp(4.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(text.into())
 }
 
 fn note(text: impl Into<SharedString>, error: bool) -> Div {
     div()
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(if error {
             theme::danger().into()
         } else {
@@ -2845,13 +2836,13 @@ fn stat(label: impl Into<SharedString>, value: String) -> Div {
         .gap(crate::ui::sp(2.))
         .child(
             div()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .font_weight(FontWeight::MEDIUM)
                 .child(value),
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(label.into()),
         )
@@ -2951,7 +2942,7 @@ impl Render for CloudflareView {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("clock01", 12.).text_color(theme::text_subtle()))
                 .child(t!("cloudflare-view-rate-limited", parts = parts.join(", ")))
@@ -2973,16 +2964,10 @@ impl Render for CloudflareView {
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
                 .bg(Hsla::from(theme::warn()).opacity(0.1))
                 .child(icon("square-lock02", 14.).text_color(theme::warn()))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(ui::TEXT_SM))
-                        .child(t!(
-                            "cloudflare-view-access-denied",
-                            parts = parts.join(", ")
-                        )),
-                )
+                .child(div().flex_1().min_w_0().ty(Type::Label).child(t!(
+                    "cloudflare-view-access-denied",
+                    parts = parts.join(", ")
+                )))
                 .child(
                     outline(ui::button(
                         "cf-grant-top",
