@@ -490,6 +490,11 @@ pub enum ClientMsg {
     ListFiles {
         place: String,
     },
+    /// The skills Claude Code offers in place `place`, for `/` completion
+    /// before a session there says what it has. Answered with `skills`.
+    ListSkills {
+        place: String,
+    },
     /// The files of place `place`'s `artifacts/` folder, with their sizes
     /// and times, for the app's Artifacts tab. Answered with `artifacts`.
     ListArtifacts {
