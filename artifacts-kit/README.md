@@ -350,6 +350,22 @@ Growth, speed, and what comes next.
 
 - Weekly active teams grew **49%**
 - Cold start fell to **0.9** seconds
+
+Note: Stop on the cloud number.
+
+---
+
+## Speed
+
+---
+
+## Before and after
+
+2.4 seconds to start
+
+|||
+
+0.9 seconds to start
 </script>
 <script type="module">
 arakun.slides("#deck");
@@ -360,15 +376,26 @@ arakun.slides("#deck");
 that are exactly `---` (so a rule inside a slide is `***` or `___`). A
 slide is a 1280 × 720 stage scaled to the window, with the page color
 around it. A slide with only a `#` heading, or that and one paragraph, is a
-title slide. A `chart` or `mermaid` block takes the room the text leaves.
-Text that does not fit gets smaller, down to a limit. The only option is
-`look`.
+title slide; one with only a `##` heading, or that and one line under it, is
+a section slide, centered, that marks where a part of the talk starts. A
+line that is exactly `|||` splits a slide into columns side by side; a
+heading on the slide's first line stays above all of them. A `chart` or
+`mermaid` block takes the room the text leaves, in its column too. Text that
+does not fit gets smaller, down to a limit. The only option is `look`.
+
+A line that starts with `Note:` starts the speaker notes: the rest of the
+slide is notes, in the same Markdown. `n` shows them under the slide. They
+are never printed and never in a PNG of the slide. A `---`, `|||` or
+`Note:` inside a fenced block is that block's text.
 
 →, Page Down and Space go on; ←, Page Up and Shift+Space go back; Home and
 End jump. A click or tap on the left or right third does the same, and so
-does a swipe. `f` is full screen. The bar has the same buttons and says
-"3 / 12". The address keeps the place (`#3`), so a reload or a shared link
-opens on the same slide. Printing gives one slide per landscape page, light.
+does a swipe. `f` is full screen. `o` shows every slide in a grid: the arrows
+pick one, Enter or a click opens it, and Esc or `o` closes the grid (Esc
+does not open it, since in full screen it leaves full screen). The bar has
+the same buttons, with All slides and Speaker notes, and says "3 / 12". The
+address keeps the place (`#3`), so a reload or a shared link opens on the
+same slide. Printing gives one slide per landscape page, light.
 
 `slides()` returns `{ count, index, go(n), next(), prev() }`; `go(1)` is the
 first slide.
@@ -392,7 +419,7 @@ test it; `SHOOT_WEBGL=0` runs `tools/shoot.mjs` in a browser without WebGL.
 
 A chart, a dashboard or a document has the look and an export menu in its
 bar (PNG, SVG of a single chart, Print); a deck has previous and next, the
-slide number, the look, full screen and the export menu (PNG of the slide,
+slide number, all slides, speaker notes, the look, full screen and the export menu (PNG of the slide,
 Print). With `prefers-reduced-motion` charts appear without their entrance
 and slides change without a fade.
 
@@ -511,7 +538,7 @@ point, negatives, sixty categories, two wrong specs) and
 | `src/dom.js` `page.js` `raster.js` | Shared by the page kinds: element helpers and the inline error panel, the page with its bar and capture, and pictures (an SVG into a PNG, a piece of the page through `foreignObject`). No three.js. |
 | `src/chart/scale.js` `layout.js` `model.js` `colors.js` | Pure: ticks and number formats, label fitting and outlines, the spec made regular, the series colors. |
 | `src/chart/draw.js` `index.js` `tiles.js` | The SVG of each chart type; `arakun.chart` with its tooltip, keys and table; `arakun.stat` and `arakun.dashboard`. |
-| `src/doc/markdown.js` `blocks.js` | Pure: the Markdown parser with its address check, `chart` blocks and the split into slides. |
+| `src/doc/markdown.js` `blocks.js` | Pure: the Markdown parser with its address check, `chart` blocks and the split into slides, columns and speaker notes. |
 | `src/doc/render.js` `index.js` | The tree as DOM, and `arakun.doc`. |
 | `src/slides/index.js` | `arakun.slides`: the stage, the keys, the address, print and capture. |
 | `src/scene/shapes.js` | The vocabulary: plain values, no drawing. |

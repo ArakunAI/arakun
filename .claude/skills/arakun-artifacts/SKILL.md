@@ -129,6 +129,10 @@ reader needs:
   clean PDF.
 - **`arakun.slides("#id")`** when it will be presented: the same Markdown,
   a line of `---` between slides, arrow keys, one slide per printed page.
+  A slide of only a `##` heading (and maybe one line) is a section slide;
+  a line of `|||` puts what is around it in columns side by side; a line
+  that starts with `Note:` starts the speaker notes (`n` shows them, `o`
+  shows every slide).
 
 Write the Markdown of a document or a deck in a script the browser does not
 run, and name it:

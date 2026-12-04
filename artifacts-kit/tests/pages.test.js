@@ -9,7 +9,7 @@ import { LOOKS } from "../src/looks.js";
 import { arcPath, areaPath, bandAt, barPath, extent, fitLabels, flow, foldSlices, linePath, pieSlices, stack, truncate, wrapLines } from "../src/chart/layout.js";
 import { describeDelta, normalize } from "../src/chart/model.js";
 import { axisFormat, decimalsOf, formatCompact, formatExact, formatLabel, group, linear, niceStep, niceTicks, unitParts } from "../src/chart/scale.js";
-import { parseChartBlock, slideFromHash, splitSlides } from "../src/doc/blocks.js";
+import { isSection, parseChartBlock, slideFromHash, splitColumns, splitNotes, splitSlides } from "../src/doc/blocks.js";
 import { cells, dedent, parse, parseInline, plainText, safeUrl, slug } from "../src/doc/markdown.js";
 
 // Every letter is 6 wide: enough to test fitting without a font.
@@ -606,4 +606,35 @@ test("the slide in the address is clamped to the deck", () => {
   assert.equal(slideFromHash("#99", 12), 11);
   assert.equal(slideFromHash("#summary", 12), 0);
   assert.equal(slideFromHash("#3", 0), 0);
+});
+
+test("a line that starts with Note: starts the speaker notes", () => {
+  assert.deepEqual(splitNotes("## Plan\n\n- one\n\nNote: say why.\nThen the rest."), { body: "## Plan\n\n- one", notes: "say why.\nThen the rest." });
+  assert.deepEqual(splitNotes("note:\n\n- a\n- b"), { body: "", notes: "- a\n- b" });
+  assert.deepEqual(splitNotes("## No notes"), { body: "## No notes", notes: "" });
+  // Not at the start of a line, or inside a fence: text of the slide.
+  assert.deepEqual(splitNotes("A Note: here\n```\nNote: code\n```"), { body: "A Note: here\n```\nNote: code\n```", notes: "" });
+  assert.deepEqual(splitNotes("Notes: plural is a paragraph"), { body: "Notes: plural is a paragraph", notes: "" });
+});
+
+test("a line of ||| splits a slide into columns under its heading", () => {
+  assert.deepEqual(splitColumns("## Before and after\n\nold\n|||\nnew"), { head: "## Before and after", columns: ["old", "new"] });
+  assert.deepEqual(splitColumns("left\n\n|||\n\nmiddle\n|||\nright"), { head: "", columns: ["left", "middle", "right"] });
+  // One column is no columns.
+  assert.deepEqual(splitColumns("## Plain\ntext"), { head: "", columns: ["## Plain\ntext"] });
+  // A heading further down stays in its column; a fence keeps its |||.
+  assert.deepEqual(splitColumns("a\n## b\n|||\nc"), { head: "", columns: ["a\n## b", "c"] });
+  assert.deepEqual(splitColumns("```\n|||\n```\nx"), { head: "", columns: ["```\n|||\n```\nx"] });
+  // Empty columns go.
+  assert.deepEqual(splitColumns("|||\na\n|||\n|||\nb"), { head: "", columns: ["a", "b"] });
+});
+
+test("a slide of only a ## heading, and maybe one line, is a section", () => {
+  assert.equal(isSection("## Part two"), true);
+  assert.equal(isSection("## Part two\n\nWhere the money goes"), true);
+  assert.equal(isSection("# Title"), false);
+  assert.equal(isSection("## Part two\n\nOne line\nand another"), false);
+  assert.equal(isSection("## Part two\n\n- a list"), false);
+  assert.equal(isSection("## Part two\n\none\n\ntwo"), false);
+  assert.equal(isSection(""), false);
 });
