@@ -301,13 +301,10 @@ impl Shell {
                 let PullRequestEvent::Created(url) = ev else {
                     return;
                 };
-                // The new pull request shows in the GitHub tab; one on a host
-                // that tab doesn't read opens its page.
+                // The new pull request shows in its sheet; one on a host
+                // `gh` doesn't read opens its page.
                 match crate::github::pr::ItemRef::from_url(url) {
-                    Some(item) => {
-                        this.open_github_tab(window, cx);
-                        this.views.github.update(cx, |v, cx| v.reveal(&item, cx));
-                    }
+                    Some(item) => this.float_github_item(&item, window, cx),
                     None if !url.is_empty() => cx.open_url(url),
                     None => {}
                 }

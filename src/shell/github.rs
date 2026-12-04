@@ -181,6 +181,23 @@ impl Shell {
         cx.notify();
     }
 
+    /// A pull request or issue in its sheet: over the window, or in the
+    /// GitHub tab when that is in front.
+    pub(super) fn float_github_item(
+        &mut self,
+        item: &crate::github::pr::ItemRef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.github_in_front() {
+            self.views.github.update(cx, |v, cx| v.reveal(item, cx));
+        } else {
+            self.views.github.update(cx, |v, cx| v.float_item(item, cx));
+        }
+        self.views.github.update(cx, |v, cx| v.focus(window, cx));
+        cx.notify();
+    }
+
     /// The sheet the island opened, over the window: None unless it is up.
     pub(super) fn render_floating_sheet(&self, cx: &App) -> Option<gpui::AnyElement> {
         use gpui::{IntoElement as _, ParentElement as _, Styled as _};
@@ -425,10 +442,7 @@ impl Shell {
         };
         self.github.update(cx, |g, cx| g.mark_read(&n.id, cx));
         match crate::github::pr::ItemRef::from_notification(&n) {
-            Some(item) => {
-                self.open_github_tab(window, cx);
-                self.views.github.update(cx, |v, cx| v.reveal(&item, cx));
-            }
+            Some(item) => self.float_github_item(&item, window, cx),
             None => self.open_page(n.web_url(), window, cx),
         }
     }
