@@ -124,7 +124,7 @@ function Menu({ onQuick, onFull, onClose }: { onQuick: (p: Place) => void; onFul
 // already set (the place used last, its agent, the model it would start with).
 function Quick({ init, onClose, onProjects, onMore }: { init: StartForm; onClose: () => void; onProjects: () => void; onMore: (f: StartForm) => void }) {
   const places = useLink((s) => s.places);
-  const { form, options, sent, canSend, setPlace, setAgent, setText, pick: choose, start } = useStartForm(init, { needLink: true });
+  const { form, options, agents, sent, canSend, setPlace, setAgent, setText, pick: choose, start } = useStartForm(init, { needLink: true });
   const [open, setOpen] = useState<"place" | "agent" | null>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const place = places.find((p) => p.path === form.path);
@@ -160,7 +160,7 @@ function Quick({ init, onClose, onProjects, onMore }: { init: StartForm; onClose
     list = (
       <div className="qlist">
         <div className="qhead">Agent</div>
-        {AGENTS.map(([k, label]) => (
+        {agents.map(([k, label]) => (
           <button key={k} type="button" className={`qopt${k === form.agent ? " on" : ""}`} onClick={() => setAgent(k)}>
             <span>{label}</span>
           </button>

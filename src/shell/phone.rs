@@ -184,11 +184,18 @@ impl Shell {
             .into_iter()
             .filter_map(|s| Some((s, self.draft_choices(env_path, agent, s)?)))
             .collect();
-        json!({
+        let mut reply = json!({
             "type": "options", "env": env_path.to_string_lossy(), "agent": agent.id(),
             "settings": wire::settings(list),
-        })
-        .to_string()
+        });
+        // A server's folder offers the agents that server can start.
+        if let Some(agents) = self
+            .find_env(env_path)
+            .and_then(|env| self.server_agents(env))
+        {
+            reply["agents"] = wire::agents(agents);
+        }
+        reply.to_string()
     }
 
     /// Whether a phone is looking at this session, so it stays live like an open tab.
