@@ -633,6 +633,7 @@ impl Shell {
                         .child(focus_hint(focus)),
                 )
                 .when(self.menu_focus(i), |d| d.bg(theme::fill_hover()))
+                // action: none, picks for the open composer, as Enter on the row does
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.menu_run(MenuKey::Focus(focus), window, cx)
                 }))
