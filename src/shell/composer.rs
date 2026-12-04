@@ -1246,9 +1246,17 @@ mod tests {
 
     #[test]
     fn the_placeholder_names_the_agent_and_queues_while_it_works() {
-        assert_eq!(placeholder(AgentKind::Codex, false), "Message Codex");
-        assert_eq!(placeholder(AgentKind::Claude, false), "Message Claude Code");
-        assert_eq!(placeholder(AgentKind::Codex, true), "Queue a follow-up");
+        // Compared with the catalog, not English, so the language this
+        // machine's settings pick does not change the outcome.
+        assert_eq!(
+            placeholder(AgentKind::Codex, false),
+            t!("composer-placeholder-agent", agent = "Codex")
+        );
+        assert!(placeholder(AgentKind::Claude, false).contains("Claude Code"));
+        assert_eq!(
+            placeholder(AgentKind::Codex, true),
+            t!("composer-placeholder-working")
+        );
     }
 
     #[test]
