@@ -345,34 +345,55 @@ pub fn chip(
         .child(content)
 }
 
-/// A key of a shortcut: `kbd("Ctrl")`, `kbd("K")`.
-pub fn kbd(key: impl Into<SharedString>) -> gpui::Div {
+/// A key: `↵`, `Ctrl`. `shortcut` shows the keys of a shortcut together.
+pub fn keycap(key: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
         .min_w(px(20.))
-        .h(px(20.))
+        .h(px(18.))
         .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(RADIUS_SM))
-        .border_1()
-        .border_b_2()
-        .border_color(theme::border())
-        .bg(theme::fill_raised())
-        .ty(Type::Caption)
+        .rounded(crate::ui::rad(5.))
+        .bg(theme::fill_hover())
+        .shadow(vec![gpui::BoxShadow {
+            color: theme::mix(0.07),
+            offset: gpui::point(px(0.), px(-1.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+            inset: true,
+        }])
+        .text_size(px(P_KEY))
+        .line_height(px(14.))
         .font_family(theme::FONT_MONO)
         .text_color(theme::text_muted())
         .child(key.into())
 }
 
-/// A shortcut, keys joined: `shortcut(&["Ctrl", "K"])`, ⌘ K on macOS.
+/// The keys of one shortcut side by side: `shortcut(&["Ctrl", "K"])`.
+/// Given the Windows and Linux way; macOS shows its symbols (⌘ K).
 pub fn shortcut(keys: &[&str]) -> gpui::Div {
-    let mut row = div().flex().items_center().gap(crate::ui::sp(4.));
+    let mut row = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.));
     for k in crate::platform::keycaps(keys) {
-        row = row.child(kbd(k));
+        row = row.child(keycap(k));
     }
     row
+}
+
+/// Keys and what they do, in a footer or bar: `↑ ↓ move`.
+pub fn key_hint(keys: &[&str], label: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .child(shortcut(keys))
+        .child(label.into())
 }
 
 // ---------------------------------------------------------------------------
@@ -958,32 +979,6 @@ pub fn key_pill(
     }
 }
 
-/// A shortcut hint in a bar: `Next [J]`.
-pub fn key_hint(label: impl Into<SharedString>, key: &str) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .ty(Type::Label)
-        .font_weight(FontWeight::NORMAL)
-        .text_color(theme::text_muted())
-        .child(label.into())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .h(px(18.))
-                .px(crate::ui::sp(6.))
-                .rounded(crate::ui::rad(RADIUS_SM))
-                .bg(theme::fill_selected())
-                .ty(Type::Caption)
-                .font_family(theme::FONT_MONO)
-                .text_color(theme::text_subtle())
-                .child(key.to_string()),
-        )
-}
-
 /// A bar split in parts as wide as their share: (amount, color).
 pub fn segment_bar(parts: &[(f32, Hsla)], height: f32) -> gpui::Div {
     let total: f32 = parts.iter().map(|p| p.0).sum();
@@ -1421,46 +1416,6 @@ pub fn row_meta(text: impl Into<SharedString>) -> gpui::Div {
         .child(text.into())
 }
 
-/// A key cap without a border: `↵`, `Ctrl`.
-pub fn keycap(key: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .min_w(px(20.))
-        .h(px(18.))
-        .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(5.))
-        .bg(theme::fill_hover())
-        .shadow(vec![gpui::BoxShadow {
-            color: theme::mix(0.07),
-            offset: gpui::point(px(0.), px(-1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
-        .text_size(px(P_KEY))
-        .line_height(px(14.))
-        .font_family(theme::FONT_MONO)
-        .text_color(theme::text_muted())
-        .child(key.into())
-}
-
-/// Keys of one shortcut side by side.
-pub fn keycaps(keys: &[&str]) -> gpui::Div {
-    let mut row = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(4.));
-    // Given the Windows and Linux way; macOS shows its symbols.
-    for k in crate::platform::keycaps(keys) {
-        row = row.child(keycap(k));
-    }
-    row
-}
-
 /// A tinted word at a row's end: `review`, `5 for you`.
 pub fn palette_pill(text: impl Into<SharedString>, color: Hsla) -> gpui::Div {
     div()
@@ -1880,17 +1835,6 @@ pub fn palette_footer() -> gpui::Div {
         .text_size(px(12.))
         .line_height(px(18.))
         .text_color(theme::text_faint())
-}
-
-/// Keys and what they do: `↑ ↓ move`.
-pub fn footer_hint(keys: &[&str], label: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .child(keycaps(keys))
-        .child(label.into())
 }
 
 /// The floating bar for what is marked with Space.

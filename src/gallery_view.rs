@@ -572,9 +572,15 @@ impl Render for GalleryView {
             );
         let keys = row()
             .gap(crate::ui::sp(16.))
+            .child(ui::keycap("Esc"))
             .child(ui::shortcut(&["Ctrl", "K"]))
             .child(ui::shortcut(&["Shift", "Tab"]))
-            .child(ui::shortcut(&["Esc"]));
+            .child(
+                div()
+                    .ty(Type::Label)
+                    .text_color(theme::text_faint())
+                    .child(ui::key_hint(&["↑", "↓"], t!("gallery-hint-move"))),
+            );
         let input = ui::field()
             .w(px(280.))
             .child(ui::icon("search01", 14.).text_color(theme::text_faint()))
@@ -848,7 +854,6 @@ impl Render for GalleryView {
                 ui::PillKind::Primary,
                 true,
             ))
-            .child(ui::key_hint("Next", "J"))
             .child(ui::icon_tile("git-pull-request", 26., green))
             .child(ui::avatar("rikvisser-dev", 24.))
             .child(ui::avatar("karlo", 24.))

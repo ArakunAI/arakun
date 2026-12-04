@@ -201,22 +201,7 @@ pub fn header_button(
     key: Option<&str>,
 ) -> gpui::Stateful<gpui::Div> {
     ui::button_with(id, Some(icon_name), label, ui::ButtonKind::Outline, true)
-        .when_some(key, |d, k| d.child(keycap(k)))
-}
-
-pub fn keycap(k: &str) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_w(px(16.))
-        .h(px(16.))
-        .px(crate::ui::sp(4.))
-        .rounded(crate::ui::rad(ui::RADIUS_SM))
-        .bg(theme::fill_selected())
-        .ty(Type::Caption)
-        .text_color(theme::text_subtle())
-        .child(k.to_string())
+        .when_some(key, |d, k| d.child(ui::keycap(k.to_string())))
 }
 
 impl RunsView {

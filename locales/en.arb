@@ -13120,7 +13120,7 @@
   "@gallery-radius-window": {
     "description": "Design system tab › Space and shape › Radius: the largest corner radius in pixels and what uses it."
   },
-  "gallery-height-badge": "Badge, kbd",
+  "gallery-height-badge": "Badge",
   "@gallery-height-badge": {
     "description": "Design system tab › Space and shape › Heights: the controls of this height. kbd is a key cap, such as Ctrl."
   },
@@ -13403,6 +13403,10 @@
   "gallery-specimen-badges": "Badges and status",
   "@gallery-specimen-badges": {
     "description": "Design system tab › Controls: the label above the sample badges and status dots."
+  },
+  "gallery-hint-move": "move",
+  "@gallery-hint-move": {
+    "description": "Design system tab › Keys: the sample hint after the arrow keys (↑ ↓ move), as the palette's footer shows."
   },
   "gallery-specimen-keys": "Keys",
   "@gallery-specimen-keys": {
