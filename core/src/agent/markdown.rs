@@ -947,31 +947,37 @@ pub struct MdStyle {
     /// Bold, italic and inline code.
     pub strong: Hsla,
     pub heading: Hsla,
+    /// Quotes, list markers and image captions: a gray role, usually a step
+    /// below `color`.
+    pub quiet: Hsla,
     /// Space between blocks.
     pub gap: f32,
 }
 
 impl MdStyle {
-    /// Paragraphs at 78% of the content color, emphasis at full.
+    /// Paragraphs in muted text, emphasis in full text.
     pub fn reply() -> Self {
         MdStyle {
             size: 14.,
             line_height: 24.,
-            color: theme::mix(0.78),
-            strong: theme::content(),
-            heading: theme::content(),
+            color: theme::text_muted(),
+            strong: theme::text(),
+            heading: theme::text(),
+            quiet: theme::text_subtle(),
             gap: 14.,
         }
     }
 
-    /// Reasoning: 48% text, 62% emphasis.
+    /// Reasoning: a step below a reply. Nothing in it goes down to faint, which
+    /// is too low in contrast to read, so quotes keep the paragraph gray.
     pub fn muted() -> Self {
         MdStyle {
             size: 14.,
             line_height: 22.,
-            color: theme::mix(0.48),
-            strong: theme::mix(0.62),
-            heading: theme::mix(0.62),
+            color: theme::text_subtle(),
+            strong: theme::text_muted(),
+            heading: theme::text_muted(),
+            quiet: theme::text_subtle(),
             gap: 10.,
         }
     }
@@ -1494,7 +1500,7 @@ impl Ctx<'_> {
                                 .pr(crate::ui::sp(8.))
                                 .flex()
                                 .justify_end()
-                                .text_color(st.color.opacity(0.7))
+                                .text_color(st.quiet)
                                 .child(marker),
                         )
                         .child(
@@ -1511,7 +1517,7 @@ impl Ctx<'_> {
                 .into_any_element(),
             Block::Quote(blocks) => {
                 let inner = MdStyle {
-                    color: st.color.opacity(0.8),
+                    color: st.quiet,
                     ..st
                 };
                 div()
@@ -1604,7 +1610,7 @@ impl Ctx<'_> {
                     div()
                         .ty(Type::Label)
                         .line_height(px(16.))
-                        .text_color(st.color.opacity(0.7))
+                        .text_color(st.quiet)
                         .child(label),
                 )
             })
@@ -1724,7 +1730,7 @@ impl Ctx<'_> {
         // numbers at a roomier spacing.
         let gutter =
             (px(count.to_string().len() as f32 * 6.5 + 4.) + crate::ui::sp(8.)).max(px(24.));
-        let base = theme::mix(0.85);
+        let base = theme::text_muted();
         let runs = code_runs(shown, spans, base);
         div()
             .id(("code", ix))

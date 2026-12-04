@@ -2684,6 +2684,7 @@ fn body_style() -> MdStyle {
         color: theme::text_muted(),
         strong: theme::text(),
         heading: theme::text(),
+        quiet: theme::text_subtle(),
         gap: 8.,
     }
 }
