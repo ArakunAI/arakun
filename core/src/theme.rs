@@ -949,6 +949,8 @@ pub fn fill_selected() -> Hsla {
     mix(ramp().fill_selected)
 }
 
+// The old names of three roles. Code behind the private `team` feature and
+// src/arakun_teams still calls them; `design_lint` fails on them anywhere else.
 pub fn stroke() -> Hsla {
     border_subtle()
 }

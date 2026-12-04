@@ -681,7 +681,7 @@ impl RunsView {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(12.))
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex()
@@ -771,9 +771,9 @@ impl RunsView {
                                         theme::mix(0.04)
                                     })
                                     .text_color(if mine {
-                                        theme::mix(0.75)
+                                        theme::text_muted()
                                     } else {
-                                        theme::mix(0.5)
+                                        theme::text_subtle()
                                     })
                                     .child(
                                         icon(

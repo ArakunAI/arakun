@@ -1132,7 +1132,7 @@ impl Shell {
                     .border_color(if on {
                         theme::active().opacity(0.55)
                     } else {
-                        theme::stroke()
+                        theme::border_subtle()
                     })
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_hover()))
@@ -1470,7 +1470,7 @@ fn palette_tile(i: usize, p: &theme::Palette, on: bool, cx: &mut Context<Shell>)
         .border_color(if on {
             theme::active().opacity(0.55)
         } else {
-            theme::stroke()
+            theme::border_subtle()
         })
         .cursor_pointer()
         .hover(|s| s.bg(theme::fill_hover()))

@@ -46,7 +46,7 @@ pub fn toolbar(t: Toolbar, address: Entity<TextField>) -> Div {
         .h(px(36.))
         .px(crate::ui::sp(8.))
         .border_b_1()
-        .border_color(theme::stroke())
+        .border_color(theme::border_subtle())
         .child(nav_button(
             "browser-back",
             "arrow-left01",
@@ -123,7 +123,7 @@ fn nav_button(id: &'static str, name: &str, enabled: bool, on_click: Handler) ->
             ))
             .on_click(on_click)
     } else {
-        button.child(icon(name, 14.).text_color(theme::mix(0.18)))
+        button.child(icon(name, 14.).text_color(theme::text_faint()))
     }
 }
 

@@ -1514,7 +1514,7 @@ impl BrowserView {
                 .text_color(if d.failed {
                     gpui::Hsla::from(theme::danger())
                 } else {
-                    theme::mix(0.7)
+                    theme::text_muted()
                 })
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::fill_selected()))

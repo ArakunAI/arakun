@@ -757,7 +757,7 @@ impl Shell {
             let color = if self.split_drag == Some(handle) {
                 theme::active()
             } else {
-                theme::stroke()
+                theme::border_subtle()
             };
             div().flex_none().bg(color).map(|d| {
                 if row {
@@ -893,7 +893,7 @@ impl Shell {
                         }
                     })),
                 )
-                .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()));
+                .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()));
         }
         panel = panel
             .child(
@@ -943,7 +943,7 @@ impl Shell {
                         })),
                 )
             })
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 ui::menu_item("tm-new", "add01", t!("panes-new-session"), false, true).on_click(
                     cx.listener(|this, _, window, cx| {
@@ -1013,7 +1013,7 @@ impl Shell {
             && tab.is_in(&self.env().path)
             && let Some(si) = self.env().session_index(id)
         {
-            panel = panel.child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()));
+            panel = panel.child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()));
             panel = self.session_menu_items(si, panel, cx);
         }
         panel.into_any_element()

@@ -277,11 +277,12 @@ impl Shell {
                             .line_height(px(12.))
                             .cursor_pointer()
                             .when(active, |d| {
-                                d.bg(theme::selection()).text_color(theme::content())
+                                d.bg(theme::fill_selected()).text_color(theme::content())
                             })
                             .when(!active, |d| {
-                                d.text_color(theme::text_subtle())
-                                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                                d.text_color(theme::text_subtle()).hover(|s| {
+                                    s.bg(theme::fill_hover()).text_color(theme::content())
+                                })
                             })
                             // Four labels don't fit the panel's usual width:
                             // Session, the tab that comes and goes, is an icon.
@@ -621,7 +622,7 @@ pub(super) fn archived_toggle(
         .cursor_pointer()
         .text_size(px(ui::TEXT_XS))
         .text_color(theme::text_subtle())
-        .hover(|s| s.bg(theme::hover()))
+        .hover(|s| s.bg(theme::fill_hover()))
         .child(
             icon(if open { "arrow-up01" } else { "arrow-down01" }, 12.)
                 .text_color(theme::text_subtle()),
@@ -664,8 +665,8 @@ pub(super) fn session_card(
                 .border_color(theme::mix(0.30)),
             _ => d.border_color(gpui::transparent_black()),
         })
-        .when(active, |d| d.bg(theme::selection()))
-        .when(!active, |d| d.hover(|s| s.bg(theme::hover())))
+        .when(active, |d| d.bg(theme::fill_selected()))
+        .when(!active, |d| d.hover(|s| s.bg(theme::fill_hover())))
         .child(
             div()
                 .flex()

@@ -6,7 +6,9 @@
 //! What it allows on purpose: strong fills (`bg(theme::mix(0.8))` for a
 //! pressed white button) and borders above the strong role. Text sizes that
 //! scale with something (`px(size * 0.4)`) are not literals and pass. Corners,
-//! padding and gaps must go through a scale whatever they are made of.
+//! padding and gaps must go through a scale whatever they are made of. A text
+//! color is a role, never `theme::mix(…)`, and a retired name fails everywhere
+//! but the team code that still needs it, the system's own files included.
 //!
 //! `ui::sp` takes a step of the spacing scale (`ui::space`). The app had many
 //! values off it when that check came in; `spacing_baseline.txt` counts them
@@ -378,16 +380,90 @@ fn off_scale(line: &str) -> Vec<f32> {
         .collect()
 }
 
+/// Names the system has retired, with what replaced them. Code behind the
+/// private `team` feature and `src/arakun_teams/` still uses them, so they stay
+/// in `theme` for it, and only there may they be used.
+const RETIRED: &[(&str, &str)] = &[
+    ("theme::stroke()", "theme::border_subtle()"),
+    ("theme::hover()", "theme::fill_hover()"),
+    ("theme::selection()", "theme::fill_selected()"),
+];
+
+/// Where the retired names may still be used: where they are defined, and the
+/// team code this repository can't change.
+const RETIRED_OK: &[&str] = &[
+    "core/src/theme.rs",
+    "src/design_lint.rs",
+    "src/arakun_teams/",
+];
+
+/// The retired names on `line`.
+fn retired(line: &str) -> Vec<String> {
+    let code = code_only(line);
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    RETIRED
+        .iter()
+        .filter(|(old, _)| {
+            code.match_indices(old).any(|(i, _)| {
+                // The whole name: `theme::hover()` is not `my_theme::hover()`.
+                !code[..i].ends_with(ident) && !code[i + old.len()..].starts_with(ident)
+            })
+        })
+        .map(|(old, new)| format!("{old} is retired: use {new}"))
+        .collect()
+}
+
+/// The calls that take a text color. `ui::text(` on its own too, since rustfmt
+/// can put its `Type::…` on the next line.
+const TEXT_COLOR_CALLS: &[&str] = &[".text_color(", "ui::text(", "kit::text(", "text(Type::"];
+
+/// A text color made with `theme::mix(…)` in a call that starts on line `n`:
+/// any strength, since a gray off the roles is one that neither the Grays
+/// setting nor high contrast reaches. The argument may run over the next
+/// lines (an `if` with a gray in each branch). `theme.rs` makes the roles
+/// from `mix`.
+fn mixed_text(lines: &[&str], n: usize) -> Option<String> {
+    let line = code_only(lines[n]);
+    for call in TEXT_COLOR_CALLS {
+        for (i, _) in line.match_indices(call) {
+            let mut depth = 0;
+            let mut arg = String::new();
+            let first = line[i + call.len() - 1..].to_string();
+            let rest = lines[n + 1..].iter().take(15).map(|l| code_only(l));
+            'call: for part in std::iter::once(first).chain(rest) {
+                for c in part.chars() {
+                    arg.push(c);
+                    match c {
+                        '(' => depth += 1,
+                        ')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break 'call;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                arg.push('\n');
+            }
+            let mixed = arg
+                .match_indices("mix(")
+                .any(|(j, _)| !arg[..j].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'));
+            if mixed {
+                return Some(
+                    "text color from theme::mix: use theme::text / text_muted / text_subtle / \
+                     text_faint"
+                        .into(),
+                );
+            }
+        }
+    }
+    None
+}
+
 /// What is wrong with a line, if anything.
 fn problems(line: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for a in numbers_after(line, ".text_color(theme::mix(") {
-        if a >= 0.2 {
-            found.push(format!(
-                "text color mix({a}): use theme::text / text_muted / text_subtle / text_faint"
-            ));
-        }
-    }
     for a in numbers_after(line, ".border_color(theme::mix(") {
         if a <= 0.2 {
             found.push(format!(
@@ -444,14 +520,30 @@ fn views_use_the_design_system() {
             .unwrap_or(&file)
             .to_string_lossy()
             .replace('\\', "/");
-        if EXEMPT.contains(&rel.as_str()) {
-            continue;
-        }
         let Ok(text) = std::fs::read_to_string(&file) else {
             continue;
         };
-        let scaled = !SCALE_EXEMPT.iter().any(|d| rel.starts_with(d));
         let lines: Vec<&str> = text.lines().collect();
+        // The system's own files and the gallery may write values by hand, but
+        // not use a retired name or a text gray off the roles.
+        let retired_ok = RETIRED_OK.iter().any(|ok| rel.starts_with(ok));
+        for (n, line) in lines.iter().enumerate() {
+            if !retired_ok {
+                for p in retired(line) {
+                    report.push(format!("{rel}:{}: {p}", n + 1));
+                }
+            }
+            if rel != "core/src/theme.rs"
+                && rel != "src/design_lint.rs"
+                && let Some(p) = mixed_text(&lines, n)
+            {
+                report.push(format!("{rel}:{}: {p}", n + 1));
+            }
+        }
+        if EXEMPT.contains(&rel.as_str()) {
+            continue;
+        }
+        let scaled = !SCALE_EXEMPT.iter().any(|d| rel.starts_with(d));
         for (n, line) in lines.iter().enumerate() {
             for p in problems(line) {
                 report.push(format!("{rel}:{}: {p}", n + 1));
@@ -653,8 +745,64 @@ fn the_lint_catches_motion_timed_by_hand() {
 }
 
 #[test]
+fn the_lint_catches_retired_names() {
+    assert_eq!(retired(".border_color(theme::stroke())").len(), 1);
+    assert_eq!(retired(".hover(|s| s.bg(theme::hover()))").len(), 1);
+    assert_eq!(
+        retired(".bg(theme::selection()).border_color(theme::stroke())").len(),
+        2
+    );
+    assert!(retired(".bg(theme::fill_selected())").is_empty());
+    // Longer names, other modules, comments and strings.
+    assert!(retired(".bg(theme::selection_strong())").is_empty());
+    assert!(retired(".bg(my_theme::hover())").is_empty());
+    assert!(retired(".bg(theme::fill_hover()) // was theme::hover()").is_empty());
+    assert!(retired("let s = \"theme::stroke()\";").is_empty());
+}
+
+#[test]
+fn the_lint_catches_a_text_color_from_mix() {
+    let one = |l: &str| mixed_text(&[l], 0);
+    assert!(one(".text_color(theme::mix(0.45))").is_some());
+    // Any strength, a literal or not.
+    assert!(one(".text_color(theme::mix(0.15))").is_some());
+    assert!(one(".text_color(theme::mix(alpha * 0.6))").is_some());
+    assert!(one("ui::text(Type::Caption, theme::mix(0.5), label)").is_some());
+    assert!(one(".text_color(if on { theme::text() } else { theme::mix(0.3) })").is_some());
+    // Split over lines, as rustfmt does.
+    let split = [
+        ".text_color(if on {",
+        "    theme::text()",
+        "} else {",
+        "    theme::mix(0.3)",
+        "})",
+    ];
+    assert!(mixed_text(&split, 0).is_some());
+    let text = [
+        "ui::text(",
+        "    Type::Label,",
+        "    theme::mix(0.5),",
+        "    label,",
+        ")",
+    ];
+    assert!(mixed_text(&text, 0).is_some());
+    let text = [
+        "crate::ui::text(",
+        "    Type::Label,",
+        "    theme::text_subtle(),",
+        ")",
+    ];
+    assert!(mixed_text(&text, 0).is_none());
+    // A mix after the call has closed is a fill, not the text.
+    let after = [".text_color(theme::text())", ".bg(theme::mix(0.8))"];
+    assert!(mixed_text(&after, 0).is_none());
+    assert!(one(".text_color(theme::text_subtle()).bg(theme::mix(0.8))").is_none());
+    assert!(one(".text_color(theme::text_faint()) // not theme::mix(0.3)").is_none());
+    assert!(one(".text_color(remix(0.3))").is_none());
+}
+
+#[test]
 fn the_lint_catches_what_it_should() {
-    assert_eq!(problems(".text_color(theme::mix(0.45))").len(), 1);
     assert_eq!(problems(".border_color(theme::mix(0.08))").len(), 1);
     assert_eq!(problems(".bg(theme::mix(0.04))").len(), 1);
     assert_eq!(problems(".text_size(px(12.))").len(), 1);

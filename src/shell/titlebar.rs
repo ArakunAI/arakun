@@ -57,7 +57,7 @@ impl Shell {
                         .mr(px(2.))
                         .rounded(crate::ui::rad(8.))
                         .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
+                        .hover(|s| s.bg(theme::fill_hover()))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let act = if rail {
@@ -75,7 +75,7 @@ impl Shell {
                         .child(icon(icon_name, 14.).text_color(if lit {
                             theme::content()
                         } else {
-                            theme::mix(0.7)
+                            theme::text_muted()
                         })),
                 );
             }
@@ -119,7 +119,7 @@ impl Shell {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .when(enabled, |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.bg(theme::hover()))
+                            .hover(|s| s.bg(theme::fill_hover()))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.tab_history(go_back, window, cx)
                             }))
@@ -129,11 +129,11 @@ impl Shell {
                     } else {
                         t!("titlebar-forward-tip")
                     })))
-                    .child(icon(icon_name, 14.).text_color(theme::mix(if enabled {
-                        0.7
+                    .child(icon(icon_name, 14.).text_color(if enabled {
+                        theme::text_muted()
                     } else {
-                        0.3
-                    }))),
+                        theme::text_faint()
+                    })),
             );
         }
         let strip_tabs = &self.strip;
@@ -210,7 +210,7 @@ impl Shell {
                 .cursor_pointer()
                 .text_size(px(ui::TEXT_MD))
                 .text_color(theme::text_subtle())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(format!("{n} more"))
                 .child(icon("arrow-down01", 12.))
@@ -270,7 +270,7 @@ impl Shell {
                             this.bar_drag_out(ev.bounds, ev.event.position, cx)
                         },
                     ))
-                    .drag_over::<drag::DraggedSession>(|s, _, _, _| s.bg(theme::hover()))
+                    .drag_over::<drag::DraggedSession>(|s, _, _, _| s.bg(theme::fill_hover()))
                     .on_drop(cx.listener(|this, d: &drag::DraggedSession, _, cx| {
                         this.drop_session_on_bar(d, None, cx)
                     }))
@@ -405,7 +405,7 @@ impl Shell {
                     .top_0()
                     .h_full()
                     .rounded(ui::nested(ui::RADIUS_XL, ui::BAR_INSET))
-                    .bg(theme::selection())
+                    .bg(theme::fill_selected())
                     .with_animation(
                         SharedString::from(format!("tab-fill-{}", m.generation)),
                         gpui::Animation::new(crate::ui::motion::FAST)
@@ -708,7 +708,7 @@ impl Shell {
                         .flex_none()
                         .items_center()
                         .when(cfg!(windows), |d| {
-                            d.h_full().border_l_1().border_color(theme::stroke())
+                            d.h_full().border_l_1().border_color(theme::border_subtle())
                         })
                         .when(cfg!(not(windows)), |d| {
                             d.gap(crate::ui::sp(2.))

@@ -647,8 +647,8 @@ impl Shell {
                     .py(crate::ui::sp(4.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .cursor_pointer()
-                    .when(i == cursor, |d| d.bg(theme::selection()))
-                    .hover(|d| d.bg(theme::hover()))
+                    .when(i == cursor, |d| d.bg(theme::fill_selected()))
+                    .hover(|d| d.bg(theme::fill_hover()))
                     .child(ui::text(
                         Type::Label,
                         theme::text_subtle(),

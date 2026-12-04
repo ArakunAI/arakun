@@ -477,7 +477,7 @@ impl Shell {
                     }))
                 }),
             )
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 ui::menu_item(
                     "pm-delete",

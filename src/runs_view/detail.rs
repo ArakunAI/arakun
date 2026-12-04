@@ -98,7 +98,7 @@ impl RunsView {
             .h(px(44.))
             .px(crate::ui::sp(16.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 div()
                     .id("run-crumb")
@@ -381,7 +381,7 @@ impl RunsView {
             .py(crate::ui::sp(12.))
             .text_size(px(ui::TEXT_SM))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(kv(
                 t!("runs-detail-status"),
                 div()
@@ -414,7 +414,7 @@ impl RunsView {
                     } else {
                         "git-branch"
                     },
-                    theme::mix(0.5),
+                    theme::text_subtle(),
                     run.head_branch.clone(),
                 ),
             ))
@@ -463,13 +463,13 @@ impl RunsView {
             .when_some(run.duration(), |d, s| {
                 d.child(kv(
                     t!("runs-detail-duration"),
-                    with_icon("clock01", theme::mix(0.5), ci::duration_label(s)),
+                    with_icon("clock01", theme::text_subtle(), ci::duration_label(s)),
                 ))
             })
             .when_some(runner, |d, r| {
                 d.child(kv(
                     t!("runs-detail-runner"),
-                    with_icon("computer", theme::mix(0.5), r),
+                    with_icon("computer", theme::text_subtle(), r),
                 ))
             })
             .when_some(regression, |d, (yes, text)| {
@@ -477,7 +477,7 @@ impl RunsView {
                     t!("runs-detail-regression"),
                     with_icon(
                         "rotate-ccw",
-                        if yes { hex(RED) } else { theme::mix(0.5) },
+                        if yes { hex(RED) } else { theme::text_subtle() },
                         text,
                     ),
                 ))
@@ -561,7 +561,7 @@ impl RunsView {
                 .px(crate::ui::sp(8.))
                 .py(crate::ui::sp(8.))
                 .border_b_1()
-                .border_color(theme::stroke())
+                .border_color(theme::border_subtle())
                 .child(heading)
                 .child(body)
         });
@@ -586,7 +586,7 @@ impl RunsView {
                 ),
                 _ => (
                     t!("runs-detail-usually", duration = ci::duration_label(avg)),
-                    theme::mix(0.45),
+                    theme::text_subtle(),
                 ),
             };
             div()
@@ -596,7 +596,7 @@ impl RunsView {
                 .px(crate::ui::sp(16.))
                 .py(crate::ui::sp(12.))
                 .border_b_1()
-                .border_color(theme::stroke())
+                .border_color(theme::border_subtle())
                 .child(
                     div()
                         .flex()
@@ -656,8 +656,8 @@ impl RunsView {
                     .rounded(crate::ui::rad(8.))
                     .text_size(px(ui::TEXT_SM))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(theme::selection()))
-                    .when(!on, |d| d.hover(|s| s.bg(theme::hover())))
+                    .when(on, |d| d.bg(theme::fill_selected()))
+                    .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
                     .child(
                         div()
                             .size(px(6.))
@@ -679,7 +679,7 @@ impl RunsView {
                             .text_color(if on {
                                 theme::content()
                             } else {
-                                theme::mix(0.7)
+                                theme::text_muted()
                             })
                             .child(r.display_title.clone()),
                     )
@@ -702,7 +702,7 @@ impl RunsView {
             .h_full()
             .overflow_y_scroll()
             .border_r_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 div()
                     .flex()
@@ -712,7 +712,7 @@ impl RunsView {
                     .pt(crate::ui::sp(16.))
                     .pb(crate::ui::sp(16.))
                     .border_b_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .child(
                         div()
                             .flex()
@@ -786,7 +786,7 @@ impl RunsView {
             .h(px(44.))
             .px(crate::ui::sp(16.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .children(
                 pages
                     .into_iter()
@@ -827,7 +827,7 @@ impl RunsView {
                                         .text_color(if failing && page == Page::Annotations {
                                             hex(RED)
                                         } else {
-                                            theme::mix(0.6)
+                                            theme::text_subtle()
                                         })
                                         .child(n.to_string()),
                                 )
@@ -870,7 +870,7 @@ impl RunsView {
                         div()
                             .id(("job-fold", ji))
                             .cursor_pointer()
-                            .child(item_label(label, theme::mix(0.45)))
+                            .child(item_label(label, theme::text_subtle()))
                             .child(
                                 div()
                                     .flex()
@@ -909,7 +909,7 @@ impl RunsView {
                             div()
                                 .child(item_label(
                                     t!("runs-detail-job-steps-passed", job = &job.name, count = *n),
-                                    theme::mix(0.45),
+                                    theme::text_subtle(),
                                 ))
                                 .into_any_element(),
                         )
@@ -938,7 +938,7 @@ impl RunsView {
                             div()
                                 .child(item_label(
                                     t!("runs-detail-steps-skipped", count = rest),
-                                    theme::mix(0.35),
+                                    theme::text_faint(),
                                 ))
                                 .into_any_element(),
                         )
@@ -964,7 +964,7 @@ impl RunsView {
                 let color = if ss == State::Failed {
                     hex(RED)
                 } else {
-                    theme::mix(0.45)
+                    theme::text_subtle()
                 };
                 let mut body = div().flex().flex_col().gap(crate::ui::sp(8.)).child(
                     div().child(item_label(label, color)).child(
@@ -1240,7 +1240,7 @@ impl RunsView {
                             .flex_none()
                             .pr(crate::ui::sp(8.))
                             .text_right()
-                            .text_color(if hit { color } else { theme::mix(0.3) })
+                            .text_color(if hit { color } else { theme::text_faint() })
                             .child(n.to_string()),
                     )
                     .child(
@@ -1390,7 +1390,7 @@ impl RunsView {
             .px(crate::ui::sp(16.))
             .py(crate::ui::sp(8.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .children(d.jobs.iter().enumerate().map(|(i, j)| {
                 let on = j.id == job;
                 let id = j.id;
@@ -1607,7 +1607,7 @@ impl RunsView {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(12.))
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
+                    .hover(|s| s.bg(theme::fill_hover()))
                     .when(a.expired, |d| d.opacity(0.5))
                     .child(icon("zip01", 15.).text_color(theme::text_subtle()))
                     .child(div().flex_1().min_w_0().truncate().child(a.name.clone()))
@@ -1712,13 +1712,13 @@ fn timeline_item(dot: Hsla, body: AnyElement) -> gpui::Div {
 
 fn log_text(l: &LogLine) -> gpui::Div {
     let (color, text): (Hsla, String) = match l.kind {
-        LineKind::Group => (theme::mix(0.85), format!("▸ {}", l.text)),
-        LineKind::Setup => (theme::mix(0.35), l.text.clone()),
-        LineKind::Command => (theme::mix(0.5), format!("$ {}", l.text)),
+        LineKind::Group => (theme::text(), format!("▸ {}", l.text)),
+        LineKind::Setup => (theme::text_faint(), l.text.clone()),
+        LineKind::Command => (theme::text_subtle(), format!("$ {}", l.text)),
         LineKind::Error => (hex(RED), l.text.clone()),
         LineKind::Warning => (hex(AMBER), l.text.clone()),
         LineKind::Notice => (theme::accent(), l.text.clone()),
-        LineKind::Plain => (theme::mix(0.72), l.text.clone()),
+        LineKind::Plain => (theme::text_muted(), l.text.clone()),
     };
     div().flex_1().min_w_0().text_color(color).child(text)
 }
@@ -1756,7 +1756,7 @@ fn log_box(id: impl Into<gpui::ElementId>, lines: &[LogLine], copy: String) -> A
         .children(lines.iter().map(|l| {
             let (color, text): (Hsla, String) = match l.kind {
                 LineKind::Group => (
-                    theme::mix(0.6),
+                    theme::text_subtle(),
                     format!("$ {}", l.text.strip_prefix("Run ").unwrap_or(&l.text)),
                 ),
                 // l10n: the log as GitHub prints it.
@@ -1764,7 +1764,7 @@ fn log_box(id: impl Into<gpui::ElementId>, lines: &[LogLine], copy: String) -> A
 
                 LineKind::Warning => (hex(AMBER), l.text.clone()),
                 _ if l.text.contains("error") => (hex(RED).opacity(0.75), l.text.clone()),
-                _ => (theme::mix(0.7), l.text.clone()),
+                _ => (theme::text_muted(), l.text.clone()),
             };
             div().text_color(color).child(text)
         }))

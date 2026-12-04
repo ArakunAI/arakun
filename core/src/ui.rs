@@ -178,13 +178,13 @@ pub fn tab(
         .text_size(px(TEXT_MD))
         .cursor_pointer()
         .when(active, |d| {
-            d.bg(theme::selection()).text_color(theme::content())
+            d.bg(theme::fill_selected()).text_color(theme::content())
         })
         .when(!active, |d| {
             d.text_color(theme::text_subtle())
                 .hover(|s| s.text_color(theme::content()))
                 .child(hover_fill(
-                    motion::Fills::hover(theme::hover()),
+                    motion::Fills::hover(theme::fill_hover()),
                     nested(RADIUS_XL, (BAR_H - TAB_H) / 2.),
                 ))
         })
@@ -580,10 +580,11 @@ pub fn nested(outer: f32, inset: f32) -> Pixels {
     px((outer * scale - inset).max(RADIUS_SM * scale).max(0.))
 }
 
-/// The spacing scale, the same steps as `space` in design/tokens.json, so
-/// the desktop, the phone page and the mobile apps keep the same rhythm.
-/// `sp` takes one of these; `design_lint` fails on a literal off the scale.
 pub mod space {
+    //! The spacing scale, the same steps as `space` in design/tokens.json, so
+    //! the desktop, the phone page and the mobile apps keep the same rhythm.
+    //! `sp` takes one of these; `design_lint` fails on a literal off the scale.
+
     pub const XXS: f32 = 2.;
     pub const XS: f32 = 4.;
     pub const SM: f32 = 6.;

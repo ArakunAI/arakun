@@ -398,7 +398,7 @@ impl Render for ImportDialog {
                         .rounded(crate::ui::rad(8.))
                         .cursor_pointer()
                         .hover(|st| st.bg(theme::selection_hover()))
-                        .when(on, |d| d.bg(theme::selection()))
+                        .when(on, |d| d.bg(theme::fill_selected()))
                         .child(checkbox(on))
                         .child(s.agent.icon(12.))
                         .child(
@@ -645,7 +645,7 @@ impl Shell {
                     }))
                 })
             })
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 ui::menu_item(
                     "sm-remove",

@@ -5532,7 +5532,7 @@ impl Shell {
                     .h(px(36.))
                     .px(crate::ui::sp(14.))
                     .border_b_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .text_size(px(ui::TEXT_SM))
                     .text_color(theme::text_subtle())
                     .child(icon("file01", 14.).text_color(theme::text_subtle()))
@@ -5550,7 +5550,7 @@ impl Shell {
                         .flex_none()
                         .p(crate::ui::sp(10.))
                         .border_b_1()
-                        .border_color(theme::stroke())
+                        .border_color(theme::border_subtle())
                         .child(
                             div()
                                 .flex()

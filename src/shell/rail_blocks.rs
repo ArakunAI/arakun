@@ -595,7 +595,7 @@ impl Shell {
                     d.cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
                         .child(ui::hover_fill(
-                            ui::motion::Fills::hover(theme::hover()),
+                            ui::motion::Fills::hover(theme::fill_hover()),
                             crate::ui::rad(8.),
                         ))
                         // Saved, so it opens folded next time, but not a step

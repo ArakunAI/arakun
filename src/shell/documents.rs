@@ -451,8 +451,8 @@ impl Shell {
                             .text_size(px(ui::TEXT_MD))
                             .text_color(name_color)
                             .cursor_pointer()
-                            .when(is_selected, |d| d.bg(theme::selection()))
-                            .when(!is_selected, |d| d.hover(|s| s.bg(theme::hover())))
+                            .when(is_selected, |d| d.bg(theme::fill_selected()))
+                            .when(!is_selected, |d| d.hover(|s| s.bg(theme::fill_hover())))
                             .child(div().flex().flex_none().w(px(12.)).when(entry.is_dir, |d| {
                                 d.child(
                                     icon(
@@ -476,9 +476,9 @@ impl Shell {
                                     14.,
                                 )
                                 .text_color(if entry.ignored {
-                                    theme::mix(0.3)
+                                    theme::text_faint()
                                 } else {
-                                    theme::mix(0.55)
+                                    theme::text_subtle()
                                 })
                             } else {
                                 icon(file_icon_name, 14.).text_color(if entry.ignored {
@@ -626,7 +626,7 @@ impl Shell {
             .h(px(36.))
             .px(crate::ui::sp(14.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .text_size(px(ui::TEXT_SM))
             .text_color(theme::text_subtle())
             .child(
@@ -1019,7 +1019,7 @@ fn render_sheet(
             .px(crate::ui::sp(8.))
             .border_r_1()
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .overflow_hidden()
             .whitespace_nowrap()
     };
@@ -1034,7 +1034,7 @@ fn render_sheet(
             .pr(crate::ui::sp(8.))
             .border_r_1()
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .bg(theme::fill_raised())
             .text_color(theme::text_faint())
     };
@@ -1103,7 +1103,7 @@ fn render_sheet(
             .h(px(40.))
             .px(crate::ui::sp(12.))
             .border_t_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .overflow_x_scroll()
             .children(
                 book.sheets

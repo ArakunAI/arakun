@@ -235,7 +235,7 @@ impl AutomationsDialog {
             .px(crate::ui::sp(8.))
             .py(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .when(!waiting, |d| d.opacity(0.55))
             .child(
                 div()
@@ -471,7 +471,7 @@ impl AutomationsDialog {
             .px(crate::ui::sp(8.))
             .py(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex_none()
@@ -638,7 +638,7 @@ impl AutomationsDialog {
                         .text_size(px(ui::TEXT_SM))
                         .text_color(theme::text_muted())
                         .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
+                        .hover(|s| s.bg(theme::fill_hover()))
                         .child(match t.agent {
                             Some(agent) => agent.icon(12.),
                             None => icon("flash", 12.)

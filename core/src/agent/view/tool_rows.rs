@@ -406,7 +406,7 @@ impl ThreadView {
                 .text_color(if *error {
                     red().opacity(0.85)
                 } else {
-                    theme::mix(0.5)
+                    theme::text_subtle()
                 })
                 .child(text.clone())
                 .children(self.notice_places(ix, places, cx))
@@ -676,7 +676,7 @@ impl ThreadView {
                     div()
                         .flex_none()
                         .text_size(px(crate::ui::TEXT_LG))
-                        .text_color(if failed { red() } else { theme::mix(0.5) })
+                        .text_color(if failed { red() } else { theme::text_subtle() })
                         .child(label.action),
                 )
             })

@@ -446,7 +446,7 @@ impl Render for MemoryView {
                     .px(crate::ui::sp(ui::PAGE_PAD))
                     .pb(crate::ui::sp(12.))
                     .border_b_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .child(
                         div()
                             .flex()

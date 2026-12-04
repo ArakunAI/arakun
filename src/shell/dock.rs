@@ -560,7 +560,7 @@ impl Shell {
                     .child(icon("computer-terminal01", 14.).text_color(if active {
                         theme::content()
                     } else {
-                        theme::mix(0.5)
+                        theme::text_subtle()
                     }))
                     .child(
                         div()

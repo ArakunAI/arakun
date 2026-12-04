@@ -112,9 +112,9 @@ impl ThreadView {
                                         .w(px(56.))
                                         .flex_none()
                                         .text_color(if action == "Delete" {
-                                            theme::mix(0.45)
+                                            theme::text_faint()
                                         } else {
-                                            theme::mix(0.6)
+                                            theme::text_subtle()
                                         })
                                         .child(action),
                                 )

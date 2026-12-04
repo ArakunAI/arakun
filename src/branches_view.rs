@@ -443,7 +443,7 @@ impl BranchesView {
             .p(crate::ui::sp(12.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 div()
                     .flex()
@@ -642,7 +642,7 @@ impl BranchesView {
             .h(px(ui::TOOLBAR_H))
             .px(crate::ui::sp(16.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .when(!compact, |d| {
                 d.child(
                     div()
@@ -1377,7 +1377,7 @@ impl BranchesView {
                             .max_w(px(260.))
                             .rounded(crate::ui::rad(ui::RADIUS))
                             .border_1()
-                            .border_color(theme::stroke())
+                            .border_color(theme::border_subtle())
                             .cursor_pointer()
                             .hover(|st| st.bg(theme::fill_hover()))
                             .text_size(px(ui::TEXT_SM))
@@ -1455,7 +1455,7 @@ impl BranchesView {
             .p(crate::ui::sp(16.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 div()
                     .flex()

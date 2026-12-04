@@ -194,12 +194,12 @@ impl Shell {
             } else {
                 theme::text_muted()
             })
-            .when(current && !picked, |d| d.bg(theme::selection()))
+            .when(current && !picked, |d| d.bg(theme::fill_selected()))
             .when(picked, |d| {
                 d.bg(theme::selection_strong()).text_color(theme::content())
             })
             .when(!current && !picked, |d| {
-                d.hover(|st| st.bg(theme::hover()).text_color(theme::content()))
+                d.hover(|st| st.bg(theme::fill_hover()).text_color(theme::content()))
             })
             .tooltip(ui::tip_text(format!(
                 "{}/{} · {}",
