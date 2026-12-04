@@ -2889,7 +2889,9 @@ impl Daemon {
                         .and_then(|(_, o)| o.as_deref())
                         .map(without_login)
                         .as_deref(),
-                    sandbox: Some(sandboxed.iter().any(|(f, on)| *on && *f == p.path)),
+                    // Windows has no sandbox: no switch is offered for one.
+                    sandbox: (!cfg!(windows))
+                        .then(|| sandboxed.iter().any(|(f, on)| *on && *f == p.path)),
                 })
             })
             .collect();
@@ -4073,6 +4075,15 @@ impl Daemon {
         on: bool,
         cx: &mut Context<Self>,
     ) {
+        // Every agent there would then fail to start: Windows has no sandbox.
+        if on && cfg!(windows) {
+            self.transport.send(
+                client,
+                // l10n: to the device, which shows it as is
+                wire::error("Windows has no agent sandbox, so it can't be turned on here"),
+            );
+            return;
+        }
         let Some(p) = self.store.place_mut(place) else {
             return;
         };
