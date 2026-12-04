@@ -32,7 +32,8 @@ environments share, and 2 hours for one task unless you choose another limit und
 updates its server and the agents' CLIs (Claude Code, Codex) to the latest Arakun
 release, and keeps your files. If the update fails, it starts with the versions it had.
 Rarely, a change to the environment's system starts it with empty files; you get a notice
-at least a week before. One goes to sleep 15 minutes after its sessions stop working and
+at least a week before. Its agents run in a sandbox: they can change the folder a session
+works in, their own settings and caches, and nothing else on the environment's disk. One goes to sleep 15 minutes after its sessions stop working and
 no device is connected, and keeps your files. A sleeping one keeps its disk for 30 days:
 that is how long Cloudflare keeps it. Any wake, by you, a device or Linear, starts the 30
 days again. A week before the disk goes, and again on the day, you get a notice that names
@@ -242,6 +243,13 @@ arakun server service install   # keep it running; see Keep it running
   what you type stays out of the session. It goes only over an encrypted connection: the
   relay, Tailscale or https. Over `--reach lan`, which is plain http, the card offers
   only Decline. A sandboxed agent there doesn't get the card yet.
+- **Sandbox.** With `ARAKUN_SERVER_SANDBOX=1` in its environment, the server runs each
+  folder's agents in the sandbox of Settings › Project › Sandbox agents (bubblewrap,
+  Linux only): they can change the folder they work in, the repository's Git folder
+  but not its config or hooks, their own sign-in and settings folders, caches and
+  their own `/tmp`, and nothing else. Without it, agents run as before. The choice
+  for each folder is kept in the server's `state.json` (`"sandbox": true` or `false`);
+  a folder without one follows the variable. A cloud environment sets it.
 - **How devices reach it.** `serve --reach relay` (the default) dials out to the relay,
   so it works behind a firewall, and everything between the device and the server is
   end to end encrypted; `--relay <url>` names a relay of your own. It needs `login`

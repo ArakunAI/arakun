@@ -19,6 +19,33 @@ pub struct Place {
     /// The settings the next session of each agent starts with here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub picks: Vec<Pick>,
+    /// Whether its agents run sandboxed. None until someone chooses: then
+    /// the server's default ([`sandbox_by_default`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
+}
+
+/// `ARAKUN_SERVER_SANDBOX=1`: a place nobody chose for runs its agents
+/// sandboxed. A cloud machine sets it (cloud/machine/entrypoint.sh); any other
+/// server runs them as before unless a place asks.
+pub const SANDBOX_VAR: &str = "ARAKUN_SERVER_SANDBOX";
+
+pub fn sandbox_by_default() -> bool {
+    std::env::var_os(SANDBOX_VAR).is_some_and(|v| v == "1")
+}
+
+/// Tells the agent sandbox which places run their agents in it, `default` for
+/// those nobody chose for. Their environments follow through their repository
+/// (`sandbox::wanted`).
+pub fn sandbox_places(places: &[Place], default: bool) {
+    crate::agent::sandbox::set_projects(places.iter().map(|p| {
+        crate::agent::sandbox::ProjectFolder {
+            path: p.path.clone(),
+            sandbox: p.sandbox.unwrap_or(default),
+            pass: Vec::new(),
+            secrets: Vec::new(),
+        }
+    }));
 }
 
 /// A setting picked for an agent: `key` is [`Setting::key`].
@@ -198,6 +225,7 @@ impl Store {
             path: path.to_path_buf(),
             agent,
             picks: Vec::new(),
+            sandbox: None,
         });
         true
     }
@@ -669,11 +697,46 @@ mod tests {
     }
 
     #[test]
+    fn a_place_without_a_sandbox_choice_loads_and_saves_without_one() {
+        let place: Place = serde_json::from_str(r#"{"path":"/w/app","agent":"claude"}"#).unwrap();
+        assert_eq!(place.sandbox, None);
+        assert!(!serde_json::to_string(&place).unwrap().contains("sandbox"));
+        let off: Place =
+            serde_json::from_str(r#"{"path":"/w/app","agent":"claude","sandbox":false}"#).unwrap();
+        assert_eq!(off.sandbox, Some(false));
+    }
+
+    #[test]
+    fn a_places_choice_wins_over_the_servers_default() {
+        let _lock = crate::agent::sandbox::projects_lock();
+        let dir = crate::stored::tests::scratch("server-sandbox-places");
+        let (chosen, open) = (dir.join("chosen"), dir.join("open"));
+        for d in [&chosen, &open] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let place = |path: &Path, sandbox| Place {
+            path: path.to_path_buf(),
+            agent: AgentKind::Claude,
+            picks: Vec::new(),
+            sandbox,
+        };
+        let places = [place(&chosen, Some(false)), place(&open, None)];
+        let wanted = |p: &Path| crate::agent::sandbox::wanted(p).unwrap();
+        sandbox_places(&places, true);
+        assert!(!wanted(&chosen) && wanted(&open));
+        assert!(wanted(&open.join("sub")));
+        sandbox_places(&places, false);
+        assert!(!wanted(&chosen) && !wanted(&open));
+        crate::agent::sandbox::set_projects([]);
+    }
+
+    #[test]
     fn picks_are_kept_per_agent_with_the_model_first() {
         let mut place = Place {
             path: "/w/app".into(),
             agent: AgentKind::Claude,
             picks: Vec::new(),
+            sandbox: None,
         };
         place.pick(AgentKind::Claude, Setting::Effort, "high");
         place.pick(AgentKind::Claude, Setting::Model, "opus");

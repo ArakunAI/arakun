@@ -442,6 +442,7 @@ pub fn run(opts: Options) -> i32 {
             return 1;
         }
     };
+    store::sandbox_places(&store.places, store::sandbox_by_default());
     phone::use_settings_file(dir.join("phone.json"));
     // No file is a first run. A file that cannot be read is not: starting on
     // the defaults would listen on the plain network and forget the devices.
@@ -1669,6 +1670,8 @@ impl Daemon {
         text: String,
         cx: &mut Context<Self>,
     ) -> String {
+        // A place the CLI's `new` added a moment ago is not saved yet.
+        self.sandbox_places();
         let id = store::new_id();
         let now = unix_now();
         let named = title.filter(|t| !t.trim().is_empty());
@@ -2428,10 +2431,16 @@ impl Daemon {
         .detach();
     }
 
+    /// Saves the store, and tells the sandbox about its places as they now are.
     fn save_store(&mut self) {
+        self.sandbox_places();
         if let Err(e) = self.store.save() {
             eprintln!("arakun server: could not save its state: {e}");
         }
+    }
+
+    fn sandbox_places(&self) {
+        store::sandbox_places(&self.store.places, store::sandbox_by_default());
     }
 
     fn save_transcript(&mut self, id: &str, cx: &App) {
@@ -4503,7 +4512,9 @@ impl Daemon {
         if self.being_deleted(path) {
             return Err(format!("{} is being deleted.", path.display()));
         }
-        offer(&mut self.store, path, agent)
+        let offered = offer(&mut self.store, path, agent);
+        self.sandbox_places();
+        offered
     }
 
     /// The thread whose queue a device acts on. A session let go while its
