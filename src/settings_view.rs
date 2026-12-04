@@ -3089,6 +3089,11 @@ impl SettingsDialog {
             .collect()
     }
 
+    /// The folder of the project this dialog shows, if any.
+    pub fn project_path(&self) -> Option<&std::path::Path> {
+        self.project.as_ref().map(|p| p.path.as_path())
+    }
+
     /// The open project's servers as they now are: a server's answer, or one
     /// that connected or went.
     pub fn set_servers(&mut self, servers: Vec<ServerSandbox>, cx: &mut Context<Self>) {

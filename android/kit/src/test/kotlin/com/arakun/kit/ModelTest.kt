@@ -19,7 +19,7 @@ class ModelTest {
                 {"type":"inbox","host":"mac","sessions":[{"id":"s1","title":"Fix it","agent":"Claude","status":"needs_input",
                  "updated":1700000000,"added":3,"removed":1,"project":"app","env":"main","place":"/w/app","pr":null,
                  "asks":{"kind":"permission","text":"Run cargo test"},"new_field":[1,2]}],
-                 "places":[{"path":"/w/app","project":"app","env":"main","branch":"main","agent":"claude"}]}
+                 "places":[{"path":"/w/app","project":"app","env":"main","branch":"main","agent":"claude","sandbox":true}]}
                 """,
             ),
         )

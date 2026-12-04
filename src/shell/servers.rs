@@ -1807,7 +1807,17 @@ impl Shell {
             return;
         };
         let dialog = dialog.clone();
-        let servers = self.server_sandboxes(self.project());
+        // The project the dialog opened for, which may no longer be the
+        // active one; none once it is gone.
+        let Some(path) = dialog.read(cx).project_path().map(Path::to_path_buf) else {
+            return;
+        };
+        let servers = self
+            .projects
+            .iter()
+            .find(|p| p.path == path)
+            .map(|p| self.server_sandboxes(p))
+            .unwrap_or_default();
         dialog.update(cx, |d, cx| d.set_servers(servers, cx));
     }
 
@@ -3532,6 +3542,8 @@ impl Shell {
                         "the connection to the server dropped before it sent the page",
                     );
                 }
+                // Its sandbox switches can be changed only while it is connected.
+                self.refresh_settings_servers(cx);
             }
             Event::Message(msg) => {
                 let kind = msg["type"].as_str().unwrap_or("");

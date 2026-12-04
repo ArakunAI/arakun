@@ -2862,6 +2862,9 @@ impl Daemon {
 
     /// Every session, newest first, with what a waiting one asks, and the places.
     fn inbox(&self, cx: &App) -> String {
+        let repo_of = |p: &Path| self.meta_of(p).repo.map(|(root, _)| root);
+        // As the sandbox was told: an environment may follow its project.
+        let sandboxed = store::sandbox_folders(&self.store, repo_of, store::sandbox_by_default());
         let places = self
             .store
             .places
@@ -2886,7 +2889,7 @@ impl Daemon {
                         .and_then(|(_, o)| o.as_deref())
                         .map(without_login)
                         .as_deref(),
-                    sandbox: Some(p.sandbox.unwrap_or(store::sandbox_by_default())),
+                    sandbox: Some(sandboxed.iter().any(|(f, on)| *on && *f == p.path)),
                 })
             })
             .collect();
@@ -4074,19 +4077,25 @@ impl Daemon {
             return;
         };
         let before = p.sandbox.replace(on);
-        if let Err(e) = self.store.save() {
-            if let Some(p) = self.store.place_mut(place) {
-                p.sandbox = before;
-            }
+        let saved = self.store.save();
+        if saved.is_err()
+            && let Some(p) = self.store.place_mut(place)
+        {
+            p.sandbox = before;
+        }
+        self.sandbox_places();
+        self.inbox_dirty = true;
+        self.sync_inbox(cx);
+        if let Err(e) = saved {
+            // It showed the change at once; an inbox like the last one would
+            // not be sent, so it gets its own to take it back.
+            self.transport.send(client, self.inbox(cx));
             self.transport.send(
                 client,
                 // l10n: to the device, which shows it as is
                 wire::error(&format!("could not save the sandbox choice: {e}")),
             );
         }
-        self.sandbox_places();
-        self.inbox_dirty = true;
-        self.sync_inbox(cx);
     }
 
     fn own_place(&self, client: ClientId, place: &Path) -> bool {
