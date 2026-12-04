@@ -159,24 +159,55 @@ impl Shell {
                             .child(t!("home-welcome-body")),
                     )
                     .child(
-                        ui::button(
-                            "welcome-add",
-                            t!("home-add-project"),
-                            ui::ButtonKind::Primary,
-                            true,
-                        )
-                        .opacity(alpha)
-                        .mt(px(8.))
-                        .h(px(32.))
-                        .px(crate::ui::sp(14.))
-                        .text_size(px(ui::TEXT_MD))
-                        .child(
-                            div()
-                                .text_size(px(ui::TEXT_XS))
-                                .text_color(theme::background().opacity(0.5))
-                                .child(crate::platform::shortcut_label("Ctrl+O")),
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx))),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(8.))
+                            .mt(px(8.))
+                            .opacity(alpha)
+                            .child(
+                                ui::button(
+                                    "welcome-add",
+                                    t!("home-add-project"),
+                                    ui::ButtonKind::Primary,
+                                    true,
+                                )
+                                .h(px(32.))
+                                .px(crate::ui::sp(14.))
+                                .text_size(px(ui::TEXT_MD))
+                                .child(
+                                    div()
+                                        .text_size(px(ui::TEXT_XS))
+                                        .text_color(theme::background().opacity(0.5))
+                                        .child(crate::platform::shortcut_label("Ctrl+O")),
+                                )
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.open_picker(window, cx)),
+                                ),
+                            )
+                            // No folder to pick: a session in the Chats space.
+                            .child(
+                                ui::button(
+                                    "welcome-chat",
+                                    t!("home-new-chat"),
+                                    ui::ButtonKind::Outline,
+                                    true,
+                                )
+                                .h(px(32.))
+                                .px(crate::ui::sp(14.))
+                                .text_size(px(ui::TEXT_MD))
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| {
+                                        let _ = this.run_action(
+                                            Act::NewChat,
+                                            Caller::Person,
+                                            None,
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                )),
+                            ),
                     ),
             )
     }

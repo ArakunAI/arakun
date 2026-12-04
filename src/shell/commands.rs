@@ -1091,6 +1091,7 @@ fn act_from(
         }
         "project-sessions" => Act::ProjectSessions(small("n")?),
         "new-session" => Act::NewSession,
+        "new-chat" => Act::NewChat,
         "new-env" => Act::NewEnv,
         "new-env-options" => Act::NewEnvOptions,
         "add-project" => Act::AddProject,

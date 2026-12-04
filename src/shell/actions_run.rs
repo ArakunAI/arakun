@@ -170,6 +170,7 @@ impl Shell {
             }
             Act::ProjectSessions(n) => self.project_keys(usize::from(n) - 1, window, cx),
             Act::NewSession => self.new_session(window, cx),
+            Act::NewChat => self.new_chat(window, cx),
             Act::NewEnv => self.quick_create_env(self.active_project, window, cx),
             Act::NewEnvOptions => self.open_create_env(self.active_project, window, cx),
             Act::AddProject => self.open_picker(window, cx),

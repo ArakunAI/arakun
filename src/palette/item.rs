@@ -17,6 +17,7 @@ pub enum Target {
     Env(usize, usize),
     Session(usize, usize, SharedString),
     NewSession,
+    NewChat,
     NewEnvironment,
     /// The form that asks for the branch and options first.
     NewEnvironmentWithOptions,

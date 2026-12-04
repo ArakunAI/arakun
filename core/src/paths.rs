@@ -87,6 +87,7 @@ files! {
     own folder LINKED = "linked", "Sessions written out as Markdown for another agent to read";
     own folder PASTES = "pastes", "Images pasted into the composer, sent from the phone, or returned by a tool";
     own folder HEADLESS = "headless", "Sessions that run without a window";
+    own folder CHATS = "chats", "The Chats space: the folder its sessions work in, and what they write there";
     own folder MEMORY = "memory", "Memory (or the folder `ARAKUN_MEMORY_DIR` names)";
     own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches";
     own file SIDEBAR = "sidebar.json", "The sidebar's layout";

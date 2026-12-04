@@ -44,6 +44,11 @@ const ALLOWED_PHRASES: &[&str] = &[
     "environment worktree",
     // Linear's marker in an issue body, stored in Linear, not read.
     "linear:extension",
+    // Chats, the built-in space, and New chat, which starts a session there.
+    "new chat",
+    "in chats",
+    "chats folder",
+    "chats space",
 ];
 
 /// Files whose strings are not the interface: prompts and requests to an
