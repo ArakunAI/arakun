@@ -39,7 +39,7 @@
   .screen[data-session] .perm .where { display: none; }
   .screen[data-session] .perm .what { overflow-x: auto; white-space: nowrap; word-break: normal; padding: 6px 10px; scrollbar-width: none; }
   .screen[data-session] .perm .opts { margin-top: 8px; }
-  .screen[data-session] .perm .opts .btn { height: 44px; }
+  .screen[data-session] .perm .opts .btn { height: auto; min-height: 44px; }
   .screen[data-session] .perm .always { min-height: 44px; margin-top: 8px; padding-top: 4px; }
   .screen[data-session] .cuts { display: none; }
 }
