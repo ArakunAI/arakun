@@ -44,6 +44,9 @@ pub(super) struct Rail {
     pub flyout: session_tree::folded::Flyout,
     /// The row Alt+1 to Alt+9 put the keys on, in the flyout or the tree.
     pub keys: Option<session_tree::keys::KeyCursor>,
+    /// The Chats tab of the Work and Chats tabs is picked: the projects
+    /// piece lists the sessions of the Chats space.
+    pub chats_tab: bool,
     /// The search of the Sessions menu.
     pub tree_filter: Entity<TextInput>,
     _tree_filter: Subscription,
@@ -77,6 +80,7 @@ impl Rail {
             active_hover: None,
             flyout: Default::default(),
             keys: None,
+            chats_tab: false,
             slide: Default::default(),
             tree_filter,
             _tree_filter: sub,
@@ -910,7 +914,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut projects = div().flex().flex_col().gap(crate::ui::sp(4.));
-        // Listed in its own segment instead (`render_chats`).
+        // Listed in the Chats tab instead (`render_chats`).
         let chats = self.chats_apart();
         for (pi, project) in self.projects.iter().enumerate() {
             let selected = pi == self.active_project;

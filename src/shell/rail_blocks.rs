@@ -136,7 +136,6 @@ const RAIL_SCROLL_MIN_H: f32 = 128.;
 fn piece_shortcut(piece: &Piece) -> Option<&'static str> {
     match piece {
         Piece::Search => Some("Ctrl+K"),
-        Piece::NewChat => Some("Ctrl+Shift+J"),
         Piece::Settings => Some("Ctrl+,"),
         _ => None,
     }
@@ -566,17 +565,20 @@ impl Shell {
                 .iter()
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
         let new_button = section.has_new_button();
+        // In the Chats tab the projects' segment holds the chats instead.
+        let chats_here = new_button && self.chats_tab_shown();
+        let holds_tree = holds_tree && !chats_here;
+        let shown_title = if chats_here {
+            t!("sidebar-tab-chats")
+        } else {
+            crate::sidebar::shown_title(&section.title)
+        };
         let title = (section.show_title && !narrow).then(|| {
             let collapsible = section.collapsible;
             div()
                 .id(("rail-section", si))
                 .when(collapsible, |d| {
-                    ui::labelled(
-                        d,
-                        gpui::Role::Button,
-                        crate::sidebar::shown_title(&section.title),
-                    )
-                    .aria_expanded(!folded)
+                    ui::labelled(d, gpui::Role::Button, shown_title.clone()).aria_expanded(!folded)
                 })
                 .group("rail-section")
                 .flex()
@@ -611,7 +613,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(crate::sidebar::shown_title(&section.title)),
+                        .child(shown_title.clone()),
                 )
                 .when_some(peek, |d, (pieces, dot)| {
                     d.when(pieces > 0, |d| {
@@ -646,7 +648,7 @@ impl Shell {
                 .when(holds_tree, |d| {
                     d.child(self.tree_sort_button("rail-section-sort", cx))
                 })
-                .when(new_button, |d| {
+                .when(new_button && !chats_here, |d| {
                     d.child(
                         super::rail::heading_button(
                             ("rail-section-action", si),
@@ -658,6 +660,18 @@ impl Shell {
                                 this.open_new_dialog(window, cx)
                             },
                         )),
+                    )
+                })
+                .when(chats_here, |d| {
+                    d.child(
+                        super::rail::heading_button(
+                            ("rail-section-new-chat", si),
+                            t!("sidebar-new-chat"),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            cx.stop_propagation();
+                            let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                        })),
                     )
                 })
                 .on_mouse_down(
@@ -935,22 +949,9 @@ impl Shell {
                     let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
                 }))
                 .into_any_element(),
-            // A button, not a row: the way into Chats stands out at the top.
-            Piece::NewChat => row(shortcut(&item.piece))
-                .when(!narrow, |d| {
-                    d.border_1()
-                        .border_color(theme::border())
-                        .bg(theme::fill_raised())
-                        .text_color(theme::text())
-                        .my(px(2.))
-                })
-                .on_click(cx.listener(|this, _, window, cx| {
-                    let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
-                }))
-                .into_any_element(),
             // Narrowed, Chats stays among the project tiles.
-            Piece::Chats if narrow => return None,
-            Piece::Chats => self.render_chats(cx)?,
+            Piece::WorkChats if narrow => return None,
+            Piece::WorkChats => self.render_work_chats_tabs(cx),
             Piece::Search => {
                 if narrow {
                     row(None)
@@ -1218,6 +1219,13 @@ impl Shell {
             } => {
                 if narrow {
                     self.render_project_tiles(cx)
+                } else if self.chats_tab_shown() {
+                    let titled = self
+                        .sidebar
+                        .sections
+                        .get(path.0)
+                        .is_some_and(|s| s.show_title || self.arranging());
+                    self.render_chats(!titled, cx)
                 } else if crate::tab_layout::current().tree() {
                     // A segment that shows its title heads the tree already.
                     let titled = self
