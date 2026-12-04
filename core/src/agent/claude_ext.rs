@@ -1173,7 +1173,11 @@ fn read_skills(home: &Path, cwd: &Path, plugins: &[Plugin]) -> Vec<Skill> {
 /// project's, for a sandbox whose home is empty. A name seen twice keeps its first skill,
 /// so a personal skill wins over a project one, as in Claude Code.
 pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
-    let home = launch::home();
+    agent_skills_in(&launch::home(), cwd, personal)
+}
+
+/// [`agent_skills`], with the personal skills and plugins read from `home`.
+fn agent_skills_in(home: &Path, cwd: &Path, personal: bool) -> Vec<Skill> {
     let mut roots: Vec<SkillRoot> = Vec::new();
     if personal {
         roots.push(("personal".into(), home.join(".claude/skills"), None));
@@ -1184,7 +1188,7 @@ pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
         roots.push(("project".into(), cwd.join(".agents/skills"), None));
     }
     let plugins = if personal {
-        read_plugins(&installed_plugins(&home, cwd))
+        read_plugins(&installed_plugins(home, cwd))
     } else {
         Vec::new()
     };
@@ -1200,7 +1204,14 @@ pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
 /// popup shows before a session has said what it has. The project's come
 /// first, so a bare `/` shows them ahead of the many a plugin brings.
 pub fn skill_choices(cwd: &Path) -> Vec<super::Choice> {
-    as_choices(project_first(agent_skills(cwd, true)))
+    skill_choices_in(&launch::home(), cwd)
+}
+
+/// [`skill_choices`] for agents whose home is `home`: on a cloud machine
+/// they run as another user than the server (`agent_files::home`), and the
+/// skills and plugins mirrored to them are there.
+pub fn skill_choices_in(home: &Path, cwd: &Path) -> Vec<super::Choice> {
+    as_choices(project_first(agent_skills_in(home, cwd, true)))
 }
 
 fn project_first(mut skills: Vec<Skill>) -> Vec<Skill> {
