@@ -43,8 +43,10 @@ struct SessionView: View {
                                 // Offline it would ask nothing.
                                 .disabled(model.loadingOlder || !model.isLinked)
                         }
-                        ForEach(Array(s.entries.enumerated()), id: \.offset) { i, e in
-                            EntryView(entry: e).id(s.from + i)
+                        // Keyed by the index in the whole session: loading older
+                        // entries does not shift it, so an unfolded tool call stays open.
+                        ForEach(s.from..<s.from + s.entries.count, id: \.self) { n in
+                            EntryView(entry: s.entries[n - s.from])
                         }
                         if s.status == .working, let started = s.turnStarted {
                             WorkingLine(since: started)
