@@ -36,6 +36,16 @@ struct Folder {
     git: Option<PathBuf>,
 }
 
+/// Read-only to a sandboxed agent though the hide list has them: on a server,
+/// the folders of the files its prompts name (uploads, a continued session's
+/// conversation).
+static SHOWN: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+/// The folders a sandboxed agent may read though arakun's own are hidden.
+pub fn set_shown(folders: Vec<PathBuf>) {
+    *SHOWN.write().unwrap() = folders;
+}
+
 /// A project's folder and its choices for its agents.
 pub struct ProjectFolder {
     pub path: PathBuf,
@@ -590,7 +600,14 @@ pub struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         if self.other_user {
-            let _ = super::agent_files::clear(&self.tmp);
+            // Emptying it as the agent goes through another program and may
+            // take seconds: the server drops sessions on its main thread.
+            let (tmp, dir) = (self.tmp.clone(), self.dir.clone());
+            std::thread::spawn(move || {
+                let _ = super::agent_files::clear(&tmp);
+                let _ = std::fs::remove_dir_all(&dir);
+            });
+            return;
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
@@ -730,6 +747,7 @@ impl Session {
         if let Ok(exe) = std::env::current_exe() {
             shown.push(exe);
         }
+        shown.extend(SHOWN.read().unwrap().iter().cloned());
         let shown = shown
             .into_iter()
             .filter(|p| p.exists())

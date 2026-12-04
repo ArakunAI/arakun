@@ -442,7 +442,18 @@ pub fn run(opts: Options) -> i32 {
             return 1;
         }
     };
-    store::sandbox_places(&store.places, store::sandbox_by_default());
+    // Before any session can start; the repositories come once the daemon reads them.
+    store::sandbox_places(store::sandbox_folders(
+        &store,
+        |_| None,
+        store::sandbox_by_default(),
+    ));
+    // A sandboxed agent reads the files its prompts name from these, as they are.
+    let shown = [store.uploads_dir(), store.linked_dir()];
+    for dir in &shown {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    crate::agent::sandbox::set_shown(shown.to_vec());
     phone::use_settings_file(dir.join("phone.json"));
     // No file is a first run. A file that cannot be read is not: starting on
     // the defaults would listen on the plain network and forget the devices.
@@ -1895,6 +1906,8 @@ impl Daemon {
                 transcript.display()
             ));
         }
+        // Its agent starts in its folder as the sandbox is now told.
+        self.sandbox_places();
         // A transcript that is there and cannot be read is an error too. A new
         // session in its place would lose the agent's own session to resume,
         // and its saves would end up over the file that could not be read.
@@ -2440,7 +2453,12 @@ impl Daemon {
     }
 
     fn sandbox_places(&self) {
-        store::sandbox_places(&self.store.places, store::sandbox_by_default());
+        let repo_of = |p: &Path| self.meta_of(p).repo.map(|(root, _)| root);
+        store::sandbox_places(store::sandbox_folders(
+            &self.store,
+            repo_of,
+            store::sandbox_by_default(),
+        ));
     }
 
     fn save_transcript(&mut self, id: &str, cx: &App) {
@@ -2783,6 +2801,8 @@ impl Daemon {
                     .collect();
                 if meta != this.meta {
                     this.meta = meta;
+                    // An environment's choice follows its repository's.
+                    this.sandbox_places();
                     this.sync_inbox(cx);
                 }
                 let mut forgot = false;
@@ -4515,6 +4535,8 @@ impl Daemon {
                 }
             })?;
             self.meta.insert(p.clone(), meta);
+            // A new environment follows its repository's choice from the start.
+            self.sandbox_places();
             Ok(p)
         }) {
             Ok(path) => {
