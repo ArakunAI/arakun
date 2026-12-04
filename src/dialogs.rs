@@ -1,5 +1,6 @@
 //! "New environment" and "Delete environment" dialogs.
 
+use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder as _;
@@ -342,7 +343,7 @@ pub(crate) fn folder_taken(project: &str, name: &str) -> bool {
 
 fn field_label(text: SharedString) -> impl IntoElement {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_muted())
         .child(text)
 }
@@ -480,7 +481,7 @@ impl Render for CreateEnvDialog {
                                 .h(px(ui::MENU_ROW_H))
                                 .px(crate::ui::sp(8.))
                                 .rounded(crate::ui::rad(ui::RADIUS))
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Mono)
                                 .font_family(theme::FONT_MONO)
                                 .cursor_pointer()
                                 .when(chosen, |d| d.bg(theme::fill_selected()))
@@ -525,7 +526,7 @@ impl Render for CreateEnvDialog {
                     .p(crate::ui::sp(16.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .line_height(px(18.))
                             .text_color(theme::text_subtle())
                             .child(t!("dialog-env-new-about", project = &*self.project)),
@@ -550,7 +551,7 @@ impl Render for CreateEnvDialog {
                             .when(existing, |d| {
                                 d.child(
                                     div()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
                                         .child(t!("dialog-env-branch-exists")),
                                 )
@@ -558,7 +559,7 @@ impl Render for CreateEnvDialog {
                             .when_some(namer, |d, agent| {
                                 d.child(
                                     div()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
                                         .child(t!(
                                             "dialog-env-branch-placeholder",
@@ -582,7 +583,7 @@ impl Render for CreateEnvDialog {
                     .when_some(target, |d, t| {
                         d.child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .font_family(theme::FONT_MONO)
                                 .child(t),
@@ -591,7 +592,7 @@ impl Render for CreateEnvDialog {
                     .when(self.setup.is_some() && server.is_some(), |d| {
                         d.child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(t!("dialog-env-setup-here-only")),
                         )
@@ -602,7 +603,7 @@ impl Render for CreateEnvDialog {
                                 .flex()
                                 .items_center()
                                 .gap(crate::ui::sp(6.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(
                                     icon("computer-terminal01", 12.)
@@ -619,12 +620,7 @@ impl Render for CreateEnvDialog {
                         )
                     })
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_SM))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
                     })
                     .child(
                         div()
@@ -772,7 +768,7 @@ impl Render for CommandDialog {
                     .p(crate::ui::sp(16.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .line_height(px(18.))
                             .text_color(theme::text_subtle())
                             .child(self.about.clone()),
@@ -990,7 +986,7 @@ impl Render for DeleteEnvDialog {
             .pt(crate::ui::sp(10.))
             .border_t_1()
             .border_color(theme::border())
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_muted());
         if self.dirty > 0 {
             list = list.child(consequence(
@@ -1064,7 +1060,7 @@ impl Render for DeleteEnvDialog {
                     .flex_col()
                     .gap(crate::ui::sp(16.))
                     .p(crate::ui::sp(16.))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(19.))
                     .child(
                         div()
@@ -1086,7 +1082,7 @@ impl Render for DeleteEnvDialog {
                                     .flex()
                                     .items_start()
                                     .gap(crate::ui::sp(10.))
-                                    .text_size(px(ui::TEXT_SM))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(
                                         div()
@@ -1122,7 +1118,7 @@ impl Render for DeleteEnvDialog {
                                 .cursor_pointer()
                                 .child(
                                     div()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .text_color(theme::text_muted())
                                         .child(t!("dialog-env-delete-branch-too")),
                                 )
@@ -1156,12 +1152,7 @@ impl Render for DeleteEnvDialog {
                         )
                     })
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_SM))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
                     })
                     .child(
                         div()

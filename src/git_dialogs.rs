@@ -1,6 +1,7 @@
 //! Dialogs of the Changes panel: writing a commit, and confirming a destructive or
 //! far-reaching git action (discarding a file, merging into the main checkout).
 
+use crate::ui::{Type, Typography as _};
 use anyhow::Result;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -31,7 +32,7 @@ fn error_box(e: SharedString) -> impl IntoElement {
         .p(crate::ui::sp(8.))
         .rounded(crate::ui::rad(12.))
         .bg(gpui::rgba(0xef44441a))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Mono)
         .line_height(px(17.))
         .font_family(theme::FONT_MONO)
         .text_color(theme::error())
@@ -322,7 +323,7 @@ impl Render for CommitDialog {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .text_size(px(ui::TEXT_SM))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_muted())
                                             .child(t!("git-commit-message")),
                                     )
@@ -338,7 +339,7 @@ impl Render for CommitDialog {
                                     .border_1()
                                     .border_color(theme::border_strong())
                                     .bg(theme::background())
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .line_height(px(20.))
                                     .child(self.input.clone()),
                             ),
@@ -1146,7 +1147,7 @@ impl Render for ConfirmDialog {
                     .min_h_0()
                     .gap(crate::ui::sp(16.))
                     .p(crate::ui::sp(16.))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(19.))
                     .child(
                         div()
@@ -1168,7 +1169,7 @@ impl Render for ConfirmDialog {
                                 .border_1()
                                 .border_color(theme::border())
                                 .bg(theme::fill_hover())
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_muted())
                                 .children(self.details.iter().map(|(name, color, text)| {
                                     div()
@@ -1192,7 +1193,7 @@ impl Render for ConfirmDialog {
                                 .flex_none()
                                 .items_start()
                                 .gap(crate::ui::sp(8.))
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .text_color(theme::warn())
                                 .child(
                                     div()

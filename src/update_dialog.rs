@@ -3,6 +3,7 @@
 //! it, stays until they do. It shows the updater's status while the release
 //! downloads, so it can open before the download is done.
 
+use crate::ui::{Type, Typography as _};
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
@@ -159,13 +160,13 @@ impl Render for UpdateDialog {
                     .flex_col()
                     .gap(ui::sp(12.))
                     .p(ui::sp(16.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(18.))
                     .text_color(theme::text_muted())
                     .when_some(message, |d, m| d.child(m))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(match status {
                                 Status::Failed(_) => theme::danger().into(),
                                 _ => theme::text_subtle(),
