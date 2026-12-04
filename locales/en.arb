@@ -32,6 +32,10 @@
   "@app-menu-new-session": {
     "description": "Menu bar › File: starts a new agent session."
   },
+  "app-menu-new-chat": "New Chat",
+  "@app-menu-new-chat": {
+    "description": "Menu bar › File: starts a session in the built-in Chats space, which needs no project. Title case like the other menu items."
+  },
   "app-menu-new-terminal": "New Terminal",
   "@app-menu-new-terminal": {
     "description": "Menu bar › File: opens a new terminal tab."
@@ -4012,6 +4016,18 @@
   "@palette-cmd-reopen-tab-blurb": {
     "description": "Command palette: help text in the preview of \"Reopen closed tab\"."
   },
+  "palette-cmd-new-chat": "New chat",
+  "@palette-cmd-new-chat": {
+    "description": "Command palette: the command that starts a session in the built-in Chats space, which needs no project."
+  },
+  "palette-cmd-new-chat-blurb": "Start a session in Chats, a space of its own that needs no project.",
+  "@palette-cmd-new-chat-blurb": {
+    "description": "Command palette: help text in the preview of \"New chat\"; also what the new-chat action does in the list of actions."
+  },
+  "chats-folder-failed": "Could not make the Chats folder",
+  "@chats-folder-failed": {
+    "description": "Notice title when the folder of the built-in Chats space can't be created. The error follows in the body."
+  },
   "palette-cmd-add-project": "Add project",
   "@palette-cmd-add-project": {
     "description": "Command palette: the command that adds a folder as a project."
@@ -5611,6 +5627,10 @@
   "picker-add-enclosing": "Add {name}",
   "@picker-add-enclosing": {
     "description": "Repository picker: a button in the notice that adds the repository around the chosen folder. $name is that repository's folder name."
+  },
+  "space-chats": "Chats",
+  "@space-chats": {
+    "description": "The name of the built-in space for quick conversations with an agent, kept in Arakun's own data folder. Shown in the sidebar's project list."
   },
   "picker-add-space": "Add as a space",
   "@picker-add-space": {
@@ -7491,6 +7511,10 @@
   "keymap-new-session": "New session",
   "@keymap-new-session": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-new-chat": "New chat",
+  "@keymap-new-chat": {
+    "description": "Settings › Keyboard shortcuts: starting a session in the built-in Chats space."
   },
   "keymap-new-environment-now": "New environment, at once on a random branch",
   "@keymap-new-environment-now": {
@@ -21175,6 +21199,10 @@
   "home-welcome-body": "Add a git repository to start. Every branch you work on gets its own environment with agents, terminals and a browser.",
   "@home-welcome-body": {
     "description": "Welcome screen (no projects yet): the text under the title."
+  },
+  "home-new-chat": "New chat",
+  "@home-new-chat": {
+    "description": "Welcome screen (no project yet): a button that starts a session in the built-in Chats space, beside Add project."
   },
   "home-add-project": "Add project",
   "@home-add-project": {

@@ -156,6 +156,7 @@ gpui::actions!(
         NextEnvironment,
         PrevEnvironment,
         NewSession,
+        NewChat,
         AddProject,
         NewEnvironment,
         NewEnvironmentWithOptions,
@@ -4283,6 +4284,25 @@ impl Shell {
         cx.notify();
     }
 
+    /// A new session in the built-in Chats space, which needs no project:
+    /// the space is made the first time and opened after that.
+    fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = model::chats_root();
+        // What its sessions write there is as private as their transcripts.
+        if let Err(e) = crate::durable::create_private_dir(&root) {
+            self.notify(
+                crate::island::AlertKind::Warning,
+                &t!("chats-folder-failed"),
+                &e.to_string(),
+                None,
+                cx,
+            );
+            return;
+        }
+        self.add_folder(root, model::ProjectKind::Space, window, cx);
+        self.new_session(window, cx);
+    }
+
     /// One thread per worktree: a new session gets a worktree of its own,
     /// unless the open one is a worktree with no thread yet. The main
     /// checkout takes none.
@@ -5239,6 +5259,9 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &NewSession, window, cx| {
                 let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewChat, window, cx| {
+                let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &GoBackTab, window, cx| {
                 let _ = this.run_action(Act::TabBack, Caller::Person, None, window, cx);

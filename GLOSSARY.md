@@ -15,7 +15,8 @@ _Avoid_: worktree (say "git worktree" only for what an environment is on disk)
 **Space**:
 A plain folder Arakun keeps like a project, for work that is not code: research,
 writing, planning. Git is never asked about it. It has one **environment**, the folder,
-and all its **sessions** run there.
+and all its **sessions** run there. **Chats** is the space Arakun keeps in its own data
+folder, for sessions that need no project; "Chats" is its name, not a word for sessions.
 _Avoid_: workspace, folder project, non-git project
 
 **Session**:

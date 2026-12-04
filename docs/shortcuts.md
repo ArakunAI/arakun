@@ -28,6 +28,7 @@ Most shortcuts run an action of the window; [actions.md](actions.md) lists every
 | Keys | What they do |
 | -- | -- |
 | `Ctrl+T` | New session |
+| `Ctrl+Shift+J` | New chat |
 | `Ctrl+Shift+N` | New environment, at once on a random branch |
 | `Ctrl+Alt+N` | New environment, asking for the branch and options first |
 | `Alt+1` … `Alt+9` | Go to the sessions of project 1–9, then ↑ ↓ and Enter |

@@ -1582,7 +1582,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 .and_then(|a| environments.iter().position(|e| e.path == a))
                 .unwrap_or(0);
             Project {
-                name: crate::model::dir_name(&p.path).into(),
+                name: crate::model::project_name(&p.path),
                 kind: p.kind,
                 icon: p.icon.unwrap_or_else(|| crate::model::logo_for(&p.path).1),
                 path: p.path,
@@ -1719,7 +1719,7 @@ pub fn new_space(path: &Path) -> Project {
 pub fn new_project(path: &Path) -> Project {
     let (logo, icon) = crate::model::logo_for(path);
     Project {
-        name: crate::model::dir_name(path).into(),
+        name: crate::model::project_name(path),
         kind: crate::model::ProjectKind::Repo,
         path: path.to_path_buf(),
         logo,
@@ -2305,6 +2305,17 @@ mod tests {
         let env = &projects[0].environments[0];
         assert!(env.branch.is_empty());
         assert_eq!(env.name, "arakun-space-test");
+    }
+
+    #[test]
+    fn the_chats_space_keeps_its_name_after_a_restart() {
+        let chats = new_space(&crate::model::chats_root());
+        assert_eq!(chats.name, "Chats");
+        let bytes = snapshot(std::slice::from_ref(&chats), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        assert_eq!(projects[0].name, "Chats");
+        assert!(projects[0].is_space());
+        assert_eq!(new_project(Path::new("/tmp/chats")).name, "chats");
     }
 
     #[test]

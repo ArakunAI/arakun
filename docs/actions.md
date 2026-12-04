@@ -60,6 +60,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `open-session` | Opens a session in its environment | `--env`, `--session` | plain | — |
 | `project-sessions` | Shows the sessions of project 1–9 in the sidebar | `--n` 1–9 | plain | `Alt+1` … `Alt+9` |
 | `new-session` | A new agent session in the visible environment | — | plain | `Ctrl+T` |
+| `new-chat` | Start a session in Chats, a space of its own that needs no project | — | plain | `Ctrl+Shift+J` |
 | `new-env` | New environment, at once on a random branch | — | plain | `Ctrl+Shift+N` |
 | `new-env-options` | New environment, asking for the branch and options first | — | plain | `Ctrl+Alt+N` |
 | `add-project` | Open a folder as a project | — | plain | `Ctrl+O` |

@@ -49,6 +49,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions written out as Markdown for another agent to read | `~/.local/share/arakun/linked/` |
 | Images pasted into the composer, sent from the phone, or returned by a tool | `~/.local/share/arakun/pastes/` |
 | Sessions that run without a window | `~/.local/share/arakun/headless/` |
+| The Chats space: the folder its sessions work in, and what they write there | `~/.local/share/arakun/chats/` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `~/.local/share/arakun/memory/` |
 | Your settings from Settings › General, Privacy and Branches | `~/.local/share/arakun/settings.json` |
 | The sidebar's layout | `~/.local/share/arakun/sidebar.json` |

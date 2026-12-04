@@ -247,6 +247,7 @@ pub static ACTIONS: &[Def] = &[
         Text::Key("palette-cmd-new-session-blurb"),
         Env,
     ),
+    plain("new-chat", Text::Key("palette-cmd-new-chat-blurb"), Window),
     plain("new-env", Text::Key("keymap-new-environment-now"), Env).needs_project(),
     plain(
         "new-env-options",
@@ -533,6 +534,8 @@ pub enum Act {
     /// The sessions of project 1 to 9, in the sidebar's order.
     ProjectSessions(u8),
     NewSession,
+    /// A new session in the built-in Chats space, made on first use.
+    NewChat,
     NewEnv,
     NewEnvOptions,
     AddProject,
@@ -645,6 +648,7 @@ impl Act {
             Act::OpenSession { .. } => "open-session",
             Act::ProjectSessions(_) => "project-sessions",
             Act::NewSession => "new-session",
+            Act::NewChat => "new-chat",
             Act::NewEnv => "new-env",
             Act::NewEnvOptions => "new-env-options",
             Act::AddProject => "add-project",
@@ -1152,6 +1156,7 @@ mod tests {
             },
             Act::ProjectSessions(1),
             Act::NewSession,
+            Act::NewChat,
             Act::NewEnv,
             Act::NewEnvOptions,
             Act::AddProject,
@@ -1253,6 +1258,7 @@ mod tests {
                 | Act::OpenSession { .. }
                 | Act::ProjectSessions(_)
                 | Act::NewSession
+                | Act::NewChat
                 | Act::NewEnv
                 | Act::NewEnvOptions
                 | Act::AddProject

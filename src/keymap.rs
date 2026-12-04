@@ -228,6 +228,13 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     bound(
         PROJECTS,
+        Text::Key("keymap-new-chat"),
+        NOT_TERMINAL,
+        &["ctrl-shift-j"],
+        &[act!(shell::NewChat, "new-chat")],
+    ),
+    bound(
+        PROJECTS,
         Text::Key("keymap-new-environment-now"),
         "Shell",
         &["ctrl-shift-n"],

@@ -1394,6 +1394,14 @@ impl Shell {
             );
         }
         add(
+            "new-chat",
+            "message01",
+            Text::Key("palette-cmd-new-chat"),
+            &[],
+            Text::Key("palette-cmd-new-chat-blurb"),
+            Target::NewChat,
+        );
+        add(
             "add-project",
             "folder-add",
             Text::Key("palette-cmd-add-project"),
@@ -2363,6 +2371,7 @@ fn act_for(
             id,
         },
         Target::NewSession => Act::NewSession,
+        Target::NewChat => Act::NewChat,
         Target::NewEnvironment => Act::NewEnv,
         Target::NewEnvironmentWithOptions => Act::NewEnvOptions,
         Target::NewTerminal => Act::NewTerminal,
@@ -2502,6 +2511,7 @@ mod tests {
             Target::Env(0, 0),
             Target::Session(0, 0, "s".into()),
             Target::NewSession,
+            Target::NewChat,
             Target::NewEnvironment,
             Target::NewEnvironmentWithOptions,
             Target::NewTerminal,
@@ -2581,6 +2591,7 @@ mod tests {
                     Target::Env(..) => "Env",
                     Target::Session(..) => "Session",
                     Target::NewSession => "NewSession",
+                    Target::NewChat => "NewChat",
                     Target::NewEnvironment => "NewEnvironment",
                     Target::NewEnvironmentWithOptions => "NewEnvironmentWithOptions",
                     Target::NewTerminal => "NewTerminal",

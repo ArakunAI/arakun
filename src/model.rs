@@ -1573,6 +1573,20 @@ impl Project {
     }
 }
 
+/// The folder of the built-in Chats space (`Shell::new_chat`).
+pub fn chats_root() -> PathBuf {
+    crate::paths::store(crate::paths::CHATS)
+}
+
+/// A project's name in the sidebar: its folder's, except for the built-in Chats space.
+pub fn project_name(path: &Path) -> SharedString {
+    if path == chats_root() {
+        crate::t!("space-chats")
+    } else {
+        dir_name(path).into()
+    }
+}
+
 pub fn dir_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())

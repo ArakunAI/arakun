@@ -161,7 +161,7 @@ and `cf` (Cloudflare tab).
 See [Features](docs/features.md) for all of it.
 
 - **Sessions in the sidebar**, each in its own git worktree, with its state as a mark. The ones that need you go to the top, and finished ones fold away.
-- **Spaces** for work that is not code: add a plain folder, and its sessions run there without git.
+- **Spaces** for work that is not code: add a plain folder, and its sessions run there without git. **New chat** (`Ctrl+Shift+J`) starts one in Chats, a space that needs no folder or project.
 - **Focus**: tell a session it is for code, talk, research, writing or planning, and the agent works that way.
 - **Eight agents**: Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI.
 - **Project check**: your tests run after each turn that edits files, and failures go back to the agent.

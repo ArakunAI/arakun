@@ -490,7 +490,7 @@ the README. Use these:
 | Say | For | Not |
 |---|---|---|
 | **environment** | a checkout to work in: the main one or a git worktree, on a branch, with its own sessions, terminals and browser tabs | worktree. Say "git worktree" only to explain what an environment is on disk. |
-| **space** | a plain folder kept like a project, without git, for work that is not code | workspace, folder project |
+| **space** | a plain folder kept like a project, without git, for work that is not code. **Chats** is the name of the built-in one, the only place "chat" is said | workspace, folder project |
 | **focus** | what a session is for: Code, Talk, Research, Write or Plan | mode, which is the agent's permission level |
 | **session** | one talk with an agent, and what is in it | chat, conversation (GitHub's own Conversation tab keeps its name) |
 | **palette** | what `Ctrl+K` opens | Go to, Find anything. The sidebar's Search button opens it. |

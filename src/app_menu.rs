@@ -64,6 +64,7 @@ pub fn install(cx: &mut App) {
             name: t!("app-menu-file"),
             items: vec![
                 MenuItem::action(t!("app-menu-new-session"), shell::NewSession),
+                MenuItem::action(t!("app-menu-new-chat"), shell::NewChat),
                 MenuItem::action(t!("app-menu-new-terminal"), shell::NewTerminal),
                 MenuItem::action(t!("app-menu-new-browser-tab"), shell::NewBrowserTab),
                 MenuItem::separator(),

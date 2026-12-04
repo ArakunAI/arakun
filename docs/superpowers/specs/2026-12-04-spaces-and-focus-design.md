@@ -74,8 +74,11 @@ artifacts note writes to `artifacts/` in the space as it does in a project.
 ## Decided while building
 
 - **Talk, not Chat.** The words table retires "chat" for "session"; a focus named Chat
-  would blur the two, and `words_lint` refuses it. The built-in Chats space needs
-  another name for the same reason.
+  would blur the two, and `words_lint` refuses it.
+- **Chats keeps its name.** The built-in space is called Chats, as asked: a proper name,
+  on the words lint's allow-list and in the glossary. Its action is New chat.
+- **Chats can be removed** like any project; the next New chat makes it again, with
+  its folder as it was. Simpler than a project that can't be removed.
 - **Default permissions wait.** Each agent names its permission levels its own way;
   mapping a focus onto them (Plan to Claude's plan mode, for one) is its own change.
   The focus text alone steers the agent for now.
