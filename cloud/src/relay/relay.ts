@@ -67,6 +67,9 @@ export type Tag =
       name: string;
       kind: string;
       page: string | null;
+      /// It asked not to wake a cloud machine by connecting (`?wake=0`): it
+      /// asks for a wake itself, and its being here keeps none awake.
+      passive?: boolean;
       since?: number;
       /// The computer heard this channel close already: we closed it.
       told?: boolean;
@@ -120,6 +123,10 @@ const COUNT_FLUSH_EVERY = 100;
 /// another device wants in.
 const PHONE_SILENT_MS = 90_000;
 
+/// The time of the last frame passed is written to storage this often, so an
+/// object that left memory still knows it to within this.
+const USED_FLUSH_MS = 30_000;
+
 /// A computer not seen for this long has moved on: its object empties itself.
 /// Nothing is lost, the computer claims again on connecting.
 const PURGE_AFTER_MS = 90 * 24 * 3_600_000;
@@ -157,6 +164,9 @@ export class Relay extends DurableObject<Env> {
   /// other events run; a recheck among them means a sign-out or block may be
   /// newer than what it read.
   private rechecks = 0;
+  /// When a hello or data frame last passed between a device and the
+  /// computer, and when that was last written. Null until storage is read.
+  private used: { at: number | null; flushed: number } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -180,7 +190,7 @@ export class Relay extends DurableObject<Env> {
       if (!ok) await this.schedule();
       return new Response(null, { status: ok ? 204 : 503 });
     }
-    if (url.pathname === "/_state" && request.method === "GET") return Response.json({ online: this.computer() !== null });
+    if (url.pathname === "/_state" && request.method === "GET") return Response.json(await this.state());
     if (url.pathname === "/_linear" && request.method === "POST") return this.linearDeliver(request);
     if (url.pathname === "/_linear_drop" && request.method === "POST") return this.linearDrop(request);
     if (h.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
@@ -200,6 +210,7 @@ export class Relay extends DurableObject<Env> {
         name: decoded(h.get("x-arakun-device-name")),
         kind: h.get("x-arakun-device-kind") ?? "",
         page: page && PAGE_ID.test(page) ? page : null,
+        ...(h.get("x-arakun-passive") === "1" ? { passive: true } : {}),
       });
     }
     return new Response("not found", { status: 404 });
@@ -241,6 +252,7 @@ export class Relay extends DurableObject<Env> {
     const over = await this.over(frame.payload.length);
     if (over) return this.limited(phone, over);
     phone.send(phoneFrame(frame.type, frame.payload));
+    await this.passed();
   }
 
   /// `claim{pub, sig}`: the signature of `"arakun-relay-claim-v1\0" ‖ nonce ‖ label`
@@ -458,7 +470,33 @@ export class Relay extends DurableObject<Env> {
     const over = await this.over(frame.payload.length);
     if (over) return this.limited(ws, over);
     // Without the computer there is nobody to give it to; the phone was told.
-    this.computer()?.send(pcFrame(frame.type, tag.channel, frame.payload));
+    const pc = this.computer();
+    if (!pc) return;
+    pc.send(pcFrame(frame.type, tag.channel, frame.payload));
+    await this.passed();
+  }
+
+  // ---- use -----------------------------------------------------------------
+
+  /// A frame went from a device to the computer or back: someone uses the
+  /// machine, or it answers. A ping is the runtime's and never comes here.
+  private async passed(): Promise<void> {
+    const now = Date.now();
+    const used = (this.used ??= { at: null, flushed: 0 });
+    used.at = now;
+    if (now - used.flushed < USED_FLUSH_MS) return;
+    used.flushed = now;
+    await this.ctx.storage.put("used_at", now);
+  }
+
+  /// What a cloud machine's object asks to tell use from a connection
+  /// (cloud_machine.ts): whether the computer is here, when a frame last
+  /// passed, and how many devices hold the machine awake by being connected,
+  /// which is every device that did not ask otherwise.
+  private async state(): Promise<{ online: boolean; used_at: number | null; holding: number }> {
+    this.used ??= { at: (await this.ctx.storage.get<number>("used_at")) ?? null, flushed: 0 };
+    const holding = this.phones().filter((ws) => !(ws.deserializeAttachment() as Tag & { role: "phone" }).passive).length;
+    return { online: this.computer() !== null, used_at: this.used.at, holding };
   }
 
   // ---- limits --------------------------------------------------------------
