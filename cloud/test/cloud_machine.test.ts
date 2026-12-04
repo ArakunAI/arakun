@@ -642,6 +642,33 @@ describe("a machine's lifecycle", () => {
     });
   });
 
+  it("starts again from the snapshot when a wake comes during a sleep", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const snapshot = box.snapshotContainer.bind(box);
+    box.snapshotContainer = async (options) => {
+      await held;
+      return snapshot(options);
+    };
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      const first = life.sleep("idle");
+      const second = life.sleep("owner stop");
+      const woke = life.wake();
+      await new Promise((r) => setTimeout(r, 10));
+      release();
+      await Promise.all([first, second]);
+      expect(await woke).toBe("running");
+      expect(box.snapshots).toBe(1);
+      expect(box.starts).toHaveLength(2);
+      expect(box.starts[1]!.containerSnapshot).toEqual({ id: "snap-1" });
+      expect(box.running).toBe(true);
+    });
+  });
+
   it("wakes from its snapshot, without the key", async () => {
     const me = await owner();
     const m = await machineOf(me);

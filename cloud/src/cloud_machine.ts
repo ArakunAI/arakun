@@ -496,6 +496,8 @@ export async function startEnv(
 export class MachineLife {
   /// Wakes that arrive while one start runs wait for it.
   private starting: Promise<"running" | Refused> | null = null;
+  /// The sleep under way: a second sleep shares it, and a wake waits for it.
+  private sleeping: Promise<boolean> | null = null;
   /// The GitHub tokens of this start, never on disk.
   private readonly tokens = new TokenCache();
 
@@ -600,6 +602,9 @@ export class MachineLife {
   /// Starts the machine if it sleeps, and counts as activity either way.
   async wake(origin: Origin = "door"): Promise<"running" | Refused> {
     await this.storage.put("last_active", Date.now());
+    // A wake during a sleep waits for the container to stop, then starts it
+    // from the snapshot just taken; "running" now would be stopped under it.
+    while (this.sleeping) await this.sleeping.catch(() => undefined);
     if (this.box?.running) return "running";
     this.starting ??= this.boot(origin)
       .then(
@@ -944,6 +949,11 @@ export class MachineLife {
   /// saved. Every way to sleep forgets the turns, so time asleep never
   /// counts against them after a wake.
   async sleep(reason: string): Promise<boolean> {
+    this.sleeping ??= this.sleepNow(reason).finally(() => (this.sleeping = null));
+    return this.sleeping;
+  }
+
+  private async sleepNow(reason: string): Promise<boolean> {
     const box = this.box;
     const m = await this.record();
     if (!m) return false;
