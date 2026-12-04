@@ -1,6 +1,7 @@
 //! The rail's segments and pieces (`crate::sidebar`): drawing each one as the
 //! user arranged it, in full or narrowed to icons.
 
+use crate::ui::Type;
 use std::sync::OnceLock;
 
 use gpui::Point;
@@ -58,7 +59,7 @@ fn badge_pill(b: Badge) -> gpui::Div {
         .gap(crate::ui::sp(5.))
         .when(b.color.is_some(), |d| d.child(dot()))
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(b.color())
         .child(b.count.to_string())
 }
@@ -83,7 +84,7 @@ fn running_mark(count: usize) -> gpui::Div {
         .rounded_full()
         .bg(theme::accent())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::on_accent())
         .child(inbox_count_label(count))
@@ -589,7 +590,7 @@ impl Shell {
                 .pl(crate::ui::sp(8.))
                 .pr(crate::ui::sp(if new_button { 3. } else { 8. }))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .when(collapsible, |d| {
                     d.cursor_pointer()
@@ -621,7 +622,7 @@ impl Shell {
                             div()
                                 .flex_none()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(pieces.to_string()),
                         )
@@ -805,7 +806,7 @@ impl Shell {
                 .rounded(crate::ui::rad(8.))
                 .w_full()
                 .when(in_row, |d| d.w(px(style.density.row_h())).flex_none())
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -848,7 +849,7 @@ impl Shell {
                 .filter(|_| style.shortcuts && roomy)
                 .map(|s| {
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::NORMAL)
                         .text_color(theme::text_faint())
                         .child(crate::platform::shortcut_label(s))
@@ -980,7 +981,7 @@ impl Shell {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .w_full()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -1070,14 +1071,14 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_faint())
                                         .child(via),
                                 ),
@@ -1134,7 +1135,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
@@ -1142,7 +1143,7 @@ impl Shell {
                                     d.child(
                                         div()
                                             .truncate()
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_faint())
                                             .child(email.clone()),
                                     )
@@ -1373,7 +1374,7 @@ impl Shell {
             .min_w(px(17.))
             .px(crate::ui::sp(3.))
             .font_family(theme::FONT_MONO)
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if b.color == Some(theme::needs_you()) {
                 theme::on_accent()

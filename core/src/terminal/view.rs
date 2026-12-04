@@ -1,5 +1,6 @@
 //! The interactive half: focus, keyboard, IME, clipboard, mouse, cursor blink.
 
+use crate::ui::{Type, Typography as _};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -330,7 +331,7 @@ impl TerminalView {
             .border_color(theme::border_strong())
             .bg(theme::dialog())
             .shadow_lg()
-            .text_size(px(crate::ui::TEXT_SM))
+            .ty(Type::Label)
             .child(div().flex_1().min_w_0().child(search.input.clone()))
             .when(search.missing, |d| {
                 d.child(

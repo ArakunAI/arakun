@@ -26,7 +26,7 @@ cargo build --locked --no-default-features --features extras && tools/layout-aud
 ## Look for
 
 1. **Hierarchy.** One thing is clearly first; the eye lands on the main action. Text
-   sizes from `ui::TEXT_*`, not three sizes fighting.
+   styles from `Type` roles, not three sizes fighting.
 2. **Alignment and rhythm.** Edges line up; spacing comes in the system's steps and
    repeats; insets are even (the layout audit catches nesting and cut children).
 3. **Consistency.** It looks and behaves like its neighbors: the same button for the

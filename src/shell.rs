@@ -1,6 +1,7 @@
 //! The main window: project rail, workspace panel, title bar with environment
 //! tabs, main pane, terminal dock and status bar.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
@@ -4640,13 +4641,13 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .gap(crate::ui::sp(10.))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(env.agent.icon(22.))
                 .child(t!("shell-pane-new-session"))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("shell-pane-new-session-hint")),
                 )
@@ -5496,7 +5497,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .line_height(px(19.))
                             .child(note.clone()),
                     )
@@ -5533,7 +5534,7 @@ impl Shell {
                     .px(crate::ui::sp(14.))
                     .border_b_1()
                     .border_color(theme::border_subtle())
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(icon("file01", 14.).text_color(theme::text_subtle()))
                     .child("Notes")
@@ -5561,7 +5562,7 @@ impl Shell {
                                 .border_1()
                                 .border_color(theme::border())
                                 .bg(theme::background())
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .child(self.notes_input.clone()),
                         ),
                 )
@@ -5589,7 +5590,7 @@ fn chip(
         .h(px(ui::CONTROL_H))
         .px(crate::ui::sp(7.))
         .rounded(crate::ui::rad(ui::RADIUS))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_muted())
         .when(enabled, |d| {
             d.cursor_pointer()

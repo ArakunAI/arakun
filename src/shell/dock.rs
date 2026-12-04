@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::t;
+use crate::ui::Type;
 
 impl Shell {
     pub(super) fn toggle_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -565,7 +566,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(tab.number.to_string()),
                     )
@@ -628,7 +629,7 @@ impl Shell {
             .pl(ui::dock_inset())
             .pr(ui::dock_inset())
             .gap(crate::ui::sp(6.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             // A folder outside a repository has no branch and nothing to show changed.
             .when(!env.branch.is_empty(), |d| {

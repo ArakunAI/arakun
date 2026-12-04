@@ -5,6 +5,7 @@
 //! `gh repo clone o/r`, or just `o/r`) offers to clone it, here or on a
 //! connected server.
 
+use crate::ui::{Type, Typography as _};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -545,7 +546,7 @@ impl FolderPicker {
         };
         let trailing: gpui::AnyElement = if added {
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(t!("picker-row-added"))
                 .into_any_element()
@@ -557,7 +558,7 @@ impl FolderPicker {
                     .items_center()
                     .gap(crate::ui::sp(4.))
                     .max_w(px(160.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .when_some(branch.clone(), |d, b| {
                         d.child(icon("git-branch", 12.).text_color(theme::text_faint()))
@@ -567,13 +568,13 @@ impl FolderPicker {
                 RowKind::Folder => div()
                     .flex()
                     .items_center()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(icon("arrow-right01", 12.).text_color(theme::text_faint()))
                     .into_any_element(),
                 RowKind::Clone(_) | RowKind::CloneOn { .. } => div()
                     .flex_none()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(t!("picker-row-clone"))
                     .into_any_element(),
@@ -606,14 +607,14 @@ impl FolderPicker {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(row.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .font_family(theme::FONT_MONO)
                             .text_color(theme::text_faint())
                             .truncate()
@@ -671,7 +672,7 @@ impl Render for FolderPicker {
             .border_1()
             .border_color(theme::border_strong())
             .bg(theme::background())
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .line_height(px(20.))
             .child(
                 icon(if path_mode { "folder-open" } else { "search01" }, 14.)
@@ -701,7 +702,7 @@ impl Render for FolderPicker {
                 .justify_center()
                 .h(px(120.))
                 .px(crate::ui::sp(24.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(msg)
                 .into_any_element()
@@ -736,7 +737,7 @@ impl Render for FolderPicker {
                     .border_1()
                     .border_color(theme::border())
                     .bg(theme::fill_hover())
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .child(icon("download04", 14.).text_color(theme::text_subtle()))
                     // Closing the picker lets the clone finish, but nothing adds it then.
@@ -765,7 +766,7 @@ impl Render for FolderPicker {
                     .border_1()
                     .border_color(theme::border())
                     .bg(theme::fill_hover())
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .child(icon("alert-circle", 14.).text_color(theme::warn()))
                     .child(
                         div()
@@ -813,7 +814,7 @@ impl Render for FolderPicker {
                 div()
                     .mx(px(16.))
                     .mb(px(10.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::error())
                     .child(e)
                     .into_any_element()
@@ -831,7 +832,7 @@ impl Render for FolderPicker {
                         .h(px(16.))
                         .rounded(crate::ui::rad(ui::RADIUS_SM))
                         .bg(theme::fill_selected())
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(16.))
                         .text_color(theme::text_subtle())
                         .child(key.to_string()),
@@ -863,7 +864,7 @@ impl Render for FolderPicker {
                     .px(crate::ui::sp(16.))
                     .pt(crate::ui::sp(12.))
                     .pb(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(div().flex_1().min_w_0().truncate().child(section))
                     .child(count),
@@ -887,7 +888,7 @@ impl Render for FolderPicker {
                     .py(crate::ui::sp(8.))
                     .border_t_1()
                     .border_color(theme::border_subtle())
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(hint("↑↓", t!("picker-hint-navigate")))
                     .child(hint(

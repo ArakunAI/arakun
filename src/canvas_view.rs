@@ -2620,7 +2620,7 @@ fn paint_stage(
     let mut drawn = 0u32;
     // frames with a raster met this paint
     let mut seen: Vec<usize> = Vec::new();
-    let label_size = px(ui::TEXT_SM);
+    let label_size = px(ui::Type::Label.metrics().0);
     let font = theme::sans();
     let mut players = scene.players.borrow_mut();
     players.drop_retired(window);

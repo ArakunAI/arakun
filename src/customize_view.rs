@@ -3,6 +3,7 @@
 //! grays; Shape holds corners, spacing, the window gap, text size and glass.
 //! Settings › Appearance only sums up what is chosen here.
 
+use crate::ui::{Type, Typography as _};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _, FontWeight,
@@ -771,7 +772,7 @@ impl CustomizeView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::text())
                     .child("Customize"),
@@ -847,7 +848,7 @@ impl CustomizeView {
                             .px(crate::ui::sp(8.))
                             // 2 px inside an 8 px track: parallel to it.
                             .rounded(ui::nested(ui::RADIUS, 2.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .line_height(px(12.))
                             .cursor_pointer()
                             .text_color(color)
@@ -930,7 +931,7 @@ impl CustomizeView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(if on {
                                     theme::text()
@@ -962,7 +963,7 @@ impl CustomizeView {
             .border_dashed()
             .border_color(theme::border_strong())
             .cursor_pointer()
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
             .child(icon("copy01", 13.).text_color(theme::text_subtle()))
@@ -1026,7 +1027,7 @@ impl CustomizeView {
                     div()
                         .flex()
                         .justify_between()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(title)
                         .child(value_label(value)),
@@ -1155,7 +1156,7 @@ impl CustomizeView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(readable.1)
                     .child(
                         icon(
@@ -1229,7 +1230,7 @@ impl CustomizeView {
                 .child(diff_sample())
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(now.note()),
                 )
@@ -1719,7 +1720,7 @@ impl Render for CustomizeView {
         };
         let note = self.palette_note.clone().map(|(note, bad)| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(if bad {
                     theme::error().into()
                 } else {
@@ -1795,14 +1796,14 @@ fn field(input: Entity<TextInput>) -> gpui::Div {
         .border_1()
         .border_color(theme::border())
         .bg(theme::background())
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .overflow_hidden()
         .child(input)
 }
 
 fn name_label(title: impl Into<SharedString>) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_MD))
+        .ty(Type::Body)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme::text())
         .child(title.into())
@@ -1825,7 +1826,7 @@ fn contrast_note(c: theme::Contrast, system: bool, colors: bool) -> SharedString
 
 fn hint_label(hint: impl Into<SharedString>) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(hint.into())
 }
@@ -1833,7 +1834,7 @@ fn hint_label(hint: impl Into<SharedString>) -> gpui::Div {
 fn value_label(value: String) -> gpui::Div {
     div()
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(value)
 }
@@ -1849,7 +1850,7 @@ fn heading(title: impl Into<SharedString>, note: Option<SharedString>) -> gpui::
         .when_some(note, |d, note| {
             d.child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(note),
             )
@@ -1961,7 +1962,7 @@ fn diff_sample() -> AnyElement {
         .border_color(theme::border())
         .bg(theme::sunk())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .child(
             div()
                 .flex()

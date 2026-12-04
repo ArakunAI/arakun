@@ -2,6 +2,7 @@
 //! remove from the list) and importing the sessions Droid already has for an
 //! environment.
 
+use crate::ui::{Type, Typography as _};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -100,7 +101,7 @@ impl Render for RenameDialog {
                             .border_1()
                             .border_color(theme::border_strong())
                             .bg(theme::background())
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .line_height(px(20.))
                             .child(self.input.clone()),
                     )
@@ -205,7 +206,7 @@ impl Render for RemoveDialog {
                     .flex_col()
                     .gap(crate::ui::sp(12.))
                     .p(crate::ui::sp(16.))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(19.))
                     .child(
                         div()
@@ -361,7 +362,7 @@ impl Render for ImportDialog {
                 .gap(crate::ui::sp(8.))
                 .py(crate::ui::sp(16.))
                 .justify_center()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(ui::spinner(14., theme::mix(0.5)))
                 .child(t!("session-import-loading"))
@@ -370,7 +371,7 @@ impl Render for ImportDialog {
             div()
                 .py(crate::ui::sp(16.))
                 .text_center()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(t!("session-import-empty"))
                 .into_any_element()
@@ -406,14 +407,14 @@ impl Render for ImportDialog {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .text_color(theme::text_muted())
                                 .child(s.title.clone()),
                         )
                         .child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(model::age(s.updated)),
                         )

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::t;
-use crate::ui::{Type, Typography as _};
+use crate::ui::Type;
 
 /// Rows the section shows before "Show all".
 const FOLD: usize = 5;

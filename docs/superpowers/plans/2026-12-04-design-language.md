@@ -62,11 +62,13 @@ Issue: ARAKUN-995.
 
 Issue: ARAKUN-996.
 
-- [ ] Migrate the ~700 `TEXT_*` callers to `kit::Type` roles, view by view in separate
+- [x] Migrate the ~700 `TEXT_*` callers to `kit::Type` roles, view by view in separate
   commits.
-- [ ] Remove `TEXT_XS…TEXT_TITLE`; `design_lint` fails on them.
-- [ ] Replace `stroke()`, `hover()`, `selection()` with role names and remove them;
-  `design_lint` fails on `theme::mix(…)` as a text color outside `theme.rs`.
+- [x] `design_lint` fails on `TEXT_XS…TEXT_TITLE`. They stay in `ui` for the team
+  code (`src/arakun_teams/`, the private `team` feature) until it moves off them.
+- [x] Replace `stroke()`, `hover()`, `selection()` with role names; `design_lint`
+  fails on them, and on `theme::mix(…)` as a text color outside `theme.rs`. They stay
+  in `theme` for the team code, like the sizes.
 
 ## Part 4: `refactor(ui): merge duplicate kit components`
 

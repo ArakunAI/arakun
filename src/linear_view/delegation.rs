@@ -3,6 +3,7 @@
 //! team or project to a project here. The page only saves the choice; the
 //! shell tells Arakun.
 
+use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 
 use super::*;
@@ -591,7 +592,7 @@ impl LinearView {
                         div()
                             .w(px(32.))
                             .text_center()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(n.to_string()),
                     )
                     .child(more),

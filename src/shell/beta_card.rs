@@ -9,6 +9,7 @@ use super::*;
 use crate::cloud::BetaPlatform;
 use crate::phone_view::{BetaState, BetaStatus};
 use crate::t;
+use crate::ui::Type;
 
 /// The account flag that shows the card. The phone page reads the same one.
 const BETA_FLAG: &str = "mobile_beta";
@@ -133,7 +134,7 @@ impl Shell {
             .on_click(cx.listener(|this, _, _, cx| this.close_beta_card(cx)));
         let text = |t: String| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(t)
         };
@@ -180,7 +181,7 @@ impl Shell {
                     .when_some(error, |d, e| {
                         d.child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::attention())
                                 .child(crate::redact::text(&e).into_owned()),
                         )
@@ -207,7 +208,7 @@ impl Shell {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::text())
                                 .child(t!("beta-card-title")),

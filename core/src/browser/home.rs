@@ -2,6 +2,7 @@
 //! under the raccoon. Drawn natively over the (blank) Chromium page, so
 //! it is up before CEF paints anything and never flashes white.
 
+use crate::ui::{Type, Typography as _};
 use std::rc::Rc;
 
 use gpui::{
@@ -218,7 +219,7 @@ fn content(
             d.child(if empty {
                 div()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Mono)
                     .text_color(theme::text_muted())
                     // l10n: a command to type
                     .child("$ arakun run --port 5173 npm run dev")
@@ -252,7 +253,7 @@ fn pill(info: &HomeInfo, empty: bool) -> gpui::Div {
         .border_1()
         .border_color(theme::border())
         .bg(pill_bg())
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(div().size(px(6.)).rounded_full().bg(theme::success()))
         .child(label)
@@ -345,7 +346,7 @@ fn address(field: Entity<TextField>, focused: bool, layout: Layout, open: Open) 
                 .px(crate::ui::sp(16.))
                 .rounded(crate::ui::rad(ui::RADIUS))
                 .bg(theme::accent())
-                .text_size(px(ui::TEXT_LG))
+                .ty(Type::Heading)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::on_accent())
                 .cursor_pointer()

@@ -7,8 +7,9 @@
 //! pressed white button) and borders above the strong role. Text sizes that
 //! scale with something (`px(size * 0.4)`) are not literals and pass. Corners,
 //! padding and gaps must go through a scale whatever they are made of. A text
-//! color is a role, never `theme::mix(…)`, and a retired name fails everywhere
-//! but the team code that still needs it, the system's own files included.
+//! color is a role, never `theme::mix(…)`. A retired name (an old text size or
+//! gray alias) fails everywhere but where it is defined and the team code that
+//! still needs it.
 //!
 //! `ui::sp` takes a step of the spacing scale (`ui::space`). The app had many
 //! values off it when that check came in; `spacing_baseline.txt` counts them
@@ -382,8 +383,13 @@ fn off_scale(line: &str) -> Vec<f32> {
 
 /// Names the system has retired, with what replaced them. Code behind the
 /// private `team` feature and `src/arakun_teams/` still uses them, so they stay
-/// in `theme` for it, and only there may they be used.
+/// in `theme` and `ui` for it, and only there may they be used.
 const RETIRED: &[(&str, &str)] = &[
+    ("TEXT_XS", ".ty(Type::Caption)"),
+    ("TEXT_SM", ".ty(Type::Label), Caption or Mono"),
+    ("TEXT_MD", ".ty(Type::Body)"),
+    ("TEXT_LG", ".ty(Type::Body) or Heading"),
+    ("TEXT_TITLE", ".ty(Type::Title)"),
     ("theme::stroke()", "theme::border_subtle()"),
     ("theme::hover()", "theme::fill_hover()"),
     ("theme::selection()", "theme::fill_selected()"),
@@ -393,6 +399,7 @@ const RETIRED: &[(&str, &str)] = &[
 /// team code this repository can't change.
 const RETIRED_OK: &[&str] = &[
     "core/src/theme.rs",
+    "core/src/ui.rs",
     "src/design_lint.rs",
     "src/arakun_teams/",
 ];
@@ -405,7 +412,8 @@ fn retired(line: &str) -> Vec<String> {
         .iter()
         .filter(|(old, _)| {
             code.match_indices(old).any(|(i, _)| {
-                // The whole name: `theme::hover()` is not `my_theme::hover()`.
+                // The whole name: `theme::hover()` is not `my_theme::hover()`,
+                // nor `TEXT_SM` `TEXT_SMALL`.
                 !code[..i].ends_with(ident) && !code[i + old.len()..].starts_with(ident)
             })
         })
@@ -479,7 +487,7 @@ fn problems(line: &str) -> Vec<String> {
         }
     }
     for v in numbers_after(line, ".text_size(px(") {
-        found.push(format!("text size {v}: use ui::TEXT_* or .ty(Type::…)"));
+        found.push(format!("text size {v}: use .ty(Type::…)"));
     }
     // Code only, so a comment can't trip these and a raw string can't hide.
     let code = &code_only(line);
@@ -753,6 +761,12 @@ fn the_lint_catches_retired_names() {
         2
     );
     assert!(retired(".bg(theme::fill_selected())").is_empty());
+    assert_eq!(retired(".text_size(px(ui::TEXT_SM))").len(), 1);
+    assert_eq!(retired("let size = px(crate::ui::TEXT_LG * 1.4);").len(), 1);
+    assert_eq!(retired("size: TEXT_TITLE,").len(), 1);
+    assert!(retired(".ty(Type::Label)").is_empty());
+    assert!(retired("const TEXT_LIMIT: usize = 24_000;").is_empty());
+    assert!(retired("let n = MAX_TEXT_SM;").is_empty());
     // Longer names, other modules, comments and strings.
     assert!(retired(".bg(theme::selection_strong())").is_empty());
     assert!(retired(".bg(my_theme::hover())").is_empty());
@@ -826,7 +840,7 @@ fn the_lint_catches_what_it_should() {
     );
     assert!(problems(".font_weight(FontWeight::SEMIBOLD)").is_empty());
     assert!(problems(".bg(theme::mix(0.8))").is_empty());
-    assert!(problems(".text_size(px(ui::TEXT_SM))").is_empty());
+    assert!(problems(".ty(Type::Label)").is_empty());
     assert_eq!(problems(".text_size(px(18.))").len(), 1);
     assert!(problems(".text_size(px(size * 0.4))").is_empty());
     assert!(problems(".text_color(theme::text_subtle())").is_empty());

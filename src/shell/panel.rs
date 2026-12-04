@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::t;
+use crate::ui::Type;
 
 /// The Workspace panel's own state: whether it is open, its width and tab,
 /// and the Customize panel while it stands in the panel's place.
@@ -167,7 +168,7 @@ impl Shell {
                     .px(crate::ui::sp(6.))
                     .rounded(ui::nested(ui::RADIUS_XL, ui::ICON_INSET))
                     .min_w_0()
-                    .text_size(px(ui::TEXT_LG))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_selected()))
@@ -273,7 +274,7 @@ impl Shell {
                             .px(crate::ui::sp(tab_pad))
                             // 2 px inside an 8 px track: parallel to it.
                             .rounded(ui::nested(ui::RADIUS, 2.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .line_height(px(12.))
                             .cursor_pointer()
                             .when(active, |d| {
@@ -312,7 +313,7 @@ impl Shell {
                                         .px(crate::ui::sp(4.))
                                         .rounded(crate::ui::rad(crate::ui::RADIUS_SM))
                                         .bg(theme::fill_selected())
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .line_height(px(16.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme::text_muted())
@@ -381,14 +382,14 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(self.session_query.clone()),
                     ),
             )
             .when_some(self.session_filter, |d, agent| {
                 d.child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text())
                         .child(agent.label()),
@@ -462,7 +463,7 @@ impl Shell {
                 .gap(crate::ui::sp(12.))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .text_center()
                         .text_color(theme::text_subtle())
                         .child(t!("panel-no-sessions")),
@@ -495,7 +496,7 @@ impl Shell {
                         div()
                             .py(crate::ui::sp(24.))
                             .text_center()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(if settled > 0 && !show_settled && filter.is_none() {
                                 t!("panel-all-archived")
@@ -620,7 +621,7 @@ pub(super) fn archived_toggle(
         .py(crate::ui::sp(6.))
         .rounded(crate::ui::rad(8.))
         .cursor_pointer()
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .hover(|s| s.bg(theme::fill_hover()))
         .child(
@@ -676,13 +677,13 @@ pub(super) fn session_card(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(s.agent.label()),
                 )
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(color)
                         .when(can_archive, |d| {
                             d.group_hover("session-card", |s| s.invisible())
@@ -703,7 +704,7 @@ pub(super) fn session_card(
         .child(
             div()
                 .mt(px(4.))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .font_weight(FontWeight::SEMIBOLD)
                 .truncate()
                 .child(s.title.clone()),
@@ -714,7 +715,7 @@ pub(super) fn session_card(
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(4.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("git-branch", 12.).text_color(theme::text_subtle()))
                 .child(div().flex_1().truncate().child(if branch.is_empty() {
@@ -761,7 +762,7 @@ pub(super) fn panel_empty(text: &str) -> gpui::Div {
     div()
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(12.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .line_height(px(18.))
         .text_color(theme::text_subtle())
         .child(text.to_string())

@@ -6,6 +6,7 @@
 //! scrolls the chat, and dragging a local image while it is not zoomed lifts it
 //! out as a [`DraggedImage`] to drop beside the chat.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -251,7 +252,7 @@ fn build(
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(crate::t!("zoom-image-not-loaded"))
                 .into_any_element()
@@ -470,7 +471,7 @@ fn build(
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .bg(gpui::black().opacity(0.65))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(gpui::white().opacity(0.9))
                     .child(note),
             )
@@ -489,7 +490,7 @@ fn build(
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .bg(gpui::black().opacity(0.65))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(gpui::white().opacity(0.9))
                     .cursor_pointer()
                     .hover(|s| s.bg(gpui::black().opacity(0.8)))

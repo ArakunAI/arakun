@@ -370,7 +370,7 @@ impl Shell {
                     .w(px(PORT_W))
                     .flex_none()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Mono)
                     .text_color(theme::text())
                     .child(ports),
             )
@@ -391,7 +391,7 @@ impl Shell {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .text_color(theme::text_muted())
                                     .child(server.command.clone()),
                             )
@@ -408,7 +408,7 @@ impl Shell {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .min_w_0()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(icon(source_icon, 12.).text_color(theme::text_faint()))
                             .child(div().min_w_0().truncate().child(source)),
@@ -457,7 +457,7 @@ fn project_heading(project: &Project, memory: u64) -> impl IntoElement {
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::text())
                 .child(project.name.clone()),

@@ -6,6 +6,7 @@
 //! `order`, every project's path in order. A server's project goes back to its
 //! place when the server lists it again; one with no place goes last.
 
+use crate::ui::Type;
 use std::path::{Path, PathBuf};
 
 use gpui::{Animation, Div, Hsla, Stateful};
@@ -42,7 +43,7 @@ impl Render for DraggedProject {
             .bg(theme::dialog())
             .shadow_md()
             .font_sans()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::content())
             .child(ui::project_icon(self.icon, 1.5, logo))

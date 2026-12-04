@@ -1,6 +1,7 @@
 //! A run's page: what happened on the left, its steps, logs, annotations and
 //! artifacts on the right.
 
+use crate::ui::{Type, Typography as _};
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
@@ -129,7 +130,7 @@ impl RunsView {
                     .gap(crate::ui::sp(6.))
                     .h(px(ui::BUTTON_H))
                     .px(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(ui::spinner(13., theme::mix(0.5)))
                     .child(if state.done() {
@@ -208,7 +209,7 @@ impl RunsView {
                             .h(px(16.))
                             .rounded(crate::ui::rad(ui::RADIUS_SM))
                             .bg(gpui::hsla(0., 0., 0., 0.12))
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .child("F"),
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.fix(cx)))
@@ -239,7 +240,7 @@ impl RunsView {
             .flex_wrap()
             .items_center()
             .gap_y(crate::ui::sp(4.))
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .line_height(px(20.))
             .text_color(theme::text_subtle());
         let word = |t: String| div().child(t);
@@ -379,7 +380,7 @@ impl RunsView {
             .flex_col()
             .px(crate::ui::sp(16.))
             .py(crate::ui::sp(12.))
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Label)
             .border_b_1()
             .border_color(theme::border_subtle())
             .child(kv(
@@ -430,7 +431,7 @@ impl RunsView {
                         div()
                             .flex_none()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .child(run.short_sha().to_string()),
                     )
                     .when_some(
@@ -492,7 +493,7 @@ impl RunsView {
                 .gap(crate::ui::sp(6.))
                 .px(crate::ui::sp(8.))
                 .pb(crate::ui::sp(6.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -502,7 +503,7 @@ impl RunsView {
             let body: AnyElement = if g.commits.is_empty() && !g.partial {
                 div()
                     .px(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(19.))
                     .text_color(theme::text_muted())
                     .child(t!("runs-detail-same-commit", number = g.number))
@@ -519,12 +520,12 @@ impl RunsView {
                             .gap(crate::ui::sp(8.))
                             .h(px(24.))
                             .px(crate::ui::sp(8.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(
                                 div()
                                     .flex_none()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(sha.get(..7).unwrap_or(sha).to_string()),
                             )
@@ -542,7 +543,7 @@ impl RunsView {
                             div()
                                 .px(crate::ui::sp(8.))
                                 .pt(crate::ui::sp(2.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(if g.partial && n == 0 {
                                     t!("runs-detail-not-fetched")
@@ -601,7 +602,7 @@ impl RunsView {
                     div()
                         .flex()
                         .items_center()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .child(
                             div()
                                 .flex_1()
@@ -635,7 +636,7 @@ impl RunsView {
                 div()
                     .px(crate::ui::sp(8.))
                     .pb(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(if run.is_deploy() {
                         t!("runs-detail-deploys")
@@ -654,7 +655,7 @@ impl RunsView {
                     .h(px(28.))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .cursor_pointer()
                     .when(on, |d| d.bg(theme::fill_selected()))
                     .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
@@ -686,7 +687,7 @@ impl RunsView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(model::age(r.created())),
                     )
@@ -729,13 +730,13 @@ impl RunsView {
                         div()
                             .mt(px(4.))
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(header_text),
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_TITLE))
+                            .ty(Type::Title)
                             .line_height(px(26.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(run.display_title.clone()),
@@ -801,7 +802,7 @@ impl RunsView {
                             .h(px(26.))
                             .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .map(|d| {
@@ -818,7 +819,7 @@ impl RunsView {
                                     div()
                                         .px(crate::ui::sp(6.))
                                         .rounded(crate::ui::rad(4.))
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .bg(if failing && page == Page::Annotations {
                                             soft(RED, 0.18)
                                         } else {
@@ -842,7 +843,7 @@ impl RunsView {
             .when(total > 0, |d| {
                 d.child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("runs-detail-steps-passed", done = done, total = total)),
                 )
@@ -876,11 +877,11 @@ impl RunsView {
                                     .flex()
                                     .items_center()
                                     .gap(crate::ui::sp(6.))
-                                    .child(div().text_size(px(ui::TEXT_LG)).child(job.name.clone()))
+                                    .child(div().ty(Type::Body).child(job.name.clone()))
                                     .when(!job.steps.is_empty(), |d| {
                                         d.child(
                                             div()
-                                                .text_size(px(ui::TEXT_XS))
+                                                .ty(Type::Caption)
                                                 .text_color(theme::text_faint())
                                                 .child(t!(
                                                     "runs-detail-steps",
@@ -967,11 +968,9 @@ impl RunsView {
                     theme::text_subtle()
                 };
                 let mut body = div().flex().flex_col().gap(crate::ui::sp(8.)).child(
-                    div().child(item_label(label, color)).child(
-                        div()
-                            .text_size(px(ui::TEXT_LG))
-                            .child(step.title().to_string()),
-                    ),
+                    div()
+                        .child(item_label(label, color))
+                        .child(div().ty(Type::Body).child(step.title().to_string())),
                 );
                 if ss == State::Failed
                     && let Some(f) = failure.filter(|f| f.job == job.id)
@@ -1002,7 +1001,7 @@ impl RunsView {
                         .id(("job-fold-up", ji))
                         .pl(crate::ui::sp(22.))
                         .pb(crate::ui::sp(16.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
@@ -1019,7 +1018,7 @@ impl RunsView {
                         .id(("job-unfold", ji))
                         .pl(crate::ui::sp(22.))
                         .pb(crate::ui::sp(16.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
@@ -1113,7 +1112,7 @@ impl RunsView {
                             format!("{label} · {}", model::age(s.updated)),
                             color,
                         ))
-                        .child(div().text_size(px(ui::TEXT_LG)).child(line)),
+                        .child(div().ty(Type::Body).child(line)),
                 )
                 .child(
                     div()
@@ -1145,13 +1144,13 @@ impl RunsView {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(s.title.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
                                         .child(format!(
                                             "{} · {}",
@@ -1218,7 +1217,7 @@ impl RunsView {
             .flex_col()
             .py(crate::ui::sp(6.))
             .font_family(theme::FONT_MONO)
-            .text_size(px(ui::TEXT_SM));
+            .ty(Type::Mono);
         for (n, text) in &a.snippet {
             let hit = (a.line..=a.end_line).contains(n);
             lines = lines.child(
@@ -1274,13 +1273,13 @@ impl RunsView {
                     .child(
                         div()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Mono)
                             .child(a.path.clone()),
                     )
                     .child(
                         div()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Mono)
                             .text_color(theme::text_faint())
                             .child(format!(":{}", a.line)),
                     )
@@ -1328,7 +1327,7 @@ impl RunsView {
                     .py(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .bg(soft_level(a.level, 0.10))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(color)
                     .child(
                         div()
@@ -1409,7 +1408,7 @@ impl RunsView {
                         theme::mix(0.08)
                     })
                     .when(on, |d| d.bg(theme::fill_hover()))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_hover()))
                     .child(div().size(px(6.)).rounded_full().bg(state_color(j.state())))
@@ -1463,7 +1462,7 @@ impl RunsView {
                                     .h(px(19.))
                                     .px(crate::ui::sp(16.))
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(ui::TEXT_SM))
+                                    .ty(Type::Mono)
                                     .child(
                                         div()
                                             .w(px(48.))
@@ -1553,11 +1552,11 @@ impl RunsView {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(format!("{} · {}", a.job, level_label(a.level))),
                             )
-                            .child(div().text_size(px(ui::TEXT_MD)).child(a.message.clone())),
+                            .child(div().ty(Type::Body).child(a.message.clone())),
                     )
                     .into_any_element()
             })
@@ -1613,7 +1612,7 @@ impl RunsView {
                     .child(div().flex_1().min_w_0().truncate().child(a.name.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(if a.expired {
                                 t!("runs-detail-expired").to_string()
@@ -1672,7 +1671,7 @@ fn level_label(l: Level) -> SharedString {
 
 fn item_label(text: impl Into<SharedString>, color: Hsla) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .line_height(px(16.))
         .text_color(color)
         .child(text.into())
@@ -1751,7 +1750,7 @@ fn log_box(id: impl Into<gpui::ElementId>, lines: &[LogLine], copy: String) -> A
         .border_color(theme::border_subtle())
         .bg(theme::surface(0.065))
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Mono)
         .line_height(px(19.))
         .children(lines.iter().map(|l| {
             let (color, text): (Hsla, String) = match l.kind {

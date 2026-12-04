@@ -1,6 +1,7 @@
 //! Ctrl+F in the conversation: finding matches, revealing folded ones and the bar itself.
 
 use super::*;
+use crate::ui::Type;
 
 impl ThreadView {
     /// Opens the search bar, or focuses it again. A one-line selection is
@@ -356,14 +357,14 @@ impl ThreadView {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(crate::ui::TEXT_MD))
+                        .ty(Type::Body)
                         .child(s.input.clone()),
                 )
                 .child(
                     div()
                         .flex_none()
                         .px(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(if found || s.query.is_empty() {
                             theme::text_subtle()
                         } else {

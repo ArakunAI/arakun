@@ -5,7 +5,7 @@
 use super::*;
 use crate::github::pr::{self, ItemKind, ItemRef};
 use crate::t;
-use crate::ui::{Type, Typography as _};
+use crate::ui::Type;
 
 /// A Needs you row with no session of its own.
 #[derive(Clone, Debug, PartialEq)]

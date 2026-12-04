@@ -4,6 +4,7 @@
 //!
 //! Rows are kept by path: deleting or adding a worktree shifts the indices.
 
+use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 
 use gpui::{
@@ -442,7 +443,7 @@ impl Shell {
                 div()
                     .px(ui::sp(8.))
                     .py(ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("sidebar-pick-menu-count", count = n)),
             )
@@ -523,7 +524,7 @@ impl Shell {
                 .pr(ui::sp(4.))
                 .rounded(ui::rad(8.))
                 .bg(theme::selection_strong())
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::content())
                 .child(
                     div()

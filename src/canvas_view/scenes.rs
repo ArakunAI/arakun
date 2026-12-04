@@ -615,8 +615,8 @@ fn paint_error(text: &str, frame: Bounds<Pixels>, window: &mut Window, cx: &mut 
     if w < 80. {
         return;
     }
-    let size = px(ui::TEXT_SM);
-    let line_h = px(ui::TEXT_SM * 1.4);
+    let (size, line_h, _) = ui::Type::Mono.metrics();
+    let (size, line_h) = (px(size), px(line_h));
     let text: SharedString = text.trim().to_string().into();
     let run = TextRun {
         len: text.len(),

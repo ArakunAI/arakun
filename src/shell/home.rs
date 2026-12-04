@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::t;
-use crate::ui::Typography as _;
+use crate::ui::Type;
 
 impl Shell {
     pub(super) fn render_home(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -144,7 +144,7 @@ impl Shell {
                     .child(
                         div()
                             .opacity(alpha)
-                            .text_size(px(ui::TEXT_TITLE))
+                            .ty(Type::Title)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(t!("home-welcome")),
                     )
@@ -153,7 +153,7 @@ impl Shell {
                             .opacity(alpha)
                             .max_w(px(420.))
                             .text_center()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .line_height(px(20.))
                             .text_color(theme::text_subtle())
                             .child(t!("home-welcome-body")),
@@ -174,10 +174,10 @@ impl Shell {
                                 )
                                 .h(px(32.))
                                 .px(crate::ui::sp(14.))
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .child(
                                     div()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::background().opacity(0.5))
                                         .child(crate::platform::shortcut_label("Ctrl+O")),
                                 )
@@ -195,7 +195,7 @@ impl Shell {
                                 )
                                 .h(px(32.))
                                 .px(crate::ui::sp(14.))
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .on_click(cx.listener(
                                     |this, _, window, cx| {
                                         let _ = this.run_action(

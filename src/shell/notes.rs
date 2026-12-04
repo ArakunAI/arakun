@@ -1,6 +1,7 @@
 //! Annotations and review comments waiting above the composer. They go out
 //! with the next message; "Submit review" sends them right away.
 
+use crate::ui::{Type, Typography as _};
 use std::path::Path;
 
 use gpui::prelude::FluentBuilder as _;
@@ -203,7 +204,7 @@ impl Shell {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(6.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .child(icon("comment-add01", 13.).text_color(crate::agent::mark_color()))
                         .child(div().text_color(theme::text_muted()).child(what))
                         .child(
@@ -220,7 +221,7 @@ impl Shell {
                         .border_l_2()
                         .border_color(crate::agent::mark_color().opacity(0.6))
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(d.quote.lines().take(3).collect::<Vec<_>>().join("\n")),
                 )
@@ -234,7 +235,7 @@ impl Shell {
                         .border_1()
                         .border_color(theme::border_strong())
                         .bg(theme::fill_raised())
-                        .text_size(px(crate::ui::TEXT_MD))
+                        .ty(Type::Body)
                         .child(d.input.clone()),
                 )
                 .child(
@@ -245,7 +246,7 @@ impl Shell {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(crate::ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(t!("notes-review-hint")),
                         )
@@ -258,7 +259,7 @@ impl Shell {
                                 .cursor_pointer()
                                 .bg(theme::content())
                                 .text_color(theme::background())
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(t!("notes-review-add"))
                                 .on_click(cx.listener(|this, _, window, cx| {

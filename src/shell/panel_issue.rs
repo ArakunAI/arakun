@@ -9,7 +9,7 @@ use crate::input::{InputEvent, TextInput};
 use crate::issue_link::{IssueLink, IssueRef, Source};
 use crate::linear::ApiError;
 use crate::t;
-use crate::ui::{Tone, Type, Typography as _};
+use crate::ui::{Tone, Type};
 
 /// Most issues the picker lists.
 const PICKS: usize = 20;
@@ -688,7 +688,7 @@ impl Shell {
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .border_1()
                     .border_color(theme::border())
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .child(picker.input.clone()),
             )
             .when(picker.searching && rows.is_empty(), |d| {

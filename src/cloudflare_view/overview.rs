@@ -8,7 +8,7 @@ use crate::cloudflare::fix::{self, Fix};
 use crate::logos;
 use crate::subnav::{Entry, Lead, Line};
 use crate::t;
-use crate::ui::{AreaChart, Format, Series, Tone, Type, Typography as _};
+use crate::ui::{AreaChart, Format, Series, Tone, Type};
 
 /// Issues of one kind, shown as one card when there are several.
 struct Group<'a> {

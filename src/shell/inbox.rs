@@ -7,7 +7,7 @@ use super::*;
 use crate::island::AlertKind;
 use crate::notices::Notice;
 use crate::t;
-use crate::ui::{Type, Typography as _};
+use crate::ui::Type;
 
 const WIDTH: f32 = 380.;
 const MAX_H: f32 = 560.;

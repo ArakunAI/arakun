@@ -2,6 +2,7 @@
 //! decides when it may appear. `store::eligible` holds the rules; this side
 //! only reports the moment accurately.
 
+use crate::ui::Type;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -232,7 +233,7 @@ impl Shell {
                                     div()
                                         .flex_1()
                                         .min_w_0()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .text_color(theme::content())
                                         .child(text.to_string()),
                                 )

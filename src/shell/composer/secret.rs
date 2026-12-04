@@ -4,6 +4,7 @@
 //! secret, to send it anyway, or to go back, and the secret shows as stars
 //! until the notice is gone.
 
+use crate::ui::Type;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher as _, RandomState};
 use std::ops::Range;
@@ -308,7 +309,7 @@ impl Composer {
                 .py(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(ui::RADIUS))
                 .bg(Hsla::from(theme::attention()).opacity(0.10))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(
                     div()

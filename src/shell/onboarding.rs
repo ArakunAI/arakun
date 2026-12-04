@@ -8,7 +8,7 @@ use super::*;
 use crate::onboarding::{self, AgentRow, GitHub, Readiness, Step};
 use crate::sidebar::Preset;
 use crate::t;
-use crate::ui::{ButtonKind, Typography as _};
+use crate::ui::ButtonKind;
 use gpui::ElementId;
 
 /// How wide the questions are: a column to read, not a page.

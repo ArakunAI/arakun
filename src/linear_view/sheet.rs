@@ -14,7 +14,7 @@ const SHEET_W: f32 = 640.;
 /// Issue text in the sheet: the GitHub sheet's body style.
 fn body_style() -> MdStyle {
     MdStyle {
-        size: ui::TEXT_LG,
+        size: MdStyle::reply().size,
         line_height: 22.,
         color: theme::text_muted(),
         strong: theme::text(),
