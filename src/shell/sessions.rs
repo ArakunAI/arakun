@@ -1124,7 +1124,7 @@ impl Shell {
         // session in a worktree of its own. Not on a server, which makes the
         // worktree without a prompt to start there: the text would be lost.
         let env = self.env();
-        if (env.is_checkout || !env.sessions.is_empty()) && env.remote.is_none() {
+        if self.project().new_session_needs_worktree(env) && env.remote.is_none() {
             let prompt = self.queue_prompt(text);
             self.quick_create_env_then(self.active_project, Some(prompt), window, cx);
             return;

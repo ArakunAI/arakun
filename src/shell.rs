@@ -1604,6 +1604,10 @@ impl Shell {
         if crate::model::Remote::is_path(&root) {
             return;
         }
+        // Inside a repository, git would answer for that repository instead.
+        if self.projects[pi].is_space() {
+            return;
+        }
         let gen_ = self.refresh_gen.entry(root.clone()).or_default();
         *gen_ += 1;
         let gen_ = *gen_;
@@ -1643,6 +1647,9 @@ impl Shell {
     }
 
     fn refresh_status(&mut self, env_path: &std::path::Path, cx: &mut Context<Self>) {
+        if self.project_of_env(env_path).is_some_and(|p| p.is_space()) {
+            return;
+        }
         if !self.git_reads.start(env_path, git_actions::GitRead::Status) {
             return;
         }
@@ -1975,10 +1982,10 @@ impl Shell {
             &picker,
             window,
             move |this, _, ev: &PickerEvent, window, cx| match ev {
-                PickerEvent::Picked(path) => {
-                    let path = path.clone();
+                PickerEvent::Picked(path, kind) => {
+                    let (path, kind) = (path.clone(), *kind);
                     this.close_modal(window, cx);
-                    this.add_project(path, window, cx);
+                    this.add_folder(path, kind, window, cx);
                     if let Some(then) = then
                         && this.has_projects()
                     {
@@ -2003,11 +2010,25 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.add_folder(path, model::ProjectKind::Repo, window, cx);
+    }
+
+    /// Adds `path` as a project or a space, or opens it when it is there already.
+    fn add_folder(
+        &mut self,
+        path: std::path::PathBuf,
+        kind: model::ProjectKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let known = self.projects.iter().position(|p| p.path == path);
         let index = match known {
             Some(i) => i,
             None => {
-                let mut project = state::new_project(&path);
+                let mut project = match kind {
+                    model::ProjectKind::Repo => state::new_project(&path),
+                    model::ProjectKind::Space => state::new_space(&path),
+                };
                 project.icon = model::unique_icon(project.icon, |icon| {
                     self.projects.iter().any(|p| p.icon == icon)
                 });
@@ -2087,6 +2108,9 @@ impl Shell {
         let Some(project) = self.projects.get(pi) else {
             return;
         };
+        if project.is_space() {
+            return;
+        }
         // This computer, unless only servers have the project, and each
         // connected server with it; the open environment's machine first picked.
         let mut machines = Vec::new();
@@ -2249,6 +2273,10 @@ impl Shell {
         let Some(project) = self.projects.get(pi) else {
             return;
         };
+        // A space has no git worktrees; its sessions start in the folder.
+        if project.is_space() {
+            return;
+        }
         // Spread across machines, one made without a prompt goes where
         // `spread_target` says. A prompt stays on the machine it was written
         // on: what it mentions and the settings picked with it are there.
@@ -3223,6 +3251,7 @@ impl Shell {
                 pass_env: p.pass_env.join(" "),
                 secrets: p.secrets.clone(),
                 remote: p.is_remote(),
+                space: p.is_space(),
             }
         });
         let look = crate::customize_view::Summary::of(
@@ -4292,11 +4321,12 @@ impl Shell {
         // Spread across machines, the balancer says where it goes, not the
         // open environment: a prompt written in the draft would stay on this
         // computer, so a server's pick is made at once there.
-        let here = match self.spread_target(pi) {
-            Some(Some(_)) => false,
-            Some(None) => true,
-            None => !on_server,
-        };
+        let here = project.is_space()
+            || match self.spread_target(pi) {
+                Some(Some(_)) => false,
+                Some(None) => true,
+                None => !on_server,
+            };
         match checkout {
             Some(ei) if here => {
                 self.select_env(pi, ei, window, cx);

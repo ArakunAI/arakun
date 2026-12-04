@@ -192,6 +192,7 @@ impl Shell {
         let t = thread.read(cx);
         if project.check.is_some()
             || project.check_declined
+            || project.is_space()
             || t.check_offered()
             || !t.turn_edited()
         {

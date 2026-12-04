@@ -5612,6 +5612,10 @@
   "@picker-add-enclosing": {
     "description": "Repository picker: a button in the notice that adds the repository around the chosen folder. $name is that repository's folder name."
   },
+  "picker-add-space": "Add as a space",
+  "@picker-add-space": {
+    "description": "Repository picker: a button in the notice that adds the chosen folder as a space: a plain folder for work that is not code, without git."
+  },
   "picker-init": "Initialize and add",
   "@picker-init": {
     "description": "Repository picker: a button in the notice that runs git init in the chosen folder and adds it."

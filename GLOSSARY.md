@@ -12,6 +12,12 @@ A checkout to work in: the main one or a git worktree, on its own branch, with i
 **sessions**. All environments of a project share one `.git` folder and one machine.
 _Avoid_: worktree (say "git worktree" only for what an environment is on disk)
 
+**Space**:
+A plain folder Arakun keeps like a project, for work that is not code: research,
+writing, planning. Git is never asked about it. It has one **environment**, the folder,
+and all its **sessions** run there.
+_Avoid_: workspace, folder project, non-git project
+
 **Session**:
 One talk with an agent, and what is in it. A session belongs to one **environment**.
 _Avoid_: chat, conversation, thread

@@ -1454,6 +1454,7 @@ impl Environment {
 pub struct Project {
     pub path: PathBuf,
     pub name: SharedString,
+    pub kind: ProjectKind,
     pub logo: u32,
     /// The project's 8×8 pixel-art icon (`ui::project_icon`), drawn in `logo`.
     pub icon: u64,
@@ -1492,8 +1493,30 @@ pub struct Project {
     pub coderspace: Option<String>,
 }
 
+/// What a project's folder is to Arakun.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectKind {
+    /// A git repository: environments are its worktrees.
+    #[default]
+    Repo,
+    /// A plain folder for work that is not code. Git is never asked about it,
+    /// even when it sits inside a repository, and all its sessions run in it.
+    Space,
+}
+
 impl Project {
     /// Only on servers: nothing of it is on this machine.
+    pub fn is_space(&self) -> bool {
+        self.kind == ProjectKind::Space
+    }
+
+    /// Whether a new session in `env` waits for a worktree of its own: one
+    /// session per worktree in a repository, never a worktree in a space.
+    pub fn new_session_needs_worktree(&self, env: &Environment) -> bool {
+        !self.is_space() && (env.is_checkout || !env.sessions.is_empty())
+    }
+
     pub fn is_remote(&self) -> bool {
         Remote::is_path(&self.path)
     }
@@ -1676,6 +1699,29 @@ pub fn unique_icon(icon: u64, taken: impl Fn(u64) -> bool) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repository_gives_each_new_session_a_worktree() {
+        let p = crate::state::new_project(Path::new("/tmp/arakun-repo"));
+        let mut worktree = Environment::new("/tmp/arakun-repo-2".into(), None, false);
+        assert!(p.new_session_needs_worktree(&p.environments[0]));
+        assert!(!p.new_session_needs_worktree(&worktree));
+        worktree
+            .sessions
+            .push(Session::new("a".into(), "A".into(), AgentKind::Claude));
+        assert!(p.new_session_needs_worktree(&worktree));
+    }
+
+    #[test]
+    fn a_space_starts_every_session_in_its_folder() {
+        let mut space = crate::state::new_space(Path::new("/tmp/arakun-space"));
+        space.environments[0].sessions.push(Session::new(
+            "a".into(),
+            "A".into(),
+            AgentKind::Claude,
+        ));
+        assert!(!space.new_session_needs_worktree(&space.environments[0]));
+    }
 
     #[test]
     fn a_linear_mark_is_one_short_line() {

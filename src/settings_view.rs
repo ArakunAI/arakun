@@ -129,6 +129,8 @@ pub struct ProjectSettings {
     pub secrets: Vec<crate::agent::saved_secret::Saved>,
     /// The project lives on a server: its commands are not saved here.
     pub remote: bool,
+    /// A space: no git, so no setup script, check or base branch.
+    pub space: bool,
 }
 
 /// What a row of Saved secrets is being changed to, by the saved secret's id.
@@ -3068,18 +3070,17 @@ impl SettingsDialog {
         };
         let text =
             |id: Id, input: &Entity<TextInput>| (id, reg_stacked(id, field(input.clone(), 420.)));
+        let mut rows = Vec::new();
+        if !project.space {
+            rows.extend([
+                text(Id::SetupScript, &self.setup_input),
+                text(Id::CheckCommand, &self.check_input),
+                text(Id::BaseBranch, &self.base_input),
+            ]);
+        }
+        rows.extend([text(Id::PassEnv, &self.pass_input), (Id::Sandbox, sandbox)]);
         stack_cards(vec![
-            Self::card_titled(
-                &project.name,
-                q,
-                vec![
-                    text(Id::SetupScript, &self.setup_input),
-                    text(Id::CheckCommand, &self.check_input),
-                    text(Id::BaseBranch, &self.base_input),
-                    text(Id::PassEnv, &self.pass_input),
-                    (Id::Sandbox, sandbox),
-                ],
-            ),
+            Self::card_titled(&project.name, q, rows),
             Self::shows(Id::SavedSecrets, q).then(|| self.render_saved_secrets(project, cx)),
         ])
     }

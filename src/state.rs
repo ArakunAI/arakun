@@ -295,6 +295,9 @@ pub struct Layout {
 #[derive(Serialize, Deserialize)]
 pub struct ProjectState {
     pub path: PathBuf,
+    /// Missing in files from before spaces, which held repositories only.
+    #[serde(default, skip_serializing_if = "is_repo")]
+    pub kind: crate::model::ProjectKind,
     pub logo: u32,
     /// The drawing older versions picked by number. Still written, as 0, so
     /// they can read this file; `icon` replaced it.
@@ -1217,6 +1220,7 @@ pub fn snapshot_with(
             .filter(saved)
             .map(|p| ProjectState {
                 path: p.path.clone(),
+                kind: p.kind,
                 logo: p.logo,
                 art: 0,
                 icon: Some(p.icon),
@@ -1419,6 +1423,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
         .projects
         .into_iter()
         .map(|p| {
+            let space = p.kind == crate::model::ProjectKind::Space;
             let mut environments: Vec<Environment> = p
                 .envs
                 .into_iter()
@@ -1431,7 +1436,12 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     if e.used > 0 {
                         env.used = e.used;
                     }
-                    env.set_branch(e.branch);
+                    // No git refresh relabels a space's folder after this.
+                    if space {
+                        env.set_no_branch();
+                    } else {
+                        env.set_branch(e.branch);
+                    }
                     if let Some(agent) = e.agent {
                         env.agent = AgentKind::from_id(&agent);
                     }
@@ -1564,6 +1574,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 .unwrap_or(0);
             Project {
                 name: crate::model::dir_name(&p.path).into(),
+                kind: p.kind,
                 icon: p.icon.unwrap_or_else(|| crate::model::logo_for(&p.path).1),
                 path: p.path,
                 logo: crate::model::current_logo(p.logo),
@@ -1678,10 +1689,25 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
     (projects, active, layout, strip, drafts)
 }
 
+fn is_repo(kind: &crate::model::ProjectKind) -> bool {
+    *kind == crate::model::ProjectKind::Repo
+}
+
+/// A plain folder kept as a space (`ProjectKind::Space`).
+pub fn new_space(path: &Path) -> Project {
+    let mut space = Project {
+        kind: crate::model::ProjectKind::Space,
+        ..new_project(path)
+    };
+    space.environments[0].set_no_branch();
+    space
+}
+
 pub fn new_project(path: &Path) -> Project {
     let (logo, icon) = crate::model::logo_for(path);
     Project {
         name: crate::model::dir_name(path).into(),
+        kind: crate::model::ProjectKind::Repo,
         path: path.to_path_buf(),
         logo,
         icon,
@@ -2220,6 +2246,52 @@ mod tests {
         assert!(a.agent.is_none() && a.enabled && a.env.is_none());
         assert_eq!(a.schedule, crate::schedule::Schedule::Manual);
         assert_eq!(a.next_run(crate::model::unix_now()), None);
+    }
+
+    fn test_layout() -> Layout {
+        Layout {
+            dock_open: false,
+            dock_height: DOCK_HEIGHT,
+            rail_open: true,
+            panel_open: true,
+            rail_w: RAIL_W,
+            panel_w: PANEL_W,
+            arcade: false,
+            changes_tree: false,
+            session_folded: Vec::new(),
+            diff_palette: crate::theme::DiffPalette::Default,
+            glass: false,
+            contrast: crate::theme::Contrast::System,
+            grays: crate::theme::Grays::Crisp,
+            type_scale: crate::ui::TypeScale::Compact,
+            rail_usage: [true, true, true, true],
+            ui_zoom: 100,
+            window: None,
+            order: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_project_saved_before_spaces_loads_as_a_repository() {
+        let json = r#"{"path":"/tmp/p","logo":1,"art":0}"#;
+        let p: ProjectState = serde_json::from_str(json).unwrap();
+        assert_eq!(p.kind, crate::model::ProjectKind::Repo);
+        assert!(!serde_json::to_string(&p).unwrap().contains("kind"));
+    }
+
+    #[test]
+    fn a_space_survives_a_restart() {
+        let space = new_space(Path::new("/tmp/arakun-space-test"));
+        assert!(space.is_space());
+        assert_eq!(space.environments.len(), 1);
+        assert!(space.environments[0].is_checkout);
+        assert!(space.environments[0].branch.is_empty());
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        assert!(projects[0].is_space());
+        let env = &projects[0].environments[0];
+        assert!(env.branch.is_empty());
+        assert_eq!(env.name, "arakun-space-test");
     }
 
     #[test]

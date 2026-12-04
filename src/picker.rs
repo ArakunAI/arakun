@@ -20,13 +20,14 @@ use gpui::{
 
 use crate::clone_source::{CloneSource, parse_clone_source};
 use crate::input::{InputEvent, TextInput};
-use crate::model::{home, logo_for, pretty_path};
+use crate::model::{ProjectKind, home, logo_for, pretty_path};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
 pub enum PickerEvent {
-    Picked(PathBuf),
+    /// A repository to add, or a plain folder to keep as a space.
+    Picked(PathBuf, ProjectKind),
     /// Clone `url` on the server with this id. The server adds the folder
     /// itself, so the picker has nothing to wait for.
     CloneOnServer {
@@ -416,7 +417,7 @@ impl FolderPicker {
             return;
         }
         match classify(&path) {
-            Choice::Project(root) => self.add_root(root, cx),
+            Choice::Project(root) => self.add_root(root, ProjectKind::Repo, cx),
             Choice::Nested(root) => {
                 self.confirm_init = Some(path);
                 self.inside = Some(root);
@@ -430,14 +431,14 @@ impl FolderPicker {
         }
     }
 
-    fn add_root(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+    fn add_root(&mut self, root: PathBuf, kind: ProjectKind, cx: &mut Context<Self>) {
         if self.existing.contains(&root) {
             self.confirm_init = None;
             self.inside = None;
             self.error = Some(t!("picker-error-already-added", path = pretty_path(&root)));
             cx.notify();
         } else {
-            cx.emit(PickerEvent::Picked(root));
+            cx.emit(PickerEvent::Picked(root, kind));
         }
     }
 
@@ -481,7 +482,7 @@ impl FolderPicker {
             let _ = this.update(cx, |this, cx| {
                 this.cloning = None;
                 match result {
-                    Ok(Cloned::New) => this.add_root(dest, cx),
+                    Ok(Cloned::New) => this.add_root(dest, ProjectKind::Repo, cx),
                     Ok(Cloned::Before) => this.pick(dest, cx),
                     Err(e) => {
                         this.error = Some(e.to_string().into());
@@ -495,7 +496,7 @@ impl FolderPicker {
 
     fn init_and_pick(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         match crate::git::init(&path) {
-            Ok(()) => cx.emit(PickerEvent::Picked(path)),
+            Ok(()) => cx.emit(PickerEvent::Picked(path, ProjectKind::Repo)),
             Err(e) => {
                 self.confirm_init = None;
                 self.inside = None;
@@ -779,10 +780,24 @@ impl Render for FolderPicker {
                         d.child(
                             ui::button("picker-enclosing", label, ButtonKind::Ghost, true)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.add_root(root.clone(), cx)
+                                    this.add_root(root.clone(), ProjectKind::Repo, cx)
                                 })),
                         )
                     })
+                    .child(
+                        ui::button(
+                            "picker-space",
+                            t!("picker-add-space"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        // action: none, adds the folder this picker shows, which only it knows
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(p) = this.confirm_init.clone() {
+                                this.add_root(p, ProjectKind::Space, cx);
+                            }
+                        })),
+                    )
                     .child(
                         ui::button("picker-init", t!("picker-init"), ButtonKind::Primary, true)
                             .on_click(cx.listener(|this, _, _, cx| {
