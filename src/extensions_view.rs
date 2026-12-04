@@ -1026,7 +1026,7 @@ impl ExtensionsView {
                     rows.push(
                         div()
                             .px(crate::ui::sp(16.))
-                            .py(crate::ui::sp(10.))
+                            .py(crate::ui::sp(8.))
                             .border_t_1()
                             .border_color(theme::border_subtle())
                             .child(note(w.clone(), Tone::Warning))
@@ -1698,7 +1698,7 @@ impl ExtensionsView {
         div()
             .flex()
             .gap(crate::ui::sp(12.))
-            .p(crate::ui::sp(14.))
+            .p(crate::ui::sp(12.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
             .border_color(tone.color().opacity(0.35))
@@ -1720,7 +1720,7 @@ impl ExtensionsView {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .child(div().ty(Type::Body).text_color(theme::text()).child(title))
                     .child(steps)
                     .when_some(
@@ -1811,7 +1811,7 @@ impl ExtensionsView {
             div()
                 .flex()
                 .gap(crate::ui::sp(12.))
-                .p(crate::ui::sp(14.))
+                .p(crate::ui::sp(12.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
                 .border_1()
                 .border_color(tone.color().opacity(0.35))
@@ -1843,7 +1843,7 @@ impl ExtensionsView {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .child(div().ty(Type::Body).text_color(theme::text()).child(why))
                         .when(typing, |d| {
                             d.child(
@@ -1858,7 +1858,7 @@ impl ExtensionsView {
                                             .items_center()
                                             .gap(crate::ui::sp(8.))
                                             .h(px(ui::BUTTON_H))
-                                            .px(crate::ui::sp(10.))
+                                            .px(crate::ui::sp(8.))
                                             .rounded(crate::ui::rad(ui::RADIUS))
                                             .border_1()
                                             .border_color(theme::border_strong())
@@ -1927,7 +1927,7 @@ impl ExtensionsView {
         if needy.is_empty() {
             return None;
         }
-        let mut cards = div().flex().flex_col().gap(crate::ui::sp(10.));
+        let mut cards = div().flex().flex_col().gap(crate::ui::sp(8.));
         for (i, s) in needy.into_iter().enumerate() {
             let (word, tone) = self.server_badge(s);
             cards = cards.child(
@@ -2320,7 +2320,7 @@ impl ExtensionsView {
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .h(px(ui::BUTTON_H))
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .border_1()
                         .border_color(theme::border())
@@ -2340,9 +2340,9 @@ impl ExtensionsView {
         let banner = div()
             .flex()
             .items_center()
-            .gap(crate::ui::sp(14.))
+            .gap(crate::ui::sp(12.))
             .px(crate::ui::sp(16.))
-            .py(crate::ui::sp(14.))
+            .py(crate::ui::sp(12.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
             .border_color(theme::border())
@@ -2435,7 +2435,7 @@ impl ExtensionsView {
                     .border_color(theme::border_subtle())
                     .child(
                         cell(None)
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(lead)
                             .child(
                                 div()
@@ -2801,7 +2801,7 @@ fn group_row(label: String, action: Option<AnyElement>) -> Div {
 fn empty_row(text: &str) -> Div {
     div()
         .px(crate::ui::sp(16.))
-        .py(crate::ui::sp(18.))
+        .py(crate::ui::sp(16.))
         .border_t_1()
         .border_color(theme::border_subtle())
         .ty(Type::Body)
@@ -2827,12 +2827,12 @@ fn facts_grid(facts: Vec<(SharedString, String, bool)>) -> Div {
     div()
         .flex()
         .flex_wrap()
-        .gap_y(crate::ui::sp(14.))
+        .gap_y(crate::ui::sp(12.))
         .children(facts.into_iter().map(|(label, value, mono)| {
             div()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(3.))
+                .gap(crate::ui::sp(4.))
                 .w(relative(0.5))
                 .pr(crate::ui::sp(16.))
                 .child(
@@ -3141,7 +3141,7 @@ fn capitalize(s: &str) -> String {
 fn note(text: impl Into<SharedString>, tone: Tone) -> Div {
     div()
         .px(crate::ui::sp(12.))
-        .py(crate::ui::sp(10.))
+        .py(crate::ui::sp(8.))
         .rounded(crate::ui::rad(ui::RADIUS))
         .bg(tone.color().opacity(0.1))
         .ty(Type::Body)
@@ -3465,7 +3465,7 @@ impl Render for ExtensionsView {
                     .items_center()
                     .gap(crate::ui::sp(8.))
                     .h(px(ui::BUTTON_H + 4.))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .border_1()
                     .border_color(theme::border())
@@ -3497,7 +3497,7 @@ impl Render for ExtensionsView {
                 .min_h_0()
                 .overflow_y_scroll()
                 .px(crate::ui::sp(ui::PAGE_PAD))
-                .pt(crate::ui::sp(20.))
+                .pt(crate::ui::sp(16.))
                 .pb(crate::ui::sp(32.))
                 .gap(crate::ui::sp(16.))
                 .children(notes)

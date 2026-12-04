@@ -113,7 +113,7 @@ pub(super) fn prop_line(props: Vec<Prop>) -> gpui::Div {
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_x(crate::ui::sp(20.))
+        .gap_x(crate::ui::sp(16.))
         .gap_y(crate::ui::sp(8.));
     for p in props.into_iter().filter(|p| p.key) {
         let first = p.label == t!("github-item-status");
@@ -185,11 +185,11 @@ impl GitHubView {
                 .flex_none()
                 .flex_wrap()
                 .items_center()
-                .gap(crate::ui::sp(10.))
-                .mx(crate::ui::sp(20.))
+                .gap(crate::ui::sp(8.))
+                .mx(crate::ui::sp(16.))
                 .mb(crate::ui::sp(8.))
-                .px(crate::ui::sp(14.))
-                .py(crate::ui::sp(10.))
+                .px(crate::ui::sp(12.))
+                .py(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
         };
         if let Some(c) = self.confirm {
@@ -319,7 +319,7 @@ impl GitHubView {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(6.))
         };
         let note = self.note.as_ref()?;
@@ -369,7 +369,7 @@ impl GitHubView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(12.))
-            .p(crate::ui::sp(18.))
+            .p(crate::ui::sp(16.))
             .child(ui::icon_tile(kind.icon(), 44., theme::text_muted()))
             .child(super::mono(
                 format!(

@@ -153,7 +153,7 @@ fn specimen(label: &str, body: impl IntoElement) -> gpui::Div {
     div()
         .flex()
         .flex_col()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .child(ui::overline(label))
         .child(body)
 }
@@ -163,7 +163,7 @@ fn row() -> gpui::Div {
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
 }
 
 /// A color chip with its role name and where it comes from.
@@ -220,7 +220,7 @@ impl Render for GalleryView {
             .flex_none()
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(ui::PAGE_PAD))
-            .pb(crate::ui::sp(20.))
+            .pb(crate::ui::sp(16.))
             .child(ui::page_title(
                 t!("gallery-title"),
                 Some(t!("gallery-subtitle").into_any_element()),
@@ -289,7 +289,7 @@ impl Render for GalleryView {
                 div()
                     .w(px(180.))
                     .h(px(56.))
-                    .p(crate::ui::sp(10.))
+                    .p(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .border_1()
                     .border_color(c)
@@ -341,7 +341,7 @@ impl Render for GalleryView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(16.))
-                    .py(crate::ui::sp(10.))
+                    .py(crate::ui::sp(8.))
                     .border_b_1()
                     .border_color(theme::border_subtle())
                     .child(
@@ -370,8 +370,10 @@ impl Render for GalleryView {
         }
 
         // ---- space & shape -----------------------------------------------------------
-        let spacing = row().items_end().gap(crate::ui::sp(14.)).children(
-            ui::space::STEPS.map(|(_, s)| {
+        let spacing = row()
+            .items_end()
+            .gap(crate::ui::sp(12.))
+            .children(ui::space::STEPS.map(|(_, s)| {
                 div()
                     .flex()
                     .flex_col()
@@ -388,9 +390,8 @@ impl Render for GalleryView {
                         theme::text_faint(),
                         format!("{s:.0}"),
                     ))
-            }),
-        );
-        let radii = row().gap(crate::ui::sp(14.)).children(
+            }));
+        let radii = row().gap(crate::ui::sp(12.)).children(
             [
                 (ui::RADIUS_SM, t!("gallery-radius-small")),
                 (ui::RADIUS, t!("gallery-radius-default")),
@@ -414,7 +415,7 @@ impl Render for GalleryView {
                     .child(ui::text(Type::Caption, theme::text_faint(), note))
             }),
         );
-        let heights = row().items_end().gap(crate::ui::sp(14.)).children(
+        let heights = row().items_end().gap(crate::ui::sp(12.)).children(
             [
                 (20., t!("gallery-height-badge")),
                 (ui::ICON_BUTTON, t!("gallery-height-icon-button")),
@@ -517,7 +518,7 @@ impl Render for GalleryView {
                 ))
             }),
         );
-        let switches = row().gap(crate::ui::sp(20.)).children(
+        let switches = row().gap(crate::ui::sp(16.)).children(
             [t!("gallery-switch-glass"), t!("gallery-switch-read-aloud")]
                 .into_iter()
                 .enumerate()
@@ -627,7 +628,7 @@ impl Render for GalleryView {
                 .justify_between()
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
-                .py(crate::ui::sp(14.))
+                .py(crate::ui::sp(12.))
                 .when(!last, |d| {
                     d.border_r_1().border_color(theme::border_subtle())
                 })
@@ -703,12 +704,12 @@ impl Render for GalleryView {
         let chart = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(14.))
+            .gap(crate::ui::sp(12.))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .child(ui::heading(t!("gallery-daily-cost")).flex_1())
                     .child(ui::legend("Droid", theme::mix(0.72)))
                     // l10n: an agent's name, which stays as it is.
@@ -758,7 +759,7 @@ impl Render for GalleryView {
                 row()
                     .gap(crate::ui::sp(11.))
                     .px(crate::ui::sp(16.))
-                    .pt(crate::ui::sp(14.))
+                    .pt(crate::ui::sp(12.))
                     .pb(crate::ui::sp(12.))
                     .child(ui::icon_chip("github", 34., None))
                     .child(
@@ -792,7 +793,7 @@ impl Render for GalleryView {
                 ui::inset_panel().m(px(10.)).child(
                     row()
                         .gap(crate::ui::sp(11.))
-                        .px(crate::ui::sp(14.))
+                        .px(crate::ui::sp(12.))
                         .py(crate::ui::sp(8.))
                         .child(ui::icon_chip("git-pull-request", 28., Some(amber)))
                         .child(div().flex_1().child(ui::text(
@@ -928,7 +929,7 @@ impl Render for GalleryView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(20.))
+                    .gap(crate::ui::sp(16.))
                     .child(specimen(&t!("gallery-specimen-card"), surfaces))
                     .child(specimen(&t!("gallery-specimen-pills"), pills)),
             ))

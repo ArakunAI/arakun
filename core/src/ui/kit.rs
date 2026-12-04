@@ -354,7 +354,7 @@ pub fn kbd(key: impl Into<SharedString>) -> gpui::Div {
         .justify_center()
         .min_w(px(20.))
         .h(px(20.))
-        .px(crate::ui::sp(5.))
+        .px(crate::ui::sp(6.))
         .rounded(crate::ui::rad(RADIUS_SM))
         .border_1()
         .border_b_2()
@@ -368,7 +368,7 @@ pub fn kbd(key: impl Into<SharedString>) -> gpui::Div {
 
 /// A shortcut, keys joined: `shortcut(&["Ctrl", "K"])`, ⌘ K on macOS.
 pub fn shortcut(keys: &[&str]) -> gpui::Div {
-    let mut row = div().flex().items_center().gap(crate::ui::sp(3.));
+    let mut row = div().flex().items_center().gap(crate::ui::sp(4.));
     for k in crate::platform::keycaps(keys) {
         row = row.child(kbd(k));
     }
@@ -484,7 +484,7 @@ pub fn menu_heading(content: &str) -> gpui::Div {
     overline(content)
         .px(crate::ui::sp(8.))
         .pt(crate::ui::sp(6.))
-        .pb(crate::ui::sp(3.))
+        .pb(crate::ui::sp(4.))
 }
 
 pub fn menu_divider() -> gpui::Div {
@@ -509,9 +509,9 @@ pub fn choice_row(
         .aria_toggled(crate::ui::toggled(selected))
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .min_h(px(MENU_ROW_H))
-        .py(crate::ui::sp(5.))
+        .py(crate::ui::sp(6.))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(RADIUS))
         .ty(Type::Body)
@@ -768,7 +768,7 @@ pub fn loading(label: impl Into<SharedString>) -> gpui::Div {
         .flex()
         .flex_col()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .py(crate::ui::sp(32.))
         .child(super::spinner(16., theme::text_faint()))
         .child(text(Type::Body, theme::text_subtle(), label))
@@ -886,7 +886,7 @@ pub fn pill(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::D
         .flex_none()
         .items_center()
         .h(px(22.))
-        .px(crate::ui::sp(10.))
+        .px(crate::ui::sp(8.))
         .rounded_full()
         .bg(c.opacity(0.12))
         .ty(Type::Label)
@@ -956,7 +956,7 @@ pub fn key_pill(
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
         .h(px(30.))
         .px(crate::ui::sp(if primary { 14. } else { 12. }))
         .rounded_full()
@@ -975,7 +975,7 @@ pub fn key_pill(
                     .flex_none()
                     .items_center()
                     .h(px(18.))
-                    .px(crate::ui::sp(5.))
+                    .px(crate::ui::sp(6.))
                     .rounded(crate::ui::rad(RADIUS_SM))
                     .bg(if primary {
                         theme::background().opacity(0.12)
@@ -1011,7 +1011,7 @@ pub fn key_hint(label: impl Into<SharedString>, key: &str) -> gpui::Div {
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(5.))
+        .gap(crate::ui::sp(6.))
         .ty(Type::Label)
         .font_weight(FontWeight::NORMAL)
         .text_color(theme::text_muted())
@@ -1021,7 +1021,7 @@ pub fn key_hint(label: impl Into<SharedString>, key: &str) -> gpui::Div {
                 .flex()
                 .items_center()
                 .h(px(18.))
-                .px(crate::ui::sp(5.))
+                .px(crate::ui::sp(6.))
                 .rounded(crate::ui::rad(RADIUS_SM))
                 .bg(theme::fill_selected())
                 .ty(Type::Caption)
@@ -1048,7 +1048,7 @@ pub fn outline_tab(
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
         .h(px(28.))
         .px(crate::ui::sp(11.))
         .rounded(crate::ui::rad(RADIUS))
@@ -1085,7 +1085,7 @@ pub fn outline_tab(
 /// A bar split in parts as wide as their share: (amount, color).
 pub fn segment_bar(parts: &[(f32, Hsla)], height: f32) -> gpui::Div {
     let total: f32 = parts.iter().map(|p| p.0).sum();
-    let mut bar = div().flex().w_full().gap(crate::ui::sp(3.)).h(px(height));
+    let mut bar = div().flex().w_full().gap(crate::ui::sp(4.)).h(px(height));
     if total <= 0. {
         return bar.child(
             div()
@@ -1441,7 +1441,7 @@ pub fn palette_section(
         .items_center()
         .justify_between()
         .pt(crate::ui::sp(if first { 6. } else { 14. }))
-        .pb(crate::ui::sp(5.))
+        .pb(crate::ui::sp(6.))
         .px(crate::ui::sp(12.))
         .text_size(px(P_META))
         .line_height(px(16.))
@@ -1558,7 +1558,7 @@ pub fn row_end(selected: bool) -> gpui::Div {
         .items_center()
         .gap(crate::ui::sp(8.))
         .ml_auto()
-        .pl(crate::ui::sp(10.))
+        .pl(crate::ui::sp(8.))
         .text_color(if selected {
             theme::text_muted()
         } else {
@@ -1749,7 +1749,9 @@ pub fn palette_card(
         .gap(crate::ui::sp(12.))
         .my(px(4.))
         .py(crate::ui::sp(12.))
-        .px(crate::ui::sp(14.))
+        // 16, not 12: the icon tile then sits as far from the side as from
+        // the top and bottom (tools/layout-audit.sh checks it).
+        .px(crate::ui::sp(16.))
         .rounded(crate::ui::rad(RADIUS_LG))
         .cursor_pointer()
         .when(strong, |d| {
@@ -1888,7 +1890,7 @@ pub fn prop(label: impl Into<SharedString>, value: impl IntoElement) -> gpui::Di
         .flex()
         .items_center()
         .justify_between()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .child(
             div()
                 .flex_none()
@@ -1924,7 +1926,7 @@ pub fn code_well() -> gpui::Div {
         .flex_col()
         .flex_none()
         .py(crate::ui::sp(12.))
-        .px(crate::ui::sp(14.))
+        .px(crate::ui::sp(12.))
         .rounded(crate::ui::rad(10.))
         .bg(theme::surface(0.045))
         .text_size(px(P_META))
@@ -1938,7 +1940,7 @@ pub fn code_well() -> gpui::Div {
 pub fn code_line(number: Option<u32>, text: impl Into<SharedString>, color: Hsla) -> gpui::Div {
     div()
         .flex()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .min_w_0()
         .when_some(number, |d, n| {
             d.child(
@@ -1979,7 +1981,7 @@ pub fn stat_grid(cells: &[(String, String, Option<Hsla>)]) -> gpui::Div {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .py(crate::ui::sp(10.))
+                .py(crate::ui::sp(8.))
                 .px(crate::ui::sp(12.))
                 .bg(theme::surface(0.135))
                 .child(
@@ -2026,7 +2028,7 @@ pub fn palette_footer() -> gpui::Div {
         .items_center()
         .gap(crate::ui::sp(16.))
         .py(crate::ui::sp(11.))
-        .px(crate::ui::sp(20.))
+        .px(crate::ui::sp(16.))
         .border_t_1()
         .border_color(theme::border_subtle())
         .text_size(px(12.))
@@ -2053,7 +2055,7 @@ pub fn bulk_bar() -> gpui::Div {
         .gap(crate::ui::sp(6.))
         .py(crate::ui::sp(6.))
         .pr(crate::ui::sp(6.))
-        .pl(crate::ui::sp(14.))
+        .pl(crate::ui::sp(12.))
         .rounded(crate::ui::rad(RADIUS_LG))
         .bg(theme::surface(0.16))
         .border_1()
@@ -2121,7 +2123,7 @@ pub fn pin_chip(
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
         .h(px(32.))
         .px(crate::ui::sp(11.))
         .rounded(crate::ui::rad(9.))
@@ -2173,7 +2175,7 @@ pub fn rule_line(
     div()
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .child(
             div()
                 .flex_none()
@@ -2187,7 +2189,7 @@ pub fn rule_line(
             div()
                 .flex()
                 .items_center()
-                .gap(crate::ui::sp(5.))
+                .gap(crate::ui::sp(6.))
                 .h(px(24.))
                 .px(crate::ui::sp(9.))
                 .rounded(crate::ui::rad(7.))
@@ -2204,7 +2206,7 @@ pub fn source_chip(icon_name: &str, label: impl Into<SharedString>) -> gpui::Div
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(5.))
+        .gap(crate::ui::sp(6.))
         .h(px(22.))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(6.))
@@ -2237,7 +2239,7 @@ pub fn answer_header() -> gpui::Div {
 /// A quiet line in the palette: no key yet, nothing matches.
 pub fn palette_note(text: impl Into<SharedString>) -> gpui::Div {
     div()
-        .py(crate::ui::sp(10.))
+        .py(crate::ui::sp(8.))
         .px(crate::ui::sp(12.))
         .text_size(px(P_SMALL))
         .line_height(px(18.))

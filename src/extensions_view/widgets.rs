@@ -198,8 +198,8 @@ impl ExtensionsView {
         .flex_col()
         .min_w_0()
         .overflow_hidden()
-        .gap(ui::sp(10.))
-        .p(ui::sp(10.))
+        .gap(ui::sp(8.))
+        .p(ui::sp(8.))
         .rounded(ui::rad(ui::RADIUS_LG))
         .border_1()
         .cursor_pointer()
@@ -219,7 +219,7 @@ impl ExtensionsView {
             div()
                 .flex()
                 .items_center()
-                .gap(ui::sp(10.))
+                .gap(ui::sp(8.))
                 .px(ui::sp(4.))
                 .child(logos::tile(mark(card), 28.))
                 .child(
@@ -289,7 +289,7 @@ impl ExtensionsView {
                 .w_full()
                 .gap(ui::sp(12.))
                 .px(ui::sp(ui::PAGE_PAD))
-                .pt(ui::sp(20.))
+                .pt(ui::sp(16.))
                 .child(section_head(
                     &t!("extensions-widgets-title"),
                     &t!("extensions-widgets-shelf-about"),
@@ -345,7 +345,7 @@ impl ExtensionsView {
             (Some(_), _) => div()
                 .flex()
                 .flex_col()
-                .gap(ui::sp(20.))
+                .gap(ui::sp(16.))
                 .when(!fit.is_empty(), |d| {
                     d.child(section_head(
                         &t!("extensions-widgets-suggested", project = &project),
@@ -589,7 +589,7 @@ impl ExtensionsView {
             .flex_col()
             .flex_1()
             .min_w_0()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .child(ui::overline(&t!("extensions-widgets-can")));
         if can.is_empty() {
             can_col = can_col.child(need_line(
@@ -613,7 +613,7 @@ impl ExtensionsView {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(ui::sp(10.))
+                .gap(ui::sp(8.))
                 .child(ui::overline(&t!("extensions-widgets-cant"))),
             |d, c| {
                 d.child(need_line(
@@ -630,7 +630,7 @@ impl ExtensionsView {
             .flex()
             .flex_col()
             .gap(ui::sp(16.))
-            .p(ui::sp(20.))
+            .p(ui::sp(16.))
             .size_full()
             .overflow_y_scroll()
             .child(header)
@@ -900,7 +900,7 @@ fn byline(card: &Card, installs: bool) -> Div {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(ui::sp(3.))
+                .gap(ui::sp(4.))
                 .text_color(tone)
                 .child(
                     icon(
@@ -935,7 +935,7 @@ fn preview_box(card: &Card, width: f32) -> Div {
         .flex_col()
         .justify_center()
         .overflow_hidden()
-        .p(ui::sp(14.))
+        .p(ui::sp(12.))
         .rounded(ui::rad(ui::RADIUS))
         .bg(theme::sunk())
         .border_1()
@@ -957,7 +957,7 @@ fn section_head(title: &str, sub: &str, end: Option<AnyElement>) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .child(
             div()
                 .flex_none()
@@ -982,7 +982,7 @@ fn step(name: &str, value: &str) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .pt(ui::sp(12.))
         .border_t_1()
         .border_color(theme::border_subtle())

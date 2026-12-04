@@ -116,7 +116,7 @@ impl CloudflareView {
             div()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .p(crate::ui::sp(12.))
                 .rounded(crate::ui::rad(ui::RADIUS))
                 .border_1()
@@ -200,7 +200,7 @@ impl CloudflareView {
             .items_center()
             .gap(crate::ui::sp(12.))
             .h(px(60.))
-            .px(crate::ui::sp(20.))
+            .px(crate::ui::sp(16.))
             .border_b_1()
             .border_color(theme::border_subtle())
             .child(logos::tile(logos::mark("cloudflare", ""), 32.))
@@ -618,7 +618,7 @@ impl CloudflareView {
                 ));
             }
         }));
-        let mut attention = div().flex().flex_col().gap(crate::ui::sp(10.)).child(
+        let mut attention = div().flex().flex_col().gap(crate::ui::sp(8.)).child(
             div()
                 .flex()
                 .items_center()
@@ -647,8 +647,8 @@ impl CloudflareView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
-                    .p(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(8.))
+                    .p(crate::ui::sp(12.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .border_1()
                     .border_color(theme::border())
@@ -669,7 +669,7 @@ impl CloudflareView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(20.))
+            .gap(crate::ui::sp(16.))
             .child(kpis)
             .child(middle)
             .child(attention)
@@ -711,7 +711,7 @@ impl CloudflareView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(12.))
-                    .px(crate::ui::sp(14.))
+                    .px(crate::ui::sp(12.))
                     .py(crate::ui::sp(12.))
                     .cursor_pointer()
                     .hover(|d| d.bg(theme::fill_hover()))
@@ -768,7 +768,7 @@ impl CloudflareView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(6.))
-                    .p(crate::ui::sp(10.))
+                    .p(crate::ui::sp(8.))
                     .border_t_1()
                     .border_color(theme::border_subtle())
                     .bg(theme::background())
@@ -806,7 +806,7 @@ impl CloudflareView {
                         .id(SharedString::from(format!("{id}-row")))
                         .flex()
                         .items_center()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .pl(crate::ui::sp(40.))
                         .child(
                             div()
@@ -933,7 +933,7 @@ impl CloudflareView {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .pb(crate::ui::sp(3.))
+                        .pb(crate::ui::sp(4.))
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(t!(
@@ -1089,8 +1089,8 @@ impl CloudflareView {
                     .id(SharedString::from(format!("cf-dom-{name}")))
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(10.))
-                    .p(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(8.))
+                    .p(crate::ui::sp(12.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .border_1()
                     .border_color(theme::border())
@@ -1101,7 +1101,7 @@ impl CloudflareView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(logos::tile(logos::mark(&z.name, ""), 28.))
                             .child(
                                 div()
@@ -1180,7 +1180,7 @@ impl CloudflareView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(
                 div()
                     .ty(Type::Heading)
@@ -1205,7 +1205,7 @@ impl CloudflareView {
         let mut out = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(20.))
+            .gap(crate::ui::sp(16.))
             .child(page_head(
                 &t!("cloudflare-overview-security-center"),
                 &t!(
@@ -1271,8 +1271,8 @@ impl CloudflareView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(12.))
-                        .px(crate::ui::sp(14.))
-                        .py(crate::ui::sp(10.))
+                        .px(crate::ui::sp(12.))
+                        .py(crate::ui::sp(8.))
                         .when(n > 0, |d| {
                             d.border_t_1().border_color(theme::border_subtle())
                         })
@@ -1332,7 +1332,7 @@ impl CloudflareView {
                 if let Some(c) = confirm {
                     rows = rows.child(
                         div()
-                            .px(crate::ui::sp(14.))
+                            .px(crate::ui::sp(12.))
                             .pb(crate::ui::sp(12.))
                             .bg(theme::fill_raised())
                             .child(c),
@@ -1373,7 +1373,7 @@ impl CloudflareView {
             return div()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(20.))
+                .gap(crate::ui::sp(16.))
                 .child(head)
                 .child(ui::empty_state(
                     "cube",
@@ -1412,7 +1412,7 @@ impl CloudflareView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(icon("cube", 16.).text_color(theme::text_subtle()))
                             .child(
                                 div()
@@ -1479,7 +1479,7 @@ impl CloudflareView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(20.))
+            .gap(crate::ui::sp(16.))
             .child(div().flex().items_end().child(head.flex_1()).child(open))
             .child(grid(cards, cols(self.layout().content, 320., 2)))
     }
@@ -1488,7 +1488,7 @@ impl CloudflareView {
         let mut out = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(20.))
+            .gap(crate::ui::sp(16.))
             .child(page_head(
                 &t!("cloudflare-overview-email"),
                 &t!("cloudflare-overview-email-sub"),
@@ -1511,7 +1511,7 @@ impl CloudflareView {
                     div()
                         .flex()
                         .items_center()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .when(!r.enabled, |d| d.opacity(0.5))
                         .child(
                             div()
@@ -1553,7 +1553,7 @@ impl CloudflareView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(logos::tile(logos::mark(&z.name, ""), 24.))
                             .child(
                                 div()
@@ -1831,7 +1831,7 @@ impl CloudflareView {
         let bar = div()
             .flex()
             .items_center()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .p(crate::ui::sp(12.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
@@ -1947,7 +1947,7 @@ impl CloudflareView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(4.))
-                    .px(crate::ui::sp(14.))
+                    .px(crate::ui::sp(12.))
                     .py(crate::ui::sp(8.))
                     .when(n > 0, |d| {
                         d.border_t_1().border_color(theme::border_subtle())
@@ -1961,7 +1961,7 @@ impl CloudflareView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(
                                 div()
                                     .flex_none()
@@ -2128,7 +2128,7 @@ impl CloudflareView {
         let bars = div()
             .flex()
             .items_end()
-            .gap(crate::ui::sp(3.))
+            .gap(crate::ui::sp(4.))
             .h(px(72.))
             .children(t.hours.iter().map(|(_, n)| {
                 div()
