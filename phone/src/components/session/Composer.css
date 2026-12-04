@@ -6,7 +6,7 @@
 /* Fields stay at 16px or more: iOS zooms the whole page into a smaller one on focus. */
 .composer textarea {
   width: 100%; min-height: 40px; max-height: 140px; resize: none; background: none; color: var(--color-text); border: 0;
-  padding: 4px 6px; font: 16px/1.35 var(--font-sans); outline: none;
+  padding: 4px 6px; font: var(--text-field)/1.35 var(--font-sans); outline: none;
 }
 .composer textarea::placeholder { color: var(--color-text-faint); }
 .composer .cbar { display: flex; align-items: center; gap: 8px; }

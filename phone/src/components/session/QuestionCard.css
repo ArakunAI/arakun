@@ -33,7 +33,7 @@
 .ask .opt.multi.on .mark { box-shadow: none; }
 .ask .own {
   width: 100%; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--radius-md);
-  background: var(--color-sunk); color: var(--color-text); border: 1px solid var(--color-border-subtle); font: 16px var(--font-sans); outline: none;
+  background: var(--color-sunk); color: var(--color-text); border: 1px solid var(--color-border-subtle); font: var(--text-field) var(--font-sans); outline: none;
 }
 .ask .own:focus { border-color: var(--color-border-strong); }
 .ask .actions { display: flex; gap: 8px; padding: 10px 12px 12px; flex: none; border-top: 1px solid var(--color-border-subtle); }

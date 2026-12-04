@@ -1,10 +1,12 @@
-.statusbar {
-  display: flex; align-items: center; gap: 8px;
-  padding: var(--top) var(--gr) 8px var(--gl);
-  font-size: var(--text-sm); color: var(--color-text-subtle);
+/* The room under the phone's own status bar, notch and all. */
+.statusbar { padding-top: var(--top); flex: none; }
+
+/* Offline: a band at the top, in the amber of what needs you. */
+.offbanner { flex: none; }
+.offbanner.on {
+  display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--gr) var(--space-md) var(--gl);
+  background: color-mix(in srgb, var(--status-needs-you) 14%, transparent); font-size: var(--text-lg);
 }
-/* Connected, the bar is only the room under the phone's own status bar. */
-.statusbar:not(.off) { padding: var(--top) 0 0; }
-.statusbar:not(.off) > * { display: none; }
-.statusbar .dot { background: var(--color-error); }
-.statusbar .spacer { flex: 1; }
+.offbanner .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-xxs); }
+.offbanner .t { color: var(--color-text); }
+.offbanner .s { font-size: var(--text-md); color: var(--color-text-subtle); }

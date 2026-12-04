@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import composerCss from "../components/session/Composer.css?raw";
+import { LOADING_DELAY_MS } from "../components/states";
 import permissionCss from "../components/session/PermissionCard.css?raw";
 import shortcutsCss from "../components/session/Shortcuts.css?raw";
 import transcriptCss from "../components/session/transcript.css?raw";
@@ -40,14 +41,34 @@ afterEach(() => {
 });
 
 describe("the session screen", () => {
-  it("shows a loader until the session comes", async () => {
-    const link = fakeLink();
+  it("shows nothing for the first 400 ms, then a loader until the session comes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const link = fakeLink();
+      await renderScreen(<SessionScreen />, "/s/a", link);
+      await act(async () => vi.advanceTimersByTime(LOADING_DELAY_MS - 50));
+      expect(screen.queryByText("Reading the session")).toBeNull();
+      await act(async () => vi.advanceTimersByTime(50));
+      expect(screen.getByText("Reading the session")).toBeTruthy();
+      link.set({ session: session() });
+      expect(screen.queryByText("Reading the session")).toBeNull();
+      expect(screen.getByText("Fix the build")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says the state out loud when it changes, and the offline banner while the computer is away", async () => {
+    const link = fakeLink({ session: session(), host: "mbp" });
     await renderScreen(<SessionScreen />, "/s/a", link);
-    await tick();
-    expect(screen.getByRole("status").textContent).toContain("Loading…");
-    link.set({ session: session() });
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByText("Fix the build")).toBeTruthy();
+    const said = () => screen.getAllByRole("status").map((e) => e.textContent);
+    expect(said()).toContain("Done");
+    link.set({ session: session({ status: "needs_input" }), inbox: [{ id: "a", status: "needs_input" }] as never });
+    expect(said()).toContain("Needs you");
+    link.set({ connected: false });
+    expect(said().join(" ")).toMatch(/Offline since .*What you write waits here/);
+    link.set({ connected: true });
+    expect(said().join(" ")).not.toContain("Offline");
   });
 
   it("says the session is gone when the computer does not know it, with a way back", async () => {
@@ -56,7 +77,7 @@ describe("the session screen", () => {
     await tick();
     link.set({ session: { ...session({ loaded: false }), gone: true } });
     expect(screen.getByText("This session is gone")).toBeTruthy();
-    await act(async () => screen.getByRole("button", { name: "Back to inbox" }).click());
+    await act(async () => screen.getByRole("button", { name: "Back to sessions" }).click());
     expect(router.state.location.pathname).toBe("/inbox");
   });
 
@@ -77,7 +98,8 @@ describe("the session screen", () => {
       link.set({ connected: false });
       link.set({ connected: true });
       expect(screen.queryByText("This session is gone")).toBeNull();
-      expect(screen.getByRole("status").textContent).toContain("Loading…");
+      await act(async () => vi.advanceTimersByTime(LOADING_DELAY_MS));
+      expect(screen.getByText("Reading the session")).toBeTruthy();
       await act(async () => vi.advanceTimersByTime(GONE_AFTER_MS));
       expect(screen.getByText("This session is gone")).toBeTruthy();
     } finally {
@@ -181,7 +203,7 @@ describe("the session screen", () => {
   // Sent while the computer was away: the page promised to keep it.
   const waitOffline = async (link: ReturnType<typeof fakeLink>) => {
     const r = await renderScreen(<SessionScreen />, "/s/a", link);
-    fireEvent.change(screen.getByPlaceholderText("Message claude…"), { target: { value: "later" } });
+    fireEvent.change(screen.getByPlaceholderText("Message Claude Code"), { target: { value: "later" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(screen.getByText("Waiting to send · sends when reconnected")).toBeTruthy();
     return r;

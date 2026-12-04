@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, clock, counts, fmtElapsed, statusLabel } from "./format";
+import { ago, agoText, clock, counts, fmtElapsed, statusLabel } from "./format";
 
 // Expected strings come from running the functions of the same name in
 // the old public/app.js, which this file replaces.
@@ -21,6 +21,11 @@ describe("ago", () => {
   });
   it("is empty for a missing time", () => {
     expect(ago(0, now)).toBe("");
+  });
+  it("reads as a sentence with agoText", () => {
+    expect(agoText(now - 30, now)).toBe("now");
+    expect(agoText(now - 120, now)).toBe("2m ago");
+    expect(agoText(0, now)).toBe("");
   });
   it("defaults now to the clock", () => {
     expect(ago(Date.now() / 1000 - 5)).toBe("now");
@@ -52,7 +57,7 @@ describe("statusLabel", () => {
   it("names each status", () => {
     expect(statusLabel("working")).toBe("Working");
     expect(statusLabel("needs_input")).toBe("Needs you");
-    expect(statusLabel("error")).toBe("Error");
+    expect(statusLabel("error")).toBe("Failed");
     expect(statusLabel("idle")).toBe("Done");
   });
   it("passes an unknown status through", () => {

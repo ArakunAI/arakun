@@ -6,6 +6,7 @@
 // never ships.
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/contrast.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
@@ -18,9 +19,8 @@ import { emptyLink, type InboxSession, type LinkState, type Session, type Subage
 import { detectWay } from "./lib/start";
 import { Computers } from "./routes/computers";
 import { Toaster } from "./lib/toast";
-import { Inbox } from "./routes/inbox";
+import { SessionList } from "./routes/list";
 import { SessionScreen } from "./routes/session";
-import { Sessions } from "./routes/sessions";
 import { Settings } from "./routes/settings";
 import { SignIn } from "./routes/signin";
 import { Usage } from "./routes/usage";
@@ -35,6 +35,7 @@ const inbox: InboxSession[] = [
 ] as InboxSession[];
 
 const session: Session = {
+  loaded: true,
   id: "a",
   title: "Fix the relay reconnect",
   agent: "claude",
@@ -115,8 +116,7 @@ const router = createRouter({
   history: createHashHistory(),
   routeTree: root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/signin", component: SignIn }),
-    createRoute({ getParentRoute: () => root, path: "/inbox", component: Inbox }),
-    createRoute({ getParentRoute: () => root, path: "/sessions", component: Sessions }),
+    createRoute({ getParentRoute: () => root, path: "/inbox", component: SessionList }),
     createRoute({ getParentRoute: () => root, path: "/s/$session", component: SessionScreen, validateSearch: validateSessionSearch }),
     createRoute({ getParentRoute: () => root, path: "/settings", component: Settings }),
     createRoute({ getParentRoute: () => root, path: "/usage", component: Usage }),
