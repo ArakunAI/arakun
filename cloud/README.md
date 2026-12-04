@@ -1370,11 +1370,11 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   `start` or `install`, `reason` `not_up`, `exited`, `error` or the refusal, such as
   `allowance_used`; `null` otherwise. `installing` is true while a start from the
   image runs and its install's result is not read yet.
-- **How long a start takes.** `last_start` in `GET /cloud/machines` is
-  `{at, restored, up_ms, dialed_ms}` for the last start that came up: whether it
-  restored a snapshot, the milliseconds until the container ran a command, and
-  until the server came to the relay's door (`null` while it has not). The
-  Worker logs it once the server dials.
+- **How long a start takes.** `last_start` in `GET /cloud/machines` and the
+  operator's `GET /admin/cloud/machines` is `{at, restored, up_ms, dialed_ms}`
+  for the last start: whether it restored a snapshot, the milliseconds until the
+  container ran a command, and until the server came to the relay's door (each
+  `null` while it has not). The Worker logs it once the server dials.
 - **Disk** (`src/cloud_disk.ts`). Cloudflare removes a snapshot 30 days after it
   was made or last restored, and cannot be asked whether one still exists. The
   object times each snapshot from just before it asked for it or for its

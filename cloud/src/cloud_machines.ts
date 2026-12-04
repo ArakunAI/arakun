@@ -399,6 +399,7 @@ export async function listAllMachines(env: Env): Promise<Response> {
       stopped: states[i]?.stopped ?? null,
       server_version: states[i]?.server_version ?? null,
       update_error: states[i]?.update_error ?? null,
+      last_start: states[i]?.last_start ?? null,
     })),
   );
 }
