@@ -371,7 +371,7 @@ impl Render for GalleryView {
 
         // ---- space & shape -----------------------------------------------------------
         let spacing = row().items_end().gap(crate::ui::sp(14.)).children(
-            [2., 4., 8., 12., 16., 24., 32.].map(|s| {
+            ui::space::STEPS.map(|(_, s)| {
                 div()
                     .flex()
                     .flex_col()
