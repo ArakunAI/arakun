@@ -2679,7 +2679,7 @@ fn about(here: bool, item: &ItemRef, text: String) -> String {
 /// The style of bodies in the timeline: reading text, a little smaller than a reply.
 fn body_style() -> MdStyle {
     MdStyle {
-        size: ui::TEXT_LG,
+        size: MdStyle::reply().size,
         line_height: 22.,
         color: theme::text_muted(),
         strong: theme::text(),

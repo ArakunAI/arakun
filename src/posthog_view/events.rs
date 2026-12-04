@@ -10,6 +10,7 @@ use super::*;
 use crate::posthog::defs::{self, Defs};
 use crate::posthog::events::{self as ev, Event, Filter, PropFilter, Range};
 use crate::posthog::query::{self, Answer, Debounce, Paging};
+use crate::ui::{Type, Typography as _};
 use gpui::Focusable as _;
 
 const PAGE: u32 = 50;
@@ -1125,8 +1126,8 @@ impl EventsTab {
                             .child(
                                 div()
                                     .truncate()
-                                    .ty(Type::Mono)
-                                    .text_size(px(ui::TEXT_LG))
+                                    .ty(Type::Heading)
+                                    .font_family(theme::FONT_MONO)
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
                                     .child(e.event.clone()),
