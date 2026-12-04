@@ -442,6 +442,18 @@ pub fn run(opts: Options) -> i32 {
             return 1;
         }
     };
+    // Before any session can start; the repositories come once the daemon reads them.
+    store::sandbox_places(store::sandbox_folders(
+        &store,
+        |_| None,
+        store::sandbox_by_default(),
+    ));
+    // A sandboxed agent reads the files its prompts name from these, as they are.
+    let shown = [store.uploads_dir(), store.linked_dir()];
+    for dir in &shown {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    crate::agent::sandbox::set_shown(shown.to_vec());
     phone::use_settings_file(dir.join("phone.json"));
     // No file is a first run. A file that cannot be read is not: starting on
     // the defaults would listen on the plain network and forget the devices.
@@ -1669,6 +1681,8 @@ impl Daemon {
         text: String,
         cx: &mut Context<Self>,
     ) -> String {
+        // A place the CLI's `new` added a moment ago is not saved yet.
+        self.sandbox_places();
         let id = store::new_id();
         let now = unix_now();
         let named = title.filter(|t| !t.trim().is_empty());
@@ -1686,6 +1700,9 @@ impl Daemon {
                 meta: None,
                 failed: false,
                 settled: false,
+                // What the sandbox now says for its folder, kept should the
+                // folder stop being a place.
+                sandbox: crate::agent::sandbox::wanted(path).ok(),
                 status: Status::Working,
             },
         );
@@ -1892,6 +1909,8 @@ impl Daemon {
                 transcript.display()
             ));
         }
+        // Its agent starts in its folder as the sandbox is now told.
+        self.sandbox_places();
         // A transcript that is there and cannot be read is an error too. A new
         // session in its place would lose the agent's own session to resume,
         // and its saves would end up over the file that could not be read.
@@ -2127,7 +2146,7 @@ impl Daemon {
         let Some(parent) = self.store.session(from) else {
             return;
         };
-        let (place, agent) = (parent.place.clone(), parent.agent);
+        let (place, agent, sandbox) = (parent.place.clone(), parent.agent, parent.sandbox);
         let id = store::new_id();
         let now = unix_now();
         self.store.sessions.insert(
@@ -2144,6 +2163,7 @@ impl Daemon {
                 meta: Some(meta),
                 failed: false,
                 settled: false,
+                sandbox,
                 status: Status::Idle,
             },
         );
@@ -2286,6 +2306,7 @@ impl Daemon {
                     meta: None,
                     failed: false,
                     settled: false,
+                    sandbox: old.sandbox,
                     status: Status::Idle,
                 };
                 if let Err(e) = this.store.save() {
@@ -2428,10 +2449,21 @@ impl Daemon {
         .detach();
     }
 
+    /// Saves the store, and tells the sandbox about its places as they now are.
     fn save_store(&mut self) {
+        self.sandbox_places();
         if let Err(e) = self.store.save() {
             eprintln!("arakun server: could not save its state: {e}");
         }
+    }
+
+    fn sandbox_places(&self) {
+        let repo_of = |p: &Path| self.meta_of(p).repo.map(|(root, _)| root);
+        store::sandbox_places(store::sandbox_folders(
+            &self.store,
+            repo_of,
+            store::sandbox_by_default(),
+        ));
     }
 
     fn save_transcript(&mut self, id: &str, cx: &App) {
@@ -2774,6 +2806,8 @@ impl Daemon {
                     .collect();
                 if meta != this.meta {
                     this.meta = meta;
+                    // An environment's choice follows its repository's.
+                    this.sandbox_places();
                     this.sync_inbox(cx);
                 }
                 let mut forgot = false;
@@ -4471,6 +4505,8 @@ impl Daemon {
                 }
             })?;
             self.meta.insert(p.clone(), meta);
+            // A new environment follows its repository's choice from the start.
+            self.sandbox_places();
             Ok(p)
         }) {
             Ok(path) => {
@@ -4505,7 +4541,9 @@ impl Daemon {
         if self.being_deleted(path) {
             return Err(format!("{} is being deleted.", path.display()));
         }
-        offer(&mut self.store, path, agent)
+        let offered = offer(&mut self.store, path, agent);
+        self.sandbox_places();
+        offered
     }
 
     /// The thread whose queue a device acts on. A session let go while its
