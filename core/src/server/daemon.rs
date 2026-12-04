@@ -2532,7 +2532,7 @@ impl Daemon {
         cx.spawn(async move |this, cx| {
             let skills = cx
                 .background_spawn(crate::guard::task(async move {
-                    agent::claude_ext::skill_choices(&cwd)
+                    agent::claude_ext::skill_choices_in(&agent::agent_files::home(), &cwd)
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -3381,9 +3381,11 @@ impl Daemon {
             ClientMsg::ListSkills { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
-                    Ok(()) => {
-                        self.answer_off_thread(client, move || files::list_skills(&place), cx)
-                    }
+                    Ok(()) => self.answer_off_thread(
+                        client,
+                        move || files::list_skills(&agent::agent_files::home(), &place),
+                        cx,
+                    ),
                     Err(_) => {
                         let msg = json!({ "type": "skills", "place": place, "commands": [] });
                         self.transport.send(client, msg.to_string());

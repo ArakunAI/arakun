@@ -1952,9 +1952,21 @@
   "@browser-not-built-links-system": {
     "description": "Browser tab in a build without the browser, when links open in the system's web browser."
   },
-  "composer-placeholder": "Ask, build, / for commands, @ for references...",
-  "@composer-placeholder": {
-    "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. \"/\" and \"@\" are what you type; keep them."
+  "composer-placeholder-agent": "Message {agent}",
+  "@composer-placeholder-agent": {
+    "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "composer-placeholder-working": "Queue a follow-up",
+  "@composer-placeholder-working": {
+    "description": "Composer: the placeholder of an empty composer while the agent works. A message sent then waits until the agent's turn ends."
+  },
+  "composer-hint-commands": "commands",
+  "@composer-hint-commands": {
+    "description": "Composer › bar, while the composer is empty: shown after a / key, which lists commands and skills."
+  },
+  "composer-hint-files": "files",
+  "@composer-hint-files": {
+    "description": "Composer › bar, while the composer is empty: shown after an @ key, which lists the environment's files."
   },
   "composer-prompt-deleted": "Deleted !{name}",
   "@composer-prompt-deleted": {
@@ -13336,7 +13348,7 @@
   "@gallery-section-space": {
     "description": "Design system tab: a section title."
   },
-  "gallery-section-space-about": "Spacing in steps of 4 (2 for hairlines). Radii follow the rule of 4. Controls of a kind share a height.",
+  "gallery-section-space-about": "Spacing on one scale, from 2 to 32. Radii follow the rule of 4. Controls of a kind share a height.",
   "@gallery-section-space-about": {
     "description": "Design system tab › Space and shape: the line under the section title. The numbers are pixels."
   },

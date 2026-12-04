@@ -418,7 +418,7 @@ fn filter_chip(id: usize, f: &PropFilter, cx: &mut Context<EventsTab>) -> AnyEle
         .items_center()
         .gap(ui::sp(6.))
         .h(px(ui::BUTTON_H))
-        .pl(ui::sp(10.))
+        .pl(ui::sp(8.))
         .pr(ui::sp(6.))
         .rounded_full()
         .border_1()
@@ -447,7 +447,7 @@ fn pill_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .items_center()
         .gap(ui::sp(6.))
         .h(px(ui::BUTTON_H))
-        .px(ui::sp(10.))
+        .px(ui::sp(8.))
         .rounded(ui::rad(ui::RADIUS))
         .border_1()
         .border_color(theme::border_strong())
@@ -646,7 +646,7 @@ impl EventsTab {
                 .items_center()
                 .gap(ui::sp(8.))
                 .h(px(ui::MENU_ROW_H + 4.))
-                .px(ui::sp(10.))
+                .px(ui::sp(8.))
                 .rounded(ui::menu_row_radius())
                 .cursor_pointer()
                 .when(on, |d| d.bg(theme::fill_selected()))
@@ -725,7 +725,7 @@ impl EventsTab {
                     .flex()
                     .items_center()
                     .gap(ui::sp(8.))
-                    .px(ui::sp(10.))
+                    .px(ui::sp(8.))
                     .pt(ui::sp(8.))
                     .pb(ui::sp(4.))
                     .child(div().w(px(14.)))
@@ -754,7 +754,7 @@ impl EventsTab {
             )
             .child(list)
             .when(self.defs.loading() && total == 0, |d| {
-                d.child(quiet(t!("posthog-events-defs-reading")).px(ui::sp(10.)))
+                d.child(quiet(t!("posthog-events-defs-reading")).px(ui::sp(8.)))
             })
             .when_some(missing, |d, scope| {
                 d.child(
@@ -763,7 +763,7 @@ impl EventsTab {
                         theme::text_faint(),
                         t!("posthog-events-defs-missing", scope = scope),
                     )
-                    .px(ui::sp(10.))
+                    .px(ui::sp(8.))
                     .py(ui::sp(6.)),
                 )
             })
@@ -785,7 +785,7 @@ impl EventsTab {
                     .gap(ui::sp(2.))
                     .w(px(160.))
                     .flex_none()
-                    .pb(ui::sp(20.))
+                    .pb(ui::sp(16.))
                     .child(ui::text(
                         Type::Body,
                         theme::text_muted(),
@@ -1113,7 +1113,7 @@ impl EventsTab {
                     .items_start()
                     .gap(ui::sp(12.))
                     .px(ui::sp(24.))
-                    .pt(ui::sp(20.))
+                    .pt(ui::sp(16.))
                     .pb(ui::sp(12.))
                     .child(
                         div()

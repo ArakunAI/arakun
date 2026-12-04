@@ -142,7 +142,7 @@ struct NewSessionView: View {
                             .foregroundStyle(on ? Color.text : Color.textMuted)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 36)
-                            .background(RoundedRectangle(cornerRadius: Radius.control).fill(on ? Color.amberSoft : Color.raised))
+                            .background(RoundedRectangle(cornerRadius: Radius.control).fill(on ? Color.fillSelected : Color.raised))
                             .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? Color.amberInk : Color.line))
                     }
                     .buttonStyle(.plain)

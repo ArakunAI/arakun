@@ -11,7 +11,6 @@
 .chg .stats, .frow .stats, .dmeta .stats { font: var(--text-sm) var(--font-mono); flex: none; }
 /* In a session the header carries who and where; the status is the pill over the composer. */
 .screen[data-session] > .hdr { padding: 4px var(--gr) 10px var(--gl); border-bottom: 1px solid var(--color-border-subtle); }
-.screen[data-session] > .hdr .badge { display: none; }
 .screen[data-session] > .hdr .av { width: 36px; height: 36px; }
 .screen[data-session] > .hdr .av svg { width: 18px; height: 18px; }
 .screen[data-session] > .hdr .sub { margin-top: 2px; }
@@ -40,7 +39,7 @@
   .screen[data-session] .perm .where { display: none; }
   .screen[data-session] .perm .what { overflow-x: auto; white-space: nowrap; word-break: normal; padding: 6px 10px; scrollbar-width: none; }
   .screen[data-session] .perm .opts { margin-top: 8px; }
-  .screen[data-session] .perm .opts .btn { height: 44px; }
+  .screen[data-session] .perm .opts .btn { height: auto; min-height: 44px; }
   .screen[data-session] .perm .always { min-height: 44px; margin-top: 8px; padding-top: 4px; }
   .screen[data-session] .cuts { display: none; }
 }

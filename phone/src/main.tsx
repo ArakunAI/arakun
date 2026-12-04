@@ -1,6 +1,8 @@
-// The tokens and the shared base load first, so a component's own CSS wins over them.
+// The tokens and the shared base load first, so a component's own CSS wins
+// over them. High contrast changes the tokens' grays, so it comes after them.
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/contrast.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useSyncExternalStore } from "react";

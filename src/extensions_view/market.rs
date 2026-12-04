@@ -1282,7 +1282,7 @@ impl ExtensionsView {
                     .w_full()
                     .gap(crate::ui::sp(12.))
                     .px(crate::ui::sp(ui::PAGE_PAD))
-                    .pt(crate::ui::sp(20.))
+                    .pt(crate::ui::sp(16.))
                     .child(
                         div()
                             .flex()
@@ -1449,7 +1449,7 @@ impl ExtensionsView {
                         .id("ext-needs-you")
                         .flex()
                         .items_center()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .px(crate::ui::sp(12.))
                         .py(crate::ui::sp(9.))
                         .rounded(crate::ui::rad(ui::RADIUS))
@@ -1800,7 +1800,7 @@ impl ExtensionsView {
             .h(px(FEATURED_H))
             .min_w_0()
             .overflow_hidden()
-            .p(crate::ui::sp(18.))
+            .p(crate::ui::sp(16.))
             .rounded(crate::ui::rad(ui::RADIUS_XL))
             .border_1()
             .border_color(tint.opacity(0.28))
@@ -1817,7 +1817,7 @@ impl ExtensionsView {
             )
             .child(
                 div()
-                    .mt(crate::ui::sp(14.))
+                    .mt(crate::ui::sp(12.))
                     .truncate()
                     .ty(Type::Title)
                     .text_color(theme::text())
@@ -1846,7 +1846,7 @@ impl ExtensionsView {
             .child(
                 div()
                     .flex_1()
-                    .mt(crate::ui::sp(10.))
+                    .mt(crate::ui::sp(8.))
                     .max_h(px(two_lines()))
                     .overflow_hidden()
                     .ty(Type::Body)
@@ -1858,7 +1858,7 @@ impl ExtensionsView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(12.))
-                    .mt(crate::ui::sp(14.))
+                    .mt(crate::ui::sp(12.))
                     .child(self.card_action(item, ButtonKind::Primary, cx))
                     .child(
                         div()
@@ -1974,14 +1974,14 @@ impl ExtensionsView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(16.))
-            .p(crate::ui::sp(20.))
+            .p(crate::ui::sp(16.))
             .size_full()
             .overflow_y_scroll()
             .child(
                 div()
                     .flex()
                     .items_start()
-                    .gap(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(12.))
                     .child(logos::tile(item.mark(), 56.))
                     .child(
                         div()
@@ -2569,7 +2569,7 @@ impl ExtensionsView {
         let ins = self.ms.installing.as_ref()?;
         let s = &ins.server;
         let method = s.installs.get(ins.method)?;
-        let mut out = div().flex().flex_col().gap(crate::ui::sp(14.));
+        let mut out = div().flex().flex_col().gap(crate::ui::sp(12.));
         if let Some(url) = s.repository.clone().or_else(|| s.website.clone()) {
             out = out.child(
                 div().flex().child(
@@ -2677,7 +2677,7 @@ impl ExtensionsView {
                             .flex()
                             .items_center()
                             .h(px(ui::INPUT_H))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(ui::RADIUS))
                             .border_1()
                             .border_color(theme::border_strong())
@@ -2722,7 +2722,7 @@ impl ExtensionsView {
                     )
                     .child(
                         div()
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .py(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(ui::RADIUS))
                             .bg(theme::background())
@@ -2991,7 +2991,7 @@ fn place_row(icon_name: &str, name: String, detail: String, word: String, tone: 
     div()
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .px(crate::ui::sp(12.))
         .py(crate::ui::sp(8.))
         .border_t_1()

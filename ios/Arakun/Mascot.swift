@@ -399,7 +399,7 @@ struct Mascot: View {
         head.fill(art.ink, with: .color(inkColor))
         head.fill(art.body, with: .color(fur), style: FillStyle(eoFill: true))
 
-        let amber = Color.amber
+        let amber = Color.mascotAmber
         let bigger: CGFloat = small ? 1.3 : 1
         for (i, r) in art.eyes.enumerated() {
             let mirror: CGFloat = i == 0 ? 1 : -1

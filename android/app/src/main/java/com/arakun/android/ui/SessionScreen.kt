@@ -23,13 +23,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +65,7 @@ import com.arakun.android.Shot
 import com.arakun.kit.Entry
 import com.arakun.kit.LiveSession
 import com.arakun.kit.SessionStatus
+import com.arakun.kit.agentName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -189,14 +190,7 @@ fun SessionScreen(model: AppModel, id: String) {
                     if (s == null && gone) {
                         item(key = "gone") { GoneSession(onBack = model::close) }
                     } else if (s == null) {
-                        item {
-                            Box(
-                                Modifier.fillMaxWidth().padding(top = 60.dp).semantics { contentDescription = "Loading" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(Modifier.size(22.dp), color = c.textMuted, strokeWidth = 2.dp)
-                            }
-                        }
+                        item { LoadingRow("Reading the session") }
                     } else {
                         item(key = "header") {
                             SessionHeader(s) {
@@ -295,6 +289,7 @@ fun SessionScreen(model: AppModel, id: String) {
                         addShot = { if (shots.size < MAX_SHOTS) shots.add(it) },
                         removeShot = { shots.removeAt(it) },
                         failed = { model.notice = it },
+                        agent = agentName(s?.agent.orEmpty()).ifEmpty { "the agent" },
                         working = s?.status == SessionStatus.WORKING,
                         linked = linked,
                         send = { say(false) },
@@ -386,9 +381,9 @@ private fun SessionTopBar(
             )
             if (s != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusDot(s.status)
+                    StatusMark(s.status)
                     Text(
-                        listOf(s.agent, s.status.word).filter { it.isNotEmpty() }.joinToString(" · "),
+                        listOf(agentName(s.agent), s.status.word).filter { it.isNotEmpty() }.joinToString(" · "),
                         style = mono(11f),
                         color = c.textMuted,
                         maxLines = 1,
@@ -441,10 +436,10 @@ private fun ContextBar(percent: Int) {
         Modifier
             .padding(end = 8.dp)
             .size(32.dp, 4.dp)
-            .background(c.line, RoundedCornerShape(2.dp))
+            .background(c.line, CircleShape)
             .semantics { contentDescription = "Context $percent% full" },
     ) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(percent / 100f).background(fill, RoundedCornerShape(2.dp)))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(percent / 100f).background(fill, CircleShape))
     }
 }
 
@@ -454,7 +449,7 @@ private fun WorkingLine(since: Long) {
     val now = rememberNow(1000)
     val secs = maxOf(0L, (now - since) / 1000)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(SessionStatus.WORKING)
+        StatusMark(SessionStatus.WORKING)
         Text("Working · %d:%02d".format(secs / 60, secs % 60), style = mono(12f), color = Palette.current.textMuted)
     }
 }
@@ -466,6 +461,8 @@ private fun Composer(
     addShot: (Shot) -> Unit,
     removeShot: (Int) -> Unit,
     failed: (String) -> Unit,
+    /** The agent's display name, for the placeholder. */
+    agent: String,
     working: Boolean,
     linked: Boolean,
     send: () -> Unit,
@@ -483,7 +480,8 @@ private fun Composer(
             PhotoButton(shots.size, addShot, failed)
             Field(
                 state = draft,
-                placeholder = if (working) "Queue a follow-up" else "Message the agent",
+                // Sent while the agent works, a message waits for the turn to end.
+                placeholder = if (working) "Queue a follow-up" else "Message $agent",
                 style = Type.body,
                 lines = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                 padding = PaddingValues(start = 2.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
@@ -526,12 +524,12 @@ private fun Composer(
                     Modifier
                         .padding(6.dp)
                         .size(34.dp)
-                        .background(if (ready) Brand.amber else c.lineStrong, RoundedCornerShape(Radius.control))
+                        .background(if (ready) c.accent else c.lineStrong, RoundedCornerShape(Radius.control))
                         .tap(enabled = ready, onClick = send)
                         .semantics { contentDescription = "Send" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    BrandIcon(R.drawable.ic_arrow_up01, 18.dp, if (ready) Brand.onAmber else c.textFaint)
+                    BrandIcon(R.drawable.ic_arrow_up01, 18.dp, if (ready) c.onAccent else c.textFaint)
                 }
             }
         }

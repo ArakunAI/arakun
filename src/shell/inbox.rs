@@ -105,7 +105,7 @@ impl Shell {
             // A popover this small needs one quiet line, not a page's empty state.
             list = list.child(
                 ui::text(Type::Body, theme::text_muted(), t!("inbox-empty"))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(12.))
                     .pb(crate::ui::sp(8.)),
             );
@@ -114,7 +114,7 @@ impl Shell {
         for (day, indices) in history.by_day(now) {
             list = list.child(
                 ui::text(Type::Caption, theme::text_faint(), day)
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(8.))
                     .pb(crate::ui::sp(2.)),
             );
@@ -138,7 +138,7 @@ impl Shell {
             .flex_none()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .pl(crate::ui::sp(14.))
+            .pl(crate::ui::sp(12.))
             .pr(crate::ui::sp(8.))
             .h(px(44.))
             .border_b_1()
@@ -215,7 +215,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(2.))
-            .px(crate::ui::sp(10.))
+            .px(crate::ui::sp(8.))
             .py(crate::ui::sp(6.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
@@ -246,7 +246,7 @@ impl Shell {
                     theme::text_faint(),
                     format!("{} · {}", item.place, model::age(item.updated)),
                 )
-                .pl(crate::ui::sp(14.)),
+                .pl(crate::ui::sp(12.)),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.menu = None;
@@ -261,8 +261,8 @@ fn section(title: &str, count: usize) -> impl IntoElement {
         .flex()
         .items_center()
         .gap(crate::ui::sp(6.))
-        .px(crate::ui::sp(10.))
-        .pt(crate::ui::sp(10.))
+        .px(crate::ui::sp(8.))
+        .pt(crate::ui::sp(8.))
         .pb(crate::ui::sp(2.))
         .child(ui::overline(title))
         .when(count > 0, |d| {
@@ -280,7 +280,7 @@ fn header_action(id: &'static str, label: &str, danger: bool) -> gpui::Stateful<
         .id(id)
         .flex_none()
         .px(crate::ui::sp(8.))
-        .py(crate::ui::sp(3.))
+        .py(crate::ui::sp(4.))
         .rounded(crate::ui::rad(ui::RADIUS))
         .cursor_pointer()
         .text_color(color)
@@ -312,9 +312,9 @@ fn notice_row(n: &Notice, now: u64, cx: &mut Context<Shell>) -> impl IntoElement
         .id(("inbox-notice", n.id as usize))
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
-        .px(crate::ui::sp(10.))
-        .py(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
         .when(opens, |d| d.cursor_pointer())
         .child(ui::hover_fill(

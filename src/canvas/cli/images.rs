@@ -407,8 +407,22 @@ mod tests {
                 };
                 let mut req = Vec::new();
                 let mut buf = [0u8; 8192];
-                // These requests are small: the head and a short body arrive together.
-                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                // The whole body too: closing with part of it unread makes the
+                // system reset the connection, and the client sees an error.
+                loop {
+                    if let Some(head) = req.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let length = String::from_utf8_lossy(&req[..head])
+                            .lines()
+                            .find_map(|l| {
+                                let (name, value) = l.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())?
+                            })
+                            .unwrap_or(0);
+                        if req.len() >= head + 4 + length {
+                            break;
+                        }
+                    }
                     match stream.read(&mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(n) => req.extend_from_slice(&buf[..n]),
@@ -451,6 +465,7 @@ mod tests {
         let req = seen.recv().unwrap();
         assert!(req.starts_with("POST /assets?name=logo.png "), "{req}");
         assert!(req.to_ascii_lowercase().contains("content-type: image/png"));
+        assert!(req.ends_with("\r\n\r\npng-bytes"), "{req}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

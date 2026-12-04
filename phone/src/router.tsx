@@ -30,13 +30,12 @@ import { validateSessionSearch } from "./components/session/sheetNav";
 import { Computers } from "./routes/computers";
 import { Crashed } from "./routes/crashed";
 import { Fatal } from "./routes/fatal";
-import { Inbox } from "./routes/inbox";
+import { SessionList } from "./routes/list";
 import { Moved } from "./routes/moved";
 import { NewSession } from "./routes/new";
 import { Offline } from "./routes/offline";
 import { Pair } from "./routes/pair";
 import { SessionScreen } from "./routes/session";
-import { Sessions } from "./routes/sessions";
 import { Settings } from "./routes/settings";
 import { SignIn } from "./routes/signin";
 import { Usage } from "./routes/usage";
@@ -62,8 +61,17 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: "/signin", component: SignIn }),
   createRoute({ getParentRoute: () => rootRoute, path: "/computers", component: Computers }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/inbox", component: Inbox }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/sessions", component: Sessions }),
+  // The one list of sessions. It kept the inbox's address, which
+  // notifications and bookmarks open; Sessions, once a tab of its own, is the
+  // same list now.
+  createRoute({ getParentRoute: () => rootRoute, path: "/inbox", component: SessionList }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/sessions",
+    beforeLoad: () => {
+      throw redirect({ to: "/inbox", replace: true });
+    },
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/s/$session", component: SessionScreen, validateSearch: validateSessionSearch }),
   createRoute({ getParentRoute: () => rootRoute, path: "/new", component: NewSession }),
   createRoute({ getParentRoute: () => rootRoute, path: "/usage", component: Usage }),

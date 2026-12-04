@@ -1,13 +1,16 @@
-/* The frame by width: the phone's column with the tab bar, the tablet's rail,
-   the desktop's sidebar. The screen sits in .pane at every width. */
+/* The frame by width: the phone's list with a screen over it, the tablet's
+   rail, the desktop's sidebar. The screen sits in .pane at every width. */
 .shell { height: 100%; display: flex; min-height: 0; }
-.shell.phone { flex-direction: column; }
+.shell.phone { flex-direction: column; position: relative; }
 .shell > .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .shell > .pane > .screen { flex: 1; min-height: 0; height: auto; }
 
-/* A phone's top bar: the computer on the left, the + on the right. */
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px var(--gr) 6px var(--gl); flex: none; }
-.topbar .tplus { width: 44px; height: 44px; }
+/* A screen opened over a phone's list: the list stays under it, scrolled
+   where it was, for Back. */
+/* The list is its own layer, so its + stays under a screen opened over it. */
+.shell.phone > .base { z-index: 0; }
+.shell.phone > .over { position: absolute; inset: 0; z-index: 2; background: var(--color-background); animation: over-in var(--motion-base) ease-out; }
+@keyframes over-in { from { transform: translateX(24px); opacity: 0; } }
 
 /* The desktop's sidebar. */
 .sidebar {
@@ -37,7 +40,7 @@
 .sbgroup h2 { margin: 16px 10px 6px; font: 500 var(--text-xs) var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
 .sbrow { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--radius-md); text-align: left; }
 .sbrow.on { background: var(--color-fill-selected); }
-.sbrow > .dot { margin-top: 7px; }
+.sbmark { width: 8px; flex: none; display: flex; padding-top: 7px; }
 .sbbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .sbt { font-size: var(--text-lg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sbs { font-size: var(--text-sm); color: var(--color-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

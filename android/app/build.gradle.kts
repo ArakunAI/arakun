@@ -76,7 +76,13 @@ android {
     }
 
     testOptions {
-        unitTests.all { it.useJUnitPlatform() }
+        unitTests.all {
+            it.useJUnitPlatform()
+            // TokenLintTest reads the app's sources.
+            val sources = file("src/main/java")
+            it.inputs.dir(sources)
+            it.systemProperty("sources", sources.absolutePath)
+        }
     }
 
     packaging {

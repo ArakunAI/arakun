@@ -497,7 +497,7 @@ impl Composer {
             div()
                 .relative()
                 .text_color(theme::text_faint())
-                .child(PLACEHOLDER.get())
+                .child(placeholder(self.frame.agent, self.frame.busy))
                 .into_any_element()
         } else {
             let sel = draft.selection();
@@ -868,6 +868,9 @@ impl Composer {
                     )),
                 )
             })
+            .when(self.here().text.bare().is_empty(), |d| {
+                d.child(render_keys_hint())
+            })
     }
 
     /// Sends what is written, or stops the running turn when nothing is.
@@ -902,4 +905,27 @@ impl Composer {
                 })
             }))
     }
+}
+
+/// Where `/` and `@` are learned, now that the placeholder names the agent:
+/// shown with the chips while the draft is empty, as the old placeholder was.
+fn render_keys_hint() -> impl IntoElement {
+    let key = |k: &str, what: SharedString| {
+        div()
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(4.))
+            .child(ui::shortcut(&[k]))
+            .child(what)
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(10.))
+        .px(crate::ui::sp(6.))
+        .text_size(px(ui::TEXT_XS))
+        .text_color(theme::text_faint())
+        .child(key("/", t!("composer-hint-commands")))
+        .child(key("@", t!("composer-hint-files")))
 }

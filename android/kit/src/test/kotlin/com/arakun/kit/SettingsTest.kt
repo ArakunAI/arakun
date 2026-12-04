@@ -94,4 +94,12 @@ class SettingsTest {
         assertNull(none.contextPercent)
         assertNull(none.tokens)
     }
+
+    @Test
+    fun anAgentIsCalledByItsDisplayName() {
+        assertEquals("Codex", agentName("codex"))
+        assertEquals("Claude Code", agentName("claude"))
+        // A newer agent the app does not list yet.
+        assertEquals("amp", agentName("amp"))
+    }
 }

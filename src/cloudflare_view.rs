@@ -610,8 +610,8 @@ impl CloudflareView {
         div()
             .flex()
             .items_center()
-            .gap(crate::ui::sp(10.))
-            .pl(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
+            .pl(crate::ui::sp(8.))
             .pr(crate::ui::sp(8.))
             .py(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
@@ -1157,9 +1157,9 @@ impl CloudflareView {
             div()
                 .flex()
                 .items_center()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(12.))
-                .py(crate::ui::sp(10.))
+                .py(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
                 .bg(theme::fill_raised())
                 .child(icon("computer", 14.).text_color(theme::text_subtle()))
@@ -1674,7 +1674,7 @@ impl CloudflareView {
         let logged: u64 = s.gateways.iter().map(|g| g.logged).sum();
         let metrics = div()
             .flex()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(metric(
                 t!("cloudflare-view-r2-stored"),
                 known(s.usage, bytes(s.r2_bytes())),
@@ -1760,7 +1760,7 @@ impl CloudflareView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(icon("archive02", 14.).text_color(theme::text_subtle()))
                             .child(
                                 div()
@@ -1805,7 +1805,7 @@ impl CloudflareView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(
                                 icon("left-to-right-list-bullet", 14.)
                                     .text_color(theme::text_subtle()),
@@ -1891,7 +1891,7 @@ impl CloudflareView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .px(crate::ui::sp(12.))
                     .py(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
@@ -2256,12 +2256,12 @@ impl CloudflareView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(access)
             .child(
                 div()
                     .flex()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     // Workers AI has no MCP client; Arakun cannot connect Devin's
                     // or Cursor's or Antigravity's yet.
                     .when(
@@ -2284,7 +2284,7 @@ impl CloudflareView {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .pt(crate::ui::sp(60.))
                 .text_size(px(ui::TEXT_MD))
                 .text_color(theme::text_subtle())
@@ -2737,7 +2737,7 @@ fn row() -> Div {
         .flex_col()
         .gap(crate::ui::sp(6.))
         .px(crate::ui::sp(12.))
-        .py(crate::ui::sp(10.))
+        .py(crate::ui::sp(8.))
         .rounded(crate::ui::rad(ui::RADIUS))
         .bg(theme::fill_raised())
 }
@@ -2746,7 +2746,7 @@ fn line_item(icon_name: &str, title: String, sub: String, when: String) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .px(crate::ui::sp(12.))
         .py(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
@@ -2967,7 +2967,7 @@ impl Render for CloudflareView {
             div()
                 .flex()
                 .items_center()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(12.))
                 .py(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))

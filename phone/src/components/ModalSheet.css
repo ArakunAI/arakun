@@ -1,0 +1,17 @@
+/* A sheet over the screen, from the bottom, with the mobile sheet's corners. */
+.msheet { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; height: var(--vh, 100%); }
+.msheet .mscrim { position: absolute; inset: 0; background: var(--color-scrim); }
+.msheet .mbody {
+  position: relative; max-height: 85%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-xl);
+  padding: 0 var(--gr) calc(var(--float) + var(--space-md)) var(--gl);
+  background: var(--color-sheet); border-radius: var(--radius-m-sheet) var(--radius-m-sheet) 0 0; box-shadow: 0 -1px 0 var(--color-border);
+  animation: sheet-in var(--motion-base) ease-out;
+}
+.msheet .grab { width: 38px; height: 5px; flex: none; margin: var(--space-md) auto 0; border-radius: var(--radius-sm); background: var(--color-border-strong); }
+.msheet .mtitle { margin: 0; padding: 0 var(--space-xs); font-size: var(--text-m-body); font-weight: 600; }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
+/* A desktop or tablet: a card in the middle, not a sheet from the edge. */
+@media (min-width: 768px) {
+  .msheet { justify-content: center; align-items: center; }
+  .msheet .mbody { width: min(100% - 48px, 420px); border-radius: var(--radius-xl); padding-bottom: var(--space-xl); box-shadow: 0 0 0 1px var(--color-border); }
+}
