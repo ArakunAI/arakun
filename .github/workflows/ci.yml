@@ -114,6 +114,11 @@ jobs:
               # The app embeds artifacts-kit/dist; the cloud job runs the kit's
               # tests and checks the built copy.
               artifacts-kit/*) rust=true cloud=true ;;
+              # The tokens: the cloud job checks the generated copies, and a
+              # test in core/src/theme.rs checks the desktop against them.
+              design/* | tools/design-tokens.py) rust=true cloud=true ios=true android=true ;;
+              ios/Arakun/Tokens.swift) cloud=true ios=true ;;
+              android/app/src/main/java/com/arakun/android/ui/Tokens.kt) cloud=true android=true ;;
               # The iOS app alone: nothing the Rust build reads.
               ios/*) ios=true ;;
               # The Android app alone: nothing the Rust build reads.
@@ -531,6 +536,10 @@ jobs:
       - name: canvas tests
         working-directory: cloud/canvas
         run: npm test
+
+      # The phone page's, iOS's and Android's tokens against design/tokens.json.
+      - name: design tokens
+        run: python3 tools/design-tokens.py --check
 
       # The phone's encryption against the vectors the Rust side wrote, and
       # the committed phone/dist against a fresh build.

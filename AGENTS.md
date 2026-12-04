@@ -116,6 +116,10 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 (cd phone && npm ci && npm test && npm run build)
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
+# design/tokens.json changed: regenerate the phone, iOS and Android tokens, then
+# rebuild phone/dist and run the theme test
+tools/design-tokens.py
+cargo test --locked --no-default-features -p arakun-core theme
 # ios/ or android/ changed: see that folder's AGENTS.md
 ```
 
