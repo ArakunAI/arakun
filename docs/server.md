@@ -249,7 +249,10 @@ arakun server service install   # keep it running; see Keep it running
   but not its config or hooks, their own sign-in and settings folders, caches and
   their own `/tmp`, and nothing else. Without it, agents run as before. The choice
   for each folder is kept in the server's `state.json` (`"sandbox": true` or `false`);
-  a folder without one follows the variable. A cloud environment sets it.
+  a folder without one follows the variable. A cloud environment sets it. In the app,
+  Settings › Project shows **Sandbox agents on** the server for a project with folders
+  there, and changes it for all of them. It shows on only when it is on for all of
+  them, and can be changed only while the server is connected.
 - **How devices reach it.** `serve --reach relay` (the default) dials out to the relay,
   so it works behind a firewall, and everything between the device and the server is
   end to end encrypted; `--relay <url>` names a relay of your own. It needs `login`

@@ -2866,6 +2866,7 @@ impl Daemon {
                         .and_then(|(_, o)| o.as_deref())
                         .map(without_login)
                         .as_deref(),
+                    sandbox: Some(p.sandbox.unwrap_or(store::sandbox_by_default())),
                 })
             })
             .collect();
@@ -3429,6 +3430,12 @@ impl Daemon {
             // Only the desktop app says this; phones have no idle time to tell.
             ClientMsg::Idle { secs } => self.heard_idle.heard(client, secs, Instant::now()),
             ClientMsg::AddPlace { path } => self.add_device_place(client, path, cx),
+            ClientMsg::PlaceSandbox { place, on } => {
+                let place = PathBuf::from(place);
+                if self.own_place(client, &place) {
+                    self.set_place_sandbox(client, &place, on, cx);
+                }
+            }
             ClientMsg::Clone { url } => self.clone_place(client, &url, cx),
             ClientMsg::LinearSettings(settings) => self.linear_settings(client, settings, cx),
             ClientMsg::NewEnv { from, branch } => self.new_env(client, from.into(), branch, cx),
@@ -4032,6 +4039,34 @@ impl Daemon {
     }
 
     /// Whether `place` is one of this server's folders; tells the device when not.
+    /// Whether the agents of `place` run sandboxed, for sessions started
+    /// from now on. A choice that can't be saved is undone, and `client` told.
+    fn set_place_sandbox(
+        &mut self,
+        client: ClientId,
+        place: &Path,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(p) = self.store.place_mut(place) else {
+            return;
+        };
+        let before = p.sandbox.replace(on);
+        if let Err(e) = self.store.save() {
+            if let Some(p) = self.store.place_mut(place) {
+                p.sandbox = before;
+            }
+            self.transport.send(
+                client,
+                // l10n: to the device, which shows it as is
+                wire::error(&format!("could not save the sandbox choice: {e}")),
+            );
+        }
+        self.sandbox_places();
+        self.inbox_dirty = true;
+        self.sync_inbox(cx);
+    }
+
     fn own_place(&self, client: ClientId, place: &Path) -> bool {
         let own = self.store.place(place).is_some();
         if !own {

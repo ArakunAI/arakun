@@ -331,6 +331,12 @@ pub enum ClientMsg {
     AddPlace {
         path: String,
     },
+    /// Whether the agents of the place `place` run sandboxed. Answered with a
+    /// new `inbox`, whose place says `sandbox`, or `error`.
+    PlaceSandbox {
+        place: String,
+        on: bool,
+    },
     /// Clones a repository on the server and makes its folder a place: a URL,
     /// a `git clone` line or a GitHub `owner/repo`. Answered with `place_added`
     /// once the clone is done.

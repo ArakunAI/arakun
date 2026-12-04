@@ -128,6 +128,9 @@ pub struct PlaceRow {
     /// Its `origin`, by which the same project is found here. Empty when
     /// the server does not say (an older one) or it has none.
     pub origin: String,
+    /// Whether its agents run sandboxed. None from a server that doesn't let
+    /// a device change it (an older one).
+    pub sandbox: Option<bool>,
 }
 
 /// How the app gets to a server, as the detail says it.
@@ -4101,6 +4104,7 @@ mod tests {
                 agent: "claude".into(),
                 repo: "/home/karlo/code/arakun".into(),
                 origin: String::new(),
+                sandbox: None,
             },
             PlaceRow {
                 path: "/srv/habitae".into(),
@@ -4109,6 +4113,7 @@ mod tests {
                 agent: "claude".into(),
                 repo: "/srv/habitae".into(),
                 origin: String::new(),
+                sandbox: None,
             },
         ];
         s.sessions = (0..6)
@@ -4499,6 +4504,7 @@ mod tests {
             agent: "claude".into(),
             repo: String::new(),
             origin: String::new(),
+            sandbox: None,
         }
     }
 

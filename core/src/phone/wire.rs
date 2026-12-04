@@ -1424,6 +1424,9 @@ pub struct InboxPlace<'a> {
     pub repo: Option<&'a Path>,
     /// Its `origin`, by which the app finds the same project on its side.
     pub origin: Option<&'a str>,
+    /// Whether its agents run sandboxed, from a server that lets a device
+    /// change it (`place_sandbox`). None leaves the field out.
+    pub sandbox: Option<bool>,
 }
 
 /// Hashes what the place shows, as for [`InboxSession`].
@@ -1437,16 +1440,21 @@ impl std::hash::Hash for InboxPlace<'_> {
             agent,
             repo,
             origin,
+            sandbox,
         } = self;
-        (path, project, env, branch, agent, repo, origin).hash(h);
+        (path, project, env, branch, agent, repo, origin, sandbox).hash(h);
     }
 }
 
 pub fn inbox_place(p: InboxPlace) -> Value {
-    json!({
+    let mut v = json!({
         "path": p.path, "project": p.project, "env": p.env, "branch": p.branch,
         "agent": p.agent, "repo": p.repo, "origin": p.origin,
-    })
+    });
+    if let Some(on) = p.sandbox {
+        v["sandbox"] = on.into();
+    }
+    v
 }
 
 /// `inbox`: every session, newest first, and the places.
@@ -1747,6 +1755,25 @@ impl Parts {
 mod tests {
     use super::*;
     use crate::agent::{ToolCall, ToolStatus};
+
+    #[test]
+    fn a_place_says_sandbox_only_when_the_server_lets_it_change() {
+        let place = |sandbox| {
+            inbox_place(InboxPlace {
+                path: Path::new("/work/app"),
+                project: "app",
+                env: "app",
+                branch: Some("main"),
+                agent: "claude",
+                repo: None,
+                origin: None,
+                sandbox,
+            })
+        };
+        assert_eq!(place(Some(true))["sandbox"], true);
+        assert_eq!(place(Some(false))["sandbox"], false);
+        assert!(place(None).get("sandbox").is_none());
+    }
 
     #[test]
     fn commands_read_back_with_long_descriptions_clipped() {

@@ -344,6 +344,7 @@ fn gone_places(sessions: &[SessionRow], places: &[PlaceRow]) -> Vec<PlaceRow> {
             agent: s.agent.clone(),
             repo: String::new(),
             origin: String::new(),
+            sandbox: None,
         });
     }
     gone
@@ -1779,6 +1780,61 @@ impl Shell {
     /// Brings the servers' folders and sessions into the projects: new ones
     /// in, gone ones out, the rest brought up to date. A server that cannot be
     /// reached keeps what it last said, so its work stays in sight.
+    /// The servers `project` has folders on that let a device change their
+    /// sandbox, with whether it is on for all of its folders there.
+    pub(super) fn server_sandboxes(
+        &self,
+        project: &Project,
+    ) -> Vec<crate::settings_view::ServerSandbox> {
+        let Some(link) = &self.servers else {
+            return Vec::new();
+        };
+        project_sandboxes(project.environments.iter().filter_map(|e| {
+            let r = e.remote.as_ref()?;
+            let conn = link.conns.get(&r.server)?;
+            // None from an older server: it has no switch.
+            let on = conn.places.iter().find(|p| p.path == r.place)?.sandbox?;
+            Some((r, on, conn.since.is_some()))
+        }))
+    }
+
+    /// The open Settings dialog shows its project's servers as they now are.
+    fn refresh_settings_servers(&mut self, cx: &mut Context<Self>) {
+        if !self.has_projects() {
+            return;
+        }
+        let Some((Modal::Settings(dialog), _)) = &self.modal else {
+            return;
+        };
+        let dialog = dialog.clone();
+        let servers = self.server_sandboxes(self.project());
+        dialog.update(cx, |d, cx| d.set_servers(servers, cx));
+    }
+
+    /// Tells `server` whether the agents of the project's folders `places`
+    /// there run sandboxed. The switch shows it at once; the server's next
+    /// inbox says what holds, and an error from it goes to the Computers tab.
+    pub(super) fn servers_set_sandbox(
+        &mut self,
+        server: &str,
+        places: &[String],
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(conn) = self.servers.as_mut().and_then(|l| l.conns.get_mut(server))
+            && conn.since.is_some()
+        {
+            for place in places {
+                conn.client
+                    .send(&json!({ "type": "place_sandbox", "place": place, "on": on }));
+                if let Some(p) = conn.places.iter_mut().find(|p| p.path == *place) {
+                    p.sandbox = Some(on);
+                }
+            }
+        }
+        self.refresh_settings_servers(cx);
+    }
+
     fn sync_remote_projects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(link) = &mut self.servers else {
             return;
@@ -1935,6 +1991,7 @@ impl Shell {
         self.sync_poll(window, cx);
         // Phones list the servers' sessions too.
         self.phone_inbox_changed(cx);
+        self.refresh_settings_servers(cx);
         cx.notify();
     }
 
@@ -3835,6 +3892,7 @@ impl Shell {
                 agent: text(p, "agent"),
                 repo: text(p, "repo"),
                 origin: text(p, "origin"),
+                sandbox: p["sandbox"].as_bool(),
             })
             .collect();
     }
@@ -4135,6 +4193,30 @@ impl Shell {
             _ => {}
         }
     }
+}
+
+/// One switch per server from each folder's `(remote, on, connected)`: on
+/// only when it is on for all of the project's folders there.
+fn project_sandboxes<'a>(
+    folders: impl Iterator<Item = (&'a Remote, bool, bool)>,
+) -> Vec<crate::settings_view::ServerSandbox> {
+    let mut out: Vec<crate::settings_view::ServerSandbox> = Vec::new();
+    for (r, on, connected) in folders {
+        match out.iter_mut().find(|s| s.server == r.server) {
+            Some(s) => {
+                s.on &= on;
+                s.places.push(r.place.clone());
+            }
+            None => out.push(crate::settings_view::ServerSandbox {
+                server: r.server.clone(),
+                machine: r.machine.clone(),
+                places: vec![r.place.clone()],
+                on,
+                connected,
+            }),
+        }
+    }
+    out
 }
 
 impl Shell {
@@ -4753,7 +4835,30 @@ mod tests {
             agent: "claude".into(),
             repo: repo.into(),
             origin: origin.into(),
+            sandbox: None,
         }
+    }
+
+    #[test]
+    fn a_servers_switch_is_on_only_when_all_its_folders_are() {
+        let remote = |server: &str, place: &str| Remote {
+            server: server.into(),
+            machine: server.to_uppercase().into(),
+            place: place.into(),
+        };
+        let (a, b, c) = (
+            remote("cloud", "/work/app"),
+            remote("cloud", "/work/app-fix"),
+            remote("box", "/srv/app"),
+        );
+        let got =
+            project_sandboxes([(&a, true, true), (&b, false, true), (&c, true, false)].into_iter());
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].server, "cloud");
+        assert_eq!(got[0].places, ["/work/app", "/work/app-fix"]);
+        assert!(!got[0].on && got[0].connected);
+        assert_eq!(got[1].machine.as_ref(), "BOX");
+        assert!(got[1].on && !got[1].connected);
     }
 
     #[test]

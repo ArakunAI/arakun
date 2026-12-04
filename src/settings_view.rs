@@ -66,6 +66,12 @@ pub enum SettingsEvent {
         project: std::path::PathBuf,
         on: bool,
     },
+    /// A project's agents on `server`, in its folders `places`, run sandboxed or not.
+    ServerSandbox {
+        server: String,
+        places: Vec<String>,
+        on: bool,
+    },
     /// The variables a project's agents get even though they look like secrets.
     ProjectPassEnv {
         project: std::path::PathBuf,
@@ -131,6 +137,22 @@ pub struct ProjectSettings {
     pub remote: bool,
     /// A space: no git, so no setup script, check or base branch.
     pub space: bool,
+    /// The servers it has folders on whose sandbox a device may change.
+    pub servers: Vec<ServerSandbox>,
+}
+
+/// Whether a project's agents on one server run sandboxed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerSandbox {
+    pub server: String,
+    /// What the server calls itself.
+    pub machine: SharedString,
+    /// The project's folders there; the switch sets them all.
+    pub places: Vec<String>,
+    /// On only when it is on for all of them.
+    pub on: bool,
+    /// Only a connected server can be told.
+    pub connected: bool,
 }
 
 /// What a row of Saved secrets is being changed to, by the saved secret's id.
@@ -3010,6 +3032,73 @@ impl SettingsDialog {
         )
     }
 
+    /// A Sandbox agents switch for each server the project has folders on.
+    /// One that isn't connected can't be told, so its switch only shows.
+    fn server_sandboxes(
+        &self,
+        project: &ProjectSettings,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        project
+            .servers
+            .iter()
+            .map(|s| {
+                let title = t!(
+                    "settings-project-server-sandbox",
+                    server = s.machine.as_ref()
+                );
+                if !s.connected {
+                    let hint = t!(
+                        "settings-project-server-sandbox-offline",
+                        server = s.machine.as_ref()
+                    );
+                    return row(title, hint, switch(s.on).into_any_element())
+                        .opacity(0.4)
+                        .into_any_element();
+                }
+                let hint = t!(
+                    "settings-project-server-sandbox-hint",
+                    server = s.machine.as_ref()
+                );
+                let server = s.server.clone();
+                toggle_row(
+                    SharedString::from(format!("server-sandbox-{}", s.server)),
+                    title,
+                    hint,
+                    s.on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let Some(s) = this
+                        .project
+                        .as_mut()
+                        .and_then(|p| p.servers.iter_mut().find(|s| s.server == server))
+                    else {
+                        return;
+                    };
+                    s.on = !s.on;
+                    cx.emit(SettingsEvent::ServerSandbox {
+                        server: s.server.clone(),
+                        places: s.places.clone(),
+                        on: s.on,
+                    });
+                    cx.notify();
+                }))
+                .into_any_element()
+            })
+            .collect()
+    }
+
+    /// The open project's servers as they now are: a server's answer, or one
+    /// that connected or went.
+    pub fn set_servers(&mut self, servers: Vec<ServerSandbox>, cx: &mut Context<Self>) {
+        if let Some(p) = &mut self.project
+            && p.servers != servers
+        {
+            p.servers = servers;
+            cx.notify();
+        }
+    }
+
     /// The open project's setup script, check and base branch, saved as they are typed.
     fn render_project(&self, q: &str, cx: &mut Context<Self>) -> AnyElement {
         let Some(project) = &self.project else {
@@ -3023,17 +3112,16 @@ impl SettingsDialog {
             ]);
         };
         if project.remote {
-            return stack(vec![titled(
-                &project.name,
-                vec![
-                    row(
-                        t!("settings-project-remote"),
-                        t!("settings-project-remote-hint"),
-                        div().into_any_element(),
-                    )
-                    .into_any_element(),
-                ],
-            )]);
+            let mut rows = vec![
+                row(
+                    t!("settings-project-remote"),
+                    t!("settings-project-remote-hint"),
+                    div().into_any_element(),
+                )
+                .into_any_element(),
+            ];
+            rows.extend(self.server_sandboxes(project, cx));
+            return stack(vec![titled(&project.name, rows)]);
         }
         let sandbox = if cfg!(windows) {
             // Windows has no sandbox to put them in.
@@ -3079,6 +3167,11 @@ impl SettingsDialog {
             ]);
         }
         rows.extend([text(Id::PassEnv, &self.pass_input), (Id::Sandbox, sandbox)]);
+        rows.extend(
+            self.server_sandboxes(project, cx)
+                .into_iter()
+                .map(|r| (Id::Sandbox, r)),
+        );
         stack_cards(vec![
             Self::card_titled(&project.name, q, rows),
             Self::shows(Id::SavedSecrets, q).then(|| self.render_saved_secrets(project, cx)),

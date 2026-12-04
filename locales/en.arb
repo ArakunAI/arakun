@@ -7028,6 +7028,18 @@
   "@settings-project-sandbox-linux": {
     "description": "Settings › Project › Sandbox, on Linux. bubblewrap is the name of the sandbox tool; keep it."
   },
+  "settings-project-server-sandbox": "Sandbox agents on {server}",
+  "@settings-project-server-sandbox": {
+    "description": "Settings › Project: the switch for the project's agents on one server, such as a cloud environment. {server} is the server's name."
+  },
+  "settings-project-server-sandbox-hint": "Agents of this project on {server} run in a bubblewrap sandbox. They can write only the environment, its Git folder (not its config or hooks), their own settings, build caches and temporary folders. Applies to sessions started afterwards.",
+  "@settings-project-server-sandbox-hint": {
+    "description": "Under Sandbox agents on {server}. bubblewrap is the name of the sandbox tool; keep it."
+  },
+  "settings-project-server-sandbox-offline": "Agents of this project on {server} run in a bubblewrap sandbox. They can write only the environment, its Git folder (not its config or hooks), their own settings, build caches and temporary folders. Connect to {server} to change this.",
+  "@settings-project-server-sandbox-offline": {
+    "description": "Under Sandbox agents on {server} while that server isn't connected, so the switch can't be changed. bubblewrap is the name of the sandbox tool; keep it."
+  },
   "settings-secrets-title": "Saved secrets",
   "@settings-secrets-title": {
     "description": "Settings › Project: the caption of the card of secrets saved for the project's agents."
