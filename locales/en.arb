@@ -4520,6 +4520,10 @@
   "@palette-search-todo-words": {
     "description": "Command palette: the to-do rows are also found by typing these words. A space-separated list of words people would type in your language."
   },
+  "palette-tabs-label": "Filter results",
+  "@palette-tabs-label": {
+    "description": "Command palette: what screen readers call the row of filter tabs under the search field (All, Sessions, Files…)."
+  },
   "palette-tab-all": "All",
   "@palette-tab-all": {
     "description": "Command palette: the filter tab that shows every kind of row."
@@ -13120,7 +13124,7 @@
   "@gallery-height-button": {
     "description": "Design system tab › Space and shape › Heights: the controls of this height."
   },
-  "gallery-height-menu-row": "Menu row",
+  "gallery-height-menu-row": "Menu row, tab",
   "@gallery-height-menu-row": {
     "description": "Design system tab › Space and shape › Heights: the controls of this height."
   },
@@ -13356,7 +13360,7 @@
   "@gallery-section-controls": {
     "description": "Design system tab: a section title."
   },
-  "gallery-section-controls-about": "Buttons for actions, segmented for modes and what a chart shows, chips for filters.",
+  "gallery-section-controls-about": "Buttons for actions, tabs for places, segmented for modes and what a chart shows, chips for filters.",
   "@gallery-section-controls-about": {
     "description": "Design system tab › Controls: the line under the section title."
   },
@@ -13367,6 +13371,10 @@
   "gallery-specimen-icon-buttons": "Icon buttons",
   "@gallery-specimen-icon-buttons": {
     "description": "Design system tab › Controls: the label above the sample icon buttons."
+  },
+  "gallery-specimen-tabs": "Tabs",
+  "@gallery-specimen-tabs": {
+    "description": "Design system gallery: the label over the tab examples (Timeline, Files 8, Checks 5); screen readers also call the example row this."
   },
   "gallery-specimen-segmented": "Segmented",
   "@gallery-specimen-segmented": {
@@ -13428,7 +13436,7 @@
   "@gallery-section-surfaces": {
     "description": "Design system tab: a section title."
   },
-  "gallery-section-surfaces-about": "A card of its own inside a view, the darker panel nested in it, round status chips, pills with their key, outlined tabs.",
+  "gallery-section-surfaces-about": "A card of its own inside a view, the darker panel nested in it, round status chips, pills with their key.",
   "@gallery-section-surfaces-about": {
     "description": "Design system tab › Work surfaces: the line under the section title."
   },
@@ -13436,7 +13444,7 @@
   "@gallery-specimen-card": {
     "description": "Design system tab › Work surfaces: the label above a sample card with a panel nested in it."
   },
-  "gallery-specimen-pills": "Pills, tabs and people",
+  "gallery-specimen-pills": "Pills and people",
   "@gallery-specimen-pills": {
     "description": "Design system tab › Work surfaces: the label above sample pills, tabs and avatars."
   },

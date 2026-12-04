@@ -555,6 +555,7 @@ impl Shell {
             tabs = tabs.child(
                 ui::tab(("term", i), title.clone(), active)
                     .w(px(DOCK_TAB_W))
+                    .min_w(px(ui::TAB_MIN_W))
                     .h(px(ui::DOCK_TAB_H))
                     .group(group.clone())
                     .pr(crate::ui::sp(4.) + px(ui::TAB_CLOSE_ROOM))

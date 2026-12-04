@@ -103,21 +103,39 @@ impl Palette {
         }
         let home = self.query_text(cx).is_empty() && self.scope.is_none();
         Some(
-            kit::palette_tabs()
+            kit::tabs("palette-tabs", t!("palette-tabs-label"))
+                .flex_none()
+                .px(crate::ui::sp(16.))
+                .pb(crate::ui::sp(12.))
+                .border_b_1()
+                .border_color(theme::border_subtle())
                 .children(self.tabs.iter().map(|(tab, n)| {
                     let tab = *tab;
-                    kit::palette_tab(
+                    let on = tab == self.tab;
+                    // The All tab counts only once something is typed.
+                    let count = (*n > 0 && !(tab == Tab::All && home)).then_some(*n);
+                    kit::tab(
                         ElementId::Name(format!("palette-tab-{tab:?}").into()),
-                        tab.icon(),
                         tab.label(),
-                        // The All tab counts only once something is typed.
-                        if tab == Tab::All && home {
-                            None
-                        } else {
-                            Some(*n)
-                        },
-                        tab == self.tab,
+                        on,
                     )
+                    .flex_none()
+                    .when_some(tab.icon(), |d, name| {
+                        d.child(icon(name, 14.).text_color(if on {
+                            theme::content()
+                        } else {
+                            theme::text_subtle()
+                        }))
+                    })
+                    .child(tab.label())
+                    .when_some(count, |d, n| {
+                        d.child(
+                            div()
+                                .ty(Type::Caption)
+                                .text_color(theme::text_faint())
+                                .child(n.to_string()),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
                 }))
                 .into_any_element(),

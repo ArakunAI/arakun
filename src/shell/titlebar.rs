@@ -432,9 +432,12 @@ impl Shell {
             let grows = motion.growing(tab.id);
             // A new tab's slot opens up to about its width; a run's label
             // in front of it needs more.
-            let grow_to = fit.map_or(224., |f| f.width) + if starts_run { 160. } else { 0. };
+            let grow_to =
+                fit.map_or(ui::TAB_MAX_W, |f| f.width) + if starts_run { 160. } else { 0. };
             slot = slot.child(
                 ui::tab(("tab", i), title, active)
+                    .min_w(px(ui::TAB_MIN_W))
+                    .max_w(px(ui::TAB_MAX_W))
                     .when(fill.is_some(), |d| d.bg(gpui::transparent_black()))
                     .children(fill)
                     .child(measure)

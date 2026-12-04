@@ -149,11 +149,22 @@ impl Render for Tip {
     }
 }
 
-/// A tab of a tab strip: as wide as its title between 112 and 224, `TAB_H`
-/// tall, filled when active. `label` is what screen readers call it; callers
-/// still draw the icon, the title and a close
-/// button (`right(px(4.))`, `TAB_CLOSE_TOP`). The dock's shorter tabs set
-/// their own width and height on top.
+/// A row of `tab`s that belong together. `label` is what screen readers call
+/// the row.
+pub fn tabs(id: impl Into<ElementId>, label: impl Into<SharedString>) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .role(Role::TabList)
+        .aria_label(label)
+        .flex()
+        .items_center()
+        .gap(sp(2.))
+}
+
+/// A tab: `TAB_H` tall, filled when active. `label` is what screen readers
+/// call it; callers draw its icon, title and count, or a close button
+/// (`right(px(4.))`, `TAB_CLOSE_TOP`). The title bar sets its tabs' widths
+/// on top, the dock its shorter tabs' width and height.
 pub fn tab(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -167,9 +178,6 @@ pub fn tab(
         .relative()
         .flex()
         .items_center()
-        .flex_shrink(1.)
-        .min_w(px(112.))
-        .max_w(px(224.))
         .h(px(TAB_H))
         .px(sp(8.))
         .gap(sp(6.))
@@ -189,6 +197,10 @@ pub fn tab(
                 ))
         })
 }
+
+/// How narrow and how wide a title bar tab gets: as wide as its title in between.
+pub const TAB_MIN_W: f32 = 112.;
+pub const TAB_MAX_W: f32 = 224.;
 
 /// How far a tab (or a chip as tall as one) sits from the edges of a bar:
 /// the same on the sides as above and below, so it is framed evenly.

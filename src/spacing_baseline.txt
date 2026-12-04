@@ -15,7 +15,7 @@ core/src/browser/home.rs 2
 core/src/terminal/view.rs 1
 core/src/ui.rs 3
 core/src/ui/chart.rs 2
-core/src/ui/kit.rs 16
+core/src/ui/kit.rs 14
 src/arakun_teams/bot_view.rs 1
 src/arakun_teams/sign_in.rs 1
 src/arakun_teams/view.rs 12

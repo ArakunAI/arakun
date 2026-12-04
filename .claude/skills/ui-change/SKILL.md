@@ -20,7 +20,7 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 | Radius, heights | `ui::RADIUS_*`, `BUTTON_H`, `INPUT_H`, `CONTROL_H`, `TOOLBAR_H`, `PAGE_PAD` |
 | Padding, gaps | `ui::sp(n)` with `n` a step of `ui::space`: 2, 4, 6, 8, 12, 16, 24, 32 |
 | Font | `theme::FONT_SANS`, `theme::FONT_MONO` |
-| Building blocks | `ui::button`, `icon_button`, `card`, `field`, `segmented`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
+| Building blocks | `ui::button`, `icon_button`, `card`, `field`, `tabs` and `tab`, `segmented` and `segment`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
 
 A page header, an empty, loading, error or offline state, a status mark, a
 permission card or the composer follows its rule in

@@ -984,57 +984,6 @@ pub fn key_hint(label: impl Into<SharedString>, key: &str) -> gpui::Div {
         )
 }
 
-/// One tab of a row of outlined tabs, with an optional count after its name:
-/// `Files 8`, `Checks 5/6`.
-pub fn outline_tab(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    count: Option<String>,
-    on: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let label = label.into();
-    div()
-        .id(id)
-        .role(Role::Tab)
-        .aria_label(label.clone())
-        .aria_selected(on)
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(8.))
-        .h(px(28.))
-        .px(crate::ui::sp(11.))
-        .rounded(crate::ui::rad(RADIUS))
-        .border_1()
-        .ty(Type::Label)
-        .cursor_pointer()
-        .map(crate::ui::focusable)
-        .when(on, |d| {
-            d.bg(theme::fill_selected())
-                .border_color(theme::border_strong())
-                .text_color(theme::text())
-        })
-        .when(!on, |d| {
-            d.border_color(theme::border_subtle())
-                .text_color(theme::text_muted())
-                .hover(|s| s.text_color(theme::text()))
-                .child(hover_fill(
-                    super::motion::Fills::hover(theme::fill_hover()),
-                    crate::ui::rad(RADIUS),
-                ))
-        })
-        .child(label)
-        .when_some(count, |d, c| {
-            d.child(
-                div()
-                    .ty(Type::Caption)
-                    .font_family(theme::FONT_MONO)
-                    .text_color(theme::text_subtle())
-                    .child(c),
-            )
-        })
-}
-
 /// A bar split in parts as wide as their share: (amount, color).
 pub fn segment_bar(parts: &[(f32, Hsla)], height: f32) -> gpui::Div {
     let total: f32 = parts.iter().map(|p| p.0).sum();
@@ -1324,62 +1273,6 @@ pub fn crumb(icon_name: Option<&str>, label: impl Into<SharedString>) -> gpui::D
 
 pub fn crumb_separator() -> gpui::Div {
     div().flex_none().text_color(theme::text_faint()).child("/")
-}
-
-/// The row of filter tabs under the query.
-pub fn palette_tabs() -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(2.))
-        .px(crate::ui::sp(16.))
-        .pb(crate::ui::sp(12.))
-        .border_b_1()
-        .border_color(theme::border_subtle())
-}
-
-/// One filter tab: borderless, filled when on, with its count after it.
-pub fn palette_tab(
-    id: impl Into<ElementId>,
-    icon_name: Option<&str>,
-    label: impl Into<SharedString>,
-    count: Option<usize>,
-    on: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let color = if on {
-        theme::text()
-    } else {
-        theme::text_subtle()
-    };
-    let label = label.into();
-    div()
-        .id(id)
-        .role(Role::Tab)
-        .aria_label(label.clone())
-        .aria_selected(on)
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .h(px(28.))
-        .px(crate::ui::sp(11.))
-        .rounded(crate::ui::rad(RADIUS))
-        .text_size(px(P_SMALL))
-        .text_color(color)
-        .cursor_pointer()
-        .when(on, |d| d.bg(theme::fill_hover()))
-        .when(!on, |d| d.hover(|s| s.text_color(theme::text_muted())))
-        .when_some(icon_name, |d, n| d.child(icon(n, 14.).text_color(color)))
-        .child(label)
-        .when_some(count.filter(|n| *n > 0), |d, n| {
-            d.child(
-                div()
-                    .text_size(px(P_META))
-                    .text_color(theme::text_faint())
-                    .child(n.to_string()),
-            )
-        })
 }
 
 /// A group's label over its rows, quiet, with its count at the right.
