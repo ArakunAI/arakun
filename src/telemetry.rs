@@ -12,9 +12,11 @@
 //! Never a prompt, a reply or a file's contents. An agent's error is sent as
 //! a fixed category, not its text (`category`). A panic's message is the one
 //! text sent: it loses URLs, paths, emails and anything shaped like a secret
-//! before it leaves the machine (`scrub`), and its other words go as they are. Every event carries a random id
-//! kept in `app_dir/telemetry-id`, not tied to any account, and creates no
-//! person profile. Debug builds, tests and `arakun dev` send nothing.
+//! before it leaves the machine (`scrub`), and its other words go as they are. Usage events carry a random id
+//! kept in `app_dir/telemetry-id`, not tied to any account, and create no
+//! person profile. An error report carries it only when usage is on too;
+//! otherwise it is a smaller report under an id for this launch (`Detail`).
+//! Debug builds, tests and `arakun dev` send nothing.
 //!
 //! Events go to PostHog's capture API over the `ureq` client the app already
 //! has, from one background thread; a panic is sent right away from the
@@ -61,6 +63,8 @@ const MAX_HELD: usize = 100;
 const MAX_FRAMES: usize = 64;
 /// How much of an error message is sent, after scrubbing.
 const MAX_MESSAGE: usize = 300;
+/// Event names a full error report lists, the newest last.
+const RECENT_EVENTS: usize = 10;
 
 /// What the user agreed to send.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +192,11 @@ pub fn env_override() -> Option<&'static str> {
 /// Starts sending what the user agreed to, if anything.
 pub fn init() {
     let _ = LAUNCHED.set(std::time::Instant::now());
+    // Read now, so the panic hook takes no lock for them.
+    let _ = SYSTEM.set(SystemInfo {
+        os_version: sysinfo::System::os_version(),
+        language: crate::l10n::active(),
+    });
     HOLDING.store(should_ask(), Ordering::Relaxed);
     apply(effective());
 }
@@ -377,6 +386,7 @@ pub fn capture_with(event: &str, props: &[(&str, &str)], counts: &[(&str, u64)])
     for (k, v) in counts {
         map.insert(k.to_string(), Value::from(*v));
     }
+    map.insert("launch_id".into(), launch_id().into());
     let event = event_json(event, map);
     if usage {
         enqueue(event);
@@ -393,12 +403,36 @@ fn seen_names() -> &'static Mutex<std::collections::HashSet<String>> {
     SEEN.get_or_init(Default::default)
 }
 
+fn recent_names() -> &'static Mutex<VecDeque<String>> {
+    static RECENT: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
+    RECENT.get_or_init(Default::default)
+}
+
 /// Remembers a name, never its properties, and before the consent check: a
 /// survey can ask for an event that was not sent.
 fn note_event(name: &str) {
     let mut set = seen_names().lock().unwrap_or_else(|e| e.into_inner());
     if set.len() < SEEN_EVENTS_MAX {
         set.insert(name.to_string());
+    }
+    drop(set);
+    push_recent(&mut lock(recent_names()), name);
+}
+
+fn push_recent(recent: &mut VecDeque<String>, name: &str) {
+    if recent.len() >= RECENT_EVENTS {
+        recent.pop_front();
+    }
+    recent.push_back(name.to_string());
+}
+
+/// The last events' names, oldest first, for a full error report. Empty when
+/// the list is busy: a panic may have struck while this thread held it.
+fn recent_events() -> Vec<String> {
+    match recent_names().try_lock() {
+        Ok(recent) => recent.iter().cloned().collect(),
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner().iter().cloned().collect(),
+        Err(std::sync::TryLockError::WouldBlock) => Vec::new(),
     }
 }
 
@@ -448,7 +482,8 @@ pub fn quit() {
 /// `kind` is its type in PostHog (`AgentError`). Only a fixed category of
 /// `message` is sent (`category`), never its text: an agent's error can hold
 /// a project's name or a credential no scrubbing would recognise. `props` must
-/// hold only fixed labels, numbers and flags for the same reason.
+/// hold only fixed labels, numbers and flags for the same reason. How much
+/// else goes with it depends on the user's usage answer (`Detail`).
 ///
 /// Returns the event's id, or None when nothing was sent.
 pub fn error(kind: &'static str, message: &str, props: &[(&str, Value)]) -> Option<String> {
@@ -468,10 +503,69 @@ pub fn error(kind: &'static str, message: &str, props: &[(&str, Value)]) -> Opti
             "mechanism": {"type": "generic", "handled": true, "synthetic": false},
         }]),
     );
-    let event = event_json("$exception", map);
+    let event = exception_event(map, Detail::now());
     let id = event["uuid"].as_str().map(str::to_string);
     enqueue(event);
     id
+}
+
+/// How much an error report says. Crash reports alone get `Basic`; crash
+/// reports with usage counts get `Full`, which ties the report to the install
+/// and to the launch's usage events the user also agreed to send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Detail {
+    /// What failed and where: the type, the category or scrubbed message, the
+    /// stack, and the version, OS and architecture every event has. Sent under
+    /// an id that lasts for this launch only, never the install's.
+    Basic,
+    /// `Basic`, plus the install's id, the launch's id, uptime, OS version,
+    /// the app's language and the names of the last events.
+    Full,
+}
+
+impl Detail {
+    fn now() -> Detail {
+        if USAGE.load(Ordering::Relaxed) {
+            Detail::Full
+        } else {
+            Detail::Basic
+        }
+    }
+}
+
+/// A top-level field on a queued `Full` report, so `allowed` can drop it if
+/// usage is turned off before it is sent. Stripped in `payload`.
+const FULL_MARK: &str = "arakun_full_report";
+
+/// Read once at `init`, so a panic needs no lock to add them.
+struct SystemInfo {
+    os_version: Option<String>,
+    language: String,
+}
+
+static SYSTEM: OnceLock<SystemInfo> = OnceLock::new();
+
+/// The `$exception` event for `props` at `detail`.
+fn exception_event(mut props: Map<String, Value>, detail: Detail) -> Value {
+    if detail == Detail::Basic {
+        let mut event = event_json("$exception", props);
+        event["distinct_id"] = basic_report_id().into();
+        return event;
+    }
+    props.insert("launch_id".into(), launch_id().into());
+    if let Some(at) = LAUNCHED.get() {
+        props.insert("uptime_secs".into(), at.elapsed().as_secs().into());
+    }
+    if let Some(system) = SYSTEM.get() {
+        if let Some(v) = &system.os_version {
+            props.insert("$os_version".into(), v.as_str().into());
+        }
+        props.insert("language".into(), system.language.as_str().into());
+    }
+    props.insert("recent_events".into(), recent_events().into());
+    let mut event = event_json("$exception", props);
+    event[FULL_MARK] = true.into();
+    event
 }
 
 /// Sends what is queued, waiting at most a couple of seconds.
@@ -487,7 +581,8 @@ fn flush() {
 /// are separate answers.
 fn allowed(event: &Value, choice: Consent) -> bool {
     if event["event"] == "$exception" {
-        choice.crashes
+        // A full report also says what only a yes to usage allows.
+        choice.crashes && (choice.usage || event.get(FULL_MARK).is_none())
     } else if event["event"] == events::SURVEY_SENT {
         // Feedback the person sent on purpose is its own consent, but only
         // when `send_feedback` marked it so.
@@ -711,12 +806,28 @@ pub(crate) fn flags_id() -> String {
         return install_id();
     }
     static ID: OnceLock<String> = OnceLock::new();
-    ID.get_or_init(|| {
-        let mut bytes = [0u8; 16];
-        let _ = getrandom::fill(&mut bytes);
-        bytes.iter().map(|b| format!("{b:02x}")).collect()
-    })
-    .clone()
+    ID.get_or_init(random_id).clone()
+}
+
+/// This launch's id, on its usage events and full error reports, so a report
+/// can be read with what the user did before it.
+fn launch_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(random_id)
+}
+
+/// Who sends a basic error report: an id of its own for this launch, apart
+/// from `launch_id` and `flags_id`, so turning usage on later cannot tie the
+/// report to anything.
+fn basic_report_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(random_id)
+}
+
+fn random_id() -> String {
+    let mut bytes = [0u8; 16];
+    let _ = getrandom::fill(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub(crate) fn home() -> String {
@@ -778,7 +889,7 @@ thread_local! {
     static SENDING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The request body: the events without the marker, which is ours alone.
+/// The request body: the events without the markers, which are ours alone.
 fn payload(batch: &[&Value]) -> Value {
     let batch: Vec<Value> = batch
         .iter()
@@ -786,6 +897,7 @@ fn payload(batch: &[&Value]) -> Value {
             let mut e = (*e).clone();
             if let Some(o) = e.as_object_mut() {
                 o.remove(FEEDBACK_MARK);
+                o.remove(FULL_MARK);
             }
             e
         })
@@ -824,7 +936,7 @@ fn quick_agent() -> &'static ureq::Agent {
 /// when it was sent.
 pub fn send_panic(props: Map<String, Value>) -> Option<String> {
     if CRASHES.load(Ordering::Relaxed) && !SENDING.with(Cell::get) {
-        let event = event_json("$exception", props);
+        let event = exception_event(props, Detail::now());
         let id = event["uuid"].as_str().map(str::to_string);
         send(&[event], quick_agent());
         return id;
@@ -1175,6 +1287,74 @@ mod tests {
         assert!(allowed(&crash, only_crashes));
         assert!(!allowed(&usage, only_crashes));
         assert!(!allowed(&crash, Consent::NONE));
+    }
+
+    fn report_props() -> Map<String, Value> {
+        let mut props = Map::new();
+        props.insert("$exception_list".into(), json!([{"type": "AgentError"}]));
+        props
+    }
+
+    #[test]
+    fn a_basic_report_says_only_what_failed_under_a_launch_only_id() {
+        note_event("basic-report-probe");
+        let e = exception_event(report_props(), Detail::Basic);
+        assert_eq!(e["event"], "$exception");
+        assert_eq!(e["distinct_id"], basic_report_id());
+        assert_ne!(e["distinct_id"].as_str(), Some(install_id().as_str()));
+        assert_ne!(basic_report_id(), launch_id());
+        assert_ne!(basic_report_id(), flags_id());
+        let props = e["properties"].as_object().unwrap();
+        for key in [
+            "launch_id",
+            "uptime_secs",
+            "$os_version",
+            "language",
+            "recent_events",
+        ] {
+            assert!(!props.contains_key(key), "{key} in a basic report");
+        }
+        assert!(e.get(FULL_MARK).is_none());
+        assert!(allowed(
+            &e,
+            Consent {
+                crashes: true,
+                usage: false
+            }
+        ));
+    }
+
+    #[test]
+    fn a_full_report_adds_context_and_needs_usage() {
+        note_event("full-report-probe");
+        let e = exception_event(report_props(), Detail::Full);
+        assert_eq!(e["distinct_id"], install_id());
+        let props = &e["properties"];
+        assert_eq!(props["launch_id"], launch_id());
+        let recent = props["recent_events"].as_array().unwrap();
+        assert!(!recent.is_empty() && recent.len() <= RECENT_EVENTS);
+        // Usage turned off before it went out: dropped, not sent smaller.
+        assert!(!allowed(
+            &e,
+            Consent {
+                crashes: true,
+                usage: false
+            }
+        ));
+        assert!(allowed(&e, Consent::ALL));
+        let body = payload(&[&e]).to_string();
+        assert!(!body.contains(FULL_MARK));
+    }
+
+    #[test]
+    fn recent_events_keep_only_the_newest() {
+        let mut recent = VecDeque::new();
+        for n in 0..RECENT_EVENTS + 3 {
+            push_recent(&mut recent, &format!("e{n}"));
+        }
+        assert_eq!(recent.len(), RECENT_EVENTS);
+        assert_eq!(recent.front().map(String::as_str), Some("e3"));
+        assert_eq!(recent.back(), Some(&format!("e{}", RECENT_EVENTS + 2)));
     }
 
     #[test]

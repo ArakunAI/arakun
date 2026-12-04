@@ -65,7 +65,12 @@ one for usage counts, and a button for feedback:
   error: the agent's name and version number, a fixed category such as "rate
   limited" or "not signed in", the step that failed (such as starting the agent or
   a turn), the agent's error code or exit code, and whether the session's folder
-  still exists. Never the error's text.
+  still exists. Never the error's text. With usage counts off, a crash report goes
+  under an id that lasts for one launch, not the install's random id, so reports
+  can't be linked to each other or to your install. With usage counts on, it also
+  carries the install's id, an id for this launch that its usage counts share, how
+  long Arakun had been open, the OS version, Arakun's language and the names of the
+  last ten usage events before it (such as "session started"), never their details.
 - **Usage counts:** app launched, app quit (with the minutes it was open), setup
   finished (whether you added a project or skipped, and the step you were on),
   session started (with the agent), agent turn finished (with the agent, how it
@@ -93,7 +98,7 @@ usage counts on, and dropped if you don't. Arakun never
 sends prompts, replies or file contents. A panic's message is the one text that is
 sent: before it leaves your machine, Arakun replaces your home folder with `~` and
 removes paths, links, emails and anything shaped like a key or token. Its other words
-are sent as they are, so a crash message can still name something it was working on. Events carry a random id kept in
+are sent as they are, so a crash message can still name something it was working on. Usage counts, and crash reports sent while they are on, carry a random id kept in
 `telemetry-id` in Arakun's data folder (`~/.local/share/arakun` on Linux and macOS,
 `%LOCALAPPDATA%\arakun` on Windows); it is not tied to any account, PostHog makes no
 person profile from it and no location from your IP, and deleting the file starts a

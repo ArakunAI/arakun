@@ -9124,7 +9124,7 @@
   "@telemetry-point-crashes": {
     "description": "Crash reports dialog and the setup's Connect step: what is sent when Arakun crashes."
   },
-  "telemetry-point-counts": "Counts such as sessions started, with the agent's name.",
+  "telemetry-point-counts": "Counts such as sessions started, with the agent's name. Crash reports then also say what happened just before.",
   "@telemetry-point-counts": {
     "description": "Crash reports dialog and the setup's Connect step: the usage counts that are sent."
   },
