@@ -25667,5 +25667,37 @@
   "action-hide-others": "Oculta las demás apps.",
   "@action-hide-others": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "composer-placeholder-agent": "Mensaje a {agent}",
+  "@composer-placeholder-agent": {
+    "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "composer-placeholder-working": "Poner en cola un seguimiento",
+  "@composer-placeholder-working": {
+    "description": "Composer: the placeholder of an empty composer while the agent works. A message sent then waits until the agent's turn ends."
+  },
+  "composer-hint-commands": "Comandos",
+  "@composer-hint-commands": {
+    "description": "Composer › bar, while the composer is empty: shown after a / key, which lists commands and skills."
+  },
+  "composer-hint-files": "Archivos",
+  "@composer-hint-files": {
+    "description": "Composer › bar, while the composer is empty: shown after an @ key, which lists the environment's files."
+  },
+  "sidebar-piece-work-chats": "Trabajo y chats",
+  "@sidebar-piece-work-chats": {
+    "description": "Sidebar builder: the name of the piece with two tabs, Work and Chats, that switch the sidebar's list between the projects and the sessions of the built-in Chats space."
+  },
+  "sidebar-tab-work": "Trabajo",
+  "@sidebar-tab-work": {
+    "description": "Sidebar: the tab that lists the projects and their sessions. Its neighbour is the Chats tab."
+  },
+  "sidebar-tab-chats": "Chats",
+  "@sidebar-tab-chats": {
+    "description": "Sidebar: the tab that lists the sessions of the built-in Chats space, a place for sessions that need no project. Also the heading above that list."
+  },
+  "sidebar-new-chat": "Nueva conversación",
+  "@sidebar-new-chat": {
+    "description": "Sidebar: the tooltip and name of the + beside the Chats heading, which starts a session in the built-in Chats space."
   }
 }
