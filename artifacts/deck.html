@@ -3,13 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Q3 review</title>
-<meta name="description" content="Seven slides on the third quarter: growth, speed, what shipped and what comes next.">
+<meta name="description" content="Eight slides on the third quarter: growth, speed, what shipped and what comes next.">
 <script src="/_kit/kit.js"></script>
-<!-- A deck is Markdown: a line that is exactly three dashes starts the next slide. -->
+<!-- A deck is Markdown: a line that is exactly three dashes starts the next slide,
+     ||| the next column, and a line that starts with Note: the speaker notes. -->
 <script type="text/markdown" id="deck">
 # Q3 review
 
 Growth, speed, and what comes next. October 2026.
+
+Note: Twenty minutes, questions at the end. Press n for these notes and o for every slide.
 
 ---
 
@@ -18,6 +21,8 @@ Growth, speed, and what comes next. October 2026.
 - Weekly active teams grew **49%**, most of it in the cloud
 - Cold start fell from 2.4 seconds to **0.9**
 - Artifacts shipped, and one team in three already uses them
+
+Note: The cloud number is the one to stop on: it doubled in a quarter with no launch behind it.
 
 ---
 
@@ -36,6 +41,12 @@ Growth, speed, and what comes next. October 2026.
 
 ---
 
+## Speed
+
+Where cold start went, and how to have it back
+
+---
+
 ## Where cold start went
 
 | Phase | Before | After |
@@ -51,13 +62,19 @@ Growth, speed, and what comes next. October 2026.
 
 ## One setting brings the old start back
 
-The browser now starts when the first page opens. Teams that open a page in every session can turn that off:
+The browser now starts when the first page opens.
+
+Teams that open a page in every session can turn that off.
+
+|||
 
 ```toml
 [browser]
-# Start the browser with the app, as before 0.42.
+# Start with the app, as before 0.42.
 preload = true
 ```
+
+Note: Most teams should leave it. Preload costs 1.2 seconds on every start.
 
 ---
 

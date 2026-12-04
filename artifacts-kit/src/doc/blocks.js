@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The two things a document adds to Markdown: a fenced `chart` block, and
-// slides split on `---`. Pure.
+// What a document adds to Markdown: a fenced `chart` block, and slides split
+// on `---`, with columns on `|||` and speaker notes after `Note:`. Pure.
 
-import { toLines } from "./markdown.js";
+import { parse, toLines } from "./markdown.js";
 
 const KEYS = ["title", "subtitle", "type", "unit"];
 const FLAGS = ["stacked", "horizontal", "donut"];
@@ -52,28 +52,91 @@ export function parseChartBlock(text) {
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /**
+ * The lines of some Markdown, each with whether it is inside a fenced block
+ * (a fence's own lines count as inside).
+ * @param {string} markdown
+ * @returns {{ line: string, fenced: boolean }[]}
+ */
+function fenced(markdown) {
+  let fence = null;
+  return toLines(markdown).map((line) => {
+    const open = Boolean(fence);
+    const m = FENCE.exec(line);
+    if (m) {
+      if (!fence) fence = m[1];
+      else if (m[1][0] === fence[0] && m[1].length >= fence.length && line.trim() === m[1]) fence = null;
+    }
+    return { line, fenced: open || Boolean(fence) };
+  });
+}
+
+/** Cuts Markdown into parts at the lines `cut` matches outside a fence. */
+function cutAt(markdown, cut) {
+  const parts = [[]];
+  for (const { line, fenced: inside } of fenced(markdown)) {
+    if (!inside && cut(line)) parts.push([]);
+    else parts.at(-1).push(line);
+  }
+  return parts.map((lines) => lines.join("\n").trim());
+}
+
+/**
  * Splits a deck into slides on lines that are exactly `---`. A `---` inside
  * a fenced block is that block's text. Empty slides are dropped.
  * @param {string} markdown
  * @returns {string[]}
  */
 export function splitSlides(markdown) {
-  const slides = [];
-  let current = [];
-  let fence = null;
-  for (const line of toLines(markdown)) {
-    const m = FENCE.exec(line);
-    if (m) {
-      if (!fence) fence = m[1];
-      else if (m[1][0] === fence[0] && m[1].length >= fence.length && line.trim() === m[1]) fence = null;
-    }
-    if (!fence && line === "---") {
-      slides.push(current);
-      current = [];
-    } else current.push(line);
-  }
-  slides.push(current);
-  return slides.map((lines) => lines.join("\n").trim()).filter(Boolean);
+  return cutAt(markdown, (line) => line === "---").filter(Boolean);
+}
+
+const NOTE = /^note:[ \t]?/i;
+
+/**
+ * A slide's speaker notes: everything from the first line that starts with
+ * `Note:` outside a fence.
+ * @param {string} markdown one slide
+ * @returns {{ body: string, notes: string }}
+ */
+export function splitNotes(markdown) {
+  const lines = fenced(markdown).map(({ line, fenced: inside }) => ({ line, note: !inside && NOTE.test(line) }));
+  const at = lines.findIndex((l) => l.note);
+  const text = (from, to) => lines.slice(from, to).map((l) => l.line);
+  if (at < 0) return { body: text(0).join("\n").trim(), notes: "" };
+  const notes = [lines[at].line.replace(NOTE, ""), ...text(at + 1)].join("\n").trim();
+  return { body: text(0, at).join("\n").trim(), notes };
+}
+
+const HEADING = /^ {0,3}#{1,6}(\s|$)/;
+
+/**
+ * A slide cut into columns at lines that are exactly `|||`. A heading on the
+ * slide's first line is `head`, above every column. Without a `|||` the
+ * slide is one column and has no head. Empty columns are dropped.
+ * @param {string} markdown one slide, without its notes
+ * @returns {{ head: string, columns: string[] }}
+ */
+export function splitColumns(markdown) {
+  const columns = cutAt(markdown, (line) => line.trim() === "|||").filter(Boolean);
+  if (columns.length < 2) return { head: "", columns };
+  const [first, ...rest] = toLines(columns[0]);
+  if (!HEADING.test(first)) return { head: "", columns };
+  const own = rest.join("\n").trim();
+  return { head: first.trim(), columns: own ? [own, ...columns.slice(1)] : columns.slice(1) };
+}
+
+/**
+ * Whether a slide is a section divider: a `##` heading alone, or with one
+ * line of text under it.
+ * @param {string} markdown one slide, without its notes
+ */
+export function isSection(markdown) {
+  const kids = parse(markdown).children;
+  const [heading, line] = kids;
+  if (heading?.type !== "heading" || heading.level !== 2) return false;
+  if (kids.length === 1) return true;
+  const filled = toLines(String(markdown).trim()).filter((l) => l.trim()).length;
+  return kids.length === 2 && line.type === "paragraph" && filled === 2;
 }
 
 /**
