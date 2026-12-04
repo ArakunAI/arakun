@@ -80,10 +80,11 @@ pub fn list_files(place: &Path) -> Value {
     json!({ "type": "files", "place": place, "files": files })
 }
 
-/// The skills Claude Code offers in `place` (its own, this computer's and
-/// the plugins'), as `/` completes them before a session there runs.
-pub fn list_skills(place: &Path) -> Value {
-    let skills = crate::agent::claude_ext::skill_choices(place);
+/// The skills Claude Code offers in `place` (its own, and the personal
+/// ones and plugins in the agents' `home`), as `/` completes them before a
+/// session there runs.
+pub fn list_skills(home: &Path, place: &Path) -> Value {
+    let skills = crate::agent::claude_ext::skill_choices_in(home, place);
     json!({ "type": "skills", "place": place, "commands": crate::phone::wire::command_list(&skills) })
 }
 
@@ -171,23 +172,27 @@ mod tests {
     }
 
     #[test]
-    fn the_skills_of_a_place_come_first_and_read_back_as_commands() {
+    fn the_skills_of_a_place_come_before_the_agents_own() {
         let place = folder();
-        let skill = place.join(".claude/skills/zz-ship-here");
-        std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(
-            skill.join("SKILL.md"),
-            "---\nname: zz-ship-here\ndescription: Ship it\n---\n",
-        )
-        .unwrap();
-        let msg = list_skills(&place);
+        let home = folder();
+        let skill = |root: &Path, name: &str| {
+            let dir = root.join(".claude/skills").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            let text = format!("---\nname: {name}\ndescription: About {name}\n---\n");
+            std::fs::write(dir.join("SKILL.md"), text).unwrap();
+        };
+        // The agents' home, as a cloud machine's: not the server user's.
+        skill(&home, "mine");
+        skill(&place, "ship");
+        let msg = list_skills(&home, &place);
         assert_eq!(msg["type"], "skills");
         assert_eq!(msg["place"], place.to_string_lossy().as_ref());
-        // Ahead of the skills this computer and its plugins add.
         let commands = crate::phone::wire::read_commands(&msg["commands"]);
-        assert_eq!(commands[0].name, "zz-ship-here");
-        assert_eq!(commands[0].description.as_deref(), Some("Ship it"));
+        let names: Vec<_> = commands.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["ship", "mine"]);
+        assert_eq!(commands[0].description.as_deref(), Some("About ship"));
         let _ = std::fs::remove_dir_all(place);
+        let _ = std::fs::remove_dir_all(home);
     }
 
     #[test]
