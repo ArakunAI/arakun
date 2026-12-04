@@ -5805,13 +5805,10 @@ fn error_about(about: &str, message: &str) -> String {
 }
 
 /// A worktree of the repository `from` is a checkout of, on a new `branch`,
-/// where the app makes its own: `~/arakun-workspaces/<project>/<branch>`.
+/// where the app makes its own: `~/arakun-workspaces/<project>/<branch>`, or
+/// under the folder `ARAKUN_WORKSPACES` names.
 fn add_worktree(from: &Path, branch: &str) -> Result<PathBuf, String> {
-    worktree_in(
-        &crate::platform::home().join("arakun-workspaces"),
-        from,
-        branch,
-    )
+    worktree_in(&crate::model::workspaces_root(), from, branch)
 }
 
 /// `add_worktree`, under `base`.
