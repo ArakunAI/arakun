@@ -524,6 +524,10 @@ pub struct Shell {
     issues: panel_issue::Issues,
     pr_reads: panel_pr::PrReads,
     home_work: home_work::HomeWork,
+    /// The Linear view Settings shows while it is open.
+    settings_linear: Option<gpui::WeakEntity<crate::linear_view::LinearView>>,
+    /// Its events, which go where the Linear tab's do.
+    settings_linear_events: Option<Subscription>,
     /// The session on screen when its branch's pull request was last looked
     /// at, and whether it had one: a read that finds one counts as connecting
     /// it, a switch to a session that already has one does not.
@@ -1106,6 +1110,8 @@ impl Shell {
             issues: Default::default(),
             pr_reads: Default::default(),
             home_work: Default::default(),
+            settings_linear: None,
+            settings_linear_events: None,
             branch_pr_seen: None,
             arcade: layout.arcade,
             pins,
@@ -3174,7 +3180,7 @@ impl Shell {
         }
     }
 
-    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Replacing a dialog that is still saving would lose its result.
         if self.modal_busy(cx) {
             return;
@@ -3246,7 +3252,19 @@ impl Shell {
             )
         });
         let rail_w = self.rail.width;
-        dialog.update(cx, |d, _| d.rail_w = rail_w);
+        let linear = cx.new(|cx| crate::linear_view::LinearView::for_settings(window, cx));
+        let linear_events = cx.subscribe_in(&linear, window, |this, _, ev, window, cx| {
+            this.on_linear_event(ev, window, cx)
+        });
+        self.settings_linear = Some(linear.downgrade());
+        self.settings_linear_events = Some(linear_events);
+        let github = self.github.clone();
+        dialog.update(cx, |d, _| {
+            d.rail_w = rail_w;
+            d.linear = Some(linear.clone());
+            d.github = Some(github);
+        });
+        self.push_linear_host(cx);
         let sub = cx.subscribe_in(
             &dialog,
             window,

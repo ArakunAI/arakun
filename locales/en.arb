@@ -16316,6 +16316,42 @@
   "@needs-you-more-reviews-tip": {
     "description": "Sidebar › Needs you: tooltip of the row that counts the other review requests."
   },
+  "settings-section-github-description": "Which organizations and repositories Needs you and the review queue show, and marking their notices read.",
+  "@settings-section-github-description": {
+    "description": "Settings › GitHub: the section's description in the list."
+  },
+  "settings-section-github-keywords": "filter focus organizations repositories notices mark all read review requests",
+  "@settings-section-github-keywords": {
+    "description": "Settings › GitHub: words a search finds the section by, in lower case."
+  },
+  "settings-section-linear-description": "Your Linear sign-ins, and whether Linear may start sessions on this computer.",
+  "@settings-section-linear-description": {
+    "description": "Settings › Linear: the section's description in the list."
+  },
+  "settings-section-linear-keywords": "sign in api key workspace start from linear delegation",
+  "@settings-section-linear-keywords": {
+    "description": "Settings › Linear: words a search finds the section by, in lower case."
+  },
+  "settings-github-focus-title": "Shown",
+  "@settings-github-focus-title": {
+    "description": "Settings › GitHub: title above the switches for each organization and repository."
+  },
+  "settings-github-focus-all": "Everything",
+  "@settings-github-focus-all": {
+    "description": "Settings › GitHub: the switch that shows every organization and repository."
+  },
+  "settings-github-focus-empty": "Nothing read from GitHub yet. Sign in to gh to see your review requests.",
+  "@settings-github-focus-empty": {
+    "description": "Settings › GitHub: shown when no organization or repository is known yet."
+  },
+  "settings-github-mark-all": "Mark all read",
+  "@settings-github-mark-all": {
+    "description": "Settings › GitHub: marks every unread notification that is shown as read."
+  },
+  "settings-github-mark-all-confirm": "Mark {count} read?",
+  "@settings-github-mark-all-confirm": {
+    "description": "Settings › GitHub: asks to confirm marking the notifications read. {count} is how many."
+  },
   "session-pr-none": "No pull request yet.",
   "@session-pr-none": {
     "description": "Workspace panel › Session tab › Pull request: shown when the session has no pull request."

@@ -208,6 +208,11 @@ pub fn start_on_account() {
     start_on(Section::Account);
 }
 
+/// Makes the next dialog open on Linear, where the sign-ins are.
+pub fn start_on_linear() {
+    start_on(Section::Linear);
+}
+
 fn start_on(section: Section) {
     let ix = Section::ALL.iter().position(|s| *s == section).unwrap_or(0);
     LAST_SECTION.store(ix as u8, Ordering::Relaxed);
@@ -316,6 +321,12 @@ pub struct SettingsDialog {
     secret_note: Option<(SharedString, bool)>,
     /// The sidebar's width, which the Tabs and sessions part sets too.
     pub rail_w: f32,
+    /// The Linear sign-ins and Start from Linear, for Settings › Linear.
+    pub linear: Option<Entity<crate::linear_view::LinearView>>,
+    /// What GitHub reads, for Settings › GitHub's filter and Mark all read.
+    pub github: Option<Entity<crate::github::GitHub>>,
+    /// Mark all read was clicked once and asks to be sure.
+    confirm_mark_all: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -553,6 +564,9 @@ impl SettingsDialog {
             secret_note: None,
             look,
             rail_w: crate::state::RAIL_W,
+            linear: None,
+            github: None,
+            confirm_mark_all: false,
             confirm_nightly: false,
             pane_scroll: gpui::ScrollHandle::new(),
             _subs: vec![
@@ -2145,6 +2159,15 @@ impl SettingsDialog {
                 )])
             }
             Section::Account => self.render_account(&q, cx),
+            Section::GitHub => self.render_github(cx),
+            Section::Linear => match &self.linear {
+                // The view scrolls on its own; the pane gives it room.
+                Some(view) => div()
+                    .h(px(640.))
+                    .child(gpui::AnyView::from(view.clone()))
+                    .into_any_element(),
+                None => div().into_any_element(),
+            },
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => {
                 let signed_in = self.coderspace.is_some();
@@ -2485,6 +2508,101 @@ impl SettingsDialog {
 
     /// What Colors and Shape are set to, and the way to the Customize panel
     /// where they are changed: there the app stays in view, not under a dialog.
+    /// Settings › GitHub: which organizations and repositories show, and
+    /// Mark all read.
+    fn render_github(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(github) = self.github.clone() else {
+            return div().into_any_element();
+        };
+        let (owners, repos, focus, unread) = {
+            let g = github.read(cx);
+            let (owners, repos) = g.scopes();
+            (owners, repos, g.focus().to_vec(), g.unread_in_focus())
+        };
+        let shown =
+            |name: &str| focus.is_empty() || focus.iter().any(|f| f.eq_ignore_ascii_case(name));
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let gh = github.clone();
+        rows.push(
+            toggle_row(
+                "gh-focus-all",
+                t!("settings-github-focus-all"),
+                "",
+                focus.is_empty(),
+            )
+            // action: none, a setting of this dialog.
+            .on_click(cx.listener(move |_, _, _, cx| {
+                gh.update(cx, |g, cx| g.toggle_focus(None, cx));
+                cx.notify();
+            }))
+            .into_any_element(),
+        );
+        for (i, (name, n)) in owners.iter().chain(repos.iter()).enumerate() {
+            let (gh, entry) = (github.clone(), name.clone());
+            rows.push(
+                toggle_row(
+                    ("gh-focus", i),
+                    name.clone(),
+                    n.to_string(),
+                    shown(name) && !focus.is_empty(),
+                )
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    gh.update(cx, |g, cx| g.toggle_focus(Some(&entry), cx));
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        if owners.is_empty() && repos.is_empty() {
+            rows.push(
+                row(
+                    t!("settings-github-focus-empty"),
+                    "",
+                    div().into_any_element(),
+                )
+                .into_any_element(),
+            );
+        }
+        let n = unread.len();
+        let confirm = self.confirm_mark_all;
+        let mark = ui::button(
+            "gh-mark-all",
+            if confirm {
+                t!("settings-github-mark-all-confirm", count = n)
+            } else {
+                t!("settings-github-mark-all")
+            },
+            if confirm {
+                ui::ButtonKind::Danger
+            } else {
+                ui::ButtonKind::Outline
+            },
+            n > 0,
+        )
+        // action: none, a setting of this dialog.
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if !this.confirm_mark_all {
+                this.confirm_mark_all = true;
+            } else {
+                this.confirm_mark_all = false;
+                let ids = unread.clone();
+                github.update(cx, |g, cx| g.mark_all_read(ids, cx));
+            }
+            cx.notify();
+        }));
+        stack(vec![
+            titled(&t!("settings-github-focus-title"), rows),
+            titled(
+                "",
+                vec![
+                    row(t!("settings-github-mark-all"), "", mark.into_any_element())
+                        .into_any_element(),
+                ],
+            ),
+        ])
+    }
+
     fn render_appearance(&self, q: &str, cx: &mut Context<Self>) -> AnyElement {
         let value = |text: String| {
             div()

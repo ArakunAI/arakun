@@ -280,9 +280,22 @@ impl Shell {
         }
     }
 
+    /// Runs `f` on the Linear tab's view and on Settings' while it is open:
+    /// both show the sign-ins and Start from Linear.
+    pub(super) fn each_linear_view(
+        &self,
+        cx: &mut Context<Self>,
+        f: impl Fn(&mut crate::linear_view::LinearView, &mut Context<crate::linear_view::LinearView>),
+    ) {
+        self.views.linear.update(cx, |v, cx| f(v, cx));
+        if let Some(view) = self.settings_linear.as_ref().and_then(|w| w.upgrade()) {
+            view.update(cx, |v, cx| f(v, cx));
+        }
+    }
+
     pub(super) fn push_linear_host(&self, cx: &mut Context<Self>) {
         let host = self.linear_host(cx);
-        self.views.linear.update(cx, |v, cx| v.set_host(host, cx));
+        self.each_linear_view(cx, |v, cx| v.set_host(host.clone(), cx));
     }
 
     /// Teams changed: the page hears of it, and an account that may now use
@@ -295,9 +308,7 @@ impl Shell {
         let seen = teams.account().map(|a| a.session);
         if seen != self.linear_sync.seen {
             self.linear_sync.seen = seen;
-            self.views
-                .linear
-                .update(cx, |v, cx| v.set_installed(&[], cx));
+            self.each_linear_view(cx, |v, cx| v.set_installed(&[], cx));
         }
         let teams = self.teams.read(cx);
         let owner = teams.account().map(|a| (a.base, a.github_id));
@@ -404,9 +415,8 @@ impl Shell {
             return;
         }
         if ran.learned {
-            self.views
-                .linear
-                .update(cx, |v, cx| v.set_installed(&ran.installed, cx));
+            let installed = ran.installed.clone();
+            self.each_linear_view(cx, |v, cx| v.set_installed(&installed, cx));
         }
         if ran.stopped {
             self.linear_sync.owed = true;
@@ -423,7 +433,7 @@ impl Shell {
             Some(e) => {
                 self.linear_sync.owed = true;
                 let sync = outcome(&e);
-                self.views.linear.update(cx, |v, cx| v.set_sync(sync, cx));
+                self.each_linear_view(cx, |v, cx| v.set_sync(sync, cx));
                 if e == cloud::Error::SignedOut {
                     self.account_call_failed(e, cx);
                 }
