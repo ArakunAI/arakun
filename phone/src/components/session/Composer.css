@@ -9,6 +9,8 @@
   padding: 4px 6px; font: var(--text-field)/1.35 var(--font-sans); outline: none;
 }
 .composer textarea::placeholder { color: var(--color-text-faint); }
+/* The box has no outline of its own: the card shows where the keyboard is. */
+.composer:has(textarea:focus-visible) { box-shadow: inset 0 0 0 2px var(--color-link); }
 .composer .cbar { display: flex; align-items: center; gap: 8px; }
 .composer .cbar .grow { flex: 1; }
 .composer .iconbtn { width: 36px; height: 36px; background: none; box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-text-muted); }
