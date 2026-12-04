@@ -734,6 +734,67 @@ pub fn create(
         })
 }
 
+/// A member of a team made before the log, as the owner who moves it onto
+/// the log reviewed them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reviewed {
+    pub github_id: u64,
+    pub role: Role,
+    pub first_device: FirstDevice,
+}
+
+/// The entries that move a team made before the log onto it, by `device` of
+/// owner `by`: their `create`, then an `add` for each other member, then a
+/// `role` for each one who is not a `member`, since an `add` makes a member.
+/// Signing fails if `by` is not an owner in `roster`.
+pub fn start(
+    team_id: &str,
+    device: &Device,
+    by: u64,
+    roster: &[Reviewed],
+) -> Result<Vec<Entry>, ApiError> {
+    let refused = |e: LogError| {
+        ApiError::Local(t!("teams-log-start-refused", error = e.to_string()).to_string())
+    };
+    let me = roster
+        .iter()
+        .find(|m| m.github_id == by)
+        .filter(|m| m.role == Role::Owner)
+        .ok_or_else(|| ApiError::Local(t!("teams-log-start-not-owner").to_string()))?;
+    let others = || roster.iter().filter(|m| m.github_id != by);
+    let changes = std::iter::once(Change::Create {
+        first_device: me.first_device.clone(),
+    })
+    .chain(others().map(|m| Change::Add {
+        subject: m.github_id,
+        first_device: m.first_device.clone(),
+    }))
+    .chain(
+        others()
+            .filter(|m| m.role != Role::Member)
+            .map(|m| Change::Role {
+                subject: m.github_id,
+                role: m.role,
+            }),
+    );
+    let mut state = State::new(team_id);
+    let at = now();
+    let mut entries = Vec::new();
+    for change in changes {
+        let entry = state
+            .sign(device, by, at, change.clone())
+            .map_err(refused)?;
+        // Signed here a moment ago: what is left to check is the change.
+        state.change(by, change);
+        state.head = Some(Head {
+            seq: entry.seq,
+            hash: entry.hash(),
+        });
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
 /// The signer's clock, which an entry carries for display only.
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -1632,5 +1693,72 @@ mod tests {
         devices.insert(o.id, o.rows.clone());
         let state = replay(TEAM, &[e], &devices, None).unwrap();
         assert_eq!(state.role(o.id), Some(Role::Owner));
+    }
+
+    fn reviewed(p: &Person, role: Role) -> Reviewed {
+        Reviewed {
+            github_id: p.id,
+            role,
+            first_device: FirstDevice::of(&p.rows[0]),
+        }
+    }
+
+    #[test]
+    fn moves_a_team_from_before_the_log_onto_it_as_it_is() {
+        let (o, o2, a, m) = (person(1), person(2), person(3), person(4));
+        let roster = [
+            reviewed(&m, Role::Member),
+            reviewed(&o, Role::Owner),
+            reviewed(&a, Role::Admin),
+            reviewed(&o2, Role::Owner),
+        ];
+        let entries = start(TEAM, &o.first, o.id, &roster).unwrap();
+        let kinds: Vec<(Kind, u64)> = entries.iter().map(|e| (e.kind, e.subject)).collect();
+        assert_eq!(
+            kinds,
+            [
+                (Kind::Create, o.id),
+                (Kind::Add, m.id),
+                (Kind::Add, a.id),
+                (Kind::Add, o2.id),
+                (Kind::Role, a.id),
+                (Kind::Role, o2.id),
+            ]
+        );
+        // The Worker's cap: a create, an add per other member, a role per member.
+        assert!(entries.len() <= 2 * roster.len());
+        let devices: HashMap<u64, Vec<DeviceRow>> = [&o, &o2, &a, &m]
+            .iter()
+            .map(|p| (p.id, p.rows.clone()))
+            .collect();
+        let state = replay(TEAM, &entries, &devices, None).unwrap();
+        for r in &roster {
+            let got = state.member(r.github_id).unwrap();
+            assert_eq!((got.role, &got.first_device), (r.role, &r.first_device));
+        }
+        assert_eq!(state.members().len(), roster.len());
+        assert_eq!(state.head().unwrap().seq, 5);
+    }
+
+    #[test]
+    fn a_team_of_one_moves_with_its_create_alone() {
+        let o = person(1);
+        let entries = start(TEAM, &o.first, o.id, &[reviewed(&o, Role::Owner)]).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].kind, Kind::Create);
+    }
+
+    #[test]
+    fn only_an_owner_on_the_roster_moves_a_team() {
+        let (o, a) = (person(1), person(2));
+        let roster = [reviewed(&o, Role::Owner), reviewed(&a, Role::Admin)];
+        assert!(matches!(
+            start(TEAM, &a.first, a.id, &roster),
+            Err(ApiError::Local(_))
+        ));
+        assert!(matches!(
+            start(TEAM, &o.first, o.id, &roster[1..]),
+            Err(ApiError::Local(_))
+        ));
     }
 }

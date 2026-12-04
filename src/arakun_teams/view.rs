@@ -62,6 +62,9 @@ enum Pane {
     Devices,
     /// The team's decision log.
     Decisions(String),
+    /// An owner reviews the members of a team made before the membership
+    /// log, and signs them onto it.
+    SignLog(String),
 }
 
 impl Pane {
@@ -677,9 +680,11 @@ impl TeamsView {
                 .team
                 .get(t)
                 .is_some_and(|s| s.channels.iter().any(|ch| ch.id == *c)),
-            Pane::Team(t) | Pane::Invite(t) | Pane::Pending(t) | Pane::Decisions(t) => {
-                !hub.teams.iter().any(|r| r.team_id == *t)
-            }
+            Pane::Team(t)
+            | Pane::Invite(t)
+            | Pane::Pending(t)
+            | Pane::Decisions(t)
+            | Pane::SignLog(t) => !hub.teams.iter().any(|r| r.team_id == *t),
             // Turned down, or let in (handled below).
             Pane::Asked(t) => !hub.asked().iter().any(|(a, _)| a == t),
             _ => false,
@@ -861,7 +866,7 @@ impl TeamsView {
             Pane::Decisions(_) => Some(self.decision_query.clone()),
             _ => None,
         };
-        if let Pane::Team(t) | Pane::Pending(t) = &pane {
+        if let Pane::Team(t) | Pane::Pending(t) | Pane::SignLog(t) = &pane {
             let t = t.clone();
             self.hub.update(cx, |h, cx| h.load_team(&t, cx));
         }
@@ -899,7 +904,8 @@ impl TeamsView {
             | Pane::Team(t)
             | Pane::Invite(t)
             | Pane::Pending(t)
-            | Pane::Decisions(t) => Some(t),
+            | Pane::Decisions(t)
+            | Pane::SignLog(t) => Some(t),
             _ => None,
         }
     }
@@ -1469,6 +1475,7 @@ impl TeamsView {
                             .child(name),
                     )
                     .tooltip(ui::tip_text(t!("teams-menu-open")))
+                    // action: none, opens this view's team menu.
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.team_menu = !this.team_menu;
                         cx.notify();
@@ -1500,6 +1507,7 @@ impl TeamsView {
                             .map(ui::focusable)
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text()))
+                            // action: none, opens a side panel in this view.
                             .on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.toggle_side(Side::Encryption, cx)
@@ -1526,6 +1534,7 @@ impl TeamsView {
                         true,
                     )
                     .tooltip(ui::tip_text(t!("teams-invites-tip")))
+                    // action: none, shows a pane of this view.
                     .on_click(
                         cx.listener(|this, _, window, cx| this.show(Pane::Invites, window, cx)),
                     ),
@@ -1547,6 +1556,7 @@ impl TeamsView {
                         true,
                     )
                     .tooltip(ui::tip_text(t!("teams-waiting-tip")))
+                    // action: none, shows a pane of this view.
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show(Pane::Pending(tid.clone()), window, cx)
                     })),
@@ -1575,6 +1585,7 @@ impl TeamsView {
                                 format!("+{}", members.len() - 6),
                             ))
                         })
+                        // action: none, shows a pane of this view.
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.show(Pane::Team(tid2.clone()), window, cx)
                         })),
@@ -1590,6 +1601,7 @@ impl TeamsView {
                             ButtonKind::Ghost,
                             true,
                         )
+                        // action: none, shows a pane of this view.
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.show(Pane::Channel(t.clone(), c.clone()), window, cx)
@@ -2219,6 +2231,7 @@ impl TeamsView {
             })
             .collect();
         let changing_roles = hub.busy.contains(&format!("role:{team_id}"));
+        let unsigned = hub.unsigned(team_id);
         let role_open = self
             .confirm_role
             .as_ref()
@@ -2435,6 +2448,40 @@ impl TeamsView {
         let mut page = Self::page()
             .child(ui::page_title(name, Some(subtitle.into_any_element())))
             .child(Self::card().child(rows));
+        if unsigned {
+            let t6 = tid.clone();
+            page = page.child(
+                Self::card().child(
+                    Self::rows().child(
+                        Self::person_row(
+                            icon("shield-alert", 16.).text_color(theme::attention()),
+                            t!("teams-sign-log-unsigned"),
+                            if role == Role::Owner {
+                                t!("teams-sign-log-unsigned-owner")
+                            } else {
+                                t!("teams-sign-log-unsigned-member")
+                            },
+                            false,
+                        )
+                        .when(role == Role::Owner, |d| {
+                            d.child(
+                                ui::button(
+                                    "teams-to-sign-log",
+                                    t!("teams-sign-log-review"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.show(Pane::SignLog(t6.clone()), window, cx)
+                                    },
+                                )),
+                            )
+                        }),
+                    ),
+                ),
+            );
+        }
         if let Some(open) = &role_open {
             let handing_over = choices
                 .get(&open.github_id)
@@ -2824,6 +2871,146 @@ impl TeamsView {
             page = page.child(Self::footnote(t!("teams-pending-keyless")));
         }
         Self::scrolling("teams-pending-page", page)
+    }
+
+    /// A team made before the membership log: its members, roles and first
+    /// devices, which an owner checks and signs as the log's start.
+    fn render_sign_log(&self, team_id: &str, faces: &Faces, cx: &mut Context<Self>) -> AnyElement {
+        let hub = self.hub.read(cx);
+        let Some(t) = hub.team.get(team_id) else {
+            return ui::loading(t!("teams-reading-team")).into_any_element();
+        };
+        let tid = team_id.to_string();
+        let page = Self::page().child(ui::page_title(
+            t!("teams-sign-log-title"),
+            Some(t!("teams-sign-log-about").into_any_element()),
+        ));
+        if !hub.unsigned(team_id) {
+            let back = tid.clone();
+            return Self::scrolling(
+                "teams-sign-log-page",
+                page.child(Self::note("tick02", t!("teams-sign-log-done")))
+                    .child(
+                        div().child(
+                            ui::button(
+                                "teams-sign-log-back",
+                                t!("teams-sign-log-back"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.show(Pane::Team(back.clone()), window, cx)
+                                },
+                            )),
+                        ),
+                    ),
+            );
+        }
+        let owner = t.role == Role::Owner;
+        let scope = hub.roster(team_id);
+        let my_login = hub.me().map(|m| m.login.clone());
+        let roster = hub.unsigned_roster(team_id);
+        let signing = hub.busy.contains(&format!("log:{team_id}"));
+        let blocked = roster.iter().filter(|(_, d)| d.is_none()).count();
+        let mut rows = Self::rows();
+        for (i, (m, first)) in roster.iter().enumerate() {
+            // The device code covers only the `sig` key; Compare covers the
+            // `enc` key the log pins too. Your own device has no one to ask.
+            let mine = my_login
+                .as_deref()
+                .is_some_and(|me| me.eq_ignore_ascii_case(&m.login));
+            let compare = first
+                .as_ref()
+                .filter(|_| !mine)
+                .map(|d| d.device_id.clone());
+            rows = rows.child(
+                Self::person_row(
+                    faces.avatar(&m.login, AVATAR),
+                    shown_login(&m.login, my_login.as_deref()),
+                    m.role.word(),
+                    false,
+                )
+                .when_some(first.as_ref(), |d, first| {
+                    d.when(hub.verified(&first.device_id), |d| {
+                        d.child(ui::badge("Checked", Tone::Success))
+                    })
+                }),
+            );
+            rows = rows.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .pl(ui::sp(50.))
+                    .pr(ui::sp(10.))
+                    .pb(ui::sp(8.))
+                    .child(match first {
+                        Some(d) => device_line(d).when_some(compare, |d, id| {
+                            d.child(
+                                ui::button(
+                                    ("teams-sign-log-compare", i),
+                                    t!("teams-devices-compare"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.side = Some(Side::Compare(Some(id.clone())));
+                                        this.mismatch = None;
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                        }),
+                        None => ui::text(
+                            Type::Label,
+                            theme::attention().into(),
+                            t!("teams-sign-log-blocked"),
+                        ),
+                    }),
+            );
+        }
+        let mut page = page
+            .child(Self::card().child(rows))
+            .child(Self::footnote(t!("teams-sign-log-check")));
+        if owner {
+            let reviewed = roster.clone();
+            page = page.child(
+                div().child(
+                    ui::button(
+                        "teams-sign-log",
+                        if signing {
+                            t!("teams-sign-log-signing")
+                        } else {
+                            t!("teams-sign-log-sign")
+                        },
+                        ButtonKind::Primary,
+                        !signing && blocked == 0 && scope.is_some(),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(scope) = scope {
+                            this.hub
+                                .update(cx, |h, cx| h.sign_log(&tid, scope, &reviewed, cx))
+                        }
+                    })),
+                ),
+            );
+        } else {
+            page = page.child(Self::footnote(t!("teams-sign-log-owner-only")));
+        }
+        // Only a compare: the Encryption panel belongs to a channel.
+        let side = self
+            .side
+            .clone()
+            .filter(|s| matches!(s, Side::Compare(Some(_))))
+            .map(|s| self.render_side(team_id, s, faces, cx));
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(Self::scrolling("teams-sign-log-page", page))
+            .children(side)
+            .into_any_element()
     }
 
     fn render_devices(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -4884,6 +5071,7 @@ impl TeamsView {
                 Pane::Team(t) => (Some(t.clone()), None, self.render_team(&t, faces, cx)),
                 Pane::Invite(t) => (Some(t.clone()), None, self.render_invite(&t, faces, cx)),
                 Pane::Pending(t) => (Some(t.clone()), None, self.render_pending(&t, faces, cx)),
+                Pane::SignLog(t) => (Some(t.clone()), None, self.render_sign_log(&t, faces, cx)),
                 // Not a channel: no channel name, no Encryption panel to
                 // open, and the Chat button leads back.
                 Pane::Decisions(t) => (Some(t.clone()), None, self.render_decisions(&t, faces, cx)),
@@ -5711,6 +5899,7 @@ mod tests {
             Pane::Team("a".into()),
             Pane::Invite("a".into()),
             Pane::Pending("a".into()),
+            Pane::SignLog("a".into()),
             Pane::Invites,
             Pane::Asked("a".into()),
             Pane::Devices,

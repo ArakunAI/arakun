@@ -450,7 +450,13 @@ the log pinned, as before; revoking a device
 A team made before the log has none. An owner moves it onto the log by signing the
 roster as it is: a `create` for themselves, an `add` for each other member with
 the first device they review, and a `role` for each member who is not a `member`.
-Until then, its members are what the server says, as in v1.
+Until then, its members are what the server says, as in v1. Arakun tells every
+member of such a team that its membership is not signed, and offers its owners a
+page that lists each member, their role and their first device with its code.
+The owner checks the devices there, since this is where the log starts trusting
+them, and signs. A member whose first device does not check out can't be signed, so the
+owner removes them first. A `409` means the members changed meanwhile, and the
+owner reviews them again.
 
 ### On the server
 

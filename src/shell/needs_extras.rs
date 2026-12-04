@@ -151,6 +151,7 @@ impl Shell {
                     .text_color(theme::text_faint())
                     .child(place),
             )
+            // action: none, opens this row's own review request or run.
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_needs_extra(extra.clone(), window, cx)
             }))

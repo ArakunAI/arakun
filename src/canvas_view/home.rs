@@ -398,6 +398,7 @@ impl CanvasView {
                     14.,
                     t!("canvas-view-refresh"),
                 )
+                // action: none, reads this view's list of canvases again.
                 .on_click(cx.listener(|this, _, _, cx| this.load_home(cx))),
             )
             .child(
@@ -407,6 +408,7 @@ impl CanvasView {
                     14.,
                     t!("canvas-view-open-folder"),
                 )
+                // action: none, picks a folder for this view.
                 .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
             );
         let error = self
@@ -657,6 +659,7 @@ impl CanvasView {
                                     )
                                 })
                             })
+                            // action: none, opens the canvas in this view.
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_remote(id.clone(), cx);
                                 this.focus(window, cx);
@@ -851,6 +854,7 @@ impl CanvasView {
                                 t!("canvas-view-frames", count = p.frames)
                             ),
                         ))
+                        // action: none, shows this page's preview in this view.
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.index.page = i;
                             this.want_page_covers(cx);

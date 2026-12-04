@@ -1870,28 +1870,7 @@ impl Hub {
             cx,
             move |net| {
                 let call = net.call();
-                let rows = call.devices(me)?;
-                let mine = trusted_devices(me, &rows);
-                if mine.iter().any(|d| doubted.contains(&d.device_id)) {
-                    return Err(ApiError::Status(
-                        0,
-                        t!("teams-hub-device-doubted").to_string(),
-                    ));
-                }
-                if mine.len() != rows.len()
-                    || !mine.iter().any(|d| {
-                        d.device_id == net.local.device.id()
-                            && d.enc_pub == net.local.device.enc_pub()
-                    })
-                    || pinned
-                        .as_ref()
-                        .is_some_and(|p| root_of(&mine).as_ref() != Some(p))
-                {
-                    return Err(ApiError::Status(
-                        0,
-                        t!("teams-hub-directory-mismatch").to_string(),
-                    ));
-                }
+                let mine = own_devices(net, me, pinned.as_ref(), &doubted)?;
                 // Every new team keeps a membership log from its start
                 // (docs/adr/0002-new-teams-start-on-the-membership-log.md).
                 let first_device = first_device(&mine).ok_or_else(|| {
@@ -2755,6 +2734,143 @@ impl Hub {
                     Err(e) => {
                         hub.error =
                             Some(t!("teams-hub-handover-failed", error = e.to_string()).to_string())
+                    }
+                }
+                hub.refresh(cx);
+            },
+        );
+    }
+
+    /// Whether `team_id` was made before the membership log and has none
+    /// yet. `false` too while it is not read, or the Worker keeps no logs.
+    pub fn unsigned(&self, team_id: &str) -> bool {
+        self.team
+            .get(team_id)
+            .is_some_and(|t| t.detail.log_head == Some(None))
+    }
+
+    /// The members of a team made before the log, each with the first device
+    /// the log would pin for them: `None` when none of their devices checks
+    /// out, or this user marked it as not matching.
+    pub fn unsigned_roster(&self, team_id: &str) -> Vec<(MemberRow, Option<DeviceRow>)> {
+        let Some(t) = self.team.get(team_id) else {
+            return Vec::new();
+        };
+        t.detail
+            .members
+            .iter()
+            .map(|m| {
+                let trusted = t.devices.get(&m.github_id).map_or(&[][..], Vec::as_slice);
+                let first = trusted
+                    .iter()
+                    .find(|d| d.endorsed_by.is_none())
+                    .filter(|d| {
+                        !self.kept.mismatched(&d.device_id) && !t.untrusted.contains(&m.login)
+                    })
+                    .cloned();
+                (m.clone(), first)
+            })
+            .collect()
+    }
+
+    /// Moves a team made before the log onto it: signs its members, roles
+    /// and first devices as `reviewed`, what the owner saw on the review
+    /// page, and only while that is still what the team has.
+    pub(super) fn sign_log(
+        &mut self,
+        team_id: &str,
+        scope: Roster,
+        reviewed: &[(MemberRow, Option<DeviceRow>)],
+        cx: &mut Context<Self>,
+    ) {
+        let busy = format!("log:{team_id}");
+        let me = self.github_id();
+        let owner = self
+            .team
+            .get(team_id)
+            .is_some_and(|t| t.role == Role::Owner);
+        if !owner
+            || !self.unsigned(team_id)
+            || self.roster(team_id) != Some(scope)
+            || self.unsigned_roster(team_id) != reviewed
+            || self.busy.contains(&busy)
+        {
+            return;
+        }
+        let Some(roster) = reviewed
+            .iter()
+            .map(|(m, d)| {
+                d.as_ref().map(|d| log::Reviewed {
+                    github_id: m.github_id,
+                    role: m.role,
+                    first_device: FirstDevice::of(d),
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        let Some(mine_reviewed) = roster
+            .iter()
+            .find(|m| m.github_id == me)
+            .map(|m| m.first_device.clone())
+        else {
+            return;
+        };
+        let pinned = self.kept.roots.get(&me).cloned();
+        let doubted: HashSet<String> = self.kept.mismatched_ids().cloned().collect();
+        let doubts = self.doubts.clone();
+        let planned = doubts.load(Ordering::SeqCst);
+        self.busy.insert(busy.clone());
+        let team_id = team_id.to_string();
+        self.run(
+            cx,
+            {
+                let team_id = team_id.clone();
+                move |net| {
+                    // The create pins this user's first device: it must be
+                    // the one this device chains to, not one the server made.
+                    let mine = own_devices(net, me, pinned.as_ref(), &doubted)?;
+                    if first_device(&mine).as_ref() != Some(&mine_reviewed) {
+                        return Err(ApiError::Status(
+                            0,
+                            t!("teams-hub-directory-mismatch").to_string(),
+                        ));
+                    }
+                    let entries = log::start(&team_id, &net.local.device, me, &roster)?;
+                    // A device marked as not matching since the review must
+                    // not be pinned.
+                    if doubts.load(Ordering::SeqCst) != planned {
+                        return Err(ApiError::Status(
+                            0,
+                            t!("teams-hub-sign-log-doubted").to_string(),
+                        ));
+                    }
+                    net.call().start_log(&team_id, &entries)?;
+                    // The head of what was signed here, not the one the
+                    // server returns: a log read later that stops short of
+                    // it has dropped reviewed members.
+                    Ok(entries.last().map(|e| Head {
+                        seq: e.seq,
+                        hash: e.hash(),
+                    }))
+                }
+            },
+            move |hub, result, cx| {
+                hub.busy.remove(&busy);
+                match result {
+                    Ok(head) => {
+                        if head.is_some_and(|h| hub.kept.pin_log(&team_id, &h)) {
+                            hub.save(cx);
+                        }
+                    }
+                    // The members changed, or another owner signed first.
+                    Err(ApiError::Status(409, _)) => {
+                        hub.error = Some(t!("teams-hub-sign-log-conflict").to_string())
+                    }
+                    Err(e) => {
+                        hub.error =
+                            Some(t!("teams-hub-sign-log-failed", error = e.to_string()).to_string())
                     }
                 }
                 hub.refresh(cx);
@@ -4913,6 +5029,39 @@ fn root_of(rows: &[DeviceRow]) -> Option<(String, String)> {
     Some((root.device_id.clone(), root.enc_pub.clone()))
 }
 
+/// This user's devices, read fresh, before this device signs a log entry
+/// that pins their first device. Fails unless all of them check out, this
+/// device is among them with its own keys, none is marked as not matching,
+/// and the first is the one kept for this user: otherwise the server could
+/// have this device sign a first device of its own making.
+fn own_devices(
+    net: &Net,
+    me: u64,
+    pinned: Option<&(String, String)>,
+    doubted: &HashSet<String>,
+) -> Result<Vec<DeviceRow>, ApiError> {
+    let rows = net.call().devices(me)?;
+    let mine = trusted_devices(me, &rows);
+    if mine.iter().any(|d| doubted.contains(&d.device_id)) {
+        return Err(ApiError::Status(
+            0,
+            t!("teams-hub-device-doubted").to_string(),
+        ));
+    }
+    if mine.len() != rows.len()
+        || !mine.iter().any(|d| {
+            d.device_id == net.local.device.id() && d.enc_pub == net.local.device.enc_pub()
+        })
+        || pinned.is_some_and(|p| root_of(&mine).as_ref() != Some(p))
+    {
+        return Err(ApiError::Status(
+            0,
+            t!("teams-hub-directory-mismatch").to_string(),
+        ));
+    }
+    Ok(mine)
+}
+
 /// The first device among a user's trusted devices, as a log entry pins it.
 fn first_device(trusted: &[DeviceRow]) -> Option<FirstDevice> {
     trusted
@@ -5256,16 +5405,16 @@ fn read_team(
 ) -> Result<TeamRead, ApiError> {
     let call = net.call();
     let mut detail = call.team(team_id)?;
-    let mut log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+    let mut log = net.log(team_id, pinned, Some(detail.told_head()))?;
     // A change between the two reads: both again, so an honest server's rows
     // match the log and no one shows as untrusted for a moment. A server that
     // never agrees gets the log's word all the same.
     for _ in 1..TEAM_READS {
-        if log.state.head().is_none() || detail.log_head.as_ref() == log.state.head() {
+        if log.state.head().is_none() || detail.told_head() == log.state.head() {
             break;
         }
         detail = call.team(team_id)?;
-        log = net.log(team_id, pinned, Some(detail.log_head.as_ref()))?;
+        log = net.log(team_id, pinned, Some(detail.told_head()))?;
     }
     let (detail, unlogged) = members_in_log(detail, &log.state);
     let ids: Vec<u64> = detail.members.iter().map(|m| m.github_id).collect();
@@ -6687,6 +6836,7 @@ mod tests {
 
     /// Two members against a real Teams Worker, through the same calls and
     /// crypto the hub makes: create a team with its first key and a channel,
+    /// move a team made without a log onto it,
     /// invite, accept, approve with sealed keys, chat both ways over the
     /// sockets with a reply while the team's stream tells the heads, read the
     /// history, then remove and rotate.
@@ -6737,6 +6887,26 @@ mod tests {
         .unwrap();
         let team = a.call().create_team("E2E", Some(&start)).unwrap();
         assert_eq!(team, start.team_id);
+        assert!(matches!(
+            a.call().team(&team).unwrap().log_head,
+            Some(Some(_))
+        ));
+
+        // A team made as before the log has none, until its owner signs it.
+        let v1 = a.call().create_team("E2E v1", None).unwrap();
+        assert_eq!(a.call().team(&v1).unwrap().log_head, Some(None));
+        let roster = [log::Reviewed {
+            github_id: ma.github_id,
+            role: Role::Owner,
+            first_device: first_device(&mine).unwrap(),
+        }];
+        let entries = log::start(&v1, &a.local.device, ma.github_id, &roster).unwrap();
+        let head = a.call().start_log(&v1, &entries).unwrap();
+        assert_eq!(a.call().team(&v1).unwrap().log_head, Some(Some(head)));
+        assert!(matches!(
+            a.call().start_log(&v1, &entries),
+            Err(ApiError::Status(409, _))
+        ));
         let key = crypto::new_team_key();
         let envelopes = seal_all(&a, &team, &[(1, key)], &mine).unwrap();
         assert!(!a.call().put_envelopes(&team, 0, 1, &envelopes).unwrap());
