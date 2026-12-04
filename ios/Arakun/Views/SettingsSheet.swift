@@ -41,7 +41,7 @@ struct SessionSettingsView: View {
                 } else {
                     VStack(spacing: 12) {
                         if model.isLinked {
-                            ProgressView().tint(Color.textMuted)
+                            LoadingRow(text: "Reading the model and reasoning").padding(.horizontal, 16)
                         } else {
                             // The request went nowhere; it is sent again when the link is back.
                             Text("Waiting for the computer").font(.callout).foregroundStyle(Color.textMuted)

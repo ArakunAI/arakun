@@ -234,7 +234,7 @@ struct ToolView: View {
     @ViewBuilder private var state: some View {
         switch tool.status {
         case "in_progress", "pending":
-            ProgressView().controlSize(.mini).tint(Color.attention)
+            ProgressView().controlSize(.mini).tint(Color.link)
         case "failed":
             HStack(spacing: 4) {
                 Icon("mark-cross", size: 12)

@@ -29,11 +29,10 @@ struct ArtifactView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 60)
                 case .loading:
-                    ProgressView()
-                        .tint(Color.textMuted)
+                    LoadingRow(text: "Reading the artifact")
+                        .padding(.horizontal, 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 60)
-                        .accessibilityLabel("Loading the artifact")
+                        .padding(.top, 48)
                 }
             }
             .background(Color.ground.ignoresSafeArea())

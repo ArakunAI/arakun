@@ -20,17 +20,17 @@ struct PlanLimitsView: View {
                     }
                     .refreshable { model.loadPlanLimits() }
                 } else {
-                    VStack(spacing: 12) {
+                    Group {
                         if model.isLinked {
-                            ProgressView().tint(Color.textMuted)
-                            Text("Reading usage…").font(.callout).foregroundStyle(Color.textMuted)
+                            LoadingRow(text: "Reading plan limits")
                         } else {
                             // The request went nowhere; it is sent again when the link is back.
                             Text("Waiting for the computer").font(.callout).foregroundStyle(Color.textMuted)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 60)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 48)
                 }
             }
             .background(Color.ground.ignoresSafeArea())

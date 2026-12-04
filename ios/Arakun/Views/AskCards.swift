@@ -21,7 +21,7 @@ private struct AskFrame<Content: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(fill: .amberSoft, stroke: Color.amber.opacity(0.4))
+        .card(stroke: Color.amber.opacity(0.4))
     }
 }
 
@@ -178,7 +178,7 @@ struct QuestionCard: View {
                         Circle().strokeBorder(on ? Color.amberInk : Color.lineStrong, lineWidth: 1.5)
                     }
                     if on {
-                        if multi { RoundedRectangle(cornerRadius: 2).fill(Color.amberInk).padding(4) }
+                        if multi { RoundedRectangle(cornerRadius: Radius.chip / 2).fill(Color.amberInk).padding(4) }
                         else { Circle().fill(Color.amberInk).padding(4) }
                     }
                 }

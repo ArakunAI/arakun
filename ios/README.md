@@ -39,7 +39,8 @@ Without an account or a computer, launch with `-demo` (Debug builds only): a
 signed-in sample account and sample sessions fill the app. `-demoOpen s1` opens a
 session, `-demoNew YES` the New session sheet, `-demoSignIn YES` the sign-in screen,
 `-demoMachines YES` the list of computers, `-demoSettings YES` (with `-demoOpen`)
-the session's model and reasoning, `-demoLimits YES` the plan limits, `-demoOffer YES` the inbox's
+the session's model and reasoning, `-demoAccount YES` the account sheet, `-demoLimits YES`
+the plan limits over it, `-demoOffer YES` the inbox's
 offer to turn notifications on, `-demoSecret private` (or `clear`, for a
 connection that is not encrypted) the secret card in the open session, and
 `-demoMoods YES` every mood of the raccoon side by side:
@@ -50,11 +51,15 @@ xcrun simctl launch booted com.arakun.ios -demo -demoOpen s1
 
 ## Design
 
-The app follows the brand book (`.claude/skills/arakun-brand`): black and white grounds
-with no tint, amber only for the one primary button and the live dot, Geist and Geist
-Mono (`assets/fonts`, which `project.yml` reads from there), the line icons from `assets/icons`, and the
-raccoon. Every color, font and corner comes from `Arakun/Theme.swift`; it
-follows the system's dark or light setting.
+The app follows the brand book (`.claude/skills/arakun-brand`) and the patterns in
+`docs/design.md` that the desktop, the phone page and Android share: black and white
+grounds with no tint, amber for the one primary button, the + button and what needs you,
+Geist and Geist Mono (`assets/fonts`, which `project.yml` reads from there), the line
+icons from `assets/icons`, and the raccoon. Every color, font and corner comes from
+`Arakun/Theme.swift`, which reads the generated `Arakun/Tokens.swift`
+(`tools/design-tokens.py`; never edit it by hand). It follows the system's dark or
+light setting and Increase Contrast. A test in ArakunKit (`TokenLintTests.swift`)
+fails on a color or corner written anywhere else.
 
 The raccoon is alive, as on the desktop: `Arakun/Mascot.swift` is a smaller port of
 `core/src/mascot.rs`, drawn from the same `assets/brand/mascot.json` (read from there,
@@ -62,7 +67,7 @@ not copied). It blinks and looks around, and shows the mood of what it
 watches: thinking dots, reading while the agent works, a hopping question mark when a
 session needs you, a tick when a turn ends, a shake and an exclamation mark on an
 error, and sleep when the computer is offline or nothing happens for two minutes. A tap
-makes it hop. One raccoon per screen: the sign-in screen, the inbox header (the mood of
+makes it hop. One raccoon per screen: the sign-in screen, an empty list (the mood of
 all sessions) and the composer of a session (that session's mood). With Reduce Motion
 it holds still.
 
