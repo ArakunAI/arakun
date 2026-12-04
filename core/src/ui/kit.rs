@@ -72,8 +72,12 @@ impl Type {
 
     /// (size, line height, weight) in the current scale.
     pub fn metrics(self) -> (f32, f32, FontWeight) {
+        self.metrics_at(type_scale() == TypeScale::Comfortable)
+    }
+
+    /// (size, line height, weight) at the default scale or one step up.
+    pub fn metrics_at(self, comfy: bool) -> (f32, f32, FontWeight) {
         use FontWeight as W;
-        let comfy = type_scale() == TypeScale::Comfortable;
         match (self, comfy) {
             (Type::Display, false) => (32., 38., W::SEMIBOLD),
             (Type::Display, true) => (36., 42., W::SEMIBOLD),
