@@ -183,7 +183,7 @@ struct InboxView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-            .card(fill: highlight ? .amberSoft : .raised, stroke: highlight ? Color.amber.opacity(0.35) : .line)
+            .card(stroke: highlight ? Color.amber.opacity(0.35) : .line)
         }
     }
 }
@@ -193,7 +193,7 @@ private struct RowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
-            .background(configuration.isPressed ? Color.lineStrong.opacity(0.6) : .clear)
+            .background(configuration.isPressed ? Color.fillSelected : .clear)
     }
 }
 
