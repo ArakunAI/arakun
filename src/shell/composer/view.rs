@@ -393,7 +393,7 @@ impl Composer {
                         .px(crate::ui::sp(10.))
                         .rounded(crate::ui::rad(8.))
                         .cursor_pointer()
-                        .when(selected, |d| d.bg(theme::selection()))
+                        .when(selected, |d| d.bg(theme::fill_selected()))
                         .child(
                             div()
                                 .flex_none()
@@ -402,7 +402,7 @@ impl Composer {
                                 .text_color(if selected {
                                     theme::content()
                                 } else {
-                                    theme::mix(0.75)
+                                    theme::text_muted()
                                 })
                                 .child(item.label.clone()),
                         )
@@ -681,7 +681,7 @@ impl Composer {
                     .justify_center()
                     .size(px(26.))
                     .rounded(ui::nested(ui::RADIUS_XL, 8.))
-                    .bg(theme::selection())
+                    .bg(theme::fill_selected())
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::selection_hover()))
                     .tooltip(ui::tip_text(t!("composer-attach-files")))
@@ -849,7 +849,7 @@ impl Composer {
                             .text_color(if risky {
                                 theme::warn().into()
                             } else {
-                                theme::mix(0.5)
+                                theme::text_subtle()
                             })
                             .into_any_element(),
                         ),
@@ -895,7 +895,11 @@ impl Composer {
                     if stop { "square" } else { "arrow-up01" },
                     if stop { 11. } else { 14. },
                 )
-                .text_color(if lit { gpui::black() } else { theme::mix(0.5) }),
+                .text_color(if lit {
+                    gpui::black()
+                } else {
+                    theme::text_subtle()
+                }),
             )
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(if stop {

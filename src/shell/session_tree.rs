@@ -1071,7 +1071,7 @@ impl Shell {
             .flex_col()
             .gap(crate::ui::sp(1.))
             // A pinned tab dragged back down unpins.
-            .drag_over::<super::drag::DraggedTab>(|s, _, _, _| s.bg(theme::hover()))
+            .drag_over::<super::drag::DraggedTab>(|s, _, _, _| s.bg(theme::fill_hover()))
             .on_drop(cx.listener(|this, d: &super::drag::DraggedTab, _, cx| {
                 this.lifted_tab = None;
                 this.unpin_tab(d.id, cx)
@@ -1333,7 +1333,7 @@ impl Shell {
                     .cursor_pointer()
                     .text_size(px(ui::TEXT_MD))
                     .text_color(theme::text_subtle())
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                    .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .child(icon("add01", 14.))
                     .child(t!("sidebar-new-chat"))
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -1464,7 +1464,7 @@ impl Shell {
             .aria_expanded(open)
             .aria_selected(keyed)
             .child(ui::hover_fill(
-                ui::motion::Fills::hover(theme::hover()),
+                ui::motion::Fills::hover(theme::fill_hover()),
                 crate::ui::rad(8.),
             ))
             .when(keyed, |d| d.child(keys::key_ring()))
@@ -1587,7 +1587,7 @@ impl Shell {
             .text_color(theme::text_faint())
             .hover(|s| s.text_color(theme::text_muted()))
             .child(ui::hover_fill(
-                ui::motion::Fills::hover(theme::hover()),
+                ui::motion::Fills::hover(theme::fill_hover()),
                 crate::ui::rad(8.),
             ))
             .child(
@@ -1735,11 +1735,11 @@ impl Shell {
             } else {
                 theme::text_muted()
             })
-            .when(selected, |d| d.bg(theme::selection()))
+            .when(selected, |d| d.bg(theme::fill_selected()))
             .when(!selected, |d| {
                 d.hover(|s| s.text_color(theme::content()))
                     .child(ui::hover_fill(
-                        ui::motion::Fills::hover(theme::hover()),
+                        ui::motion::Fills::hover(theme::fill_hover()),
                         crate::ui::rad(8.),
                     ))
             })
@@ -1866,7 +1866,7 @@ impl Shell {
             })
             // Needs you keeps its own order: nothing is put down in it.
             .when(!needs, |d| {
-                d.drag_over::<super::drag::DraggedSession>(|s, _, _, _| s.bg(theme::hover()))
+                d.drag_over::<super::drag::DraggedSession>(|s, _, _, _| s.bg(theme::fill_hover()))
                     .on_drop(
                         cx.listener(move |this, d: &super::drag::DraggedSession, _, cx| {
                             cx.stop_propagation();

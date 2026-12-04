@@ -409,7 +409,7 @@ impl Shell {
             );
         }
         panel
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 ui::menu_item(
                     "more-unpin-done",
@@ -478,7 +478,7 @@ impl Shell {
                     this.open_session_at(pi, ei, open.clone(), window, cx)
                 })),
             )
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()));
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()));
         // The session's own actions work on the environment on screen.
         if self.env().path == env.path {
             return self.session_menu_items(si, panel, cx).into_any_element();
@@ -534,7 +534,7 @@ impl Shell {
                     .overflow_y_scroll()
                     .child(self.render_session_tree(true, false, cx)),
             )
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 div()
                     .px(crate::ui::sp(8.))
@@ -575,7 +575,7 @@ impl Shell {
             .text_size(px(ui::TEXT_MD))
             .text_color(theme::text_muted())
             .bg(theme::fill_raised())
-            .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(icon("left-to-right-list-bullet", 14.))
             .child(t!("pinned-sessions"))

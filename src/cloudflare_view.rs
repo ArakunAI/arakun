@@ -604,7 +604,7 @@ impl CloudflareView {
     fn render_issue(&self, i: usize, issue: &Issue, code: bool, cx: &mut Context<Self>) -> Div {
         let color: Hsla = match (issue.high, issue.bots) {
             (true, _) => theme::danger().into(),
-            (_, true) => theme::mix(0.45),
+            (_, true) => theme::text_subtle(),
             _ => theme::warn().into(),
         };
         div()
@@ -853,7 +853,7 @@ impl CloudflareView {
                     .font_weight(FontWeight::MEDIUM)
                     .child(name.clone()),
             )
-            .child(ui::tag(z.plan.clone(), theme::mix(0.6)))
+            .child(ui::tag(z.plan.clone(), theme::text_subtle()))
             // The zone's plan and status stay as Cloudflare names them.
             .when(z.status != "active", |d| {
                 d.child(ui::tag(z.status.clone(), theme::warn()))
@@ -864,7 +864,7 @@ impl CloudflareView {
                     if z.settings.weak_ssl() {
                         theme::warn().into()
                     } else {
-                        theme::mix(0.6)
+                        theme::text_subtle()
                     },
                 ))
             })
@@ -885,7 +885,7 @@ impl CloudflareView {
                             } else if days < 30 {
                                 theme::warn().into()
                             } else {
-                                theme::mix(0.6)
+                                theme::text_subtle()
                             },
                         )
                     }),
@@ -893,7 +893,7 @@ impl CloudflareView {
             .when(z.email_enabled == Some(true), |d| {
                 d.child(ui::tag(
                     t!("cloudflare-view-zone-email", count = z.email_rules.len()),
-                    theme::mix(0.6),
+                    theme::text_subtle(),
                 ))
             })
             .when(z.live_server_errors() > 0, |d| {
@@ -1120,7 +1120,7 @@ impl CloudflareView {
             .gap(crate::ui::sp(4.))
             .pt(crate::ui::sp(4.))
             .border_t_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 div()
                     .flex()
@@ -1276,7 +1276,7 @@ impl CloudflareView {
             "healthy" => good(),
             "degraded" => theme::warn().into(),
             "down" => theme::danger().into(),
-            _ => theme::mix(0.5),
+            _ => theme::text_subtle(),
         };
         let name = t.name.clone();
         let header = div()
@@ -1301,7 +1301,7 @@ impl CloudflareView {
                 } else {
                     t!("cloudflare-view-tunnel-local-config")
                 },
-                theme::mix(0.5),
+                theme::text_subtle(),
             ))
             .child(self.ask_button(
                 format!("cf-tun-ask-{name}"),
@@ -1351,7 +1351,7 @@ impl CloudflareView {
                         if old {
                             theme::warn().into()
                         } else {
-                            theme::mix(0.6)
+                            theme::text_subtle()
                         },
                     ))
                     .when(old, |d| {
@@ -1418,7 +1418,7 @@ impl CloudflareView {
             let color: Hsla = match p.status.as_str() {
                 "success" => good(),
                 "failure" => theme::danger().into(),
-                "canceled" | "skipped" => theme::mix(0.5),
+                "canceled" | "skipped" => theme::text_subtle(),
                 _ => theme::accent(),
             };
             let mut meta = Vec::new();
@@ -1940,7 +1940,7 @@ impl CloudflareView {
                                 n = f.queued,
                                 count = count(f.queued)
                             ),
-                            theme::mix(0.6),
+                            theme::text_subtle(),
                         ))
                     })
                     .when(f.errored > 0, |d| {
@@ -2012,7 +2012,7 @@ impl CloudflareView {
                             )
                             .child(ui::tag(
                                 t!("cloudflare-view-logged", count = count(g.logged)),
-                                theme::mix(0.6),
+                                theme::text_subtle(),
                             ))
                             .when(failed > 0, |d| {
                                 d.child(ui::tag(
@@ -2548,7 +2548,7 @@ fn dns_row(s: &Snapshot, r: &DnsRecord) -> Div {
             div()
                 .flex_none()
                 .w(px(44.))
-                .child(ui::tag(r.kind.clone(), theme::mix(0.6))),
+                .child(ui::tag(r.kind.clone(), theme::text_subtle())),
         )
         .child(
             div()
@@ -2580,7 +2580,7 @@ fn dns_row(s: &Snapshot, r: &DnsRecord) -> Div {
                 if bad {
                     theme::danger().into()
                 } else {
-                    theme::mix(0.5)
+                    theme::text_subtle()
                 },
             ))
         })
@@ -2597,7 +2597,7 @@ fn class_color(i: usize) -> Hsla {
         2 => theme::accent(),
         3 => theme::warn().into(),
         4 => theme::danger().into(),
-        _ => theme::mix(0.35),
+        _ => theme::text_faint(),
     }
 }
 
@@ -2664,7 +2664,7 @@ fn card(title: impl Into<SharedString>) -> Div {
         .p(crate::ui::sp(16.))
         .rounded(crate::ui::rad(ui::RADIUS_LG))
         .border_1()
-        .border_color(theme::stroke())
+        .border_color(theme::border_subtle())
         .child(
             div()
                 .text_size(px(ui::TEXT_MD))
@@ -2833,7 +2833,7 @@ fn note(text: impl Into<SharedString>, error: bool) -> Div {
         .text_color(if error {
             theme::danger().into()
         } else {
-            theme::mix(0.6)
+            theme::text_subtle()
         })
         .child(text.into())
 }

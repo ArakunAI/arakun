@@ -185,7 +185,7 @@ impl RunsView {
                 .text_size(px(ui::TEXT_SM))
                 .cursor_pointer()
                 .when(on, |d| d.bg(theme::selection_strong()))
-                .when(!on, |d| d.hover(|s| s.bg(theme::hover())))
+                .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
                 .child(match state {
                     Some(s) => div()
                         .size(px(8.))
@@ -207,7 +207,7 @@ impl RunsView {
                         .text_color(if on {
                             theme::content()
                         } else {
-                            theme::mix(0.75)
+                            theme::text_muted()
                         })
                         .child(b),
                 )
@@ -269,7 +269,7 @@ impl RunsView {
                     .rounded(crate::ui::rad(8.))
                     .text_size(px(ui::TEXT_SM))
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
+                    .hover(|s| s.bg(theme::fill_hover()))
                     .child(icon("cloud-upload", 13.).text_color(state_color(state)))
                     .child(
                         div()
@@ -592,9 +592,9 @@ impl RunsView {
                                     .text_color(if node.culprit {
                                         theme::content()
                                     } else if !c.pushed || !on_lane {
-                                        theme::mix(0.6)
+                                        theme::text_subtle()
                                     } else {
-                                        theme::mix(0.85)
+                                        theme::text_muted()
                                     })
                                     .child(c.title.clone()),
                             )
@@ -610,7 +610,7 @@ impl RunsView {
                                             .text_color(if node.culprit {
                                                 hex(RED)
                                             } else {
-                                                theme::mix(0.4)
+                                                theme::text_faint()
                                             })
                                             .child(c.short().to_string()),
                                     )

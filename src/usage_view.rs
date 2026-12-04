@@ -1723,7 +1723,7 @@ impl UsageView {
                         .line_height(px(16.))
                         .text_color(match mode {
                             UsageMode::Blocked => theme::danger().into(),
-                            UsageMode::Standard => theme::mix(0.45),
+                            UsageMode::Standard => theme::text_subtle(),
                             _ => theme::warn().into(),
                         })
                         .child(limits.summary(at)),
@@ -2493,7 +2493,7 @@ fn breakdown_table(
                         .text_color(if priced {
                             theme::content()
                         } else {
-                            theme::mix(0.35)
+                            theme::text_faint()
                         })
                         .child(if priced {
                             usd(t.cost)
@@ -2633,7 +2633,7 @@ impl UsageView {
                     .rounded(crate::ui::rad(ui::RADIUS_SM))
                     .bg(theme::fill_hover())
                     .text_color(if up {
-                        theme::mix(0.85)
+                        theme::text_muted()
                     } else {
                         theme::diff_add().into()
                     })
@@ -2725,9 +2725,9 @@ impl UsageView {
                     })
                     .text_size(px(ui::TEXT_SM))
                     .text_color(if on {
-                        theme::mix(0.7)
+                        theme::text_muted()
                     } else {
-                        theme::mix(0.35)
+                        theme::text_faint()
                     })
                     .child(div().size(px(8.)).rounded_full().bg(if on {
                         agent_color(agent)

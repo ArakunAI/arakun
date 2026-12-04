@@ -72,7 +72,7 @@ impl Shell {
                         .rounded(ui::menu_row_radius())
                         .cursor_pointer()
                         .text_size(px(ui::TEXT_MD))
-                        .when(active, |d| d.bg(theme::selection()))
+                        .when(active, |d| d.bg(theme::fill_selected()))
                         .hover(|s| s.bg(theme::selection_hover()))
                         .child(
                             icon(
@@ -112,7 +112,7 @@ impl Shell {
                             this.select_env(pi, ei, window, cx)
                         }))
                 }))
-                .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                 .child(
                     div()
                         .id("env-new")
@@ -1439,7 +1439,7 @@ impl Shell {
                             },
                         )),
                     )
-                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                     .child(
                         ui::menu_item(
                             "cm-move-up",
@@ -1462,7 +1462,7 @@ impl Shell {
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.nudge_project(pi, 1, cx))),
                     )
-                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                     .child(
                         ui::menu_item(
                             "cm-remove",
@@ -1541,7 +1541,7 @@ impl Shell {
                         );
                     }
                     if count > 0 {
-                        panel = panel.child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()));
+                        panel = panel.child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()));
                     }
                     panel = panel
                         .child(
@@ -1641,7 +1641,7 @@ impl Shell {
                             this.set_staged(vec![file.clone()], !staged, cx);
                         })),
                     )
-                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                     .child(
                         ui::menu_item("cm-discard", "undo", t!("menu-change-discard"), true, true)
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -1732,7 +1732,7 @@ impl Shell {
                             }))
                         }),
                     )
-                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                     .child(
                         ui::menu_item(
                             "cm-server-delete",
@@ -1787,7 +1787,7 @@ impl Shell {
                             }))
                         })
                     })
-                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                     .child(
                         ui::menu_item("cm-reveal", "folder-open", t!("menu-reveal"), false, true)
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1806,7 +1806,7 @@ impl Shell {
                                 cx.notify();
                             })),
                     )
-                    .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+                    .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
                     .child(
                         ui::menu_item(
                             "cm-delete",
@@ -1902,7 +1902,7 @@ impl Shell {
             ));
         }
         panel
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 ui::menu_item(
                     "help-docs",

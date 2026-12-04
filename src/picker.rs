@@ -589,10 +589,10 @@ impl FolderPicker {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
             .cursor_pointer()
-            .when(selected, |d| d.bg(theme::selection()))
+            .when(selected, |d| d.bg(theme::fill_selected()))
             .when(!selected, |d| {
                 d.child(ui::hover_fill(
-                    ui::motion::Fills::hover(theme::hover()),
+                    ui::motion::Fills::hover(theme::fill_hover()),
                     crate::ui::rad(ui::RADIUS),
                 ))
             })
@@ -886,7 +886,7 @@ impl Render for FolderPicker {
                     .px(crate::ui::sp(16.))
                     .py(crate::ui::sp(8.))
                     .border_t_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .text_size(px(ui::TEXT_XS))
                     .text_color(theme::text_subtle())
                     .child(hint("↑↓", t!("picker-hint-navigate")))

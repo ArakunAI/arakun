@@ -1304,7 +1304,7 @@ impl Render for PhoneView {
             .h(px(ui::TOOLBAR_H))
             .px(crate::ui::sp(12.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .text_size(px(ui::TEXT_SM))
             .text_color(theme::text_subtle())
             .child(icon("signal-full02", 14.).text_color(theme::text_subtle()))

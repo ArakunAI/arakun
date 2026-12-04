@@ -851,9 +851,9 @@ impl CustomizeView {
                             .line_height(px(12.))
                             .cursor_pointer()
                             .text_color(color)
-                            .when(active, |d| d.bg(theme::selection()))
+                            .when(active, |d| d.bg(theme::fill_selected()))
                             .when(!active, |d| {
-                                d.hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                                d.hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                             })
                             .child(icon(tab.icon(), 12.).text_color(color))
                             .child(div().min_w_0().truncate().child(tab.label()))
@@ -914,7 +914,7 @@ impl CustomizeView {
                 .border_color(if on {
                     theme::active().opacity(0.55)
                 } else {
-                    theme::stroke()
+                    theme::border_subtle()
                 })
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::fill_hover()))
@@ -1612,7 +1612,7 @@ impl CustomizeView {
             .p(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .bg(theme::fill_raised())
             .child(
                 div()

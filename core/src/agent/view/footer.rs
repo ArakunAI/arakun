@@ -200,7 +200,7 @@ impl ThreadView {
                     .p(crate::ui::sp(12.))
                     .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
                     .border_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .bg(theme::raised())
                     .child(
                         div()
@@ -284,7 +284,7 @@ impl ThreadView {
                     .p(crate::ui::sp(12.))
                     .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
                     .border_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .bg(theme::raised())
                     .child(
                         div()
@@ -487,7 +487,10 @@ impl ThreadView {
                                                     || watch.is_some()
                                                     || paused
                                                     || !queue.is_empty(),
-                                                |d| d.border_b_1().border_color(theme::stroke()),
+                                                |d| {
+                                                    d.border_b_1()
+                                                        .border_color(theme::border_subtle())
+                                                },
                                             )
                                             .child(spinner(self.active, 14., theme::text_subtle()))
                                             .child(
@@ -533,7 +536,7 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
                                             .when(!queue.is_empty(), |d| {
-                                                d.border_b_1().border_color(theme::stroke())
+                                                d.border_b_1().border_color(theme::border_subtle())
                                             })
                                             .child(
                                                 icon("alert-circle", 14.).text_color(theme::warn()),
@@ -585,7 +588,10 @@ impl ThreadView {
                                             .min_h(px(28.))
                                             .when(
                                                 watch.is_some() || !queue.is_empty() || paused,
-                                                |d| d.border_b_1().border_color(theme::stroke()),
+                                                |d| {
+                                                    d.border_b_1()
+                                                        .border_color(theme::border_subtle())
+                                                },
                                             )
                                             .child(
                                                 icon("checkmark-circle02", 14.)
@@ -643,7 +649,7 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
                                             .when(!queue.is_empty() || paused, |d| {
-                                                d.border_b_1().border_color(theme::stroke())
+                                                d.border_b_1().border_color(theme::border_subtle())
                                             })
                                             .child(
                                                 icon("git-pull-request", 14.)
@@ -687,7 +693,7 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .h(px(28.))
                                             .border_b_1()
-                                            .border_color(theme::stroke())
+                                            .border_color(theme::border_subtle())
                                             .child(
                                                 icon("pause", 14.).text_color(theme::text_subtle()),
                                             )
@@ -741,7 +747,8 @@ impl ThreadView {
                                                 .gap(crate::ui::sp(8.))
                                                 .min_h(px(28.))
                                                 .when(i > 0, |d| {
-                                                    d.border_t_1().border_color(theme::stroke())
+                                                    d.border_t_1()
+                                                        .border_color(theme::border_subtle())
                                                 })
                                                 .child(
                                                     icon(

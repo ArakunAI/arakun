@@ -640,7 +640,7 @@ impl Shell {
             .pl(crate::ui::sp(14.))
             .pr(crate::ui::sp(8.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(icon("git-branch", 13.).text_color(theme::text_subtle()))
             .child(
                 div()
@@ -699,7 +699,7 @@ impl Shell {
             .gap(crate::ui::sp(6.))
             .p(crate::ui::sp(8.))
             .border_t_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 ui::button(
                     "git-commit",
@@ -1206,7 +1206,7 @@ impl Shell {
             .text_size(px(ui::TEXT_MD))
             .text_color(theme::text_muted())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex()
@@ -1374,7 +1374,7 @@ impl Shell {
             .text_size(px(ui::TEXT_MD))
             .cursor_pointer()
             .when(current, |d| d.bg(theme::fill_selected()))
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex()
@@ -1700,7 +1700,7 @@ fn sync_chip(
             ui::spinner(13., theme::mix(0.65)).into_any_element()
         } else {
             icon(icon_name, 13.)
-                .text_color(tint.map_or(theme::mix(0.6), Hsla::from))
+                .text_color(tint.map_or(theme::text_subtle(), Hsla::from))
                 .into_any_element()
         })
         .when_some(label, |d, l| d.child(l))

@@ -139,8 +139,8 @@ impl Shell {
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
                     .when(selected, |d| d.bg(theme::selection_strong()))
-                    .when(!selected && flyout, |d| d.bg(theme::hover()))
-                    .when(!selected, |d| d.hover(|s| s.bg(theme::hover())))
+                    .when(!selected && flyout, |d| d.bg(theme::fill_hover()))
+                    .when(!selected, |d| d.hover(|s| s.bg(theme::fill_hover())))
                     // The open project's marker, on the strip's edge.
                     .when(selected, |d| {
                         d.child(
@@ -214,7 +214,7 @@ impl Shell {
                 .rounded(crate::ui::rad(8.))
                 .cursor_pointer()
                 .tooltip(ui::tip_text(t!("session-add-project")))
-                .hover(|s| s.bg(theme::hover()))
+                .hover(|s| s.bg(theme::fill_hover()))
                 .child(hover_icon(
                     "add01",
                     15.,
@@ -386,7 +386,7 @@ impl Shell {
                     .my(crate::ui::sp(3.))
                     .mx(crate::ui::sp(4.))
                     .h(px(1.))
-                    .bg(theme::stroke()),
+                    .bg(theme::border_subtle()),
             )
             .child(new)
             // A session opened from here closes it; the row opens it.

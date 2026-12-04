@@ -199,7 +199,7 @@ impl Shell {
                 .p(crate::ui::sp(12.))
                 .rounded(crate::ui::rad(10.))
                 .border_1()
-                .border_color(theme::stroke())
+                .border_color(theme::border_subtle())
                 .child(
                     div()
                         .flex()

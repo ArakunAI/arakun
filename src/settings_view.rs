@@ -1546,7 +1546,7 @@ impl SettingsDialog {
             .text_size(px(ui::TEXT_MD))
             .cursor_pointer()
             .when(selected, |d| {
-                d.bg(theme::selection()).text_color(theme::text())
+                d.bg(theme::fill_selected()).text_color(theme::text())
             })
             .when(!selected, |d| {
                 d.text_color(theme::text_muted())

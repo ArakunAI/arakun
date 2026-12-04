@@ -680,7 +680,7 @@ impl Shell {
                         icon("layout-align-right", 14.).text_color(if self.panel_shown() {
                             theme::content()
                         } else {
-                            theme::mix(0.45)
+                            theme::text_subtle()
                         }),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -782,7 +782,7 @@ impl Shell {
                 .p(crate::ui::sp(12.))
                 .rounded(crate::ui::rad(10.))
                 .border_1()
-                .border_color(theme::stroke())
+                .border_color(theme::border_subtle())
                 .child(
                     div()
                         .flex()
@@ -959,7 +959,7 @@ impl Shell {
                     })
                     .when(!selected, |d| {
                         d.text_color(theme::text_muted())
-                            .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     })
                     .child(
                         div()
@@ -1094,7 +1094,7 @@ impl Shell {
                             .cursor_pointer()
                             .text_size(px(ui::TEXT_MD))
                             .text_color(theme::text_faint())
-                            .hover(|s| s.bg(theme::hover()).text_color(theme::text_muted()))
+                            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text_muted()))
                             .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
                                 "sidebar-new-env-tip"
                             ))))
@@ -1185,8 +1185,8 @@ impl Shell {
                     .rounded(crate::ui::rad(6.))
                     .cursor_pointer()
                     .text_size(px(ui::TEXT_MD))
-                    .when(selected, |d| d.bg(theme::selection()))
-                    .hover(|s| s.bg(theme::hover()))
+                    .when(selected, |d| d.bg(theme::fill_selected()))
+                    .hover(|s| s.bg(theme::fill_hover()))
                     .child(
                         div()
                             .flex()
@@ -1341,7 +1341,7 @@ impl Shell {
                     } else {
                         theme::text_muted()
                     })
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                    .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .tooltip(ui::tip_text(format!("{}/{}", project.name, env.name)))
                     .child(
                         div()
@@ -1476,7 +1476,7 @@ impl Shell {
                     .border_color(theme::border())
                     .text_size(px(ui::TEXT_MD))
                     .text_color(theme::text_muted())
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                    .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
                         "sidebar-new-session-tip"
                     ))))
@@ -1686,12 +1686,12 @@ impl Shell {
                 theme::text_muted()
             })
             // Picked rows are set apart from the open one, which may not be picked.
-            .when(active && !picked, |d| d.bg(theme::selection()))
+            .when(active && !picked, |d| d.bg(theme::fill_selected()))
             .when(picked, |d| {
                 d.bg(theme::selection_strong()).text_color(theme::content())
             })
             .when(!active && !picked, |d| {
-                d.hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                d.hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
             })
             .child(lead)
             .when_some(label.clone(), |d, (title, more, _)| {

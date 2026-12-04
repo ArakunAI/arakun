@@ -483,7 +483,7 @@ impl Render for CreateEnvDialog {
                                 .text_size(px(ui::TEXT_SM))
                                 .font_family(theme::FONT_MONO)
                                 .cursor_pointer()
-                                .when(chosen, |d| d.bg(theme::selection()))
+                                .when(chosen, |d| d.bg(theme::fill_selected()))
                                 .hover(|s| s.bg(theme::selection_hover()))
                                 .child(div().flex_1().min_w_0().truncate().child(label))
                                 .when(chosen, |d| {

@@ -365,7 +365,7 @@ impl ThreadView {
                         .px(crate::ui::sp(4.))
                         .text_size(px(crate::ui::TEXT_SM))
                         .text_color(if found || s.query.is_empty() {
-                            theme::mix(0.5)
+                            theme::text_subtle()
                         } else {
                             red().opacity(0.8)
                         })

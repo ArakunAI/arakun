@@ -1223,7 +1223,7 @@ impl ThreadView {
                         .text_color(if target.is_some() {
                             markdown::link_color()
                         } else {
-                            theme::mix(0.5)
+                            theme::text_subtle()
                         })
                         .child(format!("{}:{}", place.path, place.line)),
                 )
@@ -3221,7 +3221,7 @@ fn notice_row(text: &str, error: bool, mark: Option<NoticeMark>) -> AnyElement {
         .text_color(if error {
             red().opacity(0.85)
         } else {
-            theme::mix(0.45)
+            theme::text_subtle()
         })
         .child(glyph)
         .child(
