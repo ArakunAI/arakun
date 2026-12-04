@@ -69,6 +69,32 @@ object Tokens {
         val scrim = Color(0x66000000)
     }
 
+    /** The grays in place of Dark's and Light's when the system asks for more contrast. */
+    object HighContrast {
+        object Dark {
+            val textMuted = Color(0xE6EBEBEB)
+            val textSubtle = Color(0xCCEBEBEB)
+            val textFaint = Color(0x9EEBEBEB)
+            val borderSubtle = Color(0x3DEBEBEB)
+            val border = Color(0x80EBEBEB)
+            val borderStrong = Color(0xA8EBEBEB)
+            val fillRaised = Color(0x0FEBEBEB)
+            val fillHover = Color(0x1FEBEBEB)
+            val fillSelected = Color(0x33EBEBEB)
+        }
+        object Light {
+            val textMuted = Color(0xFF121212)
+            val textSubtle = Color(0xF5121212)
+            val textFaint = Color(0xBE121212)
+            val borderSubtle = Color(0x3D121212)
+            val border = Color(0x80121212)
+            val borderStrong = Color(0xA8121212)
+            val fillRaised = Color(0x0F121212)
+            val fillHover = Color(0x1F121212)
+            val fillSelected = Color(0x33121212)
+        }
+    }
+
     /** Which color each state takes, by name in Dark and Light. */
     object Status {
         val working = "link"

@@ -1,5 +1,6 @@
 /* Generated from design/tokens.json by tools/design-tokens.py; do not edit.
-   The default theme is dark; its light one follows the phone's setting.
+   The default theme is dark; its light one follows the phone's setting,
+   and its high contrast grays the phone's contrast setting.
    The only file with colors and corners written out: tokens.test.ts
    fails on one anywhere else. Text sizes are in rem, so they follow the
    browser's text size. */
@@ -144,5 +145,33 @@
     --color-on-accent: #121212;
     --color-accent-ink: #995c00;
     --color-scrim: rgba(0, 0, 0, 0.4);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-text-muted: rgba(235, 235, 235, 0.9);
+    --color-text-subtle: rgba(235, 235, 235, 0.8);
+    --color-text-faint: rgba(235, 235, 235, 0.62);
+    --color-border-subtle: rgba(235, 235, 235, 0.24);
+    --color-border: rgba(235, 235, 235, 0.5);
+    --color-border-strong: rgba(235, 235, 235, 0.66);
+    --color-fill-raised: rgba(235, 235, 235, 0.06);
+    --color-fill-hover: rgba(235, 235, 235, 0.12);
+    --color-fill-selected: rgba(235, 235, 235, 0.2);
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root {
+    --color-text-muted: #121212;
+    --color-text-subtle: rgba(18, 18, 18, 0.96);
+    --color-text-faint: rgba(18, 18, 18, 0.744);
+    --color-border-subtle: rgba(18, 18, 18, 0.24);
+    --color-border: rgba(18, 18, 18, 0.5);
+    --color-border-strong: rgba(18, 18, 18, 0.66);
+    --color-fill-raised: rgba(18, 18, 18, 0.06);
+    --color-fill-hover: rgba(18, 18, 18, 0.12);
+    --color-fill-selected: rgba(18, 18, 18, 0.2);
   }
 }
