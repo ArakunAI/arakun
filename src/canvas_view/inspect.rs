@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    px,
 };
 use lienzo::embed::{NodeRef, Page};
 
@@ -18,6 +19,7 @@ use super::elements::Cmd;
 use crate::canvas::element;
 use crate::canvas::props::{self, Kind};
 use crate::input::{InputEvent, TextInput};
+use crate::l10n::Text;
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
@@ -34,12 +36,12 @@ enum Read {
 /// A field: the property it sets, its label, how its value reads.
 struct Prop {
     key: &'static str,
-    label: &'static str,
+    label: Text,
     kind: Kind,
     read: Read,
 }
 
-const fn prop(key: &'static str, label: &'static str, kind: Kind) -> Prop {
+const fn prop(key: &'static str, label: Text, kind: Kind) -> Prop {
     Prop {
         key,
         label,
@@ -48,7 +50,7 @@ const fn prop(key: &'static str, label: &'static str, kind: Kind) -> Prop {
     }
 }
 
-const fn side(key: &'static str, label: &'static str, of: &'static str, i: usize) -> Prop {
+const fn side(key: &'static str, label: Text, of: &'static str, i: usize) -> Prop {
     Prop {
         key,
         label,
@@ -62,39 +64,82 @@ static SECTIONS: &[(&str, &[Prop])] = &[
     (
         "LAYOUT",
         &[
-            prop("width", "W", Kind::Px),
-            prop("height", "H", Kind::Px),
-            prop("gap", "Gap", Kind::Px),
-            side("padding-top", "Pad top", "padding", 0),
-            side("padding-right", "Pad right", "padding", 1),
-            side("padding-bottom", "Pad bottom", "padding", 2),
-            side("padding-left", "Pad left", "padding", 3),
-            side("margin-top", "Margin top", "margin", 0),
-            side("margin-right", "Margin right", "margin", 1),
-            side("margin-bottom", "Margin bottom", "margin", 2),
-            side("margin-left", "Margin left", "margin", 3),
+            prop("width", Text::Plain("W"), Kind::Px),
+            prop("height", Text::Plain("H"), Kind::Px),
+            prop("gap", Text::Plain("Gap"), Kind::Px),
+            side(
+                "padding-top",
+                Text::Key("canvas-view-field-pad-top"),
+                "padding",
+                0,
+            ),
+            side(
+                "padding-right",
+                Text::Key("canvas-view-field-pad-right"),
+                "padding",
+                1,
+            ),
+            side(
+                "padding-bottom",
+                Text::Key("canvas-view-field-pad-bottom"),
+                "padding",
+                2,
+            ),
+            side(
+                "padding-left",
+                Text::Key("canvas-view-field-pad-left"),
+                "padding",
+                3,
+            ),
+            side(
+                "margin-top",
+                Text::Key("canvas-view-field-margin-top"),
+                "margin",
+                0,
+            ),
+            side(
+                "margin-right",
+                Text::Key("canvas-view-field-margin-right"),
+                "margin",
+                1,
+            ),
+            side(
+                "margin-bottom",
+                Text::Key("canvas-view-field-margin-bottom"),
+                "margin",
+                2,
+            ),
+            side(
+                "margin-left",
+                Text::Key("canvas-view-field-margin-left"),
+                "margin",
+                3,
+            ),
         ],
     ),
     (
         "TYPE",
         &[
-            prop("color", "Color", Kind::Color),
-            prop("font-size", "Size", Kind::Px),
-            prop("font-weight", "Weight", Kind::Number),
-            prop("font-family", "Font", Kind::Plain),
-            prop("line-height", "Line", Kind::Px),
-            prop("letter-spacing", "Spacing", Kind::Px),
+            prop("color", Text::Plain("Color"), Kind::Color),
+            prop("font-size", Text::Plain("Size"), Kind::Px),
+            prop("font-weight", Text::Plain("Weight"), Kind::Number),
+            prop("font-family", Text::Plain("Font"), Kind::Plain),
+            prop("line-height", Text::Plain("Line"), Kind::Px),
+            prop("letter-spacing", Text::Plain("Spacing"), Kind::Px),
         ],
     ),
-    ("FILL", &[prop("background-color", "Fill", Kind::Color)]),
+    (
+        "FILL",
+        &[prop("background-color", Text::Plain("Fill"), Kind::Color)],
+    ),
     (
         "BORDER",
         &[
-            side("border-radius", "Radius", "border-radius", 0),
-            side("border-width", "Width", "border-width", 0),
+            side("border-radius", Text::Plain("Radius"), "border-radius", 0),
+            side("border-width", Text::Plain("Width"), "border-width", 0),
             Prop {
                 key: "border-color",
-                label: "Color",
+                label: Text::Plain("Color"),
                 kind: Kind::Color,
                 read: Read::Side("border-color", 0),
             },
@@ -103,23 +148,22 @@ static SECTIONS: &[(&str, &[Prop])] = &[
     (
         "EFFECTS",
         &[
-            prop("opacity", "Opacity", Kind::Number),
-            prop("z-index", "Z index", Kind::Number),
-            prop("overflow", "Overflow", Kind::Plain),
-            prop("box-shadow", "Shadow", Kind::Plain),
-            prop("transform", "Transform", Kind::Plain),
+            prop("opacity", Text::Plain("Opacity"), Kind::Number),
+            prop(
+                "z-index",
+                Text::Key("canvas-view-field-z-index"),
+                Kind::Number,
+            ),
+            prop("overflow", Text::Plain("Overflow"), Kind::Plain),
+            prop("box-shadow", Text::Plain("Shadow"), Kind::Plain),
+            prop("transform", Text::Plain("Transform"), Kind::Plain),
         ],
     ),
 ];
 
 /// What the panel says when several elements are selected: edits go to the primary one.
-fn multi_note(extra: usize) -> Option<String> {
-    (extra > 0).then(|| {
-        format!(
-            "{} elements selected. Changes apply to the first one only.",
-            extra + 1
-        )
-    })
+fn multi_note(extra: usize) -> Option<SharedString> {
+    (extra > 0).then(|| t!("canvas-view-multi-note", count = extra + 1))
 }
 
 /// Properties picked from a few values, shown as segmented controls.
@@ -246,7 +290,7 @@ impl CanvasView {
                 for p in *list {
                     let v = value(p, &c);
                     let input = cx.new(|cx| {
-                        let mut i = TextInput::new(p.label, cx);
+                        let mut i = TextInput::new(p.label.get(), cx);
                         i.set_text(v, cx);
                         i
                     });
@@ -487,7 +531,7 @@ impl CanvasView {
                     let swatch = (p.kind == Kind::Color)
                         .then(|| props::parse_color(&value(p, &c)))
                         .flatten();
-                    row = row.child(field(p.label, input.clone(), swatch));
+                    row = row.child(field(p.label.get(), input.clone(), swatch));
                 }
                 if pair.len() == 1 {
                     row = row.child(div().flex_1());
@@ -519,7 +563,7 @@ impl CanvasView {
 }
 
 /// A labelled field, with a swatch of its color when it holds one.
-fn field(label: &'static str, input: Entity<TextInput>, swatch: Option<[u8; 4]>) -> gpui::Div {
+fn field(label: SharedString, input: Entity<TextInput>, swatch: Option<[u8; 4]>) -> gpui::Div {
     div()
         .flex()
         .flex_1()
