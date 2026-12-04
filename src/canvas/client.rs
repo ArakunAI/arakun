@@ -301,6 +301,9 @@ pub struct Applied {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Asset {
     pub url: String,
+    /// Where frames refer to it: `/assets/<sha256>.<ext>`.
+    #[serde(default)]
+    pub path: Option<String>,
     pub bytes: u64,
     #[serde(default)]
     pub deduped: bool,
@@ -714,6 +717,27 @@ impl Client {
         })
     }
 
+    /// Whether the server has the asset at `path` (`/assets/<sha256>[.ext]`). It asks
+    /// with the asset's own ETag, so a present one answers 304 without its bytes. A path
+    /// that is not shaped like that is not an asset the server could have.
+    pub fn has_asset(&self, path: &str) -> Result<bool> {
+        let Some(hash) = asset_hash(path) else {
+            return Ok(false);
+        };
+        let etag = format!("\"{hash}\"");
+        let (status, bytes) = self.call_with(
+            "GET",
+            &format!("/assets/{hash}"),
+            &Body::None,
+            &[("If-None-Match", etag.as_str())],
+        )?;
+        match status {
+            200..=399 => Ok(true),
+            404 => Ok(false),
+            _ => Err(error_for(status, &bytes, &[])),
+        }
+    }
+
     fn call_json(&self, method: &str, path: &str, body: Body) -> Result<Value> {
         let (status, bytes) = self.call(method, path, &body)?;
         if (200..300).contains(&status) {
@@ -727,13 +751,23 @@ impl Client {
     /// (5xx). A POST is only retried when the server surely did nothing with it (429 and
     /// 503, which it answers before running anything), so a batch never lands twice.
     fn call(&self, method: &str, path: &str, body: &Body) -> Result<(u16, Vec<u8>)> {
+        self.call_with(method, path, body, &[])
+    }
+
+    fn call_with(
+        &self,
+        method: &str,
+        path: &str,
+        body: &Body,
+        headers: &[(&str, &str)],
+    ) -> Result<(u16, Vec<u8>)> {
         let idempotent = method == "GET";
         let mut wait = self.backoff;
         let mut tries = 0;
         loop {
             tries += 1;
             let last = tries > self.retries;
-            match self.send(method, path, body) {
+            match self.send(method, path, body, headers) {
                 Ok((status, bytes, retry_after)) => {
                     let again = match status {
                         429 | 503 => true,
@@ -770,11 +804,15 @@ impl Client {
         method: &str,
         path: &str,
         body: &Body,
+        headers: &[(&str, &str)],
     ) -> std::result::Result<(u16, Vec<u8>, Option<u64>), String> {
-        let request = ureq::http::Request::builder()
+        let mut request = ureq::http::Request::builder()
             .method(method)
             .uri(format!("{}{path}", self.base))
             .header("Authorization", format!("Bearer {}", self.session));
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
         let sent = match body {
             Body::None => request
                 .body(())
@@ -813,6 +851,19 @@ pub fn base_url() -> String {
         .map(|u| u.trim().trim_end_matches('/').to_string())
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| DEFAULT_URL.to_string())
+}
+
+/// The sha256 in an asset path: `/assets/<64 hex>` with an optional `.ext`.
+pub fn asset_hash(path: &str) -> Option<&str> {
+    let name = path.strip_prefix("/assets/")?;
+    let (hash, ext) = name.split_once('.').unwrap_or((name, ""));
+    let shaped = hash.len() == 64
+        && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && ext.len() <= 8
+        && ext
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    shaped.then_some(hash)
 }
 
 /// Eight random hex digits.
@@ -1130,6 +1181,31 @@ mod tests {
         let ops = [Op::Delete { frame: "f".into() }];
         assert_eq!(client(&url).apply("c", &ops).unwrap().value.seq, 4);
         assert_eq!(got.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn has_asset_asks_with_the_etag_and_reads_the_status() {
+        let hash = "ab".repeat(32);
+        let (url, got) = serve(vec![reply(304, ""), reply(404, "not found")]);
+        let c = client(&url);
+        assert_eq!(c.has_asset(&format!("/assets/{hash}.png")), Ok(true));
+        assert_eq!(c.has_asset(&format!("/assets/{hash}")), Ok(false));
+        let req = got.lock().unwrap()[0].to_ascii_lowercase();
+        assert!(req.starts_with(&format!("get /assets/{hash} ")));
+        assert!(req.contains(&format!("if-none-match: \"{hash}\"")));
+        // not shaped like an asset the server could have: no request at all
+        assert_eq!(c.has_asset("/assets/does-not-exist.jpg"), Ok(false));
+        assert_eq!(got.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn knows_an_asset_path() {
+        let h = "0f".repeat(32);
+        assert_eq!(asset_hash(&format!("/assets/{h}.webp")), Some(h.as_str()));
+        assert_eq!(asset_hash(&format!("/assets/{h}")), Some(h.as_str()));
+        assert_eq!(asset_hash("/assets/abc.png"), None);
+        assert_eq!(asset_hash(&format!("/other/{h}.png")), None);
+        assert_eq!(asset_hash(&format!("/assets/{}", h.to_uppercase())), None);
     }
 
     #[test]

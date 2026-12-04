@@ -75,9 +75,10 @@ own. `comp ls <canvas>`, `comp get <canvas> <name> [--html]` (its frame's HTML).
 Place one: apply {"op":"insert_instance","component":"Card","frame":"F","props":{"title":"Hi"}}.
 
 ## assets
-`up logo.png hero.jpg` uploads (25 MB max each) and prints one URL per file;
-the same bytes give the same URL. Use it as <img src> or url(…) in CSS. Fonts
-(woff2/ttf/otf) work in @font-face. Asset URLs need no session.
+`up logo.png` uploads (25 MB max), prints a URL, same bytes same URL. Use it
+as <img src> or url(…); fonts work in @font-face. new, put and
+edit upload a local file in src or url() for you; /assets/ URLs the server
+lacks warn (--strict: fail). Asset URLs need no session.
 
 ## scene
 A scene frame is an animation: a Rhai script of isometric shapes (thin ink
