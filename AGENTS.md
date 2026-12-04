@@ -140,7 +140,8 @@ cargo test --locked --no-default-features -p arakun-core theme
   include from another package.
 - **Tests** go in a `#[cfg(test)] mod tests` at the bottom of the file they test.
 - **Format** with `tools/rustfmt.sh`; plain `cargo fmt` stops at missing private modules.
-- **UI** takes colors, sizes and fonts from `theme` and `ui`, motion from `ui::motion`,
+- **UI** follows the shared patterns in [docs/design.md](docs/design.md) on every
+  surface, takes colors, sizes and fonts from `theme` and `ui`, motion from `ui::motion`,
   gives every clickable element a role and a name, uses the glossary's words, and
   shows new text with `t!`. `design_lint`, `a11y_lint`, `words_lint` and `l10n_lint`
   fail the tests otherwise. Before a UI

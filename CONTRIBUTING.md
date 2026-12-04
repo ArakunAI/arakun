@@ -407,6 +407,10 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   and Android (`android/.../ui/Tokens.kt`); never edit those by hand, CI runs
   `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
   a test there fails when they no longer match the file: change both together.
+- **Follow the shared patterns.** [docs/design.md](docs/design.md) has one rule each for
+  the page header, the empty, loading, error and offline states, status, the
+  permission card, the composer and mobile navigation, with a picture per surface. A
+  screen on any surface follows them; a change to a rule changes that page first.
 - **Give controls a role and a name.** Screen readers only see an element with a role.
   The kit's controls set both; a clickable `div` of your own needs
   `.role(Role::…)` and `.aria_label(…)`, or `ui::labelled`. A test in
