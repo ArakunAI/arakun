@@ -65,7 +65,8 @@ def css(t):
     dark, light = t["color"]["dark"], t["color"]["light"]
     out = [
         f"/* {NOTE}",
-        "   The default theme is dark; its light one follows the phone's setting.",
+        "   The default theme is dark; its light one follows the phone's setting,",
+        "   and its high contrast grays the phone's contrast setting.",
         "   The only file with colors and corners written out: tokens.test.ts",
         "   fails on one anywhere else. Text sizes are in rem, so they follow the",
         "   browser's text size. */",
@@ -103,7 +104,14 @@ def css(t):
     # Only what light mode changes.
     out += [f"    --color-{k}: {css_color(v)};" for k, v in light.items() if v != dark.get(k)]
     out += ["  }", "}", ""]
-    return "\n".join(out)
+    # High contrast after both schemes, so its grays win in either. Each
+    # scheme lists all of them: the light block above would otherwise leave
+    # dark grays in place.
+    for mode, query in (("dark", ""), ("light", " and (prefers-color-scheme: light)")):
+        out += [f"@media (prefers-contrast: more){query} {{", "  :root {"]
+        out += [f"    --color-{k}: {css_color(v)};" for k, v in t["high-contrast"][mode].items()]
+        out += ["  }", "}", ""]
+    return "\n".join(out[:-1]) + "\n"
 
 
 # --- iOS -------------------------------------------------------------------
@@ -137,6 +145,13 @@ def swift(t):
         out.append(f"    enum {pascal(mode)} {{")
         out += [f"        static let {camel(k)} = {swift_color(v)}" for k, v in t["color"][mode].items()]
         out += ["    }", ""]
+    out.append("    /// The grays in place of Dark's and Light's when the system asks for more contrast.")
+    out.append("    enum HighContrast {")
+    for mode in ("dark", "light"):
+        out.append(f"        enum {pascal(mode)} {{")
+        out += [f"            static let {camel(k)} = {swift_color(v)}" for k, v in t["high-contrast"][mode].items()]
+        out.append("        }")
+    out += ["    }", ""]
     out.append("    /// Which color each state takes, by name in Dark and Light.")
     out.append("    enum Status {")
     out += [f'        static let {camel(k)} = "{camel(v)}"' for k, v in t["status"].items()]
@@ -184,6 +199,13 @@ def kotlin(t):
         out.append(f"    object {pascal(mode)} {{")
         out += [f"        val {camel(k)} = {kotlin_color(v)}" for k, v in t["color"][mode].items()]
         out += ["    }", ""]
+    out.append("    /** The grays in place of Dark's and Light's when the system asks for more contrast. */")
+    out.append("    object HighContrast {")
+    for mode in ("dark", "light"):
+        out.append(f"        object {pascal(mode)} {{")
+        out += [f"            val {camel(k)} = {kotlin_color(v)}" for k, v in t["high-contrast"][mode].items()]
+        out.append("        }")
+    out += ["    }", ""]
     out.append("    /** Which color each state takes, by name in Dark and Light. */")
     out.append("    object Status {")
     out += [f'        val {camel(k)} = "{camel(v)}"' for k, v in t["status"].items()]

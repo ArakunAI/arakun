@@ -74,6 +74,32 @@ enum Tokens {
         static let scrim = Tokens.Rgba(hex: 0x000000, alpha: 0.4)
     }
 
+    /// The grays in place of Dark's and Light's when the system asks for more contrast.
+    enum HighContrast {
+        enum Dark {
+            static let textMuted = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.9)
+            static let textSubtle = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.8)
+            static let textFaint = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.62)
+            static let borderSubtle = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.24)
+            static let border = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.5)
+            static let borderStrong = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.66)
+            static let fillRaised = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.06)
+            static let fillHover = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.12)
+            static let fillSelected = Tokens.Rgba(hex: 0xEBEBEB, alpha: 0.2)
+        }
+        enum Light {
+            static let textMuted = Tokens.Rgba(hex: 0x121212, alpha: 1)
+            static let textSubtle = Tokens.Rgba(hex: 0x121212, alpha: 0.96)
+            static let textFaint = Tokens.Rgba(hex: 0x121212, alpha: 0.744)
+            static let borderSubtle = Tokens.Rgba(hex: 0x121212, alpha: 0.24)
+            static let border = Tokens.Rgba(hex: 0x121212, alpha: 0.5)
+            static let borderStrong = Tokens.Rgba(hex: 0x121212, alpha: 0.66)
+            static let fillRaised = Tokens.Rgba(hex: 0x121212, alpha: 0.06)
+            static let fillHover = Tokens.Rgba(hex: 0x121212, alpha: 0.12)
+            static let fillSelected = Tokens.Rgba(hex: 0x121212, alpha: 0.2)
+        }
+    }
+
     /// Which color each state takes, by name in Dark and Light.
     enum Status {
         static let working = "link"

@@ -6,9 +6,7 @@ the patterns below, so the same moment looks and reads the same on each one. The
 brand (black and white, one amber, Geist) is in the brand book. This page is about
 the interface.
 
-Each picture shows the pattern on all four surfaces, in the dark theme. The pictures
-show the target. Where a surface does not match it yet, the issue in
-[What still differs](#what-still-differs) brings it there.
+Each picture shows the pattern on all four surfaces, in the dark theme.
 
 ## Tokens
 
@@ -17,6 +15,7 @@ show the target. Where a surface does not match it yet, the issue in
 | Group | What it holds |
 | --- | --- |
 | `color.dark`, `color.light` | Surfaces (background, sheet, raised, sunk), text and its three grays, borders, fills, accent, link, success, error, attention, diff colors. A color written as `["#rrggbb", alpha]` is drawn over the page. |
+| `high-contrast.dark`, `high-contrast.light` | The text grays, borders and fills drawn in place of `color`'s when the system asks for more contrast: the desktop's `HIGH_CONTRAST_RAMP`, with light text lifted as in `color.light` |
 | `status` | The color of each status: working, needs-you, success, failed, attention |
 | `font` | Geist and Geist Mono |
 | `radius` | `sm` 4, `md` 8, `lg` 12, `xl` 16, and `m-sheet` 28 for mobile sheets |
@@ -29,9 +28,9 @@ show the target. Where a surface does not match it yet, the issue in
 
 | Surface | Generated file | Notes |
 | --- | --- | --- |
-| Phone page | `phone/src/styles/tokens.css` | CSS variables. Text sizes are in `rem`, so the browser's text size applies. |
-| iOS | `ios/Arakun/Tokens.swift` | Read by `Theme.swift`. Fonts stay `relativeTo:` a text style for Dynamic Type. |
-| Android | `android/app/src/main/java/com/arakun/android/ui/Tokens.kt` | Mapped to Material3 roles by `Theme.kt`. Text sizes are in sp. |
+| Phone page | `phone/src/styles/tokens.css` | CSS variables. Text sizes are in `rem`, so the browser's text size applies. High contrast applies under `prefers-contrast: more`. |
+| iOS | `ios/Arakun/Tokens.swift` | Read by `Theme.swift`. Fonts stay `relativeTo:` a text style for Dynamic Type. High contrast follows Increase Contrast. |
+| Android | `android/app/src/main/java/com/arakun/android/ui/Tokens.kt` | Mapped to Material3 roles by `Theme.kt`. Text sizes are in sp. High contrast follows the system's contrast setting, from Android 14. |
 
 Never edit a generated file. CI runs `tools/design-tokens.py --check`, which fails
 when a file differs from what the script would write. The desktop app is not
@@ -164,9 +163,3 @@ This replaces the phone page's four tabs and the ••• menu on iOS and Andro
 desktop keeps its sidebar.
 
 ![Navigation on each surface](design/navigation.svg)
-
-## What still differs
-
-- **High contrast** has no values in `design/tokens.json` yet. The phone page, iOS and
-  Android copy the high contrast grays from `HIGH_CONTRAST_RAMP` in
-  `core/src/theme.rs` by hand.

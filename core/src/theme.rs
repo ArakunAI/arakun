@@ -1723,19 +1723,20 @@ mod tests {
                 .unwrap_or_else(|| panic!("design/tokens.json has no number at {path}"))
         };
         // A color is "#rrggbb", or ["#rrggbb", alpha].
-        let color = |mode: &str, name: &str| -> (u32, f32) {
+        let color_in = |group: &str, mode: &str, name: &str| -> (u32, f32) {
             let v = tokens
-                .pointer(&format!("/color/{mode}/{name}"))
-                .unwrap_or_else(|| panic!("design/tokens.json has no color.{mode}.{name}"));
+                .pointer(&format!("/{group}/{mode}/{name}"))
+                .unwrap_or_else(|| panic!("design/tokens.json has no {group}.{mode}.{name}"));
             let (hex, alpha) = match v {
                 Value::Array(a) => (&a[0], a[1].as_f64().unwrap_or(1.) as f32),
                 one => (one, 1.),
             };
             let hex = hex.as_str().and_then(|h| h.strip_prefix('#')).unwrap_or("");
             let hex = u32::from_str_radix(hex, 16)
-                .unwrap_or_else(|_| panic!("color.{mode}.{name} is not #rrggbb"));
+                .unwrap_or_else(|_| panic!("{group}.{mode}.{name} is not #rrggbb"));
             (hex, alpha)
         };
+        let color = |mode: &str, name: &str| color_in("color", mode, name);
 
         // The default palette, read directly: the current one, the mode and
         // the grays are global, and tests run in parallel.
@@ -1793,7 +1794,6 @@ mod tests {
                 );
             }
 
-            let r = Grays::Crisp.ramp();
             let lift = |a: f32| {
                 if light {
                     (a * LIGHT_TEXT_LIFT).min(1.)
@@ -1801,24 +1801,30 @@ mod tests {
                     a
                 }
             };
-            let grays = [
-                ("text-muted", lift(r.text_muted)),
-                ("text-subtle", lift(r.text_subtle)),
-                ("text-faint", lift(r.text_faint)),
-                ("border-subtle", r.border_subtle),
-                ("border", r.border),
-                ("border-strong", r.border_strong),
-                ("fill-raised", r.fill_raised),
-                ("fill-hover", r.fill_hover),
-                ("fill-selected", r.fill_selected),
-            ];
-            for (name, alpha) in grays {
-                let (base, want) = color(mode, name);
-                assert!(near(text, base), "color.{mode}.{name} is drawn over text");
-                assert!(
-                    (alpha - want).abs() < 0.006,
-                    "color.{mode}.{name}: the theme draws alpha {alpha}, design/tokens.json says {want}"
-                );
+            // The default grays, and the ones high contrast draws instead.
+            for (group, r) in [
+                ("color", Grays::Crisp.ramp()),
+                ("high-contrast", HIGH_CONTRAST_RAMP),
+            ] {
+                let grays = [
+                    ("text-muted", lift(r.text_muted)),
+                    ("text-subtle", lift(r.text_subtle)),
+                    ("text-faint", lift(r.text_faint)),
+                    ("border-subtle", r.border_subtle),
+                    ("border", r.border),
+                    ("border-strong", r.border_strong),
+                    ("fill-raised", r.fill_raised),
+                    ("fill-hover", r.fill_hover),
+                    ("fill-selected", r.fill_selected),
+                ];
+                for (name, alpha) in grays {
+                    let (base, want) = color_in(group, mode, name);
+                    assert!(near(text, base), "{group}.{mode}.{name} is drawn over text");
+                    assert!(
+                        (alpha - want).abs() < 0.006,
+                        "{group}.{mode}.{name}: the theme draws alpha {alpha}, design/tokens.json says {want}"
+                    );
+                }
             }
         }
 
