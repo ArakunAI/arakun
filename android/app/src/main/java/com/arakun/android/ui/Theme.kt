@@ -1,8 +1,10 @@
-// The brand book's tokens (.claude/skills/arakun-brand/reference.md): black
-// and white grounds with no tint, one amber accent, Geist and Geist Mono.
+// The design tokens (design/tokens.json, generated into Tokens.kt) as the
+// screens use them: the desktop's default theme, Geist and Geist Mono.
 // Every screen takes its colors, type and corners from here.
 package com.arakun.android.ui
 
+import android.app.UiModeManager
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -33,16 +36,20 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -50,33 +57,46 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.arakun.android.R
 
-/** The colors that differ between the dark and the light book. */
+/**
+ * The colors in force: the desktop's default theme from [Tokens], dark or
+ * light, with the desktop's high contrast grays when the system asks for them.
+ */
 @Immutable
 data class Palette(
     /** The page background. */
     val ground: Color,
-    /** Cards, sheets and menus. */
+    /** Bottom sheets. */
+    val sheet: Color,
+    /** Cards, fields and menus. */
     val raised: Color,
     /** Wells and code. */
     val deep: Color,
+    /** Rules between rows. */
     val line: Color,
+    /** Outlines of cards and controls. */
     val lineStrong: Color,
     val text: Color,
     val textMuted: Color,
+    val textSubtle: Color,
     val textFaint: Color,
-    /** Amber as text or a thin line: darker on white so it stays readable. */
-    val amberInk: Color,
-    /** Amber behind something, faintly. */
-    val amberSoft: Color,
+    /** The one accent, as a fill or a mark. */
+    val accent: Color,
+    /** Text and icons on an [accent] fill. */
+    val onAccent: Color,
+    /** The accent as text or a thin line: darker on white so it stays readable. */
+    val accentInk: Color,
+    val link: Color,
     // Status: state only, always with a word beside it.
     val success: Color,
     val failure: Color,
     val attention: Color,
+    val scrim: Color,
     val dark: Boolean,
 ) {
     companion object {
@@ -86,33 +106,51 @@ data class Palette(
     }
 }
 
-private val DarkBook = Palette(
-    ground = Color(0xFF0B0B0B), raised = Color(0xFF161616), deep = Color(0xFF050505),
-    line = Color(0xFF1F1F1F), lineStrong = Color(0xFF2B2B2B),
-    text = Color(0xFFF2F2F2), textMuted = Color(0xFFA3A3A3), textFaint = Color(0xFF737373),
-    amberInk = Color(0xFFFFB547), amberSoft = Color(0xFF2A1F0D),
-    success = Color(0xFF3FB950), failure = Color(0xFFF85149), attention = Color(0xFFD29922),
-    dark = true,
+private val DarkBook = with(Tokens.Dark) {
+    Palette(
+        ground = background, sheet = sheet, raised = raised, deep = sunk,
+        line = borderSubtle, lineStrong = border,
+        text = text, textMuted = textMuted, textSubtle = textSubtle, textFaint = textFaint,
+        accent = accent, onAccent = onAccent, accentInk = accentInk, link = link,
+        success = success, failure = error, attention = attention, scrim = scrim,
+        dark = true,
+    )
+}
+
+private val LightBook = with(Tokens.Light) {
+    Palette(
+        ground = background, sheet = sheet, raised = raised, deep = sunk,
+        line = borderSubtle, lineStrong = border,
+        text = text, textMuted = textMuted, textSubtle = textSubtle, textFaint = textFaint,
+        accent = accent, onAccent = onAccent, accentInk = accentInk, link = link,
+        success = success, failure = error, attention = attention, scrim = scrim,
+        dark = false,
+    )
+}
+
+/**
+ * The desktop's high contrast grays (`HIGH_CONTRAST_RAMP` in core/src/theme.rs):
+ * muted and subtle text at 7:1, faint at 4.5:1, outlines at 3:1.
+ */
+internal fun Palette.contrasted() = copy(
+    textMuted = text.copy(alpha = 0.9f),
+    textSubtle = text.copy(alpha = 0.8f),
+    textFaint = text.copy(alpha = 0.62f),
+    line = text.copy(alpha = 0.24f),
+    lineStrong = text.copy(alpha = 0.5f),
 )
 
-private val LightBook = Palette(
-    ground = Color(0xFFFFFFFF), raised = Color(0xFFF7F7F7), deep = Color(0xFFF2F2F2),
-    line = Color(0xFFEBEBEB), lineStrong = Color(0xFFDCDCDC),
-    text = Color(0xFF0B0B0B), textMuted = Color(0xFF595959), textFaint = Color(0xFF757575),
-    amberInk = Color(0xFF995C00), amberSoft = Color(0xFFFFF1DB),
-    success = Color(0xFF1A7F37), failure = Color(0xFFCF222E), attention = Color(0xFF9A6700),
-    dark = false,
-)
+internal fun palette(dark: Boolean, highContrast: Boolean): Palette {
+    val book = if (dark) DarkBook else LightBook
+    return if (highContrast) book.contrasted() else book
+}
 
-/** The colors that are the same on every ground. */
+/** The raccoon's own colors, the same on every ground. */
 object Brand {
-    /** The one accent, as a fill or a mark. */
-    val amber = Color(0xFFFFB547)
+    /** Its eyes. */
+    val amber = Tokens.Dark.accent
 
-    /** Text on an amber fill. */
-    val onAmber = Color(0xFF151515)
-
-    /** The raccoon's paper fur and its ink, as the brand's marks draw it. */
+    /** Its paper fur and its ink, as the brand's marks draw it. */
     val fur = Color(0xFFF1EFE8)
     val furInk = Color(0xFF151515)
 }
@@ -133,49 +171,86 @@ val GeistMono = FontFamily(
 )
 
 /** Geist, for everything people read. In sp, so it follows the font size setting. */
-fun geist(size: Float, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontFamily = Geist, fontSize = size.sp, fontWeight = weight)
+fun geist(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = Geist, fontSize = size, fontWeight = weight)
+
+fun geist(size: Float, weight: FontWeight = FontWeight.Normal) = geist(size.sp, weight)
 
 /** Geist Mono, for commands, paths and eyebrows. */
-fun mono(size: Float, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontFamily = GeistMono, fontSize = size.sp, fontWeight = weight)
+fun mono(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = GeistMono, fontSize = size, fontWeight = weight)
+
+fun mono(size: Float, weight: FontWeight = FontWeight.Normal) = mono(size.sp, weight)
 
 object Type {
-    val body = geist(16f).copy(lineHeight = 23.sp)
-    val callout = geist(15f).copy(lineHeight = 21.sp)
-    val small = geist(13f).copy(lineHeight = 18.sp)
-    val caption = geist(12f)
-    val code = mono(12.5f).copy(lineHeight = 18.sp)
+    val body = geist(Tokens.Text.pageBody).copy(lineHeight = 23.sp)
+    val callout = geist(Tokens.Text.mSub).copy(lineHeight = 21.sp)
+    val small = geist(Tokens.Text.md).copy(lineHeight = 18.sp)
+    val caption = geist(Tokens.Text.sm)
+    val code = mono(Tokens.Style.mono.size.sp).copy(lineHeight = Tokens.Style.mono.line.sp)
+
+    /** A sheet's or a bar's title. */
+    val title = geist(Tokens.Text.mTitle, FontWeight.SemiBold)
 }
 
-/** Corners: chips, buttons and inputs, cards, dialogs. */
+/** Corners: chips, buttons and inputs, cards, dialogs, bottom sheets. */
 object Radius {
-    val chip = 4.dp
-    val control = 8.dp
-    val card = 12.dp
-    val dialog = 16.dp
+    val chip = Tokens.Radius.sm
+    val control = Tokens.Radius.md
+    val card = Tokens.Radius.lg
+    val dialog = Tokens.Radius.xl
+    val sheet = Tokens.Radius.mSheet
+}
+
+/** The top corners of a bottom sheet. */
+val SheetShape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
+
+/** The bar at the top of a bottom sheet that drags it. */
+@Composable
+fun SheetHandle() {
+    Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 4.dp).background(Palette.current.lineStrong, CircleShape))
+}
+
+/**
+ * Whether the system asks for more contrast (Settings › Accessibility ›
+ * Contrast, from Android 14 on). Earlier versions have no setting an app can read.
+ */
+@Composable
+fun rememberHighContrast(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+    val context = LocalContext.current
+    val modes = remember(context) { context.getSystemService(UiModeManager::class.java) } ?: return false
+    var contrast by remember(modes) { mutableFloatStateOf(modes.contrast) }
+    DisposableEffect(modes) {
+        val listener = UiModeManager.ContrastChangeListener { contrast = it }
+        modes.addContrastChangeListener(context.mainExecutor, listener)
+        onDispose { modes.removeContrastChangeListener(listener) }
+    }
+    return contrast > 0f
 }
 
 @Composable
 fun ArakunTheme(content: @Composable () -> Unit) {
-    val p = if (isSystemInDarkTheme()) DarkBook else LightBook
+    val dark = isSystemInDarkTheme()
+    val high = rememberHighContrast()
+    val p = remember(dark, high) { palette(dark, high) }
     val scheme = if (p.dark) {
         darkColorScheme(
-            primary = Brand.amber, onPrimary = Brand.onAmber, secondary = p.amberInk,
+            primary = p.accent, onPrimary = p.onAccent, secondary = p.accentInk, tertiary = p.link,
             background = p.ground, onBackground = p.text, surface = p.ground, onSurface = p.text,
             surfaceVariant = p.raised, onSurfaceVariant = p.textMuted,
-            surfaceContainerLowest = p.deep, surfaceContainerLow = p.raised, surfaceContainer = p.raised,
-            surfaceContainerHigh = p.raised, surfaceContainerHighest = p.lineStrong,
-            outline = p.lineStrong, outlineVariant = p.line, error = p.failure, scrim = Color.Black.copy(alpha = 0.6f),
+            surfaceContainerLowest = p.deep, surfaceContainerLow = p.sheet, surfaceContainer = p.sheet,
+            surfaceContainerHigh = p.raised, surfaceContainerHighest = p.raised,
+            outline = p.lineStrong, outlineVariant = p.line, error = p.failure, scrim = p.scrim,
         )
     } else {
         lightColorScheme(
-            primary = Brand.amber, onPrimary = Brand.onAmber, secondary = p.amberInk,
+            primary = p.accent, onPrimary = p.onAccent, secondary = p.accentInk, tertiary = p.link,
             background = p.ground, onBackground = p.text, surface = p.ground, onSurface = p.text,
             surfaceVariant = p.raised, onSurfaceVariant = p.textMuted,
-            surfaceContainerLowest = p.ground, surfaceContainerLow = p.raised, surfaceContainer = p.raised,
-            surfaceContainerHigh = p.raised, surfaceContainerHighest = p.lineStrong,
-            outline = p.lineStrong, outlineVariant = p.line, error = p.failure, scrim = Color.Black.copy(alpha = 0.4f),
+            surfaceContainerLowest = p.deep, surfaceContainerLow = p.sheet, surfaceContainer = p.sheet,
+            surfaceContainerHigh = p.raised, surfaceContainerHighest = p.raised,
+            outline = p.lineStrong, outlineVariant = p.line, error = p.failure, scrim = p.scrim,
         )
     }
     val base = Typography()
@@ -186,19 +261,19 @@ fun ArakunTheme(content: @Composable () -> Unit) {
         headlineLarge = base.headlineLarge.copy(fontFamily = Geist),
         headlineMedium = base.headlineMedium.copy(fontFamily = Geist),
         headlineSmall = base.headlineSmall.copy(fontFamily = Geist, fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontFamily = Geist, fontWeight = FontWeight.SemiBold),
+        titleLarge = Type.title,
         titleMedium = base.titleMedium.copy(fontFamily = Geist, fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.copy(fontFamily = Geist),
         bodyLarge = Type.body,
         bodyMedium = Type.callout,
         bodySmall = Type.small,
-        labelLarge = geist(15f, FontWeight.Medium),
-        labelMedium = geist(13f, FontWeight.Medium),
-        labelSmall = mono(11f, FontWeight.Medium),
+        labelLarge = geist(Tokens.Text.mSub, FontWeight.Medium),
+        labelMedium = geist(Tokens.Text.md, FontWeight.Medium),
+        labelSmall = mono(Tokens.Text.xs, FontWeight.Medium),
     )
     CompositionLocalProvider(
         LocalPalette provides p,
-        LocalTextSelectionColors provides TextSelectionColors(p.amberInk, Brand.amber.copy(alpha = 0.3f)),
+        LocalTextSelectionColors provides TextSelectionColors(p.accentInk, p.accent.copy(alpha = 0.3f)),
     ) {
         MaterialTheme(colorScheme = scheme, typography = typography) {
             CompositionLocalProvider(LocalContentColor provides p.text, LocalTextStyle provides Type.body, content = content)
@@ -217,7 +292,7 @@ fun BrandIcon(@DrawableRes id: Int, size: Dp, tint: Color, modifier: Modifier = 
 fun Eyebrow(text: String, color: Color = Palette.current.textFaint) {
     Text(
         text.uppercase(),
-        style = mono(11f, FontWeight.Medium).copy(letterSpacing = 0.08.em),
+        style = mono(Tokens.Text.xs, FontWeight.Medium).copy(letterSpacing = 0.08.em),
         color = color,
     )
 }
@@ -234,7 +309,7 @@ fun Modifier.card(): Modifier {
     return card(c.raised, c.line)
 }
 
-/** The one primary action of a screen: an amber fill with ink text. */
+/** The one primary action of a screen: an accent fill with ink text. */
 @Composable
 fun PrimaryButton(
     onClick: () -> Unit,
@@ -244,6 +319,7 @@ fun PrimaryButton(
     compact: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val c = Palette.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val shape = RoundedCornerShape(Radius.control)
@@ -252,14 +328,14 @@ fun PrimaryButton(
             .defaultMinSize(minHeight = if (compact) 40.dp else 48.dp)
             .alpha(if (!enabled) 0.4f else if (pressed) 0.85f else 1f)
             .clip(shape)
-            .background(Brand.amber, shape)
-            .clickable(source, ripple(color = Brand.onAmber), enabled = enabled, role = Role.Button, onClick = onClick)
+            .background(c.accent, shape)
+            .clickable(source, ripple(color = c.onAccent), enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 14.dp else 18.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides Brand.onAmber,
+            LocalContentColor provides c.onAccent,
             LocalTextStyle provides geist(if (compact) 15f else 16f, FontWeight.SemiBold),
         ) { content() }
     }
@@ -283,7 +359,8 @@ fun OutlineButton(
             .defaultMinSize(minHeight = 40.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
-            .background(if (pressed) c.lineStrong else c.raised, shape)
+            .background(c.raised, shape)
+            .then(if (pressed) Modifier.background(c.lineStrong, shape) else Modifier)
             .border(1.dp, c.lineStrong, shape)
             .clickable(source, ripple(color = tone), enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -315,7 +392,7 @@ fun Centered(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 /**
  * A text field on the brand: the caller draws its box, this draws the
- * placeholder, the amber cursor and anything beside the text.
+ * placeholder, the accent cursor and anything beside the text.
  */
 @Composable
 fun Field(
@@ -342,7 +419,7 @@ fun Field(
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onAction?.let { act -> androidx.compose.foundation.text.input.KeyboardActionHandler { act() } },
         lineLimits = lines,
-        cursorBrush = androidx.compose.ui.graphics.SolidColor(c.amberInk),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accentInk),
         decorator = { inner ->
             Row(
                 Modifier.padding(padding),

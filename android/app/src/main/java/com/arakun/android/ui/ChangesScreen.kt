@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,19 +96,18 @@ internal fun SheetTopBar(title: String, sub: String, action: (@Composable () -> 
 }
 
 @Composable
-internal fun Waiting(model: AppModel) {
-    val c = Palette.current
-    Column(
-        Modifier.fillMaxWidth().padding(top = 60.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (model.canSend) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = c.textMuted, strokeWidth = 2.dp)
-        } else {
-            // The request went nowhere; it is sent again when the link is back.
-            Text("Waiting for the computer", style = Type.callout, color = c.textMuted)
-        }
+internal fun Waiting(model: AppModel, reading: String) {
+    if (model.canSend) {
+        LoadingRow(reading)
+    } else {
+        // The request went nowhere; it is sent again when the link is back.
+        Text(
+            "Waiting for the computer",
+            style = Type.callout,
+            color = Palette.current.textMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+        )
     }
 }
 
@@ -124,7 +121,7 @@ private fun FilesSheet(model: AppModel, s: LiveSession, open: (ChangesSheet?) ->
     val turns = model.changes
     SheetTopBar("Changes", s.title.ifEmpty { "This session" }) { open(null) }
     when {
-        turns == null -> Waiting(model)
+        turns == null -> Waiting(model, "Reading changes")
         turns.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
             Text("No files changed", style = Type.callout, color = c.textMuted)
         }

@@ -2,6 +2,8 @@ package com.arakun.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import com.arakun.android.AppModel
 import com.arakun.android.Telemetry
@@ -35,23 +39,37 @@ fun Root(model: AppModel) {
             model.account == null -> SignInScreen(model)
             model.machine == null -> MachinesScreen(model)
             else -> {
+                val open = model.session?.id
+                val still = rememberStill()
+                // The list stays under the session, so Back finds it as it was.
+                Box(Modifier.fillMaxSize().then(if (open != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+                    InboxScreen(model)
+                }
                 AnimatedContent(
-                    targetState = model.session?.id,
+                    targetState = open,
+                    modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        if (targetState != null) {
-                            (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(200))) togetherWith fadeOut(tween(160))
-                        } else {
-                            fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(260)) { it / 3 } + fadeOut(tween(200)))
+                        when {
+                            still -> EnterTransition.None togetherWith ExitTransition.None
+                            targetState != null ->
+                                (slideInHorizontally(tween(Tokens.Motion.slow)) { it / 3 } + fadeIn(tween(Tokens.Motion.base))) togetherWith
+                                    fadeOut(tween(Tokens.Motion.fast))
+                            else ->
+                                fadeIn(tween(Tokens.Motion.base)) togetherWith
+                                    (slideOutHorizontally(tween(Tokens.Motion.slow)) { it / 3 } + fadeOut(tween(Tokens.Motion.base)))
                         }
                     },
-                    label = "screen",
+                    label = "session",
                 ) { id ->
-                    if (id == null) InboxScreen(model) else SessionScreen(model, id)
+                    if (id != null) {
+                        // Nothing under the session takes a tap meant for it.
+                        Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { SessionScreen(model, id) }
+                    }
                 }
-                BackHandler(enabled = model.session != null) { model.close() }
+                BackHandler(enabled = open != null) { model.close() }
             }
         }
-        // Asked once, as the desktop asks on first launch; the inbox's menu changes it.
+        // Asked once, as the desktop asks on first launch; the account sheet changes it.
         if (Telemetry.asking && model.demo == null) {
             AlertDialog(
                 onDismissRequest = {},
@@ -60,14 +78,14 @@ fun Root(model: AppModel) {
                     Text(
                         "They tell us what breaks. A report holds the error and where it happened, never your " +
                             "sessions, prompts or code. Nothing is sent unless you say yes. Change it any time " +
-                            "in the inbox's menu.",
+                            "under the account button.",
                         style = Type.callout,
                         color = c.textMuted,
                     )
                 },
                 confirmButton = {
                     TextButton(onClick = { Telemetry.answer(true) }) {
-                        Text("Send reports", color = c.amberInk, style = geist(15f, FontWeight.Medium))
+                        Text("Send reports", color = c.accentInk, style = geist(15f, FontWeight.Medium))
                     }
                 },
                 dismissButton = {
@@ -96,7 +114,7 @@ fun Root(model: AppModel) {
                         model.answerDirectLink()
                         // A phone with no browser throws; there is nothing else to open it with.
                         runCatching { uris.openUri(link.url) }
-                    }) { Text("Open", color = c.amberInk, style = geist(15f, FontWeight.Medium)) }
+                    }) { Text("Open", color = c.accentInk, style = geist(15f, FontWeight.Medium)) }
                 },
                 dismissButton = {
                     TextButton(onClick = model::answerDirectLink) {
@@ -109,7 +127,7 @@ fun Root(model: AppModel) {
         model.notice?.let { text ->
             AlertDialog(
                 onDismissRequest = { model.notice = null },
-                confirmButton = { TextButton(onClick = { model.notice = null }) { Text("OK", color = c.amberInk) } },
+                confirmButton = { TextButton(onClick = { model.notice = null }) { Text("OK", color = c.accentInk) } },
                 title = { Text("Arakun", style = geist(18f, FontWeight.SemiBold)) },
                 text = { Text(text, style = Type.callout, color = c.textMuted) },
                 containerColor = c.raised,
