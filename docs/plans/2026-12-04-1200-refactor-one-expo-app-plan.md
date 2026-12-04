@@ -6,7 +6,7 @@ topic: one-expo-app
 artifact_contract: ce-unified-plan/v1
 product_contract_source: session
 execution: code
-status: not approved yet
+status: approved 2026-12-04
 ---
 
 # One Expo App for the Web, iOS and Android - Plan
@@ -18,7 +18,7 @@ status: not approved yet
 - **Product authority:** the Product Contract below, then the Planning Contract. Decision record: `docs/adr/0007-one-expo-app-for-web-ios-and-android.md`.
 - **Execution profile:** a Linear project, P-ARAKUN-38, with one issue per pull request. Units run U1 → U11; U5, U6 and U7 can run side by side after U4.
 - **Stop conditions:** stop and report if the spike (U1) fails any of its four checks. Stop too if a unit would need a change to the wire format in `core/src/phone`: this work changes no message.
-- **Open blockers:** the approach is approved; this plan is not. No Expo API named here was checked against current documentation (the documentation tool was not available); U1 checks each one before anything depends on it.
+- **Open blockers:** none; the owner approved this plan on 2026-12-04. No Expo API named here was checked against current documentation (the documentation tool was not available); U1 checks each one before anything depends on it.
 
 ---
 
@@ -35,7 +35,7 @@ Three clients speak one protocol and show one set of screens: `phone/` (about 15
 ### Key Decisions
 
 - **React Native on every platform, the web included.** (session-settled: user-directed — chosen over the current page in a web view with a native shell, and over an Expo app for the two stores with the web page left on Vite.)
-- **The current apps keep shipping until their replacement matches them.** iOS and Android switch first; the web page switches last, because the desktop app embeds it and it has the most layouts. (Proposed here; not yet confirmed.)
+- **The current apps keep shipping until their replacement matches them.** iOS and Android switch first; the web page switches last, because the desktop app embeds it and it has the most layouts. (session-settled: user-approved — proposed in the plan and confirmed.)
 - **No new features and no protocol change ride along.** The Expo app is checked against today's apps, so both must hold still.
 
 ### Actors
@@ -224,4 +224,4 @@ Each unit is one issue and one pull request unless it says otherwise.
 - R1 to R13 hold.
 - `phone/`, `ios/` and `android/` are gone, and no rule, workflow or doc names them.
 - The store apps and `app.arakun.dev` run the Expo app, and the desktop app embeds its page.
-- The decision record's status is "accepted".
+- Every unit's issue in P-ARAKUN-38 is Done.

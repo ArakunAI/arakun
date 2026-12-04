@@ -1,6 +1,6 @@
 # One Expo app for the web, iOS and Android
 
-Status: proposed, not approved yet. The plan is
+Status: accepted on 2026-12-04. The plan is
 [docs/plans/2026-12-04-1200-refactor-one-expo-app-plan.md](../plans/2026-12-04-1200-refactor-one-expo-app-plan.md).
 
 The phone page (`phone/`, React and CSS), the iOS app (`ios/`, SwiftUI) and the Android
