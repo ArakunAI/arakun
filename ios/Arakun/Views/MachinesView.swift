@@ -4,8 +4,7 @@ import SwiftUI
 /// Signed in: the account's computers, to pick the one to open.
 struct MachinesView: View {
     @Environment(AppModel.self) private var model
-    @State private var settings = false
-    @State private var confirmSignOut = false
+    @State private var account = false
 
     var body: some View {
         NavigationStack {
@@ -33,21 +32,11 @@ struct MachinesView: View {
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        if let me = model.me { Text("Signed in as \(me.login)") }
-                        Button("Settings", systemImage: "gearshape") { settings = true }
-                        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmSignOut = true }
-                    } label: {
-                        Icon("more-horizontal", size: 22).foregroundStyle(Color.textMuted)
-                    }
-                    .accessibilityLabel("More")
+                ToolbarItem(placement: .topBarTrailing) {
+                    AccountButton(login: model.me?.login) { account = true }
                 }
             }
-            .sheet(isPresented: $settings) { AccountView() }
-            .confirmationDialog("Sign out of \(model.me?.login ?? "your account") on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button("Sign out", role: .destructive) { model.signOut() }
-            }
+            .sheet(isPresented: $account) { AccountSheet() }
             .alert("Arakun", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -68,8 +57,9 @@ struct MachinesView: View {
         VStack(alignment: .leading, spacing: 6) {
             Eyebrow(model.me.map { "Signed in as \($0.login)" } ?? "Arakun")
             Text("Computers")
-                .font(.geist(34, .semibold, relativeTo: .largeTitle))
+                .font(.pageTitle)
                 .tracking(-1.0)
+                .accessibilityAddTraits(.isHeader)
         }
         .padding(.top, 4)
     }
@@ -78,33 +68,16 @@ struct MachinesView: View {
         if model.blocked {
             EmptyView()
         } else if !model.machinesLoaded {
-            VStack(spacing: 14) {
-                if let said = model.accountSaid {
-                    Mascot(mood: .error, width: 110)
-                    Text(said)
-                        .font(.callout)
-                        .foregroundStyle(Color.textMuted)
-                        .multilineTextAlignment(.center)
-                    Button("Try again") { Task { await model.loadAccount(openOne: true) } }
-                        .buttonStyle(.outline)
-                } else {
-                    Mascot(mood: .thinking, width: 110)
-                    Text("Loading your computers…").font(.callout).foregroundStyle(Color.textMuted)
+            if let said = model.accountSaid {
+                ErrorState(title: "Couldn't read your computers", why: said) {
+                    Task { await model.loadAccount(openOne: true) }
                 }
+            } else {
+                LoadingRow(text: "Reading your computers")
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 48)
         } else if model.machines.isEmpty {
-            VStack(spacing: 14) {
-                Mascot(mood: .idle, width: 110)
-                Text("No computers yet").font(.geist(18, .semibold))
-                Text("Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.")
-                    .font(.callout)
-                    .foregroundStyle(Color.textMuted)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 48)
+            EmptyState(mood: .idle, title: "No computers yet",
+                       line: "Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.")
         } else {
             VStack(spacing: 0) {
                 ForEach(Array(model.machines.enumerated()), id: \.element.id) { i, m in
