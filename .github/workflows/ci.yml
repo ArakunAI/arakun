@@ -118,6 +118,8 @@ jobs:
               # test in core/src/theme.rs checks the desktop against them.
               design/* | tools/design-tokens.py) rust=true cloud=true ios=true android=true ;;
               ios/Arakun/Tokens.swift) cloud=true ios=true ;;
+              # The Expo app (mobile/): the cloud job runs its types, lint and tests.
+              mobile/*) cloud=true ;;
               android/app/src/main/java/com/arakun/android/ui/Tokens.kt) cloud=true android=true ;;
               # The iOS app alone: nothing the Rust build reads.
               ios/*) ios=true ;;
@@ -510,6 +512,7 @@ jobs:
             cloud/artifacts/package-lock.json
             cloud/canvas/package-lock.json
             phone/package-lock.json
+            mobile/package-lock.json
             artifacts-kit/package-lock.json
 
       - run: npm ci
@@ -559,7 +562,7 @@ jobs:
         working-directory: cloud/canvas
         run: npm test
 
-      # The phone page's, iOS's and Android's tokens against design/tokens.json.
+      # The phone page's, the Expo app's, iOS's and Android's tokens against design/tokens.json.
       - name: design tokens
         working-directory: .
         run: python3 tools/design-tokens.py --check
@@ -569,6 +572,15 @@ jobs:
       - name: phone tests and dist
         working-directory: phone
         run: npm ci && npm test && tools/check-dist.sh
+
+      # The Expo app that will replace the phone page and the iOS and Android
+      # apps (docs/adr/0007): its types, lint and tests, which include the
+      # check that colors and sizes come from the theme.
+      - name: mobile types, lint and tests
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npm ci && npm run check && npm test
 
       # The artifact kit's helpers, and the committed artifacts-kit/dist
       # against a fresh build: the app embeds that copy.
