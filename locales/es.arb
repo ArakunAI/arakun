@@ -25167,5 +25167,505 @@
   "teams-hub-channel-rename-wait": "Todavía no se puede renombrar el canal: su nombre se está cifrando con la nueva clave del equipo. Inténtalo de nuevo en un momento.",
   "@teams-hub-channel-rename-wait": {
     "description": "Team tab › error line: an admin renamed a channel while this device was sealing the channel names again with a new team key. The rename field stays open with the typed name."
+  },
+  "app-menu-new-chat": "Nueva conversación",
+  "@app-menu-new-chat": {
+    "description": "Menu bar › File: starts a session in the built-in Chats space, which needs no project. Title case like the other menu items."
+  },
+  "computers-cloud-new-title": "Nuevo entorno en la nube",
+  "@computers-cloud-new-title": {
+    "description": "Computers tab › Cloud: the name on the card of a cloud environment that was asked for and is not in the list yet."
+  },
+  "computers-cloud-step-start": "Iniciar el entorno",
+  "@computers-cloud-step-start": {
+    "description": "Computers tab › Cloud: the first step of making a cloud environment, while Arakun Cloud starts its machine."
+  },
+  "computers-cloud-step-install": "Instalar Arakun y los agentes",
+  "@computers-cloud-step-install": {
+    "description": "Computers tab › Cloud: the second step of making a cloud environment, while it installs the Arakun server, Claude Code and Codex."
+  },
+  "computers-cloud-step-connect": "Conectarse al entorno",
+  "@computers-cloud-step-connect": {
+    "description": "Computers tab › Cloud: the third step of making a cloud environment, while the app connects to it."
+  },
+  "computers-cloud-step-sign-in": "Iniciar sesión en un agente",
+  "@computers-cloud-step-sign-in": {
+    "description": "Computers tab › Cloud: the last step of making a cloud environment, where the person signs Claude Code or Codex in there, or skips it."
+  },
+  "computers-cloud-sign-in-ask": "Inicia sesión en un agente aquí, en una terminal, para que sus sesiones respondan. También puedes omitir este paso.",
+  "@computers-cloud-sign-in-ask": {
+    "description": "Computers tab › Cloud: under the sign-in step of making a cloud environment, above its Sign in to Claude, Sign in to Codex and Skip buttons."
+  },
+  "computers-cloud-sign-in": "Iniciar sesión en {agent}",
+  "@computers-cloud-sign-in": {
+    "description": "Computers tab › Cloud: a button that opens a terminal on the cloud environment with the agent's sign-in. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-skip": "Omitir",
+  "@computers-cloud-sign-in-skip": {
+    "description": "Computers tab › Cloud: the button that ends the setup of a cloud environment without signing an agent in."
+  },
+  "computers-cloud-sign-in-finish": "La configuración está lista. Termina de iniciar sesión en {agent} en la terminal.",
+  "@computers-cloud-sign-in-finish": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and a sign-in terminal opened. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-skipped": "La configuración está lista. No hay ningún agente con sesión iniciada. Una sesión aquí ofrecerá iniciar sesión.",
+  "@computers-cloud-sign-in-skipped": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and the person skipped the sign-in."
+  },
+  "computers-cloud-sign-in-no-folder": "Este entorno todavía no tiene una carpeta para las sesiones, así que aquí no se abre ninguna terminal.",
+  "@computers-cloud-sign-in-no-folder": {
+    "description": "Computers tab › Cloud: in place of the sign-in buttons when the cloud environment's server has no folder yet."
+  },
+  "computers-cloud-slow": "Esto tarda más de lo habitual. Puedes esperar, detenerlo o eliminarlo.",
+  "@computers-cloud-slow": {
+    "description": "Computers tab › Cloud: under a step of making a cloud environment that runs past its usual time, above the Stop and Remove buttons."
+  },
+  "computers-cloud-try-again": "Intentar de nuevo",
+  "@computers-cloud-try-again": {
+    "description": "Computers tab › Cloud: the button under a failed step of making a cloud environment that starts it again."
+  },
+  "computers-cloud-reconnect": "Volver a conectar",
+  "@computers-cloud-reconnect": {
+    "description": "Computers tab › Cloud: the button under a failed Connect step that tries to connect to the cloud environment again."
+  },
+  "computers-cloud-failed-not-up": "El entorno no se pudo iniciar.",
+  "@computers-cloud-failed-not-up": {
+    "description": "Computers tab › Cloud: why the first step of making a cloud environment failed: its machine never came up."
+  },
+  "computers-cloud-failed-exited": "El entorno se detuvo durante la instalación.",
+  "@computers-cloud-failed-exited": {
+    "description": "Computers tab › Cloud: why the install step of making a cloud environment failed: its machine stopped before the server ran."
+  },
+  "computers-cloud-failed-stopped": "El entorno se detuvo antes de terminar su configuración.",
+  "@computers-cloud-failed-stopped": {
+    "description": "Computers tab › Cloud: why the install step of making a cloud environment failed, when the service has not said more yet."
+  },
+  "computers-cloud-failed-start": "Arakun Cloud no pudo iniciar el entorno.",
+  "@computers-cloud-failed-start": {
+    "description": "Computers tab › Cloud: why the first step of making a cloud environment failed, for a reason the app has no words of its own for."
+  },
+  "palette-cmd-new-chat": "Nueva conversación",
+  "@palette-cmd-new-chat": {
+    "description": "Command palette: the command that starts a session in the built-in Chats space, which needs no project."
+  },
+  "palette-cmd-new-chat-blurb": "Inicia una sesión en Chats, un espacio propio que no necesita ningún proyecto.",
+  "@palette-cmd-new-chat-blurb": {
+    "description": "Command palette: help text in the preview of \"New chat\"; also what the new-chat action does in the list of actions."
+  },
+  "chats-folder-failed": "No se pudo crear la carpeta de Chats",
+  "@chats-folder-failed": {
+    "description": "Notice title when the folder of the built-in Chats space can't be created. The error follows in the body."
+  },
+  "space-chats": "Chats",
+  "@space-chats": {
+    "description": "The name of the built-in space for quick conversations with an agent, kept in Arakun's own data folder. Shown in the sidebar's project list."
+  },
+  "picker-add-space": "Añadir como espacio",
+  "@picker-add-space": {
+    "description": "Repository picker: a button in the notice that adds the chosen folder as a space: a plain folder for work that is not code, without git."
+  },
+  "keymap-new-chat": "Nueva conversación",
+  "@keymap-new-chat": {
+    "description": "Settings › Keyboard shortcuts: starting a session in the built-in Chats space."
+  },
+  "canvas-view-signed-out": "Inicia sesión en Arakun en Configuración → Cuenta para ver tus lienzos.",
+  "@canvas-view-signed-out": {
+    "description": "Canvas tab: there is no Arakun sign-in, or the server refused it. Settings → Account is the page where the person signs in."
+  },
+  "canvas-view-not-allowed": "Canvas todavía no está disponible para esta cuenta. El servidor solo permite el acceso a las cuentas que se le han indicado.",
+  "@canvas-view-not-allowed": {
+    "description": "Canvas tab: the server answered 403 for the account, which is not on its allowlist."
+  },
+  "canvas-view-index-title": "Lienzos",
+  "@canvas-view-index-title": {
+    "description": "Canvas tab › home: the heading over the list of the account's canvases."
+  },
+  "canvas-view-index-other": "Otros",
+  "@canvas-view-index-other": {
+    "description": "Canvas tab › home: the heading of the last group in the list, the canvases whose names do not share a project prefix with another."
+  },
+  "canvas-view-index-page": "Mostrar la página {name}",
+  "@canvas-view-index-page": {
+    "description": "Canvas tab › home: the screen reader name of a page's cover in the strip under the large preview. {name} is the page's name."
+  },
+  "canvas-view-index-no-cover": "Sin vista previa",
+  "@canvas-view-index-no-cover": {
+    "description": "Canvas tab › home: shown in place of the large preview when the canvas has no frame to draw or could not be read."
+  },
+  "canvas-view-index-hint": "↑↓ lienzo · ←→ página · Enter abrir · Ctrl+C copiar id",
+  "@canvas-view-index-hint": {
+    "description": "Canvas tab › home: the line of keys under the list. Keep the keys as written: Ctrl+C turns into the platform's own symbol."
+  },
+  "menu-focus-heading": "Esta sesión es para",
+  "@menu-focus-heading": {
+    "description": "Composer › focus menu: heading over what a new session can be for (code, talk, research, writing, planning)."
+  },
+  "focus-code": "Código",
+  "@focus-code": {
+    "description": "A session's focus: changing and running code. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-code-hint": "Modificar y ejecutar código",
+  "@focus-code-hint": {
+    "description": "Composer › focus menu: what the Code focus asks of the agent."
+  },
+  "focus-talk": "Conversar",
+  "@focus-talk": {
+    "description": "A session's focus: a plain back-and-forth with the agent, no coding. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-talk-hint": "Preguntar y hablar sobre las ideas",
+  "@focus-talk-hint": {
+    "description": "Composer › focus menu: what the Talk focus asks of the agent."
+  },
+  "focus-research": "Investigar",
+  "@focus-research": {
+    "description": "A session's focus: finding and reading sources. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-research-hint": "Buscar fuentes y citarlas",
+  "@focus-research-hint": {
+    "description": "Composer › focus menu: what the Research focus asks of the agent."
+  },
+  "focus-write": "Escribir",
+  "@focus-write": {
+    "description": "A session's focus: drafting and revising documents. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-write-hint": "Redactar y revisar documentos",
+  "@focus-write-hint": {
+    "description": "Composer › focus menu: what the Write focus asks of the agent."
+  },
+  "focus-plan": "Plan",
+  "@focus-plan": {
+    "description": "A session's focus: thinking work through before doing it. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-plan-hint": "Sopesar opciones y escribir los pasos",
+  "@focus-plan-hint": {
+    "description": "Composer › focus menu: what the Plan focus asks of the agent."
+  },
+  "composer-focus-tip": "Para qué es esta sesión. Se le indica al agente, y se puede elegir hasta el primer mensaje.",
+  "@composer-focus-tip": {
+    "description": "Composer › focus chip: tooltip."
+  },
+  "needs-you-review-tip": "Revisar esta solicitud de cambios en una sesión",
+  "@needs-you-review-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a pull request whose review is asked of you."
+  },
+  "needs-you-red-branch": "Las comprobaciones fallaron en {branch}",
+  "@needs-you-red-branch": {
+    "description": "Sidebar › Needs you: a row for a project whose default branch failed its checks. {branch} is the branch name."
+  },
+  "needs-you-red-branch-tip": "Abrir la ejecución fallida",
+  "@needs-you-red-branch-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a project whose default branch failed its checks."
+  },
+  "needs-you-review-failed": "No se pudo abrir la solicitud de cambios",
+  "@needs-you-review-failed": {
+    "description": "Notice title when reading a pull request to review failed."
+  },
+  "home-issues-title": "Asignado a ti",
+  "@home-issues-title": {
+    "description": "Start screen: title of the list of Linear and GitHub issues assigned to you, shown in capitals."
+  },
+  "home-pulls-title": "Tus solicitudes de cambios abiertas",
+  "@home-pulls-title": {
+    "description": "Start screen: title of the list of your open pull requests that no session works on, shown in capitals."
+  },
+  "home-issue-start-tip": "Iniciar una sesión sobre esta incidencia",
+  "@home-issue-start-tip": {
+    "description": "Start screen: tooltip of an assigned issue; a click starts a session on its own branch, linked to it."
+  },
+  "home-issue-start-failed": "No se pudo iniciar una sesión sobre la incidencia",
+  "@home-issue-start-failed": {
+    "description": "Notice title when starting a session from an assigned issue failed."
+  },
+  "needs-you-more-reviews": "{count, plural, one {# solicitud de revisión más} other {# solicitudes de revisión más}}",
+  "@needs-you-more-reviews": {
+    "description": "Sidebar › Needs you: a row that counts the review requests not listed one by one."
+  },
+  "needs-you-more-reviews-tip": "Abrir la pestaña de GitHub",
+  "@needs-you-more-reviews-tip": {
+    "description": "Sidebar › Needs you: tooltip of the row that counts the other review requests."
+  },
+  "settings-section-github-description": "Qué organizaciones y repositorios muestran Necesita tu atención y la cola de revisión, y marcar sus avisos como leídos.",
+  "@settings-section-github-description": {
+    "description": "Settings › GitHub: the section's description in the list."
+  },
+  "settings-section-github-keywords": "filtrar enfocar organizaciones repositorios avisos marcar todo como leído solicitudes de revisión",
+  "@settings-section-github-keywords": {
+    "description": "Settings › GitHub: words a search finds the section by, in lower case."
+  },
+  "settings-section-linear-description": "Tus inicios de sesión en Linear y si Linear puede iniciar sesiones en este equipo.",
+  "@settings-section-linear-description": {
+    "description": "Settings › Linear: the section's description in the list."
+  },
+  "settings-section-linear-keywords": "iniciar sesión clave api espacio de trabajo iniciar desde delegación de linear",
+  "@settings-section-linear-keywords": {
+    "description": "Settings › Linear: words a search finds the section by, in lower case."
+  },
+  "settings-github-focus-title": "mostrado",
+  "@settings-github-focus-title": {
+    "description": "Settings › GitHub: title above the switches for each organization and repository."
+  },
+  "settings-github-focus-all": "Todo",
+  "@settings-github-focus-all": {
+    "description": "Settings › GitHub: the switch that shows every organization and repository."
+  },
+  "settings-github-focus-empty": "Todavía no se ha leído nada de GitHub. Inicia sesión con gh para ver tus solicitudes de revisión.",
+  "@settings-github-focus-empty": {
+    "description": "Settings › GitHub: shown when no organization or repository is known yet."
+  },
+  "settings-github-mark-all": "Marcar todo como leído",
+  "@settings-github-mark-all": {
+    "description": "Settings › GitHub: marks every unread notification that is shown as read."
+  },
+  "settings-github-mark-all-confirm": "¿Marcar {count} como leídos?",
+  "@settings-github-mark-all-confirm": {
+    "description": "Settings › GitHub: asks to confirm marking the notifications read. {count} is how many."
+  },
+  "home-new-chat": "Nueva conversación",
+  "@home-new-chat": {
+    "description": "Welcome screen (no project yet): a button that starts a session in the built-in Chats space, beside Add project."
+  },
+  "teams-hub-sign-log-conflict": "Este equipo cambió mientras firmabas. Vuelve a comprobar su pertenencia.",
+  "@teams-hub-sign-log-conflict": {
+    "description": "Team tab › error line: signing a team's membership failed because its members changed or another owner signed it first."
+  },
+  "teams-hub-sign-log-doubted": "Un dispositivo se marcó como no coincidente mientras firmabas, así que no se firmó nada. Vuelve a comprobar la pertenencia.",
+  "@teams-hub-sign-log-doubted": {
+    "description": "Team tab › error line: signing a team's membership stopped because the user marked a device as not matching after reviewing."
+  },
+  "teams-sign-log-unsigned": "Pertenencia sin firmar",
+  "@teams-sign-log-unsigned": {
+    "description": "Team tab › team page: a row on a team made before the membership log, which no owner has signed yet."
+  },
+  "teams-sign-log-unsigned-owner": "Quién forma parte de este equipo es solo lo que dice el servidor. Fírmalo para que las aplicaciones puedan verificarlo.",
+  "@teams-sign-log-unsigned-owner": {
+    "description": "Team tab › team page: the line under 'Membership not signed', for an owner."
+  },
+  "teams-sign-log-unsigned-member": "Quién forma parte de este equipo es solo lo que dice el servidor. Un propietario puede firmarlo.",
+  "@teams-sign-log-unsigned-member": {
+    "description": "Team tab › team page: the line under 'Membership not signed', for someone who is not an owner."
+  },
+  "teams-sign-log-review": "Revisión",
+  "@teams-sign-log-review": {
+    "description": "Team tab › team page: the button on 'Membership not signed' that opens the Sign the membership page."
+  },
+  "teams-sign-log-title": "Firmar la pertenencia",
+  "@teams-sign-log-title": {
+    "description": "Team tab › Sign the membership page: the page title."
+  },
+  "teams-sign-log-about": "Firmar fija a cada persona, su rol y el primer dispositivo con el que se unió. A partir de entonces, solo cuentan los cambios firmados por un propietario o administrador.",
+  "@teams-sign-log-about": {
+    "description": "Team tab › Sign the membership page: the line under the title."
+  },
+  "teams-sign-log-done": "La pertenencia de este equipo está firmada.",
+  "@teams-sign-log-done": {
+    "description": "Team tab › Sign the membership page: shown once the team's membership is signed."
+  },
+  "teams-sign-log-back": "Volver al equipo",
+  "@teams-sign-log-back": {
+    "description": "Team tab › Sign the membership page: the button back to the team page."
+  },
+  "teams-sign-log-sign": "Firmar",
+  "@teams-sign-log-sign": {
+    "description": "Team tab › Sign the membership page: the button that signs the membership."
+  },
+  "teams-sign-log-signing": "Firmando…",
+  "@teams-sign-log-signing": {
+    "description": "Team tab › Sign the membership page: the Sign button while it works."
+  },
+  "teams-sign-log-owner-only": "Solo un propietario puede firmarlo.",
+  "@teams-sign-log-owner-only": {
+    "description": "Team tab › Sign the membership page: footnote for someone who is not an owner."
+  },
+  "teams-hub-sign-log-failed": "No se pudo firmar la pertenencia del equipo: {error}",
+  "@teams-hub-sign-log-failed": {
+    "description": "Team tab › error line: signing a team's membership failed. {error} is the detail."
+  },
+  "teams-log-start-refused": "No se pudo firmar la pertenencia del equipo ({error}).",
+  "@teams-log-start-refused": {
+    "description": "Team tab › error: an entry that signs a team's membership could not be signed. {error} is the detail, a teams-log message."
+  },
+  "teams-log-start-not-owner": "Solo un propietario puede firmar la pertenencia del equipo.",
+  "@teams-log-start-not-owner": {
+    "description": "Team tab › error: someone who is not an owner tried to sign a team's membership."
+  },
+  "teams-sign-log-blocked": "No todos sus dispositivos son válidos, así que no se puede firmar su primer dispositivo. Elimínalos primero o pídeles que vuelvan a configurar su dispositivo.",
+  "@teams-sign-log-blocked": {
+    "description": "Team tab › Sign the membership page: shown under a member whose devices fail the check, which blocks signing."
+  },
+  "teams-sign-log-check": "Antes de firmar, usa Comparar para verificar el primer dispositivo de cada uno con su propietario: los números cubren ambas claves. Un dispositivo que no reconoces podría ser del servidor.",
+  "@teams-sign-log-check": {
+    "description": "Team tab › Sign the membership page: footnote under the member list. Compare is the button on each device."
+  },
+  "action-next-env": "Muestra el siguiente entorno.",
+  "@action-next-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-prev-env": "Muestra el entorno anterior.",
+  "@action-prev-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-tab-back": "Vuelve a la pestaña mostrada antes.",
+  "@action-tab-back": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-tab-forward": "Avanza de nuevo a la pestaña dejada con Atrás.",
+  "@action-tab-forward": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-setting": "Abre Configuración en una de sus filas.",
+  "@action-open-setting": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-select-project": "Muestra un proyecto.",
+  "@action-select-project": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-select-env": "Muestra un entorno.",
+  "@action-select-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-session": "Abre una sesión en su entorno.",
+  "@action-open-session": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-project-sessions": "Muestra las sesiones del proyecto 1–9 en la barra lateral.",
+  "@action-project-sessions": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-ask": "Inicia una sesión de agente con un prompt, con un modelo o en una rama si se indica.",
+  "@action-ask": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-sign-in": "Abre una terminal con el inicio de sesión de un agente.",
+  "@action-sign-in": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-next-tab": "Muestra la siguiente pestaña, entre entornos.",
+  "@action-next-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-prev-tab": "Muestra la pestaña anterior, entre entornos.",
+  "@action-prev-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-move-tab-left": "Mueve la pestaña al frente una posición a la izquierda.",
+  "@action-move-tab-left": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-move-tab-right": "Mueve la pestaña al frente una posición a la derecha.",
+  "@action-move-tab-right": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-split-right": "Divide el área de pestañas en paneles uno al lado del otro; de nuevo para un tercer panel, y luego para quitar la división.",
+  "@action-split-right": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-split-down": "Divide el área de pestañas en paneles uno encima del otro; de nuevo para un tercer panel, y luego para quitar la división.",
+  "@action-split-down": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-focus-prev-pane": "Mueve el foco al panel anterior.",
+  "@action-focus-prev-pane": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-focus-next-pane": "Mueve el foco al panel siguiente.",
+  "@action-focus-next-pane": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-run-in-terminal": "Ejecuta un comando de shell en una nueva terminal del entorno.",
+  "@action-run-in-terminal": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-file": "Abre un archivo en una pestaña, en una línea si se indica.",
+  "@action-open-file": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-url": "Abre un enlace: en una pestaña del navegador o donde corresponda.",
+  "@action-open-url": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-view": "Abre una vista de la barra lateral, como Bandeja de entrada o Uso.",
+  "@action-open-view": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-runs": "Abre la pestaña Ejecuciones, en una ejecución si se indica.",
+  "@action-open-runs": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-branches": "Abre la pestaña Ramas.",
+  "@action-open-branches": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-reveal-branch": "Muestra una rama en la pestaña Ramas.",
+  "@action-reveal-branch": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-github": "Abre la pestaña de GitHub.",
+  "@action-open-github": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-memory": "Abre la pestaña Memoria.",
+  "@action-open-memory": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-canvas": "Abre la pestaña Lienzo.",
+  "@action-open-canvas": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-todo": "Marca una tarea pendiente como completada, o la vuelve a abrir.",
+  "@action-toggle-todo": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-rerun-ci": "Vuelve a ejecutar una ejecución de CI.",
+  "@action-rerun-ci": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-fix-run": "Inicia una sesión de agente sobre una ejecución de CI fallida.",
+  "@action-fix-run": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-pull": "Muestra una pull request o una incidencia en la pestaña de GitHub.",
+  "@action-open-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-merge-pull": "Fusiona una pull request en el head que se confirmó.",
+  "@action-merge-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-approve-pull": "Aprueba una pull request, tras la confirmación en su hoja.",
+  "@action-approve-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-comment-pull": "Abre el cuadro de comentarios de una pull request o una incidencia.",
+  "@action-comment-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-catch-up": "Pide a un agente que indique qué cambió en una pull request o incidencia desde la última vez que la revisaste.",
+  "@action-catch-up": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-summarize": "Pide a un agente que resuma una pull request o una incidencia.",
+  "@action-summarize": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-cloud-task": "Abre el formulario que entrega una tarea a arakun-pilot.",
+  "@action-cloud-task": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-pilot-connect": "Conecta arakun-pilot, tu agente de pull requests, o cambia su configuración.",
+  "@action-pilot-connect": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-setting": "Activa o desactiva un ajuste.",
+  "@action-toggle-setting": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-hide": "Oculta Arakun hasta que vuelvas a él.",
+  "@action-hide": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-hide-others": "Oculta las demás apps.",
+  "@action-hide-others": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   }
 }
