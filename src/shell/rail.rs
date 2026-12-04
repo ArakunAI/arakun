@@ -910,9 +910,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut projects = div().flex().flex_col().gap(crate::ui::sp(4.));
+        // Listed in its own segment instead (`render_chats`).
+        let chats = self.chats_apart();
         for (pi, project) in self.projects.iter().enumerate() {
             let selected = pi == self.active_project;
-            if only_open && !selected {
+            if (only_open && !selected) || chats == Some(pi) {
                 continue;
             }
             let (added, removed) = project

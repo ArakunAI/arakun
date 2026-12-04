@@ -136,6 +136,7 @@ const RAIL_SCROLL_MIN_H: f32 = 128.;
 fn piece_shortcut(piece: &Piece) -> Option<&'static str> {
     match piece {
         Piece::Search => Some("Ctrl+K"),
+        Piece::NewChat => Some("Ctrl+Shift+J"),
         Piece::Settings => Some("Ctrl+,"),
         _ => None,
     }
@@ -934,6 +935,22 @@ impl Shell {
                     let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
                 }))
                 .into_any_element(),
+            // A button, not a row: the way into Chats stands out at the top.
+            Piece::NewChat => row(shortcut(&item.piece))
+                .when(!narrow, |d| {
+                    d.border_1()
+                        .border_color(theme::border())
+                        .bg(theme::fill_raised())
+                        .text_color(theme::text())
+                        .my(px(2.))
+                })
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                }))
+                .into_any_element(),
+            // Narrowed, Chats stays among the project tiles.
+            Piece::Chats if narrow => return None,
+            Piece::Chats => self.render_chats(cx)?,
             Piece::Search => {
                 if narrow {
                     row(None)

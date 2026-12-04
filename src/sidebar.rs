@@ -387,6 +387,11 @@ pub enum Piece {
     Sessions,
     /// Starts a session, as Ctrl+T does.
     NewSession,
+    /// Starts a session in Chats, as Ctrl+Shift+J does.
+    NewChat,
+    /// The Chats space apart from the projects: its sessions, with a + for
+    /// a new one.
+    Chats,
     View {
         view: View,
     },
@@ -480,6 +485,8 @@ impl Piece {
             Piece::Search => t!("sidebar-piece-search"),
             Piece::Sessions => t!("sidebar-piece-sessions"),
             Piece::NewSession => t!("sidebar-piece-new-session"),
+            Piece::NewChat => t!("sidebar-piece-new-chat"),
+            Piece::Chats => t!("sidebar-piece-chats"),
             Piece::View { view } => view.label(),
             Piece::Projects { .. } => t!("sidebar-piece-projects"),
             Piece::Active => t!("sidebar-piece-active"),
@@ -500,6 +507,8 @@ impl Piece {
             Piece::Search => "search01",
             Piece::Sessions => "message-multiple01",
             Piece::NewSession => "add01",
+            Piece::NewChat => "chatting01",
+            Piece::Chats => "message-multiple01",
             Piece::View { view } => view.icon(),
             Piece::Projects { .. } => "folder01",
             Piece::Active => "clock01",
@@ -658,6 +667,7 @@ fn preset_title(saved: &str) -> Option<Text> {
         "Strip" => Text::Key("sidebar-segment-strip"),
         "Sessions" => Text::Key("sidebar-segment-sessions"),
         "New" => Text::Key("sidebar-segment-new"),
+        "Chats" => Text::Key("sidebar-segment-chats"),
         _ => return None,
     })
 }
@@ -710,6 +720,7 @@ impl Preset {
         // Every preset holds the User row: it is where Teams signs in with GitHub.
         let account = |pieces| Section::new("Account", pieces);
         let active = || Section::new("Active", vec![Piece::active()]);
+        let chats = || Section::new("Chats", vec![Piece::Chats]);
         let sections = match self {
             // Needs you is the Active piece in the session tree: what waits
             // or failed goes up there and leaves its project meanwhile.
@@ -717,12 +728,14 @@ impl Preset {
                 Section::new(
                     "Top",
                     vec![
+                        Piece::NewChat,
                         Piece::Search,
                         Piece::view(View::Inbox),
                         Piece::view(View::Teams),
                     ],
                 ),
                 active(),
+                chats(),
                 projects,
                 Section::new(
                     "Views",
@@ -749,12 +762,14 @@ impl Preset {
                 Section::new(
                     "Top",
                     vec![
+                        Piece::NewChat,
                         Piece::Search,
                         Piece::view(View::Inbox),
                         Piece::view(View::Teams),
                     ],
                 ),
                 active(),
+                chats(),
                 Section::new(
                     "Projects",
                     vec![Piece::Projects {
@@ -811,8 +826,9 @@ impl Preset {
                     .concat(),
                 ),
                 active(),
+                chats(),
                 Section::new("Sessions", vec![Piece::projects()]),
-                Section::new("New", vec![Piece::NewSession]),
+                Section::new("New", vec![Piece::NewSession, Piece::NewChat]),
             ],
         };
         Sidebar {
@@ -822,6 +838,7 @@ impl Preset {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: true,
             left_switcher: true,
             trial_of: None,
@@ -1101,6 +1118,9 @@ pub struct Sidebar {
     /// preset held it had no way to sign in.
     #[serde(default)]
     pub offered_user: bool,
+    /// New chat and the Chats segment were put in once, the same way.
+    #[serde(default)]
+    pub offered_chats: bool,
     /// The Switcher was offered to this layout and answered. A layout saved
     /// before the Switcher was the default lacks it, so the rail offers it once.
     #[serde(default)]
@@ -1199,6 +1219,8 @@ impl Sidebar {
         s.tidy();
         s.leave_icon_grid();
         s.leave_retired_preset();
+        // Before the Switcher check: a saved Switcher is one only with them in.
+        s.offer_chats();
         s.leave_switcher();
         s.offer_active();
         s.offer_help();
@@ -1410,9 +1432,11 @@ impl Sidebar {
         if std::mem::replace(&mut self.offered_active, true) || self.has(&Piece::active()) {
             return;
         }
-        let at = self
-            .find(&Piece::projects())
-            .map(|(s, _)| s)
+        // Above Chats too, which the presets put right under it.
+        let at = [Piece::projects(), Piece::Chats]
+            .iter()
+            .filter_map(|p| self.find(p).map(|(s, _)| s))
+            .min()
             .unwrap_or(0)
             .min(self.sections.len());
         self.sections
@@ -1493,6 +1517,30 @@ impl Sidebar {
             });
         if let Some(at) = at {
             self.insert(Item::new(Piece::User), at);
+        }
+    }
+
+    /// Puts New chat after New session, or first in the segment with
+    /// Search, and the Chats segment right above the projects, once per
+    /// layout. Where neither has a place, they wait in Customize.
+    fn offer_chats(&mut self) {
+        if std::mem::replace(&mut self.offered_chats, true) {
+            return;
+        }
+        if !self.has(&Piece::NewChat) {
+            let at = self
+                .find(&Piece::NewSession)
+                .map(|(s, i)| (s, i + 1))
+                .or_else(|| self.find(&Piece::Search).map(|(s, _)| (s, 0)));
+            if let Some(at) = at {
+                self.insert(Item::new(Piece::NewChat), at);
+            }
+        }
+        if !self.has(&Piece::Chats)
+            && let Some((s, _)) = self.find(&Piece::projects())
+        {
+            self.sections
+                .insert(s, Section::new("Chats", vec![Piece::Chats]));
         }
     }
 
@@ -1725,6 +1773,7 @@ mod tests {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: false,
             left_switcher: true,
             trial_of: None,
@@ -1965,10 +2014,13 @@ mod tests {
             {"title":"B","mode":"fixed","items":[{"type":"view","view":"inbox","label":"Mail"},{"type":"projects"}]}
         ],"known":["inbox","teleporter"]}"#;
         let s = Sidebar::parse(json).unwrap();
-        // A layout from before the Active list gets it once, over the projects.
-        // The User row would sit out of sight under the projects, so it waits
-        // in Customize.
-        assert_eq!(names(&s), ["A[Inbox]", "Active[Active]", "B[Projects]"]);
+        // A layout from before the Active list and Chats gets them once, over
+        // the projects. The User row would sit out of sight under the
+        // projects, so it waits in Customize; New chat finds no Search.
+        assert_eq!(
+            names(&s),
+            ["A[Inbox]", "Active[Active]", "Chats[Chats]", "B[Projects]"]
+        );
         assert_eq!(s.style.variant, Variant::Floating);
         assert_eq!(s.style.side, Side::Right);
         assert!(s.style.badges);
@@ -1998,7 +2050,7 @@ mod tests {
         assert!(!s.has(&Piece::active()));
         // An old file that already holds it does not get a second one.
         let json =
-            br#"{"sections":[{"title":"A","items":[{"type":"active"},{"type":"projects"}]}]}"#;
+            br#"{"sections":[{"title":"A","items":[{"type":"active"},{"type":"projects"}]}],"offered_chats":true}"#;
         let s = Sidebar::parse(json).unwrap();
         assert_eq!(names(&s), ["A[Active,Projects]"]);
         assert_eq!(s.get((0, 0)).unwrap().piece, Piece::Active);
@@ -2025,6 +2077,55 @@ mod tests {
         old.offered_help = false;
         let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
         assert_eq!(s.preset(), Some(Preset::NeedsYou));
+    }
+
+    #[test]
+    fn new_chat_and_chats_are_offered_once() {
+        let mut s = small();
+        s.offered_chats = false;
+        let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
+        assert_eq!(
+            names(&s),
+            [
+                "A[New chat,Search,Inbox]",
+                "Chats[Chats]",
+                "B[Projects,Runs]",
+                "C[Settings]"
+            ]
+        );
+        // Taken out, they stay out.
+        let mut s = s;
+        s.remove((1, 0));
+        s.remove((0, 0));
+        let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
+        assert!(!s.has(&Piece::NewChat) && !s.has(&Piece::Chats));
+        // New chat goes after New session where there is one.
+        let mut s = small();
+        s.sections[2].items.insert(0, Item::new(Piece::NewSession));
+        s.offered_chats = false;
+        let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
+        assert_eq!(s.find(&Piece::NewChat), Some((3, 1)));
+    }
+
+    #[test]
+    fn every_preset_saved_before_chats_is_still_that_preset() {
+        for preset in Preset::ALL {
+            let mut old = preset.layout();
+            old.sections
+                .retain(|s| s.items.iter().all(|i| i.piece != Piece::Chats));
+            let at = old.find(&Piece::NewChat).unwrap();
+            old.remove(at);
+            old.offered_chats = false;
+            // A Switcher saved before the move to Needs you first still moves.
+            old.left_switcher = preset != Preset::Switcher;
+            let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
+            let expected = if preset == Preset::Switcher {
+                Preset::NeedsYou
+            } else {
+                preset
+            };
+            assert_eq!(s.preset(), Some(expected), "{preset:?}");
+        }
     }
 
     #[test]
@@ -2127,7 +2228,7 @@ mod tests {
         assert_eq!(after(|_| {}), Some(Preset::NeedsYou));
         assert_eq!(after(|s| s.swap(0, 1)), None);
         assert_eq!(after(|s| s.truncate(s.len() - 1)), None);
-        assert_eq!(after(|s| s[2].show_title = false), None);
+        assert_eq!(after(|s| s[3].show_title = false), None);
         assert_eq!(after(|s| s[0].items.swap(0, 1)), None);
     }
 
@@ -2251,6 +2352,7 @@ mod tests {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: false,
             left_switcher: true,
             trial_of: None,
@@ -2264,6 +2366,7 @@ mod tests {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: false,
             left_switcher: true,
             trial_of: None,
@@ -2453,7 +2556,7 @@ mod tests {
         assert!(pieces.contains(&&Piece::Settings));
         assert!(pieces.contains(&&Piece::usage_line()));
         assert!(pieces.contains(&&Piece::view(View::Runs)));
-        // The panel holds the sessions and New session, nothing else.
+        // The panel holds the sessions, Chats, New session and New chat.
         let panel: Vec<&Piece> = s
             .sections
             .iter()
@@ -2463,7 +2566,13 @@ mod tests {
             .collect();
         assert_eq!(
             panel,
-            [&Piece::active(), &Piece::projects(), &Piece::NewSession]
+            [
+                &Piece::active(),
+                &Piece::Chats,
+                &Piece::projects(),
+                &Piece::NewSession,
+                &Piece::NewChat
+            ]
         );
         assert_eq!(s.preset(), Some(Preset::ViewStrip));
         // Ctrl+B hides the panel; the strip stays whatever collapse says.
@@ -2475,7 +2584,7 @@ mod tests {
         let json = br#"{"sections":[
             {"title":"A","mode":"orbit","items":[{"type":"projects"}]},
             {"title":"B","mode":"strip","items":[{"type":"sessions"},{"type":"new_session"}]}
-        ]}"#;
+        ],"offered_chats":true}"#;
         let s = Sidebar::parse(json).unwrap();
         let a = s.sections.iter().find(|x| x.title == "A").unwrap();
         let b = s.sections.iter().find(|x| x.title == "B").unwrap();

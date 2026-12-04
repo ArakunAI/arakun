@@ -84,11 +84,13 @@ copy of it, rename it back, and start a version that can read it.
   worktree, branch, Changes or pull request, and no check is offered. Settings ›
   Project shows only what applies to it: the sandbox, the variables passed to agents
   and saved secrets.
-- **Chats.** **New chat** (`Ctrl+Shift+J`, the palette, File › New Chat, or the button
-  on the welcome screen) starts a session in Chats, a space Arakun keeps in its own
-  data folder, so a quick question needs no project. Chats is made the first time and
-  listed with the projects after that; its sessions start as Talk. Removed from the
-  sidebar, it comes back with the next New chat, with its files still there.
+- **Chats.** **New chat** (the button at the top of the sidebar, `Ctrl+Shift+J`, the
+  palette, File › New Chat, or the button on the welcome screen) starts a session in
+  Chats, a space Arakun keeps in its own data folder, so a quick question needs no
+  project. Chats is made the first time; its sessions start as Talk. The sidebar lists
+  them in a Chats segment above the projects, with a + for another. Take that segment
+  out in Customize › Sidebar and Chats is listed with the projects instead. Removed
+  from the sidebar, it comes back with the next New chat, with its files still there.
 - **Focus.** The chip beside the agent in the composer says what a new session is for:
   **Code**, **Talk**, **Research**, **Write** or **Plan**. Pick it before the first
   prompt; after that the session keeps it, also when it moves to another agent, and the

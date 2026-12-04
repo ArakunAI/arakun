@@ -8716,6 +8716,14 @@
   "@sidebar-piece-new-session": {
     "description": "Sidebar builder: the name of the piece that starts a session. Also the sidebar's button that starts one, and the name of a session's row before its first prompt."
   },
+  "sidebar-piece-new-chat": "New chat",
+  "@sidebar-piece-new-chat": {
+    "description": "Sidebar builder: the name of the piece that starts a session in the built-in Chats space. Also the button at the top of the sidebar that does it, and the tooltip of the + beside the Chats heading."
+  },
+  "sidebar-piece-chats": "Chats",
+  "@sidebar-piece-chats": {
+    "description": "Sidebar builder: the name of the piece that lists the sessions of the built-in Chats space apart from the projects. Also the heading above those sessions."
+  },
   "sidebar-piece-projects": "Projects",
   "@sidebar-piece-projects": {
     "description": "Sidebar builder: the name of the piece that lists projects and their sessions."
@@ -8811,6 +8819,10 @@
   "sidebar-segment-new": "New",
   "@sidebar-segment-new": {
     "description": "Sidebar: the title of the segment with the New session button."
+  },
+  "sidebar-segment-chats": "Chats",
+  "@sidebar-segment-chats": {
+    "description": "Sidebar: the title of the segment that lists the sessions of the built-in Chats space, apart from the projects."
   },
   "sidebar-new-session-tip": "A session in its own environment. Alt+click to pick the branch",
   "@sidebar-new-session-tip": {

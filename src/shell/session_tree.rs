@@ -455,7 +455,13 @@ impl Shell {
         // user, nor a pinned one, which says why it is first.
         let fold_done = layout.group && query.is_none();
         let active = self.active_session_id();
+        // Listed in its own segment instead (`render_chats`); a search
+        // still finds them here.
+        let chats = self.chats_apart().filter(|_| query.is_none());
         let rows_of = |pi: usize| {
+            if chats == Some(pi) {
+                return Vec::new();
+            }
             let mut rows = self.tree_rows(pi, cx);
             rows.retain(|r| !above.contains(&r.id));
             if fold_done {
@@ -491,6 +497,9 @@ impl Shell {
         }
         let mut out = Vec::new();
         for (pi, project) in self.projects.iter().enumerate() {
+            if chats == Some(pi) {
+                continue;
+            }
             let mut rows = rows_of(pi);
             if query.is_some() && rows.is_empty() {
                 continue;
@@ -1187,6 +1196,64 @@ impl Shell {
         }
         for (i, extra) in extras.into_iter().enumerate() {
             list = list.child(self.render_needs_extra(i, extra, cx));
+        }
+        Some(list.into_any_element())
+    }
+
+    /// The Chats space, while the sidebar lists it in a segment of its own
+    /// instead of among the projects. Narrowed, it stays a project tile.
+    pub(super) fn chats_apart(&self) -> Option<usize> {
+        if self.rail_narrow() || !self.sidebar.has(&crate::sidebar::Piece::Chats) {
+            return None;
+        }
+        let root = crate::model::chats_root();
+        self.projects.iter().position(|p| p.path == root)
+    }
+
+    /// The Chats segment: its heading with a + for a new chat, then the
+    /// sessions of the Chats space, without environments. Those in Needs you
+    /// show there only, as in the tree.
+    pub(super) fn render_chats(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let layout = crate::tab_layout::current();
+        let open_id = self.active_session_id();
+        let mut rows = match self.chats_apart() {
+            Some(pi) => {
+                let above: Vec<SharedString> =
+                    self.needs_rows(cx).into_iter().map(|r| r.id).collect();
+                let mut rows = self.tree_rows(pi, cx);
+                rows.retain(|r| !above.contains(&r.id));
+                let sort = self.projects[pi].sort.unwrap_or(layout.sort);
+                sort_rows(&mut rows, sort, self.rail.tree_held.as_ref());
+                rows
+            }
+            None => Vec::new(),
+        };
+        let heading = div()
+            .flex()
+            .items_center()
+            .h(px(28.))
+            .pl(crate::ui::sp(8.))
+            .text_size(px(ui::TEXT_SM))
+            .text_color(theme::text_subtle())
+            .child(div().flex_1().min_w_0().child(t!("sidebar-piece-chats")))
+            .child(
+                icon_button("chats-new", "add01", 14., t!("sidebar-piece-new-chat")).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                    }),
+                ),
+            );
+        let mut list = div()
+            .id("chats")
+            .role(gpui::Role::Tree)
+            .aria_label(t!("sidebar-piece-chats"))
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(1.))
+            .child(heading);
+        for row in rows.drain(..) {
+            let selected = open_id.as_ref() == Some(&row.id);
+            list = list.child(self.render_tree_row(row, selected, false, &layout, cx));
         }
         Some(list.into_any_element())
     }
