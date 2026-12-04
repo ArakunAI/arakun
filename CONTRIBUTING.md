@@ -203,6 +203,10 @@ cargo deny check
 (cd phone && npm ci && npm test && tools/check-dist.sh)
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
+# design/tokens.json changed: regenerate the phone, iOS and Android tokens, then
+# rebuild phone/dist and run the theme test
+tools/design-tokens.py
+cargo test --locked --no-default-features -p arakun-core theme
 
 # ios/ changed (macOS with Xcode; brew install xcodegen)
 (cd ios/ArakunKit && swift test)
@@ -289,8 +293,9 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
-  `core/src/phone/` changed. Apart from the secret scan, they check the files on disk, not only what you staged.
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the phone tests if `phone/` or
+  `core/src/phone/` changed, and `tools/design-tokens.py --check` if the tokens or their
+  generated copies changed. Apart from the secret scan, they check the files on disk, not only what you staged.
 - **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
   and build, if the commits you push change those parts.
@@ -396,6 +401,12 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   A test in `src/design_lint.rs` fails on hand-written values where the system has a
   name for them. The **Design system** tab (Settings → Design system → Open) shows every
   token and component live.
+- **One set of tokens for every surface.** `design/tokens.json` holds the default
+  theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
+  it into the phone page (`phone/src/styles/tokens.css`), iOS (`ios/Arakun/Tokens.swift`)
+  and Android (`android/.../ui/Tokens.kt`); never edit those by hand, CI runs
+  `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
+  a test there fails when they no longer match the file: change both together.
 - **Give controls a role and a name.** Screen readers only see an element with a role.
   The kit's controls set both; a clickable `div` of your own needs
   `.role(Role::…)` and `.aria_label(…)`, or `ui::labelled`. A test in

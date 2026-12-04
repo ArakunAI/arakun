@@ -1704,4 +1704,187 @@ mod tests {
             );
         }
     }
+
+    /// design/tokens.json is what the phone page, iOS and Android are
+    /// generated from (tools/design-tokens.py). The desktop derives its
+    /// colors instead of listing them, so this checks the derived default
+    /// against the file: change one, change the other.
+    #[test]
+    fn matches_the_shared_tokens() {
+        use crate::ui::{self, Type, motion};
+        use serde_json::Value;
+
+        let tokens: Value = serde_json::from_str(include_str!("../../design/tokens.json"))
+            .expect("design/tokens.json parses");
+        let num = |path: &str| -> f64 {
+            tokens
+                .pointer(path)
+                .and_then(Value::as_f64)
+                .unwrap_or_else(|| panic!("design/tokens.json has no number at {path}"))
+        };
+        // A color is "#rrggbb", or ["#rrggbb", alpha].
+        let color = |mode: &str, name: &str| -> (u32, f32) {
+            let v = tokens
+                .pointer(&format!("/color/{mode}/{name}"))
+                .unwrap_or_else(|| panic!("design/tokens.json has no color.{mode}.{name}"));
+            let (hex, alpha) = match v {
+                Value::Array(a) => (&a[0], a[1].as_f64().unwrap_or(1.) as f32),
+                one => (one, 1.),
+            };
+            let hex = hex.as_str().and_then(|h| h.strip_prefix('#')).unwrap_or("");
+            let hex = u32::from_str_radix(hex, 16)
+                .unwrap_or_else(|_| panic!("color.{mode}.{name} is not #rrggbb"));
+            (hex, alpha)
+        };
+
+        // The default palette, read directly: the current one, the mode and
+        // the grays are global, and tests run in parallel.
+        let p = Palette::black();
+        let light_text = hsla(
+            p.hue / 360.,
+            (p.tint * 0.8).min(CONTENT_S_MAX),
+            LIGHT_CONTENT_L,
+            1.,
+        );
+        let surface = |light: bool, lift: f32, drop: f32| -> Hsla {
+            let l = layer_l(light, lift, drop);
+            if light {
+                light_tinted(p.hue, p.tint, l)
+            } else {
+                p.surface(l)
+            }
+        };
+        for light in [false, true] {
+            let mode = if light { "light" } else { "dark" };
+            let text: Hsla = if light { light_text } else { p.content() };
+            let by_mode = |dark: u32, light_hex: u32| rgb(if light { light_hex } else { dark });
+            let solid: [(&str, Rgba); 11] = [
+                ("background", surface(light, 0., 0.).into()),
+                ("sheet", surface(light, SHEET_LIFT, 0.).into()),
+                (
+                    "raised",
+                    surface(light, RAISED_LIFT, LIGHT_RAISED_DROP).into(),
+                ),
+                ("sunk", surface(light, SUNK_LIFT, LIGHT_SUNK_DROP).into()),
+                ("text", text.into()),
+                (
+                    "accent",
+                    rgb(if light {
+                        p.readable_light_accent()
+                    } else {
+                        p.readable_accent()
+                    }),
+                ),
+                (
+                    "on-accent",
+                    if light { text } else { surface(false, 0., 0.) }.into(),
+                ),
+                ("success", by_mode(SUCCESS, SUCCESS_LIGHT)),
+                ("error", by_mode(ERROR, ERROR_LIGHT)),
+                ("attention", by_mode(ATTENTION, ATTENTION_LIGHT)),
+                ("link", by_mode(LINK, LINK_LIGHT)),
+            ];
+            for (name, got) in solid {
+                let (want, _) = color(mode, name);
+                assert!(
+                    near(got, want),
+                    "color.{mode}.{name}: the theme draws {:06x}, design/tokens.json says {want:06x}",
+                    hex(got)
+                );
+            }
+
+            let r = Grays::Crisp.ramp();
+            let lift = |a: f32| {
+                if light {
+                    (a * LIGHT_TEXT_LIFT).min(1.)
+                } else {
+                    a
+                }
+            };
+            let grays = [
+                ("text-muted", lift(r.text_muted)),
+                ("text-subtle", lift(r.text_subtle)),
+                ("text-faint", lift(r.text_faint)),
+                ("border-subtle", r.border_subtle),
+                ("border", r.border),
+                ("border-strong", r.border_strong),
+                ("fill-raised", r.fill_raised),
+                ("fill-hover", r.fill_hover),
+                ("fill-selected", r.fill_selected),
+            ];
+            for (name, alpha) in grays {
+                let (base, want) = color(mode, name);
+                assert!(near(text, base), "color.{mode}.{name} is drawn over text");
+                assert!(
+                    (alpha - want).abs() < 0.006,
+                    "color.{mode}.{name}: the theme draws alpha {alpha}, design/tokens.json says {want}"
+                );
+            }
+        }
+
+        let radii = [
+            ("sm", ui::RADIUS_SM),
+            ("md", ui::RADIUS),
+            ("lg", ui::RADIUS_LG),
+            ("xl", ui::RADIUS_XL),
+        ];
+        let text = [
+            ("xs", ui::TEXT_XS),
+            ("sm", ui::TEXT_SM),
+            ("md", ui::TEXT_MD),
+            ("lg", ui::TEXT_LG),
+            ("title", ui::TEXT_TITLE),
+        ];
+        let sizes = [
+            ("icon-button", ui::ICON_BUTTON),
+            ("control", ui::CONTROL_H),
+            ("button", ui::BUTTON_H),
+            ("menu-row", ui::MENU_ROW_H),
+            ("input", ui::INPUT_H),
+            ("toolbar", ui::TOOLBAR_H),
+            ("bar", ui::BAR_H),
+        ];
+        for (group, list) in [
+            ("radius", &radii[..]),
+            ("text", &text[..]),
+            ("size", &sizes[..]),
+        ] {
+            for (name, got) in list {
+                assert_eq!(
+                    num(&format!("/{group}/{name}")) as f32,
+                    *got,
+                    "{group}.{name}"
+                );
+            }
+        }
+        for t in Type::ALL {
+            let (size, line, weight) = t.metrics_at(false);
+            let at = format!("/type/{}", t.name().to_lowercase());
+            assert_eq!(num(&format!("{at}/size")) as f32, size, "{at} size");
+            assert_eq!(num(&format!("{at}/line")) as f32, line, "{at} line");
+            assert_eq!(num(&format!("{at}/weight")) as f32, weight.0, "{at} weight");
+        }
+        let motion = [
+            ("hover", motion::HOVER),
+            ("fast", motion::FAST),
+            ("hover-out", motion::HOVER_OUT),
+            ("base", motion::BASE),
+            ("slow", motion::SLOW),
+        ];
+        for (name, d) in motion {
+            assert_eq!(
+                num(&format!("/motion/{name}")) as u128,
+                d.as_millis(),
+                "motion.{name}"
+            );
+        }
+        assert_eq!(
+            tokens.pointer("/font/sans").and_then(Value::as_str),
+            Some(FONT_SANS)
+        );
+        assert_eq!(
+            tokens.pointer("/font/mono").and_then(Value::as_str),
+            Some(FONT_MONO)
+        );
+    }
 }
