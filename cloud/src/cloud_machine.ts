@@ -183,6 +183,20 @@ export interface StartFailed {
   at: number;
 }
 
+/// How long the last start took, so a slow wake shows which part was slow.
+export interface LastStart {
+  /// Unix milliseconds when the container was asked for.
+  at: number;
+  /// From a snapshot, not from the image.
+  restored: boolean;
+  /// Until the container ran a command; null while it has not, or when it
+  /// never came up.
+  up_ms: number | null;
+  /// Until the server came to the relay's door, when devices can reach it;
+  /// null while it has not.
+  dialed_ms: number | null;
+}
+
 /// What `arakun-server status` says about work and devices.
 export interface ServerStatus {
   working: number;
@@ -224,6 +238,8 @@ export interface MachineState {
   /// A start from the image whose install result is not read yet: until it
   /// is, `update_error` does not say whether this start's install failed.
   installing: boolean;
+  /// The last start, or null before the first.
+  last_start: LastStart | null;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -520,7 +536,7 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server, failed, first] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed, first, start] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -530,6 +546,7 @@ export class MachineLife {
       this.storage.get<ServerRecord>("server"),
       this.storage.get<StartFailed>("start_failed"),
       this.storage.get<number>("first_start"),
+      this.storage.get<LastStart>("last_start"),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -549,6 +566,7 @@ export class MachineLife {
       update_error: server?.error ?? null,
       start_failed: failed ?? null,
       installing: running && first !== undefined,
+      last_start: start ?? null,
     };
   }
 
@@ -668,7 +686,7 @@ export class MachineLife {
       if (snap.signin) vars[SIGNIN_VAR] = snap.signin;
       try {
         await this.intercept(box, m);
-        const t0 = Date.now();
+        const t0 = await this.timeStart(true);
         box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, enableInternet: true, env: vars });
         await this.started(box, image, t0, msLeft(budget, 0));
         // The restore starts Cloudflare's 30 days again; t0 is before it.
@@ -689,7 +707,7 @@ export class MachineLife {
     await this.intercept(box, m);
     // A new disk: what the update said about the one before is not about it.
     await this.storage.delete("server");
-    const t0 = Date.now();
+    const t0 = await this.timeStart(false);
     box.start({ image, instance: INSTANCE, enableInternet: true, env: vars });
     try {
       await this.started(box, image, t0, msLeft(budget, 0));
@@ -747,10 +765,34 @@ export class MachineLife {
   private async started(box: Box, image: string, t0: number, leftMs: number): Promise<void> {
     box.monitor().catch((e) => console.error("cloud machine container exited:", e));
     await (await box.exec(["true"], { stdout: "ignore", stderr: "ignore" })).exitCode;
+    const up = Date.now() - t0;
+    // Read again: the server may have dialed while the command waited.
+    const start = await this.storage.get<LastStart>("last_start");
+    if (start?.at === t0) await this.storage.put("last_start", { ...start, up_ms: up } satisfies LastStart);
     await box.setInactivityTimeout(BACKSTOP_MS);
     await this.storage.put({ image, metered_at: t0, task_ms: 0 });
     await this.storage.delete("disk_gone");
     await this.storage.setAlarm(nextCheck(Date.now(), leftMs));
+  }
+
+  /// Keeps a new start's record before the container is asked for, so a
+  /// server that dials before the start is over finds it. Returns its time.
+  private async timeStart(restored: boolean): Promise<number> {
+    const at = Date.now();
+    await this.storage.put("last_start", { at, restored, up_ms: null, dialed_ms: null } satisfies LastStart);
+    return at;
+  }
+
+  /// The machine's server came to the relay's door (machines.ts): the first
+  /// time after a start is how long a device waited for it. It dials again
+  /// after every lost connection, which changes nothing.
+  async dialed(): Promise<void> {
+    const start = await this.storage.get<LastStart>("last_start");
+    if (!start || start.dialed_ms !== null) return;
+    const done: LastStart = { ...start, dialed_ms: Date.now() - start.at };
+    await this.storage.put("last_start", done);
+    const m = await this.record();
+    console.log(`cloud machine ${m?.label}: started ${JSON.stringify(done)}`);
   }
 
   /// Adds the time since the last count to the account's month and to the
@@ -1068,6 +1110,10 @@ export class CloudMachine extends DurableObject<Env> {
 
   async sleep(reason: string): Promise<void> {
     await this.life.sleep(reason);
+  }
+
+  dialed(): Promise<void> {
+    return this.life.dialed();
   }
 
   stop(limit: Limit): Promise<void> {

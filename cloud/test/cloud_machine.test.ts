@@ -31,6 +31,7 @@ import {
   type Box,
   type TurnActivity,
   type GitHandler,
+  type LastStart,
   type MachineRecord,
 } from "../src/cloud_machine";
 import { MODEL_VAR, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal } from "../src/cloud_model";
@@ -39,7 +40,7 @@ import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
-import { claim, openPc, type Computer } from "./relay/helpers";
+import { claim, openPc, openPhone, type Computer } from "./relay/helpers";
 
 let nextId = 70_000;
 
@@ -85,6 +86,8 @@ class FakeBox implements Box {
   statusJson: string | null = null;
   /// The next exec of `true` throws, as when a snapshot does not restore.
   failNextStart = false;
+  /// Runs, once, while the start's first command waits.
+  onFirstCommand: (() => Promise<void>) | null = null;
   /// What removing the model credentials exits with.
   modelRemoval = 0;
   /// What machine/update left in its status file; null when there is none.
@@ -117,6 +120,11 @@ class FakeBox implements Box {
   }
   async exec(cmd: string[], options?: ContainerExecOptions): Promise<ExecProcess> {
     this.execs.push({ cmd, options });
+    if (cmd[0] === "true" && this.onFirstCommand) {
+      const run = this.onFirstCommand;
+      this.onFirstCommand = null;
+      await run();
+    }
     if (cmd[0] === "true" && this.failNextStart) {
       this.failNextStart = false;
       throw new Error("snapshot not found");
@@ -418,6 +426,16 @@ describe("the operator's cloud machine routes", () => {
     expect((await call("POST", "/admin/cloud/machines/aaaaaaaaaaaaaaaa/sleep", ADMIN)).status).toBe(404);
   });
 
+  it("show how long each machine's last start took", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const start: LastStart = { at: 5, restored: true, up_ms: 1200, dialed_ms: 3400 };
+    const ns = env.CLOUD_MACHINE!;
+    await runInDurableObject(ns.get(ns.idFromName(made.label)), (_i, state) => state.storage.put("last_start", start));
+    const list = await (await call("GET", "/admin/cloud/machines", ADMIN)).json<Record<string, unknown>[]>();
+    expect(list.find((r) => r["label"] === made.label)).toMatchObject({ last_start: start });
+  });
+
   it("show the server each machine runs, once it has said", async () => {
     const me = await owner();
     const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
@@ -467,6 +485,52 @@ describe("the environment a machine starts with", () => {
     expect(await claim(pc, await computerOf(m))).toEqual({ type: "claimed" });
     const row = await env.DB.prepare("SELECT account_id, kind, name FROM machines WHERE label = ?").bind(m.label).first();
     expect(row).toEqual({ account_id: me.account_id, kind: "server", name: "Builder" });
+  });
+
+  it("tells the machine's object when its server dials the relay", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const vars = (await startEnv(env, m, true))!;
+    const at = Date.now() - 4000;
+    const started: LastStart = { at, restored: true, up_ms: 1500, dialed_ms: null };
+    await withLife(m, new FakeBox(), (_life, storage) => storage.put("last_start", started));
+    await openPc(m.label, vars["ARAKUN_CLOUD_SESSION"]!, "name=Cloud&kind=server");
+    let last = started;
+    for (let i = 0; i < 50 && last.dialed_ms === null; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      last = (await withLife(m, new FakeBox(), (_life, storage) => storage.get<LastStart>("last_start")))!;
+    }
+    expect(last.dialed_ms).toBeGreaterThanOrEqual(4000);
+
+  });
+
+  it("opens the door to a device that asks for a wake itself without waking the machine", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO cloud_machines (label, account_id, name, created_at) VALUES (?, ?, 'Cloud', 1)").bind(m.label, me.account_id),
+      env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES (?, ?, 'p', 'Cloud', 'server', 1, 1)").bind(
+        m.label,
+        me.account_id,
+      ),
+    ]);
+    const lastActive = () => withLife(m, new FakeBox(), (_life, storage) => storage.get<number>("last_active"));
+    const asks = await openPhone(m.label, me.session, "wake=0");
+    expect(await asks.inbox.control()).toEqual({ type: "open", channel: 1 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await lastActive()).toBeUndefined();
+
+    // `wake=1`, and a device from before, wake it by coming to the door.
+    for (const query of ["wake=1", ""]) {
+      await withLife(m, new FakeBox(), (_life, storage) => storage.delete("last_active"));
+      await openPhone(m.label, me.session, query);
+      let woke: number | undefined;
+      for (let i = 0; i < 50 && woke === undefined; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        woke = await lastActive();
+      }
+      expect(woke).toBeGreaterThan(0);
+    }
   });
 
   it("leaves the key out when the disk has it", async () => {
@@ -639,6 +703,48 @@ describe("a machine's lifecycle", () => {
       expect(await cloudSessions(m.label)).toBe(0);
       expect(await storage.getAlarm()).toBeNull();
       expect(await life.state()).toMatchObject({ running: false, snapshot: true });
+    });
+  });
+
+  it("times each start: from the image or a snapshot, until the container is up and the server dials", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      expect((await life.state())!.last_start).toBeNull();
+      await life.wake();
+      const first = (await life.state())!.last_start!;
+      expect(first).toMatchObject({ restored: false, dialed_ms: null });
+      expect(first.up_ms).toBeGreaterThanOrEqual(0);
+      expect(first.at).toBeLessThanOrEqual(Date.now());
+
+      await life.dialed();
+      const dialed = (await life.state())!.last_start!;
+      expect(dialed.dialed_ms).toBeGreaterThanOrEqual(dialed.up_ms!);
+      // The server dials again after every lost connection: the first counts.
+      await new Promise((r) => setTimeout(r, 5));
+      await life.dialed();
+      expect((await life.state())!.last_start).toEqual(dialed);
+
+      await life.sleep("idle");
+      expect((await life.state())!.last_start).toEqual(dialed);
+      await life.wake();
+      expect((await life.state())!.last_start).toMatchObject({ restored: true, dialed_ms: null });
+    });
+  });
+
+  it("keeps the server's dial when it comes before the container answered", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      // The server dials while the start still waits on its first command.
+      box.onFirstCommand = () => life.dialed();
+      await life.wake();
+      const start = (await life.state())!.last_start!;
+      expect(start.restored).toBe(true);
+      expect(start.dialed_ms).not.toBeNull();
+      expect(start.up_ms).not.toBeNull();
     });
   });
 

@@ -11,10 +11,11 @@
 //   DELETE /machines/<label>      → forgets the machine and closes its sockets; 409
 //                                   for a cloud machine, which /cloud/machines removes
 //   GET    /machines/<label>/pc   → the computer's socket
-//   GET    /machines/<label>/ws   → a device's socket
+//   GET    /machines/<label>/ws   → a device's socket; with `?wake=` it keeps no
+//                                   cloud machine awake, and `?wake=0` wakes none
 
 import { session, type Session } from "./auth";
-import { wakeIfCloud } from "./cloud_machines";
+import { dialedIfCloud, wakeIfCloud } from "./cloud_machines";
 import { PAGE_ID, phoneControl, pcControl } from "./relay/frames";
 import { disabledReason, planFor } from "./relay/limits";
 import { CLOSE_FORBIDDEN, CLOSE_GONE, CLOSE_LIMIT, CLOSE_NOT_FOUND, CLOSE_UNAUTHORIZED, CLOSE_UNAVAILABLE } from "./relay/relay";
@@ -47,7 +48,7 @@ export async function machines(request: Request, env: Env, url: URL, ctx: Execut
   const door = match[2];
   if (!door) return request.method === "DELETE" ? forget(request, env, label) : null;
   if (request.method !== "GET") return null;
-  return door === "pc" ? computerDoor(request, env, url, label) : deviceDoor(request, env, url, label, ctx);
+  return door === "pc" ? computerDoor(request, env, url, label, ctx) : deviceDoor(request, env, url, label, ctx);
 }
 
 async function list(request: Request, env: Env): Promise<Response> {
@@ -80,7 +81,7 @@ async function forget(request: Request, env: Env, label: string): Promise<Respon
 
 /// The computer's door. The object registers the label when the computer
 /// proves it holds the key; these checks only turn a hopeless claim away early.
-async function computerDoor(request: Request, env: Env, url: URL, label: string): Promise<Response> {
+async function computerDoor(request: Request, env: Env, url: URL, label: string, ctx: ExecutionContext): Promise<Response> {
   if (!isUpgrade(request)) return notASocket(env);
   const name = (url.searchParams.get("name") ?? "").trim();
   const kind = url.searchParams.get("kind") ?? "app";
@@ -98,6 +99,8 @@ async function computerDoor(request: Request, env: Env, url: URL, label: string)
   const ownerId = owner!.results[0]?.n;
   if (ownerId !== undefined && ownerId !== s.accountId) return refuseSocket("pc", "label_taken");
   if (ownerId === undefined && count!.results[0]!.n >= (await planFor(env.CONFIG, s.plan)).machines) return refuseSocket("pc", "machines_full");
+  // A cloud session at its own door is a cloud machine's server coming up.
+  if (s.machine === label) ctx.waitUntil(dialedIfCloud(env, label));
   return toObject(env, label, "pc", null, s, {
     "x-arakun-machine-name": encodeURIComponent(name),
     "x-arakun-machine-kind": kind,
@@ -120,12 +123,20 @@ async function deviceDoor(request: Request, env: Env, url: URL, label: string, c
   if (row.account_id !== s.accountId) return refuseSocket("ws", "not_yours");
   // A start takes seconds: the socket opens now, and the relay tells the
   // device the computer is offline until the server has dialed in.
-  if (row.cloud === 1) ctx.waitUntil(wakeIfCloud(env, label));
+  // A device that knows a cloud machine sleeps says `?wake=`: its staying
+  // keeps nothing awake, and it asks for a wake itself
+  // (POST /cloud/machines/<label>/wake) when its person starts a task. With
+  // `wake=0` its connecting wakes nothing either: the desktop app connects
+  // to every machine at launch.
+  const wake = url.searchParams.get("wake");
+  const passive = wake !== null;
+  if (row.cloud === 1 && wake !== "0") ctx.waitUntil(wakeIfCloud(env, label));
   const page = url.searchParams.get("page");
   return toObject(env, label, "ws", page !== null && PAGE_ID.test(page) ? page : null, s, {
     "x-arakun-device": s.id,
     "x-arakun-device-name": encodeURIComponent(s.name),
     "x-arakun-device-kind": s.kind,
+    ...(passive ? { "x-arakun-passive": "1" } : {}),
   });
 }
 
