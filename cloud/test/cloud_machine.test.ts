@@ -9,6 +9,7 @@ import {
   BACKSTOP_MS,
   CHECK_MS,
   FIRST_START_CHECK_MS,
+  GRACE_MS,
   IDLE_CPU_SECONDS,
   IDLE_MS,
   IMAGE,
@@ -661,6 +662,36 @@ describe("the server's turns", () => {
     expect(judge(t, t - IDLE_MS, activity([]), {}).sleep).toBe("idle");
   });
 
+  describe("with what the relay says of use", () => {
+    const quiet = { used_at: null, holding: 0 };
+
+    it("sleeps GRACE_MS after the last frame or wake, not IDLE_MS", () => {
+      expect(judge(t, t - GRACE_MS + 1, activity([]), {}, quiet).sleep).toBeNull();
+      expect(judge(t, t - GRACE_MS, activity([]), {}, quiet)).toMatchObject({ sleep: "idle", lastActive: t - GRACE_MS });
+      // A frame after the last wake counts from the frame.
+      expect(judge(t, 0, activity([]), {}, { used_at: t - 1000, holding: 0 })).toMatchObject({ sleep: null, lastActive: t - 1000 });
+      expect(judge(t, 0, activity([]), {}, { used_at: t - GRACE_MS, holding: 0 }).sleep).toBe("idle");
+    });
+
+    it("stays up while a device from before is connected, and not for one that asks for its own wake", () => {
+      expect(judge(t, 0, activity([]), {}, { used_at: null, holding: 1 })).toMatchObject({ sleep: null, lastActive: t });
+      // The server counts every connected device; the relay knows which hold it.
+      expect(judge(t, 0, activity([], 2), {}, quiet).sleep).toBe("idle");
+    });
+
+    it("keeps a turn working, and gives one waiting on you IDLE_MS", () => {
+      expect(judge(t, 0, activity([turn({ last_event: secs(t - 60_000) })]), {}, quiet)).toMatchObject({ sleep: null, lastActive: t });
+      const asking = activity([turn({ waiting_on_you: true })]);
+      expect(judge(t, t - IDLE_MS + 1, asking, {}, quiet).sleep).toBeNull();
+      expect(judge(t, t - IDLE_MS, asking, {}, quiet).sleep).toBe("waiting");
+    });
+
+    it("still sleeps a stuck turn at once", () => {
+      const before = { s1: { cpu: null, workedAt: t - STUCK_MS } };
+      expect(judge(t, t, activity([turn()]), before, { used_at: t, holding: 0 }).sleep).toBe("stuck");
+    });
+  });
+
   it("stays up for a stuck turn while a device is connected, or another turn works", () => {
     const before = { s1: { cpu: null, workedAt: t - STUCK_MS }, s2: { cpu: null, workedAt: t } };
     expect(judge(t, 0, activity([turn()], 1), before).sleep).toBeNull();
@@ -889,6 +920,39 @@ describe("a machine's lifecycle", () => {
       await life.check();
       expect(box.running).toBe(false);
       expect(box.snapshots).toBe(1);
+    });
+  });
+
+  it("sleeps GRACE_MS after the relay last passed a frame, not while a frame just passed", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    const relay = env.RELAY.get(env.RELAY.idFromName(m.label));
+    const passed = (ago: number) =>
+      runInDurableObject(relay, async (instance, state) => {
+        await state.storage.put("used_at", Date.now() - ago);
+        // As an object that left memory: it reads storage again.
+        (instance as unknown as { used: unknown }).used = null;
+      });
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      box.statusJson = JSON.stringify({ devices_connected: 3, turns: [] });
+      await storage.put("last_active", Date.now() - IDLE_MS);
+    });
+    await passed(GRACE_MS - 30_000);
+    await withLife(m, box, async (life, storage) => {
+      await life.check();
+      expect(box.running).toBe(true);
+      expect(await storage.get<number>("last_active")).toBeGreaterThan(Date.now() - GRACE_MS);
+      // The alarm comes every minute now.
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + CHECK_MS);
+      await storage.put("last_active", Date.now() - GRACE_MS);
+    });
+    await passed(GRACE_MS);
+    await withLife(m, box, async (life) => {
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(box.destroyed).toEqual(["idle"]);
     });
   });
 
