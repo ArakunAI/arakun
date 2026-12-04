@@ -1,11 +1,5 @@
 package com.arakun.android.ui
 
-import android.Manifest
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,79 +10,52 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arakun.android.AppModel
-import com.arakun.android.Push
 import com.arakun.android.R
+import com.arakun.android.Telemetry
 import com.arakun.kit.Account
-import com.arakun.kit.Notice
-import com.arakun.kit.SignedInDevice
-import com.arakun.kit.WebPush
 
 /**
- * The account on this phone: who is signed in, the operator's notices,
- * notifications, the account's signed-in devices (any can be signed out) and
- * Sign out.
+ * What the account button opens: who is signed in, the account's computers,
+ * then Plan limits, Settings, Reconnect and crash reports. Plan limits and
+ * Reconnect are for the computer open, so the list of computers has neither.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountSheet(model: AppModel, onDismiss: () -> Unit) {
+fun AccountSheet(model: AppModel, onDismiss: () -> Unit, onLimits: () -> Unit, onSettings: () -> Unit) {
     val c = Palette.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var confirmSignOut by remember { mutableStateOf(false) }
     val now = rememberNow(30_000)
-    LaunchedEffect(Unit) { model.loadDevices() }
-    // Signed out, here or by the account host: nothing left to show.
+    val open = model.machine
+    // Read again here, so a computer signed in since shows up.
+    LaunchedEffect(Unit) { if (open != null) model.loadAccount() }
     LaunchedEffect(model.account) { if (model.account == null) onDismiss() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        containerColor = c.ground,
-        shape = RoundedCornerShape(topStart = Radius.dialog, topEnd = Radius.dialog),
-        dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 4.dp).background(c.lineStrong, CircleShape))
-        },
+        containerColor = c.sheet,
+        shape = SheetShape,
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Account", style = geist(22f, FontWeight.SemiBold))
+                Text("Account", style = Type.title)
                 val login = model.me?.login ?: model.account?.login
                 if (login != null) {
                     val via = if (Account.isEmailLogin(login)) "email" else "GitHub"
@@ -96,336 +63,79 @@ fun AccountSheet(model: AppModel, onDismiss: () -> Unit) {
                 }
             }
 
-            val notices = model.me?.notices.orEmpty()
-            if (notices.isNotEmpty()) {
+            if (open != null && model.machines.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Eyebrow("Notices")
-                    notices.forEach { n -> NoticeCard(n) { model.dismissNotice(n) } }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Eyebrow("Notifications")
-                Notifications(model)
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Eyebrow("Signed-in devices")
-                val devices = model.devices
-                when {
-                    devices == null && model.devicesSaid == null -> Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(Modifier.size(16.dp), color = c.textMuted, strokeWidth = 2.dp)
-                    }
-                    devices != null -> Column(Modifier.fillMaxWidth().card()) {
-                        devices.forEachIndexed { i, d ->
-                            if (i > 0) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.line))
-                            DeviceRow(d, now) { model.signOutDevice(d) }
+                    Eyebrow("Computers")
+                    Column(Modifier.fillMaxWidth().card()) {
+                        model.machines.forEachIndexed { i, m ->
+                            if (i > 0) Rule(48)
+                            MachineRow(m, now, current = m.label == open.label) {
+                                onDismiss()
+                                if (m.label != open.label) model.pick(m)
+                            }
+                        }
+                        Rule(48)
+                        // The list of computers also has the shared artifacts and the operator's notices.
+                        MenuRow(R.drawable.ic_computer, "All computers") {
+                            onDismiss()
+                            model.leaveMachine()
                         }
                     }
                 }
-                model.devicesSaid?.let { Text(it, style = Type.small, color = c.failure) }
-                Text(
-                    "Every signed-in device can reach all your computers. Sign out any you do not know.",
-                    style = Type.small,
-                    color = c.textFaint,
-                )
             }
 
-            OutlineButton("Sign out", { confirmSignOut = true }, Modifier.fillMaxWidth(), tone = c.failure)
-        }
-    }
-
-    if (confirmSignOut) {
-        AlertDialog(
-            onDismissRequest = { confirmSignOut = false },
-            title = {
-                Text("Sign out of ${model.me?.login ?: "your account"} on this phone?", style = geist(18f, FontWeight.SemiBold))
-            },
-            text = { Text("To reach your computers again, sign in.", style = Type.callout, color = c.textMuted) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmSignOut = false
-                    model.signOut()
-                }) { Text("Sign out", color = c.failure, style = geist(15f, FontWeight.Medium)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmSignOut = false }) { Text("Cancel", color = c.textMuted, style = geist(15f, FontWeight.Medium)) }
-            },
-            containerColor = c.raised,
-        )
-    }
-}
-
-/**
- * Notifications on or off, and which notices, as the phone page has them.
- * Every computer this phone links to gets the same choice.
- */
-@Composable
-private fun Notifications(model: AppModel) {
-    val c = Palette.current
-    val context = LocalContext.current
-    if (!Push.available) {
-        Text("This build of the app cannot get notifications.", style = Type.small, color = c.textFaint)
-        return
-    }
-    // Android's own switch for the app can change while the app is away.
-    var allowed by remember { mutableStateOf(Push.allowed(context)) }
-    var refused by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) {
-        allowed = Push.allowed(context)
-        onPauseOrDispose {}
-    }
-    val turnOn = rememberTurnOn(model) { yes ->
-        allowed = Push.allowed(context)
-        refused = !yes
-    }
-    val w = Push.wanted
-    Column(Modifier.fillMaxWidth().card()) {
-        SwitchRow("Notifications", "For permissions, questions, finished turns and errors.", Push.on) { on ->
-            if (on) turnOn() else model.notifications(false)
-        }
-        if (Push.on) {
-            listOf(
-                NoticeSwitch("Turn finished", "When an agent is done and waits for you.", w.done) { w.copy(done = it) },
-                NoticeSwitch("Needs permission or answer", "When an agent asks to run a tool or asks you a question.", w.input) { w.copy(input = it) },
-                NoticeSwitch("Something went wrong", "When a turn stops on an error.", w.error) { w.copy(error = it) },
-            ).forEach { n ->
-                Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.line))
-                SwitchRow(n.title, n.detail, n.on) { model.want(n.change(it)) }
-            }
-            Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.line))
-            ChoiceRow("Only when I'm away for", WebPush.AWAY_CHOICES, w.awayAfterSecs) { model.want(w.copy(awayAfterSecs = it)) }
-            Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.line))
-            ChoiceRow("Turns shorter than this stay quiet", WebPush.SHORTEST_CHOICES, w.minTurnSecs) {
-                model.want(w.copy(minTurnSecs = it))
-            }
-        }
-    }
-    if (!allowed && (Push.on || refused)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Android blocks notifications from Arakun. Allow them in its settings.", style = Type.small, color = c.attention)
-            TextButton(
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                        )
+            Column(Modifier.fillMaxWidth().card()) {
+                if (open != null) {
+                    MenuRow(R.drawable.ic_gauge, "Plan limits") {
+                        onDismiss()
+                        onLimits()
                     }
-                },
-                contentPadding = ZeroPadding,
-            ) { Text("Open settings", color = c.amberInk, style = geist(14f, FontWeight.Medium)) }
-        }
-    }
-    Text(
-        "A computer sends them once this phone has opened it with notifications on.",
-        style = Type.small,
-        color = c.textFaint,
-    )
-}
-
-/**
- * Turns notifications on as the switch in Settings does: from Android 13 on,
- * Android asks the person first. [answered] hears what they said.
- */
-@Composable
-fun rememberTurnOn(model: AppModel, answered: (Boolean) -> Unit = {}): () -> Unit {
-    val context = LocalContext.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
-        Push.answered(yes)
-        answered(yes)
-        if (yes) model.notifications(true)
-    }
-    return {
-        // The demo asks Android for nothing and stores no answer.
-        if (model.demo == null && Build.VERSION.SDK_INT >= 33 && !Push.allowed(context)) {
-            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            model.notifications(true)
-        }
-    }
-}
-
-/** Whether the inbox shows [NotificationOffer]; it reads state, so it changes as the person answers. */
-@Composable
-fun offersNotifications(model: AppModel): Boolean {
-    val context = LocalContext.current
-    // Android's own switch for the app can change while the app is away.
-    var allowed by remember { mutableStateOf(Push.allowed(context)) }
-    LifecycleResumeEffect(Unit) {
-        allowed = Push.allowed(context)
-        onPauseOrDispose {}
-    }
-    if (model.demo != null) return model.demoOffer
-    return Push.offers(allowed)
-}
-
-/**
- * The offer to turn notifications on, at the top of the inbox until taken or
- * put away. The phone page's setup card says the same.
- */
-@Composable
-fun NotificationOffer(model: AppModel) {
-    val c = Palette.current
-    val turnOn = rememberTurnOn(model)
-    Row(
-        Modifier.fillMaxWidth().card().padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        BrandIcon(R.drawable.ic_notification01, 16.dp, c.text, Modifier.padding(top = 2.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Know when the agent needs you", style = Type.callout, color = c.text)
-            Text("A notice for permissions, questions and finished turns.", style = Type.small, color = c.textMuted)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlineButton("Turn on", turnOn)
-                TextButton(onClick = model::hideNotificationOffer) {
-                    Text("Not now", color = c.textMuted, style = geist(14f, FontWeight.Medium))
+                    Rule(48)
+                }
+                MenuRow(R.drawable.ic_settings01, "Settings") {
+                    onDismiss()
+                    onSettings()
+                }
+                if (open != null) {
+                    Rule(48)
+                    MenuRow(R.drawable.ic_refresh01, "Reconnect") {
+                        onDismiss()
+                        model.reconnectNow()
+                    }
+                }
+                Telemetry.crashes?.let { on ->
+                    Rule(14)
+                    SwitchRow(
+                        "Send crash reports",
+                        "The error and where it happened, never your sessions, prompts or code.",
+                        on,
+                    ) { Telemetry.answer(it) }
                 }
             }
         }
     }
 }
 
-/** A row with one of a few times to pick; 0 turns the rule off. A value set elsewhere stays on the list. */
+/** A rule between the rows of a card, from `start` dp in. */
 @Composable
-private fun ChoiceRow(title: String, choices: List<WebPush.Choice>, value: Int, change: (Int) -> Unit) {
-    val c = Palette.current
-    var open by remember { mutableStateOf(false) }
-    val list = WebPush.choicesKeeping(choices, value)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .tap(role = Role.DropdownList) { open = true }
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = geist(15f, FontWeight.Medium), modifier = Modifier.weight(1f))
-        Box {
-            Text(list.firstOrNull { it.secs == value }?.label ?: "$value s", style = Type.callout, color = c.textMuted)
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                containerColor = c.raised,
-                shape = RoundedCornerShape(Radius.card),
-            ) {
-                list.forEach { choice ->
-                    DropdownMenuItem(
-                        text = { Text(choice.label, style = Type.callout) },
-                        onClick = {
-                            open = false
-                            change(choice.secs)
-                        },
-                    )
-                }
-            }
-        }
-    }
+private fun Rule(start: Int) {
+    Box(Modifier.padding(start = start.dp).fillMaxWidth().height(1.dp).background(Palette.current.line))
 }
 
-/** One kind of notice: what it is called, when it comes, and the choice with it flipped. */
-private class NoticeSwitch(val title: String, val detail: String, val on: Boolean, val change: (Boolean) -> WebPush.Wanted)
-
-/** A row that is all one switch, so the whole row is the target. */
+/** A row of the sheet that does one thing. */
 @Composable
-private fun SwitchRow(title: String, detail: String?, on: Boolean, change: (Boolean) -> Unit) {
+private fun MenuRow(icon: Int, title: String, onClick: () -> Unit) {
     val c = Palette.current
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .toggleable(value = on, role = Role.Switch, onValueChange = change)
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .heightIn(min = 52.dp)
+            .tap(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = geist(15f, FontWeight.Medium))
-            if (detail != null) Text(detail, style = Type.small, color = c.textFaint)
-        }
-        Switch(
-            checked = on,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Brand.onAmber,
-                checkedTrackColor = Brand.amber,
-                checkedBorderColor = Brand.amber,
-                uncheckedThumbColor = c.textFaint,
-                uncheckedTrackColor = c.deep,
-                uncheckedBorderColor = c.lineStrong,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun DeviceRow(d: SignedInDevice, now: Long, signOut: () -> Unit) {
-    val c = Palette.current
-    val used = d.lastUsedAt.takeIf { it > 0 }?.let { shortAgo(it * 1000, now) }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(d.name.ifEmpty { kindName(d.kind) }, style = geist(15f, FontWeight.Medium), maxLines = 1)
-            Text(
-                listOfNotNull(kindName(d.kind), used?.let { if (it == "now") "used now" else "used $it ago" }).joinToString(" · "),
-                style = Type.small,
-                color = c.textFaint,
-            )
-        }
-        if (d.current) {
-            Text("This phone", style = Type.caption, color = c.textMuted, modifier = Modifier.padding(end = 8.dp))
-        } else {
-            TextButton(onClick = signOut) { Text("Sign out", color = c.failure, style = geist(14f, FontWeight.Medium)) }
-        }
-    }
-}
-
-/** What a signed-in device is, in words. */
-private fun kindName(kind: String): String = when (kind) {
-    "app" -> "Arakun app"
-    "server" -> "Server"
-    "phone" -> "Phone page"
-    "ios" -> "iPhone app"
-    "android" -> "Android app"
-    else -> "Device"
-}
-
-/** A message from the operator to this account, until dismissed. */
-@Composable
-fun NoticeCard(n: Notice, onDismiss: () -> Unit) {
-    val c = Palette.current
-    val uris = LocalUriHandler.current
-    Row(
-        Modifier.fillMaxWidth().card().padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        BrandIcon(R.drawable.ic_alert_circle, 16.dp, c.textMuted, Modifier.padding(top = 2.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(n.text, style = Type.callout)
-            n.link?.let { url ->
-                Text(
-                    url,
-                    style = Type.small,
-                    color = c.amberInk,
-                    maxLines = 1,
-                    modifier = Modifier.tap { runCatching { uris.openUri(url) } },
-                )
-            }
-        }
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .tap(onClick = onDismiss)
-                .semantics { contentDescription = "Dismiss" },
-            contentAlignment = Alignment.Center,
-        ) { BrandIcon(R.drawable.ic_cancel01, 16.dp, c.textFaint) }
+        BrandIcon(icon, 20.dp, c.textMuted)
+        Text(title, style = geist(Tokens.Text.mSub, FontWeight.Medium))
     }
 }

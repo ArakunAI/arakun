@@ -47,7 +47,7 @@ fun SettingsSheet(model: AppModel, s: LiveSession, onBack: () -> Unit) {
     SheetTopBar("Model and reasoning", "From the next message on", onBack = onBack)
     val sets = model.settings?.filter { it.options.isNotEmpty() }
     when {
-        sets == null -> Waiting(model)
+        sets == null -> Waiting(model, "Reading the settings")
         sets.isEmpty() -> Text(
             "This agent has not said what it offers yet. Try again in a moment.",
             style = Type.callout,
@@ -105,10 +105,10 @@ private fun OptionRow(o: SettingSet.Option, on: Boolean, enabled: Boolean, pick:
             }
         }
         Box(
-            Modifier.size(18.dp).border(1.5.dp, if (on) c.amberInk else c.lineStrong, CircleShape),
+            Modifier.size(18.dp).border(1.5.dp, if (on) c.accentInk else c.lineStrong, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (on) Box(Modifier.size(10.dp).background(c.amberInk, CircleShape))
+            if (on) Box(Modifier.size(10.dp).background(c.accentInk, CircleShape))
         }
     }
 }

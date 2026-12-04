@@ -1203,7 +1203,7 @@ impl ThreadView {
         let mut col = div()
             .flex()
             .flex_col()
-            .pl(crate::ui::sp(14.))
+            .pl(crate::ui::sp(12.))
             .pt(crate::ui::sp(2.))
             .text_size(px(crate::ui::TEXT_SM));
         for (k, place) in places.iter().take(NOTICE_PLACES).enumerate() {
@@ -1884,7 +1884,7 @@ impl ThreadView {
                     .w_full()
                     .max_w(px(COLUMN_W))
                     .px(crate::ui::sp(6.))
-                    .when(ix == 0, |d| d.pt(crate::ui::sp(20.)))
+                    .when(ix == 0, |d| d.pt(crate::ui::sp(16.)))
                     .child(body),
             )
             .into_any_element()
@@ -2191,7 +2191,7 @@ impl ThreadView {
                         .gap(crate::ui::sp(8.))
                         .mx(px(16.))
                         .my(px(4.))
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .py(crate::ui::sp(6.))
                         .rounded(crate::ui::rad(12.))
                         .bg(theme::fill_raised())
@@ -2401,7 +2401,7 @@ impl ThreadView {
             .pl(crate::ui::sp(56.))
             .pr(crate::ui::sp(16.))
             .pt(crate::ui::sp(6.))
-            .pb(crate::ui::sp(20.))
+            .pb(crate::ui::sp(16.))
             .child(
                 div()
                     .relative()
@@ -3133,7 +3133,7 @@ fn turn_footer(
         .items_center()
         .gap(crate::ui::sp(6.))
         .h(px(28.))
-        .px(crate::ui::sp(10.))
+        .px(crate::ui::sp(8.))
         .when(!latest, |d| {
             d.opacity(0.)
                 .group_hover(SharedString::from(format!("turn-{ix}")), |s| s.opacity(1.))
@@ -3177,7 +3177,7 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
     div()
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(12.))
         .child(rule())

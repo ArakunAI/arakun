@@ -14,13 +14,13 @@ import { moveInMenu } from "../../lib/menu";
 import { mode } from "../../lib/start";
 import "./ComputerPicker.css";
 
-/** Where the picker sits: the phone's top bar, the desktop sidebar or the tablet rail. */
-export type PickerLook = "chip" | "card" | "icon";
+/** Where the picker sits: the list's title on a phone, the desktop sidebar or the tablet rail. */
+export type PickerLook = "title" | "card" | "icon";
 
 const kindOf = (m: Machine | null) => (m?.kind === "server" ? "Server" : "Arakun app");
 
-// What the menu says about when a computer was there.
-function seen(m: Machine): string {
+/** What a list of computers says about when one was there. */
+export function seen(m: Machine): string {
   if (m.online) return "online";
   const at = Number(m.last_seen_at) || 0;
   if (!at) return "offline";
@@ -95,16 +95,22 @@ function Menu({ look, onClose }: { look: PickerLook; onClose: () => void }) {
               </span>
               {m.label === current ? <Icon name="check" /> : null}
             </button>
-            <button type="button" role="menuitem" className="pkremove" aria-label={`Remove ${m.name}`} onClick={() => askRemove(m)}>
-              Remove
-            </button>
+            {look === "title" ? null : (
+              <button type="button" role="menuitem" className="pkremove" aria-label={`Remove ${m.name}`} onClick={() => askRemove(m)}>
+                Remove
+              </button>
+            )}
           </div>
         ))}
-        {machines.isPending ? <div className="pkhint">Loading…</div> : null}
-        <div className="pksep" />
-        <button type="button" role="menuitem" className="pkout" onClick={askSignOut}>
-          Sign out
-        </button>
+        {machines.isPending ? <div className="pkhint">Reading computers</div> : null}
+        {look === "title" ? null : (
+          <>
+            <div className="pksep" />
+            <button type="button" role="menuitem" className="pkout" onClick={askSignOut}>
+              Sign out
+            </button>
+          </>
+        )}
       </div>
     </>
   );
@@ -167,6 +173,36 @@ export function ComputerPicker({ look }: { look: PickerLook }) {
         {inner}
       </button>
       {open ? <Menu look={look} onClose={close} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The list's title on a phone: the computer's name. Signed in to an account
+ * with more than one computer, it opens the menu that switches between them.
+ */
+export function ComputerTitle() {
+  const host = useLink((s) => s.host);
+  const account = mode() === "account";
+  const machines = useMachines(account);
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  const name = (account ? pickedMachine()?.name : "") || host || location.hostname;
+  const count = machines.data && "list" in machines.data ? machines.data.list.length : 0;
+  if (!account || count < 2) return <h1 className="ltitle">{name}</h1>;
+  return (
+    <div className="pickwrap pk-title">
+      <h1 className="ltitle">
+        <button ref={trigger} type="button" className="picker pk-title" aria-haspopup="menu" aria-expanded={open} aria-label={`${name}, switch computer`} onClick={() => setOpen(!open)}>
+          <span className="pkname">{name}</span>
+          <Icon name="unfold-more" size={16} />
+        </button>
+      </h1>
+      {open ? <Menu look="title" onClose={close} /> : null}
     </div>
   );
 }

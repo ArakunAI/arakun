@@ -13,7 +13,7 @@
 .cuttext { display: block; font-size: var(--text-sm); font-weight: 400; color: var(--color-text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cuttext.wrap { white-space: normal; margin-top: 2px; }
 /* 16px, as the composer: iOS zooms into a smaller field. */
-.cutin { display: block; width: 100%; background: var(--color-raised); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); padding: 11px 12px; font: 16px/1.4 var(--font-sans); outline: none; resize: none; }
+.cutin { display: block; width: 100%; background: var(--color-raised); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); padding: 11px 12px; font: var(--text-field)/1.4 var(--font-sans); outline: none; resize: none; }
 .cutnote { font: var(--text-xs)/1.5 var(--font-mono); color: var(--color-text-faint); padding: 8px 4px 0; }
 .cutblank { margin-top: 8px; height: 34px; font-size: var(--text-md); }
 .cutbtns { display: flex; gap: 10px; margin-top: 24px; }

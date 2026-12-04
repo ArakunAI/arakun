@@ -100,8 +100,8 @@ impl GitHubView {
                 ui::loading(t!("github-diff-loading")).into_any_element()
             }
             Some(DiffState::Failed(e)) => div()
-                .px(crate::ui::sp(18.))
-                .py(crate::ui::sp(14.))
+                .px(crate::ui::sp(16.))
+                .py(crate::ui::sp(12.))
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(8.))
@@ -155,16 +155,16 @@ impl GitHubView {
         // The rows stand as the files did in one column: 14 above and below,
         // 10 between.
         let row = div()
-            .px(crate::ui::sp(18.))
+            .px(crate::ui::sp(16.))
             .pt(crate::ui::sp(if ix == 0 { 14. } else { 10. }))
-            .when(ix == files.len(), |d| d.pb(crate::ui::sp(14.)));
+            .when(ix == files.len(), |d| d.pb(crate::ui::sp(12.)));
         if ix == 0 {
             // The row stays a block, so what is in it gets the list's whole
             // width: the pending bar puts its buttons at the far end.
             let head = div()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .child(
                     div()
                         .flex()
@@ -243,7 +243,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(8.))
             .px(crate::ui::sp(12.))
-            .py(crate::ui::sp(7.))
+            .py(crate::ui::sp(8.))
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_hover()))
             .when(!folded, |d| {
@@ -327,7 +327,7 @@ impl GitHubView {
                 body = body.child(
                     div()
                         .px(crate::ui::sp(12.))
-                        .py(crate::ui::sp(3.))
+                        .py(crate::ui::sp(4.))
                         .bg(theme::fill_raised())
                         .truncate()
                         .child(super::mono(h.header.clone(), theme::text_subtle())),
@@ -622,8 +622,8 @@ impl GitHubView {
         let mut list = div()
             .flex()
             .flex_col()
-            .px(crate::ui::sp(10.))
-            .py(crate::ui::sp(10.));
+            .px(crate::ui::sp(8.))
+            .py(crate::ui::sp(8.));
         if sum.failed > 0 {
             list = list.child(self.render_checks_head(p, &sum, cx));
         }
@@ -676,7 +676,7 @@ impl GitHubView {
                         .items_center()
                         .gap(crate::ui::sp(11.))
                         .px(crate::ui::sp(8.))
-                        .py(crate::ui::sp(7.))
+                        .py(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .when(job.is_some() || !url.is_empty(), |d| {
                             d.cursor_pointer().hover(|s| s.bg(theme::fill_hover()))

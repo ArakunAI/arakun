@@ -6,8 +6,9 @@ import "./SetupCards.css";
 /** The operator's notices for this account, until dismissed. */
 export function NoticeBanners({ notices }: { notices: Notice[] }) {
   const read = useMarkNoticeRead();
+  // A live region, so a notice that comes while the page is open is read out.
   return (
-    <>
+    <div className="notices" role="status" aria-live="polite">
       {notices.map((n) => (
         <div className="setup" key={String(n.id)}>
           <span className="sicon">
@@ -28,6 +29,6 @@ export function NoticeBanners({ notices }: { notices: Notice[] }) {
           </button>
         </div>
       ))}
-    </>
+    </div>
   );
 }

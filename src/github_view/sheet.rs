@@ -219,10 +219,10 @@ impl GitHubView {
         let mut top = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(20.))
+            .gap(crate::ui::sp(16.))
             .px(crate::ui::sp(28.))
             .pt(crate::ui::sp(6.))
-            .pb(crate::ui::sp(18.));
+            .pb(crate::ui::sp(16.));
         let title = match (&board, &details) {
             (Some(b), _) if !b.title.is_empty() => b.title.clone(),
             (_, Some(Details::Pull(p))) => p.title.clone(),
@@ -294,7 +294,7 @@ impl GitHubView {
                 .flex_none()
                 .px(crate::ui::sp(28.))
                 // Open details scroll and end mid-row: keep the toggle off them.
-                .when(!folded, |d| d.pt(crate::ui::sp(10.)))
+                .when(!folded, |d| d.pt(crate::ui::sp(8.)))
                 .pb(crate::ui::sp(12.))
                 .child(self.details_toggle(folded, cx))
         });
@@ -378,7 +378,7 @@ impl GitHubView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
@@ -472,7 +472,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(8.))
             .px(crate::ui::sp(28.))
-            .pt(crate::ui::sp(18.))
+            .pt(crate::ui::sp(16.))
             .pb(crate::ui::sp(12.))
             .child(
                 div()
@@ -770,7 +770,7 @@ impl GitHubView {
             .flex_wrap()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .pl(crate::ui::sp(18.));
+            .pl(crate::ui::sp(16.));
         if sent.is_none() {
             let mut first = true;
             for (ix, o) in d.opciones.iter().enumerate() {
@@ -825,7 +825,7 @@ impl GitHubView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .child(
                         div()
                             .size(px(8.))
@@ -852,7 +852,7 @@ impl GitHubView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .pl(crate::ui::sp(18.))
+                        .pl(crate::ui::sp(16.))
                         .child(ui::spinner(12., theme::text_faint()))
                         .child(ui::text(
                             Type::Label,
@@ -867,7 +867,7 @@ impl GitHubView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .pl(crate::ui::sp(18.))
+                        .pl(crate::ui::sp(16.))
                         .child(icon("tick02", 13.).text_color(theme::success()))
                         .child(ui::text(
                             Type::Label,
@@ -882,7 +882,7 @@ impl GitHubView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .pl(crate::ui::sp(18.))
+                        .pl(crate::ui::sp(16.))
                         .child(
                             div()
                                 .size(px(6.))
@@ -904,7 +904,7 @@ impl GitHubView {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .pl(crate::ui::sp(18.));
+            .pl(crate::ui::sp(16.));
         if self.pilot_other.as_deref() != Some(id) {
             let oid = id.to_string();
             return row
@@ -1047,7 +1047,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(4.))
             .px(crate::ui::sp(24.))
-            .pb(crate::ui::sp(10.));
+            .pb(crate::ui::sp(8.));
         for (t, label, count) in list {
             let on = t == tab;
             row = row.child(
@@ -1057,7 +1057,7 @@ impl GitHubView {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .h(px(ui::BUTTON_H))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .cursor_pointer()
                     .ty(Type::Label)
@@ -1090,7 +1090,7 @@ impl GitHubView {
             .flex_col()
             .px(crate::ui::sp(28.))
             .py(crate::ui::sp(12.))
-            .gap(crate::ui::sp(14.));
+            .gap(crate::ui::sp(12.));
         if b.timeline.is_empty() && b.siguiente.trim().is_empty() {
             return col
                 .child(ui::text(
@@ -1154,18 +1154,18 @@ impl GitHubView {
             .flex_col()
             .flex_none()
             .gap(crate::ui::sp(8.))
-            .px(crate::ui::sp(20.))
+            .px(crate::ui::sp(16.))
             .pt(crate::ui::sp(8.))
-            .pb(crate::ui::sp(20.))
+            .pb(crate::ui::sp(16.))
             .children(self.render_note_line(cx))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(10.))
-                    .px(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(8.))
+                    .px(crate::ui::sp(12.))
                     .pt(crate::ui::sp(12.))
-                    .pb(crate::ui::sp(10.))
+                    .pb(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .bg(theme::raised())
                     .child(div().ty(Type::Body).child(self.comment.clone()))
@@ -1173,7 +1173,7 @@ impl GitHubView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(
                                 div()
                                     .id("gh-ask-pilot")
@@ -1182,7 +1182,7 @@ impl GitHubView {
                                     .items_center()
                                     .gap(crate::ui::sp(6.))
                                     .h(px(ui::CONTROL_H))
-                                    .px(crate::ui::sp(10.))
+                                    .px(crate::ui::sp(8.))
                                     .rounded(crate::ui::rad(ui::RADIUS))
                                     .ty(Type::Label)
                                     .bg(theme::working().opacity(if can_task {

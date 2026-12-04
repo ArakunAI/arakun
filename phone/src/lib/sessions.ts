@@ -38,16 +38,34 @@ export function asksLine(s: Pick<InboxSession, "status" | "asks">): string {
   return "";
 }
 
-/** The kind of the line `asksLine` gives, for its color. */
-export function asksKind(s: Pick<InboxSession, "status" | "asks">): string {
-  return s.asks ? s.asks.kind : "error";
-}
-
 /** Projects in the order of their freshest session. */
 export function projects(rows: InboxSession[]): string[] {
   const seen: string[] = [];
   for (const s of rows) if (s.project !== undefined && !seen.includes(s.project)) seen.push(s.project);
   return seen;
+}
+
+/** Whether `s` matches what is typed in the search: its title, project, environment or agent. */
+export function matches(s: InboxSession, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return !q || [s.title, s.project, s.env, s.agent].some((x) => String(x || "").toLowerCase().includes(q));
+}
+
+/**
+ * The list as the home screen shows it: what needs you first (a failed run
+ * too), then the rest under their project, the freshest project first. Only
+ * the sessions that match `query`.
+ */
+export function listGroups(inbox: InboxSession[], query = "") {
+  const found = inbox.filter((s) => matches(s, query));
+  const rest = found.filter((s) => !needsYou(s));
+  return {
+    needs: found.filter(needsYou),
+    projects: projects(rest).map((p) => ({ name: p, rows: rest.filter((s) => s.project === p) })),
+    // A session the computer names no project for still shows, at the end.
+    loose: rest.filter((s) => s.project === undefined),
+    found: found.length,
+  };
 }
 
 /** What an empty screen says while the computer is not there. */

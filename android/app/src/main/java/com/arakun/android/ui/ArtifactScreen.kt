@@ -78,7 +78,7 @@ fun ArtifactView(model: AppModel, open: OpenArtifact, onClose: () -> Unit) {
             val page = open.page
             val html = page?.html
             when {
-                page == null -> Waiting(model)
+                page == null -> Waiting(model, "Reading the artifact")
                 html == null -> Row(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

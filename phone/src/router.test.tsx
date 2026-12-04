@@ -97,6 +97,12 @@ describe("where the page lands", () => {
     expect(await land("")).toBe("/inbox");
   });
 
+  it("takes the old Sessions tab to the one list", async () => {
+    fakeRelay();
+    localStorage.setItem(TOKEN_KEY, "tok");
+    expect(await land("#/sessions")).toBe("/inbox");
+  });
+
   it("asks to sign in on the account host when signed out", async () => {
     fakeRelay({ detect: async () => "account" });
     expect(await land("#/inbox")).toBe("/signin");
@@ -202,10 +208,16 @@ describe("a screen that throws", () => {
     const router = createAppRouter(new QueryClient());
     const Shown = router.options.defaultErrorComponent;
     expect(Shown).toBe(Crashed);
-    render(<Crashed error={new Error("boom")} reset={() => {}} />);
-    expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
-    expect(screen.getByText("boom")).toBeTruthy();
+    const boom = new Error("boom");
+    boom.stack = "Error: boom\n    at Screen (screen.tsx:1:1)";
+    render(<Crashed error={boom} reset={() => {}} />);
+    expect(screen.getByRole("alert").textContent).toContain("This screen stopped working");
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    // What it threw is folded under Details, with the stack, to copy.
+    const details = screen.getByText("Details").closest("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("pre")?.textContent).toContain("at Screen (screen.tsx:1:1)");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 });
 

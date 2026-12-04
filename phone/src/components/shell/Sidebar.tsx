@@ -7,12 +7,9 @@ import type { InboxSession } from "../../lib/model";
 import { inboxGroups } from "../../lib/sessions";
 import { mode } from "../../lib/start";
 import { PlusButton } from "../PlusMenu";
-import { useOpenSession } from "../SessionRow";
+import { StatusMark, useOpenSession } from "../SessionRow";
 import { ComputerPicker, useAskSignOut } from "./ComputerPicker";
 import { WIDE_TABS } from "./Rail";
-
-// A state is a dot and a word; a failed run is red, not amber.
-const DOT: Record<string, string> = { needs_input: "needs", error: "bad", working: "working" };
 
 function Row({ s, on }: { s: InboxSession; on: boolean }) {
   const openSession = useOpenSession();
@@ -20,12 +17,14 @@ function Row({ s, on }: { s: InboxSession; on: boolean }) {
   const where = [s.project, s.env && s.env !== s.project ? s.env : "", ago(s.updated ?? 0)].filter(Boolean).join(" · ");
   return (
     <button type="button" className={`sbrow${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => !on && openSession(s.id)}>
-      <span className={`dot ${DOT[status] ?? ""}`} />
+      <span className="sbmark">
+        <StatusMark status={status} />
+      </span>
       <span className="sbbody">
         <span className="sbt">{s.title || "Untitled session"}</span>
         <span className="sbs">{where}</span>
       </span>
-      <span className={`sbstate ${status}`}>{status === "error" ? "Failed" : statusLabel(status)}</span>
+      <span className={`sbstate ${status}`}>{statusLabel(status)}</span>
     </button>
   );
 }
@@ -69,8 +68,8 @@ export function Sidebar() {
   const { needs, working, recent, older } = inboxGroups(inbox);
   const open = /^\/s\/([^/]+)$/.exec(path)?.[1];
   const openId = open ? decodeURIComponent(open) : "";
-  // A session open is lit under Inbox, the sidebar's list being the inbox,
-  // but only the session is the current page.
+  // A session open is lit under Sessions, the sidebar's list being part of
+  // it, but only the session is the current page.
   const tabOn = (to: string) => path === to || (to === "/inbox" && !!openId);
 
   return (
@@ -83,7 +82,7 @@ export function Sidebar() {
       <nav className="sbtabs" aria-label="Tabs">
         {WIDE_TABS.map((t) => {
           const on = tabOn(t.to);
-          const count = t.to === "/inbox" ? needs.length : t.to === "/sessions" ? inbox.length : 0;
+          const count = t.to === "/inbox" ? needs.length : 0;
           return (
             <button key={t.to} type="button" className={`sbtab${on ? " on" : ""}`} aria-label={t.label} aria-current={path === t.to ? "page" : undefined} onClick={() => path !== t.to && void navigate({ to: t.to })}>
               <Icon name={t.icon} />
@@ -104,8 +103,8 @@ export function Sidebar() {
         <Group name="Working" items={working} open={openId} />
         <Group name="Done" items={recent} open={openId} />
         {older > 0 ? (
-          <button type="button" className="sbmore" onClick={() => void navigate({ to: "/sessions" })}>
-            {older} older in Sessions
+          <button type="button" className="sbmore" onClick={() => void navigate({ to: "/inbox" })}>
+            All sessions, {older} older
           </button>
         ) : null}
       </section>

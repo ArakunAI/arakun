@@ -21,6 +21,9 @@
   /* A floating card sits close over the home bar, as iOS's own bars do; the
      bar is a thin line near the very bottom, not the whole inset. */
   --float: max(calc(var(--sab) - 16px), 12px);
+  /* A text field's size: the browser's text size, never under 16 px, or
+     iOS zooms the page in on focus. */
+  --text-field: max(16px, 1rem);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -37,6 +40,10 @@ b, strong { font-weight: 600; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 /* No blue links: a link is the text, underlined. */
 a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* Where the keyboard is, on every control. */
+:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+/* Read by a screen reader, not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 #app { height: 100%; display: flex; flex-direction: column; }
 
 .screen { height: 100%; display: flex; flex-direction: column; position: relative; }
@@ -84,8 +91,15 @@ a.btn { text-decoration: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-/* A state is a dot and a word. Working is a blue ring, never amber; amber
-   is what needs you. */
+/* A session's state, as docs/design.md "Status" draws it, next to its word:
+   working is a blue ring pulsing slowly (still with Reduce motion), needs
+   you an amber dot, failed a red one, done no mark. */
+.mark { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.mark.working { box-shadow: inset 0 0 0 1.5px var(--status-working); animation: pulse var(--motion-pulse) ease-in-out infinite; }
+.mark.needs { background: var(--status-needs-you); }
+.mark.failed { background: var(--status-failed); }
+
+/* A computer's or a control's state: a dot and a word. */
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--color-text-faint); }
 .dot.needs { background: var(--color-accent-ink); }
 .dot.working { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-link); }

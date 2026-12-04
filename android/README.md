@@ -105,7 +105,7 @@ read -rs ORG_GRADLE_PROJECT_uploadKeyPassword && export ORG_GRADLE_PROJECT_uploa
 ## Crash reports
 
 On first launch a release build asks whether to send crash reports to Arakun's PostHog
-project, as the desktop does; the inbox's menu changes the answer later. Only uncaught
+project, as the desktop does; the account sheet (the button at the top right) changes the answer later. Only uncaught
 exceptions go: their type, message and stack trace, with URLs, paths, emails and
 anything shaped like a secret taken out of the message (`Telemetry.kt`, the same rules
 as the desktop's `src/telemetry.rs`). No usage events, screens, deep links or person
@@ -116,8 +116,8 @@ file.
 ## Notifications
 
 The computer tells the app when a turn finishes, the agent needs a permission or an
-answer, or a turn fails, as it tells the phone page. Turn them on under Account in the
-inbox's menu (Android 13 and later ask for the permission then), and pick which of the
+answer, or a turn fails, as it tells the phone page. Turn them on under Settings in the
+account sheet (Android 13 and later ask for the permission then), and pick which of the
 three you want. Each computer the app opens while they are on gets an endpoint on the
 account host, `/push/v1/fcm/<token>`, and this phone's own P-256 key and auth secret,
 which the Keystore seals (`Push.kt`, `CredentialStore.kt`). The computer seals each

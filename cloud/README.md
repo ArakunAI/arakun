@@ -1345,13 +1345,24 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   email only has no GitHub account to act for and is refused. `api.github.com`
   (the `gh` CLI) and Git LFS get no token yet, and Cloudflare refuses a request
   body over 100 MiB, so a larger push fails with `413`.
-- **Lifecycle.** A device at the machine's door wakes it, from its snapshot when
-  there is one. Every 5 minutes an alarm asks the server (`arakun-server status`)
-  whether an agent turn runs or a device is connected; while one does, it renews
-  the container's inactivity timeout, since work inside the container is no
-  activity to Cloudflare. After 15 minutes of neither, it snapshots the disk and
-  stops the container. Taking the `cloud` flag or blocking the account stops the
-  machine at the next check and refuses the next wake.
+- **Lifecycle** (`docs/adr/0007-a-cloud-machine-wakes-for-a-task-not-a-connection.md`).
+  A device at the machine's door wakes it, from its snapshot when there is one,
+  and so does `POST /cloud/machines/<label>/wake`. A device that asks for a wake
+  itself, through that route when its person starts a task, opens the door with
+  `?wake=1`, or `?wake=0` when its connecting should wake nothing either (the
+  desktop app connects to every machine at launch). Every minute an alarm asks the
+  server (`arakun-server status --json`) whether an agent turn works, and the
+  label's relay (`/_state`: `{online, used_at, holding}`) when it last passed a
+  hello or data frame between a device and the server, and how many devices
+  connected without `wake` (app versions from before it). While a turn works, a
+  frame or a wake came in the last 2 minutes, or such a device is connected, it
+  renews the container's inactivity timeout, since work inside the container is
+  no activity to Cloudflare; otherwise it snapshots the disk and stops the
+  container. A turn waiting on the person keeps it 15 minutes, and one stuck for
+  20 sleeps it at once. When the relay does not answer, every connected device
+  keeps it up and it sleeps after 15 quiet minutes, as before. Taking the `cloud`
+  flag or blocking the account stops the machine at the next check and refuses
+  the next wake.
 - **A failed start.** A start from the image (a new machine, or a disk that is
   gone) waits for the install before the server runs, so its alarm comes every 20
   seconds until the server answers or 3 minutes have passed. A container that
@@ -1364,6 +1375,11 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   `start` or `install`, `reason` `not_up`, `exited`, `error` or the refusal, such as
   `allowance_used`; `null` otherwise. `installing` is true while a start from the
   image runs and its install's result is not read yet.
+- **How long a start takes.** `last_start` in `GET /cloud/machines` and the
+  operator's `GET /admin/cloud/machines` is `{at, restored, up_ms, dialed_ms}`
+  for the last start: whether it restored a snapshot, the milliseconds until the
+  container ran a command, and until the server came to the relay's door (each
+  `null` while it has not). The Worker logs it once the server dials.
 - **Disk** (`src/cloud_disk.ts`). Cloudflare removes a snapshot 30 days after it
   was made or last restored, and cannot be asked whether one still exists. The
   object times each snapshot from just before it asked for it or for its
@@ -1401,12 +1417,22 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   root's capabilities whatever its user, as Cloudflare says of the
   `durable_object` policy; the object runs `arakun-server status`, `rm`, `cat` of
   the update status and `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  A sandboxed agent runs inside bubblewrap, which `machine/as-agent` starts after
+  the user changes, as `sandbox`, with the arguments the server gives it
+  (`ARAKUN_BWRAP=/opt/arakun/bin/sandbox`). Around `sudo`, bwrap would stop it
+  (`no_new_privs`) and hide `/run`, where the model key is. The container lets a
+  user without capabilities make user namespaces, so bwrap needs no setuid; Landlock
+  is not there (`ENOSYS`). Tried on a Cloudflare container as `agent`, 4 Dec 2026:
+  `unshare -Urm --pid` works under `no_new_privs`. Each sandbox keeps its folder and
+  its `/tmp` in `/var/lib/arakun-sandboxes` (`arakun:work`, 2770).
+  `ARAKUN_SERVER_SANDBOX=1` makes it the default; a server that does not read
+  these variables yet (#2392) starts every agent without a sandbox.
   Agents run at a lower CPU priority (`nice` 10) and with an OOM score of 500,
   so a build cannot stall the server and the kernel kills an agent, not the
   server, when memory runs out.
 - **Size.** 1 vCPU, 6 GiB and 20 GB of disk (`INSTANCE`), the most disk an
   account gets and a snapshot holds.
-- **Tools.** Besides git and ripgrep, the image has a C toolchain
+- **Tools.** Besides git, ripgrep and bubblewrap, the image has a C toolchain
   (`build-essential`, `pkg-config`), Python 3 with `pip` and `venv`, `jq`, `zip`,
   `unzip`, `xz`, `file` and `ssh-keygen`. `agent` cannot install packages, so a
   Python package goes into a venv and other tools into its home folder.

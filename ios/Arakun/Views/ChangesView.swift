@@ -90,7 +90,7 @@ private struct Waiting: View {
     var body: some View {
         Group {
             if model.isLinked {
-                ProgressView().tint(Color.textMuted)
+                LoadingRow(text: "Reading the changes").padding(.horizontal, 16)
             } else {
                 // The request went nowhere; it is sent again when the link is back.
                 Text("Waiting for the computer").font(.callout).foregroundStyle(Color.textMuted)

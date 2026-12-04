@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TopBar } from "../components/shell/TopBar";
+import { NewSessionFab } from "../components/PlusMenu";
 import type { OptionsMessage, Place } from "../lib/model";
 import { fakeLink, renderScreen } from "../test/screen";
 import { NewSession } from "./new";
@@ -102,10 +102,10 @@ describe("new session", () => {
   });
 });
 
-describe("the + in the top bar", () => {
+describe("the + over the list", () => {
   it("asks which project, then starts there from the quick sheet", async () => {
     const link = fakeLink({ places });
-    await renderScreen(<TopBar />, "/inbox", link);
+    await renderScreen(<NewSessionFab />, "/inbox", link);
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(screen.getByText("Which project?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^api/ }));
@@ -118,7 +118,7 @@ describe("the + in the top bar", () => {
 
   it("lists the folder's agents in the quick sheet", async () => {
     const link = fakeLink({ places: places.slice(0, 1) });
-    await renderScreen(<TopBar />, "/inbox", link);
+    await renderScreen(<NewSessionFab />, "/inbox", link);
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     link.set({ options: { type: "options", env: "/w/web", agent: "claude", settings: [], agents: ["claude", "devin"] } });
     fireEvent.click(screen.getByRole("button", { name: /^Claude Code/ }));
@@ -127,7 +127,7 @@ describe("the + in the top bar", () => {
   });
 
   it("goes straight to the quick sheet with one project", async () => {
-    await renderScreen(<TopBar />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
+    await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(screen.queryByText("Which project?")).toBeNull();
     expect(screen.getByPlaceholderText("What should Claude Code do?")).toBeTruthy();
@@ -135,7 +135,7 @@ describe("the + in the top bar", () => {
 
   it("picks another branch of the project in the quick sheet", async () => {
     const link = fakeLink({ places });
-    await renderScreen(<TopBar />, "/inbox", link);
+    await renderScreen(<NewSessionFab />, "/inbox", link);
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     fireEvent.click(screen.getByRole("button", { name: /^api/ }));
     fireEvent.click(screen.getByRole("button", { name: "api" }));
@@ -144,7 +144,7 @@ describe("the + in the top bar", () => {
   });
 
   it("takes what is written to the full form with More options", async () => {
-    const { router } = await renderScreen(<TopBar />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
+    const { router } = await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     fireEvent.change(screen.getByPlaceholderText("What should Claude Code do?"), { target: { value: "Half a thought" } });
     fireEvent.click(screen.getByRole("button", { name: "More options" }));
@@ -154,7 +154,7 @@ describe("the + in the top bar", () => {
   });
 
   it("closes the project tiles with the phone's back", async () => {
-    const { router } = await renderScreen(<TopBar />, "/inbox", fakeLink({ places }));
+    const { router } = await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(screen.getByText("Which project?")).toBeTruthy();
     router.history.back();
@@ -164,7 +164,7 @@ describe("the + in the top bar", () => {
   });
 
   it("opens the + menu from the keyboard, focus on its first place, and closes it on Escape", async () => {
-    await renderScreen(<TopBar />, "/inbox", fakeLink({ places }));
+    await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places }));
     const plus = screen.getByRole("button", { name: "New session" });
     plus.focus();
     // The menu key and Shift+F10 both send contextmenu to what has focus.
@@ -181,7 +181,7 @@ describe("the + in the top bar", () => {
   });
 
   it("leaves a finger's long press on the + to the hold", async () => {
-    await renderScreen(<TopBar />, "/inbox", fakeLink({ places }));
+    await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places }));
     const plus = screen.getByRole("button", { name: "New session" });
     vi.useFakeTimers();
     try {

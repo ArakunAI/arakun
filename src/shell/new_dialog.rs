@@ -139,8 +139,8 @@ impl NewDialog {
             .flex_col()
             .flex_1()
             .min_w_0()
-            .gap(ui::sp(10.))
-            .p(ui::sp(14.))
+            .gap(ui::sp(8.))
+            .p(ui::sp(12.))
             .rounded(ui::rad(12.))
             .border_1()
             .border_color(if lit {
@@ -212,9 +212,9 @@ impl NewDialog {
             .id(("new-session-in", p.index))
             .flex()
             .items_center()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .h(px(32.))
-            .px(ui::sp(10.))
+            .px(ui::sp(8.))
             .rounded(ui::rad(8.))
             .cursor_pointer()
             .when(lit, |d| d.bg(theme::fill_hover()))
@@ -321,12 +321,12 @@ impl Render for NewDialog {
                     .flex()
                     .flex_col()
                     .min_h_0()
-                    .gap(ui::sp(14.))
+                    .gap(ui::sp(12.))
                     .p(ui::sp(16.))
                     .child(
                         div()
                             .flex()
-                            .gap(ui::sp(10.))
+                            .gap(ui::sp(8.))
                             .child(self.card(
                                 "new-dialog-session",
                                 session,
@@ -355,7 +355,7 @@ impl Render for NewDialog {
                                 .gap(ui::sp(4.))
                                 .child(
                                     div()
-                                        .px(ui::sp(10.))
+                                        .px(ui::sp(8.))
                                         .ty(Type::Overline)
                                         .text_color(theme::text_faint())
                                         .child(t!("new-dialog-other-projects")),

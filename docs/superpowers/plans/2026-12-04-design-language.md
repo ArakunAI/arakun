@@ -51,10 +51,10 @@ Issue: ARAKUN-994.
 
 Issue: ARAKUN-995.
 
-- [ ] Add the scale to `core/src/ui.rs`, still multiplied by the Spacing setting.
-- [ ] `design_lint`: fail on `sp(n)` with `n` off the scale, with a per-file
+- [x] Add the scale to `core/src/ui.rs`, still multiplied by the Spacing setting.
+- [x] `design_lint`: fail on `sp(n)` with `n` off the scale, with a per-file
   `src/spacing_baseline.txt` that may only go down (bless with `ARAKUN_BLESS=1`).
-- [ ] Move the common odd values (3, 5, 7, 10, 14, 18, 20) to the nearest step in the
+- [x] Move the common odd values (3, 5, 7, 10, 14, 18, 20) to the nearest step in the
   files with the most; check `tools/layout-audit.sh` and screenshots of the main
   screens.
 

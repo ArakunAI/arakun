@@ -1398,7 +1398,7 @@ impl ServersView {
             .map(|d| ui::labelled(d, gpui::Role::Button, format!("{name}, {line}")))
             .flex()
             .items_center()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .mx(ui::sp(8.))
             .px(ui::sp(8.))
             .py(ui::sp(6.))
@@ -2045,7 +2045,7 @@ impl ServersView {
                     |d, why| {
                         d.child(
                             div()
-                                .pl(ui::sp(20.))
+                                .pl(ui::sp(16.))
                                 .child(caption(why, theme::text_subtle())),
                         )
                     },
@@ -2187,7 +2187,7 @@ impl ServersView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(ui::sp(10.))
+                            .gap(ui::sp(8.))
                             .min_w_0()
                             .child(
                                 ui::text(
@@ -2425,7 +2425,7 @@ impl ServersView {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .child(
                 div()
                     .flex()
@@ -2457,7 +2457,7 @@ impl ServersView {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .child(ui::heading(title.to_string()))
             .child(
                 div()
@@ -2770,7 +2770,7 @@ impl ServersView {
             div()
                 .flex()
                 .items_start()
-                .gap(ui::sp(10.))
+                .gap(ui::sp(8.))
                 .p(ui::sp(16.))
                 .rounded(ui::rad(ui::RADIUS_LG))
                 .border_1()
@@ -2817,7 +2817,7 @@ impl ServersView {
             .items_center()
             .gap(ui::sp(8.))
             .h(px(ui::INPUT_H))
-            .pl(ui::sp(10.))
+            .pl(ui::sp(8.))
             .pr(ui::sp(4.))
             .rounded(ui::rad(ui::RADIUS))
             .border_1()
@@ -3014,7 +3014,7 @@ impl ServersView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(ui::sp(20.))
+                    .gap(ui::sp(16.))
                     .p(ui::sp(ui::PAGE_PAD))
                     .max_w(px(1200.))
                     .child(header)
@@ -3031,7 +3031,7 @@ impl ServersView {
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .gap(ui::sp(20.))
+                                    .gap(ui::sp(16.))
                                     .w(px(SIDE_W))
                                     .flex_none()
                                     .children(side),
@@ -3116,7 +3116,7 @@ impl ServersView {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(14.))
+            .gap(ui::sp(12.))
             .p(ui::sp(16.))
             .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
@@ -3260,7 +3260,7 @@ impl ServersView {
         div()
             .flex()
             .items_start()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .child(
                 div()
                     .flex()
@@ -3333,8 +3333,8 @@ impl ServersView {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(14.))
-            .p(ui::sp(14.))
+            .gap(ui::sp(12.))
+            .p(ui::sp(12.))
             .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
             .border_color(theme::border_subtle())
@@ -3365,8 +3365,8 @@ impl ServersView {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(14.))
-            .p(ui::sp(14.))
+            .gap(ui::sp(12.))
+            .p(ui::sp(12.))
             .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
             .border_color(theme::border_subtle())
@@ -3511,7 +3511,7 @@ impl ServersView {
                             .child(
                                 div()
                                     .flex()
-                                    .gap(ui::sp(10.))
+                                    .gap(ui::sp(8.))
                                     .child(self.way_card(
                                         "computers-way-account",
                                         Sheet::Account,
@@ -3536,7 +3536,7 @@ impl ServersView {
                             .flex()
                             .justify_end()
                             .px(ui::sp(16.))
-                            .pb(ui::sp(14.))
+                            .pb(ui::sp(12.))
                             .child(
                                 ui::button(
                                     "computers-sheet-done",

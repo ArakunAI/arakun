@@ -1,10 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-# Runs an agent's ACP adapter, its CLI or a terminal as `agent`, called as
-# root by machine/run through sudo, or as `agent` from a terminal already its. The capabilities go before the user changes, bounding set
-# included, so nothing the agent starts can get them back; no_new_privs keeps
-# setuid programs (sudo among them) from raising it again. Group `work` and
-# umask 002 let the server and the agent share the files under /work.
+# Runs an agent's ACP adapter, its CLI, a terminal or bubblewrap around an
+# adapter as `agent`, called as root by machine/run through sudo, or as `agent`
+# from a terminal already its. The capabilities go before the user changes,
+# bounding set included, so nothing the agent starts can get them back;
+# no_new_privs keeps setuid programs (sudo among them) from raising it again.
+# Group `work` and umask 002 let the server and the agent share the files
+# under /work.
 #
 # The owner's model credentials (model-env) are root's file: they go into the
 # agent's environment here and nowhere else, so the server never has them. Not
@@ -41,6 +43,14 @@ case ${1:-} in
     program=$2
     shift
     ;;
+  # bubblewrap around an adapter, for a sandboxed session: the server gives
+  # the arguments (core/src/agent/sandbox.rs), and the adapter inside is one
+  # of the names above. bwrap starts here, after the user changes: around sudo
+  # it would stop it (no_new_privs), and it hides /run, where the key file is.
+  # The arguments may name any program, which then gets the key; the server
+  # could already read it from an adapter's environment through a terminal,
+  # which runs as `agent` too (cloud/README.md, Users).
+  sandbox) program=/usr/bin/bwrap ;;
   claude-acp) program=/var/opt/arakun/claude/current/node_modules/.bin/claude-agent-acp ;;
   claude) program=/var/opt/arakun/claude/current/claude ;;
   codex-acp) program=/var/opt/arakun/codex/current/node_modules/.bin/codex-acp ;;

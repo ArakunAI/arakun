@@ -27,7 +27,8 @@
 // `run_limit_default`, true while the owner has not chosen and the plan's
 // `cloudTaskMinutes` applies, `disk_gone`, true while it sleeps past the
 // 30 days Cloudflare keeps its snapshot (cloud_disk.ts), and `start_failed`,
-// where the last start failed, or null (cloud_machine.ts `StartFailed`).
+// where the last start failed, or null (cloud_machine.ts `StartFailed`), and
+// `last_start`, how long the last start took (`LastStart`).
 //
 // The owner's model credentials for the agents there (cloud_model.ts). Only
 // which providers are set ever comes back, never a key:
@@ -328,6 +329,18 @@ export async function wakeIfCloud(env: Env, label: string): Promise<void> {
   }
 }
 
+/// Tells the label's machine that its server came to the relay's door, for
+/// the time its start took. Only a number is lost when it fails.
+export async function dialedIfCloud(env: Env, label: string): Promise<void> {
+  const ns = env.CLOUD_MACHINE;
+  if (!ns) return;
+  try {
+    await ns.get(ns.idFromName(label)).dialed();
+  } catch (e) {
+    console.error(`cloud machine ${label}: could not note that its server dialed:`, e);
+  }
+}
+
 /// Wakes the label's cloud machine for work Linear sent it, and says why when
 /// it will not start: the sentence to show, or null once it runs.
 ///
@@ -386,6 +399,7 @@ export async function listAllMachines(env: Env): Promise<Response> {
       stopped: states[i]?.stopped ?? null,
       server_version: states[i]?.server_version ?? null,
       update_error: states[i]?.update_error ?? null,
+      last_start: states[i]?.last_start ?? null,
     })),
   );
 }

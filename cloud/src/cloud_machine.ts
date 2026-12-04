@@ -35,15 +35,19 @@
 // adds a one-hour token from the Arakun Cloud GitHub App to git's requests
 // from outside the container. The object keeps those tokens in memory only.
 //
-// Lifecycle. A device knocking at the machine's door wakes it (machines.ts).
-// An alarm checks every few minutes: while the server says an agent turn
-// works or a device is connected, the container stays up and its inactivity
-// timeout is renewed, since work inside the container is no activity to
-// Cloudflare. After IDLE_MS of neither, the object snapshots the disk and
-// stops the container; the next wake restores the snapshot. A turn works while
-// its agent sends events, or runs a tool that uses CPU. One waiting on you
-// counts as idle, and one quiet for STUCK_MS looks stuck and sleeps the
-// machine at once; both leave the owner a notice (see `judge`).
+// Lifecycle. A device knocking at the machine's door wakes it (machines.ts),
+// unless it asks for a wake itself (`?wake=0`), and so does the wake route
+// when its person starts a task. An alarm checks every minute: while the
+// server says an agent turn works, or the relay passed a frame between a
+// device and the server in the last GRACE_MS, the container stays up and its
+// inactivity timeout is renewed, since work inside the container is no
+// activity to Cloudflare. A device connected without `?wake=` (an app from
+// before it) keeps it up too: it cannot wake the machine when its person
+// acts. Otherwise the object snapshots the disk and stops the container; the
+// next wake restores the snapshot. A turn works while its agent sends
+// events, or runs a tool that uses CPU. One waiting on you keeps it IDLE_MS,
+// and one quiet for STUCK_MS looks stuck and sleeps the machine at once;
+// both leave the owner a notice (see `judge`).
 //
 // Metering (cloud_meter.ts). The clock starts when the container does and
 // stops after the snapshot. Each check adds what ran to the account's month
@@ -69,10 +73,15 @@ import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
 import { transferOp, type TransferOp } from "./transfer";
 
-/// Asleep after this long with no agent turn and no device connected.
+/// Asleep after this long with no agent turn and nothing passing between a
+/// device and the server (the relay's `used_at`), or since the last wake.
+export const GRACE_MS = 2 * 60 * 1000;
+/// Asleep after this long with a turn waiting on you: it ends when the machine
+/// sleeps, so an answer from a notification needs the time. Also the idle
+/// time when the relay cannot say what passed.
 export const IDLE_MS = 15 * 60 * 1000;
 /// How often the alarm asks the server what it is doing.
-export const CHECK_MS = 5 * 60 * 1000;
+export const CHECK_MS = 60 * 1000;
 /// Cloudflare stops the container this long after the object last ran, as a
 /// backstop for an alarm that never comes. Two missed checks past the idle
 /// time; the API takes at most 6 hours. A stop here loses the disk since the
@@ -183,6 +192,20 @@ export interface StartFailed {
   at: number;
 }
 
+/// How long the last start took, so a slow wake shows which part was slow.
+export interface LastStart {
+  /// Unix milliseconds when the container was asked for.
+  at: number;
+  /// From a snapshot, not from the image.
+  restored: boolean;
+  /// Until the container ran a command; null while it has not, or when it
+  /// never came up.
+  up_ms: number | null;
+  /// Until the server came to the relay's door, when devices can reach it;
+  /// null while it has not.
+  dialed_ms: number | null;
+}
+
 /// What `arakun-server status` says about work and devices.
 export interface ServerStatus {
   working: number;
@@ -224,6 +247,8 @@ export interface MachineState {
   /// A start from the image whose install result is not read yet: until it
   /// is, `update_error` does not say whether this start's install failed.
   installing: boolean;
+  /// The last start, or null before the first.
+  last_start: LastStart | null;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -321,6 +346,15 @@ export type Turns = Record<string, TurnMemory>;
 /// Why the alarm puts a machine to sleep.
 export type Asleep = "idle" | "stuck" | "waiting";
 
+/// What the machine's relay says of its use (relay.ts `state`): when a frame
+/// last passed between a device and the server, and how many connected
+/// devices hold the machine awake by being there (app versions from before
+/// `?wake=`).
+export interface RelayUse {
+  used_at: number | null;
+  holding: number;
+}
+
 /// What the alarm does next, and what it keeps for the next check.
 export interface Step {
   sleep: Asleep | null;
@@ -360,9 +394,16 @@ export function parseActivity(text: string): Activity | null {
 /// so it sleeps IDLE_MS after the rest went quiet. One that has not worked for
 /// STUCK_MS is stuck, and the machine sleeps now. A connected device keeps it
 /// up through all of these: someone is there to see it.
-export function judge(now: number, lastActive: number, activity: Activity, before: Turns): Step {
+///
+/// With the relay's `use`, a connection alone counts only for a device from
+/// before `?wake=` (it cannot wake the machine when its person acts), and
+/// use does: the machine sleeps GRACE_MS after the last frame passed or the
+/// last wake. Without it (the relay did not answer), every connected device
+/// counts and the idle time is IDLE_MS, as before.
+export function judge(now: number, lastActive: number, activity: Activity, before: Turns, use: RelayUse | null = null): Step {
   const turns: Turns = {};
-  let working = activity.connected > 0;
+  if (use?.used_at != null) lastActive = Math.max(lastActive, use.used_at);
+  let working = use ? use.holding > 0 : activity.connected > 0;
   let stuck = false;
   let waiting = false;
   for (const t of activity.turns) {
@@ -382,8 +423,8 @@ export function judge(now: number, lastActive: number, activity: Activity, befor
   }
   if (working) return { sleep: null, lastActive: now, turns };
   if (stuck) return { sleep: "stuck", lastActive, turns };
-  const idle = now - lastActive >= IDLE_MS;
-  return { sleep: idle ? (waiting ? "waiting" : "idle") : null, lastActive, turns };
+  if (waiting) return { sleep: now - lastActive >= IDLE_MS ? "waiting" : null, lastActive, turns };
+  return { sleep: now - lastActive >= (use ? GRACE_MS : IDLE_MS) ? "idle" : null, lastActive, turns };
 }
 
 /// What the owner reads when the machine `name` slept for a turn. `saved`
@@ -422,6 +463,24 @@ export function isActive(status: ServerStatus | null): boolean {
 export function nextStep(now: number, lastActive: number, status: ServerStatus | null): { sleep: boolean; lastActive: number } {
   const last = isActive(status) ? now : lastActive;
   return { sleep: now - last >= IDLE_MS, lastActive: last };
+}
+
+/// What the label's relay says of the machine's use, or null when it does not
+/// answer as one: the check then counts connections, as before.
+export async function relayUse(env: Env, label: string): Promise<RelayUse | null> {
+  try {
+    const res = await env.RELAY.get(env.RELAY.idFromName(label)).fetch("https://relay/_state", { headers: { "x-arakun-label": label } });
+    if (!res.ok) {
+      await res.body?.cancel();
+      return null;
+    }
+    const { used_at, holding } = (await res.json()) as Record<string, unknown>;
+    const at = used_at === null || (typeof used_at === "number" && Number.isFinite(used_at));
+    return at && Number.isSafeInteger(holding) ? { used_at: used_at as number | null, holding: holding as number } : null;
+  } catch (e) {
+    console.error(`cloud machine ${label}: could not ask its relay what passed:`, e);
+    return null;
+  }
 }
 
 /// Whether the account may run a cloud machine at all: it has the `cloud`
@@ -520,7 +579,7 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server, failed, first] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed, first, start] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -530,6 +589,7 @@ export class MachineLife {
       this.storage.get<ServerRecord>("server"),
       this.storage.get<StartFailed>("start_failed"),
       this.storage.get<number>("first_start"),
+      this.storage.get<LastStart>("last_start"),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -549,6 +609,7 @@ export class MachineLife {
       update_error: server?.error ?? null,
       start_failed: failed ?? null,
       installing: running && first !== undefined,
+      last_start: start ?? null,
     };
   }
 
@@ -668,7 +729,7 @@ export class MachineLife {
       if (snap.signin) vars[SIGNIN_VAR] = snap.signin;
       try {
         await this.intercept(box, m);
-        const t0 = Date.now();
+        const t0 = await this.timeStart(true);
         box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, enableInternet: true, env: vars });
         await this.started(box, image, t0, msLeft(budget, 0));
         // The restore starts Cloudflare's 30 days again; t0 is before it.
@@ -689,7 +750,7 @@ export class MachineLife {
     await this.intercept(box, m);
     // A new disk: what the update said about the one before is not about it.
     await this.storage.delete("server");
-    const t0 = Date.now();
+    const t0 = await this.timeStart(false);
     box.start({ image, instance: INSTANCE, enableInternet: true, env: vars });
     try {
       await this.started(box, image, t0, msLeft(budget, 0));
@@ -747,10 +808,34 @@ export class MachineLife {
   private async started(box: Box, image: string, t0: number, leftMs: number): Promise<void> {
     box.monitor().catch((e) => console.error("cloud machine container exited:", e));
     await (await box.exec(["true"], { stdout: "ignore", stderr: "ignore" })).exitCode;
+    const up = Date.now() - t0;
+    // Read again: the server may have dialed while the command waited.
+    const start = await this.storage.get<LastStart>("last_start");
+    if (start?.at === t0) await this.storage.put("last_start", { ...start, up_ms: up } satisfies LastStart);
     await box.setInactivityTimeout(BACKSTOP_MS);
     await this.storage.put({ image, metered_at: t0, task_ms: 0 });
     await this.storage.delete("disk_gone");
     await this.storage.setAlarm(nextCheck(Date.now(), leftMs));
+  }
+
+  /// Keeps a new start's record before the container is asked for, so a
+  /// server that dials before the start is over finds it. Returns its time.
+  private async timeStart(restored: boolean): Promise<number> {
+    const at = Date.now();
+    await this.storage.put("last_start", { at, restored, up_ms: null, dialed_ms: null } satisfies LastStart);
+    return at;
+  }
+
+  /// The machine's server came to the relay's door (machines.ts): the first
+  /// time after a start is how long a device waited for it. It dials again
+  /// after every lost connection, which changes nothing.
+  async dialed(): Promise<void> {
+    const start = await this.storage.get<LastStart>("last_start");
+    if (!start || start.dialed_ms !== null) return;
+    const done: LastStart = { ...start, dialed_ms: Date.now() - start.at };
+    await this.storage.put("last_start", done);
+    const m = await this.record();
+    console.log(`cloud machine ${m?.label}: started ${JSON.stringify(done)}`);
   }
 
   /// Adds the time since the last count to the account's month and to the
@@ -811,7 +896,7 @@ export class MachineLife {
     await this.readUpdate(box);
     let step: Step;
     if (read !== null && "turns" in read) {
-      step = judge(now, last, read, (await this.storage.get<Turns>("turns")) ?? {});
+      step = judge(now, last, read, (await this.storage.get<Turns>("turns")) ?? {}, await relayUse(this.env, m.label));
     } else {
       // An image from before `status --json`: counts only.
       const old = nextStep(now, last, read);
@@ -1068,6 +1153,10 @@ export class CloudMachine extends DurableObject<Env> {
 
   async sleep(reason: string): Promise<void> {
     await this.life.sleep(reason);
+  }
+
+  dialed(): Promise<void> {
+    return this.life.dialed();
   }
 
   stop(limit: Limit): Promise<void> {
