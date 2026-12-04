@@ -30,6 +30,8 @@ use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
 
+/// Screen pixels a marquee must cover to count; less is a click on nothing.
+const MARQUEE_SLOP: f32 = 3.;
 /// Height of a row in the layers list.
 const ROW_H: f32 = 24.;
 /// Indent per level in the layers list.
@@ -48,6 +50,10 @@ pub(super) struct Elements {
     /// node of the session's page.
     pub(super) path: Option<Vec<u32>>,
     pub(super) node: Option<NodeRef>,
+    /// The other elements a marquee took besides `path`, by path.
+    pub(super) also: Vec<Vec<u32>>,
+    /// A marquee being dragged over empty space in the frame.
+    pub(super) marquee: Option<Marquee>,
     /// The element under the pointer on the stage, and the layer under it in the list.
     hover: Option<NodeRef>,
     layer_hover: Option<NodeRef>,
@@ -81,6 +87,8 @@ impl Default for Elements {
             job: None,
             path: None,
             node: None,
+            also: Vec::new(),
+            marquee: None,
             hover: None,
             layer_hover: None,
             open: HashSet::new(),
@@ -97,6 +105,12 @@ impl Default for Elements {
             stats: Stats::default(),
         }
     }
+}
+
+/// A marquee over the entered frame: where it began and where it is, in the frame's CSS px.
+pub(super) struct Marquee {
+    start: (f32, f32),
+    end: (f32, f32),
 }
 
 /// An edit of the selected element.
@@ -192,6 +206,10 @@ pub(super) struct Marks {
     pub(super) frame: usize,
     pub(super) hover: Option<NodeBoxes>,
     pub(super) selected: Option<NodeBoxes>,
+    /// The rest of what a marquee took.
+    pub(super) also: Vec<NodeBoxes>,
+    /// The marquee being dragged (x, y, width, height in the frame).
+    pub(super) marquee: Option<[f32; 4]>,
     /// Dragging: where the element would drop (x0, y0, x1, y1 in the frame), or how far
     /// a positioned one has moved.
     pub(super) slot: Option<[f32; 4]>,
@@ -502,6 +520,7 @@ impl CanvasView {
         }
         self.elements.node = n;
         self.elements.path = path;
+        self.elements.also.clear();
         self.elements.rows_dirty = true;
         self.elements.reveal = true;
     }
@@ -556,8 +575,14 @@ impl CanvasView {
             self.pick_at(x, y, m.alt);
             if clicks >= 2 && !m.alt {
                 self.start_inline(cx);
-            } else if !m.alt {
+            } else if !m.alt && self.elements.node.is_some() {
                 self.start_element_drag(at);
+            } else if !m.alt && clicks == 1 {
+                // a press on nothing: a marquee
+                self.elements.marquee = Some(Marquee {
+                    start: (x, y),
+                    end: (x, y),
+                });
             }
             return true;
         }
@@ -600,6 +625,42 @@ impl CanvasView {
         e.rows = Rc::default();
         e.inline = None;
         e.drag = None;
+        e.marquee = None;
+        e.also.clear();
+    }
+
+    /// The pointer moved to `at` (stage pixels) with a marquee going.
+    pub(super) fn element_marquee_to(&mut self, at: Point<f32>) {
+        let p = self.entered_index().and_then(|i| self.in_frame(i, at));
+        if let (Some(m), Some(p)) = (self.elements.marquee.as_mut(), p) {
+            m.end = p;
+        }
+    }
+
+    /// The marquee ended: it selects what it met, the first in the document as the
+    /// element (the inspector's) and the rest beside it. A click that hardly moved took
+    /// nothing.
+    pub(super) fn element_marquee_release(&mut self) {
+        let Some(m) = self.elements.marquee.take() else {
+            return;
+        };
+        let rect = element::marquee_rect(m.start, m.end);
+        if rect[2].hypot(rect[3]) * self.camera.get().zoom < MARQUEE_SLOP {
+            return;
+        }
+        let id = self.elements.frame.clone().unwrap_or_default();
+        let Some(page) = self.session_for(&id).map(|s| s.page()) else {
+            return;
+        };
+        let found: Vec<NodeRef> = element::marquee_pick(page, rect);
+        let paths: Vec<Vec<u32>> = found.iter().map(|&n| page.path(n)).collect();
+        self.select_node(found.first().copied());
+        let open = paths
+            .iter()
+            .flat_map(|p| element::ancestors(p))
+            .collect::<Vec<_>>();
+        self.elements.open.extend(open);
+        self.elements.also = paths.into_iter().skip(1).collect();
     }
 
     /// The pointer moved over the stage at `at` with nothing pressed: the element under
@@ -673,10 +734,17 @@ impl CanvasView {
             .and_then(|n| page.boxes(n));
         let selected = self.elements.node.and_then(|n| page.boxes(n));
         let (slot, offset) = self.drag_marks();
+        let also = (self.elements.also.iter())
+            .filter_map(|p| page.boxes(page.node_at_path(p)?))
+            .collect();
+        let marquee =
+            (self.elements.marquee.as_ref()).map(|m| element::marquee_rect(m.start, m.end));
         Some(Marks {
             frame,
-            hover: hover.filter(|_| self.elements.drag.is_none()),
+            hover: hover.filter(|_| self.elements.drag.is_none() && marquee.is_none()),
             selected,
+            also,
+            marquee,
             slot,
             offset,
         })
@@ -712,13 +780,21 @@ impl CanvasView {
                 .scroll_to_item(ix, ScrollStrategy::Center);
         }
         let selected = self.elements.node;
+        let also: Vec<NodeRef> = {
+            let page = self.session_for(&id).map(|s| s.page());
+            (self.elements.also.iter())
+                .filter_map(|p| page?.node_at_path(p))
+                .collect()
+        };
         let hovered = self.elements.layer_hover.or(self.elements.hover);
         let list = uniform_list(
             "canvas-layers",
             rows.len(),
             cx.processor(move |_this, range: std::ops::Range<usize>, _, cx| {
                 range
-                    .map(|ix| layer_row(ix, &rows[ix], selected, hovered, cx).into_any_element())
+                    .map(|ix| {
+                        layer_row(ix, &rows[ix], selected, &also, hovered, cx).into_any_element()
+                    })
                     .collect::<Vec<_>>()
             }),
         )
@@ -778,10 +854,11 @@ fn layer_row(
     ix: usize,
     r: &Row,
     selected: Option<NodeRef>,
+    also: &[NodeRef],
     hovered: Option<NodeRef>,
     cx: &mut Context<CanvasView>,
 ) -> gpui::Stateful<gpui::Div> {
-    let on = selected == Some(r.node);
+    let on = selected == Some(r.node) || also.contains(&r.node);
     let hot = hovered == Some(r.node);
     let node = r.node;
     let name: SharedString = r.name.clone().into();
@@ -879,26 +956,48 @@ pub(super) fn paint_marks(
         outline_boxes(b, 1., &moved, window);
     }
     if let Some(b) = &m.selected {
-        if b.border.is_rect() && b.margin.is_rect() && b.padding.is_rect() && b.content.is_rect() {
-            let rect = |q: &Quad| {
-                let [x, y, w, h] = q.bounds();
-                let (x0, y0) = to_screen(f.x + x, f.y + y);
-                let (x1, y1) = to_screen(f.x + x + w, f.y + y + h);
-                [x0, y0, x1, y1]
-            };
-            let margin = theme::attention().into();
-            let padding: gpui::Hsla = theme::success().into();
-            for r in ring(rect(&b.margin), rect(&b.border)) {
-                fill(r, gpui::Hsla { a: 0.18, ..margin }, window);
-            }
-            for r in ring(rect(&b.padding), rect(&b.content)) {
-                fill(r, gpui::Hsla { a: 0.18, ..padding }, window);
-            }
-        }
+        shade(b, f, to_screen, window);
         outline_boxes(b, 2., &at, window);
     }
-    if let Some(b) = &m.hover {
+    for b in &m.also {
         outline_boxes(b, 1., &at, window);
+    }
+    if let Some(b) = &m.hover {
+        shade(b, f, to_screen, window);
+        outline_boxes(b, 1., &at, window);
+    }
+    if let Some([x, y, w, h]) = m.marquee {
+        let (x0, y0) = at([x, y]);
+        let (x1, y1) = at([x + w, y + h]);
+        let r = Bounds::from_corners(point(px(x0), px(y0)), point(px(x1), px(y1)));
+        window.paint_quad(gpui::fill(r, theme::accent().opacity(0.08)));
+        window.paint_quad(gpui::outline(r, theme::accent(), gpui::BorderStyle::Solid));
+    }
+}
+
+/// The margin and the padding of `b` as bands of color, when its boxes are rectangles.
+fn shade(
+    b: &NodeBoxes,
+    f: &Frame,
+    to_screen: &dyn Fn(f32, f32) -> (f32, f32),
+    window: &mut Window,
+) {
+    if !(b.border.is_rect() && b.margin.is_rect() && b.padding.is_rect() && b.content.is_rect()) {
+        return;
+    }
+    let rect = |q: &Quad| {
+        let [x, y, w, h] = q.bounds();
+        let (x0, y0) = to_screen(f.x + x, f.y + y);
+        let (x1, y1) = to_screen(f.x + x + w, f.y + y + h);
+        [x0, y0, x1, y1]
+    };
+    let margin: gpui::Hsla = theme::attention().into();
+    let padding: gpui::Hsla = theme::success().into();
+    for r in ring(rect(&b.margin), rect(&b.border)) {
+        fill(r, gpui::Hsla { a: 0.18, ..margin }, window);
+    }
+    for r in ring(rect(&b.padding), rect(&b.content)) {
+        fill(r, gpui::Hsla { a: 0.18, ..padding }, window);
     }
 }
 

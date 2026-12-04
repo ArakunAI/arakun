@@ -690,6 +690,40 @@ pub fn pick(t: &dyn Tree, x: f32, y: f32, current: Option<NodeRef>, alt: bool) -
     Some(n)
 }
 
+/// The rectangle (x, y, width, height) between two corners of a marquee.
+pub fn marquee_rect(a: (f32, f32), b: (f32, f32)) -> [f32; 4] {
+    [
+        a.0.min(b.0),
+        a.1.min(b.1),
+        (a.0 - b.0).abs(),
+        (a.1 - b.1).abs(),
+    ]
+}
+
+/// What a marquee over `rect` (the frame's CSS px) selects, in document order: the
+/// layers it meets at the first level of the page that has more than one, as Figma's
+/// marquee takes the top-level layers and not everything under them.
+pub fn marquee_pick(page: &Page, rect: [f32; 4]) -> Vec<NodeRef> {
+    let mut at = page.body().or_else(|| page.root());
+    loop {
+        let Some(c) = at else { return Vec::new() };
+        let kids: Vec<NodeRef> = page
+            .children(c)
+            .iter()
+            .copied()
+            .filter(|&k| selectable(page, k) && page.rendered(k))
+            .collect();
+        match kids.as_slice() {
+            [only] if !page.children(*only).is_empty() => at = Some(*only),
+            _ => break,
+        }
+    }
+    page.nodes_in(rect, at, false)
+        .into_iter()
+        .filter(|&n| selectable(page, n) && page.rendered(n))
+        .collect()
+}
+
 /// What Esc does with element `current` selected.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Up {
@@ -913,6 +947,28 @@ mod tests {
             rows.iter().map(|r| (r.node.0, r.depth)).collect::<Vec<_>>(),
             [(4, 0), (5, 1), (6, 2), (7, 1)]
         );
+    }
+
+    #[test]
+    fn a_marquee_takes_the_layers_it_meets_at_the_first_level_with_several() {
+        let html = "<body style='margin:0'><main style='padding:0'>\
+                    <div style='height:40px;background:#f00'></div>\
+                    <div style='height:40px;background:#0f0'><i style='display:block;height:10px'>x</i></div>\
+                    <div style='height:40px;background:#00f'></div></main>";
+        let s = Session::open("f".into(), Arc::from(html), 200, 200, None, 1., 0.);
+        let p = s.page();
+        // main is the only child of body, so the divs are the level
+        let names = |r: [f32; 4]| {
+            marquee_pick(p, r)
+                .iter()
+                .map(|&n| p.tag(n).to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(marquee_rect((10., 50.), (60., 100.))), ["div", "div"]);
+        assert_eq!(names([0., 0., 20., 10.]), ["div"]);
+        // the child of the second div is not a layer of this level
+        assert!(names([500., 500., 10., 10.]).is_empty());
+        assert_eq!(marquee_rect((5., 9.), (1., 2.)), [1., 2., 4., 7.]);
     }
 
     #[test]

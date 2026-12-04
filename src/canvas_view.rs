@@ -1889,6 +1889,15 @@ impl CanvasView {
         if let Some(b) = self.stage.get() {
             let at = e.position - b.origin;
             let at = point(at.x.as_f32(), at.y.as_f32());
+            if self.elements.marquee.is_some() {
+                if e.pressed_button.is_none() {
+                    self.element_marquee_release();
+                } else {
+                    self.element_marquee_to(at);
+                }
+                cx.notify();
+                return;
+            }
             if self.elements.drag.is_some() {
                 if e.pressed_button.is_none() {
                     self.element_release(cx);
@@ -3348,6 +3357,10 @@ fn canvas_element(
                         }
                         if v.elements.drag.is_some() {
                             v.element_release(cx);
+                            cx.notify();
+                        }
+                        if v.elements.marquee.is_some() {
+                            v.element_marquee_release();
                             cx.notify();
                         }
                     });
