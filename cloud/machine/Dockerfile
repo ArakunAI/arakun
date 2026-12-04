@@ -75,4 +75,9 @@ RUN chown root:root /opt/arakun/bin/* /opt/arakun/release-keys /etc/sudoers.d/ar
 RUN git config --system url."https://github.com/".insteadOf "git@github.com:" \
     && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com/"
 
+# What the server clones and the worktrees it makes are `arakun`'s, what a
+# terminal clones is `agent`'s, and both work in all of them: git refuses a
+# repository another user owns unless it is trusted here.
+RUN git config --system --add safe.directory '/work/*'
+
 ENTRYPOINT ["/opt/arakun/bin/entrypoint.sh"]

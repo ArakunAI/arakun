@@ -128,7 +128,8 @@ reach each other this way. There are two ways to use it:
   can, and one that is off never does (you can still pick it in the dialog). When every
   machine is off, a new environment goes to the open environment's machine. The New environment dialog starts on that machine too, and a first prompt stays
   on the machine it was written on. This is kept in `servers-balance.json`. A new environment on a server goes in
-  `~/arakun-workspaces/<project>/<branch>` there. Unless naming is off in Settings ›
+  `~/arakun-workspaces/<project>/<branch>` there (on a cloud machine,
+  `/work/arakun-workspaces/<project>/<branch>`). Unless naming is off in Settings ›
   Branches, Arakun names its branch after the first prompt, as here. Right-click a
   server's environment to archive it there (the sessions that ask for attention
   go idle, and their agents stop; a running turn is left alone) or to delete it: the
@@ -283,7 +284,7 @@ arakun server service install   # keep it running; see Keep it running
   in Linear for that issue only. It runs them as
   the app does: it reads the issue with the workspace's Linear key the app gave it,
   checks the mapping, makes a worktree on the issue's branch under
-  `~/arakun-workspaces/`, and starts a session there with the project's agent that
+  `~/arakun-workspaces/` (or the folder `ARAKUN_WORKSPACES` names), and starts a session there with the project's agent that
   ends in a draft pull request. When the issue has an open pull request in the
   project's repository, the worktree is on its branch and the session pushes to it
   instead; this needs `gh` signed in on the server. A mention or a reply that starts
