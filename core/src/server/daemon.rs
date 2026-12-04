@@ -1700,6 +1700,9 @@ impl Daemon {
                 meta: None,
                 failed: false,
                 settled: false,
+                // What the sandbox now says for its folder, kept should the
+                // folder stop being a place.
+                sandbox: crate::agent::sandbox::wanted(path).ok(),
                 status: Status::Working,
             },
         );
@@ -2143,7 +2146,7 @@ impl Daemon {
         let Some(parent) = self.store.session(from) else {
             return;
         };
-        let (place, agent) = (parent.place.clone(), parent.agent);
+        let (place, agent, sandbox) = (parent.place.clone(), parent.agent, parent.sandbox);
         let id = store::new_id();
         let now = unix_now();
         self.store.sessions.insert(
@@ -2160,6 +2163,7 @@ impl Daemon {
                 meta: Some(meta),
                 failed: false,
                 settled: false,
+                sandbox,
                 status: Status::Idle,
             },
         );
@@ -2302,6 +2306,7 @@ impl Daemon {
                     meta: None,
                     failed: false,
                     settled: false,
+                    sandbox: old.sandbox,
                     status: Status::Idle,
                 };
                 if let Err(e) = this.store.save() {

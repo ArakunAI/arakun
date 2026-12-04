@@ -37,8 +37,11 @@ pub fn sandbox_by_default() -> bool {
 /// Each folder agents may run in, with whether they run sandboxed there. A
 /// place's own choice comes first; then that of the other places of its
 /// repository (`repo_of`), on if any of them is, so a new environment follows
-/// its project; then `default`. A removed place's sessions can still go on in
-/// its folder, which gets `default`.
+/// its project; then `default`. A place that would be off only by `default` is
+/// left out: the sandbox then matches it to a sandboxed place of the same
+/// repository itself (`sandbox::wanted`), also before `repo_of` knows it. A
+/// removed place's sessions can still go on in its folder, which stays
+/// sandboxed if one of them started so, or by `default`.
 pub fn sandbox_folders(
     store: &Store,
     repo_of: impl Fn(&Path) -> Option<PathBuf>,
@@ -49,7 +52,7 @@ pub fn sandbox_folders(
         .places
         .iter()
         .zip(&repos)
-        .map(|(p, repo)| {
+        .filter_map(|(p, repo)| {
             let siblings = || {
                 store
                     .places
@@ -58,21 +61,25 @@ pub fn sandbox_folders(
                     .filter(|(_, r)| repo.is_some() && *r == repo)
                     .filter_map(|(q, _)| q.sandbox)
             };
-            let on = p.sandbox.unwrap_or_else(|| {
+            let on = p.sandbox.or_else(|| {
                 if siblings().any(|on| on) {
-                    true
+                    Some(true)
                 } else if siblings().any(|on| !on) {
-                    false
+                    Some(false)
                 } else {
-                    default
+                    default.then_some(true)
                 }
-            });
-            (p.path.clone(), on)
+            })?;
+            Some((p.path.clone(), on))
         })
         .collect();
+    let placed = |f: &Path| store.places.iter().any(|p| f.starts_with(&p.path));
     for s in &store.sessions {
-        if !out.iter().any(|(f, _)| s.place.starts_with(f)) {
-            out.push((s.place.clone(), default));
+        if s.sandbox.unwrap_or(default)
+            && !placed(&s.place)
+            && !out.iter().any(|(f, _)| f == &s.place)
+        {
+            out.push((s.place.clone(), true));
         }
     }
     out
@@ -166,6 +173,11 @@ pub struct Record {
     /// prompt brings it back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
+    /// Whether its agent ran sandboxed when it started. Its folder may stop
+    /// being a place (`arakun server remove`) while it can still go on there,
+    /// and it keeps this then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
     /// Never read from the file: nothing runs when the server starts, so a
     /// session is idle then, or failed.
     #[serde(skip, default = "idle")]
@@ -523,6 +535,7 @@ mod tests {
             meta: None,
             failed: false,
             settled: false,
+            sandbox: None,
             status,
         };
         let store = Store {
@@ -640,6 +653,7 @@ mod tests {
             meta: None,
             failed: false,
             settled: false,
+            sandbox: None,
             status,
         }
     }
@@ -796,10 +810,13 @@ mod tests {
             place("/w/ws/app/fix", None),
             place("/w/other", None),
         ];
-        // A session of a place that was removed since.
-        let mut gone = record("s1-0", Status::Idle);
-        gone.place = "/w/removed".into();
-        store.sessions.push(gone);
+        // Sessions of places that were removed since: one started sandboxed.
+        let mut kept = record("s1-0", Status::Idle);
+        kept.place = "/w/removed".into();
+        kept.sandbox = Some(true);
+        let mut plain = record("s2-0", Status::Idle);
+        plain.place = "/w/gone".into();
+        store.sessions.extend([kept, plain]);
         let repo_of = |p: &Path| {
             (p.starts_with("/w/app") || p.starts_with("/w/ws/app")).then(|| PathBuf::from("/w/app"))
         };
@@ -811,15 +828,24 @@ mod tests {
         };
         // The environment takes its project's choice over the server's default.
         assert_eq!(on("/w/ws/app/fix"), Some(true));
-        assert_eq!(on("/w/other"), Some(false));
-        assert_eq!(on("/w/removed"), Some(false));
+        // Off only by the default: left to the sandbox's own repository match.
+        assert_eq!(on("/w/other"), None);
+        assert_eq!(on("/w/removed"), Some(true));
+        assert_eq!(on("/w/gone"), None);
+        // Before the repositories are read, the environment is left out too.
+        assert_eq!(
+            sandbox_folders(&store, |_| None, false)
+                .iter()
+                .find(|(f, _)| f == Path::new("/w/ws/app/fix")),
+            None
+        );
         let got = sandbox_folders(&store, repo_of, true);
         let on = |p: &str| {
             got.iter()
                 .find(|(f, _)| f == Path::new(p))
                 .map(|(_, on)| *on)
         };
-        assert_eq!(on("/w/removed"), Some(true));
+        assert_eq!(on("/w/gone"), Some(true));
         assert_eq!(on("/w/other"), Some(true));
     }
 
