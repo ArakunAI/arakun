@@ -430,53 +430,6 @@ pub fn radio(on: bool) -> gpui::Div {
         .when(!on, |d| d.border_color(theme::border_strong()))
 }
 
-/// A small segmented toggle in caps, for switching what a chart or table
-/// shows (COST | TOKENS). `ui::segmented` is the larger one for page modes.
-pub fn toggle_group<T: Copy + PartialEq + 'static>(
-    id: &'static str,
-    options: &[(T, impl Into<SharedString> + Clone)],
-    current: T,
-    mut on_pick: impl FnMut(gpui::Stateful<gpui::Div>, T) -> gpui::Stateful<gpui::Div>,
-) -> gpui::Div {
-    let mut track = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .p(crate::ui::sp(2.))
-        .gap(crate::ui::sp(2.))
-        .rounded(crate::ui::rad(RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::fill_raised());
-    for (i, (value, label)) in options.iter().enumerate() {
-        let on = *value == current;
-        let label: SharedString = label.clone().into();
-        let seg = div()
-            .id((id, i))
-            .role(Role::RadioButton)
-            .aria_label(label.clone())
-            .aria_toggled(crate::ui::toggled(on))
-            .px(crate::ui::sp(8.))
-            .h(px(20.))
-            .flex()
-            .items_center()
-            .rounded(crate::ui::rad(RADIUS_SM))
-            .ty(Type::Overline)
-            .cursor_pointer()
-            .map(crate::ui::focusable)
-            .when(on, |d| {
-                d.bg(theme::fill_selected()).text_color(theme::text())
-            })
-            .when(!on, |d| {
-                d.text_color(theme::text_subtle())
-                    .hover(|s| s.text_color(theme::text()))
-            })
-            .child(label.to_uppercase());
-        track = track.child(on_pick(seg, *value));
-    }
-    track
-}
-
 // ---------------------------------------------------------------------------
 // Menus.
 

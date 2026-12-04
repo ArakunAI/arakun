@@ -291,7 +291,7 @@ fn has_role(code: &[u8], at: usize, makers: &HashSet<String>, hops: u32) -> bool
     {
         return has_role(code, p, makers, hops + 1);
     }
-    // `ui::toggle_group(…, |seg, v| seg.on_click(…))`: the kit made `seg`.
+    // `maker(…, |seg, v| seg.on_click(…))`: a role-setting function made `seg`.
     if let Some(p) = paren
         && makers.contains(word_before(code, p))
     {

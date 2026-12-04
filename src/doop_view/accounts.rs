@@ -138,13 +138,17 @@ impl DoopView {
             (false, gpui::SharedString::from("Doop")),
             (true, t!("doop-instance-self-hosted")),
         ];
-        let which = ui::toggle_group("doop-which", &options, self.own_instance, |seg, own| {
-            seg.on_click(cx.listener(move |this, _, _, cx| {
-                this.own_instance = own;
-                this.connect_note = None;
-                cx.notify();
-            }))
-        });
+        let which = ui::segmented().children(options.iter().cloned().enumerate().map(
+            |(i, (own, label))| {
+                ui::segment(("doop-which", i), None, label, own == self.own_instance).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.own_instance = own;
+                        this.connect_note = None;
+                        cx.notify();
+                    }),
+                )
+            },
+        ));
         let key = ui::field()
             .flex_1()
             .min_w_0()

@@ -832,19 +832,27 @@ impl ThreadView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .child(crate::ui::toggle_group(
-                            "secret-source",
-                            &[
-                                (false, t!("agent-view-cards-secret-value")),
-                                (true, t!("agent-view-cards-secret-manager")),
-                            ],
-                            manager,
-                            |seg, on| {
-                                seg.on_click(cx.listener(move |this, _, _, cx| {
-                                    this.set_secret_manager(on, cx)
-                                }))
-                            },
-                        ))
+                        .child(
+                            crate::ui::segmented().children(
+                                [
+                                    (false, t!("agent-view-cards-secret-value")),
+                                    (true, t!("agent-view-cards-secret-manager")),
+                                ]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, (on, label))| {
+                                    crate::ui::segment(
+                                        ("secret-source", i),
+                                        None,
+                                        label,
+                                        on == manager,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| this.set_secret_manager(on, cx),
+                                    ))
+                                }),
+                            ),
+                        )
                         .when(manager, |d| {
                             d.child(
                                 div()

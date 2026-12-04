@@ -13112,11 +13112,11 @@
   "@gallery-height-icon-button": {
     "description": "Design system tab › Space and shape › Heights: the controls of this height."
   },
-  "gallery-height-chip": "Chip, segmented",
+  "gallery-height-chip": "Chip",
   "@gallery-height-chip": {
     "description": "Design system tab › Space and shape › Heights: the controls of this height."
   },
-  "gallery-height-button": "Button",
+  "gallery-height-button": "Button, segmented",
   "@gallery-height-button": {
     "description": "Design system tab › Space and shape › Heights: the controls of this height."
   },
@@ -13356,7 +13356,7 @@
   "@gallery-section-controls": {
     "description": "Design system tab: a section title."
   },
-  "gallery-section-controls-about": "Buttons for actions, segmented for modes, toggle groups for what a chart shows, chips for filters.",
+  "gallery-section-controls-about": "Buttons for actions, segmented for modes and what a chart shows, chips for filters.",
   "@gallery-section-controls-about": {
     "description": "Design system tab › Controls: the line under the section title."
   },
@@ -13368,9 +13368,9 @@
   "@gallery-specimen-icon-buttons": {
     "description": "Design system tab › Controls: the label above the sample icon buttons."
   },
-  "gallery-specimen-segmented": "Segmented and toggle group",
+  "gallery-specimen-segmented": "Segmented",
   "@gallery-specimen-segmented": {
-    "description": "Design system tab › Controls: the label above the sample segmented control and toggle group."
+    "description": "Design system tab › Controls: the label above the sample segmented control."
   },
   "gallery-specimen-chips": "Chips",
   "@gallery-specimen-chips": {

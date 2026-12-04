@@ -21,7 +21,6 @@ pub struct GalleryView {
     switches: [bool; 2],
     radio: usize,
     segment: usize,
-    toggle: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
 }
@@ -104,7 +103,6 @@ impl GalleryView {
             switches: [true, false],
             radio: 1,
             segment: 0,
-            toggle: 0,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
         }
@@ -488,17 +486,6 @@ impl Render for GalleryView {
                 )),
             );
         }
-        let toggle = ui::toggle_group(
-            "ds-toggle",
-            &[(0usize, "Cost"), (1, "Tokens")],
-            self.toggle,
-            |seg, v| {
-                seg.on_click(cx.listener(move |this, _, _, cx| {
-                    this.toggle = v;
-                    cx.notify();
-                }))
-            },
-        );
         let chips = row().gap(crate::ui::sp(6.)).children(
             [
                 // l10n: agent names, which stay as they are.
@@ -893,7 +880,7 @@ impl Render for GalleryView {
                     .child(specimen(&t!("gallery-specimen-icon-buttons"), icon_buttons))
                     .child(specimen(
                         &t!("gallery-specimen-segmented"),
-                        row().gap(crate::ui::sp(16.)).child(seg).child(toggle),
+                        row().child(seg),
                     ))
                     .child(specimen(&t!("gallery-specimen-chips"), chips))
                     .child(specimen(&t!("gallery-specimen-switches"), switches))

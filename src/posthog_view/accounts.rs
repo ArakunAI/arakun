@@ -100,12 +100,15 @@ impl PostHogView {
             (Some(Region::Us), "US".into()),
             (Some(Region::Eu), "EU".into()),
         ];
-        let region = ui::toggle_group("ph-region", &regions, self.region, |seg, r| {
-            seg.on_click(cx.listener(move |this, _, _, cx| {
-                this.region = r;
-                cx.notify();
-            }))
-        });
+        let region =
+            ui::segmented().children(regions.iter().cloned().enumerate().map(|(i, (r, label))| {
+                ui::segment(("ph-region", i), None, label, r == self.region).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.region = r;
+                        cx.notify();
+                    },
+                ))
+            }));
         let field = ui::field()
             .flex_1()
             .min_w_0()
