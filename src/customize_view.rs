@@ -1784,21 +1784,9 @@ fn wide(segment: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     segment.flex_1().min_w_0().justify_center()
 }
 
-/// A text field as tall as a button.
+/// A text field that gives way in a narrow panel.
 fn field(input: Entity<TextInput>) -> gpui::Div {
-    div()
-        .flex()
-        .min_w_0()
-        .items_center()
-        .h(px(ui::BUTTON_H))
-        .px(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::background())
-        .ty(Type::Label)
-        .overflow_hidden()
-        .child(input)
+    ui::field().min_w_0().child(input)
 }
 
 fn name_label(title: impl Into<SharedString>) -> gpui::Div {

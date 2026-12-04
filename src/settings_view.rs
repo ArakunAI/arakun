@@ -3374,20 +3374,7 @@ impl Focusable for SettingsDialog {
 
 /// A text field sized for a settings row.
 fn field(input: Entity<TextInput>, width: f32) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .w(px(width))
-        .h(px(ui::BUTTON_H))
-        .px(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::background())
-        .ty(Type::Label)
-        .overflow_hidden()
-        .child(input)
+    ui::field().flex_none().w(px(width)).child(input)
 }
 
 /// Rows in one card, divided by hairlines.
