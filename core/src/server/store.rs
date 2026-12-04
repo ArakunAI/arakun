@@ -711,7 +711,9 @@ mod tests {
         let _lock = crate::agent::sandbox::projects_lock();
         let dir = crate::stored::tests::scratch("server-sandbox-places");
         let (chosen, open) = (dir.join("chosen"), dir.join("open"));
-        for d in [&chosen, &open] {
+        // All three there: a path is matched once its links are followed
+        // (/var is /private/var on macOS), which needs the folder.
+        for d in [&chosen, &open, &open.join("sub")] {
             std::fs::create_dir_all(d).unwrap();
         }
         let place = |path: &Path, sandbox| Place {
