@@ -590,7 +590,14 @@ pub struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         if self.other_user {
-            let _ = super::agent_files::clear(&self.tmp);
+            // Emptying it as the agent goes through another program and may
+            // take seconds: the server drops sessions on its main thread.
+            let (tmp, dir) = (self.tmp.clone(), self.dir.clone());
+            std::thread::spawn(move || {
+                let _ = super::agent_files::clear(&tmp);
+                let _ = std::fs::remove_dir_all(&dir);
+            });
+            return;
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
