@@ -442,7 +442,7 @@ impl PhoneView {
             .border_1()
             .border_color(theme::border())
             .bg(theme::fill_raised())
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_faint())
             .text_center()
             .child(icon("view-off", 20.).text_color(theme::text_subtle()))
@@ -451,7 +451,7 @@ impl PhoneView {
 
     fn section_title(text: SharedString) -> impl IntoElement {
         div()
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Label)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme::text_muted())
             .child(text)
@@ -460,10 +460,7 @@ impl PhoneView {
     /// The phone app betas: the email to invite and a row for each store.
     fn render_beta(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let note = |text: SharedString, color: gpui::Hsla| {
-            div()
-                .text_size(px(ui::TEXT_SM))
-                .text_color(color)
-                .child(text)
+            div().ty(Type::Label).text_color(color).child(text)
         };
         let section = div()
             .flex()
@@ -529,7 +526,7 @@ impl PhoneView {
                         div()
                             .w(px(64.))
                             .flex_none()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(platform_name(platform)),
                     )
@@ -537,7 +534,7 @@ impl PhoneView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(text),
                     )
@@ -570,7 +567,7 @@ impl PhoneView {
                 d.child(
                     div()
                         .pl(crate::ui::sp(74.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::attention())
                         .child(crate::redact::text(&e).into_owned()),
                 )
@@ -631,7 +628,7 @@ impl PhoneView {
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(explain),
             )
@@ -646,7 +643,7 @@ impl PhoneView {
                         .gap(crate::ui::sp(8.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_muted())
                                 .child(t!("phone-awake-note")),
                         )
@@ -677,7 +674,7 @@ impl PhoneView {
             RelayAccount::Checking => section
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("phone-checking-sign-in")),
                 )
@@ -685,7 +682,7 @@ impl PhoneView {
             RelayAccount::SignedOut => section
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(t!("phone-sign-in-prompt")),
                 )
@@ -703,7 +700,7 @@ impl PhoneView {
                 )
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("phone-sign-in-or-tailscale")),
                 )
@@ -715,7 +712,7 @@ impl PhoneView {
             } => section
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(t!(
                             "phone-signed-in-as",
@@ -749,7 +746,7 @@ impl PhoneView {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(t!("phone-relay-open-page")),
                     )
@@ -762,7 +759,7 @@ impl PhoneView {
                             .child(
                                 div()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(ui::TEXT_SM))
+                                    .ty(Type::Mono)
                                     .px(crate::ui::sp(8.))
                                     .py(crate::ui::sp(4.))
                                     .rounded(crate::ui::rad(ui::RADIUS))
@@ -792,14 +789,14 @@ impl PhoneView {
     fn render_signed_in(devices: &SignedInList, cx: &mut Context<Self>) -> impl IntoElement {
         let faint = |text: SharedString| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(text)
         };
         let list = match devices {
             SignedInList::Loading => faint(t!("phone-asking-account")).into_any_element(),
             SignedInList::Failed(why) => div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::attention())
                 .child(crate::redact::text(why).into_owned())
                 .into_any_element(),
@@ -843,14 +840,10 @@ impl PhoneView {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
+                    .child(div().ty(Type::Label).child(crate::redact::value(&d.name)))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
-                            .child(crate::redact::value(&d.name)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(t!(
                                 "phone-device-last-used",
@@ -884,12 +877,12 @@ impl PhoneView {
     ) -> impl IntoElement {
         let list = match computers {
             ComputerList::Loading => div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(t!("phone-asking-account"))
                 .into_any_element(),
             ComputerList::Failed(why) => div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::attention())
                 .child(crate::redact::text(why).into_owned())
                 .into_any_element(),
@@ -937,14 +930,10 @@ impl PhoneView {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
+                    .child(div().ty(Type::Label).child(crate::redact::value(&c.name)))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
-                            .child(crate::redact::value(&c.name)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(t!("phone-computer-seen", seen = seen)),
                     ),
@@ -972,7 +961,7 @@ impl PhoneView {
                     .items_center()
                     .flex_wrap()
                     .gap(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::attention())
                     .child(remove_question(&c.name))
                     .child(
@@ -1022,7 +1011,7 @@ impl PhoneView {
                 .items_center()
                 .flex_wrap()
                 .gap(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::attention())
                 .child(t!("phone-identity-question"))
                 .child(
@@ -1053,7 +1042,7 @@ impl PhoneView {
                 .items_center()
                 .flex_wrap()
                 .gap(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(t!("phone-identity-about"))
                 .child(
@@ -1081,7 +1070,7 @@ impl PhoneView {
             .items_center()
             .flex_wrap()
             .gap(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_SM));
+            .ty(Type::Label);
         match address {
             Address::Ready(_) if reach == Reach::Relay => row
                 .text_color(theme::text_muted())
@@ -1158,7 +1147,7 @@ impl PhoneView {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(how),
                     )
@@ -1176,7 +1165,7 @@ impl PhoneView {
                             }))
                             .child(
                                 div()
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_faint())
                                     .child(t!("phone-pair-expires", left = left)),
                             ),
@@ -1227,7 +1216,7 @@ impl PhoneView {
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(works_once),
                     ),
@@ -1266,14 +1255,10 @@ impl PhoneView {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
+                    .child(div().ty(Type::Label).child(crate::redact::value(&d.name)))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
-                            .child(crate::redact::value(&d.name)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(t!(
                                 "phone-device-paired",
@@ -1305,7 +1290,7 @@ impl Render for PhoneView {
             .px(crate::ui::sp(12.))
             .border_b_1()
             .border_color(theme::border_subtle())
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(icon("signal-full02", 14.).text_color(theme::text_subtle()))
             .child(div().flex_none().child(t!("phone-tab")))
@@ -1331,13 +1316,13 @@ impl Render for PhoneView {
             .gap(crate::ui::sp(6.))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_LG))
+                    .ty(Type::Heading)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(t!("phone-intro-title")),
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .child(t!("phone-intro")),
             );
@@ -1345,7 +1330,7 @@ impl Render for PhoneView {
         // Only the LAN mode listens on the network; the loopback needs no firewall rule.
         let firewall = (reach == Reach::Lan).then(|| {
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(t!("phone-firewall-note"))
         });
@@ -1366,12 +1351,7 @@ impl Render for PhoneView {
                     .child(Self::render_reach(reach, cx))
                     .children(relay)
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_SM))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
                     })
                     .child(
                         div().flex().child(
@@ -1405,7 +1385,7 @@ impl Render for PhoneView {
                     if devices.is_empty() {
                         list = list.child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(t!("phone-none-paired")),
                         );
