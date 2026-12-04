@@ -8,6 +8,7 @@
 //! branch opens its PR, environment, sessions and commits, with a session to
 //! fix conflicts or checks one click away.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -449,7 +450,7 @@ impl BranchesView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .child(icon("git-pull-request", 14.).text_color(theme::text_subtle()))
                     .child(div().flex_1().min_w_0().child(t!(
                         "branches-prs-unavailable",
@@ -467,7 +468,7 @@ impl BranchesView {
                 .gap(crate::ui::sp(8.))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(t!("branches-repo-label")),
                 )
@@ -482,7 +483,7 @@ impl BranchesView {
                         .border_1()
                         .border_color(theme::border_strong())
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Mono)
                         .child(self.repo.clone()),
                 )
                 .child(
@@ -496,12 +497,7 @@ impl BranchesView {
                 ),
         )
         .when_some(self.repo_error.clone(), |d, e| {
-            d.child(
-                div()
-                    .text_size(px(ui::TEXT_XS))
-                    .text_color(theme::danger())
-                    .child(e),
-            )
+            d.child(div().ty(Type::Caption).text_color(theme::danger()).child(e))
         })
     }
 
@@ -647,7 +643,7 @@ impl BranchesView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(ui::TEXT_LG))
+                        .ty(Type::Heading)
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t!("branches-title")),
                 )
@@ -668,7 +664,7 @@ impl BranchesView {
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Mono)
                                 .child(m.main.clone()),
                         ),
                 )
@@ -676,7 +672,7 @@ impl BranchesView {
                     div()
                         .flex_none()
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Mono)
                         .text_color(theme::text_subtle())
                         .child(m.main_total.to_string()),
                 )
@@ -686,7 +682,7 @@ impl BranchesView {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(t!("branches-prs-from", repo = g)),
                     )
@@ -698,7 +694,7 @@ impl BranchesView {
                     div()
                         .id("branches-link-repo")
                         .flex_none()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text_faint())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
@@ -718,7 +714,7 @@ impl BranchesView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(text),
                 )
@@ -755,7 +751,7 @@ impl BranchesView {
             .gap(crate::ui::sp(6.))
             .h(px(height))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Label)
             .text_color(theme::text_subtle())
             .cursor_pointer()
             .hover(|s| s.text_color(theme::content()))
@@ -831,7 +827,7 @@ impl BranchesView {
                         .min_w_0()
                         .truncate()
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Mono)
                         .child(b.name.clone()),
                 )
                 .when_some(env, |d, e| {
@@ -966,7 +962,7 @@ impl BranchesView {
                             .child(
                                 div()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_muted())
                                     .child(e.name.clone()),
                             )
@@ -982,7 +978,7 @@ impl BranchesView {
                                 .child(s.agent.icon(12.))
                                 .child(
                                     div()
-                                        .text_size(px(ui::TEXT_SM))
+                                        .ty(Type::Label)
                                         .text_color(session_color(s.status))
                                         .child(session_label(s.status)),
                                 )
@@ -1030,7 +1026,7 @@ impl BranchesView {
                 .min_w_0()
                 .flex_shrink(1.)
                 .truncate()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(if info.side {
                     theme::text_subtle()
                 } else {
@@ -1043,7 +1039,7 @@ impl BranchesView {
                 div()
                     .flex_none()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(format!("#{n}")),
             )
@@ -1064,7 +1060,7 @@ impl BranchesView {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(info.author.to_string()),
                     )
@@ -1075,7 +1071,7 @@ impl BranchesView {
                 .flex_none()
                 .w(px(TIME_W))
                 .text_right()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(branch_history::short_ago(c.time, now)),
         )
@@ -1107,7 +1103,7 @@ impl BranchesView {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(12.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .child(
                     div()
                         .flex_none()
@@ -1158,7 +1154,7 @@ impl BranchesView {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(info.author.to_string()),
                             )
@@ -1166,7 +1162,7 @@ impl BranchesView {
                                 d.child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_SM))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
                                         .child(t!("branches-coauthored", who = who)),
                                 )
@@ -1343,7 +1339,7 @@ impl BranchesView {
                 .bg(Hsla::from(theme::danger()).opacity(0.08))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::danger())
                         .child(t!(
@@ -1355,7 +1351,7 @@ impl BranchesView {
                 .children(files.iter().take(8).map(|f| {
                     div()
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(f.clone())
                 }))
@@ -1380,7 +1376,7 @@ impl BranchesView {
                             .border_color(theme::border_subtle())
                             .cursor_pointer()
                             .hover(|st| st.bg(theme::fill_hover()))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(s.agent.icon(12.))
                             .child(div().min_w_0().truncate().child(s.title.clone()))
                             .when(matches!(s.status, SessionStatus::Working), |d| {
@@ -1403,7 +1399,7 @@ impl BranchesView {
                 .items_center()
                 .gap(crate::ui::sp(8.))
                 .h(px(28.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .child(
                     div()
                         .flex_none()
@@ -1418,7 +1414,7 @@ impl BranchesView {
                         .flex_none()
                         .w(px(58.))
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(c.short().to_string()),
                 )
@@ -1426,7 +1422,7 @@ impl BranchesView {
                 .child(
                     div()
                         .flex_none()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(match c.who {
                             Who::Claude => format!("Claude · {}", c.author),
@@ -1442,7 +1438,7 @@ impl BranchesView {
                         .flex_none()
                         .w(px(64.))
                         .text_right()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(crate::account::ago(c.time, now)),
                 )
@@ -1467,7 +1463,7 @@ impl BranchesView {
                             .min_w_0()
                             .truncate()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(ui::TEXT_LG))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .child(b.name.clone()),
                     )
@@ -1479,7 +1475,7 @@ impl BranchesView {
                     ),
             )
             .when_some(b.pr.as_ref(), |d, pr| {
-                d.child(div().text_size(px(ui::TEXT_MD)).child(pr.title.clone()))
+                d.child(div().ty(Type::Body).child(pr.title.clone()))
             })
             .child(meta(facts.join(" · ")))
             .children(conflicts)
@@ -1679,7 +1675,7 @@ fn who_color(w: Who) -> Hsla {
 
 fn meta(text: impl Into<SharedString>) -> AnyElement {
     div()
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .truncate()
         .child(text.into())
@@ -1851,7 +1847,7 @@ fn branch_label(text: String, lane: Option<Hsla>) -> AnyElement {
         .items_center()
         .gap(crate::ui::sp(6.))
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .when_some(lane, |d, c| {
             d.child(div().flex_none().size(px(6.)).rounded_full().bg(c))
