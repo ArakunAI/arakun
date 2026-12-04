@@ -29,9 +29,18 @@ afterEach(() => {
   delete (globalThis as any).RELAY;
 });
 
-const draft = () => screen.getByPlaceholderText("Message claude…") as HTMLTextAreaElement;
+const draft = () => document.querySelector(".composer textarea") as HTMLTextAreaElement;
 
 describe("Composer", () => {
+  it("names the agent, and says a message waits while the agent works", async () => {
+    const link = fakeLink({ session: session() });
+    await renderScreen(<SessionScreen />, "/s/a", link);
+    expect(screen.getByRole("textbox", { name: "Message Claude Code" })).toBe(draft());
+    link.set({ session: session({ status: "working" }) });
+    expect(draft().placeholder).toBe("Queue a follow-up");
+    expect(draft().getAttribute("aria-label")).toBe("Queue a follow-up");
+  });
+
   it("keeps the draft per session, across a remount", async () => {
     const link = fakeLink({ session: session() });
     const first = await renderScreen(<SessionScreen />, "/s/a", link);

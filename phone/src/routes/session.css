@@ -11,7 +11,6 @@
 .chg .stats, .frow .stats, .dmeta .stats { font: var(--text-sm) var(--font-mono); flex: none; }
 /* In a session the header carries who and where; the status is the pill over the composer. */
 .screen[data-session] > .hdr { padding: 4px var(--gr) 10px var(--gl); border-bottom: 1px solid var(--color-border-subtle); }
-.screen[data-session] > .hdr .badge { display: none; }
 .screen[data-session] > .hdr .av { width: 36px; height: 36px; }
 .screen[data-session] > .hdr .av svg { width: 18px; height: 18px; }
 .screen[data-session] > .hdr .sub { margin-top: 2px; }
