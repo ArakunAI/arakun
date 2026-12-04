@@ -1,6 +1,7 @@
 //! The Runs tab's front page: the branches on the left, and the chosen one drawn
 //! against main with each commit's CI result and the commit that broke it.
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::sync::Arc;
 
@@ -182,7 +183,7 @@ impl RunsView {
                 .h(px(30.))
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .cursor_pointer()
                 .when(on, |d| d.bg(theme::selection_strong()))
                 .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
@@ -216,7 +217,7 @@ impl RunsView {
                         div()
                             .flex_none()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(format!("#{n}")),
                     )
@@ -225,7 +226,7 @@ impl RunsView {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(model::age(t)),
                     )
@@ -243,7 +244,7 @@ impl RunsView {
                 .px(crate::ui::sp(8.))
                 .pt(crate::ui::sp(8.))
                 .pb(crate::ui::sp(4.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(t.to_string())
         };
@@ -267,7 +268,7 @@ impl RunsView {
                     .h(px(30.))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_hover()))
                     .child(icon("cloud-upload", 13.).text_color(state_color(state)))
@@ -281,7 +282,7 @@ impl RunsView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(model::age(d.created())),
                     )
@@ -587,7 +588,7 @@ impl RunsView {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .when(node.culprit, |d| d.font_weight(FontWeight::SEMIBOLD))
                                     .text_color(if node.culprit {
                                         theme::content()
@@ -606,7 +607,7 @@ impl RunsView {
                                     .child(
                                         div()
                                             .font_family(theme::FONT_MONO)
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(if node.culprit {
                                                 hex(RED)
                                             } else {
@@ -646,7 +647,7 @@ impl RunsView {
                                             .h(px(16.))
                                             .rounded(crate::ui::rad(4.))
                                             .bg(theme::fill_hover())
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_muted())
                                             .child(
                                                 icon("cloud-upload", 10.)
@@ -657,7 +658,7 @@ impl RunsView {
                                     .when_some(run.as_ref(), |d, r| {
                                         d.child(
                                             div()
-                                                .text_size(px(ui::TEXT_XS))
+                                                .ty(Type::Caption)
                                                 .text_color(theme::text_faint())
                                                 .child(format!(
                                                     "#{} · {}",
@@ -670,7 +671,7 @@ impl RunsView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(model::age(c.time)),
                     )
@@ -713,7 +714,7 @@ impl RunsView {
             .border_t_1()
             .border_color(theme::border_subtle())
             .font_family(theme::FONT_MONO)
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(legend(theme::mix(0.35), graph.main.clone()))
             .when(lane == Lane::Branch, |d| {
@@ -773,7 +774,7 @@ impl RunsView {
                         .px(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(8.))
                         .font_sans()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hex(CULPRIT))
                         .when(confirm, |d| d.bg(soft(CULPRIT, 0.14)))
@@ -827,7 +828,7 @@ impl RunsView {
                         .child(
                             div()
                                 .min_w_0()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(small),
                         ),
@@ -870,7 +871,7 @@ fn pr_chip(
         .rounded(crate::ui::rad(8.))
         .border_1()
         .border_color(theme::border())
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .cursor_pointer()
         .hover(|s| s.bg(theme::fill_hover()))
         .child(icon(pr_icon, 13.).text_color(pr_color))

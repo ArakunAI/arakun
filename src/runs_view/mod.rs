@@ -5,6 +5,7 @@
 mod detail;
 mod graph;
 
+use crate::ui::{Type, Typography as _};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -187,7 +188,7 @@ pub fn mono_chip(text: impl Into<SharedString>) -> gpui::Div {
         .rounded(crate::ui::rad(ui::RADIUS_SM))
         .bg(theme::fill_hover())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_muted())
         .child(text.into())
 }
@@ -213,7 +214,7 @@ pub fn keycap(k: &str) -> gpui::Div {
         .px(crate::ui::sp(4.))
         .rounded(crate::ui::rad(ui::RADIUS_SM))
         .bg(theme::fill_selected())
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(k.to_string())
 }
@@ -524,7 +525,7 @@ impl RunsView {
                         div()
                             .mx(px(8.))
                             .mb(px(8.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .flex()
                             .items_center()
                             .gap(crate::ui::sp(8.))
@@ -538,7 +539,7 @@ impl RunsView {
                         div()
                             .px(crate::ui::sp(8.))
                             .py(crate::ui::sp(24.))
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_subtle())
                             .child(match self.filter {
                                 Filter::Failed => t!("runs-empty-failed"),
@@ -623,7 +624,7 @@ impl RunsView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(icon(icon_name, 12.).text_color(theme::text_subtle()))
                     .child(div().min_w_0().truncate().child(kind.to_string()))
@@ -646,14 +647,14 @@ impl RunsView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .child(name),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .truncate()
                     .child(format!(
@@ -706,7 +707,7 @@ impl RunsView {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(run.display_title.clone()),
                             )
@@ -721,7 +722,7 @@ impl RunsView {
                                         .h(px(18.))
                                         .rounded(crate::ui::rad(4.))
                                         .bg(soft(AMBER, 0.12))
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(hex(AMBER))
                                         .child(icon("sparkles", 11.).text_color(hex(AMBER)))
                                         .child(t!("runs-row-fixing")),
@@ -737,7 +738,7 @@ impl RunsView {
                                         .items_center()
                                         .rounded(crate::ui::rad(4.))
                                         .bg(soft(AMBER, 0.12))
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(hex(AMBER))
                                         .child(t!("runs-row-flaky")),
                                 )
@@ -749,7 +750,7 @@ impl RunsView {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .min_w_0()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(div().flex_none().child(format!(
                                 "#{} · {} · {}",
@@ -797,7 +798,7 @@ impl RunsView {
                     .items_end()
                     .flex_none()
                     .gap(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(model::age(run.created()))
                     .when_some(run.duration(), |d, s| d.child(ci::duration_label(s))),
@@ -858,7 +859,7 @@ impl Render for RunsView {
             .overflow_hidden()
             .bg(theme::background())
             .font_sans()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::content())
             .child(content)
     }
