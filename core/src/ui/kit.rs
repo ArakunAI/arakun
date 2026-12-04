@@ -245,16 +245,66 @@ impl Tone {
 // ---------------------------------------------------------------------------
 // Small labels.
 
-/// A status word on a tinted ground: "Live", "Failed", "Team · Max 5x".
-/// Screen readers read the word: see `said`.
-pub fn badge(content: impl Into<SharedString>, tone: Tone) -> gpui::Stateful<gpui::Div> {
+/// What colors a `tag`: a status `Tone`, or any color for a kind of
+/// record, a category or a PR state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TagColor {
+    Tone(Tone),
+    Color(Hsla),
+}
+
+impl From<Tone> for TagColor {
+    fn from(t: Tone) -> Self {
+        TagColor::Tone(t)
+    }
+}
+
+impl From<Hsla> for TagColor {
+    fn from(c: Hsla) -> Self {
+        TagColor::Color(c)
+    }
+}
+
+impl From<gpui::Rgba> for TagColor {
+    fn from(c: gpui::Rgba) -> Self {
+        TagColor::Color(c.into())
+    }
+}
+
+/// A word on a tinted ground: a state ("Live", "Failed"), a kind of record,
+/// a category. Neutral sits on the selected fill. Screen readers read the
+/// word: see `said`.
+pub fn tag(
+    content: impl Into<SharedString>,
+    color: impl Into<TagColor>,
+) -> gpui::Stateful<gpui::Div> {
     let content = content.into();
-    let badge = if tone == Tone::Neutral {
-        tag(content.clone(), tone.color()).bg(theme::fill_selected())
-    } else {
-        tag(content.clone(), tone.color())
+    let (fg, bg) = match color.into() {
+        TagColor::Tone(Tone::Neutral) => (Tone::Neutral.color(), theme::fill_selected()),
+        TagColor::Tone(t) => (t.color(), t.color().opacity(0.14)),
+        TagColor::Color(c) => (c, c.opacity(0.14)),
     };
-    said(badge, "badge", content)
+    let tag = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .h(px(20.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(RADIUS_SM))
+        .bg(bg)
+        .ty(Type::Caption)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(fg)
+        .child(content.clone());
+    said(tag, "tag", content)
+}
+
+/// `tag` under its old name. Code behind the private `team` feature and
+/// src/arakun_teams still calls it, so it stays for them; `design_lint`
+/// fails on it anywhere else.
+pub fn badge(content: impl Into<SharedString>, tone: Tone) -> gpui::Stateful<gpui::Div> {
+    tag(content, tone)
 }
 
 /// Gives a piece of status text a node that screen readers read: plain text
@@ -265,24 +315,6 @@ fn said(d: gpui::Div, kind: &'static str, words: SharedString) -> gpui::Stateful
     d.id((ElementId::Name(kind.into()), words.clone()))
         .role(Role::Label)
         .aria_label(words)
-}
-
-/// `badge` in any color: a kind of record, a category, a PR state.
-pub fn tag(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::Div {
-    let c: Hsla = color.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(4.))
-        .h(px(20.))
-        .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(RADIUS_SM))
-        .bg(c.opacity(0.14))
-        .ty(Type::Caption)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(c)
-        .child(content.into())
 }
 
 /// A dot and a word, for states in dense lists. Screen readers read the
@@ -345,34 +377,55 @@ pub fn chip(
         .child(content)
 }
 
-/// A key of a shortcut: `kbd("Ctrl")`, `kbd("K")`.
-pub fn kbd(key: impl Into<SharedString>) -> gpui::Div {
+/// A key: `↵`, `Ctrl`. `shortcut` shows the keys of a shortcut together.
+pub fn keycap(key: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
         .min_w(px(20.))
-        .h(px(20.))
+        .h(px(18.))
         .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(RADIUS_SM))
-        .border_1()
-        .border_b_2()
-        .border_color(theme::border())
-        .bg(theme::fill_raised())
-        .ty(Type::Caption)
+        .rounded(crate::ui::rad(5.))
+        .bg(theme::fill_hover())
+        .shadow(vec![gpui::BoxShadow {
+            color: theme::mix(0.07),
+            offset: gpui::point(px(0.), px(-1.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+            inset: true,
+        }])
+        .text_size(px(P_KEY))
+        .line_height(px(14.))
         .font_family(theme::FONT_MONO)
         .text_color(theme::text_muted())
         .child(key.into())
 }
 
-/// A shortcut, keys joined: `shortcut(&["Ctrl", "K"])`, ⌘ K on macOS.
+/// The keys of one shortcut side by side: `shortcut(&["Ctrl", "K"])`.
+/// Given the Windows and Linux way; macOS shows its symbols (⌘ K).
 pub fn shortcut(keys: &[&str]) -> gpui::Div {
-    let mut row = div().flex().items_center().gap(crate::ui::sp(4.));
+    let mut row = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.));
     for k in crate::platform::keycaps(keys) {
-        row = row.child(kbd(k));
+        row = row.child(keycap(k));
     }
     row
+}
+
+/// Keys and what they do, in a footer or bar: `↑ ↓ move`.
+pub fn key_hint(keys: &[&str], label: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .child(shortcut(keys))
+        .child(label.into())
 }
 
 // ---------------------------------------------------------------------------
@@ -831,30 +884,16 @@ pub fn icon_tile(name: &str, size: f32, color: Hsla) -> gpui::Div {
         .child(icon(name, size * 0.5).text_color(color))
 }
 
-/// A count or state on a tinted pill: "4 waiting on you".
-pub fn pill(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::Div {
-    let c: Hsla = color.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(px(22.))
-        .px(crate::ui::sp(8.))
-        .rounded_full()
-        .bg(c.opacity(0.12))
-        .ty(Type::Label)
-        .text_color(c)
-        .child(content.into())
-}
-
 /// A verdict or state with its icon on a tinted pill: `✓ Approved`.
+/// Screen readers read the word: see `said`.
 pub fn state_pill(
     icon_name: &str,
     content: impl Into<SharedString>,
     color: impl Into<Hsla>,
-) -> gpui::Div {
+) -> gpui::Stateful<gpui::Div> {
     let c: Hsla = color.into();
-    div()
+    let content = content.into();
+    let pill = div()
         .flex()
         .flex_none()
         .items_center()
@@ -868,7 +907,8 @@ pub fn state_pill(
         .font_weight(FontWeight::MEDIUM)
         .text_color(c)
         .child(icon(icon_name, 12.).text_color(c))
-        .child(content.into())
+        .child(content.clone());
+    said(pill, "state", content)
 }
 
 /// How a `key_pill` stands out.
@@ -956,32 +996,6 @@ pub fn key_pill(
                 d.hover(|s| s.bg(theme::fill_hover()).text_color(theme::text()))
             })
     }
-}
-
-/// A shortcut hint in a bar: `Next [J]`.
-pub fn key_hint(label: impl Into<SharedString>, key: &str) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .ty(Type::Label)
-        .font_weight(FontWeight::NORMAL)
-        .text_color(theme::text_muted())
-        .child(label.into())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .h(px(18.))
-                .px(crate::ui::sp(6.))
-                .rounded(crate::ui::rad(RADIUS_SM))
-                .bg(theme::fill_selected())
-                .ty(Type::Caption)
-                .font_family(theme::FONT_MONO)
-                .text_color(theme::text_subtle())
-                .child(key.to_string()),
-        )
 }
 
 /// A bar split in parts as wide as their share: (amount, color).
@@ -1421,46 +1435,6 @@ pub fn row_meta(text: impl Into<SharedString>) -> gpui::Div {
         .child(text.into())
 }
 
-/// A key cap without a border: `↵`, `Ctrl`.
-pub fn keycap(key: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .min_w(px(20.))
-        .h(px(18.))
-        .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(5.))
-        .bg(theme::fill_hover())
-        .shadow(vec![gpui::BoxShadow {
-            color: theme::mix(0.07),
-            offset: gpui::point(px(0.), px(-1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
-        .text_size(px(P_KEY))
-        .line_height(px(14.))
-        .font_family(theme::FONT_MONO)
-        .text_color(theme::text_muted())
-        .child(key.into())
-}
-
-/// Keys of one shortcut side by side.
-pub fn keycaps(keys: &[&str]) -> gpui::Div {
-    let mut row = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(4.));
-    // Given the Windows and Linux way; macOS shows its symbols.
-    for k in crate::platform::keycaps(keys) {
-        row = row.child(keycap(k));
-    }
-    row
-}
-
 /// A tinted word at a row's end: `review`, `5 for you`.
 pub fn palette_pill(text: impl Into<SharedString>, color: Hsla) -> gpui::Div {
     div()
@@ -1880,17 +1854,6 @@ pub fn palette_footer() -> gpui::Div {
         .text_size(px(12.))
         .line_height(px(18.))
         .text_color(theme::text_faint())
-}
-
-/// Keys and what they do: `↑ ↓ move`.
-pub fn footer_hint(keys: &[&str], label: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .child(keycaps(keys))
-        .child(label.into())
 }
 
 /// The floating bar for what is marked with Space.

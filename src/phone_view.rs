@@ -853,7 +853,7 @@ impl PhoneView {
                     ),
             )
             .child(if d.current {
-                ui::badge(t!("phone-this-computer"), ui::Tone::Neutral).into_any_element()
+                ui::tag(t!("phone-this-computer"), ui::Tone::Neutral).into_any_element()
             } else {
                 ui::button(
                     SharedString::from(format!("phone-sign-out-{}", d.id)),
@@ -939,7 +939,7 @@ impl PhoneView {
                     ),
             )
             .child(if c.this {
-                ui::badge(t!("phone-this-computer"), ui::Tone::Neutral).into_any_element()
+                ui::tag(t!("phone-this-computer"), ui::Tone::Neutral).into_any_element()
             } else {
                 ui::button(
                     SharedString::from(format!("phone-remove-{}", c.label)),

@@ -349,7 +349,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(6.))
             .min_w_0()
-            .child(ui::badge(item.kind.label(), kind_tone(item.kind)))
+            .child(ui::tag(item.kind.label(), kind_tone(item.kind)))
             .when(item.importante, |d| {
                 d.child(ui::state_pill(
                     "alert-circle",
@@ -440,13 +440,9 @@ impl GitHubView {
                     .items_center()
                     .gap(crate::ui::sp(4.))
                     .when_some(item.riesgo, |d, r| {
-                        d.child(ui::badge(r.label(), riesgo_tone(r)))
+                        d.child(ui::tag(r.label(), riesgo_tone(r)))
                     })
-                    .children(
-                        item.toca
-                            .iter()
-                            .map(|t| ui::badge(t.clone(), Tone::Neutral)),
-                    ),
+                    .children(item.toca.iter().map(|t| ui::tag(t.clone(), Tone::Neutral))),
             );
         }
         if item.kind == Kind::Fixed && !item.commits.is_empty() {

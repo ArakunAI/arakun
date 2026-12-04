@@ -556,10 +556,11 @@ impl Render for GalleryView {
                         }))
                 }),
         );
-        let badges = row()
+        let tags = row()
             .gap(crate::ui::sp(6.))
-            .children(Tone::ALL.map(|t| ui::badge(t.name(), t)))
+            .children(Tone::ALL.map(|t| ui::tag(t.name(), t)))
             .child(ui::tag("DNS", gpui::rgb(theme::CATEGORY[3])))
+            .child(ui::state_pill("tick02", "Approved", theme::success()))
             .child(div().w(px(12.)))
             .children(
                 [
@@ -572,9 +573,15 @@ impl Render for GalleryView {
             );
         let keys = row()
             .gap(crate::ui::sp(16.))
+            .child(ui::keycap("Esc"))
             .child(ui::shortcut(&["Ctrl", "K"]))
             .child(ui::shortcut(&["Shift", "Tab"]))
-            .child(ui::shortcut(&["Esc"]));
+            .child(
+                div()
+                    .ty(Type::Label)
+                    .text_color(theme::text_faint())
+                    .child(ui::key_hint(&["↑", "↓"], t!("gallery-hint-move"))),
+            );
         let input = ui::field()
             .w(px(280.))
             .child(ui::icon("search01", 14.).text_color(theme::text_faint()))
@@ -796,7 +803,7 @@ impl Render for GalleryView {
                                 t!("gallery-surface-subtitle"),
                             )),
                     )
-                    .child(ui::pill(t!("gallery-surface-waiting"), amber)),
+                    .child(ui::tag(t!("gallery-surface-waiting"), amber)),
             )
             .child(div().px(crate::ui::sp(16.)).child(ui::segment_bar(
                 &[
@@ -848,13 +855,11 @@ impl Render for GalleryView {
                 ui::PillKind::Primary,
                 true,
             ))
-            .child(ui::key_hint("Next", "J"))
             .child(ui::icon_tile("git-pull-request", 26., green))
             .child(ui::avatar("rikvisser-dev", 24.))
             .child(ui::avatar("karlo", 24.))
             // Pictures come from GitHub; with none on disk they show initials.
             .child(ui::avatar_image("ana", None, 24.))
-            .child(ui::state_pill("tick02", "Approved", green))
             .child(ui::avatar_badge(
                 "rikvisser-dev",
                 None,
@@ -914,7 +919,7 @@ impl Render for GalleryView {
                     ))
                     .child(specimen(&t!("gallery-specimen-chips"), chips))
                     .child(specimen(&t!("gallery-specimen-switches"), switches))
-                    .child(specimen(&t!("gallery-specimen-badges"), badges))
+                    .child(specimen(&t!("gallery-specimen-badges"), tags))
                     .child(specimen(&t!("gallery-specimen-keys"), keys))
                     .child(specimen(&t!("gallery-specimen-input"), input)),
             ))

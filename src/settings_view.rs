@@ -3374,20 +3374,7 @@ impl Focusable for SettingsDialog {
 
 /// A text field sized for a settings row.
 fn field(input: Entity<TextInput>, width: f32) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .w(px(width))
-        .h(px(ui::BUTTON_H))
-        .px(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::background())
-        .ty(Type::Label)
-        .overflow_hidden()
-        .child(input)
+    ui::field().flex_none().w(px(width)).child(input)
 }
 
 /// Rows in one card, divided by hairlines.
@@ -3669,23 +3656,6 @@ pub(crate) fn stacked_row(
 /// "Ctrl+K / Ctrl+P" as key caps: Ctrl K / Ctrl P, and ⌘ K / ⌘ P on macOS.
 fn keycaps(keys: &str) -> AnyElement {
     let keys = crate::platform::shortcut_label(keys);
-    let cap = |k: &str| {
-        div()
-            .min_w(px(20.))
-            .h(px(20.))
-            .px(crate::ui::sp(4.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(crate::ui::rad(ui::RADIUS_SM))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::fill_hover())
-            .font_family(theme::FONT_MONO)
-            .ty(Type::Caption)
-            .text_color(theme::text_muted())
-            .child(k.to_string())
-    };
     let sep = |s: &str| {
         div()
             .px(crate::ui::sp(2.))
@@ -3720,7 +3690,7 @@ fn keycaps(keys: &str) -> AnyElement {
                 part.split('+').collect()
             };
             for k in combo {
-                out = out.child(cap(k));
+                out = out.child(ui::keycap(k.to_string()));
             }
         }
     }

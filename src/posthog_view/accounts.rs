@@ -251,7 +251,7 @@ impl PostHogView {
                                         theme::text(),
                                         crate::redact::value(&s.email),
                                     ))
-                                    .child(ui::badge(s.region_label(), Tone::Neutral)),
+                                    .child(ui::tag(s.region_label(), Tone::Neutral)),
                             )
                             .child(
                                 ui::text(Type::Caption, theme::text_faint(), summary).truncate(),

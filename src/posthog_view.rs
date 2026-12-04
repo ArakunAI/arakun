@@ -675,7 +675,7 @@ impl PostHogView {
                 ))
                 .child(ui::text(Type::Body, theme::text(), p.name.clone()))
                 .when(self.auto, |d| {
-                    d.child(ui::badge(t!("posthog-key-found"), Tone::Neutral))
+                    d.child(ui::tag(t!("posthog-key-found"), Tone::Neutral))
                 })
                 .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
@@ -852,7 +852,7 @@ impl PostHogView {
                 ui::choice_row((id, i), p.name.clone(), on)
                     .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
                     .when(matched, |d| {
-                        d.child(ui::badge(t!("posthog-key-in-project"), Tone::Accent))
+                        d.child(ui::tag(t!("posthog-key-in-project"), Tone::Accent))
                     })
                     .when(!menu, |d| {
                         d.child(ui::text(

@@ -533,7 +533,7 @@ impl Shell {
                     )
                     .child(ui::text(Type::Label, theme::text_subtle(), key))
                     .child(div().flex_1())
-                    .when_some(note, |d, note| d.child(ui::badge(note, Tone::Neutral))),
+                    .when_some(note, |d, note| d.child(ui::tag(note, Tone::Neutral))),
             )
             .when_some(title, |d, title| {
                 d.child(
@@ -663,7 +663,7 @@ impl Shell {
                             .text_color(theme::text())
                             .child(pick.title.clone()),
                     )
-                    .child(ui::badge(source, Tone::Neutral))
+                    .child(ui::tag(source, Tone::Neutral))
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.choose_issue(issue.clone(), cx)),
                     )

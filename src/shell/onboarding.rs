@@ -1056,7 +1056,7 @@ impl Shell {
             );
             list = list.child(if usable {
                 let tag = (row.state == Readiness::OnFirstUse)
-                    .then(|| ui::badge(t!("onboarding-agent-first-use-badge"), ui::Tone::Neutral));
+                    .then(|| ui::tag(t!("onboarding-agent-first-use-badge"), ui::Tone::Neutral));
                 line.cursor_pointer()
                     .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
                     .on_click(
@@ -1202,7 +1202,7 @@ impl Shell {
         let github = match o.github {
             None => ui::spinner(14., theme::text_faint()).into_any_element(),
             Some(GitHub::Connected) => {
-                ui::badge(t!("onboarding-github-connected"), ui::Tone::Success).into_any_element()
+                ui::tag(t!("onboarding-github-connected"), ui::Tone::Success).into_any_element()
             }
             Some(found) => {
                 let again = ui::button(

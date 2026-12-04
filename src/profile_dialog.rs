@@ -163,7 +163,7 @@ impl Render for ProfileDialog {
                     ),
             )
             .when(signed_in, |d| {
-                d.child(ui::badge(t!("profile-connected"), Tone::Success))
+                d.child(ui::tag(t!("profile-connected"), Tone::Success))
             });
 
         let github = if !ready {

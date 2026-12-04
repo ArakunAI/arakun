@@ -428,10 +428,10 @@ impl DoopView {
                                         crate::redact::value(&s.who()),
                                     ))
                                     .when(s.self_hosted(), |d| {
-                                        d.child(ui::badge(t!("doop-self-hosted"), Tone::Neutral))
+                                        d.child(ui::tag(t!("doop-self-hosted"), Tone::Neutral))
                                     })
                                     .when(shown, |d| {
-                                        d.child(ui::badge(t!("doop-account-shown"), Tone::Accent))
+                                        d.child(ui::tag(t!("doop-account-shown"), Tone::Accent))
                                     }),
                             )
                             .child(

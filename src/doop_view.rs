@@ -614,7 +614,7 @@ impl DoopView {
                     doop::host_label(&s.host).to_string(),
                 ))
                 .when(s.self_hosted(), |d| {
-                    d.child(ui::badge(t!("doop-self-hosted"), Tone::Neutral))
+                    d.child(ui::tag(t!("doop-self-hosted"), Tone::Neutral))
                 })
                 .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {

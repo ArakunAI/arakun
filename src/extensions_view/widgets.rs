@@ -486,9 +486,9 @@ impl ExtensionsView {
                                             .child(card.name.clone()),
                                     )
                                     .child(if card.verified {
-                                        ui::badge(t!("extensions-widgets-verified"), Tone::Success)
+                                        ui::tag(t!("extensions-widgets-verified"), Tone::Success)
                                     } else {
-                                        ui::badge(
+                                        ui::tag(
                                             t!("extensions-widgets-not-verified"),
                                             Tone::Warning,
                                         )

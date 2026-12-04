@@ -167,7 +167,7 @@ impl Palette {
                 d.child(kit::row_meta(item.keys.join(" ")))
             })
             .when(selected && !item.keys.is_empty(), |d| {
-                d.child(kit::keycaps(&item.keys))
+                d.child(kit::shortcut(&item.keys))
             })
             .when(
                 !item.meta.is_empty() && (!selected || item.keys.is_empty()),
@@ -293,7 +293,7 @@ impl Palette {
                             .into_any_element(),
                         ),
                     ))
-                    .when(selected, |d| d.child(kit::keycaps(&["↵"])))
+                    .when(selected, |d| d.child(kit::shortcut(&["↵"])))
                     .into_any_element(),
             ),
             Card::Ask => {
@@ -339,7 +339,7 @@ impl Palette {
                         .w_full()
                         .child(kit::glow_tile("sparkles", Tint::Amber))
                         .child(kit::card_text(title, Some(sub)))
-                        .when(selected, |d| d.child(kit::keycaps(&["Ctrl", "↵"])))
+                        .when(selected, |d| d.child(kit::shortcut(&["Ctrl", "↵"])))
                         .into_any_element(),
                 )
             }
@@ -753,9 +753,10 @@ impl Palette {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(4.))
-                        .child(kit::keycaps(&["Ctrl", "1"]))
+                        .child(kit::shortcut(&["Ctrl", "1"]))
                         .when(n > 1, |d| {
-                            d.child("…").child(kit::keycaps(&["Ctrl", last_pin_key(n)]))
+                            d.child("…")
+                                .child(kit::shortcut(&["Ctrl", last_pin_key(n)]))
                         }),
                 ),
             )
@@ -870,7 +871,7 @@ impl Palette {
                     .children(
                         super::tips::KEYS
                             .iter()
-                            .map(|(keys, what)| kit::footer_hint(keys, *what)),
+                            .map(|(keys, what)| kit::key_hint(keys, *what)),
                     ),
             )
             .into_any_element()
@@ -929,9 +930,9 @@ impl Palette {
         // What just happened (copied, pinned, refused) takes the footer's right side.
         if let Some((text, ok)) = &self.note {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
-                .child(kit::footer_hint(&["↵"], t!("palette-hint-open")))
-                .child(kit::footer_hint(&["→"], t!("palette-hint-actions")))
+                .child(kit::key_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::key_hint(&["↵"], t!("palette-hint-open")))
+                .child(kit::key_hint(&["→"], t!("palette-hint-actions")))
                 .child(
                     div()
                         .ml_auto()
@@ -959,9 +960,9 @@ impl Palette {
         }
         if !self.marked.is_empty() {
             return f
-                .child(kit::footer_hint(&["Space"], t!("palette-hint-select")))
-                .child(kit::footer_hint(&["Ctrl", "A"], t!("palette-hint-all")))
-                .child(kit::footer_hint(&["Esc"], t!("palette-hint-clear")))
+                .child(kit::key_hint(&["Space"], t!("palette-hint-select")))
+                .child(kit::key_hint(&["Ctrl", "A"], t!("palette-hint-all")))
+                .child(kit::key_hint(&["Esc"], t!("palette-hint-clear")))
                 .child(right(t!(
                     "palette-selected-of",
                     marked = self.marked.len(),
@@ -971,21 +972,21 @@ impl Palette {
         }
         if let Some(menu) = &self.menu {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
-                .child(kit::footer_hint(&["↵"], t!("palette-hint-run")))
-                .child(kit::footer_hint(&["←"], t!("palette-hint-back")))
+                .child(kit::key_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::key_hint(&["↵"], t!("palette-hint-run")))
+                .child(kit::key_hint(&["←"], t!("palette-hint-back")))
                 .child(right(count_label(Count::Actions, menu.actions.len())))
                 .into_any_element();
         }
         match lead {
             Some(Card::Answer) => {
                 return f
-                    .child(kit::footer_hint(&["Tab"], t!("palette-hint-keep-chatting")))
-                    .child(kit::footer_hint(&["↵"], t!("palette-hint-run")))
+                    .child(kit::key_hint(&["Tab"], t!("palette-hint-keep-chatting")))
+                    .child(kit::key_hint(&["↵"], t!("palette-hint-run")))
                     .when(
                         self.answer.as_ref().is_some_and(|a| !a.text.is_empty()),
                         |d| {
-                            d.child(kit::footer_hint(
+                            d.child(kit::key_hint(
                                 &["Ctrl", "C"],
                                 t!("palette-hint-copy-answer"),
                             ))
@@ -1005,8 +1006,8 @@ impl Palette {
             }
             Some(Card::Rule(_) | Card::Todo(_)) => {
                 return f
-                    .child(kit::footer_hint(&["↵"], t!("palette-hint-confirm")))
-                    .child(kit::footer_hint(&["Esc"], t!("palette-hint-cancel")))
+                    .child(kit::key_hint(&["↵"], t!("palette-hint-confirm")))
+                    .child(kit::key_hint(&["Esc"], t!("palette-hint-cancel")))
                     .child(right(t!("palette-footer-nothing-runs")))
                     .into_any_element();
             }
@@ -1014,7 +1015,7 @@ impl Palette {
                 if self.selected_entry().is_some_and(|e| e.card == lead) =>
             {
                 return f
-                    .child(kit::footer_hint(
+                    .child(kit::key_hint(
                         &["↵"],
                         if lead == Some(Card::OfferAnswer) {
                             t!("palette-hint-ask-claude")
@@ -1022,48 +1023,42 @@ impl Palette {
                             t!("palette-hint-read-automation")
                         },
                     ))
-                    .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
-                    .child(kit::footer_hint(
-                        &["Ctrl", "↵"],
-                        t!("palette-hint-ask-agent"),
-                    ))
+                    .child(kit::key_hint(&["↑", "↓"], t!("palette-hint-move")))
+                    .child(kit::key_hint(&["Ctrl", "↵"], t!("palette-hint-ask-agent")))
                     .child(right(t!("palette-footer-nothing-sent")))
                     .into_any_element();
             }
             Some(Card::Cloud(_)) => {
                 return f
-                    .child(kit::footer_hint(&["↵"], t!("palette-hint-send")))
+                    .child(kit::key_hint(&["↵"], t!("palette-hint-send")))
                     .when(self.cloud_pull().is_some(), |d| {
-                        d.child(kit::footer_hint(
-                            &["Tab"],
-                            t!("palette-hint-pull-or-branch"),
-                        ))
+                        d.child(kit::key_hint(&["Tab"], t!("palette-hint-pull-or-branch")))
                     })
-                    .child(kit::footer_hint(&["Esc"], t!("palette-hint-cancel")))
+                    .child(kit::key_hint(&["Esc"], t!("palette-hint-cancel")))
                     .child(right(t!("palette-footer-nothing-goes")))
                     .into_any_element();
             }
             Some(Card::Confirm(..)) => {
                 return f
-                    .child(kit::footer_hint(&["↵"], t!("palette-hint-merge")))
-                    .child(kit::footer_hint(&["Esc"], t!("palette-hint-cancel")))
+                    .child(kit::key_hint(&["↵"], t!("palette-hint-merge")))
+                    .child(kit::key_hint(&["Esc"], t!("palette-hint-cancel")))
                     .into_any_element();
             }
             _ => {}
         }
         if !self.pages.is_empty() {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
-                .child(kit::footer_hint(&["→"], t!("palette-hint-go-in")))
-                .child(kit::footer_hint(&["←"], t!("palette-hint-back")))
-                .child(kit::footer_hint(&["⌫"], t!("palette-hint-up-level")))
+                .child(kit::key_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::key_hint(&["→"], t!("palette-hint-go-in")))
+                .child(kit::key_hint(&["←"], t!("palette-hint-back")))
+                .child(kit::key_hint(&["⌫"], t!("palette-hint-up-level")))
                 .child(right(count_label(Count::Items, self.entries.len())))
                 .into_any_element();
         }
         if self.scope == Some(Scope::Settings) {
             return f
-                .child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
-                .child(kit::footer_hint(&["↵"], t!("palette-hint-toggle")))
+                .child(kit::key_hint(&["↑", "↓"], t!("palette-hint-move")))
+                .child(kit::key_hint(&["↵"], t!("palette-hint-toggle")))
                 .child(right(count_label(Count::Settings, self.entries.len())))
                 .into_any_element();
         }
@@ -1072,19 +1067,20 @@ impl Palette {
             .entries
             .get(self.selected)
             .is_some_and(|e| e.card.is_none());
-        f.child(kit::footer_hint(&["↑", "↓"], t!("palette-hint-move")))
-            .child(kit::footer_hint(&["↵"], t!("palette-hint-open")))
-            .child(kit::footer_hint(&["→"], t!("palette-hint-actions")))
+        f.child(kit::key_hint(&["↑", "↓"], t!("palette-hint-move")))
+            .child(kit::key_hint(&["↵"], t!("palette-hint-open")))
+            .child(kit::key_hint(&["→"], t!("palette-hint-actions")))
             .when(self.tabs.len() > 1, |d| {
-                d.child(kit::footer_hint(&["Tab"], t!("palette-hint-filter")))
+                d.child(kit::key_hint(&["Tab"], t!("palette-hint-filter")))
             })
             .when(pinnable && q.is_empty(), |d| {
-                d.child(kit::footer_hint(&["Alt", "P"], t!("palette-hint-pin")))
+                d.child(kit::key_hint(&["Alt", "P"], t!("palette-hint-pin")))
             })
-            .child(div().ml_auto().child(kit::footer_hint(
-                &["Ctrl", "↵"],
-                t!("palette-hint-ask-agent"),
-            )))
+            .child(
+                div()
+                    .ml_auto()
+                    .child(kit::key_hint(&["Ctrl", "↵"], t!("palette-hint-ask-agent"))),
+            )
             .into_any_element()
     }
 
