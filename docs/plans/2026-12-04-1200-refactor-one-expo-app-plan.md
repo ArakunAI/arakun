@@ -227,7 +227,8 @@ Each unit is one issue and one pull request unless it says otherwise.
 
 - `(cd mobile && npm ci && npm run check && npm test && tools/check-dist.sh)`
 - `tools/design-tokens.py --check`
-- `cargo test --locked --no-default-features --features extras -p arakun-core phone theme`
+- `cargo test --locked --no-default-features --features extras -p arakun-core phone`
+- `cargo test --locked --no-default-features --features extras -p arakun-core theme`
 - `(cd cloud && npm ci && npm run check)`
 - CI's iOS and Android jobs: prebuild, the push module's tests, an unsigned iOS build, an Android debug build and release bundle.
 - By hand, per platform: the R3 checklist, and a notice opened and answered with the app closed.
