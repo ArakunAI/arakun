@@ -251,7 +251,9 @@ arakun server service install   # keep it running; see Keep it running
   but not its config or hooks, their own sign-in and settings folders, caches and
   their own `/tmp`, and nothing else. Without it, agents run as before. The choice
   for each folder is kept in the server's `state.json` (`"sandbox": true` or `false`);
-  a folder without one follows the variable. A cloud environment sets it.
+  a folder without one follows the other folders of its repository, so a new
+  environment follows its project, and then the variable. Uploaded files and a
+  continued session's conversation stay readable. A cloud environment sets it.
 - **How devices reach it.** `serve --reach relay` (the default) dials out to the relay,
   so it works behind a firewall, and everything between the device and the server is
   end to end encrypted; `--relay <url>` names a relay of your own. It needs `login`

@@ -2247,15 +2247,14 @@ impl Thread {
                     spec.unset
                         .extend(super::sandbox::scrubbed(kind, &cwd, false, &set));
                 };
-                if native {
-                    return launch::resolve_droid_native(Some(&cwd)).map(|mut s| {
-                        scrub(&mut s);
-                        (s, None, None, server(false))
-                    });
-                }
-                let mut spec = launch::resolve(kind, Some(&cwd), install, &|line| {
-                    let _ = progress_tx.unbounded_send(line);
-                })?;
+                // Droid's own protocol goes through the same sandbox as ACP.
+                let mut spec = if native {
+                    launch::resolve_droid_native(Some(&cwd))?
+                } else {
+                    launch::resolve(kind, Some(&cwd), install, &|line| {
+                        let _ = progress_tx.unbounded_send(line);
+                    })?
+                };
                 let sandboxed = super::sandbox::wanted(&cwd).map_err(|e| {
                     anyhow!("{e}. The sandbox won't start an agent in a Git folder it can't trust.")
                 })?;
