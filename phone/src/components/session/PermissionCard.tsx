@@ -99,6 +99,11 @@ export function useHold(ms = 700, onDone: () => void) {
       onPointerUp: stop,
       onPointerLeave: cancel,
       onPointerCancel: cancel,
+      // The key comes up elsewhere: the hold must not answer on its own.
+      onBlur() {
+        keyed.current = false;
+        stop();
+      },
       onKeyDown(ev: KeyboardEvent) {
         if (!isPressKey(ev.key)) return;
         ev.preventDefault();

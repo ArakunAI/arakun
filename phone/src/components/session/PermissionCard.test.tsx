@@ -86,6 +86,18 @@ describe("PermissionCard", () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
+  it("does not allow when the focus leaves during a key hold", () => {
+    const onAnswer = vi.fn();
+    render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
+    const b = hold();
+    fireEvent.keyDown(b, { key: "Enter" });
+    // Tab away (or to another window): the key comes up somewhere else.
+    fireEvent.blur(b);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(b.className).not.toContain("holding");
+  });
+
   it("allows when Space is pressed twice within 3000 ms", () => {
     const onAnswer = vi.fn();
     render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
