@@ -825,6 +825,7 @@ impl Composer {
                 .tooltip(ui::tip_text(t!("composer-focus-tip")));
                 d.child(if pick {
                     chip.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        // action: none, opens the chip's own menu where the click was
                         .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
                             cx.emit(ComposerEvent::FocusMenu(ev.position()))
                         }))
